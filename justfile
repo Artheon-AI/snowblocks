@@ -185,7 +185,7 @@ test-database *names:
 @snowblocks *args:
     cargo run --locked --quiet --package snowblocks-cli-dev -- "$@"
 
-# Run both snowblocks programs against a real instance: operations by name, short commands, refusals, lost answers, signing in, several instances, other versions, a database that is away, the record and the seed.
+# Run both snowblocks programs against a real instance: operations by name, short commands, pictures, refusals, lost answers, signing in, several instances, other versions, a database that is away, the record and the seed.
 test-snowblocks: build-rust
     node apps/web/test/instance.mts --only=snowblocks
     node apps/web/test/instance.mts --only=block-commands
@@ -194,6 +194,7 @@ test-snowblocks: build-rust
     node apps/web/test/instance.mts --only=instance-commands
     node apps/web/test/instance.mts --only=account-commands
     node apps/web/test/instance.mts --only=agent-commands
+    node apps/web/test/instance.mts --only=picture-commands
     node apps/web/test/instance.mts --only=address-commands
     node apps/web/test/instance.mts --only=levels
     node apps/web/test/instance.mts --only=waiting-commands
@@ -304,7 +305,7 @@ setup-code:
     dir="$(mktemp -d /tmp/snowblocks-setup.XXXXXXXX)"
     trap 'rm -f "$dir/code"; rmdir "$dir"' ERR
     cargo run --locked --quiet --bin snowblocks-server -- --issue-setup-code "$dir/code"
-    echo "Open $dir/code privately. The code expires in ten minutes. Delete the file after use."
+    echo "Open $dir/code privately. The code expires in 30 minutes. Delete the file after use."
 
 # Reset an existing administrator and end all their sessions on this instance.
 recover-admin:

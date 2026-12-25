@@ -112,6 +112,14 @@ The name of a person belongs to their account and not to a workspace, so it is i
 
 One value can then arrive in two ways, here in the list of blocks and in the list of workspaces. Show it from one of them. Otherwise a late answer puts the earlier value back for a moment.
 
+### Show a picture
+
+The photo of a person goes where their name goes, as an ID in `photo`, and the picture of a workspace as an ID in `picture`. Both are in `people_mark`, and `announce_picture` wakes whoever sees them. A picture never changes: a new one has a new ID. So a page keeps what it loaded, until the session ends.
+
+- `loadPicture` decides again for each person who asks. Someone who may not see it hears the same as for a picture that never was. A new place that shows one needs no address of its own.
+- A page shows them with `PersonPicture` and `WorkspacePicture`, inside a `PictureSource` that says who asks and where.
+- Whatever takes in a file goes through [receiving.rs](../apps/server/src/pictures/receiving.rs) and [reading.rs](../apps/server/src/pictures/reading.rs). They have the limits and the reason for each.
+
 ## Recover
 
 A page needs no code of its own for any of these. It has to use the two files above and keep nothing beside them.

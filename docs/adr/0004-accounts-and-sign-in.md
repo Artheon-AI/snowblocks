@@ -36,6 +36,12 @@ Names are not unique. A rule against taken ones would tell everyone who has an a
 
 Characters that nobody sees or that turn the text around are refused, because with them a name could pass for another line or cover the username. Letters that look alike are not, for the same reason that names are not unique.
 
+### A photo is a file from a stranger
+
+Anyone with an account can send a photo, and the Owner or an Admin a picture of their workspace. Decoders of images have a long history of holes, and a small file can unpack to gigabytes. So the server never keeps or serves what it was sent. It decodes the file in Rust, within limits of bytes, pixels, memory and passes that it checks before it decodes, one file at a time, and draws a small square of its own. What a camera wrote into the file, such as the place, is gone with the rest. SVG is refused, because it is a program and no picture.
+
+The small copies are in PostgreSQL. A backup then has them, access is one query, and an instance needs no folder or storage beside its database. They have no public address: a picture is loaded like any other data, by someone who may see it at that moment.
+
 ### A password changes in one place
 
 `AccountTurn::set_password` in [turn.rs](../../apps/server/src/accounts/turn.rs) is the only way, for a person, a link and the operator. It holds the account, so a sign-in or another change at the same moment waits and then sees the new password. In one transaction it replaces the hash, ends sessions, ends an open link, and writes down what happened.

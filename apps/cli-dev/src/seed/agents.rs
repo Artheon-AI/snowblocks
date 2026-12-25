@@ -18,7 +18,10 @@ const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 
 pub(super) async fn fill(seed: &Seed<'_>) -> Result<(), Outcome> {
-    let http = Client::builder().redirect(Policy::none()).no_proxy().build();
+    let http = Client::builder()
+        .redirect(Policy::none())
+        .no_proxy()
+        .build();
     let http = http.map_err(broken)?;
     for (person, name) in AGENTS {
         connect(seed, &http, person, name).await?;
@@ -26,12 +29,7 @@ pub(super) async fn fill(seed: &Seed<'_>) -> Result<(), Outcome> {
     Ok(())
 }
 
-async fn connect(
-    seed: &Seed<'_>,
-    http: &Client,
-    person: &str,
-    name: &str,
-) -> Result<(), Outcome> {
+async fn connect(seed: &Seed<'_>, http: &Client, person: &str, name: &str) -> Result<(), Outcome> {
     let at = format!("http://{}", seed.app.authority());
     let program = json!({ "client_name": name, "redirect_uris": [BACK] });
     let made = http

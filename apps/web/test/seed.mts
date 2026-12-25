@@ -247,6 +247,22 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   for (const person of names)
     assert.deepEqual(await agents(person), person === "nora" ? ["Claude Code"] : [], person);
 
+  // Some have a photo and some have none, and so do the workspaces, to show both.
+  type Pictured = { username: string; photo: string | null }[];
+  const nora = ["--as", "nora"];
+  const { members } = await done<{ members: Pictured }>([
+    ...["member", "list", "-w", "Tidewell", ...nora],
+  ]);
+  const pictured = members.filter(({ photo }) => photo).map(({ username }) => username);
+  assert.deepEqual(pictured.sort(), ["felix", "mia", "nora"]);
+  const { workspaces: places } = await done<{
+    workspaces: { name: string; picture: string | null }[];
+  }>(["workspace", "list", ...nora]);
+  assert.deepEqual(
+    places.filter(({ picture }) => picture).map(({ name }) => name),
+    ["Tidewell"],
+  );
+
   // Adam signs in with both of his names, as in a browser.
   const { instance_id } = await readiness(url);
   for (const username of ["adam", "adam@artheon.ai"])

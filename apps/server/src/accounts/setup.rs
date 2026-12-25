@@ -30,18 +30,13 @@ pub async fn installed(socket: &Path) -> Result<String> {
     Ok(installation_at(&socket.into()).await?)
 }
 
-/// Issue a ten-minute code from the operator's local database connection.
+/// Issue a code from the operator's local database connection. It works for 30 minutes.
 ///
 /// # Errors
 /// Fails if setup has closed, the database is unavailable or the file cannot be created.
 pub async fn issue_setup_code(config: &ServerConfig, path: &Path) -> Result<()> {
     let db = database(config).await?;
-    let code = secret()?;
-    let (write, issued) = store_setup_code(&db, &code)
-        .await
-        .ok()
-        .context("Could not issue a setup code")?;
-    ensure!(issued == 1, "This instance has already been claimed");
+    let (code, write) = new_setup_code(&db).await?;
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -49,11 +44,7 @@ pub async fn issue_setup_code(config: &ServerConfig, path: &Path) -> Result<()> 
         .open(path)?;
     let result = async {
         writeln!(file, "{code}")?;
-        write
-            .commit()
-            .await
-            .ok()
-            .context("Could not issue a setup code")
+        write.commit().await.ok().context(NOT_ISSUED)
     }
     .await;
     if result.is_err()
@@ -65,12 +56,35 @@ pub async fn issue_setup_code(config: &ServerConfig, path: &Path) -> Result<()> 
     result
 }
 
-/// The code works once this is committed. Says how many installations wait for one.
+/// The link that opens the first setup, with a new code. The code is behind the `#`, so a browser
+/// sends it nowhere by opening the link.
+///
+/// # Errors
+/// Fails if setup has closed or the database is unavailable.
+pub async fn setup_link(config: &ServerConfig) -> Result<String> {
+    let db = database(config).await?;
+    let (code, write) = new_setup_code(&db).await?;
+    write.commit().await.ok().context(NOT_ISSUED)?;
+    let instance = db.id().context(NOT_ISSUED)?;
+    Ok(format!("{}/setup#{instance}.{code}", config.page()))
+}
+
+const NOT_ISSUED: &str = "Could not issue a setup code";
+
+/// A code in place of every earlier one. It works once the write is committed.
+async fn new_setup_code(db: &Database) -> Result<(String, Write)> {
+    let code = secret()?;
+    let (write, issued) = store_setup_code(db, &code).await.ok().context(NOT_ISSUED)?;
+    ensure!(issued == 1, "This instance has already been claimed");
+    Ok((code, write))
+}
+
+/// Says how many installations wait for a code.
 async fn store_setup_code(db: &Database, code: &str) -> Result<(Write, u64), Failure> {
     let mut write = Write::begin(db).await?;
     let issued = sqlx::query!(
         "UPDATE installation SET setup_code_hash = $1,
-            setup_expires_at = clock_timestamp() + interval '10 minutes' WHERE NOT claimed",
+            setup_expires_at = clock_timestamp() + interval '30 minutes' WHERE NOT claimed",
         digest(code),
     )
     .execute(write.db())

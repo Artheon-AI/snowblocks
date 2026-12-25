@@ -11,7 +11,7 @@ import {
 } from "react";
 
 import { Centred } from "@/components/centred";
-import { type Person } from "@/components/person";
+import type { Pictured } from "@/components/person";
 import { Button } from "@/components/ui/button";
 import { Scrim } from "@/components/window";
 import { useAddresses } from "@/features/address/queries";
@@ -71,7 +71,7 @@ type Props = Switcher & {
   /** They ended the session of this browser or app. */
   loggedOut: () => void;
   actor: components["schemas"]["AccountContext"];
-  person: Person;
+  person: Pictured;
   lastKey: string;
   sessions: ReactNode;
   /** About the instance itself: its address, and all accounts for whoever may help people. */
@@ -447,7 +447,12 @@ export default function Station({
               finalFocus={asking ? false : finalFocus}
               agents={<AgentSettings {...{ client, actor, signedOut }} />}
               team={team(current)}
-              details={<WorkspaceDetails {...{ list, renaming }} workspace={current} />}
+              details={
+                <WorkspaceDetails
+                  {...{ client, actor, signedOut, list, renaming }}
+                  workspace={current}
+                />
+              }
               blocks={
                 manages && (
                   <BlockSettings {...{ list, change }} workspace={current} add={rail.add} />

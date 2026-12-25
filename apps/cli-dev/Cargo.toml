@@ -11,6 +11,7 @@ name = "snowblocks-dev"
 path = "src/main.rs"
 
 [dependencies]
+base64.workspace = true
 clap.workspace = true
 reqwest.workspace = true
 serde.workspace = true
@@ -18,6 +19,7 @@ serde_json.workspace = true
 snowblocks-cli.workspace = true
 snowblocks-local.workspace = true
 snowblocks-server.workspace = true
+snowblocks-setup.workspace = true
 tokio.workspace = true
 tracing-subscriber.workspace = true
 url.workspace = true

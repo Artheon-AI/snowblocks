@@ -11,6 +11,7 @@ mod invitations;
 mod names;
 mod overlap;
 mod ownership;
+mod pictures;
 mod race;
 mod startup;
 mod turn;

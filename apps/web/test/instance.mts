@@ -52,6 +52,7 @@ import { checkInterruptedPasswords, checkPasswords, checkRestoredPasswords } fro
 import { checkRename } from "./rename.mts";
 import { browserReopen, browserReopenRestored, browserStores } from "./reopen.mts";
 import { browserNames } from "./names.mts";
+import { checkPictures } from "./picture-commands.mts";
 import { browserWorkspaceName, checkWorkspaceName } from "./workspace-name.mts";
 import { browserYourAgents } from "./your-agents.mts";
 import { browserFounder, browserTeammate } from "./start.mts";
@@ -73,6 +74,7 @@ import {
   currentActor,
   freePort,
   issueCode,
+  issueLink,
   launch,
   launchChromium,
   launchWebKit,
@@ -193,7 +195,23 @@ async function claimThroughApi(database: Postgres, other: string) {
   const credentials = { instance_id, username: "winter", password: "a long synthetic password" };
   assert.equal((await claim(running.url, { ...credentials, code: expired })).status, 403);
   const replaced = issueCode(database, "old");
-  const code = issueCode(database, "current");
+  const at = (env: Record<string, string>) => issueLink(database, env).stdout.trim();
+  const origin = "https://203.0.113.24";
+  const link = new RegExp(`/setup#${instance_id}\\.([0-9a-f]{32})$`);
+  assert(at({ SNOWBLOCKS_PUBLIC_ORIGIN: origin }).startsWith(`${origin}/setup#`));
+  assert(at({ SNOWBLOCKS_WEB_PORT: "5204" }).startsWith("http://127.0.0.1:5204/setup#"));
+  const hosted = { SNOWBLOCKS_WEB_DIR: "apps/web/dist", SNOWBLOCKS_PORT: "3104" };
+  const current = at(hosted);
+  assert(current.startsWith("http://127.0.0.1:3104/setup#"), current);
+  // Only the newest one counts, for half an hour.
+  const code = link.exec(current)?.[1];
+  assert(code, current);
+  assert.equal(
+    database.sql(
+      "SELECT setup_expires_at - now() BETWEEN interval '29 minutes' AND interval '30 minutes' FROM installation",
+    ),
+    "t",
+  );
   const request = { ...credentials, code };
   const submit = (changes = {}) => claim(running.url, { ...request, ...changes });
   assert.equal((await claim(running.url, request, "https://untrusted.example")).status, 403);
@@ -248,8 +266,11 @@ async function claimThroughApi(database: Postgres, other: string) {
   assert.deepEqual(await replay.json(), { error: "claimed" });
   assert.throws(() => issueCode(database, "again"), /could not issue/);
   assert(!existsSync(path.join(database.socket, "again")));
-  assert.throws(() => issueCode(database, "current"), /could not issue/);
-  assert.equal(readFileSync(path.join(database.socket, "current"), "utf8").trim(), code);
+  assert.throws(() => issueCode(database, "old"), /could not issue/);
+  assert.equal(readFileSync(path.join(database.socket, "old"), "utf8").trim(), replaced);
+  const closed = issueLink(database);
+  assert.equal(closed.stdout, "");
+  assert.match(closed.stderr, /already been claimed/);
   await running.stop();
   database.stop();
   database.start();
@@ -284,6 +305,7 @@ async function claimThroughApi(database: Postgres, other: string) {
   assert.equal(empty.status, 200);
   assert.deepEqual(await empty.json(), {
     person: unnamed("winter"),
+    photo: null,
     can_create: true,
     workspaces: [],
   });
@@ -804,6 +826,7 @@ async function setupBusinesses(database: Postgres) {
   assert.equal((await create()).status, 503);
   assert.deepEqual(await (await post(running.url, "workspaces", actor, cookie)).json(), {
     person: unnamed("alex"),
+    photo: null,
     can_create: true,
     workspaces: [],
   });
@@ -824,6 +847,7 @@ async function setupBusinesses(database: Postgres) {
     workspace_id: north.workspace_id,
     membership_id: owned("North"),
     name: "North",
+    picture: null,
     role: "owner",
   });
   assert.deepEqual(await retry.json(), north);
@@ -836,6 +860,7 @@ async function setupBusinesses(database: Postgres) {
     workspace_id: south.workspace_id,
     membership_id: owned("South"),
     name: "South",
+    picture: null,
     role: "owner",
   });
   await running.stop();
@@ -848,6 +873,7 @@ async function setupBusinesses(database: Postgres) {
   );
   assert.deepEqual(await (await post(server.url, "workspaces", actor, cookie)).json(), {
     person: unnamed("alex"),
+    photo: null,
     can_create: true,
     workspaces: [north, south],
   });
@@ -858,6 +884,7 @@ async function setupBusinesses(database: Postgres) {
   const signedBackIn = sessionCookie(await post(server.url, "sign-in", login));
   assert.deepEqual(await (await post(server.url, "workspaces", actor, signedBackIn)).json(), {
     person: unnamed("alex"),
+    photo: null,
     can_create: true,
     workspaces: [north, south],
   });
@@ -920,6 +947,7 @@ async function checkMemberships(
     const list = () => post(url, "workspaces", actor, cookie);
     assert.deepEqual(await (await list()).json(), {
       person: unnamed(username),
+      photo: null,
       can_create: username === "operator",
       workspaces: expected,
     });
@@ -946,6 +974,7 @@ async function checkMemberships(
       );
       assert.deepEqual(await (await post(url, "workspaces", actor, renewed)).json(), {
         person: unnamed(username),
+        photo: null,
         can_create: true,
         workspaces: [],
       });
@@ -974,7 +1003,7 @@ async function checkMemberships(
       );
       assert.equal((await open(cookie, actor, place)).status, 403);
       assert.deepEqual(await (await list()).json(), {
-        ...{ person: unnamed("cam"), can_create: false, workspaces: [] },
+        ...{ person: unnamed("cam"), photo: null, can_create: false, workspaces: [] },
       });
     }
   }
@@ -1893,6 +1922,7 @@ const onDemand: Record<string, Journey> = {
   "address-commands": (a) => checkAddressCommands(a),
   "account-commands": (a) => checkAccountCommands(a),
   "agent-commands": (a) => checkAgentCommands(a),
+  "picture-commands": (a) => checkPictures(a),
   levels: (a) => checkLevels(a),
   "waiting-commands": (a) => checkCommandsWithoutDatabase(a),
   seed: (a, b) => checkSeed(a, b),
@@ -2052,7 +2082,8 @@ await takeTurn(
   only
     ? [
         ...["snowblocks", "block-commands", "login", "team-commands", "instance-commands"],
-        ...["account-commands", "agent-commands", "address-commands", "levels", "seed"],
+        ...["account-commands", "agent-commands", "picture-commands", "address-commands"],
+        ...["levels", "seed"],
       ].includes(only)
       ? "test-snowblocks"
       : "one instance journey"

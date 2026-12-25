@@ -1,11 +1,14 @@
 //! Who there is, where they work and as what: the first account, the workspaces and their
 //! members. Everyone but Adam is invented, and so are the companies.
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
 use clap::Command;
 use serde_json::{Value, json};
 use snowblocks_cli::{Outcome, once};
 use snowblocks_server::api::{
     AcceptInvitation, ChangeAdministrator, ChangeName, Claim, CreateInvitation, CreateWorkspace,
-    EndWorkspace, JoinWithInvitation, Joined, Role, TransferOwnership,
+    EndWorkspace, JoinWithInvitation, Joined, Role, SetPhoto, SetWorkspacePicture,
+    TransferOwnership,
 };
 
 use super::Seed;
@@ -40,6 +43,15 @@ const FELIX: &str = PEOPLE[2].name;
 pub(super) const TIDEWELL: &str = "Tidewell";
 /// One of its clients. Nora looks in to see how the work goes.
 pub(super) const OATFIELD: &str = "Oatfield Bakery";
+
+/// Drawn for this seed out of simple shapes, so they show nobody and anyone may publish them. The
+/// others have none, which is how everyone starts.
+const PHOTOS: [(&str, &[u8]); 3] = [
+    ("nora", include_bytes!("pictures/nora.png")),
+    ("felix", include_bytes!("pictures/felix.png")),
+    ("mia", include_bytes!("pictures/mia.png")),
+];
+const LOGO: &[u8] = include_bytes!("pictures/tidewell.png");
 
 /// Who works where. Each workspace has one Owner.
 const TEAMS: [(&str, &[(&str, Role)]); 2] = [
@@ -133,6 +145,21 @@ pub(super) async fn fill(seed: &mut Seed<'_>) -> Result<(), Outcome> {
     for person in &PEOPLE {
         call(seed, person).await?;
     }
+    for (name, photo) in PHOTOS {
+        let set = SetPhoto {
+            actor: seed.actor(name).await?,
+            from: None,
+            image: BASE64_STANDARD.encode(photo),
+        };
+        seed.call::<()>("setPhoto", Some(name), &set).await?;
+    }
+    let set = SetWorkspacePicture {
+        workspace: seed.within(ADAM, TIDEWELL).await?,
+        from: None,
+        image: BASE64_STANDARD.encode(LOGO),
+    };
+    seed.call::<()>("setWorkspacePicture", Some(ADAM), &set)
+        .await?;
     appoint(seed, FELIX).await
 }
 

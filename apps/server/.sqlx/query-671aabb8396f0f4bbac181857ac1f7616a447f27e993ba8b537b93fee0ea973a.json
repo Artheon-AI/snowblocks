@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.kind AS \"kind?\", p.image AS \"image?\"\n        FROM active_session($1,$2,$3) actor\n        LEFT JOIN pictures p ON p.id = $4 AND (p.account_id = actor.account_id\n            OR EXISTS (SELECT FROM memberships m WHERE m.account_id = actor.account_id\n                AND (m.workspace_id = p.workspace_id\n                    -- Only these see who is in the team.\n                    OR m.role IN ('owner', 'admin') AND EXISTS (SELECT FROM memberships other\n                        WHERE other.workspace_id = m.workspace_id\n                            AND other.account_id = p.account_id))))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pictures",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "image?",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "pictures",
+            "name": "image"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "671aabb8396f0f4bbac181857ac1f7616a447f27e993ba8b537b93fee0ea973a"
+}

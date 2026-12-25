@@ -8,6 +8,7 @@ mod config;
 mod database_tests;
 mod health;
 mod origin;
+mod pictures;
 mod platform;
 mod router;
 mod web;
@@ -34,6 +35,7 @@ pub mod api {
         AddBlock, ArrangeBlocks, Arrangement, Block, BlockChange, Effect, Folder, Glyph, Layout,
         LayoutEntry, Paint, Point, WorkspaceName,
     };
+    pub use crate::pictures::{SetPhoto, SetWorkspacePicture};
     pub use crate::platform::{AccountContext, Role, WorkspaceContext};
     pub use crate::workspaces::{
         AcceptInvitation, CreateInvitation, CreateWorkspace, EndWorkspace, JoinWithInvitation,
@@ -41,7 +43,7 @@ pub mod api {
     };
 }
 
-pub use crate::accounts::{Readiness, installed, issue_setup_code, recover_admin};
+pub use crate::accounts::{Readiness, installed, issue_setup_code, recover_admin, setup_link};
 pub use crate::config::{DEFAULT_WEB_PORT, ServerConfig};
 pub use crate::health::{HealthResponse, HealthStatus};
 pub use crate::router::{openapi_document, openapi_json};

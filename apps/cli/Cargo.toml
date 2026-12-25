@@ -13,6 +13,7 @@ name = "snowblocks"
 path = "src/main.rs"
 
 [dependencies]
+base64.workspace = true
 clap.workspace = true
 keyring-core.workspace = true
 native-tls.workspace = true
@@ -25,6 +26,7 @@ sha2.workspace = true
 signal-hook.workspace = true
 snowblocks-actions.workspace = true
 snowblocks-local.workspace = true
+snowblocks-setup.workspace = true
 tokio.workspace = true
 unicode-width.workspace = true
 

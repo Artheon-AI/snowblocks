@@ -338,6 +338,8 @@ pub(crate) struct AccountDetails {
     username: String,
     /// What the person is called, as everyone sees it.
     name: String,
+    /// The ID of their photo, or nothing while they have none.
+    photo: Option<String>,
     /// Another name to sign in with. Nobody confirmed that it is theirs.
     email: String,
     /// All of the last 30 days and at least the last ten, newest first. What the same person
@@ -353,11 +355,12 @@ pub(crate) async fn details(
 ) -> Result<AccountDetails, Failure> {
     let rows = sqlx::query!(
         r#"SELECT a.username AS "username!", a.name AS "name!", a.email AS "email!",
-            v.what AS "what?: Happened", maker.username AS "by?",
+            p.id::text AS "photo?", v.what AS "what?: Happened", maker.username AS "by?",
             maker.name AS "by_name?",
             to_char(v.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "at?",
             v.times AS "times?"
         FROM active_session($1,$2,$3) actor JOIN accounts a ON a.id = actor.account_id
+        LEFT JOIN pictures p ON p.account_id = a.id
         LEFT JOIN LATERAL (SELECT o.what, o.by, max(o.at) AS at, max(o.id) AS last,
                 count(*) AS times, row_number() OVER (ORDER BY max(o.id) DESC) AS place
             FROM account_events o WHERE o.account_id = a.id
@@ -373,7 +376,7 @@ pub(crate) async fn details(
     .await?;
     let first = rows.first().ok_or(Failure::Unauthorized)?;
     let (username, name) = (first.username.clone(), first.name.clone());
-    let email = first.email.clone();
+    let (photo, email) = (first.photo.clone(), first.email.clone());
     // One row without an event is an account to which nothing happened.
     let events = rows.into_iter().filter_map(|row| {
         Some(AccountEvent {
@@ -386,6 +389,7 @@ pub(crate) async fn details(
     Ok(AccountDetails {
         username,
         name,
+        photo,
         email,
         events: events.collect(),
     })

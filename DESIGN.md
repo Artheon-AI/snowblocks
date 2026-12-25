@@ -292,6 +292,7 @@ A person picks one of two looks in Settings, for the device and for every worksp
 | --- | --- | --- | --- |
 | Title bar, and what stands in it | `--bar-h`, `--bar-item` | 40px, 28px | 32px, 24px |
 | Rail, and its tiles | `--rail-w`, `--rail-tile` | 72px, 40px | 52px, 32px |
+| A logo or tile in a line, a list and a card | `--mark-sm`, `--mark-md`, `--mark-lg` | 24px, 32px, 44px | 20px, 26px, 36px |
 | Page list, until it is resized | `--list-w` | 240px | 216px |
 | Header of a page, a list or a window | `--head-h` | 48px | 36px |
 | Row in a list | `--row-h` | 28px | 24px |
@@ -306,7 +307,7 @@ A person picks one of two looks in Settings, for the device and for every worksp
 
 **The Token Rule.** A part reads a token and never asks which look it is in. There is no `compact` prop and no second component.
 
-**What gets tighter.** Heights of bars, rows and controls, and the space between things. Give it a token from the table. `--space-*` carries the number of the Tailwind step it equals in Default.
+**What gets tighter.** Heights of bars, rows and controls, the space between things, and the logos and tiles that set a height. Give it a token from the table. `--space-*` carries the number of the Tailwind step it equals in Default.
 
 **What does not.** Type, icons, corners, colour and motion. Marks such as badges, avatars, counts, checkboxes and switches. The space inside a row or a button, where a plain step such as `gap-2` is right. A place that is meant to be calm, such as Home, and a width that text or content needs.
 
@@ -386,6 +387,10 @@ A person or a workspace is its first letter on a mark: round and grey for a pers
 A menu is a popover with 7px corners and 4px padding. Its rows match list rows. Windows such as search, settings and dialogs have 8px corners and sit over a scrim.
 
 Settings is one window with a header as high as a page's. Under it a row of underlined tabs picks You, Workspace or the instance, and a list on the left picks the page. A page is a stack of headings, each over a card of rows. A row shows a name, its value and a control, and no line that explains it. On a phone the window fills the screen and the list becomes a row that scrolls sideways.
+
+**Windows for choosing.** Blocks and apps are chosen from a grid of tiles, each a logo with its name and one short line. The window is as wide as its columns, so a smaller logo makes a smaller window, and the columns are picked so that the last row is full. Its measures are the `--shelf-*` tokens, set for each size of logo and for both looks. A mark stands on the upper right corner of the logo. A square orange tick is a choice that nothing has happened to yet, and the window's button counts those. A round mark is a fact: a grey check for what is here already and a green one for what was just added. An empty box or a plus shows under the pointer only. The arrow keys move between tiles. On a phone the window is a sheet from below.
+
+Search keeps the window's height, so it never jumps. A window with tabs keeps its top edge in place, so the tabs stay under the pointer.
 
 A form or a question is a small window with its actions at the lower right. A question names what will happen in its title and repeats the verb on its button.
 

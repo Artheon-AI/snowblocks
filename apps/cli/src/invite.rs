@@ -3,53 +3,40 @@ use serde_json::Value;
 use snowblocks_actions::invite::{self as shared, about};
 
 use crate::ask::text;
-use crate::client::options;
 use crate::link::for_whom;
 use crate::lookup::short;
 use crate::output::Here;
-use crate::table::{Entry, Group};
+use crate::terminal::{Entry, Group};
 use crate::text::{Row, Text, counted};
 use crate::words::{time, with_article};
 
 pub(crate) const GROUP: Group = Group {
-    name: shared::GROUP.name,
-    about: shared::GROUP.about,
+    of: &shared::GROUP,
     commands: &[
         Entry::of(
             &shared::CREATE,
             "Example:\n  NAME invite create editor",
-            || options(&shared::CREATE, &["role"]),
+            &["role"],
             created,
         ),
         Entry::of(
             &shared::LIST,
             "Nobody can see a link again. invite renew makes a new one.",
-            Vec::new,
+            &[],
             listed,
         ),
-        Entry::of(
-            &shared::RENEW,
-            "",
-            || options(&shared::RENEW, &["invitation"]),
-            renewed,
-        ),
-        Entry::of(
-            &shared::REVOKE,
-            "",
-            || options(&shared::REVOKE, &["invitation"]),
-            revoked,
-        ),
+        Entry::of(&shared::RENEW, "", &["invitation"], renewed),
+        Entry::of(&shared::REVOKE, "", &["invitation"], revoked),
         Entry::of(
             &shared::ACCEPT,
             "In a terminal it asks for the link. Elsewhere, write the link to standard \
              input and add a dash:\n  \
              NAME invite accept - < FILE\n\n\
              Someone without an account opens the link in a browser or in the app.",
-            || options(&shared::ACCEPT, &["link"]),
+            &["link"],
             accepted,
         ),
     ],
-    refusals: shared::GROUP.refusals,
 };
 
 fn listed(answer: &Value, here: &Here) -> Text {

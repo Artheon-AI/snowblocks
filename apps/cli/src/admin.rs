@@ -6,35 +6,33 @@ use snowblocks_actions::link::{self, unseen};
 
 use crate::app::quoted;
 use crate::ask::{Wanted, text};
-use crate::client::options;
 use crate::link::for_whom;
 use crate::meaning::once;
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
 use crate::person::{about, called};
-use crate::table::{Entry, Group};
+use crate::terminal::{Entry, Group};
 use crate::text::{Row, Text, counted};
 use crate::words::time;
 use crate::work::Work;
 
 pub(crate) const GROUP: Group = Group {
-    name: shared::GROUP.name,
-    about: shared::GROUP.about,
+    of: &shared::GROUP,
     commands: &[
-        Entry::of(&shared::LIST, "", Vec::new, listed),
+        Entry::of(&shared::LIST, "", &[], listed),
         Entry::of(
             &shared::LINK,
             "In a terminal it asks for your own password. Elsewhere, write the password to \
              standard input and add a dash:\n  \
              NAME admin link mia - < FILE",
-            || options(&shared::LINK, &["person", "password"]),
+            &["person", "password"],
             linked,
         )
         .by(|work| Box::pin(link(work))),
         Entry::of(
             &shared::UNLINK,
             "Example:\n  NAME admin unlink mia",
-            || options(&shared::UNLINK, &["person"]),
+            &["person"],
             unlinked,
         )
         .by(|work| Box::pin(unlink(work))),
@@ -43,7 +41,7 @@ pub(crate) const GROUP: Group = Group {
             "In a terminal it asks for your own password. Elsewhere, write the password to \
              standard input and add a dash:\n  \
              NAME admin add mia - < FILE",
-            || options(&shared::ADD, &["person", "password"]),
+            &["person", "password"],
             changed,
         )
         .by(|work| Box::pin(change(work, true))),
@@ -52,12 +50,11 @@ pub(crate) const GROUP: Group = Group {
             "In a terminal it asks for your own password. Elsewhere, write the password to \
              standard input and add a dash:\n  \
              NAME admin remove mia - < FILE",
-            || options(&shared::REMOVE, &["person", "password"]),
+            &["person", "password"],
             changed,
         )
         .by(|work| Box::pin(change(work, false))),
     ],
-    refusals: shared::GROUP.refusals,
 };
 
 /// The administrator's own password, for what they do about this person.

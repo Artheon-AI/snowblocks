@@ -4,6 +4,7 @@ use std::time::Duration;
 use reqwest::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
 use reqwest::{Certificate, Client, Method, Url, redirect};
 use serde_json::Value;
+use snowblocks_actions::action;
 use snowblocks_actions::operations::{Operation, Request};
 use snowblocks_actions::refusal::Asked;
 use snowblocks_local::{AddressError, InstanceAddress};
@@ -12,7 +13,6 @@ use crate::client::Spoken;
 use crate::outcome::{Outcome, Problem};
 use crate::program::Words;
 use crate::session::Session;
-use crate::table;
 
 /// The instance answers within twelve seconds, also when it only says that it cannot.
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -199,7 +199,7 @@ fn asked<'a>(voice: &'a Spoken, operation: &'a Operation, signed_in: bool) -> As
     Asked {
         operation,
         voice,
-        about: table::about(&operation.id).map(|(group, entry)| (group.refusals, entry.who)),
+        about: action::about(&operation.id).map(|(group, action)| (group.refusals, action.who)),
         signed_in,
         repeats: true,
     }

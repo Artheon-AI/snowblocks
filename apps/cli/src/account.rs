@@ -5,33 +5,31 @@ use snowblocks_actions::account::{self as shared, about, own, twice};
 
 use crate::app::quoted;
 use crate::ask::{Given, Wanted, text};
-use crate::client::options;
 use crate::logout;
 use crate::lookup::short;
 use crate::outcome::{Outcome, Problem};
 use crate::output::{self, Here};
 use crate::person::{self, called};
 use crate::picture;
-use crate::table::{Entry, Group};
+use crate::terminal::{Entry, Group};
 use crate::text::{Row, Text, counted};
 use crate::words::time;
 use crate::work::Work;
 
 pub(crate) const GROUP: Group = Group {
-    name: shared::GROUP.name,
-    about: shared::GROUP.about,
+    of: &shared::GROUP,
     commands: &[
-        Entry::of(&shared::SHOW, "", Vec::new, shown),
+        Entry::of(&shared::SHOW, "", &[], shown),
         Entry::of(
             &shared::NAME,
             "Example:\n  NAME account name \"Nora Berg\"",
-            || options(&shared::NAME, &["name"]),
+            &["name"],
             name_changed,
         ),
         Entry::of(
             &shared::PHOTO,
             "Examples:\n  NAME account photo portrait.jpg\n  NAME account photo --remove",
-            || options(&shared::PHOTO, &["file"]),
+            &["file"],
             photo_changed,
         )
         .by(|work| Box::pin(change_photo(work))),
@@ -40,7 +38,7 @@ pub(crate) const GROUP: Group = Group {
             "In a terminal it asks for your password. Elsewhere, write the password to \
              standard input and add a dash:\n  \
              NAME account email nora@example.com - < FILE",
-            || options(&shared::EMAIL, &["email", "password"]),
+            &["email", "password"],
             email_changed,
         )
         .by(|work| Box::pin(change_email(work))),
@@ -50,25 +48,24 @@ pub(crate) const GROUP: Group = Group {
              the new one to standard input, each on a line of its own, and add a dash:\n  \
              printf '%s\\n' \"$CURRENT\" \"$NEW\" | NAME account password -\n\n\
              The new password needs at least 15 characters.",
-            || {
-                let both = options(&shared::PASSWORD, &["password"]).into_iter();
-                both.map(|one| one.help("Read both passwords from standard input"))
-                    .collect()
-            },
+            &["password"],
             password_changed,
         )
+        .with(|options| {
+            let both = "Read both passwords from standard input";
+            options.into_iter().map(|one| one.help(both)).collect()
+        })
         .by(|work| Box::pin(change_password(work))),
-        Entry::of(&shared::SESSIONS, "", Vec::new, listed),
+        Entry::of(&shared::SESSIONS, "", &[], listed),
         Entry::of(
             &shared::END,
             "Ending the session of this terminal is the same as NAME logout.\n\n\
              Example:\n  NAME account end \"Firefox on Linux\"",
-            || options(&shared::END, &["session"]),
+            &["session"],
             ended,
         )
         .by(|work| Box::pin(end(work))),
     ],
-    refusals: shared::GROUP.refusals,
 };
 
 async fn change_photo(work: &mut Work<'_>) -> Result<Value, Outcome> {

@@ -6,26 +6,24 @@ use snowblocks_actions::block as shared;
 use snowblocks_actions::block::NO_ICON;
 
 use crate::ask::text;
-use crate::client::options;
 use crate::output::Here;
-use crate::table::{Entry, Group};
+use crate::terminal::{Entry, Group};
 use crate::text::{Row, Text, counted};
 use crate::watch;
 
 pub(crate) const GROUP: Group = Group {
-    name: shared::GROUP.name,
-    about: shared::GROUP.about,
+    of: &shared::GROUP,
     commands: &[
         Entry::of(
             &shared::LIST,
             "In JSON, position is where NAME block watch --after can go on from.",
-            Vec::new,
+            &[],
             listed,
         ),
         Entry::of(
             &shared::APPS,
             "Examples:\n  NAME block apps\n  NAME block apps CRM",
-            || options(&shared::APPS, &["words"]),
+            &["words"],
             offered,
         ),
         Entry::of(
@@ -36,36 +34,33 @@ pub(crate) const GROUP: Group = Group {
              NAME block add Salesforce --part acme\n  \
              NAME block add Timesheets time.example.com --icon tasks\n  \
              NAME block add Gmail --name \"My Gmail\" --personal",
-            || either_spelling(options(&shared::ADD, &["app", "address"])),
+            &["app", "address"],
             added,
-        ),
+        )
+        .with(either_spelling),
         Entry::of(
             &shared::EDIT,
             "Example:\n  NAME block edit HubSpot --name \"Sales CRM\" --colour teal",
-            || either_spelling(options(&shared::EDIT, &["block"])),
+            &["block"],
             edited,
-        ),
+        )
+        .with(either_spelling),
         Entry::of(
             &shared::SHARE,
             "In a terminal it asks for the name of the block. Elsewhere, give the name with \
              --confirm:\n  \
              NAME block share \"Team mail\" --confirm \"Team mail\"",
-            || options(&shared::SHARE, &["block"]),
+            &["block"],
             shared_with_all,
         ),
-        Entry::of(
-            &shared::REMOVE,
-            "",
-            || options(&shared::REMOVE, &["block"]),
-            removed,
-        ),
+        Entry::of(&shared::REMOVE, "", &["block"], removed),
         Entry::of(
             &shared::ARRANGE,
             "Examples:\n  \
              NAME block arrange Slack Gmail --first\n  \
              NAME block arrange HubSpot Apollo --folder Sales\n  \
              NAME block arrange Stripe --off",
-            || options(&shared::ARRANGE, &["things"]),
+            &["things"],
             arranged,
         ),
         Entry::of(
@@ -74,12 +69,12 @@ pub(crate) const GROUP: Group = Group {
              agent sets an end with --seconds or --changes.\n\n\
              In JSON each change is one line. The last line says what ended it, and the \
              position to go on from with --after.",
-            watch::options,
+            &[],
             watch::ended,
         )
+        .with(watch::options)
         .by(|work| Box::pin(watch::run(work))),
     ],
-    refusals: shared::GROUP.refusals,
 };
 
 /// People write a colour in two ways, and help shows one.

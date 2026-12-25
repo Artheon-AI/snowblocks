@@ -5,10 +5,10 @@ use std::io::Read;
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
+use snowblocks_actions::Refusal;
 use snowblocks_actions::picture::TOO_LARGE;
 
 use crate::outcome::Problem;
-use crate::table::Refusal;
 use crate::work::Work;
 
 /// What the instance takes at most.

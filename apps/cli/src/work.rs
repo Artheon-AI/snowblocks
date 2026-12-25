@@ -4,7 +4,7 @@
 //! Most of it is what the shared actions work with too, and is passed on to them.
 use clap::ArgMatches;
 use serde_json::{Value, json};
-use snowblocks_actions as actions;
+use snowblocks_actions::{self as actions, Action};
 
 use crate::app::{App, Call};
 use crate::ask::Wanted;
@@ -16,7 +16,6 @@ use crate::outcome::{Outcome, Problem};
 use crate::output::{self, Here};
 use crate::program::Caller;
 use crate::store::ChosenWorkspace;
-use crate::table::Entry;
 use crate::text::Text;
 
 pub(crate) use snowblocks_actions::work::Place;
@@ -26,7 +25,7 @@ pub(crate) struct Work<'a> {
     pub(crate) typed: &'a ArgMatches,
     pub(crate) person: &'a Person<'a>,
     caller: &'a Caller,
-    entry: &'static Entry,
+    action: &'static Action,
     shared: actions::Work<'a>,
     call: &'a mut Call,
 }
@@ -34,7 +33,7 @@ pub(crate) struct Work<'a> {
 impl<'a> Work<'a> {
     /// `given` is what was typed, as the shared actions take it.
     pub(crate) fn new(
-        entry: &'static Entry,
+        action: &'static Action,
         person: &'a Person<'a>,
         caller: &'a Caller,
         typed: &'a ArgMatches,
@@ -46,7 +45,7 @@ impl<'a> Work<'a> {
             typed,
             person,
             caller,
-            entry,
+            action,
             shared: actions::Work::new(person, given),
             call,
         }
@@ -84,10 +83,7 @@ impl<'a> Work<'a> {
 
     /// Do what the shared action of this command does.
     pub(crate) async fn act(&mut self) -> Result<Value, Outcome> {
-        match self.entry.action {
-            Some(action) => action.with(&mut self.shared).await,
-            None => Err(self.app.not_signed_in().into()),
-        }
+        self.action.with(&mut self.shared).await
     }
 
     /// Who acts, as the API takes it.
@@ -165,7 +161,7 @@ impl<'a> Work<'a> {
     }
 
     /// Say what only this command knows about a failure, and leave what is known about the call.
-    pub(crate) fn end(self, entry: &Entry, answer: Result<Value, Outcome>) -> Outcome {
+    pub(crate) fn end(self, answer: Result<Value, Outcome>) -> Outcome {
         self.call.here = self.here();
         if !self.shared.sent().is_empty() {
             self.call.sent.clone_from(self.shared.sent());
@@ -178,8 +174,8 @@ impl<'a> Work<'a> {
         let open = |problem: &Problem| problem.error == logout::MAY_BE_OPEN;
         let look = match &outcome {
             Outcome::Unknown(problem) if open(problem) => None,
-            _ => entry.look,
+            _ => self.action.look,
         };
-        self.shared.explained(entry.who, look, outcome)
+        self.shared.explained(self.action.who, look, outcome)
     }
 }

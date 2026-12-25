@@ -7,7 +7,6 @@ use snowblocks_actions::block::{WATCH, seen};
 use tokio::time::{Instant, sleep, timeout_at};
 
 use crate::block::marked;
-use crate::client;
 use crate::operations::Values;
 use crate::outcome::Outcome;
 use crate::output::{Here, note_text};
@@ -18,13 +17,12 @@ use crate::work::Work;
 /// How long a client waits before it tries an instance again that is away.
 const PAUSE: Duration = Duration::from_millis(500);
 
-pub(crate) fn options() -> Vec<Arg> {
+pub(crate) fn options(options: Vec<Arg>) -> Vec<Arg> {
     let number = |option: Arg| match option.get_id().as_str() {
         "seconds" => option.value_parser(value_parser!(u64).range(1..=86_400)),
         "changes" => option.value_parser(value_parser!(u64).range(1..)),
         _ => option.value_parser(value_parser!(i64).range(0..)),
     };
-    let options = client::options(&WATCH, &[]);
     options.into_iter().map(number).collect()
 }
 

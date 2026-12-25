@@ -3,22 +3,20 @@ use serde_json::Value;
 use snowblocks_actions::member as shared;
 
 use crate::ask::text;
-use crate::client::options;
 use crate::output::Here;
 use crate::person::{about, called};
-use crate::table::{Entry, Group};
+use crate::terminal::{Entry, Group};
 use crate::text::{Row, Text, counted};
 use crate::words::{role_name, time, with_article};
 
 pub(crate) const GROUP: Group = Group {
-    name: shared::GROUP.name,
-    about: shared::GROUP.about,
+    of: &shared::GROUP,
     commands: &[
-        Entry::of(&shared::LIST, "", Vec::new, listed),
+        Entry::of(&shared::LIST, "", &[], listed),
         Entry::of(
             &shared::ROLE,
             "Example:\n  NAME member role nora admin",
-            || options(&shared::ROLE, &["member", "role"]),
+            &["member", "role"],
             changed,
         ),
         Entry::of(
@@ -26,11 +24,10 @@ pub(crate) const GROUP: Group = Group {
             "In a terminal it asks for the name of the member. Elsewhere, give the \
              name with --confirm:\n  \
              NAME member remove nora --confirm nora",
-            || options(&shared::REMOVE, &["member"]),
+            &["member"],
             removed,
         ),
     ],
-    refusals: shared::GROUP.refusals,
 };
 
 fn listed(answer: &Value, here: &Here) -> Text {

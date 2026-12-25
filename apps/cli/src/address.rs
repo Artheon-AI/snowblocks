@@ -11,7 +11,6 @@ use tokio::time::{Instant, sleep};
 
 use crate::app::App;
 use crate::choice::Choice;
-use crate::client::options;
 use crate::instance;
 use crate::login;
 use crate::logout;
@@ -19,7 +18,7 @@ use crate::outcome::{Outcome, Problem};
 use crate::output::{self, Here};
 use crate::session;
 use crate::store::{SignIn, Store};
-use crate::table::{Entry, Group};
+use crate::terminal::{Entry, Group};
 use crate::text::{Row, Text};
 use crate::work::Work;
 
@@ -27,20 +26,18 @@ use crate::work::Work;
 const PATIENCE: Duration = Duration::from_secs(20);
 
 pub(crate) const GROUP: Group = Group {
-    name: shared::GROUP.name,
-    about: shared::GROUP.about,
+    of: &shared::GROUP,
     commands: &[
-        Entry::of(&shared::SHOW, "", Vec::new, shown),
+        Entry::of(&shared::SHOW, "", &[], shown),
         Entry::of(
             &shared::USE,
             "Example:\n  NAME address use crm.example.com",
-            || options(&shared::USE, &["domain"]),
+            &["domain"],
             used,
         )
         .by(|work| Box::pin(use_domain(work))),
-        Entry::of(&shared::REMOVE, "", Vec::new, removed).by(|work| Box::pin(remove(work))),
+        Entry::of(&shared::REMOVE, "", &[], removed).by(|work| Box::pin(remove(work))),
     ],
-    refusals: shared::GROUP.refusals,
 };
 
 /// As someone opens it.

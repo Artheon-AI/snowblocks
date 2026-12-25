@@ -3,13 +3,13 @@
 //! `main.rs` is the one that people install. `apps/cli-dev` is ours and adds what only
 //! development needs, so nothing of that may come here. `tests/released.rs` checks it.
 //!
-//! What a command does moves to `crates/actions`, which the server uses too, one group after the
-//! other. `block` is there. Here it has its options and how a person reads its answers.
+//! What someone can do is in the table of `crates/actions`, which the server uses too. Here is how
+//! it looks in a terminal, and what only a terminal does.
 //!
-//! - `table` is the one table of commands for people. Each group has a file, like `block`.
+//! - `terminal` has a command for each action. Each group has a file, like `block`.
 //! - `work` is what such a command works with: the person, what they typed and the workspace.
 //! - `client` runs the shared actions as one person, over HTTP.
-//! - `link` makes links that hand someone access, for `invite` and `admin`.
+//! - `link` says who can open a link that hands someone access, for `invite` and `admin`.
 //! - `ask` asks a person for a secret or a confirmation, and reads standard input.
 //! - `output` decides between text and JSON, and `text` is the style of the text.
 //! - `choice` says which instance and which workspace a command is for, and why. Every answer
@@ -51,7 +51,7 @@ mod session;
 mod setup;
 mod status;
 mod store;
-mod table;
+mod terminal;
 mod text;
 mod watch;
 mod work;
@@ -68,7 +68,7 @@ pub use crate::output::print;
 pub use crate::program::{Caller, Pending, Program, Released, Words};
 pub use crate::session::{OTHER_INSTANCE, Session, signed_in};
 pub use crate::store::{KeptIn, Store};
-pub use crate::table::{command_for, covers};
+pub use crate::terminal::{command_for, covers};
 pub use snowblocks_actions::meaning::{is_secret, new_id, once};
 pub use snowblocks_actions::operations::{self, Field, Operation, Values, operations};
 pub use snowblocks_actions::outcome::{Outcome, Problem};

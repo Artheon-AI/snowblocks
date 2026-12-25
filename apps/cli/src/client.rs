@@ -16,7 +16,7 @@ use crate::operations::{Operation, Values, option};
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
 use crate::program::{Caller, Words};
-use crate::table::{self, Entry, whole_name};
+use crate::terminal::{self, Entry, command_for};
 use crate::text::Text;
 
 /// What this command line calls the arguments and the other commands.
@@ -34,7 +34,7 @@ impl Spoken {
     pub(crate) fn about(words: &'static Words, operation: &str) -> Self {
         Self {
             words,
-            entry: table::about(operation).map(|(_, entry)| entry),
+            entry: command_for(operation).and_then(|command| terminal::find(&command)),
             whole: false,
         }
     }
@@ -42,7 +42,7 @@ impl Spoken {
 
 impl Voice for Spoken {
     fn argument(&self, name: &str) -> String {
-        let options = self.entry.map(|entry| (entry.options)());
+        let options = self.entry.map(Entry::options);
         let mut options = options.into_iter().flatten();
         let found = options.find(|option| option.get_id() == name);
         let place = found.filter(Arg::is_positional);
@@ -218,10 +218,15 @@ impl Client for Person<'_> {
     }
 
     fn secret(&self, _name: &str, what: &str, given: Option<&str>) -> Result<String, Problem> {
+        let operations = self
+            .spoken
+            .entry
+            .map_or(&[][..], |one| one.action.operations);
+        let command = operations.first().and_then(|id| command_for(id));
         let wanted = Wanted {
             what,
             how: Wanted::HOW,
-            example: format!("{} -", self.spoken.entry.map_or_default(whole_name)),
+            example: format!("{} -", command.unwrap_or_default()),
         };
         self.read_secret(&wanted, given)
     }
@@ -278,9 +283,9 @@ pub(crate) fn options(action: &Action, places: &[&str]) -> Vec<Arg> {
 
 /// What was typed, as the shared actions take it. `given` has a flag as text and one of several
 /// values alone.
-pub(crate) fn values(entry: &Entry, given: &Values) -> Values {
+pub(crate) fn values(options: &[Arg], given: &Values) -> Values {
     let mut values = given.clone();
-    for option in (entry.options)() {
+    for option in options {
         let Some(value) = values.get_mut(option.get_id().as_str()) else {
             continue;
         };

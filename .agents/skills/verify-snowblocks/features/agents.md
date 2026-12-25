@@ -6,7 +6,7 @@ A person lets a program such as Claude Code or Codex work as them, and it does w
 
 - **Connecting:** the program registers itself, opens a page in the browser, and gets an access for an hour that it renews.
 - **The page** names the program as its own claim, the instance, the account and where the access goes. **Allow** and **Don’t allow**.
-- **Tools** at `/mcp`, made from the actions in `crates/actions`: those about blocks.
+- **Tools** at `/mcp`, made from the actions in `crates/actions`. Those that ask for a password, take a file or belong to one machine are no tools, and say why there.
 - **What ends it:** a new password, 90 days without use, a code or a renewal that is used twice.
 - **What it can never do:** change a password, sign anyone in, or use its access anywhere but at `/mcp`.
 

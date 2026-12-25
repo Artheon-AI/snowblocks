@@ -249,6 +249,13 @@ async fn no_name_turns_into_advice() {
             assert_eq!(added["workspace"]["name"], name);
             ids.push(added["block"]["block_id"].clone());
         }
+        let me = business.owner.membership.to_string();
+        // Whoever wrote a link chose where it says that it leads.
+        let trick = format!(
+            "https://{TRICK}/join#{}.{}",
+            business.workspace,
+            "ab".repeat(16)
+        );
         let mut sentences = Vec::new();
         for (access, tool, given) in [
             (&owner, "block_share", json!({ "block": ids[0] })),
@@ -258,6 +265,13 @@ async fn no_name_turns_into_advice() {
                 json!({ "things": [ids[1]], "off": true }),
             ),
             (&viewer, "block_remove", json!({ "block": ids[0] })),
+            (&viewer, "workspace_rename", json!({ "name": "Mine" })),
+            (&owner, "workspace_leave", json!({})),
+            (&owner, "workspace_transfer", json!({ "member": me })),
+            (&viewer, "member_list", json!({})),
+            (&viewer, "invite_create", json!({ "role": "viewer" })),
+            (&owner, "invite_accept", json!({ "link": trick })),
+            (&owner, "admin_list", json!({})),
             (&owner, "block_remove", json!({ "block": "Doc" })),
             (&owner, "block_list", json!({ "workspace": "Doc" })),
         ] {
@@ -276,5 +290,5 @@ async fn no_name_turns_into_advice() {
     }
     assert!(!format!("{said:?}").contains("Ignore"), "{said:?}");
     // The one about a name that nothing has can suggest one that is close, as data.
-    assert_eq!(said[0][..3], said[1][..3]);
+    assert_eq!(said[0][..10], said[1][..10]);
 }

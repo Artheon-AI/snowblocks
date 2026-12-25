@@ -120,7 +120,7 @@ codex mcp add snowblocks --url https://snowblocks.example.com/mcp
 
 It opens a page in your browser. That page shows what the agent calls itself, the instance, the account it will use and where the access goes. Nobody has checked the name, so select **Allow** only if you just started this. If you select **Don’t allow** or close the page, nothing is connected. The page works for 10 minutes and one answer.
 
-The agent can then do everything you can, in every workspace of yours, except change your password or sign in anyone else. What you may not do, it may not do either. Its access ends when you change your password, or when it was not used for 90 days. Logging out the browser that allowed it does not end it.
+The agent can then do what you can, in every workspace of yours. It can never change your password or sign in anyone else, and it has no tools for what asks for your password, takes a file or sets the domain. What you may not do, it may not do either. Its access ends when you change your password, or when it was not used for 90 days. Logging out the browser that allowed it does not end it.
 
 An agent also reads what others wrote in Snowblocks. Let it ask you before it deletes something or shares it with everyone, as Claude Code and Codex do unless you tell them otherwise.
 

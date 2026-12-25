@@ -130,7 +130,7 @@ pub(crate) fn is_for_programs() -> bool {
 /// Print the answer and end with this code.
 pub fn print(output: &Value, code: u8, call: &Call) -> ExitCode {
     let done = code == 0;
-    let entry = call.command.as_deref().and_then(crate::table::find);
+    let entry = call.command.as_deref().and_then(crate::terminal::find);
     let text: Option<fn(&Value, &Here) -> Text> = match call.command.as_deref() {
         None if done => Some(status::near),
         Some(login::NAME) => Some(login::signed_in),

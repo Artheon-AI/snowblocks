@@ -4,23 +4,21 @@ use serde_json::{Value, json};
 use snowblocks_actions::workspace as shared;
 
 use crate::ask::text;
-use crate::client::options;
 use crate::instances::instead;
 use crate::lookup::one;
 use crate::outcome::Outcome;
 use crate::output::Here;
 use crate::person::called;
 use crate::picture;
-use crate::table::{Entry, Group};
+use crate::terminal::{Entry, Group};
 use crate::text::{Row, Text};
 use crate::words::role_name;
 use crate::work::{Place, Work};
 
 pub(crate) const GROUP: Group = Group {
-    name: shared::GROUP.name,
-    about: shared::GROUP.about,
+    of: &shared::GROUP,
     commands: &[
-        Entry::of(&shared::LIST, "", Vec::new, listed),
+        Entry::of(&shared::LIST, "", &[], listed),
         Entry::of(
             &shared::USE,
             "It counts for every command there that names none. What comes first is -w, then \
@@ -28,27 +26,27 @@ pub(crate) const GROUP: Group = Group {
              which names both:\n  \
              {\"instance\": \"https://blocks.example.com\", \"workspace\": \"North\"}\n\n\
              Nothing changes for anyone else, and nothing in the workspace.",
-            || options(&shared::USE, &["name"]),
+            &["name"],
             chosen,
         )
         .by(|work| Box::pin(choose(work))),
         Entry::of(
             &shared::CREATE,
             "Example:\n  NAME workspace create \"North Sea\"",
-            || options(&shared::CREATE, &["name"]),
+            &["name"],
             created,
         ),
         Entry::of(
             &shared::RENAME,
             "Example:\n  NAME workspace rename \"North Sea\" -w North",
-            || options(&shared::RENAME, &["name"]),
+            &["name"],
             renamed,
         ),
         Entry::of(
             &shared::PICTURE,
             "Examples:\n  NAME workspace picture logo.png -w North\n  \
              NAME workspace picture --remove -w North",
-            || options(&shared::PICTURE, &["file"]),
+            &["file"],
             picture_changed,
         )
         .by(|work| Box::pin(change_picture(work))),
@@ -57,7 +55,7 @@ pub(crate) const GROUP: Group = Group {
             "In a terminal it asks for the name of the workspace. Elsewhere, give the \
              name with --confirm:\n  \
              NAME workspace transfer nora -w North --confirm North",
-            || options(&shared::TRANSFER, &["member"]),
+            &["member"],
             transferred,
         ),
         Entry::of(
@@ -65,7 +63,7 @@ pub(crate) const GROUP: Group = Group {
             "In a terminal it asks for the name of the workspace. Elsewhere, give the \
              name with --confirm:\n  \
              NAME workspace leave -w North --confirm North",
-            Vec::new,
+            &[],
             left,
         ),
         Entry::of(
@@ -73,11 +71,10 @@ pub(crate) const GROUP: Group = Group {
             "In a terminal it asks for the name of the workspace. Elsewhere, give the \
              name with --confirm:\n  \
              NAME workspace delete -w North --confirm North",
-            Vec::new,
+            &[],
             deleted,
         ),
     ],
-    refusals: shared::GROUP.refusals,
 };
 
 async fn choose(work: &mut Work<'_>) -> Result<Value, Outcome> {

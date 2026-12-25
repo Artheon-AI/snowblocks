@@ -26,6 +26,7 @@ import { onlyThisComputer } from "@/lib/address";
 import { inText, useDesktop, useInstanceHost } from "@/lib/desktop";
 import { continueHere } from "@/lib/focus";
 import { setups } from "@/lib/held-link";
+import { isOwn } from "@/lib/machine";
 import { notKept } from "@/lib/session-cookie";
 import { cn } from "@/lib/utils";
 import { forget } from "@/sync/kept";
@@ -169,7 +170,11 @@ export function InstanceGate({
         <h1 id="status-title" className="font-medium">
           Snowblocks
         </h1>
-        <p className="font-mono text-xs break-all text-text-2">{apiBaseUrl}</p>
+        {isOwn(apiBaseUrl) ? (
+          <p className="text-text-2">This machine</p>
+        ) : (
+          <p className="font-mono text-xs break-all text-text-2">{apiBaseUrl}</p>
+        )}
         {desktop && (
           <button type="button" className={`${choice} w-full`} onClick={desktop.manage}>
             Connections

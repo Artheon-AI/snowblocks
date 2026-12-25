@@ -220,6 +220,7 @@ export async function checkThisMachine({ browser, openApp, start, vault }: Tools
     await button("Continue").click();
     await titled("Create your account");
     await page.getByText("On this machine. You will be its administrator.").waitFor();
+    assert(!(await page.locator("body").innerText()).includes("127.0.0.1"), "It shows a number");
     // The link was only in the memory of that page, and nobody has to look for another one.
     await relaunch();
     await titled("Create your account");

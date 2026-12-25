@@ -1,6 +1,6 @@
 # 4. Accounts and sign-in
 
-Date: 2026-12-22. Status: accepted. Changed on 2026-12-23: Snowblocks sends no email any more. Changed on 2026-12-24: the command line signs in too.
+Date: 2026-12-22. Status: accepted. Changed on 2026-12-23: Snowblocks sends no email any more. Changed on 2026-12-24: the command line signs in too. Changed on 2026-12-25: an instance can have several administrators.
 
 ## Context
 
@@ -31,10 +31,23 @@ An address is a name and nothing else. Nothing is sent to it, so nobody confirms
 `AccountTurn::set_password` in [turn.rs](../../apps/server/src/accounts/turn.rs) is the only way, for a person, a link and the operator. It holds the account, so a sign-in or another change at the same moment waits and then sees the new password. In one transaction it replaces the hash, ends sessions, ends an open link, and writes down what happened.
 
 - **Change it** in **Settings → You** or in a terminal, with the current password. Every other session ends, in browsers, desktop apps and terminals. The one that was used stays, because the person is there and may have unfinished work.
-- **Forgot it.** An instance administrator makes a link that works once, for a day, and hands it over. Opening it spends nothing, because chat apps open links to show a preview. They confirm that with their own password. They never see or choose anyone's password, and cannot do this for another administrator.
-- **An administrator who forgot theirs** uses `just recover-admin` on the host.
+- **Forgot it.** An instance administrator makes a link that works once, for a day, and hands it over. Opening it spends nothing, because chat apps open links to show a preview. They confirm that with their own password. They never see or choose anyone's password.
+- **An administrator who forgot theirs** gets a link from another one. Whoever is the only one uses `just recover-admin` on the host.
 
 A reset ends every session and signs nobody in.
+
+### Several people can administer an instance
+
+An instance with one administrator depends on one person, and on the host when that person is locked out. So administrators have the same powers, also over each other: each can make a link for another one, make someone an administrator and end that. There is no first among them. A rank would need rules of its own, and whoever has it would again be the one nobody can help.
+
+- **It opens no workspace.** Access comes only from a membership, so an administrator sees the workspaces that they belong to and no others.
+- **Making and removing one needs your own password**, as making a link does. A browser that was left open is not enough. Someone who stops does the same.
+- **One always stays, and PostgreSQL decides it.** A trigger refuses the change that would leave none. Two who stop at the same moment each see that the other one is still there, so a check in the server alone would let both go. The trigger holds the row of the installation while it looks, so they follow each other.
+- **Two who act on each other do not wait for each other for good.** `AccountTurn::take_with` holds both accounts in the same order for everyone, and then looks again whether the one who asks still is an administrator.
+- **Links end with the powers of whoever made them.** Otherwise a removed administrator could still use a link that they made for a colleague, and be that colleague.
+- **Nobody makes a link for themselves.** They know their password and change it in Settings, which keeps this device signed in.
+
+The cost is that any administrator can remove all the others. It is written down for each of them, and the operator of the host can still set the password of whoever is left with `just recover-admin`.
 
 ### An administrator is seen, not stopped
 
@@ -66,5 +79,5 @@ Nobody holds a database connection while they wait or while a password is checke
 
 - A stranger can slow down sign-in for one account. We never lock an account, because that would give strangers a way to keep people out.
 - With a working invitation someone can still find out whether a username or an address is taken, up to 20 times a day. Someone who is signed in can do the same with addresses.
-- Nobody can reset their own password. They need an administrator, and an administrator needs the host. We left out recovery codes. We would add them together with a second factor, which needs them.
+- Nobody can reset their own password. They need an administrator, and the only administrator needs the host. We left out recovery codes. We would add them together with a second factor, which needs them.
 - Passkeys, one-time codes and OpenID Connect fit beside this. Each ends in the same session, and none needs another table for sessions.

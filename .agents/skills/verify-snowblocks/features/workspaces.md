@@ -1,12 +1,12 @@
 # Workspaces
 
-People work in one or more separate workspaces. The instance administrator creates them, and each has exactly one Owner.
+People work in one or more separate workspaces. An instance administrator creates them, and each has exactly one Owner.
 
 ## Sub-features
 
 - **Switch** between the workspaces a person belongs to.
 - **Choose** one for the commands of a terminal.
-- **Create**, only for the instance administrator.
+- **Create**, only for an instance administrator.
 - **Rename**, for the Owner and Admins. Everyone sees it at once.
 - **Transfer ownership**, **leave** and **delete**.
 

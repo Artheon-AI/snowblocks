@@ -13,6 +13,7 @@ import {
 } from "react";
 
 import { Leave } from "@/components/landing";
+import type { Person } from "@/components/person";
 import { StatusPanel, Waiting, WindowBar } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
 import { AccountWindow } from "@/features/account/account-window";
@@ -57,7 +58,7 @@ export function WorkspaceGate({
   firstSetup,
   begun,
   refresh: check,
-  username,
+  person: signedIn,
   loggedOut,
   header,
   account,
@@ -65,7 +66,8 @@ export function WorkspaceGate({
   held,
   ready,
 }: AccessProps & {
-  username: string;
+  /** Who signed in, as they were called then. */
+  person: Person;
   /** Call once there is a workspace, because the next one is not the first. */
   begun: () => void;
   /** They ended the session of this browser or app. */
@@ -208,15 +210,16 @@ export function WorkspaceGate({
       replace: asked,
     });
   }
+  const person = access.data?.person ?? signedIn;
   /** The accounts here, for whoever helps people who are locked out. */
-  const helping = { client, actor, username, signedOut: refresh };
+  const helping = { client, actor, username: person.username, signedOut: refresh };
   /** A page without a workspace. The rest of the account is one click away. */
   function landing(content: ReactNode, { back = false, settings = true } = {}) {
     const helps = access.data?.can_create && !access.data.workspaces.length;
     return (
       <StatusPanel header={back ? <Leave /> : header}>
         {content}
-        <SignedInAs {...{ client, actor, username }} changed={loggedOut}>
+        <SignedInAs {...{ client, actor, person }} changed={loggedOut}>
           {settings && (
             <AccountWindow>
               {account}
@@ -337,7 +340,7 @@ export function WorkspaceGate({
           {...{
             client,
             actor,
-            username,
+            person,
             current,
             workspaces,
             enter,

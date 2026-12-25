@@ -1,14 +1,16 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 
+import { accounts, ownAccount } from "@/features/account/queries";
 import { privateRequest } from "@/lib/api";
 import { useWhileShown } from "@/lib/while-shown";
 import type { TeamProps } from "./types";
 
 const invitations = ["invitations"];
 const members = ["members"];
-/** Read the lists of people again, because one of them changed. */
+/** Read whatever names people again, because one of them changed. */
 export function peopleChanged(cache: QueryClient) {
-  for (const queryKey of [members, invitations]) void cache.invalidateQueries({ queryKey });
+  for (const queryKey of [members, invitations, ownAccount, accounts])
+    void cache.invalidateQueries({ queryKey });
 }
 
 /** The invitations of a workspace. Whoever shows them twice reads them once. */

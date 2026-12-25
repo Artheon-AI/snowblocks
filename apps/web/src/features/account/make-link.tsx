@@ -3,6 +3,7 @@ import { useRef, useState, type SubmitEvent } from "react";
 
 import { Field, heldUp, Whose } from "@/components/field";
 import { More } from "@/components/more";
+import { called } from "@/components/person";
 import {
   AlertDialogCancel,
   AlertDialogDescription,
@@ -48,7 +49,7 @@ export function CancelLink({
         size="sm"
         variant="ghost"
         className="max-sm:h-11 max-sm:flex-1"
-        aria-label={`Cancel link for ${account.username}`}
+        aria-label={`Cancel link for ${called(account)}`}
         disabled={busy}
         focusableWhenDisabled
         onClick={cancel}
@@ -111,7 +112,7 @@ export function MakeLink({
   }
   return (
     <form method="post" noValidate className="contents" onSubmit={(event) => void submit(event)}>
-      <AlertDialogTitle>Make a link for {account.username}?</AlertDialogTitle>
+      <AlertDialogTitle>Make a link for {called(account)}?</AlertDialogTitle>
       <AlertDialogDescription className="wrap-anywhere">
         They can set a new password with it within 24 hours.
         {replaces && " The earlier link stops working at once."}{" "}

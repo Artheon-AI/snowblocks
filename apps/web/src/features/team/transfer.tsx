@@ -1,5 +1,6 @@
 import { useRef, useState, type SubmitEvent } from "react";
 
+import { called, PersonName } from "@/components/person";
 import { AlertDialogDescription, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import {
   Select,
@@ -43,7 +44,8 @@ export function Transfer({
   const target = others.find((member) => member.membership_id === chosen?.membership_id);
   const gone = chosen && !target;
   const invitations = useInvitations(props).data?.invitations.filter(
-    ({ state, role, invited_by }) => state === "pending" && role === "admin" && invited_by === me,
+    ({ state, role, invited_by }) =>
+      state === "pending" && role === "admin" && invited_by.username === me,
   );
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
@@ -116,14 +118,16 @@ export function Transfer({
             className="w-full sm:h-(--ctl-lg)"
           >
             <span id="new-owner-value" className="min-w-0 truncate">
-              <SelectValue>{() => target?.username ?? "Choose a member"}</SelectValue>
+              <SelectValue>
+                {() => (target ? <PersonName person={target} /> : "Choose a member")}
+              </SelectValue>
             </span>
           </SelectTrigger>
           <SelectContent>
             <SelectGroup>
               {others.map((member) => (
                 <SelectItem key={member.membership_id} value={member.membership_id}>
-                  <span className="wrap-anywhere">{member.username}</span>{" "}
+                  <PersonName person={member} />{" "}
                   <span className="text-text-2">{roleNames[member.role]}</span>
                 </SelectItem>
               ))}
@@ -133,7 +137,7 @@ export function Transfer({
         {wrong && !gone && <Problem id="new-owner-problem">Choose who becomes the Owner.</Problem>}
         {gone && (
           <Problem id="new-owner-problem">
-            {chosen.username} is no longer a member. Choose someone else.
+            {called(chosen)} is no longer a member. Choose someone else.
           </Problem>
         )}
       </div>
@@ -146,7 +150,7 @@ export function Transfer({
         </p>
       )}
       {problem === "changed" && target && (
-        <Problem>{target.username}’s access or yours changed. Check it and try again.</Problem>
+        <Problem>{called(target)}’s access or yours changed. Check it and try again.</Problem>
       )}
       {problem === "unknown" && (
         <Problem>Could not confirm the transfer. Try again. It won’t be done twice.</Problem>

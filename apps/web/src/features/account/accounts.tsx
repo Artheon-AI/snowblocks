@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 
 import { CopyLink } from "@/components/copy-link";
 import { LaunchFailure, useLaunch } from "@/components/outside";
+import { called, PersonName } from "@/components/person";
 import { AlertDialog, AlertDialogContent } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { ask, privateRequest } from "@/lib/api";
@@ -128,9 +129,9 @@ function List({
           <CopyLink
             key={made.link}
             link={made.link}
-            label={`Link for ${made.account.username}`}
+            label={`Link for ${called(made.account)}`}
             hint="Send it only to them, because whoever has it can set the password. It works once, for 24 hours, and you won’t see it again."
-            copied={`Copied. Send it only to ${made.account.username}.`}
+            copied={`Copied. Send it only to ${called(made.account)}.`}
             first={copyButton}
             leave={leave}
             done={() => setMade(undefined)}
@@ -140,7 +141,7 @@ function List({
       <div role="status">
         {replaced && (
           <p className="border-b border-hair py-(--space-3) text-pretty wrap-anywhere">
-            Someone made a newer link for {made.account.username}, so yours doesn’t work any more.
+            Someone made a newer link for {called(made.account)}, so yours doesn’t work any more.
           </p>
         )}
       </div>
@@ -160,7 +161,9 @@ function List({
               className="flex min-h-(--item-h) flex-wrap items-center gap-x-3 gap-y-2 py-(--space-2-5)"
             >
               <div className="min-w-0 flex-1 basis-52">
-                <p className="font-medium wrap-anywhere">{account.username}</p>
+                <p className="flex">
+                  <PersonName person={account} className="font-medium" />
+                </p>
                 {describe(account) && (
                   <p className="text-xs text-pretty text-text-2">{describe(account)}</p>
                 )}
@@ -171,7 +174,7 @@ function List({
                     size="sm"
                     variant="outline"
                     className="max-sm:h-11 max-sm:flex-1"
-                    aria-label={`${account.link_until ? "New" : "Make"} link for ${account.username}`}
+                    aria-label={`${account.link_until ? "New" : "Make"} link for ${called(account)}`}
                     disabled={!!cancelling}
                     focusableWhenDisabled
                     onClick={() => {
@@ -199,7 +202,7 @@ function List({
       <div role="alert">
         {failed && latest(failed)?.link_until && (
           <p className="border-t border-hair py-(--space-3) text-pretty wrap-anywhere text-destructive">
-            Could not confirm that the link for {failed.username} was cancelled. Try again.
+            Could not confirm that the link for {called(failed)} was cancelled. Try again.
           </p>
         )}
       </div>

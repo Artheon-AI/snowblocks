@@ -5,6 +5,7 @@ import { useRef, useState, type SubmitEvent } from "react";
 
 import { Field, heldUp, passwordHelp, passwordHint, Whose } from "@/components/field";
 import { focusField, Page } from "@/components/landing";
+import { called } from "@/components/person";
 import { Button } from "@/components/ui/button";
 import { privateRequest } from "@/lib/api";
 import { drawSecret, type Invitation } from "@/lib/invitation";
@@ -203,7 +204,7 @@ function SetPassword({
       title="Set a new password"
       text={
         <>
-          For <strong className="text-foreground">{username}</strong>
+          For <strong className="text-foreground">{called(data)}</strong>
         </>
       }
     >

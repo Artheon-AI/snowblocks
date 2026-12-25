@@ -23,7 +23,7 @@ const crm = {
   paint: "blue",
   glyph: null,
 };
-const alex = { account_id: "fbcc382d-6a48-437e-83c0-f320faf88b44", username: "alex" };
+const alex = { account_id: "fbcc382d-6a48-437e-83c0-f320faf88b44", username: "alex", name: "alex" };
 const office = { id: "office", address, instance: instance_id };
 type Call = { command: string; payload: Record<string, unknown> };
 let calls: Call[];
@@ -128,7 +128,7 @@ beforeEach(() => {
     // oxlint-disable-next-line prefer-promise-reject-errors
     if (args.path!.endsWith("/blocks/edit")) return Promise.reject("unreachable");
     if (args.path === "/api/workspaces")
-      return reply({ can_create: operates, workspaces: listed ? [north] : [] });
+      return reply({ person: alex, can_create: operates, workspaces: listed ? [north] : [] });
     if (args.path === `/api/workspaces/${north.workspace_id}/open`) return reply(north);
     if (args.path === `/api/workspaces/${north.workspace_id}/blocks`)
       return reply({

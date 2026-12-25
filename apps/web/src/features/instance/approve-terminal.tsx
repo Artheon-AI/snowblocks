@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { heldUp } from "@/components/field";
 import { Page } from "@/components/landing";
+import { called, type Person } from "@/components/person";
 import { StatusPanel, Waiting } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
 import { CheckCode } from "@/features/account/browser-sign-in";
@@ -59,7 +60,7 @@ export function ApproveTerminal({
   actor,
   client,
   request,
-  username,
+  person,
   refresh,
   loggedOut,
 }: {
@@ -67,7 +68,7 @@ export function ApproveTerminal({
   client: SnowblocksApiClient;
   /** The last part of the link. */
   request: string;
-  username: string;
+  person: Person;
   refresh: () => void;
   loggedOut: () => void;
 }) {
@@ -166,7 +167,7 @@ export function ApproveTerminal({
             A terminal that calls itself{" "}
             <bdi className="font-medium text-foreground">{data.name}</bdi> wants to use{" "}
             <strong className="font-medium text-foreground">{window.location.host}</strong> as{" "}
-            <strong className="font-medium text-foreground">{username}</strong>.
+            <strong className="font-medium text-foreground">{called(person)}</strong>.
           </p>
         </header>
       }
@@ -203,7 +204,7 @@ export function ApproveTerminal({
         </div>
       </div>
       <SignedInAs
-        {...{ client, actor, username }}
+        {...{ client, actor, person }}
         label="Use another account"
         changed={loggedOut}
         locked={!!pending}

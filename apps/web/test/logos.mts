@@ -11,7 +11,11 @@ import { seedTeam, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 const read = (file: string) => JSON.parse(readFileSync(file, "utf8")) as unknown;
-const { apps } = read("catalog/apps.json") as { apps: { id: string; name: string }[] };
+const { apps: all } = read("catalog/apps.json") as {
+  apps: { id: string; name: string; offered: boolean }[];
+};
+/** Nobody can add one that is no longer offered. */
+const apps = all.filter(({ offered }) => offered);
 const { app: desktop } = read("apps/desktop/tauri.conf.json") as {
   app: { security: { csp: string } };
 };

@@ -52,8 +52,12 @@ A **block** that Snowblocks builds and maintains, such as **Leads** or **CRM**.
 _Avoid_: Official block, built-in block
 
 **External block**:
-A **block** that stands for a third-party app the team already uses. The app and its data stay with that service.
+A **block** that stands for a third-party app the team already uses. The app and its data stay with that service. One app can have several, such as two accounts, each under its own name.
 _Avoid_: Third-party block
+
+**Ready-made app**:
+A third-party app that Snowblocks knows by name, with its logo and its address. An **external block** made from one remembers which it is. Any other app is a team's own, with a name and an address that they type.
+_Avoid_: Template, integration, catalog app
 
 **Custom block**:
 A **block** that someone other than Snowblocks builds for Snowblocks, for their own **workspace** or for others.

@@ -37,6 +37,10 @@ check-sql:
 check-kills:
     bun run scripts/check-kills.ts
 
+# Check that each ready-made app has its logo and an address, and that none that shipped is missing.
+check-catalog:
+    bun run scripts/check-catalog.ts
+
 # Prove that every checkout gets ports of its own and that a port in use is named.
 test-ports:
     bun scripts/test-ports.ts

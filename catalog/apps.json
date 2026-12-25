@@ -1,0 +1,448 @@
+{
+  "jobs": [
+    {
+      "id": "leads",
+      "name": "Leads"
+    },
+    {
+      "id": "outreach",
+      "name": "Outreach"
+    },
+    {
+      "id": "crm",
+      "name": "CRM"
+    },
+    {
+      "id": "booking",
+      "name": "Booking"
+    },
+    {
+      "id": "advertising",
+      "name": "Advertising"
+    },
+    {
+      "id": "content",
+      "name": "Content"
+    },
+    {
+      "id": "knowledge",
+      "name": "Knowledge"
+    },
+    {
+      "id": "projects",
+      "name": "Projects"
+    },
+    {
+      "id": "automations",
+      "name": "Automations"
+    },
+    {
+      "id": "everyday",
+      "name": "Everyday"
+    }
+  ],
+  "apps": [
+    {
+      "id": "apollo",
+      "name": "Apollo",
+      "job": "leads",
+      "about": "B2B contact database with prospecting tools",
+      "address": "https://app.apollo.io",
+      "logo": "apollo.png",
+      "fit": 0.64,
+      "offered": true
+    },
+    {
+      "id": "clay",
+      "name": "Clay",
+      "job": "leads",
+      "about": "Enriches and researches lead lists",
+      "address": "https://app.clay.com",
+      "logo": "clay.png",
+      "fit": 0.74,
+      "offered": true
+    },
+    {
+      "id": "linkedin-sales-navigator",
+      "name": "LinkedIn Sales Navigator",
+      "short": "Sales Nav",
+      "job": "leads",
+      "about": "LinkedIn’s prospect search for sellers",
+      "address": "https://www.linkedin.com/sales/home",
+      "logo": "linkedin-sales-navigator.png",
+      "fit": 1,
+      "offered": true
+    },
+    {
+      "id": "instantly",
+      "name": "Instantly",
+      "job": "outreach",
+      "about": "Cold email sending and warm-up",
+      "address": "https://app.instantly.ai",
+      "logo": "instantly.png",
+      "fit": 0.7,
+      "offered": true
+    },
+    {
+      "id": "lemlist",
+      "name": "lemlist",
+      "job": "outreach",
+      "about": "Email and LinkedIn outreach sequences",
+      "address": "https://app.lemlist.com",
+      "logo": "lemlist.svg",
+      "fit": 0.64,
+      "offered": true
+    },
+    {
+      "id": "heyreach",
+      "name": "HeyReach",
+      "job": "outreach",
+      "about": "LinkedIn outreach across many accounts",
+      "address": "https://app.heyreach.io",
+      "logo": "heyreach.png",
+      "fit": 0.64,
+      "offered": true
+    },
+    {
+      "id": "attio",
+      "name": "Attio",
+      "job": "crm",
+      "about": "Flexible CRM popular with startups",
+      "address": "https://app.attio.com",
+      "logo": "attio.png",
+      "fit": 1.04,
+      "offered": true
+    },
+    {
+      "id": "hubspot",
+      "name": "HubSpot",
+      "job": "crm",
+      "about": "CRM with marketing and sales tools",
+      "address": "https://app.hubspot.com",
+      "logo": "hubspot.png",
+      "fit": 0.64,
+      "offered": true
+    },
+    {
+      "id": "salesforce",
+      "name": "Salesforce",
+      "job": "crm",
+      "about": "The large, configurable enterprise CRM",
+      "also": ["SFDC"],
+      "ask": {
+        "label": "Domain",
+        "placeholder": "acme",
+        "after": ".my.salesforce.com",
+        "hint": "The first part of the address you use for Salesforce."
+      },
+      "logo": "salesforce.svg",
+      "fit": 0.78,
+      "offered": true
+    },
+    {
+      "id": "pipedrive",
+      "name": "Pipedrive",
+      "job": "crm",
+      "about": "Pipeline CRM for small sales teams",
+      "address": "https://app.pipedrive.com",
+      "logo": "pipedrive.png",
+      "fit": 0.7,
+      "offered": true
+    },
+    {
+      "id": "highlevel",
+      "name": "HighLevel",
+      "job": "crm",
+      "about": "Agency suite for CRM and marketing",
+      "also": ["GoHighLevel", "GHL"],
+      "address": "https://app.gohighlevel.com",
+      "logo": "highlevel.png",
+      "fit": 0.64,
+      "offered": true
+    },
+    {
+      "id": "twenty",
+      "name": "Twenty",
+      "job": "crm",
+      "about": "Open-source CRM, cloud or self-hosted",
+      "address": "https://app.twenty.com",
+      "logo": "twenty.svg",
+      "fit": 0.64,
+      "offered": true
+    },
+    {
+      "id": "calendly",
+      "name": "Calendly",
+      "job": "booking",
+      "about": "Booking links for meetings",
+      "address": "https://calendly.com/app/scheduling/meeting_types/user/me",
+      "logo": "calendly.svg",
+      "fit": 0.72,
+      "offered": true
+    },
+    {
+      "id": "cal",
+      "name": "Cal.com",
+      "job": "booking",
+      "about": "Scheduling with more control",
+      "also": ["Calcom"],
+      "address": "https://app.cal.com",
+      "logo": "cal.png",
+      "fit": 0.64,
+      "offered": true
+    },
+    {
+      "id": "google-ads",
+      "name": "Google Ads",
+      "job": "advertising",
+      "about": "Search, video and display ads",
+      "also": ["AdWords", "YouTube ads"],
+      "address": "https://ads.google.com/aw/overview",
+      "logo": "google-ads.svg",
+      "fit": 0.78,
+      "offered": true
+    },
+    {
+      "id": "meta-ads-manager",
+      "name": "Meta Ads Manager",
+      "short": "Meta Ads",
+      "job": "advertising",
+      "about": "Facebook and Instagram ads",
+      "also": ["Facebook Ads", "Instagram Ads"],
+      "address": "https://adsmanager.facebook.com",
+      "logo": "meta-ads-manager.png",
+      "fit": 1,
+      "offered": true
+    },
+    {
+      "id": "linkedin-campaign-manager",
+      "name": "LinkedIn Campaign Manager",
+      "short": "LinkedIn Ads",
+      "job": "advertising",
+      "about": "LinkedIn ads",
+      "address": "https://www.linkedin.com/campaignmanager/accounts",
+      "logo": "linkedin.svg",
+      "fit": 0.74,
+      "offered": true
+    },
+    {
+      "id": "buffer",
+      "name": "Buffer",
+      "job": "content",
+      "about": "Schedules and measures social posts",
+      "address": "https://publish.buffer.com",
+      "logo": "buffer.svg",
+      "fit": 0.92,
+      "offered": true
+    },
+    {
+      "id": "canva",
+      "name": "Canva",
+      "job": "content",
+      "about": "Design tool for graphics and video",
+      "address": "https://www.canva.com/projects",
+      "logo": "canva.png",
+      "fit": 0.7,
+      "offered": true
+    },
+    {
+      "id": "webflow",
+      "name": "Webflow",
+      "job": "content",
+      "about": "Visual website builder and CMS",
+      "address": "https://webflow.com/dashboard",
+      "logo": "webflow.png",
+      "fit": 0.64,
+      "offered": true
+    },
+    {
+      "id": "notion",
+      "name": "Notion",
+      "job": "knowledge",
+      "about": "Docs, wiki and databases",
+      "address": "https://app.notion.com",
+      "logo": "notion.svg",
+      "fit": 0.8,
+      "offered": true
+    },
+    {
+      "id": "confluence",
+      "name": "Confluence",
+      "job": "knowledge",
+      "about": "Team wiki and documents",
+      "also": ["Atlassian"],
+      "ask": {
+        "label": "Site",
+        "placeholder": "acme",
+        "after": ".atlassian.net/wiki",
+        "hint": "The first part of the address you use for Confluence."
+      },
+      "logo": "confluence.png",
+      "fit": 0.64,
+      "offered": true
+    },
+    {
+      "id": "linear",
+      "name": "Linear",
+      "job": "projects",
+      "about": "Fast issue and project tracker",
+      "address": "https://linear.app/login",
+      "logo": "linear.svg",
+      "fit": 0.7,
+      "offered": true
+    },
+    {
+      "id": "jira",
+      "name": "Jira",
+      "job": "projects",
+      "about": "Atlassian’s issue and project tracker",
+      "also": ["Atlassian"],
+      "ask": {
+        "label": "Site",
+        "placeholder": "acme",
+        "after": ".atlassian.net",
+        "hint": "The first part of the address you use for Jira."
+      },
+      "logo": "jira.png",
+      "fit": 0.64,
+      "offered": true
+    },
+    {
+      "id": "asana",
+      "name": "Asana",
+      "job": "projects",
+      "about": "Team task and project manager",
+      "address": "https://app.asana.com",
+      "logo": "asana.png",
+      "fit": 1,
+      "offered": true
+    },
+    {
+      "id": "clickup",
+      "name": "ClickUp",
+      "job": "projects",
+      "about": "Tasks, docs and projects in one app",
+      "address": "https://app.clickup.com",
+      "logo": "clickup.svg",
+      "fit": 0.74,
+      "offered": true
+    },
+    {
+      "id": "n8n",
+      "name": "n8n",
+      "job": "automations",
+      "about": "Workflow builder, cloud or self-hosted",
+      "ask": {
+        "label": "Instance name",
+        "placeholder": "acme",
+        "after": ".app.n8n.cloud",
+        "hint": "The first part of the address you use for n8n.",
+        "hosted": true
+      },
+      "logo": "n8n.svg",
+      "fit": 0.8,
+      "offered": true
+    },
+    {
+      "id": "zapier",
+      "name": "Zapier",
+      "job": "automations",
+      "about": "Connects apps with no-code workflows",
+      "address": "https://zapier.com/app/home",
+      "logo": "zapier.png",
+      "fit": 0.64,
+      "offered": true
+    },
+    {
+      "id": "make",
+      "name": "Make",
+      "job": "automations",
+      "about": "Visual workflow builder",
+      "also": ["Integromat"],
+      "ask": {
+        "label": "Zone",
+        "placeholder": "eu2",
+        "after": ".make.com",
+        "hint": "The first part of the address you use for Make, such as eu2 or us1."
+      },
+      "logo": "make.png",
+      "fit": 0.64,
+      "offered": true
+    },
+    {
+      "id": "gmail",
+      "name": "Gmail",
+      "job": "everyday",
+      "about": "Email from Google",
+      "also": ["Google Mail"],
+      "address": "https://mail.google.com",
+      "logo": "gmail.svg",
+      "fit": 0.78,
+      "offered": true
+    },
+    {
+      "id": "google-calendar",
+      "name": "Google Calendar",
+      "short": "Calendar",
+      "job": "everyday",
+      "about": "Calendar from Google",
+      "also": ["gcal"],
+      "address": "https://calendar.google.com/calendar/r",
+      "logo": "google-calendar.svg",
+      "fit": 0.82,
+      "offered": true
+    },
+    {
+      "id": "google-drive",
+      "name": "Google Drive",
+      "job": "everyday",
+      "about": "Shared files and documents",
+      "also": ["Google Docs", "Google Sheets"],
+      "address": "https://drive.google.com/drive/my-drive",
+      "logo": "google-drive.svg",
+      "fit": 0.8,
+      "offered": true
+    },
+    {
+      "id": "outlook",
+      "name": "Outlook",
+      "job": "everyday",
+      "about": "Email and calendar from Microsoft",
+      "also": ["Microsoft 365", "Office"],
+      "address": "https://outlook.cloud.microsoft",
+      "logo": "outlook.svg",
+      "fit": 0.88,
+      "offered": true
+    },
+    {
+      "id": "slack",
+      "name": "Slack",
+      "job": "everyday",
+      "about": "Team chat in channels",
+      "address": "https://app.slack.com/client",
+      "logo": "slack.svg",
+      "fit": 0.66,
+      "offered": true
+    },
+    {
+      "id": "stripe",
+      "name": "Stripe",
+      "job": "everyday",
+      "about": "Online payments and invoices",
+      "address": "https://dashboard.stripe.com",
+      "logo": "stripe.svg",
+      "fit": 0.64,
+      "offered": true
+    },
+    {
+      "id": "github",
+      "name": "GitHub",
+      "job": "everyday",
+      "about": "Code hosting and review",
+      "address": "https://github.com/dashboard",
+      "logo": "github.svg",
+      "fit": 0.7,
+      "offered": true
+    }
+  ]
+}

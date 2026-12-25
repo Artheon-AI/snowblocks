@@ -178,6 +178,12 @@ async function compiled(system: SystemName, program: Program, page?: string) {
   return path.join(folder, target, "release", bin);
 }
 
+/**
+ * Where theseus-rs built the PostgreSQL for a Mac, which its programs name. That is a computer of
+ * GitHub, and ours has the same home folder when it builds a release.
+ */
+const postgresBuiltIn = "/Users/runner/work/postgresql-binaries/";
+
 /** Refuse what would not start on the systems that we promise, or that says who built it. */
 function check(system: SystemName, folder: string, part: Program) {
   const highest = (versions: string[]) =>
@@ -185,11 +191,12 @@ function check(system: SystemName, folder: string, part: Program) {
   for (const name of filesIn(folder)) {
     const file = path.join(folder, name);
     const content = readFileSync(file);
-    if (content.includes(homedir())) throw new Error(`${name} names a folder of this computer.`);
-    const kind = content.toString("latin1", 0, 4);
+    const text = content.toString("latin1").replaceAll(postgresBuiltIn, "");
+    if (text.includes(homedir())) throw new Error(`${name} names a folder of this computer.`);
+    const kind = text.slice(0, 4);
     const newest =
       kind === "\u007fELF"
-        ? highest([...content.toString("latin1").matchAll(/GLIBC_(2\.\d+)/g)].map(([, v]) => v!))
+        ? highest([...text.matchAll(/GLIBC_(2\.\d+)/g)].map(([, v]) => v!))
         : kind === "\u00cf\u00fa\u00ed\u00fe"
           ? (/minos (\S+)/.exec(read("otool", ["-l", file]))?.[1] ?? "0")
           : "0";

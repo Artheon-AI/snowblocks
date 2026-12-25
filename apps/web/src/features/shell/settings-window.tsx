@@ -3,10 +3,10 @@ import { Building2, Plus, Server, Settings, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Close, Window } from "@/components/window";
 import type { Switcher } from "@/features/workspace/workspace-switcher";
 import type { useLook, useTheme } from "@/lib/appearance";
 import { useDesktop, useInstanceHost } from "@/lib/desktop";
-import { Close, frame } from "./window-frame";
 
 export type Scope = "You" | "Workspace" | "Snowblocks instance";
 export const scopes = {
@@ -45,13 +45,7 @@ export function SettingsWindow({
   const desktop = useDesktop();
   const instanceHost = useInstanceHost();
   return (
-    <Dialog.Popup
-      finalFocus={finalFocus}
-      className={
-        frame +
-        " top-1/2 h-dvh -translate-y-1/2 sm:h-[min(88dvh,52rem)] sm:max-w-[min(72rem,calc(100vw-5rem))]"
-      }
-    >
+    <Window finalFocus={finalFocus} className="sm:max-w-[min(72rem,calc(100vw-5rem))]">
       <header className="flex h-(--head-h) shrink-0 items-center justify-between px-(--space-4)">
         <Dialog.Title className="flex items-center gap-2 font-semibold">
           <Settings className="size-4 text-icon" />
@@ -147,7 +141,7 @@ export function SettingsWindow({
           )}
         </div>
       </div>
-    </Dialog.Popup>
+    </Window>
   );
 }
 

@@ -8,7 +8,7 @@ import { add, added, crm, visit, type Block, type Visitor } from "./blocks.mts";
 import type { Layout } from "./layout.mts";
 import { network } from "./pending.mts";
 import { inLanes, leave, webOrigin } from "./support.mts";
-import { expect, seedTeam, signIn } from "./team.mts";
+import { expect, inTheMiddle, seedTeam, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 const wide = { width: 1200, height: 768 };
@@ -459,6 +459,7 @@ export async function browserArrange(database: Postgres, browser: Browser) {
       await bea.choose(bea.folder("New folder"), "Folder settings");
       const settings = page.getByRole("dialog", { name: "Folder settings" });
       const name = page.getByLabel("Folder name");
+      await inTheMiddle(page);
       await name.fill("  ");
       await name.press("Enter");
       await settings.getByRole("alert").waitFor();
@@ -495,6 +496,7 @@ export async function browserArrange(database: Postgres, browser: Browser) {
       const question = page.getByRole("alertdialog", { name: "Reset your rail?" });
       await bea.choose(bea.tile("D"), "Reset your rail…");
       await question.waitFor();
+      await inTheMiddle(page);
       await question.getByRole("button", { name: "Cancel" }).press("Enter");
       await question.waitFor({ state: "hidden" });
       await bea.shows("B D C A");

@@ -437,6 +437,23 @@ export async function fits(page: Page) {
   assert.deepEqual(small, [], "A phone zooms into these fields");
 }
 
+/** The topmost window stands in the middle and fits, in a small and in a large browser window. */
+export async function inTheMiddle(page: Page) {
+  const before = page.viewportSize();
+  assert(before);
+  const topmost = page.locator('[role="dialog"], [role="alertdialog"]').last();
+  for (const size of [{ width: 700, height: 420 }, { width: 1440, height: 900 }, before]) {
+    await page.setViewportSize(size);
+    // A new width swaps the phone's parts in the next frame.
+    await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => drawn(null))));
+    const box = await topmost.boundingBox();
+    const where = JSON.stringify({ size, box });
+    assert(box && box.x >= 0 && box.y >= 0, `The window does not fit: ${where}`);
+    assert(Math.abs(box.x * 2 + box.width - size.width) <= 2, `It stands to one side: ${where}`);
+    assert(Math.abs(box.y * 2 + box.height - size.height) <= 2, `Not in the middle: ${where}`);
+  }
+}
+
 /** Controls a thumb has to hit, in the topmost window. */
 export async function touchable(page: Page, role: "dialog" | "alertdialog" | "region") {
   for (const control of await page.getByRole(role).last().locator("button:visible").all()) {

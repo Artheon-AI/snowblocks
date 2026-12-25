@@ -59,7 +59,8 @@ import { checkTeamCommands } from "./team-commands.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, fits } from "./team.mts";
 import { browserTerminals, checkTerminals } from "./terminals.mts";
-import { checkCommandsWithoutDatabase, checkLateDatabase } from "./waiting.mts";
+import { checkCommandsWithoutDatabase } from "./waiting-commands.mts";
+import { checkLateDatabase } from "./waiting.mts";
 import {
   binary,
   claim,

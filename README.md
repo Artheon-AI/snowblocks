@@ -476,6 +476,7 @@ just test-pace         # how long changes take, on demand, requires Chromium
 just test-runner       # the checks clean up after themselves, on demand
 just test-converge     # only the random edits, SNOWBLOCKS_SEEDS=100-200 for others
 just test-instance-webkit   # coming back and recovery, requires Playwright WebKit
+just test-release      # the released packages on clean machines, requires Docker
 just test-remote       # phone journey through an HTTPS proxy, requires Chromium
 just test-remote-webkit     # same journey in WebKit
 just test-browser      # Vitest Browser Mode in headless Chromium (after `bun run --cwd apps/web playwright install --only-shell chromium`)
@@ -506,6 +507,23 @@ bun run --cwd apps/web build
 - **Dependencies**: [.cargo/config.toml](.cargo/config.toml) sets `registry.global-min-publish-age = "3 days"` for ordinary new Cargo resolutions, and [deny.toml](deny.toml) rejects known advisories, yanked crates, wildcard versions, and unapproved licenses or sources. Document any narrow exception (including urgent security fixes) with a reason and review date (`YYYY-MM-DD`).
 - **Frontend**: [tsconfig.base.json](tsconfig.base.json) enables `strict`, `noUncheckedIndexedAccess`, and `exactOptionalPropertyTypes` using the pinned workspace TypeScript. [.oxfmtrc.json](.oxfmtrc.json) and [.oxlintrc.json](.oxlintrc.json) enforce formatting, React Hook rules, and type-aware promise safety across `apps/web`, `packages/*`, and `scripts/`.
 
+### Build the files of a release
+
+```sh
+just release-files
+```
+
+This builds what a release would publish into `target/release-files/out`, for Linux on x86-64 and ARM and for a Mac with Apple silicon. It needs Docker, and a Mac for all three. On Linux it builds the package for that processor. Nothing is published or sent anywhere.
+
+- **`snowblocks-VERSION-SYSTEM.tar.gz`**: the command line. On Linux it is one file that needs nothing of the system.
+- **`snowblocks-server-VERSION-SYSTEM.tar.gz`**: the server, the web app, the command line, PostgreSQL and Caddy. It needs glibc 2.36, as in Debian 12 and Ubuntu 24.04, or macOS 15.
+- **`versions.json`** and its signature **`versions.json.minisig`**: the checksum of every file. Programs take a file only if it is in a list signed with the key they have built in, and never go back to an older version. See [crates/release](crates/release/src/lib.rs).
+- **`install.sh`**: installs the command line for the user who runs it, without administrator rights.
+
+[pins.ts](scripts/release/pins.ts) fixes the versions of PostgreSQL and Caddy by checksum. The build stops when something in a package has no license text, needs a newer system or names a folder of your computer.
+
+Without `SNOWBLOCKS_RELEASE_KEY`, programs trust a [key for tests](scripts/release/sign.ts) that everybody has, so these files must never be published. `just check-publishable` says so. `just test-release` installs and runs the packages on clean Debian and Ubuntu servers in containers, and on a Mac in a folder of its own. Name a machine to try only that one, such as `just test-release debian-12`.
+
 ### Continuous integration (GitHub Actions)
 
 Snowblocks runs verification on standard GitHub-hosted runners with read-only permissions (`contents: read`), no repository secrets, no deployment environments, and third-party actions pinned to full commit SHAs:
@@ -513,14 +531,15 @@ Snowblocks runs verification on standard GitHub-hosted runners with read-only pe
 - **PR verification** ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
   - Skips ordinary branch pushes and draft PR updates (draft runs consume zero hosted runner time, and a skipped draft run never satisfies verification).
   - Triggers on `opened`, `reopened`, `ready_for_review`, and `synchronize` for non-draft PRs, canceling superseded runs for the same PR (`cancel-in-progress: true`).
-  - Two jobs run side by side on `ubuntu-latest`, and both must pass before a merge.
+  - These jobs run side by side on Ubuntu, and all must pass before a merge.
   - **`verify-linux`**: runs `just verify` on a clean runner without desktop SDKs.
   - **`journeys-linux`**: runs `just check-queries`, `just test-database`, `just test-snowblocks`, `just test-remote`, `just test-browser` and the key browser journeys: signing in, inviting and joining, live changes, keeping companies apart and coming back after a restart. All journeys run with `just test-all` before a pull request is ready.
+  - **`release-linux`**: runs `just test-release` on x86-64 and on ARM.
 - **Desktop check** ([.github/workflows/desktop.yml](.github/workflows/desktop.yml)): runs `just desktop-check` on `macos-latest` after a merge to `main` that changes the desktop app or something it is built from. A pull request does not wait for it.
 - **Trusted dependency cache refresh** ([.github/workflows/cache-refresh.yml](.github/workflows/cache-refresh.yml)):
   - Runs only on pushes to `main` when Rust/Cargo, toolchain, or Mise inputs change, avoiding full CI reruns on every merge.
   - Warms Cargo registry/git dependencies (`cargo fetch --locked` via `Swatinem/rust-cache` with `cache-targets: "false"` and `cache-bin: "false"` — never `target/` build trees) and Mise tools on `ubuntu-latest` and `macos-latest`. PR jobs restore from this trusted `main` cache read-only (`save-if: "false"`, `cache_save: false`).
-- Release builds, code signing, packaging and deployment are separate from PR checks.
+- Publishing, code signing and deployment are separate from PR checks.
 
 To reproduce the Linux checks locally, install the PostgreSQL tools and run the portable suite and the browser suites. This runs every journey, and [ci.yml](.github/workflows/ci.yml) names the key ones. On Linux, add `--with-deps` to the install command if the browser system libraries are missing.
 

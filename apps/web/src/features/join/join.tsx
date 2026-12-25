@@ -5,6 +5,7 @@ import { useRef, useState, type ReactNode, type SubmitEvent } from "react";
 
 import { heldUp } from "@/components/field";
 import { Page } from "@/components/landing";
+import { called, PersonName, type Person } from "@/components/person";
 import { StatusPanel } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
 import { accountFields, AccountFields } from "@/features/account/account-fields";
@@ -28,7 +29,7 @@ export type JoinProps = {
   client: SnowblocksApiClient;
   instanceId: string;
   /** Whoever is signed in here. */
-  person?: { actor: components["schemas"]["AccountContext"]; username: string } | undefined;
+  person?: (Person & { actor: components["schemas"]["AccountContext"] }) | undefined;
   /** The account on this device changed. With a message if a session was issued. */
   changed: (message?: string) => void;
   /** The session here is not what it was. */
@@ -260,7 +261,7 @@ export function Join({
       title={`Join ${data.workspace_name}`}
       text={
         <>
-          <strong className="text-foreground">{data.invited_by}</strong> invited you as{" "}
+          <strong className="text-foreground">{called(data.invited_by)}</strong> invited you as{" "}
           {withArticle(data.role)}.
         </>
       }
@@ -275,9 +276,13 @@ export function Join({
             focusableWhenDisabled
             onClick={() => void accept()}
           >
-            <span className="truncate">
-              {busy === "join" ? "Joining…" : `Join as ${person.username}`}
-            </span>
+            {busy === "join" ? (
+              "Joining…"
+            ) : (
+              <span className="flex min-w-0 gap-[0.3em]">
+                Join as <PersonName person={person} />
+              </span>
+            )}
           </Button>
         </>
       ) : signingIn ? (

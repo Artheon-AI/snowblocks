@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 
+import { called } from "@/components/person";
 import { RowButton } from "@/components/row-button";
 import { AlertDialog, AlertDialogContent } from "@/components/ui/alert-dialog";
 import { managesTeam, roleNames, withArticle } from "@/lib/roles";
@@ -93,7 +94,7 @@ export function Ownership(props: OwnershipProps) {
         <div role="status">
           {stands && (
             <p className="border-t border-hair py-(--space-3) text-pretty wrap-anywhere text-text-2">
-              {handed.to.username} is now the Owner, and you are {withArticle(workspace.role)}.
+              {called(handed.to)} is now the Owner, and you are {withArticle(workspace.role)}.
             </p>
           )}
         </div>

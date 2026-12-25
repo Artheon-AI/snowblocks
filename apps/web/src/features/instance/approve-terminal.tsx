@@ -1,5 +1,6 @@
 import { CheckCode } from "@/components/check-code";
 import { Page } from "@/components/landing";
+import { called } from "@/components/person";
 import { Question, type Answerer } from "./question";
 
 /** Why a link asks for nothing any more. */
@@ -47,7 +48,7 @@ export function ApproveTerminal({
   /** The last part of the link. */
   request: string;
 }) {
-  const { actor, client, username } = who;
+  const { actor, client, person } = who;
   return (
     <Question
       {...{ who, refusals, answers }}
@@ -65,7 +66,7 @@ export function ApproveTerminal({
             A terminal that calls itself <bdi className="font-medium text-foreground">{name}</bdi>{" "}
             wants to use{" "}
             <strong className="font-medium text-foreground">{window.location.host}</strong> as{" "}
-            <strong className="font-medium text-foreground">{username}</strong>.
+            <strong className="font-medium text-foreground">{called(person)}</strong>.
           </>
         ),
       })}

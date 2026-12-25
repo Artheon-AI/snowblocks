@@ -13,6 +13,7 @@ import {
   native,
   post,
   sessionCookie,
+  type unnamed,
   workspacePassword,
 } from "./support.mts";
 import { expect, seedTeam, signIn, waitForLock } from "./team.mts";
@@ -26,7 +27,7 @@ const challenge = createHash("sha256").update(verifier).digest("hex");
 export type Person = { cookie: string; actor: { instance_id: string; account_id: string } };
 type Details = {
   email: string;
-  events: { what: string; by: string | null; at: string; times: number }[];
+  events: { what: string; by: ReturnType<typeof unnamed> | null; at: string; times: number }[];
 };
 type Account = {
   account_id: string;
@@ -284,7 +285,7 @@ export async function checkPasswords(database: Postgres) {
   // The person sees who made the links, and so do those who answer for the workspace.
   const { events } = await ask.details(back);
   assert.deepEqual(
-    events.slice(0, 2).map(({ what, by, times }) => [what, by, times]),
+    events.slice(0, 2).map(({ what, by, times }) => [what, by?.username, times]),
     [
       ["password_reset", "alex", 1],
       ["link_made", "alex", 2],
@@ -294,13 +295,13 @@ export async function checkPasswords(database: Postgres) {
     const place = await (await signIn(url, instance_id, username)).enter("North");
     return JSON.parse(await expect(await place.list(), 200)) as {
       username: string;
-      password_reset: { by: string | null } | null;
+      password_reset: { by: ReturnType<typeof unnamed> | null } | null;
     }[];
   };
   const marks = Object.fromEntries(
     (await teamSeenBy("dev")).map((m) => [m.username, m.password_reset]),
   );
-  assert.equal(marks["cam"]?.by, "alex");
+  assert.equal(marks["cam"]?.by?.username, "alex");
   assert.equal(marks["dev"], null);
 
   // Cancelled, expired, and one that a change of the password overtook.

@@ -39,7 +39,7 @@ function visit(
       asked.push(path);
       if (path === "/api/health") return json({ status: "ok" });
       if (path === "/api/readiness")
-        return json({ status: "signed_in", ...actor, username: "alex" });
+        return json({ status: "signed_in", ...actor, username: "alex", name: "Alex Stone" });
       const body: unknown = await sent.json();
       if (path === "/api/agent-access/preview") {
         expect(body).toEqual({ actor, request });
@@ -66,7 +66,7 @@ it("says who asks, for what, and where the access goes", async () => {
   const { answers } = visit([json({ go_to: callback })]);
   expect((await screen.findByRole("heading")).textContent).toBe("Connect Claude Code?");
   expect(screen.getByText(/It wants to use/).textContent).toBe(
-    "It wants to use crm.example.com as alex.",
+    "It wants to use crm.example.com as Alex Stone (alex).",
   );
   expect(screen.getByText(/The access goes to/).textContent).toBe(
     "The access goes to a program on this machine.",

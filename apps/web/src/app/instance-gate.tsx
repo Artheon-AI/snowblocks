@@ -215,6 +215,7 @@ export function InstanceGate({
             ? {
                 actor: { instance_id, account_id: state.account_id },
                 username: state.username,
+                name: state.name,
               }
             : undefined
         }
@@ -276,7 +277,7 @@ export function InstanceGate({
         <ApproveClient
           {...{ actor, request }}
           client={apiClient}
-          username={state.username}
+          person={state}
           refresh={reset}
           loggedOut={loggedOut}
         />
@@ -290,7 +291,7 @@ export function InstanceGate({
           key={actor.account_id}
           request={link}
           client={apiClient}
-          username={state.username}
+          person={state}
           refresh={reset}
           loggedOut={loggedOut}
         />
@@ -308,7 +309,7 @@ export function InstanceGate({
             <WorkspaceGate
               client={apiClient}
               actor={actor}
-              username={state.username}
+              person={state}
               firstSetup={state.status === "resume_setup"}
               workspaceId={page.workspaceId}
               creating={page.creating}

@@ -5,6 +5,7 @@ mod credentials;
 mod hashing;
 mod http;
 mod limits;
+mod names;
 mod passwords;
 mod sessions;
 mod setup;
@@ -12,6 +13,7 @@ mod terminals;
 mod turn;
 
 pub use administrators::ChangeAdministrator;
+pub use names::ChangeName;
 pub use sessions::SignIn;
 pub use setup::{Claim, Readiness, installed, issue_setup_code, recover_admin};
 
@@ -36,11 +38,15 @@ pub(crate) use {
     administrators::set_administrator,
     clients::{approve, exchange},
     limits::PASSWORDS_OF_A_PERSON,
+    names::change_name,
     passwords::{cancel_link, change, change_email, make_link, reset},
     sessions::{revoke, sign_in},
     setup::recover,
     terminals::{answer as answer_terminal, collect as collect_terminal, start as start_terminal},
 };
+
+// For whoever says who somebody is.
+pub(crate) use names::Named;
 
 // For whoever does something that only their own account decides.
 pub(crate) use turn::{AccountTurn, person};

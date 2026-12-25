@@ -7,6 +7,7 @@ use crate::ask::{Risk, text};
 use crate::lookup::one;
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
+use crate::person::{about, called};
 use crate::table::{Entry, Group, Refusal};
 use crate::text::{Row, Text, counted, time};
 use crate::work::{Work, role_name, with_article};
@@ -83,11 +84,11 @@ pub(crate) fn find(team: &Value, wanted: &str) -> Result<Value, Problem> {
     one("member", wanted, known, "membership_id", "username")
 }
 
-/// The names of everyone but the person who asks.
-pub(crate) fn others(team: &Value) -> Vec<&str> {
+/// Everyone but the person who asks.
+pub(crate) fn others(team: &Value) -> Vec<String> {
     let all = team.as_array().into_iter().flatten();
     all.filter(|member| member["current"] != true)
-        .map(|member| text(&member["username"]))
+        .map(called)
         .collect()
 }
 
@@ -100,7 +101,8 @@ async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
 /// Someone as an answer shows them.
 fn shown(member: &Value, role: &Value) -> Value {
     json!({
-        "membership_id": member["membership_id"], "username": member["username"], "role": role,
+        "membership_id": member["membership_id"], "username": member["username"],
+        "name": member["name"], "role": role,
     })
 }
 
@@ -136,8 +138,9 @@ async fn remove(work: &mut Work<'_>) -> Result<Value, Outcome> {
         }
         work.ask(&Risk {
             happens: format!(
-                "{name} loses access to {} at once. Their account stays, and they need a new \
+                "{} loses access to {} at once. Their account stays, and they need a new \
                  invitation to come back.",
+                called(&member),
                 text(&place.shown["name"])
             ),
             name,
@@ -156,20 +159,21 @@ fn listed(answer: &Value, here: &Here) -> Text {
     let rows: Vec<_> = team
         .iter()
         .map(|member| {
-            let mut about = role_name(text(&member["role"])).to_owned();
+            let mut role = role_name(text(&member["role"])).to_owned();
             if member["current"] == true {
-                about.push_str(", you");
+                role.push_str(", you");
             }
             // It could have let another person in, so those who answer for the workspace see it.
             let reset = &member["password_reset"];
             if let Some(at) = reset["at"].as_str() {
-                let how = match reset["by"].as_str() {
-                    Some(by) => format!("with a link from {by}"),
-                    None => "on the machine that runs Snowblocks".to_owned(),
+                let how = if reset["by"].is_null() {
+                    "on the machine that runs Snowblocks".to_owned()
+                } else {
+                    format!("with a link from {}", called(&reset["by"]))
                 };
-                about = format!("{about}, new password on {} {how}", time(at));
+                role = format!("{role}, new password on {} {how}", time(at));
             }
-            Row::new(text(&member["username"]), &about)
+            Row::new(text(&member["username"]), &about(member, &role))
         })
         .collect();
     let next = if team.len() > 1 {
@@ -187,7 +191,7 @@ fn listed(answer: &Value, here: &Here) -> Text {
 
 fn changed(answer: &Value, here: &Here) -> Text {
     let member = &answer["member"];
-    let (name, role) = (text(&member["username"]), text(&member["role"]));
+    let (name, role) = (called(member), text(&member["role"]));
     let workspace = text(&answer["workspace"]["name"]);
     Text::done(&format!(
         "{name} is {} in {workspace} now",
@@ -197,7 +201,7 @@ fn changed(answer: &Value, here: &Here) -> Text {
 }
 
 fn removed(answer: &Value, here: &Here) -> Text {
-    let name = text(&answer["removed"]["username"]);
+    let name = called(&answer["removed"]);
     let workspace = text(&answer["workspace"]["name"]);
     Text::done(&format!("{name} has no access to {workspace} any more"))
         .next(&here.command("member list"))

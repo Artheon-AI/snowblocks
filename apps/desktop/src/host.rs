@@ -210,10 +210,11 @@ fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way> {
         _ => {}
     }
     let known = match segments[..] {
-        // An account can only be read here. Its email address and password change in a browser.
+        // Of an account only the name can change here. Its email address and password take a browser.
         // The address can only be read too, because a browser finds out what others reach at it.
         ["sessions" | "workspaces" | "account" | "address"]
         | ["sessions", "revoke"]
+        | ["account", "name"]
         | ["workspaces", "create"]
         | ["invitations", "accept"] => true,
         [

@@ -2,6 +2,7 @@ import { uuid, type SnowblocksApiClient, type components } from "@snowblocks/api
 import { useState } from "react";
 
 import { CheckCode } from "@/components/check-code";
+import { called, type Person } from "@/components/person";
 import { StatusPanel } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
 import { SignedInAs } from "@/features/account/signed-in-as";
@@ -38,14 +39,14 @@ export function ApproveClient({
   actor,
   client,
   request,
-  username,
+  person,
   refresh,
   loggedOut,
 }: {
   actor: components["schemas"]["AccountContext"];
   client: SnowblocksApiClient;
   request: ClientRequest;
-  username: string;
+  person: Person;
   refresh: () => void;
   loggedOut: () => void;
 }) {
@@ -80,7 +81,7 @@ export function ApproveClient({
           </h1>
           <p className="wrap-anywhere text-text-2">
             The app on this computer wants to sign in to {window.location.host} as{" "}
-            <strong className="text-foreground">{username}</strong>.
+            <strong className="text-foreground">{called(person)}</strong>.
           </p>
         </header>
       }
@@ -113,7 +114,7 @@ export function ApproveClient({
         </div>
       </div>
       <SignedInAs
-        {...{ client, actor, username }}
+        {...{ client, actor, person }}
         label="Use another account"
         changed={loggedOut}
         locked={pending}

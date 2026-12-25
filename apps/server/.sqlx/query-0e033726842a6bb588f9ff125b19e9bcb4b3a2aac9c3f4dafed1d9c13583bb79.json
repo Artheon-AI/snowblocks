@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT invitation_state(i) AS \"state!: State\", i.role AS \"invited!: Role\",\n            maker.username AS \"invited_by!\",\n            to_char(i.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')\n                AS \"expires_at!\",\n            actor.id IS NOT NULL AS \"signed_in!\", w.id::text AS \"workspace!\", w.name AS \"name!\",\n            m.id::text AS \"membership?\", m.role AS \"role?: Role\"\n        FROM invitations i\n        JOIN workspaces w ON w.id = i.workspace_id\n        JOIN accounts maker ON maker.id = i.invited_by\n        LEFT JOIN active_session($2,$3,$4) actor ON true\n        LEFT JOIN memberships m ON m.workspace_id = w.id AND m.account_id = actor.account_id\n        WHERE i.secret_hash = $1",
+  "query": "SELECT invitation_state(i) AS \"state!: State\", i.role AS \"invited!: Role\",\n            maker.username AS \"invited_by!\", maker.name AS \"inviter_name!\",\n            to_char(i.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')\n                AS \"expires_at!\",\n            actor.id IS NOT NULL AS \"signed_in!\", w.id::text AS \"workspace!\", w.name AS \"name!\",\n            m.id::text AS \"membership?\", m.role AS \"role?: Role\"\n        FROM invitations i\n        JOIN workspaces w ON w.id = i.workspace_id\n        JOIN accounts maker ON maker.id = i.invited_by\n        LEFT JOIN active_session($2,$3,$4) actor ON true\n        LEFT JOIN memberships m ON m.workspace_id = w.id AND m.account_id = actor.account_id\n        WHERE i.secret_hash = $1",
   "describe": {
     "columns": [
       {
@@ -33,24 +33,35 @@
       },
       {
         "ordinal": 3,
+        "name": "inviter_name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
         "name": "expires_at!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "signed_in!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "workspace!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "name!",
         "type_info": "Text",
         "origin": {
@@ -61,13 +72,13 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "membership?",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "role?: Role",
         "type_info": "Text",
         "origin": {
@@ -90,6 +101,7 @@
       null,
       false,
       false,
+      false,
       null,
       null,
       null,
@@ -98,5 +110,5 @@
       true
     ]
   },
-  "hash": "47750aef4fea5e54b0c9b17195d98f134ae380c001ddd257b791dcafd1e58250"
+  "hash": "0e033726842a6bb588f9ff125b19e9bcb4b3a2aac9c3f4dafed1d9c13583bb79"
 }

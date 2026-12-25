@@ -50,6 +50,7 @@ import { checkAttempts, checkFlood, checkTidying } from "./password-limits.mts";
 import { checkInterruptedPasswords, checkPasswords, checkRestoredPasswords } from "./passwords.mts";
 import { checkRename } from "./rename.mts";
 import { browserReopen, browserReopenRestored, browserStores } from "./reopen.mts";
+import { browserNames } from "./names.mts";
 import { browserWorkspaceName, checkWorkspaceName } from "./workspace-name.mts";
 import { browserFounder, browserTeammate } from "./start.mts";
 import { checkSeed } from "./seed.mts";
@@ -77,6 +78,7 @@ import {
   post,
   servers,
   sessionCookie,
+  unnamed,
   stop,
   stopPreviews,
   webOrigin,
@@ -259,7 +261,7 @@ async function claimThroughApi(database: Postgres, other: string) {
     status: "resume_setup",
     instance_id,
     account_id: result.account_id,
-    username: "winter",
+    ...unnamed("winter"),
   });
   assert.deepEqual(await (await fetch(endpoint)).json(), { status: "claimed", instance_id });
   assert.deepEqual(await (await fetch(other + "/api/readiness", { headers })).json(), {
@@ -278,7 +280,11 @@ async function claimThroughApi(database: Postgres, other: string) {
     headers.cookie,
   );
   assert.equal(empty.status, 200);
-  assert.deepEqual(await empty.json(), { can_create: true, workspaces: [] });
+  assert.deepEqual(await empty.json(), {
+    person: unnamed("winter"),
+    can_create: true,
+    workspaces: [],
+  });
   await checkSessions(
     restarted.url,
     { instance_id, account_id: result.account_id },
@@ -505,7 +511,7 @@ async function checkGuards(database: Postgres) {
     401,
   );
   database.sql(
-    "INSERT INTO accounts(username,email,password_hash) SELECT 'cedar','cedar@example.test',password_hash FROM accounts WHERE instance_admin",
+    "INSERT INTO accounts(username,name,email,password_hash) SELECT 'cedar','cedar','cedar@example.test',password_hash FROM accounts WHERE instance_admin",
   );
   assert.notEqual(recover(database.socket, "cedar", "a different synthetic password"), 0);
   const member = { ...credentials, username: "cedar" };
@@ -795,6 +801,7 @@ async function setupBusinesses(database: Postgres) {
   database.sql("ALTER TABLE memberships ADD CONSTRAINT interrupt_owner CHECK(false)");
   assert.equal((await create()).status, 503);
   assert.deepEqual(await (await post(running.url, "workspaces", actor, cookie)).json(), {
+    person: unnamed("alex"),
     can_create: true,
     workspaces: [],
   });
@@ -838,6 +845,7 @@ async function setupBusinesses(database: Postgres) {
     north,
   );
   assert.deepEqual(await (await post(server.url, "workspaces", actor, cookie)).json(), {
+    person: unnamed("alex"),
     can_create: true,
     workspaces: [north, south],
   });
@@ -847,6 +855,7 @@ async function setupBusinesses(database: Postgres) {
   );
   const signedBackIn = sessionCookie(await post(server.url, "sign-in", login));
   assert.deepEqual(await (await post(server.url, "workspaces", actor, signedBackIn)).json(), {
+    person: unnamed("alex"),
     can_create: true,
     workspaces: [north, south],
   });
@@ -908,6 +917,7 @@ async function checkMemberships(
     const actor = await currentActor(url, cookie);
     const list = () => post(url, "workspaces", actor, cookie);
     assert.deepEqual(await (await list()).json(), {
+      person: unnamed(username),
       can_create: username === "operator",
       workspaces: expected,
     });
@@ -933,6 +943,7 @@ async function checkMemberships(
         await post(url, "sign-in", { instance_id, username, password }),
       );
       assert.deepEqual(await (await post(url, "workspaces", actor, renewed)).json(), {
+        person: unnamed(username),
         can_create: true,
         workspaces: [],
       });
@@ -960,7 +971,9 @@ async function checkMemberships(
         "DELETE FROM memberships WHERE account_id=(SELECT id FROM accounts WHERE username='cam')",
       );
       assert.equal((await open(cookie, actor, place)).status, 403);
-      assert.deepEqual(await (await list()).json(), { can_create: false, workspaces: [] });
+      assert.deepEqual(await (await list()).json(), {
+        ...{ person: unnamed("cam"), can_create: false, workspaces: [] },
+      });
     }
   }
   // Transfer ownership in the fixture. Even an original creator with
@@ -1187,11 +1200,11 @@ async function browserSessions(database: Postgres, browser: Browser) {
   );
   // Start without any live sessions. The second account has no administrator rights.
   database.sql(
-    "DELETE FROM sessions; INSERT INTO accounts(username,email,password_hash) SELECT 'lake','lake@example.test',password_hash FROM accounts WHERE instance_admin",
+    "DELETE FROM sessions; INSERT INTO accounts(username,name,email,password_hash) SELECT 'lake','lake','lake@example.test',password_hash FROM accounts WHERE instance_admin",
   );
   // Someone else has a workspace, so nobody here is asked to name the first one.
-  database.sql(`WITH pond AS (INSERT INTO accounts(username,email,password_hash)
-      SELECT 'pond','pond@example.test',password_hash FROM accounts WHERE instance_admin
+  database.sql(`WITH pond AS (INSERT INTO accounts(username,name,email,password_hash)
+      SELECT 'pond','pond','pond@example.test',password_hash FROM accounts WHERE instance_admin
       RETURNING id),
     east AS (INSERT INTO workspaces (name, created_by, creation_id, first_setup)
       SELECT 'East', id, gen_random_uuid(), false FROM pond RETURNING id)
@@ -1827,6 +1840,7 @@ const browserJourneys: Record<string, Journey> = {
   "arrange-browser": async (a, _, open) => browserArrange(a, await open()),
   "find-browser": async (a, _, open) => browserFind(a, await open()),
   "team-browser": async (a, _, open) => browserTeam(a, await open()),
+  "names-browser": async (a, _, open) => browserNames(a, await open()),
   "invitations-browser": async (a, _, open) => browserInvitations(a, await open()),
   "joining-browser": async (a, _, open) => browserJoining(a, await open()),
   "transfer-browser": async (a, _, open) => browserTransfer(a, await open()),

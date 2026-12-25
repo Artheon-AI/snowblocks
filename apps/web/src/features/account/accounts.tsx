@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 
 import { CopyLink } from "@/components/copy-link";
 import { LaunchFailure, useLaunch } from "@/components/outside";
+import { called } from "@/components/person";
 import { AlertDialog, AlertDialogContent } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { ask, privateRequest } from "@/lib/api";
@@ -149,9 +150,9 @@ function List({
           <CopyLink
             key={made.link}
             link={made.link}
-            label={`Link for ${made.account.username}`}
+            label={`Link for ${called(made.account)}`}
             hint="Send it only to them, because whoever has it can set the password. It works once, for 24 hours, and you won’t see it again."
-            copied={`Copied. Send it only to ${made.account.username}.`}
+            copied={`Copied. Send it only to ${called(made.account)}.`}
             first={copyButton}
             leave={leave}
             done={() => setMade(undefined)}
@@ -161,7 +162,7 @@ function List({
       <div role="status">
         {replaced && (
           <p className="border-b border-hair py-(--space-3) text-pretty wrap-anywhere">
-            Someone made a newer link for {made.account.username}, so yours doesn’t work any more.
+            Someone made a newer link for {called(made.account)}, so yours doesn’t work any more.
           </p>
         )}
       </div>
@@ -192,7 +193,7 @@ function List({
       <div role="alert">
         {failed && latest(failed)?.link_until && (
           <p className="border-t border-hair py-(--space-3) text-pretty wrap-anywhere text-destructive">
-            Could not confirm that the link for {failed.username} was cancelled. Try again.
+            Could not confirm that the link for {called(failed)} was cancelled. Try again.
           </p>
         )}
       </div>

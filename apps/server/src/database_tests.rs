@@ -8,6 +8,7 @@ mod address;
 mod administrators;
 mod agents;
 mod invitations;
+mod names;
 mod overlap;
 mod ownership;
 mod race;
@@ -90,8 +91,8 @@ impl Guest {
 /// An account that no password opens.
 async fn account(db: &Database, username: &str) -> Uuid {
     sqlx::query_scalar!(
-        "INSERT INTO accounts (username, email, password_hash)
-        VALUES ($1, $1 || '@example.test', 'none') RETURNING id",
+        "INSERT INTO accounts (username, name, email, password_hash)
+        VALUES ($1, $1, $1 || '@example.test', 'none') RETURNING id",
         username,
     )
     .fetch_one(db.pool().unwrap())

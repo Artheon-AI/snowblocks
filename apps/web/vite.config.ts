@@ -83,7 +83,11 @@ export default defineConfig(({ mode, command }) => {
       strictPort: true,
     },
     // The desktop app shows only pictures that are files of their own.
-    build: { assetsInlineLimit: 0 },
+    build: {
+      assetsInlineLimit: 0,
+      // Whoever gets the page gets the licenses of what is in it.
+      license: { fileName: "licenses.md" },
+    },
     clearScreen: false,
   };
 });

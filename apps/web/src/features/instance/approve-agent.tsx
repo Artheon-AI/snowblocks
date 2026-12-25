@@ -1,4 +1,5 @@
 import { Page } from "@/components/landing";
+import { called } from "@/components/person";
 import { leaveFor } from "@/lib/leave-for";
 import { Question, type Answerer } from "./question";
 
@@ -48,7 +49,7 @@ export function ApproveAgent({
   /** The last part of the link. */
   request: string;
 }) {
-  const { actor, client, username } = who;
+  const { actor, client, person } = who;
   return (
     <Question
       {...{ who, refusals, answers }}
@@ -70,7 +71,7 @@ export function ApproveAgent({
         text: (
           <>
             It wants to use <strong className="font-medium text-foreground">{address}</strong> as{" "}
-            <strong className="font-medium text-foreground">{username}</strong>.
+            <strong className="font-medium text-foreground">{called(person)}</strong>.
           </>
         ),
       })}

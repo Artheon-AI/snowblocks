@@ -30,7 +30,10 @@ function visit(changes: Record<string, string>) {
       const path = new URL(sent.url).pathname;
       if (path === "/api/health") return json({ status: "ok" });
       if (path === "/api/readiness")
-        return json({ status: "signed_in", instance_id, account_id, username: "alex" });
+        return json({
+          ...{ status: "signed_in", instance_id, account_id },
+          ...{ username: "alex", name: "Alex Stone" },
+        });
       approvals.push({ path, body: await sent.json() });
       return json({ code });
     },

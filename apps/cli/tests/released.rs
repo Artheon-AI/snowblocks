@@ -51,6 +51,13 @@ fn it_offers_nothing_for_development() {
 }
 
 #[test]
+fn it_says_its_version() {
+    // Nothing else, because scripts read it.
+    let expected = format!("snowblocks {}\n", env!("CARGO_PKG_VERSION"));
+    assert_eq!(snowblocks(&["--version"]), (Some(0), expected));
+}
+
+#[test]
 fn it_contains_nothing_of_ours() {
     let program = fs::read(PROGRAM).unwrap();
     let holds = |text: &str| {

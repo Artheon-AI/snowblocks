@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/account/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Changes what the person is called, for everyone who sees them. */
+        post: operations["changeName"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/account/password": {
         parameters: {
             query?: never;
@@ -955,6 +972,7 @@ export interface components {
             link_id?: string | null;
             /** @description Until when a link works that an administrator made for them. */
             link_until?: string | null;
+            name: string;
             username: string;
         };
         AccountContext: {
@@ -969,12 +987,14 @@ export interface components {
              *     did several times on one day is one of them, so nobody can push out anything.
              */
             events: components["schemas"]["AccountEvent"][];
+            /** @description What the person is called, as everyone sees it. */
+            name: string;
+            username: string;
         };
         AccountEvent: {
             /** @description The last time on that day. */
             at: string;
-            /** @description The username of the instance administrator who did it, if it was one. */
-            by?: string | null;
+            by?: components["schemas"]["Person"] | null;
             /**
              * Format: int64
              * @description How often it happened on that day.
@@ -1205,6 +1225,13 @@ export interface components {
             /** @description The current password. */
             password: string;
         };
+        ChangeName: {
+            actor: components["schemas"]["AccountContext"];
+            /** @description The name that this replaces, as the person saw it. */
+            from: string;
+            /** @description 1 to 100 characters. Spaces around it are left out. */
+            name: string;
+        };
         ChangePassword: {
             actor: components["schemas"]["AccountContext"];
             current: string;
@@ -1290,6 +1317,7 @@ export interface components {
             status: "waiting";
         } | {
             instance_id: string;
+            name: string;
             /** @enum {string} */
             status: "allowed";
             token: string;
@@ -1314,6 +1342,8 @@ export interface components {
         };
         Directory: {
             can_create: boolean;
+            /** @description Whoever asks, as the others see them now. */
+            person: components["schemas"]["Person"];
             workspaces: components["schemas"]["Workspace"][];
         };
         DomainProof: {
@@ -1566,11 +1596,11 @@ export interface components {
         HealthStatus: "ok";
         /** @description An invitation as managers see it. Its link was only ever shown to whoever made it. */
         Invitation: {
-            accepted_by?: string | null;
+            accepted_by?: components["schemas"]["Person"] | null;
             created_at: string;
             expires_at: string;
             invitation_id: string;
-            invited_by: string;
+            invited_by: components["schemas"]["Person"];
             /** @description Whether the person asking may revoke or replace it now. */
             manageable: boolean;
             role: components["schemas"]["Role"];
@@ -1578,7 +1608,7 @@ export interface components {
         };
         InvitationPreview: {
             expires_at: string;
-            invited_by: string;
+            invited_by: components["schemas"]["Person"];
             role: components["schemas"]["Role"];
             /** @enum {string} */
             status: "open";
@@ -1671,6 +1701,7 @@ export interface components {
             /** @description The person asking. */
             current: boolean;
             membership_id: string;
+            name: string;
             password_reset?: components["schemas"]["MemberReset"] | null;
             role: components["schemas"]["Role"];
             username: string;
@@ -1681,11 +1712,7 @@ export interface components {
          */
         MemberReset: {
             at: string;
-            /**
-             * @description The instance administrator who made the link, or nobody if the operator of the host
-             *     did it there.
-             */
-            by?: string | null;
+            by?: components["schemas"]["Person"] | null;
         };
         OpenAgent: {
             actor: components["schemas"]["AccountContext"];
@@ -1706,6 +1733,16 @@ export interface components {
          * @enum {string}
          */
         Paint: "red" | "orange" | "amber" | "green" | "teal" | "blue" | "violet" | "pink" | "slate";
+        /** @description Somebody that an answer names. */
+        Person: {
+            /**
+             * @description What they are called, which they choose themselves. Others can have the same one, so show
+             *     the username beside it unless the two are equal.
+             */
+            name: string;
+            /** @description What they type to sign in. Nobody else on the instance has the same one. */
+            username: string;
+        };
         /**
          * @description A change that was committed, and with it everything before it. Another history can
          *     have the same position but never the same mark, see `migrations/003_blocks.sql`.
@@ -1740,12 +1777,14 @@ export interface components {
         } | {
             account_id: string;
             instance_id: string;
+            name: string;
             /** @enum {string} */
             status: "signed_in";
             username: string;
         } | {
             account_id: string;
             instance_id: string;
+            name: string;
             /** @enum {string} */
             status: "resume_setup";
             username: string;
@@ -1812,6 +1851,7 @@ export interface components {
         };
         ResetPreview: {
             expires_at: string;
+            name: string;
             username: string;
         };
         Revoke: {
@@ -2036,6 +2076,70 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    changeName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeName"];
+            };
+        };
+        responses: {
+            /** @description Everyone sees the new name. The username is as before. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The name to replace is not in place any more. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description It is empty, longer than 100 characters, or has characters that a name cannot have. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

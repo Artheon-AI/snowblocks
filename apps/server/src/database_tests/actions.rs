@@ -310,7 +310,12 @@ async fn a_viewer_and_an_editor_can_do_the_same_inside_as_over_http() {
         for (line, given, refusal) in steps() {
             let typed = server.typed(&typist, line).await;
             let inside = server.inside(&agent, &line[..2].join(" "), &given).await;
-            assert_eq!(alike(&inside), alike(&typed), "{role}: {line:?}");
+            let mut typed = alike(&typed);
+            if typed["message"] == "My mail is a personal block." {
+                // A name that someone typed is no part of a sentence for an agent.
+                typed["message"] = "One of these is a personal block.".into();
+            }
+            assert_eq!(alike(&inside), typed, "{role}: {line:?}");
             let expected = if refusal.is_empty() {
                 Value::Null
             } else {

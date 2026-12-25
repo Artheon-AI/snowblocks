@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 
 import { heldUp } from "@/components/field";
 import { Page } from "@/components/landing";
+import type { Person } from "@/components/person";
 import { StatusPanel, Waiting } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
 import { SignedInAs } from "@/features/account/signed-in-as";
@@ -21,7 +22,7 @@ type Known<Asked> = { asked: Asked } | { refused: Problem } | { answered: "allow
 export type Answerer = {
   actor: components["schemas"]["AccountContext"];
   client: SnowblocksApiClient;
-  username: string;
+  person: Person;
   refresh: () => void;
   loggedOut: () => void;
 };
@@ -31,7 +32,7 @@ export type Answerer = {
  * to this page. Opening it changes nothing, and only one answer counts.
  */
 export function Question<Asked, Answer>({
-  who: { actor, client, username, refresh, loggedOut },
+  who: { actor, client, person, refresh, loggedOut },
   link,
   refusals,
   answers,
@@ -179,7 +180,7 @@ export function Question<Asked, Answer>({
         </div>
       </div>
       <SignedInAs
-        {...{ client, actor, username }}
+        {...{ client, actor, person }}
         label="Use another account"
         changed={loggedOut}
         locked={!!pending}

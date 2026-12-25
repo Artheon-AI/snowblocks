@@ -194,6 +194,26 @@ async fn a_later_migration_that_was_cut_off_loses_nothing() {
     assert_eq!(picture(&pool).await, newer);
 }
 
+/// Whoever had an account before people had names is called what everyone knew them by.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_earlier_account_is_called_by_its_username() {
+    let earlier = MIGRATOR.iter().filter(|file| file.version < 11).cloned();
+    let earlier = Migrator::with_migrations(earlier.collect());
+    let (mut place, pool) = empty(Box::leak(Box::new(earlier))).await;
+    drop(operator(&place).await.unwrap());
+    run(
+        &pool,
+        "INSERT INTO accounts (username, email, password_hash) VALUES
+            ('nora', 'nora@example.test', 'none'), ('Felix.B', 'felix@example.test', 'none')",
+    )
+    .await;
+    place.migrations = &MIGRATOR;
+    operator(&place).await.unwrap();
+    let names = "SELECT string_agg(username || '=' || name, ' ' ORDER BY email) FROM accounts";
+    assert_eq!(ask(&pool, names).await, "Felix.B=Felix.B nora=nora");
+}
+
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn a_migration_may_take_longer_than_an_ordinary_statement() {

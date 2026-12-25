@@ -11,7 +11,7 @@ Several people can look after an instance, so that one who is locked out is help
 
 ## How to get to it
 
-- As `adam` or `felix`, **Settings**, then **Snowblocks instance**. Each row under **Accounts** has a menu, **More for** and the name. An administrator without a workspace has **Account** on the first page.
+- As `adam` or `felix`, **Settings**, then **Snowblocks instance**. Each row under **Accounts** has a menu, **More for** and the person. An administrator without a workspace has **Account** on the first page.
 - In the desktop app the same place leads to the browser.
 - In a terminal: `just snowblocks admin --help`.
 
@@ -49,7 +49,7 @@ password | just snowblocks admin add felix - --as adam
 
 Felix stops. Adam is refused with `last_administrator`. The last command puts Felix back.
 
-In browsers, sign in as `adam` and as `mia` in separate sessions, and open **Snowblocks instance** in both. As Adam choose **More for mia**, then **Make administrator**, and enter Adam's password. Mia's page says **You’re an administrator** and shows **Accounts** without a reload. As Adam choose **Remove as administrator** in the same menu, and hers has neither any more. When Adam is the only one, his row has no menu.
+In browsers, sign in as `adam` and as `mia` in separate sessions, and open **Snowblocks instance** in both. As Adam choose **More for Mia Lindqvist (mia)**, then **Make administrator**, and enter Adam's password. Mia's page says **You’re an administrator** and shows **Accounts** without a reload. As Adam choose **Remove as administrator** in the same menu, and hers has neither any more. When Adam is the only one, his row has no menu.
 
 ## Gotchas
 

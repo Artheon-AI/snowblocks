@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 
 use crate::client::{Chosen, Client, Who};
 use crate::outcome::{Outcome, Problem};
+use crate::person;
 use crate::refusal;
 use crate::text;
 
@@ -22,6 +23,8 @@ const FEW: usize = 30;
 struct Seat {
     who: Who,
     actor: Value,
+    /// What they are called. Null once their session ended.
+    name: Value,
 }
 
 /// A workspace as someone sees it: their entry in the list of their workspaces.
@@ -202,6 +205,14 @@ impl<'a> Lookup<'a> {
         one("person", wanted, &known, "account_id", "username")
     }
 
+    /// What the person is called now.
+    ///
+    /// # Errors
+    /// Says that nothing was sent, and why.
+    pub async fn own_name(&mut self) -> Result<Value, Problem> {
+        Ok(self.me().await?.name)
+    }
+
     /// The account of the person.
     ///
     /// # Errors
@@ -225,12 +236,13 @@ impl<'a> Lookup<'a> {
     }
 
     async fn seat(&self, who: Who) -> Result<Seat, Problem> {
-        let readiness = self.ask("getReadiness", who, json!({})).await?;
+        let mut readiness = self.ask("getReadiness", who, json!({})).await?;
         // Once a session ended the instance does not say whose it was. The command is sent all
         // the same, because its refusal can be what someone wants to see.
         let account = readiness["account_id"].as_str().unwrap_or(ENDED);
         let actor = json!({ "instance_id": readiness["instance_id"], "account_id": account });
-        Ok(Seat { who, actor })
+        let name = readiness["name"].take();
+        Ok(Seat { who, actor, name })
     }
 
     /// Everyone else who signed in here and still has a session.
@@ -421,8 +433,13 @@ pub fn one(
     let mut close: Vec<_> = known
         .iter()
         .map(|entry| {
-            let name = text(&entry[name]).to_lowercase();
-            (strsim::jaro_winkler(&name, &wanted.to_lowercase()), entry)
+            // Someone may type what a person is called, and then reads the username beside it.
+            let known = [Some(text(&entry[name])), called(entry, name)];
+            let score = known
+                .into_iter()
+                .flatten()
+                .map(|name| strsim::jaro_winkler(&name.to_lowercase(), &wanted.to_lowercase()));
+            (score.fold(0.0, f64::max), entry)
         })
         .filter(|(score, _)| *score > 0.8)
         .collect();
@@ -448,6 +465,11 @@ pub fn one(
     })
 }
 
+/// What a person is called beside the username that names them. Nothing else has two names.
+fn called<'a>(entry: &'a Value, name: &str) -> Option<&'a str> {
+    person::name(entry).filter(|_| name == "username")
+}
+
 /// What someone can choose from. Whatever else is known tells those with the same name apart.
 pub fn choices(known: &[&Value], id: &str, name: &str) -> Value {
     let one = |entry: &&Value| {
@@ -460,6 +482,10 @@ pub fn choices(known: &[&Value], id: &str, name: &str) -> Value {
                 about.to_owned()
             }
         });
+        let about = match (called(entry, name), about) {
+            (Some(person), Some(about)) => Some(format!("{person}, {about}")),
+            (person, about) => about.or_else(|| person.map(str::to_owned)),
+        };
         json!({ "id": entry[id], "name": entry[name], "about": about })
     };
     known.iter().map(one).collect()
@@ -483,6 +509,30 @@ pub fn is_id(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn someone_is_found_by_username_and_suggested_by_name() {
+        let member = |id, username, name| json!({ "membership_id": id, "username": username, "name": name, "role": "editor" });
+        let known = [
+            member("a1", "nora", "Nora Berg"),
+            member("b2", "nberg", "Nora Berg"),
+            member("c3", "mia", "mia"),
+        ];
+        let find = |wanted| one("member", wanted, &known, "membership_id", "username");
+        assert_eq!(find("NORA").unwrap()["membership_id"], "a1");
+        // Nobody guesses which of the two it is.
+        let both = Outcome::from(find("Nora Berg").unwrap_err()).output(None);
+        assert_eq!(both["error"], "unknown_name");
+        assert_eq!(
+            both["choices"],
+            json!([
+                { "id": "a1", "name": "nora", "about": "Nora Berg, editor" },
+                { "id": "b2", "name": "nberg", "about": "Nora Berg, editor" },
+            ])
+        );
+        let plain = Outcome::from(find("mira").unwrap_err()).output(None);
+        assert_eq!(plain["choices"][0]["about"], "editor");
+    }
 
     #[test]
     fn a_name_that_fits_several_names_them_all() {

@@ -55,8 +55,12 @@ export const fieldsOf = (edit: { set: Partial<Details> }) => Object.keys(edit.se
 /** Whether a value saved in a field is one the person has not seen there. */
 export const isNews = (field: Field, block: Partial<Details>, saw: Seen) =>
   !(saw[field] as readonly unknown[] | undefined)?.includes(block[field]);
-/** Whether nobody saved anything else where this edit goes. The instance checks the same. */
-export const fits = (edit: Edit, block: Partial<Details>) =>
+/**
+ * Whether nobody saved anything else where this edit goes, and it is still for whom it was made.
+ * The instance checks the same.
+ */
+export const fits = (edit: Edit, block: Partial<Block>) =>
+  !isShared(edit.before, block) &&
   fieldsOf(edit).every((f) => block[f] === edit.set[f] || !isNews(f, block, edit.saw));
 /** Whether an instance could accept these values. It decides, but nothing it refuses shows. */
 function plausible({ name, destination }: Partial<Details>) {
@@ -224,6 +228,8 @@ export function refuse(edits: Edit[], id: string, problem: Problem): Edit[] {
   const refused: Edit = {
     ...edit,
     ...{ state: "refused", problem, set },
+    // Some of it may still be from when the block was only theirs.
+    ...(older && "before" in older && older.before.personal && { before: older.before }),
     saw: { ...older?.saw, ...newest.saw },
     ...(before && { joined: [...(before.joined ?? []), before.id] }),
   };

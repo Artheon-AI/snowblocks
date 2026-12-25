@@ -29,10 +29,10 @@ export function EditBlock({
   finalFocus: () => HTMLElement | false | null;
 }) {
   const same = (b: Block) => b.block_id === opened.block_id;
-  const allowed = managesBlock(workspace.role, opened);
+  const live = list.blocks?.find(same) as Block | undefined;
+  const allowed = managesBlock(workspace.role, live ?? opened);
   const form = useEditForm({
-    ...{ opened, allowed, list, ...props },
-    live: list.blocks?.find(same) as Block | undefined,
+    ...{ opened, allowed, list, live, ...props },
     confirmed: list.saved?.find(same),
   });
   const { saved } = form;
@@ -40,7 +40,7 @@ export function EditBlock({
     name: saved.name,
     destination: saved.destination,
     glyph:
-      saved.glyph === "logo" ? "Logo" : saved.glyph ? glyphs[saved.glyph].label : "First letter",
+      saved.glyph === "logo" ? "Logo" : saved.glyph ? glyphs[saved.glyph]?.label : "First letter",
     paint: paints[saved.paint],
   };
   return (
@@ -50,7 +50,7 @@ export function EditBlock({
       description={
         form.removed
           ? `${saved.name} was removed from ${workspace.name}.`
-          : opened.personal
+          : saved.personal
             ? undefined
             : allowed
               ? `Everyone in ${workspace.name} sees what you save.`
@@ -67,7 +67,7 @@ export function EditBlock({
         <BlockFields
           details={form.details}
           app={saved.app}
-          personal={opened.personal}
+          personal={saved.personal}
           change={form.change}
           readOnly={form.readOnly}
           invalid={form.problem}

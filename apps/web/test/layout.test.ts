@@ -254,6 +254,32 @@ test("an act whose answer was lost is not done twice", async () => {
   expect(work.rail.acts).toHaveLength(1);
 });
 
+test("a rail waits for the list when an answer names a block off it that is yet to come", async () => {
+  let work = noWork;
+  let snapshot: Snapshot = {
+    ...{ position: 1, mark: "1", restored: false, blocks: all("a b"), workspace },
+    layout: { version: 0, entries: [], off: [], changed: {} },
+  };
+  const sent: Arranging[] = [];
+  const queue = workQueue({
+    work: () => work,
+    update: (change) => void (work = change(work)),
+    snapshot: () => snapshot,
+    send: () => Promise.reject(new Error("nobody edits a block here")),
+    arrange: (act) => (sent.push(act), new Promise(() => {})),
+    reread: () => Promise.resolve(),
+  });
+  // Another device took off a block that was added since. The answer to an earlier request says so.
+  const theirs = { version: 3, ...places("a b | c"), changed: { c: "other" } };
+  queue.heard({ position: 3, mark: "3", operation_id: "other", layout: theirs });
+  queue.layouts.act(moved(read("a b"), "b", "first"));
+  expect(sent).toEqual([]);
+  snapshot = { ...snapshot, position: 3, mark: "3", blocks: all("a b c"), layout: theirs };
+  queue.look();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(told(sent[0]!.layout!)).toBe("b a | c");
+});
+
 test("a block finds its place although another device moved the one in front of it", () => {
   const layout = (entries: string, changed = {}) => ({
     version: 1,

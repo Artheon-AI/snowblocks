@@ -19,8 +19,8 @@ A workspace has blocks that lead to the apps a team uses. Everyone sees those of
 
 - Open: the block in the rail, or search with **Search** or Cmd+K or Ctrl+K. In a folder, open the folder first.
 - Add: the plus at the end of the rail. See [Adding apps](adding-apps.md).
-- Edit and remove: **Edit** and **Remove from workspace** on the block's page. The menu of a tile has **Remove from workspace…** too. It asks first. A personal block has a small person on its tile, **Edit** and **Remove…** in the menu, and **Personal** beside its name on its page.
-- Share: **Share with everyone…** in the menu of a personal block, or **Share with everyone** on its page, for the Owner and Admins. It asks first. It is missing while everyone has the same app at the same address.
+- Edit and remove: **Edit** and **Remove from workspace** on the block's page. The menu of a tile has **Edit…** and **Remove from workspace…** too. Removing asks first. A personal block has a small person on its tile, **Edit…** and **Remove…** in the menu, and **Personal** beside its name on its page.
+- Share: **Share with everyone…** in the menu of a personal block, or **Share with everyone** on its page, for the Owner and Admins. It asks first. It is missing while everyone has the same app at the same address. A form or a question about the block that is open on another device asks again, with **Save for everyone** or **Remove for everyone**.
 - List, add, edit and remove: **Settings**, then **Workspace**, then **Blocks**. Editors and Viewers have no such page. In the command line it is `block list`, `block add`, `block edit` and `block remove`.
 - Arrange: drag in the rail. Or open the menu of a block or folder with a right click or Shift+F10, then **Move to**. The same menu has **Folder settings** on a folder and **Reset your rail…**.
 - Take off: **Remove from my rail** in the menu of a tile. Put back: **Undo** in the notice, **Put back on my rail** on the block's page, the plus at the end of the rail, or a reset, which puts all of them back.

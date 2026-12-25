@@ -150,7 +150,8 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
       const blocks = saved(list, known());
       const here = new Set([...blocks.map((b) => b.block_id), ...Object.keys(confirmed)]);
       const whole =
-        layout.version <= list.position || blocksIn(layout.entries).every((id) => here.has(id));
+        layout.version <= list.position ||
+        [...blocksIn(layout.entries), ...layout.off].every((id) => here.has(id));
       return { layout, blocks, whole, seen: relied(known()) };
     },
     send: (arranging) => settle(arranging, () => arrange(arranging)),

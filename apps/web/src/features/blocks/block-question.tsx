@@ -67,16 +67,20 @@ export function BlockQuestion({
     (["name", "destination", "paint", "glyph"] as const).every(
       (field) => block[field] === asked[field],
     );
+  /** Whether it was only theirs when they were asked. Then it is another question now. */
+  const [wasOwn, setWasOwn] = useState(block.personal);
+  const shared = wasOwn && !block.personal;
   const { problem, run } = useOperation(send, setPending);
   const popup = useRef<HTMLDivElement>(null);
   const onFocus = useHeldFocus(popup);
-  const changed = !pending && problem !== "unknown" && !same;
+  const changed = !pending && problem !== "unknown" && (!same || shared);
   const { act, acting, acted } = words;
 
   async function confirm() {
     if (pending || unsettled) return;
     const outcome = await run(() => {
       setAsked(block);
+      setWasOwn(block.personal);
       return {
         workspace: list.context,
         operation_id: crypto.randomUUID(),
@@ -117,7 +121,10 @@ export function BlockQuestion({
         allowed &&
         (changed ? (
           <Alert>
-            This block changed since you opened this. It is now {block.name} at {block.destination}
+            {shared && `Everyone in ${workspace.name} has this block now.`}
+            {shared && !same && " "}
+            {!same &&
+              `This block changed since you opened this. It is now ${block.name} at ${block.destination}`}
           </Alert>
         ) : (
           problem && (
@@ -152,9 +159,11 @@ export function BlockQuestion({
               ? `${acting}…`
               : problem === "unknown"
                 ? "Try again"
-                : changed
-                  ? `${act} anyway`
-                  : act}
+                : shared
+                  ? `${act} for everyone`
+                  : changed
+                    ? `${act} anyway`
+                    : act}
           </Button>
         )}
       </div>

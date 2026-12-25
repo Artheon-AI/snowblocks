@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { managesBlock } from "@/lib/roles";
 import type { Queued } from "@/sync/queue";
-import { WORKSPACE } from "@/sync/types";
+import { isShared, WORKSPACE } from "@/sync/types";
 import type { Edit } from "@/sync/work";
 import type { WorkspaceBlocks } from "./use-blocks";
 
@@ -29,8 +29,10 @@ export function UnsavedEdits({
   /** Another notice, which is announced elsewhere. */
   children?: ReactNode;
 }) {
-  const nameOf = ({ block_id, before }: Edit) =>
-    (list.blocks?.find((b) => b.block_id === block_id) ?? before).name;
+  /** What an edit is about, as it is now or as it was last. */
+  const nowOf = ({ block_id, before }: Edit) =>
+    list.blocks?.find((b) => b.block_id === block_id) ?? before;
+  const nameOf = (edit: Edit) => nowOf(edit).name;
   const isName = (e: Edit) => e.block_id === WORKSPACE;
   const waiting = list.edits.find((e) => e.slow && e.state === "sending" && !e.retried);
   const isRefused = (e: Edit) => e.state === "refused";
@@ -152,7 +154,7 @@ export function UnsavedEdits({
             const removed =
               !renames && !!list.blocks && !list.blocks.some((b) => b.block_id === edit.block_id);
             const refused = isRefused(edit);
-            const allowed = managesBlock(workspace.role, edit.before);
+            const allowed = managesBlock(workspace.role, nowOf(edit));
             const name = renames ? "the workspace name" : nameOf(edit);
             return (
               <section
@@ -175,13 +177,15 @@ export function UnsavedEdits({
                         ? `Only the Owner and Admins can ${renames ? "rename the workspace" : "edit blocks"}.`
                         : !refused
                           ? "Try again. It won’t undo anything newer."
-                          : edit.problem === "block_changed"
-                            ? "The block changed before this was saved."
-                            : edit.problem === "name_changed"
-                              ? "Someone else renamed it before this was saved."
-                              : edit.problem === "restored"
-                                ? `${workspace.name} was restored. What you typed is still here.`
-                                : "What you typed is still here."}
+                          : isShared(edit.before, nowOf(edit))
+                            ? `Everyone in ${workspace.name} has the block now.`
+                            : edit.problem === "block_changed"
+                              ? "The block changed before this was saved."
+                              : edit.problem === "name_changed"
+                                ? "Someone else renamed it before this was saved."
+                                : edit.problem === "restored"
+                                  ? `${workspace.name} was restored. What you typed is still here.`
+                                  : "What you typed is still here."}
                   </p>
                 </div>
                 <div className="flex justify-end gap-2">

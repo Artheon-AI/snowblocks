@@ -1,10 +1,11 @@
 import { expect, test } from "vitest";
 
-import { saved } from "../src/sync/edits";
+import { saved, shown } from "../src/sync/edits";
 import { arranged, type Arranging, type Entry } from "../src/sync/layout";
 import { advance, type Snapshot } from "../src/sync/live";
 import type { Block, Change } from "../src/sync/types";
-import { noWork } from "../src/sync/work";
+import { noWork, type Edit } from "../src/sync/work";
+import { workQueue } from "../src/sync/work-queue";
 
 const block = (block_id: string, version: number, personal = false): Block => ({
   ...{ block_id, version, personal, name: block_id.toUpperCase() },
@@ -67,4 +68,70 @@ test("the place of a block is saved as it is shown, once", () => {
   const folder = { folder_id: "f", name: "F", paint: null, blocks: ["mine"] };
   expect(arranged({ ...nothing, entries: [{ folder }] }, keep, [], blocks)).toBe("settled");
   expect(arranged(nothing, keep, [], [blocks[0]!])).toBe("target_gone");
+});
+
+/** Someone who edits a block of their own on this page, while they share it on another device. */
+function editing() {
+  let work = noWork;
+  let snapshot = list(3, [block("mine", 2, true)]);
+  const sent: { edit: Edit; answer: (outcome: Change | "unknown" | "block_changed") => void }[] =
+    [];
+  const queue = workQueue({
+    work: () => work,
+    update: (change) => void (work = change(work)),
+    snapshot: () => snapshot,
+    send: (edit) => new Promise((answer) => sent.push({ edit, answer })),
+    arrange: () => Promise.reject(new Error("nobody arranges a rail here")),
+    reread: () => Promise.resolve(queue.asking().answered(snapshot)),
+  });
+  return {
+    sent,
+    queue,
+    state: () => work.edits.map((e) => [e.set.name, e.state, e.problem]),
+    seen: () => shown(saved(snapshot, work), work.edits).map((b) => b.name),
+    before: () => work.edits.map((e) => e.before.personal),
+    type: (name: string, on = snapshot.blocks[0]!) => queue.edit(on, { name }, { name: [on.name] }),
+    share() {
+      snapshot = list(4, [block("mine", 4)]);
+      queue.look();
+    },
+  };
+}
+
+test("what was typed for a block of one's own is not saved for everyone", async () => {
+  // The answer to the first got lost, and the second waits behind it.
+  const page = editing();
+  page.type("Doctor");
+  page.type("Lawyer");
+  expect(page.seen()).toEqual(["Lawyer"]);
+  page.sent[0]!.answer("unknown");
+  await expect.poll(() => page.state()[0]).toEqual(["Doctor", "unknown", undefined]);
+  page.share();
+  // From here on nobody sees it as if it were so.
+  expect(page.seen()).toEqual(["MINE"]);
+  // The instance knows no such version of a block that everyone has.
+  page.queue.retry(page.sent[0]!.edit.id);
+  page.sent[1]!.answer("block_changed");
+  await expect.poll(page.state).toEqual([["Lawyer", "refused", "block_changed"]]);
+  expect(page.sent).toHaveLength(2);
+  expect(page.before()).toEqual([true]);
+
+  // What they type from then on is meant for everyone.
+  page.type("Mail");
+  await expect.poll(() => page.sent.length).toBe(3);
+  expect(page.sent[2]!.edit).toMatchObject({ version: 4, set: { name: "Mail" } });
+});
+
+test("what was meant for everyone does not hide that the rest was not", async () => {
+  const page = editing();
+  const own = block("mine", 2, true);
+  page.type("Doctor", own);
+  page.share();
+  page.sent[0]!.answer("block_changed");
+  await expect.poll(page.state).toEqual([["Doctor", "refused", "block_changed"]]);
+  page.queue.edit(block("mine", 4), { paint: "red" }, { paint: ["blue"] });
+  await expect.poll(() => page.sent.length).toBe(2);
+  page.sent[1]!.answer("block_changed");
+  await expect.poll(page.state).toEqual([["Doctor", "refused", "block_changed"]]);
+  expect(page.before()).toEqual([true]);
 });

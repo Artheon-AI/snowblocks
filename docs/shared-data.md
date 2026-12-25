@@ -54,9 +54,9 @@ The Owner and Admins can give everyone a personal block of theirs. That is one o
 
 Nothing in the API makes it personal again. The history is told to everyone from there on.
 
-A change is told as the block is now, so an older state of it is never told. An edit from an older version is refused, and the page reads the block again, merges what does not conflict and sends it once more.
+A change is told as the block is now, so an older state of it is never told. An edit from an older version is refused, and the page reads the block again, merges what does not conflict and sends it once more. If everyone has the block by then, it asks the person first.
 
-[personal.mts](../apps/web/test/personal.mts) searches every answer, every table and every index entry for the name and the address, also for those that a shared block had before. `converge.mts` does the same for blocks that people add at random.
+[personal.mts](../apps/web/test/personal.mts) searches what everyone else is told and the whole history for the name and the address, also for those that a shared block had before. An index holds nothing that its table does not. `converge.mts` does the same for blocks that people add at random.
 
 ### Write through a turn
 

@@ -6,7 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { Browser } from "playwright";
 
 import { readRail, watchRails } from "./arrange.mts";
-import { edit } from "./block-edits.mts";
+import { edit, share } from "./block-edits.mts";
 import { add, added, crm, visit, type Block, type Place, type Visitor } from "./blocks.mts";
 import type { Layout } from "./layout.mts";
 import { nextRequest, webOrigin } from "./support.mts";
@@ -85,9 +85,13 @@ export async function browserShare(database: Postgres, browser: Browser) {
   await both("Wiki Mail Docs Notes Diary");
   await shows(others, "Wiki Docs Letters");
   const rails = [await watchRails(desk.page), await watchRails(phone.page)];
-  assert.deepEqual(await offers(desk, "Mail"), ["Edit", "Share with everyone…", "Remove…"]);
-  assert.deepEqual(await offers(desk, "Wiki"), ["Remove from my rail", "Remove from workspace…"]);
-  assert.deepEqual(await offers(others, "Letters"), ["Edit", "Remove…"]);
+  assert.deepEqual(await offers(desk, "Mail"), ["Edit…", "Share with everyone…", "Remove…"]);
+  assert.deepEqual(await offers(desk, "Wiki"), [
+    "Edit…",
+    "Remove from my rail",
+    "Remove from workspace…",
+  ]);
+  assert.deepEqual(await offers(others, "Letters"), ["Edit…", "Remove…"]);
 
   // From the middle of the rail. It asks first. Every answer on the way is lost once.
   await choose(desk, "Mail", "Share with everyone…");
@@ -116,7 +120,11 @@ export async function browserShare(database: Postgres, browser: Browser) {
   // Its place, and the block. Nothing was done twice.
   assert.equal((await list(dev!)).position, position + 2);
   assert.equal(await desk.page.locator("[data-notices] section").count(), 0);
-  assert.deepEqual(await offers(desk, "Mail"), ["Remove from my rail", "Remove from workspace…"]);
+  assert.deepEqual(await offers(desk, "Mail"), [
+    "Edit…",
+    "Remove from my rail",
+    "Remove from workspace…",
+  ]);
 
   // From a folder, on the page of the block and on the other device.
   await both("Wiki Mail Docs Notes Diary");
@@ -164,10 +172,32 @@ export async function browserShare(database: Postgres, browser: Browser) {
   await press(desk, "Diary", "Share");
   await desk.says("Only the Owner and Admins can share a block with everyone in North.");
   await press(desk, "Diary", "Close");
-  assert.deepEqual(await offers(desk, "Diary"), ["Edit", "Remove…"]);
+  assert.deepEqual(await offers(desk, "Diary"), ["Edit…", "Remove…"]);
   await both("Wiki Docs Mail Notes Diary");
   await shows(others, "Wiki Docs Letters Mail Notes");
   assert.equal((await list(dev!)).blocks.find(({ name }) => name === "Diary")?.personal, true);
+
+  // What someone types or is asked about a block of theirs is asked again if everyone gets it
+  // meanwhile, here from another device.
+  database.sql(`UPDATE memberships SET role = 'admin' WHERE id = '${dev!.context.membership_id}'`);
+  const errands = await block(dev!, "Errands", true);
+  await choose(desk, "Errands", "Edit…");
+  const field = desk.page.getByLabel("Name", { exact: true });
+  await field.fill("Private thoughts");
+  await added(await share(dev!, errands));
+  await desk.says("Everyone in North has this block now, and would see your changes.");
+  assert.equal(await field.inputValue(), "Private thoughts");
+  await desk.button("Save for everyone").waitFor();
+  await desk.button("Cancel").press("Enter");
+  const chores = await block(dev!, "Chores", true);
+  await choose(desk, "Chores", "Remove…");
+  await desk.page.getByRole("alertdialog", { name: "Remove Chores?" }).waitFor();
+  await added(await share(dev!, chores));
+  await desk.says("Everyone in North has this block now.");
+  await desk.button("Remove for everyone").waitFor();
+  await desk.button("Cancel").press("Enter");
+  await shows(others, "Wiki Docs Letters Mail Notes Errands Chores");
+  assert.doesNotMatch(await others.page.content(), /Private thoughts/);
   await Promise.all([desk, phone, others].map(({ context }) => context.close()));
   await running.stop();
 }

@@ -11,7 +11,7 @@ import { flushSync } from "react-dom";
 import { Alert } from "@/components/form-window";
 import { Button } from "@/components/ui/button";
 import { inForm, inFront, isNews } from "@/sync/edits";
-import type { Details, Editable, Field, Seen } from "@/sync/types";
+import { isShared, type Details, type Editable, type Field, type Seen } from "@/sync/types";
 import { address, focusField } from "./block-fields";
 import type { WorkspaceBlocks } from "./use-blocks";
 
@@ -88,6 +88,9 @@ export function useEditForm<R extends Editable>({
   const conflicts = pending || unknown || over ? [] : news;
   const changed = problem === "block_changed" || problem === "name_changed";
 
+  /** What they typed was only for themselves, and now it would go to everyone. */
+  const shared = !pending && !unknown && !over && isShared(edit?.before ?? opened, saved);
+
   const refused = changed && conflicts.length > 0;
   useLayoutEffect(() => {
     // Save is at the foot of a long form, and the conflict may be above it.
@@ -163,6 +166,7 @@ export function useEditForm<R extends Editable>({
     over,
     problem,
     changed,
+    shared,
     /** Whether an earlier edit has to be settled before this one. */
     behind: front !== edit,
     /** Whether they typed something that is not saved. */
@@ -207,6 +211,8 @@ export function EditNotes({
           : "Could not confirm that your changes were saved. Try again. It won’t undo anything newer."}
       </Alert>
     );
+  if (form.shared)
+    return <Alert>Everyone in {place} has this block now, and would see your changes.</Alert>;
   if (form.changed)
     return (
       differs &&
@@ -228,7 +234,11 @@ export function EditNotes({
   );
 }
 
-export function EditButtons({ form: { over, pending, unknown, close } }: { form: EditForm }) {
+export function EditButtons({
+  form: { over, pending, unknown, shared, close },
+}: {
+  form: EditForm;
+}) {
   return (
     <div className="flex justify-end gap-2">
       <Button type="button" variant="outline" className="max-sm:h-11 max-sm:flex-1" onClick={close}>
@@ -241,7 +251,7 @@ export function EditButtons({ form: { over, pending, unknown, close } }: { form:
           disabled={pending}
           focusableWhenDisabled
         >
-          {pending ? "Saving…" : unknown ? "Try again" : "Save"}
+          {pending ? "Saving…" : unknown ? "Try again" : shared ? "Save for everyone" : "Save"}
         </Button>
       )}
     </div>

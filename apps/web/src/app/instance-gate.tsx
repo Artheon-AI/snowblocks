@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { AnotherInstance } from "@/components/another-instance";
 import { choice, Leave } from "@/components/landing";
+import { forgetPictures } from "@/components/picture";
 import { late, StatusPanel, Waiting } from "@/components/status-panel";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { AccountSettings } from "@/features/account/account-settings";
@@ -236,26 +237,31 @@ export function InstanceGate({
         changed={changed}
       />
     );
-  if (settingUp && state?.status === "setup_required" && setupLink) {
-    if (setupLink.instance !== state.instance_id)
-      return (
-        <AnotherInstance
-          page="/setup"
-          link={setupLink}
-          title="This setup link is for another Snowblocks"
-          other={({ main, busy }) => (
-            <Button
-              variant={main ? "default" : "outline"}
-              className="max-sm:h-11"
-              disabled={busy}
-              onClick={() => setups.hold(undefined)}
-            >
-              Set up this one with a code
-            </Button>
-          )}
-        />
-      );
-  }
+  if (
+    settingUp &&
+    setupLink &&
+    state &&
+    "instance_id" in state &&
+    state.status !== "replacement" &&
+    state.instance_id !== setupLink.instance
+  )
+    return (
+      <AnotherInstance
+        page="/setup"
+        link={setupLink}
+        title="This setup link is for another Snowblocks"
+        other={({ main, busy }) => (
+          <Button
+            variant={main ? "default" : "outline"}
+            className="max-sm:h-11"
+            disabled={busy}
+            onClick={() => setups.hold(undefined)}
+          >
+            {state.status === "setup_required" ? "Set up this one with a code" : "Stay here"}
+          </Button>
+        )}
+      />
+    );
   if (checking && !troubled) return <>{waiting}</>;
   if (state?.status === "signed_in" || state?.status === "resume_setup") {
     const actor = {
@@ -266,6 +272,7 @@ export function InstanceGate({
       void forget(
         (at) => at.instance_id === actor.instance_id && at.account_id === actor.account_id,
       );
+      forgetPictures(cache);
       changed();
     };
     if (request)

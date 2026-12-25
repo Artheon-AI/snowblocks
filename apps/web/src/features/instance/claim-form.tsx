@@ -22,9 +22,9 @@ export function ClaimForm({
 }) {
   const [failure, setFailure] = useState<Failure | "cookies" | "rate_limited">();
   const [pending, setPending] = useState(false);
-  /** The link does not work, so they need another code. */
-  const [spent, setSpent] = useState(false);
-  const linked = !spent && code;
+  /** The code of a link that does not work, so they need another one. */
+  const [spent, setSpent] = useState<string>();
+  const linked = code !== spent && code;
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -61,7 +61,7 @@ export function ClaimForm({
         return;
       }
       if (linked && error?.error === "invalid_code") {
-        setSpent(true);
+        setSpent(linked);
         setFailure(error.error);
         return;
       }

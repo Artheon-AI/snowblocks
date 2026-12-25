@@ -39,7 +39,7 @@ pub const GROUP: Group = Group {
         Refusal {
             reason: "name_changed",
             message: "Your name was changed meanwhile, so nothing was changed.",
-            next: "Look at your account again, then decide.",
+            next: "Look at your account again with {account show}, then decide.",
         },
         Refusal {
             reason: "invalid_password",
@@ -60,7 +60,7 @@ pub const GROUP: Group = Group {
         Refusal {
             reason: "access_changed",
             message: "Your email address was changed meanwhile, so nothing was changed.",
-            next: "Look at your account again, then decide.",
+            next: "Look at your account again with {account show}, then decide.",
         },
     ],
 };
@@ -68,8 +68,9 @@ pub const GROUP: Group = Group {
 pub const SHOW: Action = Action {
     name: "show",
     about: "Shows your name, your email address and the recent changes to your account.",
-    more: "",
+    more: "It says who made a change if that was an instance administrator.",
     arguments: &[],
+    in_workspace: false,
     operations: &["getAccount"],
     effect: Effect::Reads,
     who: WHO,
@@ -83,6 +84,7 @@ pub const NAME: Action = Action {
     more: "It has 1 to 100 characters. You still sign in with your username, and that stays as it \
            is.",
     arguments: &[Argument::text("name", "NAME", "Your new name").needed(Need::Required)],
+    in_workspace: false,
     operations: &["changeName"],
     effect: Effect::Changes,
     who: WHO,
@@ -96,6 +98,7 @@ pub const PHOTO: Action = Action {
     more: "Whoever sees your name sees it too. Snowblocks keeps only a small square from the \
            middle, without what the file says about where it was taken.",
     arguments: picture::ARGUMENTS,
+    in_workspace: false,
     operations: &["setPhoto", "removePhoto"],
     effect: Effect::Changes,
     who: WHO,
@@ -111,6 +114,7 @@ pub const EMAIL: Action = Action {
         Argument::text("email", "ADDRESS", "The new address").needed(Need::Required),
         OWN_PASSWORD,
     ],
+    in_workspace: false,
     operations: &["changeEmail"],
     effect: Effect::Changes,
     who: WHO,
@@ -123,6 +127,7 @@ pub const PASSWORD: Action = Action {
     about: "Changes your password and signs you out everywhere else.",
     more: "",
     arguments: &[OWN_PASSWORD],
+    in_workspace: false,
     operations: &["changePassword"],
     effect: Effect::Changes,
     who: WHO,
@@ -133,8 +138,9 @@ pub const PASSWORD: Action = Action {
 pub const SESSIONS: Action = Action {
     name: "sessions",
     about: "Lists your sessions, which are the places where you are signed in.",
-    more: "",
+    more: "They are browsers, desktop apps and terminals. {agent list} has the agents.",
     arguments: &[],
+    in_workspace: false,
     operations: &["listSessions"],
     effect: Effect::Reads,
     who: WHO,
@@ -145,13 +151,14 @@ pub const SESSIONS: Action = Action {
 pub const END: Action = Action {
     name: "end",
     about: "Ends one of your sessions.",
-    more: "",
+    more: "Whoever uses it has to sign in again there.",
     arguments: &[Argument::text(
         "session",
         "SESSION",
         "Its name, or the start of its ID if several have that name",
     )
     .needed(Need::Required)],
+    in_workspace: false,
     operations: &["revokeSession"],
     effect: Effect::Removes,
     who: WHO,

@@ -194,6 +194,7 @@ test-snowblocks: build-rust
     node apps/web/test/instance.mts --only=instance-commands
     node apps/web/test/instance.mts --only=account-commands
     node apps/web/test/instance.mts --only=agent-commands
+    node apps/web/test/instance.mts --only=agent-tools
     node apps/web/test/instance.mts --only=picture-commands
     node apps/web/test/instance.mts --only=address-commands
     node apps/web/test/instance.mts --only=levels

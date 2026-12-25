@@ -13,7 +13,8 @@ const WHO: &str = "Only an instance administrator can do this.";
 
 pub const GROUP: Group = Group {
     name: "admin",
-    about: "Lists all accounts, helps someone who is locked out, and says who administers the instance.",
+    about: "Lists all accounts, helps someone who is locked out, and says who administers the \
+            instance.",
     actions: &[LIST, LINK, UNLINK, ADD, REMOVE],
     refusals: &[
         WRONG_PASSWORD,
@@ -25,7 +26,7 @@ pub const GROUP: Group = Group {
         Refusal {
             reason: "access_changed",
             message: "Your password or this link changed meanwhile, so nothing was changed.",
-            next: "Look at the accounts again, then decide.",
+            next: "Look at the accounts again with {admin list}, then decide.",
         },
     ],
 };
@@ -33,8 +34,10 @@ pub const GROUP: Group = Group {
 pub const LIST: Action = Action {
     name: "list",
     about: "Lists every account of the instance.",
-    more: "",
+    more: "It says who administers the instance, and until when a link for a new password works \
+           that someone was given.",
     arguments: &[],
+    in_workspace: false,
     operations: &["listAccounts"],
     effect: Effect::Reads,
     who: "Only an instance administrator can see all accounts.",
@@ -47,6 +50,7 @@ pub const LINK: Action = Action {
     about: "Makes a link with which someone sets a new password.",
     more: "It works once, for 24 hours, and is shown only now. An earlier link stops working.",
     arguments: &[PERSON, OWN_PASSWORD],
+    in_workspace: false,
     operations: &["makeResetLink"],
     effect: Effect::Changes,
     who: WHO,
@@ -59,6 +63,7 @@ pub const UNLINK: Action = Action {
     about: "Stops the link that someone was given for a new password.",
     more: "Their password stays as it is.",
     arguments: &[PERSON],
+    in_workspace: false,
     operations: &["cancelResetLink"],
     effect: Effect::Removes,
     who: WHO,
@@ -73,6 +78,7 @@ pub const ADD: Action = Action {
     about: "Makes someone an instance administrator, with the same powers as you.",
     more: "They can then also remove you. Workspaces that they are not in stay closed to them.",
     arguments: &[PERSON, OWN_PASSWORD],
+    in_workspace: false,
     operations: &["makeAdministrator"],
     effect: Effect::Changes,
     who: WHO,
@@ -86,6 +92,7 @@ pub const REMOVE: Action = Action {
     more: "Their account and workspaces stay. Links that they made for a new password stop \
            working. The last administrator cannot be removed.",
     arguments: &[PERSON, OWN_PASSWORD],
+    in_workspace: false,
     operations: &["removeAdministrator"],
     effect: Effect::Removes,
     who: WHO,

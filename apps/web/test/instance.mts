@@ -25,6 +25,7 @@ import { checkAddresses } from "./addresses.mts";
 import { browserAdding } from "./adding.mts";
 import { checkAppSignIn } from "./app-sign-in.mts";
 import { checkAgentCommands } from "./agent-commands.mts";
+import { checkAgentTools } from "./agent-tools.mts";
 import { browserAgents } from "./agents.mts";
 import { browserArrange } from "./arrange.mts";
 import { browserConverge } from "./converge.mts";
@@ -1922,6 +1923,7 @@ const onDemand: Record<string, Journey> = {
   "address-commands": (a) => checkAddressCommands(a),
   "account-commands": (a) => checkAccountCommands(a),
   "agent-commands": (a) => checkAgentCommands(a),
+  "agent-tools": (a) => checkAgentTools(a),
   "picture-commands": (a) => checkPictures(a),
   levels: (a) => checkLevels(a),
   "waiting-commands": (a) => checkCommandsWithoutDatabase(a),
@@ -2083,7 +2085,7 @@ await takeTurn(
     ? [
         ...["snowblocks", "block-commands", "login", "team-commands", "instance-commands"],
         ...["account-commands", "agent-commands", "picture-commands", "address-commands"],
-        ...["levels", "seed"],
+        ...["agent-tools", "levels", "seed"],
       ].includes(only)
       ? "test-snowblocks"
       : "one instance journey"

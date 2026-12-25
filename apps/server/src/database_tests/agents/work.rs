@@ -43,7 +43,7 @@ async fn send(door: &Door, access: &Access, version: &str, method: &str, params:
 }
 
 /// What a tool says, and whether it says that it failed.
-async fn call(door: &Door, access: &Access, tool: &str, given: Value) -> (Value, bool) {
+pub(super) async fn call(door: &Door, access: &Access, tool: &str, given: Value) -> (Value, bool) {
     let given = json!({ "name": tool, "arguments": given });
     let mut said = send(door, access, NOW, "tools/call", given).await;
     let text: Value = serde_json::from_str(said["content"][0]["text"].as_str().unwrap()).unwrap();
@@ -54,7 +54,7 @@ async fn call(door: &Door, access: &Access, tool: &str, given: Value) -> (Value,
 }
 
 /// Someone whose agent is connected.
-async fn agent(door: &Door, who: &crate::database_tests::Person) -> Access {
+pub(super) async fn agent(door: &Door, who: &crate::database_tests::Person) -> Access {
     Program::start(door).await.connect(who).await
 }
 
@@ -71,7 +71,7 @@ async fn an_agent_adds_a_block_that_the_others_see() {
     assert!(!failed, "{added}");
     let id = &added["block"]["block_id"];
     assert_eq!(added["block"]["name"], "Customers");
-    assert_eq!(added["block"]["destination"], "https://crm.example/");
+    assert_eq!(added["block"]["address"], "https://crm.example/");
     let page = format!(
         "http://{HERE}/instances/{}/workspaces/{}",
         door.db.id().unwrap(),
@@ -231,10 +231,8 @@ async fn an_agent_lists_and_disconnects_the_agents_of_its_person() {
     let [other, own] = &list["agents"].as_array().unwrap()[..] else {
         panic!("{list}");
     };
-    assert_eq!(
-        (&other["current"], &own["current"]),
-        (&json!(false), &json!(true))
-    );
+    assert!(other["current"].is_null(), "{other}");
+    assert_eq!(own["current"], true);
 
     // Both have the same name, so nobody guesses.
     let name = json!({ "agent": other["name"] });
@@ -267,7 +265,7 @@ async fn an_agent_lists_and_disconnects_the_agents_of_its_person() {
     assert!(!super::works(&door, HERE, &access.token).await);
 }
 
-/// People name blocks and workspaces, and an agent reads what we say as advice. So the advice never
+/// People name blocks, folders, workspaces and themselves, and an agent reads what we say as advice. So the advice never
 /// contains such a name, and is the same whatever someone writes.
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
@@ -300,6 +298,17 @@ async fn no_name_turns_into_advice() {
             assert_eq!(added["workspace"]["name"], name);
             ids.push(added["block"]["block_id"].clone());
         }
+        let called = json!({ "name": name });
+        let (renamed, failed) = call(&door, &viewer, "account_name", called).await;
+        assert!(!failed, "{renamed}");
+        let (team, _) = call(&door, &owner, "member_list", json!({})).await;
+        let mut team = team["members"].as_array().unwrap().iter();
+        assert!(team.any(|member| member["name"] == name));
+        let mine = json!({ "things": [ids[0]], "folder": name });
+        let (list, failed) = call(&door, &owner, "block_arrange", mine).await;
+        assert!(!failed, "{list}");
+        let mut listed = list["blocks"].as_array().unwrap().iter();
+        assert!(listed.any(|block| block["folder"]["name"] == name));
         let me = business.owner.membership.to_string();
         // Whoever wrote a link chose where it says that it leads.
         let trick = format!(
@@ -325,6 +334,12 @@ async fn no_name_turns_into_advice() {
             (&owner, "admin_list", json!({})),
             (&owner, "block_remove", json!({ "block": "Doc" })),
             (&owner, "block_list", json!({ "workspace": "Doc" })),
+            (
+                &owner,
+                "block_arrange",
+                json!({ "things": ["Doc"], "folder": "Mine" }),
+            ),
+            (&owner, "member_remove", json!({ "member": "Doc" })),
         ] {
             let (answer, failed) = call(&door, access, tool, given).await;
             assert!(failed, "{tool}: {answer}");

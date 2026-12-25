@@ -23,10 +23,10 @@ use rmcp::service::RequestContext;
 use rmcp::transport::streamable_http_server::session::never::NeverSessionManager;
 use rmcp::transport::{StreamableHttpServerConfig, StreamableHttpService};
 use rmcp::{ErrorData, RoleServer, ServerHandler};
-use serde_json::Value;
 use snowblocks_actions::{Operation, Outcome};
 
 use super::access::works;
+use super::answer::answer;
 use super::http::challenge;
 use super::tools::{INSTRUCTIONS, action, tools};
 use crate::actions::Inside;
@@ -134,45 +134,17 @@ impl Agent {
         Some(Inside::new(self.api.clone(), operations, &asked))
     }
 
-    /// What the agent gets to read. It is short, because every word of it costs the person
-    /// something, and it leads to the app.
+    /// What became of a call, as the agent reads it.
     fn shown(&self, outcome: Outcome, site: Option<&Site>) -> CallToolResult {
         let done = matches!(outcome, Outcome::Done(_));
-        let mut answer = outcome.output(None);
-        if let Some(answer) = answer.as_object_mut() {
-            // Only a program that follows the changes needs the one, and only a terminal the other.
-            answer.remove("position");
-            answer.remove("command");
-            answer.values_mut().for_each(shorten);
-            let workspace = answer
-                .get("workspace")
-                .and_then(|it| it["workspace_id"].as_str());
-            if let (Some(site), Some(instance), Some(id)) = (site, self.database.id(), workspace) {
-                let mut link = format!("{}/instances/{instance}/workspaces/{id}", site.web);
-                if let Some(block) = answer.get("block").and_then(|it| it["block_id"].as_str()) {
-                    link = link + "?page=block-" + block;
-                }
-                // An invitation has a link of its own, which nobody can see again.
-                answer.entry("link").or_insert(Value::String(link));
-            }
-        }
+        let app = site.zip(self.database.id());
+        let app = app.map(|(site, id)| format!("{}/instances/{id}", site.web));
+        let answer = answer(outcome.output(None), app.as_deref());
         if done {
             CallToolResult::structured(answer)
         } else {
             CallToolResult::structured_error(answer)
         }
-    }
-}
-
-/// Leave out what says nothing, and the version of a block, which each change looks up by itself.
-fn shorten(value: &mut Value) {
-    match value {
-        Value::Object(fields) => {
-            fields.retain(|name, value| !value.is_null() && name != "version");
-            fields.values_mut().for_each(shorten);
-        }
-        Value::Array(all) => all.iter_mut().for_each(shorten),
-        _ => {}
     }
 }
 

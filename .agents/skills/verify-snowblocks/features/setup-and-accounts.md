@@ -20,6 +20,17 @@ Whoever installs Snowblocks creates the first account and looks after the accoun
 - In a terminal, as `adam`: `just snowblocks admin --help`.
 - Using a link: open it. The page is `/reset`.
 
+## Commands and tools
+
+| Command | Tool |
+| --- | --- |
+| `admin list` | `admin_list` |
+| `admin link` | None. It asks for the password of the person, which belongs in no conversation with an agent. |
+| `admin unlink` | None. Only people decide who can sign in as someone, and that includes stopping such a link. |
+| `address show` | `address_show` |
+| `address use` | None. Someone has to open the domain from outside to prove that it leads here, and the server connects to nothing by itself. |
+| `address remove` | `address_remove` |
+
 ## Driving it
 
 ### Links and accounts

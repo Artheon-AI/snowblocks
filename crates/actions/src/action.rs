@@ -23,7 +23,7 @@ pub const GROUPS: &[&Group] = &[
     &address::GROUP,
 ];
 
-/// The workspace that an action is about, which every action takes.
+/// The workspace that an action is about, for those that are about one.
 pub const WORKSPACE: &str = "workspace";
 
 /// The actions on one kind of thing.
@@ -44,6 +44,8 @@ pub struct Action {
     /// What else someone has to know before. Can be empty.
     pub more: &'static str,
     pub arguments: &'static [Argument],
+    /// Whether it is about one workspace. It then takes `WORKSPACE` beside its arguments.
+    pub in_workspace: bool,
     /// What it does in the API. What it only looks up on the way is not in it.
     pub operations: &'static [&'static str],
     pub effect: Effect,
@@ -226,15 +228,19 @@ impl Action {
         let call = |name: &str| voice.argument(name);
         let wrong = |message: String| {
             let takes = self.arguments.iter().map(|argument| argument.name);
-            let takes: Vec<_> = takes.chain([WORKSPACE]).map(call).collect();
-            let next = format!("It takes {}.", takes.join(", "));
+            let takes = takes.chain(self.in_workspace.then_some(WORKSPACE));
+            let takes: Vec<_> = takes.map(call).collect();
+            let next = match &takes[..] {
+                [] => "Call it again without any arguments.".to_owned(),
+                takes => format!("It takes {}.", takes.join(", ")),
+            };
             Err(Problem::new("usage", message, next))
         };
         for (name, value) in given {
             let known = self.arguments.iter().find(|known| known.name == name);
             let kind = match known {
                 Some(argument) => argument.kind,
-                None if name == WORKSPACE => Kind::Text,
+                None if self.in_workspace && name == WORKSPACE => Kind::Text,
                 None => return wrong(format!("There is no argument {name}.")),
             };
             if let Some(expected) = kind.lacks(value) {
@@ -298,6 +304,7 @@ mod tests {
     use super::*;
     use crate::client::Advice;
     use crate::meaning::is_secret;
+    use crate::refusal::EVERYWHERE;
 
     struct Plain;
 
@@ -346,6 +353,33 @@ mod tests {
         assert_eq!(said(text, &Plain), "Look with block_list or give part.");
     }
 
+    fn is_sentence(text: &str) -> bool {
+        text.contains(' ') && text.ends_with('.')
+    }
+
+    /// Someone who is refused reads both, and an agent does what the second one says.
+    #[test]
+    fn a_refusal_says_what_happened_and_what_to_do() {
+        let own = GROUPS.iter().flat_map(|group| group.refusals);
+        for refusal in own.chain(EVERYWHERE) {
+            for text in [refusal.message, refusal.next] {
+                assert!(is_sentence(text), "{}: {text}", refusal.reason);
+            }
+        }
+        for action in GROUPS.iter().flat_map(|group| group.actions) {
+            assert!(is_sentence(action.who), "{}: {}", action.name, action.who);
+        }
+    }
+
+    /// A terminal says it when it asks. An agent and its person read only this.
+    #[test]
+    fn what_nobody_can_undo_says_what_is_lost() {
+        let all = GROUPS.iter().flat_map(|group| group.actions);
+        for action in all.filter(|action| action.effect == Effect::CannotBeUndone) {
+            assert!(is_sentence(action.more), "{} does not say it", action.name);
+        }
+    }
+
     /// Whoever adds one that no agent has says so for others to read.
     #[test]
     fn what_no_agent_has_says_why() {
@@ -353,7 +387,7 @@ mod tests {
         let reasons: Vec<_> = all.filter_map(Action::without_tool).collect();
         assert_ne!(reasons.len(), 0);
         for why in reasons {
-            let sentence = why.len() > 20 && why.ends_with('.') && !why.contains('{');
+            let sentence = is_sentence(why) && !why.contains('{');
             assert!(sentence, "This is no reason that someone can read: {why}");
         }
     }
@@ -396,6 +430,11 @@ mod tests {
             assert_eq!(problem(name, given.clone()), None, "{given}");
         }
         for (name, given, message) in [
+            (
+                "account show",
+                json!({ "workspace": "North" }),
+                "There is no argument workspace.",
+            ),
             ("block add", json!({}), "app is missing."),
             ("block add", json!({ "app": 7 }), "app has to be text."),
             (

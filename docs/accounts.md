@@ -122,7 +122,9 @@ It opens a page in your browser. That page shows what the agent calls itself, th
 
 The agent can then do what you can, in every workspace of yours. It can never change your password or sign in anyone else, and it has no tools for what asks for your password, takes a file or sets the domain. What you may not do, it may not do either. Its access ends when you disconnect it or change your password, or when it was not used for 90 days. Logging out the browser that allowed it does not end it.
 
-An agent also reads what others wrote in Snowblocks. Let it ask you before it deletes something or shares it with everyone, as Claude Code and Codex do unless you tell them otherwise.
+An agent also reads what others wrote in Snowblocks. Let it ask you before it deletes something or shares it with everyone, as Claude Code and Codex do unless you tell them otherwise. Snowblocks marks what nobody can take back: leaving, handing over or deleting a workspace, removing a member and sharing a personal block. Claude Code then asks you each time, whatever you allowed before.
+
+You can also ask it who did what. It sees who made an invitation and who joined with it, who belongs to a workspace, and what an administrator changed about your account. Snowblocks does not show who changed a block, so an agent cannot tell you either.
 
 An instance with [a domain beside its IP address](../README.md#use-your-own-domain) is two addresses for an agent. It works at the one that you gave it. Connect it again if you want it to use the other one. A chat that runs in the cloud can only reach an instance with a public address.
 

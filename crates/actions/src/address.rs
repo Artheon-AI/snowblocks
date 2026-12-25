@@ -39,8 +39,9 @@ pub const GROUP: Group = Group {
 pub const SHOW: Action = Action {
     name: "show",
     about: "Shows the address of the server and the domain.",
-    more: "",
+    more: "If there is no address, only the machine that runs the instance can open it.",
     arguments: &[],
+    in_workspace: false,
     operations: &["getAddress"],
     effect: Effect::Reads,
     who: "Only someone who is signed in can see this.",
@@ -56,6 +57,7 @@ pub const USE: Action = Action {
     arguments: &[
         Argument::text("domain", "DOMAIN", "Such as crm.example.com").needed(Need::Required),
     ],
+    in_workspace: false,
     operations: &["checkDomain", "setDomain"],
     effect: Effect::Changes,
     who: WHO,
@@ -69,8 +71,10 @@ pub const USE: Action = Action {
 pub const REMOVE: Action = Action {
     name: "remove",
     about: "Stops using the domain. The address of the server still works.",
-    more: "",
+    more: "Whoever comes through the domain, person or agent, has to use the address of the \
+           server from then on, and to sign in or connect there.",
     arguments: &[],
+    in_workspace: false,
     operations: &["removeDomain"],
     effect: Effect::Removes,
     who: WHO,

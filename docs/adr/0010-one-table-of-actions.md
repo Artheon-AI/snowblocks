@@ -28,15 +28,16 @@ An agent should be able to do in Snowblocks what its person can do, also without
 ## How to add an action
 
 1. Write it in the file of its group in `crates/actions/src`, such as `block.rs`, and name it in `actions` of the `GROUP` there. A new group is also named in `GROUPS` in `action.rs`.
-2. Give it `Run::Everywhere`, which makes it a tool as well, or `Run::InATerminal` with the reason why no agent has it. Add a new tool to the list in the test of `apps/server/src/agents/tools.rs`, so that nobody gives agents something unnoticed.
+2. Give it `Run::Everywhere`, which makes it a tool as well, or `Run::InATerminal` with the reason why no agent has it. Add a new tool to the list in the test of `apps/server/src/agents/tools.rs`, so that nobody gives agents something unnoticed, and to the roles in `apps/server/src/database_tests/agents/roles.rs`. Set `in_workspace` if it is about one workspace.
 3. Do everything through `Work`: `workspace` for the place, `call` for an operation and `look` for what it only reads first. Give back JSON.
 4. Give it an `Entry::of` in the file of the group in `apps/cli/src`, with its examples, the arguments that stand without a name, and the text that a person reads. What only a terminal can do comes with `by`. A new group is also named in `GROUPS` in `terminal.rs`.
-5. Say what nobody can take back with `Effect::CannotBeUndone`, and ask with `confirms` and `ask` before it. The command line wants the name of what goes. The app of an agent asks its person before it runs a tool.
+5. Say what nobody can take back with `Effect::CannotBeUndone`, write into `more` what is lost, and ask with `confirms` and `ask` before it. The command line wants the name of what goes. The app of an agent asks its person before it runs a tool.
 6. Give a sentence that contains a name to `Voice::written`, with one that does without. An agent gets the second, because [what people wrote is not advice](0011-agents.md#what-people-wrote-is-not-advice).
+7. Put the command and its tool, or the reason for none, on the page of the feature in the [feature map](../../.agents/skills/verify-snowblocks/features/README.md).
 
 A secret, such as the link of an invitation, has `Kind::Secret`. A terminal reads it unseen or from standard input, and no record keeps it.
 
-A test fails if an operation of the API has neither an action nor a reason in `without.rs`, and another one if an action has no command. Both say what to add.
+A test fails if an operation of the API has neither an action nor a reason in `without.rs`, another one if an action has no command, and another one if the feature map misses its line. Each says what to add.
 
 ## Consequences
 

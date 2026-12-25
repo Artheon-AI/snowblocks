@@ -24,7 +24,7 @@ pub const GROUP: Group = Group {
         Refusal {
             reason: "name_changed",
             message: "Someone else renamed the workspace meanwhile, so nothing was saved.",
-            next: "Look at its name again, then decide.",
+            next: "Look at its name again with {workspace list}, then decide.",
         },
         member::CHANGED,
         picture::CHANGED,
@@ -44,6 +44,7 @@ pub const LIST: Action = Action {
     about: "Lists your workspaces, with your role in each.",
     more: "",
     arguments: &[],
+    in_workspace: false,
     operations: &["listWorkspaces"],
     effect: Effect::Reads,
     who: HAVE,
@@ -56,6 +57,7 @@ pub const USE: Action = Action {
     about: "Chooses the workspace that commands at this instance are for.",
     more: "",
     arguments: &[name("Its name or ID")],
+    in_workspace: false,
     // Only the machine of the person keeps it.
     operations: &[],
     effect: Effect::Changes,
@@ -71,6 +73,7 @@ pub const CREATE: Action = Action {
     about: "Creates a workspace with you as its Owner.",
     more: "",
     arguments: &[name("Its name")],
+    in_workspace: false,
     operations: &["createWorkspace"],
     effect: Effect::Changes,
     who: "Only an instance administrator can create a workspace.",
@@ -83,6 +86,7 @@ pub const RENAME: Action = Action {
     about: "Renames a workspace for everyone in it.",
     more: "",
     arguments: &[name("Its new name")],
+    in_workspace: true,
     operations: &["renameWorkspace"],
     effect: Effect::Changes,
     who: "Only the Owner and Admins of a workspace can rename it.",
@@ -96,6 +100,7 @@ pub const PICTURE: Action = Action {
     more: "Snowblocks keeps only a small square from the middle, and nothing else that the file \
            says.",
     arguments: picture::ARGUMENTS,
+    in_workspace: true,
     operations: &["setWorkspacePicture", "removeWorkspacePicture"],
     effect: Effect::Changes,
     who: "Only the Owner and Admins of a workspace can change its picture.",
@@ -106,8 +111,10 @@ pub const PICTURE: Action = Action {
 pub const TRANSFER: Action = Action {
     name: "transfer",
     about: "Hands a workspace over to another member.",
-    more: "They become the Owner and you become an Admin. Only they can give it back.",
+    more: "They become the Owner and you become an Admin. Only they can give it back. Open \
+           invitations for an Admin that you made stop working until they renew them.",
     arguments: &[MEMBER],
+    in_workspace: true,
     operations: &["transferOwnership"],
     effect: Effect::CannotBeUndone,
     who: OWNER,
@@ -118,8 +125,11 @@ pub const TRANSFER: Action = Action {
 pub const LEAVE: Action = Action {
     name: "leave",
     about: "Ends your own membership of a workspace.",
-    more: "",
+    more: "You lose access at once, and need a new invitation to come back. Your rail and your \
+           personal blocks are deleted. Blocks that you added for everyone stay. Open invitations \
+           that you made stop working until someone renews them.",
     arguments: &[],
+    in_workspace: true,
     operations: &["leaveWorkspace"],
     effect: Effect::CannotBeUndone,
     who: "Only a member can leave a workspace.",
@@ -130,8 +140,10 @@ pub const LEAVE: Action = Action {
 pub const DELETE: Action = Action {
     name: "delete",
     about: "Deletes a workspace and everything in it, for everyone.",
-    more: "",
+    more: "Its blocks and open invitations go with it, for good, and every member loses it at \
+           once. The apps themselves and everyone's accounts stay.",
     arguments: &[],
+    in_workspace: true,
     operations: &["deleteWorkspace"],
     effect: Effect::CannotBeUndone,
     who: OWNER,

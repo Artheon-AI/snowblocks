@@ -25,6 +25,18 @@ A workspace has blocks that lead to the apps a team uses. Everyone sees those of
 - Arrange: drag in the rail. Or open the menu of a block or folder with a right click or Shift+F10, then **Move to**. The same menu has **Folder settings** on a folder and **Reset your rail…**.
 - Take off: **Remove from my rail** in the menu of a tile. Put back: **Undo** in the notice, **Put back on my rail** on the block's page, the plus at the end of the rail, or a reset, which puts all of them back.
 
+## Commands and tools
+
+| Command | Tool |
+| --- | --- |
+| `block list` | `block_list` |
+| `block add` | `block_add` |
+| `block edit` | `block_edit` |
+| `block share` | `block_share` |
+| `block remove` | `block_remove` |
+| `block arrange` | `block_arrange` |
+| `block watch` | None. It goes on for as long as someone looks, and a tool has to answer within seconds. |
+
 ## Driving it
 
 ```sh

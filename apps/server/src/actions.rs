@@ -147,12 +147,50 @@ impl Voice for Tools {
             nobody_acts: "Connect your app to Snowblocks first.",
             session_ended: "The access ended or the account is another one. Connect your app to \
                             Snowblocks again.",
-            someone_else: "Ask someone who may.",
+            someone_else: "Tell the person, who can ask someone who may.",
         }
+    }
+
+    fn has_next_command(&self) -> bool {
+        false
     }
 
     /// Nobody can name a block so that an agent takes it for advice of ours.
     fn written<'a>(&self, _: &'a str, ours: &'a str) -> &'a str {
         ours
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::Json;
+    use axum::routing::get;
+    use http::StatusCode;
+    use serde_json::json;
+
+    use super::*;
+
+    /// The server broke off in the middle. Doing it twice could make two workspaces.
+    #[tokio::test]
+    async fn after_a_lost_answer_an_agent_looks_with_another_tool() {
+        let here = json!({ "status": "ready", "instance_id": "i", "account_id": "a" });
+        let api = Router::new()
+            .route("/api/readiness", get(move || async { Json(here) }))
+            .fallback(|| async { StatusCode::INTERNAL_SERVER_ERROR });
+        let document = include_str!("../../../packages/api-client/openapi.json");
+        let operations = snowblocks_actions::operations(&serde_json::from_str(document).unwrap());
+        let asked = [(header::AUTHORIZATION, HeaderValue::from_static("Bearer x"))];
+        let client = Inside::new(api, operations.into(), &HeaderMap::from_iter(asked));
+        let create = action::find("workspace create").unwrap();
+        let given = Values::from_iter([("name".to_owned(), "North".into())]);
+        let lost = snowblocks_actions::run(&client, create, &given).await;
+        let lost = lost.output(None);
+        assert_eq!(lost["outcome"], "unknown", "{lost}");
+        let next = lost["next"].as_str().unwrap();
+        assert!(
+            next.starts_with("Look first with workspace_list."),
+            "{next}"
+        );
+        assert!(lost["next_command"].is_null(), "{lost}");
     }
 }

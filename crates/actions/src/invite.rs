@@ -25,12 +25,12 @@ pub const GROUP: Group = Group {
         Refusal {
             reason: "access_changed",
             message: "This invitation was used or renewed meanwhile, so nothing was changed.",
-            next: "Look at the invitations again, then decide.",
+            next: "Look at the invitations again with {invite list}, then decide.",
         },
         Refusal {
             reason: "invitation_limit",
             message: "This workspace has 50 open invitations, and there cannot be more.",
-            next: "Revoke one that nobody needs, then run it again.",
+            next: "Stop one that nobody needs with {invite revoke}, then run it again.",
         },
         Refusal {
             reason: "invitation_unknown",
@@ -67,6 +67,7 @@ pub const CREATE: Action = Action {
     more: "It works once, for 7 days, and is shown only now. Whoever has it can join, so send it \
            to nobody else.",
     arguments: &[role("The role they get")],
+    in_workspace: true,
     operations: &["createInvitation"],
     effect: Effect::Changes,
     who: MANAGERS,
@@ -77,8 +78,9 @@ pub const CREATE: Action = Action {
 pub const LIST: Action = Action {
     name: "list",
     about: "Lists the open invitations and those that ended in the last week.",
-    more: "",
+    more: "It says who made each, who joined with it, and until when it works.",
     arguments: &[],
+    in_workspace: true,
     operations: &["listInvitations"],
     effect: Effect::Reads,
     who: "Only the Owner and Admins of a workspace can see its invitations.",
@@ -91,6 +93,7 @@ pub const RENEW: Action = Action {
     about: "Makes a new link for an invitation and stops the earlier one.",
     more: "It has the same role and works for 7 days from now.",
     arguments: &[INVITATION],
+    in_workspace: true,
     operations: &["replaceInvitation"],
     effect: Effect::Changes,
     who: MANAGERS,
@@ -103,6 +106,7 @@ pub const REVOKE: Action = Action {
     about: "Stops the link of an invitation.",
     more: "Whoever joined with it already stays a member.",
     arguments: &[INVITATION],
+    in_workspace: true,
     operations: &["revokeInvitation"],
     effect: Effect::Removes,
     who: MANAGERS,
@@ -113,9 +117,16 @@ pub const REVOKE: Action = Action {
 pub const ACCEPT: Action = Action {
     name: "accept",
     about: "Joins a workspace with a link that someone sent you.",
-    more: "",
+    more: "You get the role that the link was made for.",
     // Its name keeps it out of every record.
-    arguments: &[Argument::new("link", "LINK", Kind::Secret, "The link").needed(Need::Required)],
+    arguments: &[Argument::new(
+        "link",
+        "LINK",
+        Kind::Secret,
+        "The whole link, also what stands behind its #",
+    )
+    .needed(Need::Required)],
+    in_workspace: false,
     operations: &["acceptInvitation"],
     effect: Effect::Changes,
     who: "Only someone with an account can accept an invitation here.",
@@ -126,7 +137,7 @@ pub const ACCEPT: Action = Action {
 const INVITATION: Argument = Argument::text(
     "invitation",
     "ID",
-    "The start of its ID, as invite list shows it, or all of it",
+    "Its ID, or the first 8 characters of it",
 )
 .needed(Need::Required);
 

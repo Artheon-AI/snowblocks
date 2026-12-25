@@ -17,7 +17,7 @@ pub const ROLES: [&str; 3] = ["admin", "editor", "viewer"];
 pub const CHANGED: Refusal = Refusal {
     reason: "access_changed",
     message: "This member left or has another role by now, so nothing was changed.",
-    next: "Look at the members again, then decide.",
+    next: "Look at the members again with {member list}, then decide.",
 };
 
 pub const GROUP: Group = Group {
@@ -30,8 +30,10 @@ pub const GROUP: Group = Group {
 pub const LIST: Action = Action {
     name: "list",
     about: "Lists who belongs to a workspace.",
-    more: "",
+    more: "In JSON, assignable_roles are the roles that you can give someone. Without any, you \
+           can neither change their role nor remove them.",
     arguments: &[],
+    in_workspace: true,
     operations: &["listMembers"],
     effect: Effect::Reads,
     who: "Only the Owner and Admins of a workspace can see who is in it.",
@@ -44,6 +46,7 @@ pub const ROLE: Action = Action {
     about: "Gives a member another role.",
     more: "It counts at once. An Admin manages blocks, invitations, Editors and Viewers.",
     arguments: &[MEMBER, role("Their new role")],
+    in_workspace: true,
     operations: &["changeMemberRole"],
     effect: Effect::Changes,
     who: MANAGERS,
@@ -54,8 +57,11 @@ pub const ROLE: Action = Action {
 pub const REMOVE: Action = Action {
     name: "remove",
     about: "Removes a member from a workspace.",
-    more: "",
+    more: "They lose access at once, and need a new invitation to come back. Their rail and their \
+           personal blocks there are deleted. Their account and the blocks that everyone has \
+           stay.",
     arguments: &[MEMBER],
+    in_workspace: true,
     operations: &["removeMember"],
     effect: Effect::CannotBeUndone,
     who: MANAGERS,

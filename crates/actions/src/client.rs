@@ -79,6 +79,12 @@ pub trait Voice: Sync {
 
     fn advice(&self) -> Advice;
 
+    /// Whether an answer has the whole next step in `next_command`, ready to run. Otherwise its
+    /// advice names the action.
+    fn has_next_command(&self) -> bool {
+        true
+    }
+
     /// A text that someone wrote, such as the name of a block, in a sentence of ours. A client
     /// whose reader could follow it as an instruction says `ours` in its place, and shows the text
     /// only in the fields of an answer.

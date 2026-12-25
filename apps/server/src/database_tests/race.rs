@@ -54,6 +54,8 @@ enum Kind {
     OwnAdd,
     OwnEdit,
     OwnRemove,
+    /// One of the writer's own becomes everyone's, which only the role allows.
+    Share,
 }
 impl Kind {
     fn own(self) -> bool {
@@ -61,7 +63,7 @@ impl Kind {
     }
 }
 /// More is added than removed, so that there is always something to change.
-const KINDS: [Kind; 12] = [
+const KINDS: [Kind; 14] = [
     Kind::Add,
     Kind::OwnAdd,
     Kind::Edit,
@@ -73,6 +75,8 @@ const KINDS: [Kind; 12] = [
     Kind::Edit,
     Kind::OwnRemove,
     Kind::Rename,
+    Kind::OwnAdd,
+    Kind::Share,
     Kind::OwnEdit,
 ];
 
@@ -109,7 +113,7 @@ impl Asked {
             WHERE w.id = $1"#,
             business.workspace,
             who.membership,
-            kind.own(),
+            kind.own() || kind == Kind::Share,
         )
         .fetch_one(db.pool().unwrap())
         .await
@@ -120,7 +124,7 @@ impl Asked {
                 let change = json!({ "block_id": block, "set": { "name": id } });
                 (kind, now.version, now.mark, change)
             }
-            (Kind::Remove | Kind::OwnRemove, Some(block)) => {
+            (Kind::Remove | Kind::OwnRemove | Kind::Share, Some(block)) => {
                 (kind, now.version, now.mark, json!({ "block_id": block }))
             }
             (Kind::Arrange, block) => {
@@ -174,6 +178,7 @@ impl Asked {
             Kind::Add | Kind::OwnAdd => blocks::add(db, read_as(body), token, route).await,
             Kind::Edit | Kind::OwnEdit => blocks::edit(db, read_as(body), token, route).await,
             Kind::Remove | Kind::OwnRemove => blocks::remove(db, read_as(body), token, route).await,
+            Kind::Share => blocks::share(db, read_as(body), token, route).await,
             Kind::Arrange => blocks::arrange(db, read_as(body), token, route).await,
             Kind::Rename => rename(db, read_as(body), token, route).await,
         }

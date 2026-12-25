@@ -20,6 +20,6 @@ pub(crate) use self::{
 /// For the race test, which writes as people do.
 #[cfg(test)]
 pub(crate) use self::{
-    external::{add, edit, remove},
+    external::{add, edit, remove, share},
     layouts::arrange,
 };

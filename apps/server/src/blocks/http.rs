@@ -7,7 +7,7 @@ use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
 use utoipa_axum::routes;
 
 use super::changes::{self, BlockChanges, Blocks, FollowBlocks, ReadBlocks};
-use super::external::{self, AddBlock, EditBlock, RemoveBlock};
+use super::external::{self, AddBlock, EditBlock, RemoveBlock, ShareBlock};
 use super::layouts::{self, ArrangeBlocks};
 use super::records::BlockChange;
 use crate::platform::{Database, Failure, WorkspaceContext, request, session_token};
@@ -20,6 +20,7 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
         .routes(routes!(add_block))
         .routes(routes!(edit_block))
         .routes(routes!(remove_block))
+        .routes(routes!(share_block))
         .routes(
             // The largest layout that `layouts.rs` accepts, with every ID and name in it.
             routes!(arrange_blocks).layer(DefaultBodyLimit::max(256 * 1024)),
@@ -210,6 +211,41 @@ async fn remove_block(
         let (instance, input) = request(database.id(), &headers, &body)?;
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         external::remove(&database, input, token, &workspace_id)
+            .await
+            .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+/// Gives everyone in a workspace a personal block of the person who asks. It cannot be taken back.
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/blocks/share",
+    params(("workspace_id" = String, Path)),
+    operation_id = "shareBlock",
+    tag = "blocks",
+    request_body = ShareBlock,
+    responses(
+        (status = 200, description = "What this operation did, also when it is repeated.", body = BlockChange),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 404, description = "This workspace has no such block.", body = Failure),
+        (status = 409, description = "The block changed since this version or everyone has it already, the operation ID already stands for something else, or `seen` is not in this history. Read the blocks again.", body = Failure),
+        (status = 503, description = "The outcome is unknown. Repeat the same operation.", body = Failure)
+    )
+)]
+async fn share_block(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        external::share(&database, input, token, &workspace_id)
             .await
             .map(Json)
     }

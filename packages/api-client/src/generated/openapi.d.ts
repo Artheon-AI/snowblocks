@@ -633,6 +633,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/blocks/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives everyone in a workspace a personal block of the person who asks. It cannot be taken back. */
+        post: operations["shareBlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/delete": {
         parameters: {
             query?: never;
@@ -1703,6 +1720,19 @@ export interface components {
             domain: string;
             /** @description What `proveDomain` said at that domain. */
             proof: string;
+        };
+        ShareBlock: {
+            block_id: string;
+            /** @description Chosen by the client for this one change and repeated on every retry. */
+            operation_id: string;
+            /** @description Every point that what the person saw relies on. */
+            seen: components["schemas"]["Point"][];
+            /**
+             * Format: int64
+             * @description The version the person agreed to give everyone.
+             */
+            version: number;
+            workspace: components["schemas"]["WorkspaceContext"];
         };
         SignIn: {
             instance_id: string;
@@ -4041,6 +4071,83 @@ export interface operations {
                 };
             };
             /** @description The block changed since this version, the operation ID already stands for something else, or `seen` is not in this history. Read the blocks again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The outcome is unknown. Repeat the same operation. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    shareBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareBlock"];
+            };
+        };
+        responses: {
+            /** @description What this operation did, also when it is repeated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockChange"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description This workspace has no such block. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The block changed since this version or everyone has it already, the operation ID already stands for something else, or `seen` is not in this history. Read the blocks again. */
             409: {
                 headers: {
                     [name: string]: unknown;

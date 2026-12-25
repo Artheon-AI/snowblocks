@@ -56,6 +56,18 @@ export function remove(
     ...(seen && { seen }),
   });
 }
+/** Give everyone a block of one's own. */
+export function share(
+  place: Place,
+  { block_id, version }: Pick<Block, "block_id" | "version">,
+  operation_id: string = crypto.randomUUID(),
+  seen?: object[],
+) {
+  return place.send("blocks/share", {
+    ...{ workspace: place.context, operation_id, block_id, version },
+    ...(seen && { seen }),
+  });
+}
 export async function removed(response: Response) {
   return JSON.parse(await expect(response, 200)) as Removed;
 }

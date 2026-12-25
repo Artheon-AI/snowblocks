@@ -1,4 +1,4 @@
-//! The external apps saved in one workspace: add one, edit it or remove it.
+//! The external apps saved in one workspace: add one, edit it, remove it or give everyone one's own.
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 use snowblocks_local::catalog::Catalog;
@@ -233,6 +233,45 @@ pub(crate) async fn remove(
     .await
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ShareBlock {
+    workspace: WorkspaceContext,
+    /// Chosen by the client for this one change and repeated on every retry.
+    operation_id: String,
+    /// Every point that what the person saw relies on.
+    #[serde(deserialize_with = "few")]
+    #[schema(max_items = 50)]
+    seen: Vec<Point>,
+    block_id: String,
+    /// The version the person agreed to give everyone.
+    version: i64,
+}
+
+/// Give everyone a block of one's own. Nothing makes it personal again.
+pub(crate) async fn share(
+    db: &Database,
+    input: ShareBlock,
+    token: &str,
+    route: &str,
+) -> Result<BlockChange, Failure> {
+    let act = target(input.block_id).map(|block_id| Act::Share {
+        block_id,
+        version: input.version,
+    });
+    change(
+        db,
+        &input.workspace.at(route)?,
+        token,
+        input.operation_id,
+        &input.seen,
+        // What everyone gets is up to the Owner and Admins, also when it is one of theirs.
+        false,
+        act,
+    )
+    .await
+}
+
 /// Whether the block is this member's own, or was. Every role may ask about one of those, also
 /// again after it is gone. About any other block the Owner and Admins may ask, so an Editor hears
 /// the same whether there is one or not.
@@ -279,6 +318,10 @@ enum Act {
         block_id: String,
         version: i64,
     },
+    Share {
+        block_id: String,
+        version: i64,
+    },
 }
 
 impl Act {
@@ -294,6 +337,9 @@ impl Act {
             } => json!({ "personal": membership, "edit": block_id, "version": version }),
             Self::Remove { block_id, version } => {
                 json!({ "personal": membership, "remove": block_id, "version": version })
+            }
+            Self::Share { block_id, version } => {
+                json!({ "personal": membership, "share": block_id, "version": version })
             }
         }
     }
@@ -328,7 +374,7 @@ impl Act {
                     && set.paint.is_none_or(|paint| paint == block.paint)
                     && set.glyph.is_none_or(|glyph| glyph == block.glyph)
             }
-            Self::Remove { .. } => false,
+            Self::Remove { .. } | Self::Share { .. } => false,
         }
     }
 }
@@ -371,8 +417,9 @@ fn edited(
     })
 }
 
-/// Only what the person agreed to remove is removed, so any change since then is in the way.
-fn removable(saved: &Block, version: i64) -> Result<(), Failure> {
+/// Only what the person agreed to remove or to give everyone is, so any change since then is in the
+/// way.
+fn as_agreed(saved: &Block, version: i64) -> Result<(), Failure> {
     let same = saved.version == version;
     same.then_some(()).ok_or(Failure::BlockChanged)
 }
@@ -417,7 +464,9 @@ async fn change(
         seen: &points(seen),
         version: match act {
             Act::Add { .. } => 0,
-            Act::Edit { version, .. } | Act::Remove { version, .. } => version,
+            Act::Edit { version, .. }
+            | Act::Remove { version, .. }
+            | Act::Share { version, .. } => version,
         },
     };
     let turn = Turn::take_for(db, workspace, token, who, &operation).await?;
@@ -494,7 +543,7 @@ async fn apply(
         }
         Act::Remove { block_id, version } => {
             let (id, saved, _) = find(&mut turn, block_id, *version).await?;
-            removable(&saved, *version)?;
+            as_agreed(&saved, *version)?;
             sqlx::query!("DELETE FROM blocks WHERE id = $1", id)
                 .execute(turn.db())
                 .await?;
@@ -505,6 +554,24 @@ async fn apply(
             };
             let recorded = turn.record(operation, change).await?;
             return Ok((recorded, Effect::Removed(id.to_string())));
+        }
+        Act::Share { block_id, version } => {
+            let (id, saved, _) = find(&mut turn, block_id, *version).await?;
+            // One that everyone has was never seen as personal in the version it has now.
+            if !saved.personal {
+                return Err(Failure::BlockChanged);
+            }
+            as_agreed(&saved, *version)?;
+            // To the others it is new, so it joins the end of the list like one just added. The
+            // history has the whole block, as it is now, and nothing of what it was.
+            sqlx::query_scalar!(
+                r#"UPDATE blocks b SET version = $2, added_at = $2, membership_id = NULL
+                WHERE b.id = $1 RETURNING block_record(b) AS "block!""#,
+                id,
+                next,
+            )
+            .fetch_one(turn.db())
+            .await?
         }
     };
     let block = block(&record)?;
@@ -592,7 +659,7 @@ async fn earlier(
 
 #[cfg(test)]
 mod tests {
-    use super::{Block, BlockFields, Catalog, Glyph, Paint, addable, drawable, edited, removable};
+    use super::{Block, BlockFields, Catalog, Glyph, Paint, addable, as_agreed, drawable, edited};
     use crate::platform::Failure;
 
     /// As it was added by the first change of its workspace.
@@ -769,11 +836,11 @@ mod tests {
 
     #[test]
     fn a_block_is_removed_only_as_it_was_seen() {
-        assert_eq!(removable(&added(), 1), Ok(()));
+        assert_eq!(as_agreed(&added(), 1), Ok(()));
         let saved = Block {
             version: 2,
             ..added()
         };
-        assert_eq!(removable(&saved, 1), Err(Failure::BlockChanged));
+        assert_eq!(as_agreed(&saved, 1), Err(Failure::BlockChanged));
     }
 }

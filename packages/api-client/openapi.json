@@ -2671,6 +2671,104 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/blocks/share": {
+      "post": {
+        "tags": [
+          "blocks"
+        ],
+        "summary": "Gives everyone in a workspace a personal block of the person who asks. It cannot be taken back.",
+        "operationId": "shareBlock",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareBlock"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What this operation did, also when it is repeated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This workspace has no such block.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The block changed since this version or everyone has it already, the operation ID already stands for something else, or `seen` is not in this history. Read the blocks again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The outcome is unknown. Repeat the same operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/delete": {
       "post": {
         "tags": [
@@ -6520,6 +6618,42 @@
           "proof": {
             "type": "string",
             "description": "What `proveDomain` said at that domain."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ShareBlock": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "operation_id",
+          "seen",
+          "block_id",
+          "version"
+        ],
+        "properties": {
+          "block_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string",
+            "description": "Chosen by the client for this one change and repeated on every retry."
+          },
+          "seen": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "description": "Every point that what the person saw relies on.",
+            "maxItems": 50
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The version the person agreed to give everyone."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
           }
         },
         "additionalProperties": false

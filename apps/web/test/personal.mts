@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { edit, remove } from "./block-edits.mts";
+import { edit, remove, share } from "./block-edits.mts";
 import type { Browser } from "playwright";
 
 import { add, added, crm, cutOff, visit, type Block, type Place, type Visitor } from "./blocks.mts";
@@ -164,6 +164,64 @@ export async function checkPersonalBlocks(database: Postgres) {
   assert.deepEqual(await names(north), ["Wiki", "Mail", "Kept to Alex"]);
   assert.deepEqual(await names(devNorth), ["Wiki", "Mail"]);
 
+  // Dev, an Admin, adds one between them, changes all of it and gives it to everyone. Whoever
+  // looks on learns what it is from then on, and nothing of what it was.
+  const before = await list(north);
+  const onlookers = [
+    tap(url, alex, north, before.position),
+    tap(url, cam, camNorth, before.position),
+  ];
+  const [adding, renaming, sharing] = Array.from({ length: 3 }, () => crypto.randomUUID()) as [
+    string, string, string,
+  ];
+  const draft = { ...secret, name: "Kept as a draft", destination: "https://draft.example/dev" };
+  const drafted = await added(await add(devNorth, draft, adding));
+  const team = { name: "Team mail", destination: "https://team.example/", paint: "red" };
+  const ready = await added(await edit(devNorth, drafted.block, team, renaming));
+  const { block: latest } = await added(await add(north, { ...crm, name: "Later" }));
+  // Only as they saw it, only their own, and only as long as it is.
+  const stale = { error: "block_changed" };
+  await expect(await share(devNorth, drafted.block), 409, stale);
+  for (const place of [north, camNorth, beaNorth])
+    assert.deepEqual(
+      await answer(await share(place, ready.block)),
+      await answer(await share(place, nothing)),
+    );
+  await expect(await share(north, ready.block), 404, unknown);
+  await expect(await share(devNorth, wiki), 409, stale);
+  // An Editor and a Viewer give nobody anything, also not their own.
+  await expect(await share(camNorth, renamed.block), 403, forbidden);
+  await expect(await share(beaNorth, viewers.block), 403, forbidden);
+  await (await share(devNorth, ready.block, sharing)).body?.cancel();
+  const given = await added(await share(devNorth, ready.block, sharing));
+  assert.deepEqual(given.block, {
+    ...ready.block,
+    ...{ personal: false, version: given.position },
+  });
+  // Once is enough, and the same operation is nothing else.
+  assert.deepEqual(await added(await share(devNorth, ready.block, sharing)), given);
+  await expect(await share(devNorth, given.block, sharing), 409, reused);
+  await expect(await share(devNorth, given.block), 409, stale);
+  await expect(await remove(devNorth, ready.block, sharing), 409, reused);
+  // What they did before finds it as it is now.
+  const { block: asAdded } = await added(await add(devNorth, draft, adding));
+  assert.deepEqual(asAdded, given.block);
+  // Nothing makes it theirs again.
+  await expect(await edit(devNorth, given.block, { personal: true }), 400);
+  await expect(await add(devNorth, { ...draft, block_id: given.block.block_id }), 400);
+  // It stands last for everyone, whenever it was added.
+  assert.deepEqual((await list(north)).blocks.at(-1), given.block);
+  assert.deepEqual(await names(camNorth), [
+    ...["Wiki", "Kept and renamed", "Mail", "Later", "Team mail"],
+  ]);
+  assert.deepEqual(await names(devNorth), ["Wiki", "Mail", "Later", "Team mail"]);
+  await promptly(Promise.all(onlookers.map(({ ended }) => ended)), "A block for everyone");
+  // Another one with the role changes it like any other.
+  const theirs = await added(await edit(north, given.block, { paint: "slate" }));
+  assert.deepEqual(theirs.block, {
+    ...{ ...given.block, paint: "slate", version: theirs.position },
+  });
+
   // Nobody was told of another one's, in any answer.
   const words = [
     "Kept to Cam",
@@ -184,12 +242,30 @@ export async function checkPersonalBlocks(database: Postgres) {
   }
   for (const word of ["Kept to Bea", viewers.block.block_id])
     assert(!JSON.stringify([await list(north), await list(camNorth), reply]).includes(word));
+  // Of the one that everyone has now, they have heard nothing from before.
+  const shape = (block: Block) => Object.keys(block).toSorted();
+  for (const place of [north, camNorth, beaNorth]) {
+    const { changes } = await batch(ask(place, 0, false));
+    const told = JSON.stringify([
+      ...[await list(place), changes, onlookers.map(({ bytes }) => bytes())],
+    ]);
+    for (const earlier of ["Kept as a draft", "draft.example", adding, renaming])
+      assert(!told.includes(earlier), `Someone else was told what it was: ${earlier}`);
+    assert(!told.includes(devNorth.context.membership_id), "They were told whose it was");
+    const about = changes.filter((c) => "block" in c && c.block.block_id === given.block.block_id);
+    assert.deepEqual(about, [given, theirs]);
+    assert.deepEqual(shape(given.block), shape(latest));
+  }
   // Everyone else counts the positions, and none is missing.
   const all = await batch(ask(devNorth, 0, false));
-  assert.equal(all.position, owners.position);
+  assert.equal(all.position, theirs.position);
+  assert(theirs.position > owners.position);
   assert.deepEqual(
     all.changes.map((change) => change.position),
-    [wiki.version, shared.position],
+    [
+      ...[wiki.version, shared.position, drafted.position, ready.position],
+      ...[latest.version, given.position, theirs.position],
+    ],
   );
 
   // The history is never deleted. It holds nothing that says what any of them was: no word, no
@@ -198,9 +274,10 @@ export async function checkPersonalBlocks(database: Postgres) {
   for (const trace of traces([
     ...["Kept to Cam", "Kept and renamed", "Kept briefly", "Kept otherwise", "Kept to Bea"],
     ...["https://kept.example/cam", "https://renamed.example/", "Kept to Alex"],
+    ...["Kept as a draft", "https://draft.example/dev"],
   ]))
     assert(!history.includes(trace), `The history holds ${trace}`);
-  for (const part of ["Kept", "kept.example", "renamed.example"])
+  for (const part of ["Kept", "kept.example", "renamed.example", "draft.example"])
     assert(!history.includes(part), `The history holds ${part}`);
   assert.equal(
     database.sql(`SELECT count(DISTINCT request) FROM changes
@@ -231,8 +308,14 @@ export async function checkPersonalBlocks(database: Postgres) {
     `UPDATE memberships SET role = 'viewer' WHERE id = '${devNorth.context.membership_id}'`,
   );
   const kept = await added(await edit(devNorth, asDev.block, { name: "Kept by Dev" }));
-  assert.deepEqual(await names(devNorth), ["Wiki", "Mail", "Kept by Dev"]);
+  const everyones = ["Wiki", "Mail", "Later", "Team mail"];
+  assert.deepEqual(await names(devNorth), [...everyones, "Kept by Dev"]);
+  await expect(await share(devNorth, kept.block), 403, forbidden);
   await expect(await remove(devNorth, kept.block), 200);
+  // What they gave everyone is no longer theirs in any way.
+  await expect(await edit(devNorth, theirs.block, { name: "Taken" }), 403, forbidden);
+  await expect(await remove(devNorth, theirs.block), 403, forbidden);
+  await expect(await share(devNorth, ready.block, sharing), 403, forbidden);
 
   // Whoever is removed loses theirs for good, and then it is nowhere at all. So does whoever leaves.
   const members = JSON.parse(await expect(await north.list(), 200)) as Parameters<
@@ -244,14 +327,17 @@ export async function checkPersonalBlocks(database: Postgres) {
   for (const username of ["cam", "bea"]) {
     join(username, "editor");
     const place = await (username === "cam" ? cam : bea).enter("North");
-    assert.deepEqual(await names(place), ["Wiki", "Mail"]);
+    assert.deepEqual(await names(place), everyones);
     // The operation from before is nothing to a new membership.
     if (username === "cam") await expect(await add(place, secret, operation), 409, reused);
   }
-  assert.deepEqual(await names(north), ["Wiki", "Mail", "Kept to Alex"]);
+  // Dev goes too, and what they gave everyone stays until someone with the role removes it.
+  await expect(await north.remove(members.find(({ username }) => username === "dev")!), 204);
+  assert.deepEqual(await names(north), ["Wiki", "Mail", "Kept to Alex", "Later", "Team mail"]);
+  await expect(await remove(north, theirs.block), 200);
   assert.doesNotMatch(
     database.dump(),
-    /Kept (to|by) (Cam|Bea|Dev)|Kept (one|two|and)|renamed\.example/,
+    /Kept (to|by) (Cam|Bea|Dev)|Kept (one|two|and|as)|(renamed|draft)\.example/,
   );
   await running.stop();
 }

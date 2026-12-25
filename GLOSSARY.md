@@ -18,7 +18,7 @@ Where people open an **instance**. Its operator sets one, often the IP address o
 A person's identity on one **instance**, shared across the **clients** they use to sign in there. The account can belong to several **workspaces** on that instance.
 
 **Instance administrator**:
-A person who manages an **instance** and its **user accounts**. Access to a **workspace** still requires **membership**.
+A person who manages an **instance** and its **user accounts**. An instance can have several, all with the same powers, and always keeps one. Access to a **workspace** still requires **membership**.
 
 **Workspace**:
 An independent environment for a business or team within an **instance**. It has its own members, data, **blocks** and **automations**.
@@ -122,5 +122,13 @@ Repeatable work that a person, a schedule or an event can start. It can act acro
 **Automations block**:
 The optional **block** where people create and manage **automations** across the **workspace**. Other **blocks** can run their own scheduled work independently.
 
+**Agent**:
+A program that a person already uses and that acts for them, such as Claude Code or Codex. It is never part of Snowblocks.
+_Avoid_: Personal agent, assistant, bot
+
+**Connected agent**:
+An **agent** that one person allowed to use one **instance** as them, through **Snowblocks MCP**. It can do what they can, except change passwords and sign anyone in. They can disconnect it at any time.
+_Avoid_: Integration, service account
+
 **Snowblocks MCP**:
-The interface through which a person's agent can use Snowblocks on their behalf, within the access they grant.
+The interface through which a **connected agent** uses Snowblocks.

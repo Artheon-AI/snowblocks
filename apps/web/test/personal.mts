@@ -5,9 +5,12 @@ import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { edit, remove } from "./block-edits.mts";
-import { add, added, crm, type Block, type Place } from "./blocks.mts";
+import type { Browser } from "playwright";
+
+import { add, added, crm, cutOff, visit, type Block, type Place, type Visitor } from "./blocks.mts";
 import { ask, batch, promptly, stillWaiting, tap, unmarked } from "./live.mts";
 import { expect, seedTeam, signIn } from "./team.mts";
+import { nextRequest, webOrigin } from "./support.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 type Listed = { position: number; mark: string; blocks: Block[] };
@@ -247,5 +250,113 @@ export async function checkPersonalBlocks(database: Postgres) {
     database.dump(),
     /Kept (to|by) (Cam|Bea|Dev)|Kept (one|two|and)|renamed\.example/,
   );
+  await running.stop();
+}
+
+/** An Editor and a Viewer use their own blocks, each on two devices, while the Owner looks on. */
+export async function browserPersonal(database: Postgres, browser: Browser) {
+  const { running, instance_id } = await seedTeam(database, "personal-browser");
+  const alex = await signIn(running.url, instance_id, "alex");
+  const north = await alex.enter("North");
+  await added(await add(north, { ...crm, name: "Wiki" }));
+  database.sql(`INSERT INTO memberships (workspace_id, account_id, role)
+    SELECT '${north.context.workspace_id}', id, 'viewer' FROM accounts WHERE username = 'bea'`);
+  const origin = await webOrigin("127.0.0.1", running.url);
+  const address = `${origin}/instances/${instance_id}/workspaces/${north.context.workspace_id}`;
+  const open = (username: string, phone = false) =>
+    visit(
+      ...([browser, address, "North", username] as const),
+      phone ? { width: 430, height: 800 } : { width: 1200, height: 768 },
+    );
+  const tile = ({ button }: Visitor, name: string) =>
+    button(`${name}, opens mail.example outside Snowblocks, personal`);
+  const owner = await open("alex");
+
+  await Promise.all(
+    ["cam", "bea"].map(async (username) => {
+      const [desk, phone] = await Promise.all([open(username), open(username, true)]);
+      const name = (at: Visitor) => at.page.getByLabel("Name", { exact: true });
+      const [first, desks, phones] = ["Letters", "Desk mail", "Phone mail"].map(
+        (one) => `${one} of ${username}`,
+      ) as [string, string, string];
+
+      // They add one and the answer is lost. Trying again does not make another.
+      await desk.button("Add a block").press("Enter");
+      await name(desk).fill(first);
+      await desk.page.getByLabel("Web address").fill("mail.example/" + username);
+      await nextRequest(desk.page, "**/blocks/add").losesReply();
+      await desk.button("Add block").press("Enter");
+      await desk.says(`Could not confirm that ${first} was added.`);
+      await desk.button("Try again").press("Enter");
+      await desk.heading(first);
+      await desk.page.locator("#sheet").getByText("Personal", { exact: true }).waitFor();
+      // It is on their phone, once.
+      await phone.menu();
+      await tile(phone, first).tap();
+      await phone.page.locator("#sheet").getByText("Personal", { exact: true }).waitFor();
+
+      // Both devices give it another name. The later one is shown both, and decides.
+      await phone.button("Edit").tap();
+      await name(phone).fill(phones);
+      await desk.button("Edit").press("Enter");
+      await name(desk).fill(desks);
+      await name(desk).press("Enter");
+      await tile(desk, desks).waitFor();
+      const conflict = phone.page.locator('[data-conflict="name"]');
+      await conflict.getByText(desks).waitFor();
+      assert.equal(await name(phone).inputValue(), phones);
+      await phone.button("Keep my name").tap();
+      await phone.button("Save").tap();
+      await tile(desk, phones).waitFor();
+
+      // Two devices that miss each other and change different things both keep what they changed.
+      const back = await cutOff(desk.page);
+      await phone.button("Edit").tap();
+      await phone.page.getByRole("radio", { name: "Slate" }).press("Space");
+      const coloured = phone.page.waitForResponse("**/blocks/edit");
+      await phone.button("Save").tap();
+      assert.equal((await coloured).status(), 200);
+      await desk.button("Edit").press("Enter");
+      await name(desk).fill(desks);
+      await name(desk).press("Enter");
+      await back();
+      const place = await (await signIn(running.url, instance_id, username)).enter("North");
+      const isSo = async () => (await list(place)).blocks.find((block) => block.personal);
+      for (let waited = 0; (await isSo())?.name !== desks; waited += 50) {
+        assert(waited < 8000, "The name was not saved");
+        await delay(50);
+      }
+      assert.partialDeepStrictEqual(await isSo(), { name: desks, paint: "slate" });
+
+      // Removed from its tile on one device, it is gone from the other.
+      await tile(desk, desks).press("Shift+F10");
+      await desk.page.getByRole("menuitem", { name: "Remove…" }).waitFor();
+      assert.equal(await desk.page.getByRole("menuitem", { name: /rail|workspace/ }).count(), 1);
+      await delay(100);
+      await desk.page.getByRole("menuitem", { name: "Remove…" }).press("Enter");
+      const sure = desk.page.getByRole("alertdialog", { name: `Remove ${desks}?` });
+      await sure.getByRole("button", { name: "Remove" }).press("Enter");
+      await phone.page.getByRole("heading", { name: "Block unavailable" }).waitFor();
+      assert.equal(await tile(desk, desks).count(), 0);
+      await Promise.all([desk, phone].map(({ context }) => context.close()));
+    }),
+  );
+
+  // The Owner is asked who gets a new one, and has had no sign of the others.
+  await owner.button("Add a block").press("Enter");
+  await owner.page.getByText("Just me", { exact: true }).click();
+  await owner.page.getByLabel("Name", { exact: true }).fill("Letters of alex");
+  await owner.page.getByLabel("Web address").fill("mail.example/alex");
+  await owner.button("Add block").press("Enter");
+  await tile(owner, "Letters of alex").waitFor();
+  assert.doesNotMatch(await owner.page.content(), / of (cam|bea)/);
+  assert.deepEqual(
+    (await list(north)).blocks.map((block) => [block.name, block.personal]),
+    [
+      ["Wiki", false],
+      ["Letters of alex", true],
+    ],
+  );
+  await owner.context.close();
   await running.stop();
 }

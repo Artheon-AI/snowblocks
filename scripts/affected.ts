@@ -70,12 +70,12 @@ const features: Rule[] = [
   {
     name: "Blocks",
     paths: [`${web}/blocks/**`],
-    run: ["logos-browser", "blocks-browser", "block-edits-browser", "block-recovery-browser", "pending-browser", "live-browser", "rename", "restarts-browser", "restore-browser", "reconnect-browser", "reopen-browser", "reopen-restored", "departure-browser", "founder-browser", "arrange-browser", "find-browser", ...everywhere],
+    run: ["logos-browser", "blocks-browser", "block-edits-browser", "personal-browser", "block-recovery-browser", "pending-browser", "live-browser", "rename", "restarts-browser", "restore-browser", "reconnect-browser", "reopen-browser", "reopen-restored", "departure-browser", "founder-browser", "arrange-browser", "find-browser", ...everywhere],
   },
   {
     name: "Rail",
     paths: [`${web}/rail/**`, "apps/web/test/arrange.mts"],
-    run: ["logos-browser", "arrange-browser", "find-browser", "blocks-browser", "block-edits-browser", "reopen-browser", "founder-browser", "teammate-browser", "workspaces-browser", ...everywhere],
+    run: ["logos-browser", "arrange-browser", "find-browser", "blocks-browser", "block-edits-browser", "personal-browser", "reopen-browser", "founder-browser", "teammate-browser", "workspaces-browser", ...everywhere],
   },
 ];
 // prettier-ignore

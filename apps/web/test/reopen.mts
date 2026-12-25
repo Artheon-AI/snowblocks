@@ -326,7 +326,10 @@ export async function browserReopen(database: Postgres, browser: Browser) {
         void database.sql(`UPDATE memberships SET role='viewer' WHERE ${member("dev", "Lowered")}`),
       async (page) => {
         await ready(page, "Ledger");
-        assert.equal(await page.getByRole("button", { name: "Add a block" }).count(), 0);
+        await page.getByRole("button", { name: /^Ledger, opens / }).press("Shift+F10");
+        await page.getByRole("menuitem", { name: "Remove from my rail" }).waitFor();
+        assert.equal(await page.getByRole("menuitem", { name: /workspace/ }).count(), 0);
+        await page.keyboard.press("Escape");
         const { blocks } = await page.evaluate(() => ({
           blocks: performance.getEntriesByType("resource").filter((r) => /\/blocks$/.test(r.name)),
         }));
@@ -375,9 +378,14 @@ export async function browserReopen(database: Postgres, browser: Browser) {
     "another role while open": async () => {
       const w = await world("Demoted", "Ledger");
       const dev = await start(w, "Ledger");
+      await dev.button("Settings").press("Enter");
+      await dev.button("Workspace").press("Enter");
+      const invite = dev.button(/^Invite (a teammate|someone else)$/);
+      await invite.waitFor();
       database.sql(`UPDATE memberships SET role='viewer' WHERE ${member("dev", "Demoted")}`);
       await dev.recheck();
-      await dev.button("Add a block").waitFor({ state: "detached" });
+      await invite.waitFor({ state: "detached" });
+      await dev.page.keyboard.press("Escape");
       await closeKept(dev, w);
       const back = await reopen(dev.context, w.link);
       await ready(back.page, "Ledger");

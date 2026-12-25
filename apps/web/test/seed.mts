@@ -162,6 +162,7 @@ export async function checkSeed(a: Postgres, b: Postgres) {
           blocks: blocks.map(({ name, destination, paint, glyph }) => [
             ...[name, destination, paint, glyph],
           ]),
+          own: blocks.filter(({ personal }) => personal).map(({ name }) => name),
           layout: layout.entries.map((entry) =>
             "block" in entry
               ? nameOf(entry.block)
@@ -176,6 +177,7 @@ export async function checkSeed(a: Postgres, b: Postgres) {
       workspace: string;
       role: string;
       blocks: unknown[];
+      own: string[];
       layout: unknown[];
       off: string[];
     }[];
@@ -203,6 +205,14 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   assert(
     first.some(({ off }) => off.length),
     "Nobody has a block off their rail",
+  );
+  assert.deepEqual(
+    first.filter(({ own }) => own.length).map(({ name, own }) => [name, own]),
+    [
+      ["felix", ["My Gmail", "Canva"]],
+      ["mia", ["Travel"]],
+    ],
+    "Two people have blocks of their own, and only they see them",
   );
   const { people: listed } = await done<{
     people: { name: string; workspaces: { name: string; role: string }[] }[];

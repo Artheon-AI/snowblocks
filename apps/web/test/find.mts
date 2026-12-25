@@ -321,19 +321,20 @@ export async function browserFind(database: Postgres, browser: Browser) {
     "commands by role": async () => {
       const dev = await start("dev");
       // The role ends while the command is on screen.
-      await dev.searchFor("add");
-      await dev.option("Add a block").waitFor();
+      await dev.searchFor("team");
+      await dev.option("Team settings").waitFor();
       role("dev", "editor");
       await dev.recheck();
-      await dev.option("Add a block").waitFor({ state: "detached" });
-      await dev.input.fill("team");
-      assert.equal(await dev.option("Team settings").count(), 0);
+      await dev.option("Team settings").waitFor({ state: "detached" });
+      // Everyone can add one, if only for themselves.
+      await dev.input.fill("add");
+      await dev.option("Add a block").waitFor();
       role("dev", "admin");
       await dev.context.close();
       const cam = await start("cam");
       await cam.searchFor("");
       await cam.option("Wiki").waitFor();
-      for (const name of ["Add a block", "Team settings", "New workspace"])
+      for (const name of ["Team settings", "New workspace"])
         assert.equal(await cam.option(name).count(), 0, `An Editor was offered ${name}`);
       return cam;
     },

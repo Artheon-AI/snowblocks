@@ -202,12 +202,12 @@ export async function browserTeammate(database: Postgres, browser: Browser) {
   await password.press("Enter");
   await erin.titled("Welcome to North, erin");
   await erin.page.setViewportSize({ width: 320, height: 640 });
-  await erin.says("No apps yet. The Owner and Admins add them.");
+  await erin.says("No apps yet.");
   // An app arrives, and the page is about that now.
   await expect(await add(north, crm), 200);
   await erin.says("No recent places yet.");
   const refused = async (visitor: Visitor) => {
-    for (const name of ["Get started", "Add an app", "Add a block", "Invite a teammate"])
+    for (const name of ["Get started", "Invite a teammate"])
       assert.equal(await visitor.button(name).count(), 0, `A Viewer is offered ${name}`);
   };
   await refused(erin);

@@ -602,11 +602,12 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   const web = page.getByLabel("Web address");
   const submit = dialog.getByRole("button", { name: /^(Add block|Try again)$/ });
 
-  // An Editor sees no way to add one.
+  // An Editor can add one only for themselves, and is not asked.
   await cam.menu();
-  await cam.button("Help").waitFor();
-  assert.equal(await cam.button("Add a block").count(), 0);
-  await cam.page.keyboard.press("Escape");
+  await cam.button("Add a block").tap();
+  await cam.page.getByRole("dialog", { name: "Add a block" }).waitFor();
+  assert.equal(await cam.page.getByRole("radio", { name: "Everyone" }).count(), 0);
+  await cam.button("Cancel").tap();
 
   // Wrong details are explained beside their field and keep everything typed.
   await addButton.press("Enter");

@@ -41,7 +41,7 @@ import {
   checkOwnership,
 } from "./ownership.mts";
 import { browserHelper, browserPasswords, browserReset } from "./passwords-browser.mts";
-import { checkPersonalBlocks } from "./personal.mts";
+import { browserPersonal, checkPersonalBlocks } from "./personal.mts";
 import { checkAttempts, checkFlood, checkTidying } from "./password-limits.mts";
 import { checkInterruptedPasswords, checkPasswords, checkRestoredPasswords } from "./passwords.mts";
 import { checkRename } from "./rename.mts";
@@ -1828,6 +1828,7 @@ const browserJourneys: Record<string, Journey> = {
     a.reset();
     await browserSessions(a, browser);
   },
+  "personal-browser": async (a, _, open) => browserPersonal(a, await open()),
   "terminals-browser": async (a, _, open) => browserTerminals(a, await open()),
   "logos-browser": async (a, _, open) => browserLogos(a, await open()),
   "block-edits-browser": async (a, _, open) => browserBlockEdits(a, await open()),

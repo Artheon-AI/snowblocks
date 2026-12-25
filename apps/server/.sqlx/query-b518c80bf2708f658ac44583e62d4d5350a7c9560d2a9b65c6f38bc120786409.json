@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE accounts SET instance_admin = false WHERE instance_admin",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "b518c80bf2708f658ac44583e62d4d5350a7c9560d2a9b65c6f38bc120786409"
+}

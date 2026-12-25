@@ -4,11 +4,11 @@ import { Link } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { AnotherInstance } from "@/components/another-instance";
 import { choice, Leave } from "@/components/landing";
 import { late, StatusPanel, Waiting } from "@/components/status-panel";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { AccountSettings } from "@/features/account/account-settings";
-import { BrowserSetup, BrowserSignIn } from "@/features/account/browser-sign-in";
 import { ResetPage } from "@/features/account/reset-password";
 import { SignIn } from "@/features/account/sign-in";
 import { OtherConnections } from "@/features/connections/connections";
@@ -22,9 +22,10 @@ import { useInstanceStatus } from "@/features/instance/queries";
 import { JoinPage } from "@/features/join/join-page";
 import { Unavailable } from "@/features/workspace/unavailable";
 import { onlyThisComputer } from "@/lib/address";
-import { useDesktop } from "@/lib/desktop";
+import { useDesktop, useInstanceHost } from "@/lib/desktop";
 import { continueHere } from "@/lib/focus";
-import { cookieHelp } from "@/lib/session-cookie";
+import { setups } from "@/lib/held-link";
+import { notKept } from "@/lib/session-cookie";
 import { cn } from "@/lib/utils";
 import { forget } from "@/sync/kept";
 import { forgetWork } from "@/sync/work";
@@ -42,9 +43,14 @@ export type InstanceGateProps = {
   joining?: boolean;
   /** Someone forgot their password, or opened a link to set a new one. */
   resetting?: boolean;
+  /** Someone opened the link to set up a new instance. */
+  settingUp?: boolean;
   /** Someone came to create a workspace. */
   creating?: boolean;
 };
+
+const setUpAlready =
+  "Snowblocks is set up already. Sign in, or ask whoever did it for an invitation.";
 
 /** Says that the next page is on its way. Until then nothing on screen does anything. */
 function Opening({ children }: { children: string }) {
@@ -85,9 +91,13 @@ export function InstanceGate({
   terminal,
   joining = false,
   resetting = false,
+  settingUp = false,
   creating = false,
 }: InstanceGateProps) {
   const desktop = useDesktop();
+  const instanceHost = useInstanceHost();
+  const setup = setups.useHeld();
+  const setupLink = setup === "broken" ? undefined : setup;
   const local = onlyThisComputer(apiBaseUrl);
   const cache = useQueryClient();
   const { query, reset, changed, accept, begun } = useInstanceStatus(apiBaseUrl, apiClient);
@@ -225,6 +235,26 @@ export function InstanceGate({
         changed={changed}
       />
     );
+  if (settingUp && state?.status === "setup_required" && setupLink) {
+    if (setupLink.instance !== state.instance_id)
+      return (
+        <AnotherInstance
+          page="/setup"
+          link={setupLink}
+          title="This setup link is for another Snowblocks"
+          other={({ main, busy }) => (
+            <Button
+              variant={main ? "default" : "outline"}
+              className="max-sm:h-11"
+              disabled={busy}
+              onClick={() => setups.hold(undefined)}
+            >
+              Set up this one with a code
+            </Button>
+          )}
+        />
+      );
+  }
   if (checking && !troubled) return <>{waiting}</>;
   if (state?.status === "signed_in" || state?.status === "resume_setup") {
     const actor = {
@@ -297,6 +327,8 @@ export function InstanceGate({
       </>
     );
   }
+  const notice =
+    (state && "notice" in state && state.notice) || (settingUp && setup ? setUpAlready : undefined);
   const leaving = joining || (creating && state?.status !== "setup_required");
   return (
     <StatusPanel
@@ -360,16 +392,16 @@ export function InstanceGate({
             <h2 ref={continueHere} tabIndex={-1} className="type-title text-xl outline-none">
               {creating
                 ? "Sign in to create a workspace"
-                : state.status === "claimed" || state.notice
+                : state.status === "claimed" || notice
                   ? "Sign in"
                   : "Your session ended. Sign in again."}
             </h2>
-            {state.notice ? (
+            {notice ? (
               <p role="alert" className="text-pretty text-destructive">
-                {state.notice}
+                {notice}
               </p>
             ) : creating ? (
-              <p className="text-pretty text-text-2">Only the administrator can create one.</p>
+              <p className="text-pretty text-text-2">Only an administrator can create one.</p>
             ) : (
               state.status === "session_ended" && (
                 <p className="text-pretty text-text-2">
@@ -382,11 +414,18 @@ export function InstanceGate({
         ) : state?.status === "setup_required" ? (
           <div className="flex flex-col gap-1">
             <h2 ref={continueHere} tabIndex={-1} className="type-title text-xl outline-none">
-              Set up Snowblocks
+              {setupLink ? "Create your account" : "Set up Snowblocks"}
             </h2>
-            <p className="text-pretty text-text-2">
-              Create the first account. It will be the administrator.
+            <p className="text-pretty wrap-anywhere text-text-2">
+              {setupLink
+                ? `On ${instanceHost}. You will be its administrator.`
+                : "Create the first account. It will be the administrator."}
             </p>
+            {setup === "broken" && (
+              <p role="alert" className="text-pretty text-destructive">
+                That setup link is incomplete. Open the whole link again, or enter a setup code.
+              </p>
+            )}
           </div>
         ) : (
           <div role="alert" className="flex flex-col gap-1">
@@ -397,51 +436,35 @@ export function InstanceGate({
             <p className="pl-3.5 text-text-2">
               {query.data === null
                 ? "The server answered with something unexpected. Ask your operator to check its version, then retry."
-                : "Ask your operator to check PostgreSQL and restart the server, then retry."}
+                : "Its database cannot be used. Ask your operator to read the log of the server, which says why, then retry."}
             </p>
           </div>
         )}
       </div>
       {failed && !checking && <OtherConnections />}
-      {(state?.status === "claimed" || state?.status === "session_ended") &&
-        (desktop ? (
-          <BrowserSignIn
-            key={state.instance_id}
-            changed={() => changed("The app didn’t keep you signed in. Try again.")}
-            refresh={reset}
-          />
-        ) : (
-          <SignIn
-            key={state.instance_id}
-            beside={!!request || !!terminal}
-            client={apiClient}
-            instanceId={state.instance_id}
-            changed={(issued) =>
-              changed(
-                issued
-                  ? `The browser didn’t keep you signed in. ${cookieHelp}`
-                  : "Something changed meanwhile. Sign in again.",
-              )
-            }
-          />
-        ))}
-      {state?.status === "setup_required" &&
-        (desktop ? (
-          <BrowserSetup />
-        ) : (
-          <ClaimForm
-            key={state.instance_id}
-            client={apiClient}
-            instanceId={state.instance_id}
-            refresh={(issued) =>
-              changed(
-                issued
-                  ? `Your account is ready, but the browser didn’t keep you signed in. ${cookieHelp} Then sign in.`
-                  : "Snowblocks is set up already. Sign in, or ask whoever did it for an invitation.",
-              )
-            }
-          />
-        ))}
+      {(state?.status === "claimed" || state?.status === "session_ended") && (
+        <SignIn
+          key={state.instance_id}
+          beside={!!request || !!terminal}
+          client={apiClient}
+          instanceId={state.instance_id}
+          changed={(issued) =>
+            changed(issued ? notKept() : "Something changed meanwhile. Sign in again.")
+          }
+        />
+      )}
+      {state?.status === "setup_required" && (
+        <ClaimForm
+          key={state.instance_id}
+          client={apiClient}
+          instanceId={state.instance_id}
+          code={setupLink?.secret}
+          refresh={(issued) => {
+            setups.hold(undefined);
+            changed(issued ? `Your account is ready. ${notKept()}` : setUpAlready);
+          }}
+        />
+      )}
       {!joining &&
         !creating &&
         !request &&

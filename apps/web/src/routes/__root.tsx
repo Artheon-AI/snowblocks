@@ -32,6 +32,7 @@ function RootLayout() {
         })}
         joining={page.routeId === "/join"}
         resetting={page.routeId === "/reset"}
+        settingUp={page.routeId === "/setup"}
         creating={page.routeId === "/create"}
       />
       <Outlet />

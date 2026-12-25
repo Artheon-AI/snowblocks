@@ -89,7 +89,7 @@ const hostingKeys = ["SNOWBLOCKS_PUBLIC_ORIGIN", "SNOWBLOCKS_WEB_DIR"] as const;
 
 export const servers = new Set<ReturnType<typeof spawn>>();
 export async function launch(
-  database: Pick<Postgres, "socket">,
+  database: { socket: string | undefined },
   port = 0,
   afterSpawn?: (url: string) => Promise<void>,
   webPort = 5173,

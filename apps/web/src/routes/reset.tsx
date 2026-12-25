@@ -1,7 +1,7 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 
-import { holdReset } from "@/features/account/reset-link";
+import { resets } from "@/lib/held-link";
 
 export const Route = createFileRoute("/reset")({
   component: ResetRoute,
@@ -12,7 +12,7 @@ function ResetRoute() {
   // However someone leaves, the link stays behind.
   useEffect(
     () => () => {
-      if (router.latestLocation.pathname !== "/reset") holdReset(undefined);
+      if (router.latestLocation.pathname !== "/reset") resets.hold(undefined);
     },
     [router],
   );

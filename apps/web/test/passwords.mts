@@ -238,10 +238,13 @@ export async function checkPasswords(database: Postgres) {
       (one) => one.username === username,
     )!;
   const { account_id } = await account("cam");
-  // They confirm it with their own password, and cannot do it to an administrator.
+  // They confirm it with their own password, and have no use for a link of their own.
   await expect(await ask.makeLink(alex, account_id, draw(), "not the password"), 422, wrong);
-  for (const { account_id: id } of [await account("alex"), await account("operator")])
-    await expect(await ask.makeLink(alex, id, draw()), 403, forbidden);
+  const { account_id: self } = await account("alex");
+  await expect(await ask.makeLink(alex, self, draw()), 403, forbidden);
+  const { account_id: colleague } = await account("operator");
+  await expect(await ask.makeLink(alex, colleague, draw()), 200);
+  await expect(await ask.cancelLink(alex, colleague), 204);
   assert.equal((await account("cam")).link_until, null);
 
   const [first, second] = [draw(), draw()];

@@ -8,7 +8,7 @@ use uuid::Uuid;
 use super::credentials::possible_name;
 use super::hashing::STRANGERS;
 use super::limits::{self, PASSWORDS_FOR_A_NAME, PASSWORDS_FOR_AN_ACCOUNT};
-use crate::platform::{AccountContext, Database, Failure, digest, id, secret};
+use crate::platform::{AccountContext, Database, Failure, digest, id, is_secret, secret};
 use Failure::{InvalidCredentials, Unavailable};
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -18,6 +18,21 @@ pub struct SignIn {
     /// The username or the email address of the account.
     pub username: String,
     pub password: String,
+    /// Only from an app that keeps its session itself: 128 random bits in lowercase hexadecimal,
+    /// drawn for this sign-in and repeated when it is sent again. The session is then the one of
+    /// an app, which lets no other app and no terminal in. The same bits again end the session
+    /// that they began before, because its answer got lost.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_proof: Option<String>,
+}
+
+/// Marks the session of an app that asked for the password itself, so that it never counts as one
+/// of a browser.
+pub(crate) fn app(proof: Option<&str>) -> Result<Option<Vec<u8>>, Failure> {
+    match proof {
+        Some(proof) if !is_secret(proof) => Err(Failure::InvalidRequest),
+        proof => Ok(proof.map(|proof| digest(&format!("app:{proof}")))),
+    }
 }
 
 /// How long each sign-in waits while many names are tried. Together with the places in
@@ -34,6 +49,7 @@ pub(crate) async fn sign_in(
     if Some(&*input.instance_id) != db.id() || !possible_name(&input.username) {
         return Err(InvalidCredentials);
     }
+    let app = app(input.app_proof.as_deref())?;
     // Taken before the attempt is counted, so that only passwords that are checked count.
     let place = STRANGERS.enter()?;
     let account = sqlx::query!(
@@ -73,19 +89,21 @@ pub(crate) async fn sign_in(
         &account.password_hash,
         current,
         device,
+        app,
     )
     .await
 }
 
 /// A session for an account whose password was right a moment ago. None begins if the password
 /// changed since, or for a browser whose session `current` still goes on. It also works inside a
-/// write, such as the one that made the account.
+/// write, such as the one that made the account. `app` marks it as the one of an app.
 pub(crate) async fn begin(
     db: impl PgExecutor<'_>,
     account: Uuid,
     password_hash: &str,
     current: Option<&str>,
     device: &str,
+    app: Option<Vec<u8>>,
 ) -> Result<String, Failure> {
     let token = secret().map_err(|_| Unavailable)?;
     // One statement holds the account and compares the password again. Whoever changes it
@@ -97,16 +115,20 @@ pub(crate) async fn begin(
                 ORDER BY expires_at LIMIT 64 FOR UPDATE SKIP LOCKED
             )
         )
-        INSERT INTO sessions (account_id, token_hash, expires_at, device)
-        SELECT id, $3, clock_timestamp() + interval '30 days', $4 FROM accounts
+        INSERT INTO sessions (account_id, token_hash, expires_at, device, client_proof)
+        SELECT id, $3, clock_timestamp() + interval '30 days', $4, $6 FROM accounts
         WHERE id = $1 AND password_hash = $2 AND NOT EXISTS (
             SELECT FROM sessions WHERE token_hash = $5 AND expires_at > clock_timestamp()
-        ) FOR NO KEY UPDATE",
+        ) FOR NO KEY UPDATE
+        ON CONFLICT (client_proof) DO UPDATE SET account_id = excluded.account_id,
+            token_hash = excluded.token_hash, expires_at = excluded.expires_at,
+            device = excluded.device, created_at = excluded.created_at",
         account,
         password_hash,
         digest(&token),
         device,
         current.map(digest),
+        app,
     )
     .execute(db)
     .await?;

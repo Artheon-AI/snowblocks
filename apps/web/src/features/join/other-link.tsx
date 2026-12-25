@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { hold } from "@/lib/invitation";
+import { invitations } from "@/lib/held-link";
 
 /** For a link that is no use here. */
 export function OtherLink({ busy = false, main = false }: { busy?: boolean; main?: boolean }) {
@@ -9,7 +9,7 @@ export function OtherLink({ busy = false, main = false }: { busy?: boolean; main
       className="max-sm:h-11"
       disabled={busy}
       focusableWhenDisabled
-      onClick={() => hold(undefined)}
+      onClick={() => invitations.hold(undefined)}
     >
       Use another link
     </Button>

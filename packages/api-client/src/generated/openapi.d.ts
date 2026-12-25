@@ -72,6 +72,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/accounts/administrators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Makes someone an instance administrator, who then has the same powers as the others. */
+        post: operations["makeAdministrator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/accounts/administrators/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ends that someone administers the instance, also the person who asks. */
+        post: operations["removeAdministrator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/accounts/reset": {
         parameters: {
             query?: never;
@@ -1097,6 +1131,13 @@ export interface components {
             account_id: string;
             actor: components["schemas"]["AccountContext"];
         };
+        ChangeAdministrator: {
+            /** @description Who becomes an administrator or stops being one. */
+            account_id: string;
+            actor: components["schemas"]["AccountContext"];
+            /** @description The administrator's own password. */
+            password: string;
+        };
         ChangeEmail: {
             actor: components["schemas"]["AccountContext"];
             email: string;
@@ -1129,6 +1170,8 @@ export interface components {
             domain: string;
         };
         Claim: {
+            /** @description As in `SignIn`. */
+            app_proof?: string | null;
             code: string;
             /** @description Together with the username one of two names for the account. Nobody confirms it. */
             email: string;
@@ -1292,6 +1335,9 @@ export interface components {
             error: "owner_must_transfer";
         } | {
             /** @enum {string} */
+            error: "last_administrator";
+        } | {
+            /** @enum {string} */
             error: "operation_reused";
         } | {
             /** @enum {string} */
@@ -1432,7 +1478,7 @@ export interface components {
          * @description What happened to the ways into an account.
          * @enum {string}
          */
-        Happened: "password_changed" | "password_reset" | "password_recovered" | "email_changed" | "link_made" | "link_cancelled";
+        Happened: "password_changed" | "password_reset" | "password_recovered" | "email_changed" | "link_made" | "link_cancelled" | "administrator_made" | "administrator_removed";
         /** @description JSON payload returned by `GET /api/health`. */
         HealthResponse: {
             /**
@@ -1499,6 +1545,8 @@ export interface components {
             roles: components["schemas"]["Role"][];
         };
         JoinWithInvitation: {
+            /** @description As in `SignIn`. */
+            app_proof?: string | null;
             /** @description As in `Claim`. */
             email: string;
             /**
@@ -1738,6 +1786,13 @@ export interface components {
             workspace: components["schemas"]["WorkspaceContext"];
         };
         SignIn: {
+            /**
+             * @description Only from an app that keeps its session itself: 128 random bits in lowercase hexadecimal,
+             *     drawn for this sign-in and repeated when it is sent again. The session is then the one of
+             *     an app, which lets no other app and no terminal in. The same bits again end the session
+             *     that they began before, because its answer got lost.
+             */
+            app_proof?: string | null;
             instance_id: string;
             password: string;
             /** @description The username or the email address of the account. */
@@ -2042,8 +2097,167 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description Only for an instance administrator, and not about another one. */
+            /** @description Only for an instance administrator. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    makeAdministrator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeAdministrator"];
+            };
+        };
+        responses: {
+            /** @description They are an administrator, now or since before. It gives access to no workspace. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for an instance administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    removeAdministrator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeAdministrator"];
+            };
+        };
+        responses: {
+            /** @description They are no administrator, now or since before, and links that they made do not work. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for an instance administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The last administrator stays, or the password of whoever asks changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2099,7 +2313,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description Only for an instance administrator, and not about another one. */
+            /** @description Only for an instance administrator, and not for themselves. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2178,7 +2392,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description Only for an instance administrator, and not about another one. */
+            /** @description Only for an instance administrator. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3138,7 +3352,7 @@ export interface operations {
                     "application/json": components["schemas"]["Readiness"];
                 };
             };
-            /** @description Setup is unavailable. */
+            /** @description Not ready. `starting` waits for the database and goes on by itself. `needs_attention` needs someone, and the log of the server says why. */
             503: {
                 headers: {
                     [name: string]: unknown;

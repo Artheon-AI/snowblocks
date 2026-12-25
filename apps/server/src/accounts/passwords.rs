@@ -6,14 +6,19 @@ use sqlx::PgExecutor;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::administrators::hold_target;
 use super::credentials::{valid_email, valid_password};
 use super::hashing::KNOWN;
 use super::limits::{self, ADDRESSES_OF_A_PERSON, PASSWORDS_OF_A_PERSON, PASSWORDS_WITH_A_LINK};
 use super::turn::{AccountTurn, Person, person};
-use crate::platform::{AccountContext, Database, Failure, digest, id, is_secret};
+use crate::platform::{AccountContext, Database, Failure, digest, is_secret};
 
 /// Whoever sits at an open session has to know the password as well.
-async fn confirm(db: &Database, person: &Person, password: String) -> Result<(), Failure> {
+pub(super) async fn confirm(
+    db: &Database,
+    person: &Person,
+    password: String,
+) -> Result<(), Failure> {
     let place = KNOWN.enter()?;
     let attempt = limits::reserve(db, PASSWORDS_OF_A_PERSON, &person.id.to_string()).await?;
     let hash = Some(person.password_hash.clone());
@@ -307,6 +312,10 @@ pub(crate) enum Happened {
     EmailChanged,
     LinkMade,
     LinkCancelled,
+    /// They administer the instance from then on. `by` is who made them an administrator.
+    AdministratorMade,
+    /// `by` is the person themselves if they stopped.
+    AdministratorRemoved,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -452,33 +461,6 @@ pub(crate) struct MadeReset {
     link_id: String,
 }
 
-/// Hold the account of an instance administrator and then the one they do something about.
-/// Administrators do that neither to each other nor to themselves, so no two of them wait for
-/// each other. `checked` is the hash that their password was right for, if they entered it.
-async fn hold_target(
-    db: &Database,
-    actor: &AccountContext,
-    token: &str,
-    target: &str,
-    checked: Option<&str>,
-) -> Result<(AccountTurn, Uuid), Failure> {
-    let (mut turn, now) = AccountTurn::take(db, actor, token).await?;
-    if !now.instance_admin {
-        return Err(Failure::Forbidden);
-    }
-    if checked.is_some_and(|hash| hash != now.password_hash) {
-        return Err(Failure::AccessChanged);
-    }
-    let target = sqlx::query_scalar!(
-        "SELECT id FROM accounts WHERE id = $1 AND NOT instance_admin FOR NO KEY UPDATE",
-        id(target),
-    )
-    .fetch_optional(turn.db())
-    .await?
-    .ok_or(Failure::Forbidden)?;
-    Ok((turn, target))
-}
-
 pub(crate) async fn make_link(
     db: &Database,
     input: MakeReset,
@@ -496,7 +478,11 @@ pub(crate) async fn make_link(
     let checked = Some(&*seen.password_hash);
     let (mut turn, target) =
         hold_target(db, &input.actor, token, &input.account_id, checked).await?;
-    let administrator = turn.account;
+    let (administrator, target) = (turn.account, target.id);
+    if target == administrator {
+        // They know their password, and change it under their own account.
+        return Err(Failure::Forbidden);
+    }
     let secret = digest(&input.secret);
     // A retry after a lost reply finds the link it made, whatever became of it since.
     let made = sqlx::query!(
@@ -540,11 +526,20 @@ pub(crate) async fn cancel_link(
     input: &CancelReset,
     token: &str,
 ) -> Result<(), Failure> {
+    // Whoever is no administrator must not hold someone else's account, however short.
+    if !person(db, &input.actor, token).await?.instance_admin {
+        return Err(Failure::Forbidden);
+    }
     let (mut turn, target) = hold_target(db, &input.actor, token, &input.account_id, None).await?;
-    if turn.end_link(target, "cancelled").await? {
+    if turn.end_link(target.id, "cancelled").await? {
         let administrator = turn.account;
-        turn.note(target, Happened::LinkCancelled, Some(administrator), None)
-            .await?;
+        turn.note(
+            target.id,
+            Happened::LinkCancelled,
+            Some(administrator),
+            None,
+        )
+        .await?;
     }
     turn.commit().await
 }

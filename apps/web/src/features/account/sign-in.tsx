@@ -7,6 +7,7 @@ import { heldUp } from "@/components/field";
 import { choice } from "@/components/landing";
 import { Button } from "@/components/ui/button";
 import { privateRequest } from "@/lib/api";
+import { describeSend, desktopPlatform } from "@/lib/desktop";
 import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
 import { changeSession } from "./session";
 
@@ -16,7 +17,7 @@ export function SignIn({
   changed,
   beside = false,
 }: {
-  /** Whether this page has to stay while someone sets a new password. */
+  /** Whether this page has to stay while someone sets a new password. The app has only one. */
   beside?: boolean;
   client: SnowblocksApiClient;
   instanceId: string;
@@ -60,8 +61,8 @@ export function SignIn({
       } else if (error && heldUp[error.error]) {
         setFailure(heldUp[error.error]!);
       } else throw new Error();
-    } catch {
-      setFailure("Could not confirm that you signed in. Try again.");
+    } catch (error) {
+      setFailure(describeSend(error) ?? "Could not confirm that you signed in. Try again.");
     } finally {
       setPending(false);
     }
@@ -91,7 +92,7 @@ export function SignIn({
       ))}
       <Link
         to="/reset"
-        {...(beside && { target: "_blank", rel: "noopener" })}
+        {...(beside && !desktopPlatform() && { target: "_blank", rel: "noopener" })}
         className={`${choice} -my-2.5 self-start text-text-2`}
       >
         Forgot your password?

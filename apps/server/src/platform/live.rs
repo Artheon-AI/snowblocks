@@ -69,12 +69,14 @@ impl Live {
     /// connection for it.
     pub(crate) async fn listen(&self, database: PgPool) {
         let listening = async {
+            let mut away = false;
             loop {
                 // It ends only when the connection does.
-                let _ = self.follow(&database).await;
-                tracing::debug!(
-                    "Not hearing of commits. Waiting readers look again by themselves."
-                );
+                let _ = self.follow(&database, &mut away).await;
+                // Waiting readers look again by themselves meanwhile.
+                if !std::mem::replace(&mut away, true) {
+                    tracing::warn!("The PostgreSQL database went away. Waiting for it.");
+                }
                 sleep(PAUSE).await;
             }
         };
@@ -84,11 +86,14 @@ impl Live {
         }
     }
 
-    async fn follow(&self, database: &PgPool) -> Result<(), sqlx::Error> {
+    async fn follow(&self, database: &PgPool, away: &mut bool) -> Result<(), sqlx::Error> {
         let mut listener = PgListener::connect_with(database).await?;
         // It would try again without a pause, and would not say what it missed.
         listener.eager_reconnect(false);
         listener.listen("snowblocks").await?;
+        if std::mem::take(away) {
+            tracing::info!("The PostgreSQL database is back.");
+        }
         // Commits went unannounced until now, so everyone looks again.
         let _ = self.hints.send("".into());
         while let Some(notice) = listener.try_recv().await? {

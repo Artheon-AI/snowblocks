@@ -55,7 +55,7 @@ impl Person {
         let account = create_account(write.db(), &username, &email, &hash)
             .await
             .unwrap();
-        let token = begin(write.db(), account, &hash, None, DEVICE)
+        let token = begin(write.db(), account, &hash, None, DEVICE, None)
             .await
             .unwrap();
         write.commit().await.unwrap();
@@ -803,11 +803,11 @@ async fn an_account_and_its_session_are_made_together() {
     let account = create_account(write.db(), &name, &email, "hash")
         .await
         .unwrap();
-    begin(write.db(), account, "hash", None, "Test")
+    begin(write.db(), account, "hash", None, "Test", None)
         .await
         .unwrap();
     // Not with a password that is not the one in place.
-    let wrong = begin(write.db(), account, "other", None, "Test").await;
+    let wrong = begin(write.db(), account, "other", None, "Test", None).await;
     assert_eq!(wrong, Err(Failure::AccessChanged));
     let count = async |account: Uuid| {
         sqlx::query_scalar!(

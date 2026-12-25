@@ -3,7 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import type { QueryClient } from "@tanstack/react-query";
 import { createContext, use } from "react";
 
-import type { Invitation } from "./invitation";
+import type { Carried } from "./held-link";
+import type { Invitation, SecretPage } from "./invitation";
 
 /** One instance that this device knows. The host decides about it, the page only names it. */
 export type Connection = {
@@ -19,7 +20,6 @@ type Chosen =
 
 // The native host owns the connection, the credential and every request. This
 // webview only names an operation and shows the result.
-type Outcome = "connected" | "denied" | "cancelled" | "expired" | "failed" | "storage";
 type Reply = {
   status: number;
   content_type: string | null;
@@ -39,11 +39,6 @@ export const host = {
   forget: (connection: string) => invoke<{ ended: boolean }>("forget_connection", { connection }),
   openInstance: (connection: string) => invoke<void>("open_instance", { connection }),
   openPage: (url: string) => invoke<void>("open_page", { url }),
-  begin: (connection: string) =>
-    invoke<{ id: string; check: string }>("begin_sign_in", { connection }),
-  reopen: (id: string) => invoke<void>("reopen_sign_in", { id }),
-  cancel: (id: string) => invoke<void>("cancel_sign_in", { id }),
-  finish: (id: string) => invoke<Outcome>("finish_sign_in", { id }),
 };
 
 export function desktopPlatform() {
@@ -107,8 +102,8 @@ export function createDesktopClient(
 export type Destination = {
   path?: string;
   state?: object;
-  /** The only one that may be on that page. Any other is dropped on the way. */
-  invitation?: Invitation | "broken" | undefined;
+  /** The only one that comes along. Any other is dropped on the way. */
+  carried?: Carried | undefined;
 };
 /** What this run of the app has of one instance. It stays while another one is on screen. */
 export type Session = { client: SnowblocksApiClient; cache: QueryClient };
@@ -122,10 +117,10 @@ export type Desktop = {
   /** Show all connections, to add, move or forget one. */
   manage: () => void;
   /**
-   * Find where an invitation leads, and return the way there for whoever still wants it.
-   * Fails like `host.connect`.
+   * Find where a link leads, and return the way there for whoever still wants it. Fails like
+   * `host.connect`.
    */
-  join: (invitation: Invitation) => Promise<() => void>;
+  follow: (page: SecretPage, link: Invitation) => Promise<() => void>;
   /** Note which installation this connection is for, if that is still open. */
   settle: (connection: Connection, instance: string) => Promise<Connection>;
   /** Use another installation at the same address. It starts with nothing. */
@@ -143,6 +138,15 @@ export function useInstanceHost() {
   return desktop?.connection ? hostOf(desktop.connection) : window.location.host;
 }
 
+/** Why the app could not finish a request that begins a session, if the host said so. */
+export function describeSend(error: unknown) {
+  if (error === "storage")
+    return "The app couldn’t keep you signed in. Unlock the system keychain, then try again.";
+  if (error === "unreachable" || error === "unavailable")
+    return "Could not reach Snowblocks. Check your connection and that it is running, then try again.";
+  return undefined;
+}
+
 /** Why the app could not connect to an address, which someone typed or a link had. */
 export function describeConnection(error: unknown, linked = false) {
   switch (error) {
@@ -150,7 +154,7 @@ export function describeConnection(error: unknown, linked = false) {
       if (linked) return "This app can’t use the address in this link. Ask for a new one.";
       return "Enter only the address, such as https://snowblocks.example.com or 127.0.0.1:3001.";
     case "insecure_address":
-      return "Use an https:// address. Only an instance on this computer can use http://.";
+      return "Use an https:// address. Only an instance on this machine can use http://.";
     case "not_snowblocks":
       return "Something else answered at this address. Check the address and port.";
     case "not_ready":
@@ -168,7 +172,7 @@ export function describeConnection(error: unknown, linked = false) {
     case "known":
       return "This app already has a connection to this Snowblocks. Open it under Connections.";
     case "storage":
-      return "Could not save this on your computer. Unlock the system keychain, then try again.";
+      return "Could not save this on this machine. Unlock the system keychain, then try again.";
     default:
       return "Could not reach this address. Check that the instance is running, then try again.";
   }

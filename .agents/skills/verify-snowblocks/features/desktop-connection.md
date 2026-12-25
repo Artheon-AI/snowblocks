@@ -1,23 +1,36 @@
 # Connecting the desktop app
 
-A person signs the desktop app in through their browser, and one app can be connected to several instances.
+A person gets into Snowblocks inside the app, without a browser, and one app can be connected to several instances.
 
 ## Sub-features
 
-- **Approve:** the browser shows who signs in and a check code, and the person allows or cancels.
-- **A session of its own** for the app, which can be ended from anywhere.
+- **One field** for an address, an invitation, a setup link or a link for a new password. The app finds out which it is.
+- **Create the first account, sign in, join and set a new password** in the app.
+- **A session of its own** for the app, which can be ended from anywhere and lets nobody else in.
 - **Connections:** several instances side by side, a new address, forgetting one.
 - **Levels:** when the app or the server is too old, the app sends nothing about the person and says who has to update what.
+- **Approval in the browser:** the native part can still get a session that way, for sign-in on another website later. No screen uses it today.
 
 ## How to get to it
 
-- In the app, **Sign in with your browser**. It opens the page `/authorize` of the instance.
-- Without a connection the app starts with **Welcome to Snowblocks** and asks what someone wants, then for the address.
+- Without a connection the app starts with **Where should Snowblocks run?** **On a server** takes a setup link or an address, and **It already runs somewhere** an invitation or an address. Both fields take all four.
+- A setup link is `ADDRESS/setup#INSTANCE.CODE`, with the instance ID and the setup code. It leads to **Create your account**. An address without an account leads to **Set up Snowblocks**, which asks for the code.
+- **Forgot your password?** under the sign-in form takes the link that an administrator made.
 - Connections: in the workspace menu, or **Manage connections** in **Settings** under **Snowblocks instance**, only in the app.
 
 ## Driving it
 
-### The exchange behind it
+### The screens without the app
+
+The browser has the same forms at the address of the instance, and opens the same links. A setup link opens **Create your account** there too. To make one on an instance that nobody has set up, get `CODE` as in [Setup and accounts](setup-and-accounts.md):
+
+```sh
+INSTANCE=$(just snowblocks api getReadiness | jq -r .instance_id)
+PAGE=$(just snowblocks api getClientAuthorization | jq -r .authorize_url)
+echo "${PAGE%/authorize}/setup#$INSTANCE.$(cat $CODE)"
+```
+
+### The exchange behind approval in the browser
 
 ```sh
 VERIFIER=$(openssl rand -hex 32)
@@ -52,7 +65,7 @@ echo "$PAGE?instance=$INSTANCE&challenge=$CHALLENGE&state=$(openssl rand -hex 16
 
 Only the app shows its own windows, the system keychain, opening links in the system browser, relaunching, and several connections.
 
-- `just test-desktop` (macOS) drives the real host and the app's interface through sign-in, relaunch, revocation, several instances and a server that is updated while the app is connected, with data of its own. It opens no window. Run it for a change to any of these.
+- `just test-desktop` (macOS) drives the real host and the app's interface through the first account, joining, signing in, a new password, relaunch, revocation, several instances and a server that is updated while the app is connected, with data of its own. It opens no window. Run it for a change to any of these. Once everything is built, `node apps/web/test/desktop.mts --entering` runs only the part about getting in, which also looks for the passwords in every log, file and address.
 - `just desktop-check` builds the app and tests which operations it allows. A new operation that the app needs fails there until it is allowed.
 - `just desktop-trial` opens the real app on synthetic data in a profile of its own. It takes over part of the screen, so run it only when someone asked for a look at the real app.
 
@@ -63,4 +76,6 @@ Say in your report which of these you ran, and that the windows were not looked 
 - A code is good for one minute, for one challenge and port.
 - Without a listener the browser shows an error page after **Allow**, although the approval worked. With this one it says 404, which is right too.
 - `just desktop` uses your own app settings and keychain. `just desktop-trial` does not.
-- The app shows no field for a password. Address and password are changed in the browser.
+- Someone who is signed in changes their address and password in the browser. The app has no field for that.
+- `just desktop-trial` needs no browser to sign in. Type the username and password that it prints.
+- Allowing a terminal or an agent needs a session of the browser. One of the app is refused with `forbidden`.

@@ -666,6 +666,9 @@ pub struct JoinWithInvitation {
     /// As in `Claim`.
     pub email: String,
     pub password: String,
+    /// As in `SignIn`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_proof: Option<String>,
 }
 
 /// What a sign-up leaves: the session for the browser and the workspace to open.
@@ -691,6 +694,7 @@ pub(crate) async fn join(
     if !is_secret(&input.form) {
         return Err(Failure::InvalidRequest);
     }
+    let app = accounts::app(input.app_proof.as_deref())?;
     let found = sqlx::query!(
         r#"SELECT i.id::text AS "id!", invitation_state(i) AS "state!: State" FROM invitations i
         WHERE i.secret_hash = $1"#,
@@ -750,7 +754,7 @@ pub(crate) async fn join(
     }
     let names = (&*input.username, &*input.email);
     let newcomer = accounts::create_account(write.db(), names.0, names.1, &password_hash).await?;
-    let token = accounts::begin(write.db(), newcomer, &password_hash, current, device).await?;
+    let token = accounts::begin(write.db(), newcomer, &password_hash, current, device, app).await?;
     let form = Some(digest(&input.form));
     let joined = held.spend(&mut write, newcomer, form).await?;
     write.commit().await?;
@@ -782,13 +786,14 @@ async fn repeated(
     .fetch_optional(db.pool()?)
     .await?
     .ok_or(Failure::InvitationUsed)?;
+    let app = accounts::app(input.app_proof.as_deref())?;
     let place = KNOWN.enter()?;
     let attempt = accounts::reserve(db, NAMES_FOR_AN_INVITATION, &made.id).await?;
     let hash = made.password_hash;
     let checked = place.matches(Some(hash.clone()), input.password).await;
     drop(place);
     attempt.settle(db, checked, Failure::InvitationUsed).await?;
-    let token = accounts::begin(db.pool()?, made.account, &hash, current, device).await?;
+    let token = accounts::begin(db.pool()?, made.account, &hash, current, device, app).await?;
     let actor = AccountContext {
         instance_id: input.instance_id,
         account_id: made.account.to_string(),

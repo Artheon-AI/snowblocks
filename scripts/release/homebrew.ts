@@ -9,16 +9,19 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
 import { appName, signApp } from "./app.ts";
+import { appTrial } from "./app-trial.ts";
 import { pack } from "./archive.ts";
 import { sha256 } from "./download.ts";
 import { type List, output } from "./finish.ts";
 import { systemNames } from "./pins.ts";
+import { newer } from "./next.ts";
 import { serve } from "./serve.ts";
 import { say } from "./machine.ts";
 import { writeTap } from "./tap.ts";
@@ -33,6 +36,7 @@ const old = "0.0.1";
 
 const temp = realpathSync(mkdtempSync("/tmp/snowblocks-homebrew-"));
 const apps = path.join(temp, "Applications");
+let trial: Awaited<ReturnType<typeof appTrial>> | undefined;
 const env: NodeJS.ProcessEnv = {
   ...process.env,
   HOMEBREW_NO_AUTO_UPDATE: "1",
@@ -68,12 +72,18 @@ const everything = () =>
     .map((args) => quiet("brew", ...args))
     .join("\n--\n");
 
-const list = JSON.parse(readFileSync(path.join(output, "versions.json"), "utf8")) as List;
+/** The list there. Only a release has all systems, and a Mac never gets the files of the others. */
+function listIn(folder: string) {
+  const list = JSON.parse(readFileSync(path.join(folder, "versions.json"), "utf8")) as List;
+  const { files } = list.versions[0]!;
+  for (const system of systemNames)
+    if (!files.some((file) => file.part === "cli" && file.system === system))
+      files.push({ ...files.find((file) => file.part === "cli")!, system });
+  return list;
+}
+const list = listIn(output);
+const next = existsSync(path.join(newer.output, "versions.json")) && listIn(newer.output);
 const { version, files } = list.versions[0]!;
-// Only a release has all systems. A Mac never gets the files of the others.
-for (const system of systemNames)
-  if (!files.some((file) => file.part === "cli" && file.system === system))
-    files.push({ ...files.find((file) => file.part === "cli")!, system });
 
 /** An earlier release, so that there is something to update: a stand-in, and the app with its number. */
 function older() {
@@ -118,18 +128,38 @@ function has(expected: string) {
   assert.match(quiet("xattr", "-p", "com.apple.quarantine", app), /;/);
 }
 
+/** The app from Homebrew updates itself like any other. Homebrew sees that and does not undo it. */
+async function updatesItself(newest: string, releases: string, comesOut: () => void) {
+  const app = path.join(apps, appName);
+  // What macOS does once somebody chose Open Anyway, which only a person can.
+  quiet("xattr", "-d", "-r", "com.apple.quarantine", app);
+  trial = await appTrial(temp);
+  let run = await trial.start(app, releases, true);
+  await run.says(/is ready for the next start/);
+  await run.quit();
+  run = await trial.start(app, releases);
+  assert.equal(await run.comes(), newest);
+  await run.quit();
+  comesOut();
+  const { ino } = statSync(path.join(app, "Contents"));
+  assert.equal(quiet("brew", "outdated", "--cask", cask), "");
+  await brew("upgrade", "--cask", cask);
+  assert.equal(statSync(path.join(app, "Contents")).ino, ino, "Homebrew replaced the app");
+  quiet("codesign", "--verify", "--strict", "--deep", app);
+}
+
 async function check(before: string) {
   const [first, now] = [older(), await serve(path.join(temp, "now"), "127.0.0.1")];
   const past = await serve(path.join(temp, "past"), "127.0.0.1", first.folder);
   try {
-    const at = (port: number) => `http://127.0.0.1:${String(port)}/good`;
+    const from = (port: number, place: string) => `http://127.0.0.1:${String(port)}/${place}`;
     const source = path.join(temp, "tap");
     mkdirSync(source);
     git(source, "init", "--quiet", "--initial-branch=main");
-    const release = (from: List, port: number) => {
-      writeTap(source, from, at(port));
+    const release = (list: List, port: number, place = "good") => {
+      writeTap(source, list, from(port, place));
       git(source, "add", "--all");
-      git(source, "commit", "--quiet", "--message", from.versions[0]!.version);
+      git(source, "commit", "--quiet", "--message", list.versions[0]!.version);
     };
     release(first.list, past.port);
     await brew("tap", tap, source);
@@ -145,6 +175,7 @@ async function check(before: string) {
     git(quiet("brew", "--repository", tap), "pull", "--quiet", "--ff-only");
     assert.match(await brew("outdated", "--formula", formula), /snowblocks/);
     await brew("upgrade", "--formula", formula);
+    // The app tells people this command where it cannot update itself.
     await brew("upgrade", "--cask", cask);
     has(version);
     await brew("test", formula);
@@ -153,6 +184,13 @@ async function check(before: string) {
       await brew("style", tap);
       await brew("audit", "--strict", "--formula", formula);
     }
+
+    // The programs of a release trust only its own key, and nothing newer has that yet.
+    if (next)
+      await updatesItself(next.versions[0]!.version, from(now.port, "update"), () => {
+        release(next, now.port, "update");
+        git(quiet("brew", "--repository", tap), "pull", "--quiet", "--ff-only");
+      });
 
     // An update usually removes the version before. That is off here, because now and then it also
     // tidies up what others installed. So this has to name every version.
@@ -175,6 +213,7 @@ const locksOfOurs = () =>
 
 /** Whatever is left after a failure, and nothing that was there before. */
 function cleanUp() {
+  trial?.cleanUp();
   const quietly = (...args: string[]) => spawnSync("brew", args, { env, stdio: "ignore" });
   quietly("uninstall", "--formula", "--force", formula);
   quietly("uninstall", "--cask", "--force", cask);
@@ -221,7 +260,7 @@ try {
   mkdirSync(path.join(temp, "past"));
   await check(before);
   console.log(
-    `Homebrew checks passed: installed ${old}, updated to ${version} and removed the command line and the desktop app.`,
+    `Homebrew checks passed: installed ${old}, updated to ${version}${next ? ", let the app update itself" : ""} and removed the command line and the desktop app.`,
   );
 } finally {
   cleanUp();

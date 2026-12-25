@@ -15,7 +15,7 @@ fn is_plain(headers: &HeaderMap) -> bool {
 
 /// `instance` is the ID of the installation, here and below.
 ///
-/// The prefix lets nobody but this very host set the cookie, and only over HTTPS. WebKit keeps
+/// The prefix lets nobody but this very host set the cookie, and only over HTTPS. Safari keeps
 /// none with it, and an older one none that is `Secure`, on a page that came without a
 /// certificate. So on this machine the name has no prefix. At any other address only the name with
 /// the prefix counts.

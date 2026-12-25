@@ -11,12 +11,12 @@ use rustix::fs::FlockOperation;
 use snowblocks_release::{Part, Release, Releases, Version};
 use tokio::time::{Instant, sleep};
 
-use crate::Problem;
 use crate::files::{CADDY, MAP, RULES, caddyfile, sign_in_map, sign_in_rules, write};
 use crate::look::refused;
 use crate::plan::{Connect, Plan};
-use crate::reach::{has_certificate, readiness};
+use crate::reach::{has_certificate, readiness, readiness_at};
 use crate::system::{SERVER, Service, System, Who};
+use crate::{Problem, tailscale};
 
 /// How long the link for the first account works. The server decides it.
 pub const LINK_WORKS_FOR: Duration = Duration::from_mins(30);
@@ -323,9 +323,36 @@ async fn server(system: &dyn System, plan: &Plan, new: bool) -> Result<(), Probl
     }
 }
 
-/// Caddy, if people come straight to this machine. Says whether they can.
+/// Tailscale gets the first certificate for a name while the first visitor waits.
+const VISITS: u32 = 3;
+
+/// Let Tailscale lead people here. Says whether this machine reaches itself that way, which proves
+/// that others do. If not, that proves nothing: some machines cannot.
+async fn through_tailscale(
+    system: &dyn System,
+    plan: &Plan,
+    address: &str,
+) -> Result<bool, Problem> {
+    let node = tailscale::serve(system, address, &plan.own_address())?;
+    for _ in 0..VISITS {
+        let answer = readiness_at(address, node.ip).await;
+        if answer.is_some_and(|answer| answer.status != "starting") {
+            return Ok(true);
+        }
+        sleep(PAUSE).await;
+    }
+    Ok(false)
+}
+
+/// Caddy, if people come straight to this machine, or Tailscale. Says whether they can.
 async fn web(system: &dyn System, plan: &Plan, new: bool) -> Result<bool, Problem> {
     let layout = system.layout();
+    if let Connect::Tailscale { address } = &plan.connect {
+        system.end(Who::Web)?;
+        return through_tailscale(system, plan, address).await;
+    }
+    // If Tailscale does not run now, the route stays written down for the next time.
+    let _ = tailscale::leave(system);
     let (Some(settings), Connect::Direct { address }) = (caddyfile(plan), &plan.connect) else {
         system.end(Who::Web)?;
         return Ok(match plan.public_address() {

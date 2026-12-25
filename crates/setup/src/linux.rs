@@ -12,7 +12,7 @@ use crate::Problem;
 use crate::files::write;
 use crate::look::amount;
 use crate::steps::{finish, log};
-use crate::system::{Layout, Service, State, System, Who};
+use crate::system::{Kind, Layout, Service, State, System, Who, gone, parts};
 
 /// It runs in half of this. The smallest servers that providers sell have 512 MB, of which the
 /// kernel keeps a part for itself.
@@ -33,6 +33,7 @@ impl Default for Linux {
                 data: PathBuf::from("/var/lib/snowblocks"),
                 settings: PathBuf::from("/etc/snowblocks"),
                 socket: PathBuf::from("/run/snowblocks"),
+                whole: None,
             },
         }
     }
@@ -251,6 +252,25 @@ impl System for Linux {
         &self.layout
     }
 
+    /// Whoever rents a server mostly gets one that knows nothing of its public address, so without
+    /// a battery it counts as one.
+    fn kind(&self) -> Kind {
+        let supplies = fs::read_dir("/sys/class/power_supply");
+        let mut supplies = supplies.into_iter().flatten().flatten();
+        let has_battery = supplies.any(|supply| {
+            let is = |name: &str, value: &str| {
+                fs::read_to_string(supply.path().join(name)).is_ok_and(|text| text.trim() == value)
+            };
+            // One of a mouse belongs to a device.
+            is("type", "Battery") && !is("scope", "Device")
+        });
+        if has_battery {
+            Kind::Laptop
+        } else {
+            Kind::Server
+        }
+    }
+
     fn check(&self) -> Result<(), Problem> {
         if !Path::new("/run/systemd/system").is_dir() {
             return Err(Problem::new(
@@ -279,15 +299,7 @@ impl System for Linux {
         if strangers.is_empty() {
             return Ok(());
         }
-        Err(Problem::new(
-            "other_installation",
-            format!(
-                "Something else that is called Snowblocks is on this machine: {}.",
-                strangers.join(", ")
-            ),
-            "Setup did not make it and does not touch it. Move it away if you do not need it, then \
-             run setup again.",
-        ))
+        Err(Problem::other_installation(&strangers))
     }
 
     fn check_age(&self, needs: &Needs) -> Result<(), Problem> {
@@ -508,6 +520,14 @@ impl System for Linux {
         Ok(())
     }
 
+    fn tailscale(&self) -> Option<PathBuf> {
+        let places = ["/usr/bin", "/usr/sbin", "/usr/local/bin", "/snap/bin"];
+        let mut programs = places
+            .iter()
+            .map(|place| Path::new(place).join("tailscale"));
+        programs.find(|program| program.is_file())
+    }
+
     fn additions(&self) -> Vec<PathBuf> {
         let folders = Who::ALL.map(|who| Path::new(UNITS).join(format!("{}.d", unit(who))));
         folders.into_iter().filter(|one| one.exists()).collect()
@@ -532,21 +552,6 @@ fn state(said: &str, now: u64) -> State {
         _ if value("LoadState") != "loaded" => State::Missing,
         _ => State::Stopped,
     }
-}
-
-/// Whether something was there. It is no failure if not.
-fn gone(removed: io::Result<()>) -> io::Result<bool> {
-    match removed {
-        Ok(()) => Ok(true),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(error),
-    }
-}
-
-/// The numbers of a version, such as 2.36.
-fn parts(version: &str) -> Vec<u32> {
-    let numbers = version.split('.').map(|part| part.parse().unwrap_or(0));
-    numbers.collect()
 }
 
 /// In bytes, from `/proc/meminfo`.
@@ -750,12 +755,5 @@ Stopped snowblocks-web.service - Snowblocks, its Caddy.
             reason("Starting snowblocks.service - Snowblocks...\n"),
             None
         );
-    }
-
-    #[test]
-    fn versions_are_numbers() {
-        assert!(parts("2.36") > parts("2.9"));
-        assert!(parts("2.36") >= parts("2.36"));
-        assert!(parts("2.35") < parts("2.36"));
     }
 }

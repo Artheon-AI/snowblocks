@@ -6,6 +6,7 @@ use std::{fs, io};
 use serde::{Deserialize, Serialize};
 
 use crate::Problem;
+use crate::tailscale::port_of;
 
 /// Where Snowblocks listens on the machine itself, if nobody chooses another port.
 pub const DEFAULT_PORT: u16 = 3001;
@@ -20,6 +21,9 @@ pub enum Connect {
     Direct { address: Ipv4Addr },
     /// Only from this machine.
     Local,
+    /// Through Tailscale, which serves it at the name of this machine in its network. Only devices
+    /// in that network reach it.
+    Tailscale { address: String },
     /// Through a proxy of their own, which answers at this address.
     Proxy { address: String },
 }
@@ -43,8 +47,16 @@ impl Plan {
     pub fn public_address(&self) -> Option<String> {
         match &self.connect {
             Connect::Direct { address } => Some(format!("https://{address}")),
-            Connect::Proxy { address } => Some(address.clone()),
+            Connect::Proxy { address } | Connect::Tailscale { address } => Some(address.clone()),
             Connect::Local => None,
+        }
+    }
+
+    /// Where Tailscale answers, if people connect through it.
+    pub fn tailscale_port(&self) -> Option<u16> {
+        match &self.connect {
+            Connect::Tailscale { address } => Some(port_of(address)),
+            _ => None,
         }
     }
 
@@ -103,6 +115,12 @@ mod tests {
             (
                 Connect::Local,
                 r#"{ "format": 1, "connect": "local", "port": 3001 }"#,
+            ),
+            (
+                Connect::Tailscale {
+                    address: "https://mini.fern-otter.ts.net".to_owned(),
+                },
+                r#"{ "format": 1, "connect": "tailscale", "address": "https://mini.fern-otter.ts.net", "port": 3001 }"#,
             ),
             (
                 Connect::Proxy {

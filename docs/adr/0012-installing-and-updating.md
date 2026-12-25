@@ -1,4 +1,4 @@
-# 11. The command line installs a server from our own packages, and each version sets up itself
+# 12. The command line installs a server from our own packages, and each version sets up itself
 
 Date: 2026-12-25. Status: accepted.
 

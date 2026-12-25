@@ -38,7 +38,7 @@ async function signsIn(used: Used, someone: Someone) {
 /** Whoever is signed in reads and changes what others see. */
 async function worksWith(used: Used, someone: Someone) {
   const status = await run(used, someone, "status");
-  assert.equal(status["signed_in"], true, JSON.stringify(status));
+  assert.equal(status["username"], "ines", JSON.stringify(status));
   assert.match(JSON.stringify(await run(used, someone, "workspace list")), /"Fern"/);
   await run(used, someone, "block add Meadow meadow.fern.example");
   const names = async () => JSON.stringify(await run(used, someone, "block list"));

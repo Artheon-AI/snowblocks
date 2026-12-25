@@ -878,6 +878,12 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
             "/api/sessions",
             "/api/sessions/revoke",
             "/api/sign-in",
+            // An administrator may update the instance from here, whichever it is.
+            "/api/version",
+            "/api/version/check",
+            "/api/version/daily",
+            "/api/version/dismiss",
+            "/api/version/update",
             "/api/workspaces",
             "/api/workspaces/create",
             "/api/workspaces/{workspace_id}/blocks",

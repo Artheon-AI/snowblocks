@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE agent_requests r SET used_at = clock_timestamp() FROM sessions s\n        WHERE r.code_hash = $1 AND agent_request_state(r) = 'allowed'\n            AND s.id = r.session_id AND s.expires_at > clock_timestamp()\n        RETURNING r.redirect, r.code_expires_at > clock_timestamp() AND r.challenge = $2\n            AND r.client_id = $3 AND r.redirect = $4 AS \"proven!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "redirect",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "agent_requests",
+            "name": "redirect"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "proven!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "fe740289c530a827385f13f614151ff4c0a5675dc60c44b0221846b038988b50"
+}

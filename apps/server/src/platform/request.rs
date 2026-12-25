@@ -31,6 +31,19 @@ pub(crate) fn session_token<'a>(instance: &str, headers: &'a HeaderMap) -> Optio
         .find_map(|(key, value)| (key == name).then_some(value))
 }
 
+/// What stands before the access of an agent inside this server. The digest of a session is made
+/// with it, so what the agent itself holds is no session anywhere. Only `/mcp` puts it there, and
+/// `origin::from_outside` refuses whoever sends it.
+const INSIDE: &str = "agent.";
+
+pub(crate) fn inside(access: &str) -> String {
+    format!("{INSIDE}{access}")
+}
+
+pub(crate) fn is_inside(token: &str) -> bool {
+    token.starts_with(INSIDE)
+}
+
 /// Refuses a page that a browser loaded from an earlier version of this server, if it would not
 /// understand the answer. The first pages said no level. Only a browser says where a page is from,
 /// and every other client compares the levels before it asks.

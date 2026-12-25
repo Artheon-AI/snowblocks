@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM agent_requests WHERE id IN (\n            SELECT id FROM agent_requests\n            WHERE expires_at < clock_timestamp() - interval '1 hour' FOR UPDATE SKIP LOCKED)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "23b16cbaba94658b0d7503372aa34310453fa39721d9aab2c3f86c3870aea2a8"
+}

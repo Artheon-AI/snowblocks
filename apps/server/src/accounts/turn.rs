@@ -141,7 +141,7 @@ impl AccountTurn {
 
     /// The one way in which a password changes. Whatever else could get someone in ends with
     /// the old one: every session but the one that asked, what that one let in and is not there
-    /// yet, a desktop app or a terminal, and an open link. `form` is the digest of the form that
+    /// yet, a desktop app, a terminal or an agent, and an open link. `form` is the digest of the form that
     /// did it.
     pub(super) async fn set_password(
         &mut self,
@@ -169,6 +169,13 @@ impl AccountTurn {
             .execute(self.db())
             .await?;
         sqlx::query!("DELETE FROM terminal_requests WHERE session_id = $1", kept)
+            .execute(self.db())
+            .await?;
+        sqlx::query!("DELETE FROM agent_requests WHERE session_id = $1", kept)
+            .execute(self.db())
+            .await?;
+        // Their sessions are gone already. This also takes what they would renew them with.
+        sqlx::query!("DELETE FROM agents WHERE account_id = $1", account)
             .execute(self.db())
             .await?;
         self.end_link(account, "replaced").await?;
@@ -210,8 +217,24 @@ impl AccountTurn {
         Ok(())
     }
 
+    /// Only a browser lets someone else in, such as a terminal or an agent.
+    pub(crate) async fn only_a_browser(&mut self) -> Result<(), Failure> {
+        let session = self.session;
+        let browser = sqlx::query_scalar!(
+            r#"SELECT kind = 'browser' AS "browser!" FROM sessions WHERE id = $1"#,
+            session,
+        )
+        .fetch_optional(self.db())
+        .await?;
+        if browser == Some(true) {
+            Ok(())
+        } else {
+            Err(Failure::Forbidden)
+        }
+    }
+
     /// The session that asked. It does not end before this.
-    pub(super) const fn session(&self) -> Option<Uuid> {
+    pub(crate) const fn session(&self) -> Option<Uuid> {
         self.session
     }
 

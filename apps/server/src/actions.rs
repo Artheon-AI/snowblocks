@@ -131,7 +131,7 @@ impl Client for Inside {
 
 /// How an agent calls things: every action is a tool, such as `block_add`, and its arguments have
 /// their own names.
-struct Tools;
+pub(crate) struct Tools;
 
 impl Voice for Tools {
     fn argument(&self, name: &str) -> String {

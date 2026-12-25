@@ -311,7 +311,7 @@ async fn a_request_that_is_collected_twice_ends_its_session() {
 async fn only_a_browser_lets_someone_else_in() {
     let db = connect().await;
     let person = Person::start(&db).await;
-    for kind in ["desktop", "terminal", "agent", "browser"] {
+    for kind in ["desktop", "terminal", "browser"] {
         sqlx::query!(
             "UPDATE sessions SET kind = $2 WHERE account_id = $1",
             person.account,

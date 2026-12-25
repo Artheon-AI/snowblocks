@@ -1,10 +1,7 @@
 mod accounts;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "agents reach it at /mcp, which is the next step")
-)]
 mod actions;
 mod address;
+mod agents;
 mod blocks;
 mod config;
 #[cfg(test)]

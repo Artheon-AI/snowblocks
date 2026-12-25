@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO agent_requests (client_id, link_hash, redirect, challenge, state, expires_at)\n        VALUES ($1, $2, $3, $4, $5, clock_timestamp() + make_interval(secs => $6))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Text",
+        "Text",
+        "Text",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7736c175601fa29698e5334a37b105d35035ebc726fd3be93bfed3935d7c9334"
+}

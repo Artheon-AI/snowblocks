@@ -155,6 +155,8 @@ pub(crate) struct Session {
     created_at: String,
 }
 
+/// Where the person themselves is signed in. Agents are not among them, because theirs come and go
+/// by the hour.
 pub(crate) async fn list(
     db: &Database,
     actor: &AccountContext,
@@ -167,7 +169,7 @@ pub(crate) async fn list(
                 AS "created_at!"
         FROM active_session($1,$2,$3) actor
         JOIN sessions s ON s.account_id = actor.account_id
-        WHERE s.expires_at > statement_timestamp()
+        WHERE s.expires_at > statement_timestamp() AND s.kind <> 'agent'
         ORDER BY 2 DESC, s.created_at DESC, s.id"#,
         digest(token),
         actor.instance_id,

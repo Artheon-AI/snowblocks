@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM agents WHERE id IN (\n            SELECT id FROM agents\n            WHERE used_at < clock_timestamp() - interval '90 days' FOR UPDATE SKIP LOCKED)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "f84add46bf948b9743e5cd66c84a9d1ce1fdae758093c4ac05f2e33f904d618f"
+}

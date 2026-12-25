@@ -243,7 +243,12 @@ export async function checkEntering<Run extends Host>(database: Postgres, tools:
     const forms = secrets.flatMap((one) => [one, encodeURIComponent(one)]);
     for (const { page } of [aspen, birch, cedar]) {
       const stored = await page.evaluate(() =>
-        JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state, location.href]),
+        JSON.stringify([
+          Object.entries(localStorage),
+          Object.entries(sessionStorage),
+          history.state,
+          location.href,
+        ]),
       );
       for (const form of forms) assert(!stored.includes(form), "The page kept a password");
     }
@@ -269,9 +274,9 @@ export async function checkEntering<Run extends Host>(database: Postgres, tools:
   }
 }
 
-async function runsSomewhere({ button, paste }: ReturnType<typeof on>, text: string) {
-  await button(/^It already runs somewhere/).click();
-  await paste("Invitation or address", text);
+async function runsSomewhere(person: ReturnType<typeof on>, text: string) {
+  await person.button(/^It already runs somewhere/).click();
+  await person.paste("Invitation or address", text);
 }
 
 /** The session that this app used last. */

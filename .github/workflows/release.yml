@@ -228,7 +228,8 @@ jobs:
         include:
           - { system: linux-x86_64, runner: ubuntu-latest }
           - { system: linux-arm64, runner: ubuntu-24.04-arm }
-          - { system: macos-arm64, runner: macos-latest }
+          # A Mac there has no Docker.
+          - { system: macos-arm64, runner: macos-latest, machines: mac }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     env:
@@ -269,7 +270,7 @@ jobs:
           mv versions.json versions.json.minisig install.sh compose.yaml out/
 
       - name: Install and run them on clean machines
-        run: bun scripts/release/test.ts
+        run: bun scripts/release/test.ts ${{ matrix.machines }}
 
       - name: Install, update and remove them with Homebrew
         if: runner.os == 'macOS'

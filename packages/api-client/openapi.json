@@ -4048,9 +4048,10 @@
       },
       "Arrangement": {
         "type": "object",
-        "description": "One member's arrangement, as they ask for it. It may name blocks that\nwere removed since, and lack others that were added. Leave out the first and\nshow the others at the end, in the order they were added.",
+        "description": "One member's arrangement, as they ask for it. It may name blocks that\nwere removed since, and lack others that were added. Leave out the first and\nshow the others at the end, in the order they were added. A block in `off` is not on the\nrail, and stays that way until the member brings it back.",
         "required": [
           "entries",
+          "off",
           "changed"
         ],
         "properties": {
@@ -4070,6 +4071,13 @@
               "$ref": "#/components/schemas/LayoutEntry"
             },
             "description": "None means that every block is in the order it was added."
+          },
+          "off": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The IDs of the blocks that the member took off their rail. None of them is in `entries`.\nIt has to be there, so that a client that knows nothing of it cannot empty it unnoticed."
           }
         },
         "additionalProperties": false
@@ -5838,6 +5846,7 @@
         "required": [
           "version",
           "entries",
+          "off",
           "changed"
         ],
         "properties": {
@@ -5855,6 +5864,13 @@
             "items": {
               "$ref": "#/components/schemas/LayoutEntry"
             }
+          },
+          "off": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The IDs of the blocks that the member took off their rail."
           },
           "version": {
             "type": "integer",

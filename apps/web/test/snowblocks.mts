@@ -307,7 +307,7 @@ export async function checkSnowblocks(database: Postgres) {
     { block: "Alex's CRM" },
   ];
   const arrange = ["arrangeBlocks", ...inNorth("cam"), "--layout"];
-  await done([...arrange, JSON.stringify({ entries, changed: {} })]);
+  await done([...arrange, JSON.stringify({ entries, off: [], changed: {} })]);
   const { layout } = await done<{ layout: { entries: unknown[] } }>([
     ...["listBlocks", ...inNorth("cam")],
   ]);

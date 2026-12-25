@@ -67,7 +67,7 @@ export async function checkHistories(database: Postgres, copy: Postgres) {
     place.send("layout", {
       workspace: place.context,
       operation_id: crypto.randomUUID() as string,
-      ...{ version, layout: { entries: [{ block: block.block_id }], changed: {} } },
+      ...{ version, layout: { entries: [{ block: block.block_id }], off: [], changed: {} } },
       ...more,
     });
   const unavailable = { error: "history_unavailable" };
@@ -167,7 +167,7 @@ export async function checkHistories(database: Postgres, copy: Postgres) {
   const goneLayout = crypto.randomUUID();
   const early = await added(await edit(north, renamed.block, { name: "Lost" }, gone));
   const after = await added(await edit(north, early.block, { name: "Lost too" }, goneToo));
-  const shape = { entries: [{ block: block.block_id }], changed: {} };
+  const shape = { entries: [{ block: block.block_id }], off: [], changed: {} };
   const arranged = { operation_id: goneLayout, seen: [point(after)], layout: shape };
   await expect(await arrange(dev, block, version, arranged), 200);
   const old = await list(dev, []);
@@ -332,7 +332,7 @@ export async function browserRestore(database: Postgres, browser: Browser) {
   await delay(100);
   await three.tile("Back").press("Enter");
   await three.heading("Back");
-  await three.button("Remove").press("Enter");
+  await three.button("Remove from workspace").press("Enter");
   const question = three.page.getByRole("alertdialog");
   await question.getByRole("button", { name: "Remove" }).press("Enter");
   await three.tile("Back").waitFor({ state: "detached" });

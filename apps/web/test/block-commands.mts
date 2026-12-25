@@ -12,6 +12,7 @@ type Listed = {
   workspace: { name: string; role: string };
   position: number;
   blocks: (Block & { folder: { name: string } | null })[];
+  off_rail: Block[];
 };
 type Offered = { apps: { id: string; name: string; job: string; logo: string }[] };
 type Changed = { position: number; block: Block };
@@ -222,7 +223,36 @@ export async function checkBlockCommands(database: Postgres) {
   await done(as("cam", ["arrange", "Chat", "--before", "CRM"]));
   assert.deepEqual(await rail("cam"), ["Daily/Docs", "Daily/Mail", "Chat", "CRM"]);
   assert.deepEqual(await rail("alex"), ["CRM", "Mail", "Chat", "Docs"]);
+  // What Cam takes off stays off, also after Alex edits it, and only on Cam's own rail.
+  const off = async (username: string) =>
+    (await done<Listed>(as(username, ["list"]))).off_rail.map(({ name }) => name);
+  await done(as("cam", ["arrange", "Mail", "Chat", "--off"]));
+  await done(as("alex", ["edit", "Chat", "--name", "Talk"]));
+  assert.deepEqual(await rail("cam"), ["Daily/Docs", "CRM"]);
+  assert.deepEqual(await off("cam"), ["Mail", "Talk"]);
+  assert.deepEqual(await rail("alex"), ["CRM", "Mail", "Talk", "Docs"]);
+  assert.deepEqual(await off("alex"), []);
+  await done(as("alex", ["edit", "Talk", "--name", "Chat"]));
+  const { text: apart } = await inTerminal(as("cam", ["list"]));
+  assert.match(
+    apart,
+    /4 blocks, 2 off your rail\n[^]*CRM[^]*Off your rail:\n\n {2}Mail {2}[^]*Chat/,
+  );
+  await fails(2, { error: "wrong_place" }, as("cam", ["arrange", "Daily", "--off"]));
+  await fails(2, { error: "wrong_place" }, as("cam", ["arrange", "CRM", "--after", "Mail"]));
+  await fails(2, { error: "usage" }, as("cam", ["arrange", "Mail", "--off", "--first"]));
+  // Brought back it stands at the end, or where someone puts it.
+  const { blocks: back, off_rail } = await done<Listed>(as("cam", ["arrange", "Mail", "--back"]));
+  assert.deepEqual([back.at(-1)!.name, off_rail.map(({ name }) => name)], ["Mail", ["Chat"]]);
+  await done(as("cam", ["arrange", "Chat", "--first"]));
+  assert.deepEqual(await rail("cam"), ["Chat", "Daily/Docs", "CRM", "Mail"]);
+  // Removed from the workspace and added again, it is a new block.
+  await done(as("cam", ["arrange", "Chat", "CRM", "--off"]));
+  await done(as("alex", ["remove", "Chat"]));
+  await done(as("alex", ["add", "Chat", "chat.example"]));
+  assert.deepEqual(await rail("cam"), ["Daily/Docs", "Mail", "Chat"]);
   await done(as("cam", ["arrange", "--reset"]));
+  assert.deepEqual(await off("cam"), []);
   assert.deepEqual(await rail("cam"), await rail("alex"));
 
   // A Viewer is refused and reads who may do it. So is everyone else who may not.

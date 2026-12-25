@@ -22,7 +22,7 @@ function page() {
   let drawn = 0;
   const start: State = {
     blocks: [block("a"), block("b")],
-    layout: { version: 0, entries: [], changed: {} },
+    layout: { version: 0, entries: [], off: [], changed: {} },
   };
   let states = [start];
   let marks = ["start"];

@@ -82,10 +82,10 @@ export function layoutQueue({ rail, update, saved, send, reread }: Page) {
       function isSo(one: Arranging) {
         if (!now) return false;
         const { layout, blocks } = now;
-        const entries = fitted(layout.entries, blocks);
+        const rail = fitted(layout, blocks);
         return (
           isArranged(layout.changed, one) ||
-          (canDo(one.act, entries) && perform(entries, one.act, blocks) === entries)
+          (canDo(one.act, rail) && perform(rail, one.act, blocks) === rail)
         );
       }
       if (

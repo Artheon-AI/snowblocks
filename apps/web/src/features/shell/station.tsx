@@ -19,9 +19,11 @@ import { BlockPage } from "@/features/blocks/block-page";
 import { EditBlock } from "@/features/blocks/edit-block";
 import { UnsavedEdits } from "@/features/blocks/unsaved-edits";
 import { useBlocks } from "@/features/blocks/use-blocks";
-import { arrangeWith, whereabouts, type Arrange } from "@/features/rail/arrange";
+import type { Arrange } from "@/features/rail/arrange";
 import { FolderSettings } from "@/features/rail/folder-settings";
 import { Rail } from "@/features/rail/rail";
+import { TakenOffNotice } from "@/features/rail/taken-off";
+import { useArranging } from "@/features/rail/use-arranging";
 import { useNavigation } from "@/features/tabs/use-navigation";
 import { Invite } from "@/features/team/invite";
 import type { TeamProps } from "@/features/team/types";
@@ -195,16 +197,10 @@ export default function Station({
   if (visible && windowName === "invite" && !manages) setVisible(false);
   /** Whose settings are open. */
   const [folderId, setFolderId] = useState<string>();
-  const folder = foldersIn(list.rail ?? []).find((f) => f.folder_id === folderId);
+  const folder = foldersIn(list.rail?.entries ?? []).find((f) => f.folder_id === folderId);
   if (visible && windowName === "folder" && !folder) setVisible(false);
-  /** Where this person put something last. It is only said while that is so. */
-  const [placed, setPlaced] = useState<{
-    id: string;
-    words: string | undefined;
-  }>();
-  const { isFlat, ...arranging } = arrangeWith(list, nav, (id, words) => setPlaced({ id, words }));
-  const isThere =
-    placed && whereabouts(arranging.rail, list.blocks ?? [], placed.id) === placed.words;
+  const { isFlat, said, notice, ...arranging } = useArranging(list, nav);
+  const takenOff = notice && <TakenOffNotice taken={notice} />;
   const arrange: Arrange = {
     ...arranging,
     settings(id, opener = document.activeElement) {
@@ -218,12 +214,22 @@ export default function Station({
           openedBy(opener);
           open("reset");
         },
+    remove: manages
+      ? (id, from) => {
+          const found = list.saved?.find((b) => b.block_id === id);
+          if (!found) return;
+          openedBy(from);
+          setTarget(found);
+          open("remove");
+        }
+      : undefined,
   };
   const asking = visible && isQuestion(windowName) && windowName;
   // Nobody removes a name or an address that may not exist.
   const live = list.saved?.find((b) => b.block_id === target?.block_id);
   // Once the block is gone, by whoever, nothing is left to ask. This is for good.
   if (asking === "remove" && !sending && list.blocks && !live) setVisible(false);
+  const inDrawer = visible && windowName === "menu";
   const form = !!asking || (visible && ["add", "invite", "edit", "folder"].includes(windowName));
   useOpenForm(form || (visible && windowName === "settings"));
   // By the time a removal is confirmed they may be on another page.
@@ -316,7 +322,7 @@ export default function Station({
       {/* Said from here, because the menu that did it may be gone. One that is still open
           hides everything from a screen reader except what has this attribute. */}
       <p role="status" aria-live="polite" className="sr-only">
-        {isThere && placed.words}
+        {said}
       </p>
       <div className="flex min-h-0 flex-1" onFocus={onFocus}>
         <div className="hidden sm:flex">
@@ -375,6 +381,7 @@ export default function Station({
                 id={block}
                 list={list}
                 home={() => pick("home")}
+                back={() => arrange.back(block)}
                 edit={manage("edit")}
                 remove={manage("remove")}
               />
@@ -403,7 +410,9 @@ export default function Station({
             )}
           </div>
         </div>
-        <UnsavedEdits list={list} workspace={current} review={review} reviewed={reviewed} />
+        <UnsavedEdits {...{ list, review, reviewed }} workspace={current}>
+          {!inDrawer && takenOff}
+        </UnsavedEdits>
       </div>
       <Dialog.Root
         open={visible && !asking}
@@ -422,6 +431,7 @@ export default function Station({
               shown={listed}
               show={setListed}
               pages={pageList}
+              notice={takenOff}
               finalFocus={() => menu.current ?? sheet.current}
             />
           ) : windowName === "tabs" ? (

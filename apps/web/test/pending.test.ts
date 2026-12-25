@@ -26,7 +26,7 @@ function random(seed: number) {
   return { below, pick: <T>(all: readonly T[]) => all[below(all.length)] };
 }
 /** Nobody arranges anything here, see `layout.test.ts`. */
-const layout = { version: 0, entries: [], changed: {} };
+const layout = { version: 0, entries: [], off: [], changed: {} };
 const workspace = { name: "North", version: 0 };
 /** The blocks, and the workspace with its name beside them. */
 type State = Record<string, Editable>;

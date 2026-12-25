@@ -20,12 +20,16 @@ const MOST_BLOCKS: usize = 1000;
 
 /// One member's arrangement, as they ask for it. It may name blocks that
 /// were removed since, and lack others that were added. Leave out the first and
-/// show the others at the end, in the order they were added.
+/// show the others at the end, in the order they were added. A block in `off` is not on the
+/// rail, and stays that way until the member brings it back.
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Arrangement {
     /// None means that every block is in the order it was added.
     pub entries: Vec<LayoutEntry>,
+    /// The IDs of the blocks that the member took off their rail. None of them is in `entries`.
+    /// It has to be there, so that a client that knows nothing of it cannot empty it unnoticed.
+    pub off: Vec<String>,
     /// The operation that last changed the place of a block or of a folder, by its ID,
     /// the look of a folder, by `look:` and its ID, or all of it, by `reset`. It tells a
     /// client whether another one got there first.
@@ -57,9 +61,13 @@ fn valid_id(value: &str) -> bool {
         })
 }
 
-/// Everything once, folders with something in them, and nothing beyond the limits.
+/// Everything once, on the rail or off it, folders with something in them, and nothing beyond the limits.
 fn check(arrangement: &mut Arrangement) -> Result<(), Failure> {
-    let Arrangement { entries, changed } = arrangement;
+    let Arrangement {
+        entries,
+        off,
+        changed,
+    } = arrangement;
     let mut ids = HashSet::new();
     let mut dressed = HashSet::new();
     let mut folders = 0;
@@ -81,6 +89,9 @@ fn check(arrangement: &mut Arrangement) -> Result<(), Failure> {
             }
         }
     }
+    for id in &*off {
+        distinct &= ids.insert(id.as_str());
+    }
     let names = |what: &str| {
         what == "reset"
             || what
@@ -101,8 +112,12 @@ fn check(arrangement: &mut Arrangement) -> Result<(), Failure> {
 
 /// Enough to recognise a retry, without keeping what it said in the history.
 fn fingerprint(membership: &str, version: i64, arrangement: &Arrangement) -> Value {
-    let Arrangement { entries, changed } = arrangement;
-    let request = json!([membership, version, entries, changed]);
+    let Arrangement {
+        entries,
+        off,
+        changed,
+    } = arrangement;
+    let request = json!([membership, version, entries, off, changed]);
     let hex = digest(&request.to_string())
         .into_iter()
         .fold(String::new(), |hex, byte| format!("{hex}{byte:02x}"));
@@ -173,14 +188,20 @@ async fn save(
     .fetch_optional(turn.db())
     .await?;
     replaceable(saved, operation.version)?;
-    let Arrangement { entries, changed } = arrangement;
+    let Arrangement {
+        entries,
+        off,
+        changed,
+    } = arrangement;
     sqlx::query!(
-        "INSERT INTO layouts (membership_id, version, entries, changed) VALUES ($1,$2,$3,$4)
+        "INSERT INTO layouts (membership_id, version, entries, off, changed)
+        VALUES ($1,$2,$3,$4,$5)
         ON CONFLICT (membership_id) DO UPDATE SET version = excluded.version,
-            entries = excluded.entries, changed = excluded.changed",
+            entries = excluded.entries, off = excluded.off, changed = excluded.changed",
         membership,
         next,
         json!(entries),
+        json!(off),
         json!(changed),
     )
     .execute(turn.db())
@@ -189,6 +210,7 @@ async fn save(
     let layout = Layout {
         version: recorded.position,
         entries,
+        off,
         changed,
     };
     Ok((recorded.mark.to_string(), layout))
@@ -200,6 +222,7 @@ async fn newest(mut turn: Turn) -> Result<(String, Layout), Failure> {
     let (workspace, membership) = (turn.workspace, turn.membership);
     let saved = sqlx::query!(
         r#"SELECT version, entries AS "entries: Json<Vec<LayoutEntry>>",
+            off AS "off: Json<Vec<String>>",
             changed AS "changed: Json<BTreeMap<String, String>>", mark_at($1, version) AS "mark!"
         FROM layouts WHERE membership_id = $2"#,
         workspace,
@@ -210,6 +233,7 @@ async fn newest(mut turn: Turn) -> Result<(String, Layout), Failure> {
     let layout = Layout {
         version: saved.version,
         entries: saved.entries.0,
+        off: saved.off.0,
         changed: saved.changed.0,
     };
     Ok((saved.mark, layout))
@@ -227,7 +251,12 @@ mod tests {
     const FOLDER: &str = "33333333-3333-4333-8333-333333333333";
 
     fn arrangement(entries: &Value, changed: &Value) -> Arrangement {
-        serde_json::from_value(json!({ "entries": entries, "changed": changed })).unwrap()
+        with_off(entries, &[], changed)
+    }
+
+    fn with_off(entries: &Value, off: &[&str], changed: &Value) -> Arrangement {
+        let layout = json!({ "entries": entries, "off": off, "changed": changed });
+        serde_json::from_value(layout).unwrap()
     }
 
     fn checked(entries: &Value, changed: &Value) -> Result<(), Failure> {
@@ -267,6 +296,21 @@ mod tests {
     }
 
     #[test]
+    fn a_block_is_on_the_rail_or_off_it() {
+        let check = |off: &[&str]| {
+            let changed = json!({ B: "one" });
+            check(&mut with_off(&json!([{ "block": A }]), off, &changed))
+        };
+        assert_eq!(check(&[B]), Ok(()));
+        for wrong in [&[A, B][..], &[B, B], &[B, "no-id"], &[]] {
+            assert_eq!(check(wrong), Err(Failure::InvalidRequest), "{wrong:?}");
+        }
+        // A client that does not know of it is refused and brings nothing back unasked.
+        let older = json!({ "entries": [], "changed": {} });
+        assert!(serde_json::from_value::<Arrangement>(older).is_err());
+    }
+
+    #[test]
     fn a_folder_has_a_name_without_space_around_it() {
         let mut named = arrangement(&json!([folder("  Sales ", &[A])]), &json!({}));
         assert_eq!(check(&mut named), Ok(()));
@@ -299,6 +343,11 @@ mod tests {
             fingerprint("other", 1, &one()),
             fingerprint("member", 2, &one()),
             fingerprint("member", 1, &other),
+            fingerprint(
+                "member",
+                1,
+                &with_off(&json!([{ "block": A }]), &[B], &json!({ A: "one" })),
+            ),
         ] {
             assert_ne!(another, first);
         }

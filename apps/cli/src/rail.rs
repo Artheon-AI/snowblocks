@@ -26,7 +26,13 @@ pub(crate) enum To<'a> {
 }
 
 #[derive(Debug, PartialEq)]
-pub(crate) struct Rail(Vec<Entry>);
+pub(crate) struct Rail {
+    entries: Vec<Entry>,
+    /// The blocks that the person took off, by ID.
+    off: Vec<String>,
+}
+
+const NO_FOLDER: &str = "Only blocks can be taken off the rail or brought back, not a folder.";
 
 impl Entry {
     fn id(&self) -> &str {
@@ -43,8 +49,8 @@ impl Rail {
         Self::of(&json!({ "blocks": answer["blocks"] }))
     }
 
-    /// From an answer to `listBlocks`. Every block is there once: where the person put it, or
-    /// else at the end in the order they were added.
+    /// From an answer to `listBlocks`. Every block is there once: where the person put it, off
+    /// the rail if they took it off, or else at the end in the order they were added.
     pub(crate) fn of(answer: &Value) -> Self {
         let mut left: Vec<_> = items(&answer["blocks"])
             .filter_map(|block| block["block_id"].as_str())
@@ -64,8 +70,11 @@ impl Rail {
                 Some(Entry::Folder { about, blocks })
             })
             .collect();
+        let off = items(&answer["layout"]["off"])
+            .filter_map(&mut take)
+            .collect();
         entries.extend(left.into_iter().map(|id| Entry::Block(id.to_owned())));
-        Self(entries).without_empty()
+        Self { entries, off }.without_empty()
     }
 
     /// Every folder, as the instance describes it.
@@ -74,19 +83,17 @@ impl Rail {
             Entry::Folder { about, .. } => Some(about.clone().into()),
             Entry::Block(_) => None,
         };
-        self.0.iter().filter_map(folder).collect()
+        self.entries.iter().filter_map(folder).collect()
     }
 
-    /// The blocks in this order, each with its folder or null.
+    /// The blocks on the rail in this order, each with its folder or null.
     pub(crate) fn blocks(&self, known: &Value) -> Vec<Value> {
         let one = |id: &String, folder: Value| {
-            let mut block = items(&known["blocks"])
-                .find(|block| block["block_id"] == **id)?
-                .clone();
+            let mut block = described(known, id)?;
             block["folder"] = folder;
             Some(block)
         };
-        let all = self.0.iter().flat_map(|entry| match entry {
+        let all = self.entries.iter().flat_map(|entry| match entry {
             Entry::Block(id) => vec![one(id, Value::Null)],
             Entry::Folder { about, blocks } => {
                 let folder = json!({ "folder_id": about["folder_id"], "name": about["name"] });
@@ -96,13 +103,49 @@ impl Rail {
         all.flatten().collect()
     }
 
-    /// Put these somewhere, in this order. Says what is wrong if that place does not exist.
+    /// The blocks that the person took off.
+    pub(crate) fn off(&self, known: &Value) -> Vec<Value> {
+        let all = self.off.iter().filter_map(|id| described(known, id));
+        all.collect()
+    }
+
+    pub(crate) fn is_off(&self, id: &str) -> bool {
+        self.off.iter().any(|one| one == id)
+    }
+
+    /// Take these blocks off the rail, wherever they are.
+    pub(crate) fn take_off(mut self, things: &[String]) -> Result<Self, &'static str> {
+        if self.has_folder_in(things) {
+            return Err(NO_FOLDER);
+        }
+        drop(self.lift(things));
+        self.off.extend_from_slice(things);
+        Ok(self.without_empty())
+    }
+
+    /// Bring these blocks back to the end of the rail. One that is on it stays where it is.
+    pub(crate) fn bring_back(mut self, things: &[String]) -> Result<Self, &'static str> {
+        if self.has_folder_in(things) {
+            return Err(NO_FOLDER);
+        }
+        let back: Vec<_> = things
+            .iter()
+            .filter(|id| self.is_off(id))
+            .cloned()
+            .collect();
+        let lifted = self.lift(&back);
+        self.entries.extend(lifted);
+        Ok(self)
+    }
+
+    fn has_folder_in(&self, things: &[String]) -> bool {
+        let folders = |entry: &&Entry| matches!(entry, Entry::Folder { .. });
+        let mut all = self.entries.iter().filter(folders);
+        all.any(|entry| things.iter().any(|thing| thing == entry.id()))
+    }
+
+    /// Put these somewhere, in this order. One that was off the rail is back with that. Says what is wrong if that place does not exist.
     pub(crate) fn place(mut self, things: &[String], to: &To<'_>) -> Result<Self, &'static str> {
-        let folder = |entry: &&Entry| matches!(entry, Entry::Folder { .. });
-        let folders = |rail: &Self| {
-            let mut all = rail.0.iter().filter(folder);
-            all.any(|entry| things.iter().any(|thing| thing == entry.id()))
-        };
         let beside = match to {
             To::Before(other) | To::After(other) | To::Into(other) => Some(*other),
             _ => None,
@@ -110,39 +153,42 @@ impl Rail {
         if things.iter().any(|thing| Some(thing.as_str()) == beside) {
             return Err("Something cannot go beside or into itself.");
         }
+        if beside.is_some_and(|other| self.is_off(other)) {
+            return Err("Nothing can go beside a block that is off your rail.");
+        }
         let inside = match to {
             To::Into(_) | To::New(..) => true,
             To::Before(other) | To::After(other) => {
-                !self.0.iter().any(|entry| entry.id() == *other)
+                !self.entries.iter().any(|entry| entry.id() == *other)
             }
             To::First | To::Last => false,
         };
-        if inside && folders(&self) {
+        if inside && self.has_folder_in(things) {
             return Err("A folder cannot go into a folder.");
         }
         if let To::New(id, name) = to {
             let first = things.first().map_or("", String::as_str);
-            let at = self.0.iter().position(|entry| match entry {
+            let at = self.entries.iter().position(|entry| match entry {
                 Entry::Block(id) => id == first,
                 Entry::Folder { blocks, .. } => blocks.iter().any(|id| id == first),
             });
             // After the folder that it was in, or else in its own place.
-            let at = at.map_or(self.0.len(), |at| {
-                at + usize::from(matches!(self.0[at], Entry::Folder { .. }))
+            let at = at.map_or(self.entries.len(), |at| {
+                at + usize::from(matches!(self.entries[at], Entry::Folder { .. }))
             });
             let mut about = Map::new();
             about.insert("folder_id".to_owned(), json!(id));
             about.insert("name".to_owned(), json!(name));
             about.insert("paint".to_owned(), Value::Null);
             let blocks = Vec::new();
-            self.0.insert(at, Entry::Folder { about, blocks });
+            self.entries.insert(at, Entry::Folder { about, blocks });
         }
         let lifted = self.lift(things);
         match to {
-            To::First => drop(self.0.splice(0..0, lifted)),
-            To::Last => self.0.extend(lifted),
+            To::First => drop(self.entries.splice(0..0, lifted)),
+            To::Last => self.entries.extend(lifted),
             To::Into(other) | To::New(other, _) => {
-                for entry in &mut self.0 {
+                for entry in &mut self.entries {
                     if entry.id() == *other
                         && let Entry::Folder { blocks, .. } = entry
                     {
@@ -152,10 +198,10 @@ impl Rail {
             }
             To::Before(other) | To::After(other) => {
                 let behind = usize::from(matches!(to, To::After(_)));
-                if let Some(at) = self.0.iter().position(|entry| entry.id() == *other) {
-                    drop(self.0.splice(at + behind..at + behind, lifted));
+                if let Some(at) = self.entries.iter().position(|entry| entry.id() == *other) {
+                    drop(self.entries.splice(at + behind..at + behind, lifted));
                 } else {
-                    for entry in &mut self.0 {
+                    for entry in &mut self.entries {
                         if let Entry::Folder { blocks, .. } = entry
                             && let Some(at) = blocks.iter().position(|id| id == other)
                         {
@@ -170,23 +216,24 @@ impl Rail {
         Ok(self.without_empty())
     }
 
-    /// Take these out, wherever they are, and give them back in the order asked for.
+    /// Take these out, wherever they are, also from those off the rail, and give them back in the order asked for.
     fn lift(&mut self, things: &[String]) -> Vec<Entry> {
+        self.off.retain(|id| !things.contains(id));
         // Out of the folders first, because one of those can be among them.
-        for entry in &mut self.0 {
+        for entry in &mut self.entries {
             if let Entry::Folder { blocks, .. } = entry {
                 blocks.retain(|id| !things.contains(id));
             }
         }
         let mut lift = |thing: &String| {
-            let at = self.0.iter().position(|entry| entry.id() == thing);
-            at.map_or_else(|| Entry::Block(thing.clone()), |at| self.0.remove(at))
+            let at = self.entries.iter().position(|entry| entry.id() == thing);
+            at.map_or_else(|| Entry::Block(thing.clone()), |at| self.entries.remove(at))
         };
         things.iter().map(&mut lift).collect()
     }
 
     fn without_empty(mut self) -> Self {
-        self.0
+        self.entries
             .retain(|entry| !matches!(entry, Entry::Folder { blocks, .. } if blocks.is_empty()));
         self
     }
@@ -196,7 +243,8 @@ impl Rail {
     pub(crate) fn layout(&self, before: &Value, touched: &[String], operation: &str) -> Value {
         let mut ids = vec!["reset".to_owned()];
         let mut entries = Vec::new();
-        for entry in &self.0 {
+        ids.extend(self.off.iter().cloned());
+        for entry in &self.entries {
             ids.push(entry.id().to_owned());
             entries.push(match entry {
                 Entry::Block(id) => json!({ "block": id }),
@@ -212,8 +260,13 @@ impl Rail {
         let mut changed = before["changed"].as_object().cloned().unwrap_or_default();
         changed.extend(touched.iter().map(|id| (id.clone(), json!(operation))));
         changed.retain(|id, _| ids.contains(id));
-        json!({ "entries": entries, "changed": changed })
+        json!({ "entries": entries, "off": self.off, "changed": changed })
     }
+}
+
+fn described(known: &Value, id: &str) -> Option<Value> {
+    let mut all = items(&known["blocks"]);
+    all.find(|block| block["block_id"] == *id).cloned()
 }
 
 fn items(value: &Value) -> impl Iterator<Item = &Value> {
@@ -239,11 +292,16 @@ mod tests {
 
     /// Such as `c F(a b) d e`.
     fn sketch(rail: &Rail) -> String {
-        let entries = rail.0.iter().map(|entry| match entry {
+        let entries = rail.entries.iter().map(|entry| match entry {
             Entry::Block(id) => id.clone(),
             Entry::Folder { blocks, .. } => format!("{}({})", entry.id(), blocks.join(" ")),
         });
-        entries.collect::<Vec<_>>().join(" ")
+        let on = entries.collect::<Vec<_>>().join(" ");
+        if rail.off.is_empty() {
+            on
+        } else {
+            format!("{on} | {}", rail.off.join(" "))
+        }
     }
 
     #[test]
@@ -296,6 +354,34 @@ mod tests {
     }
 
     #[test]
+    fn a_block_goes_off_the_rail_and_comes_back() {
+        let ids = |all: &[&str]| all.iter().map(ToString::to_string).collect::<Vec<_>>();
+        let mut answer = answer();
+        // One that was removed from the workspace is not off the rail either.
+        answer["layout"]["off"] = json!(["d", "gone"]);
+        let rail = || Rail::of(&answer);
+        assert_eq!(sketch(&rail()), "c F(a b) e | d");
+        assert_eq!(rail().off(&answer)[0]["name"], "D");
+        assert_eq!(sketch(&Rail::unarranged(&answer)), "a b c d e");
+        let off = |things: &[&str]| rail().take_off(&ids(things)).map(|rail| sketch(&rail));
+        assert_eq!(off(&["b", "d"]).unwrap(), "c F(a) e | b d");
+        // Its folder goes with the last block.
+        assert_eq!(off(&["a", "b"]).unwrap(), "c e | d a b");
+        assert!(off(&["F"]).is_err());
+        let back = |things: &[&str]| rail().bring_back(&ids(things)).map(|rail| sketch(&rail));
+        assert_eq!(back(&["d", "c"]).unwrap(), "c F(a b) e d");
+        assert!(back(&["F"]).is_err());
+        // Putting it somewhere brings it back too, and nothing goes beside it before that.
+        let placed = rail().place(&ids(&["d"]), &To::Into("F")).unwrap();
+        assert_eq!(sketch(&placed), "c F(a b d) e");
+        assert!(rail().place(&ids(&["c"]), &To::After("d")).is_err());
+        let layout = rail().take_off(&ids(&["c"])).unwrap();
+        let layout = layout.layout(&answer["layout"], &ids(&["c"]), "now");
+        assert_eq!(layout["off"], json!(["d", "c"]));
+        assert_eq!(layout["changed"], json!({ "c": "now", "look:F": "third" }));
+    }
+
+    #[test]
     fn a_layout_says_what_was_touched_and_nothing_that_is_gone() {
         let answer = answer();
         let things = ["d".to_owned()];
@@ -309,6 +395,7 @@ mod tests {
                                   "blocks": ["a", "b", "d"] } },
                     { "block": "e" },
                 ],
+                "off": [],
                 "changed": { "c": "first", "look:F": "third", "d": "now" },
             })
         );

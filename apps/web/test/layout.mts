@@ -9,7 +9,12 @@ import type { Postgres } from "../../../scripts/postgres.ts";
 
 type Folder = { folder_id: string; name: string; paint: string | null; blocks: string[] };
 type Entry = { block: string } | { folder: Folder };
-export type Layout = { version: number; entries: Entry[]; changed: Record<string, string> };
+export type Layout = {
+  version: number;
+  entries: Entry[];
+  off: string[];
+  changed: Record<string, string>;
+};
 type Listed = { position: number; blocks: Block[]; layout: Layout };
 type Arranged = { position: number; mark: string; operation_id: string; layout: Layout };
 
@@ -21,15 +26,21 @@ const arrange = (
   entries: unknown[],
   {
     changed = {},
+    off = [],
     operation_id = crypto.randomUUID() as string,
     ...more
-  }: { changed?: Record<string, string>; operation_id?: string; seen?: Point[] } = {},
+  }: {
+    changed?: Record<string, string>;
+    off?: string[];
+    operation_id?: string;
+    seen?: Point[];
+  } = {},
 ) =>
   place.send("layout", {
     workspace: place.context,
     operation_id,
     version,
-    layout: { entries, changed },
+    layout: { entries, off, changed },
     ...more,
   });
 const saved = async (response: Response) => JSON.parse(await expect(response, 200)) as Arranged;
@@ -65,7 +76,7 @@ export async function checkLayout(database: Postgres) {
   const own = batch(ask(camPhone, position));
   await delay(200);
   const first = await saved(await arrange(camNorth, 0, entries, { changed, operation_id }));
-  const layout = { version: position + 1, entries, changed };
+  const layout = { version: position + 1, entries, off: [], changed };
   assert.deepEqual(first, { position: position + 1, mark: first.mark, operation_id, layout });
   await promptly(own, "A layout from another device");
   assert.deepEqual(await own, {
@@ -99,10 +110,35 @@ export async function checkLayout(database: Postgres) {
   // Nothing about it is kept outside the layout itself.
   assert.equal(database.sql("SELECT count(*) FROM changes WHERE changes::text ~ 'Kept'"), "0");
 
+  // A Viewer takes a block off. Their other device hears of it, and it stays off after someone
+  // edits it. Nobody else is told more than that a position passed.
+  const asBea = await person("bea");
+  database.sql(`INSERT INTO memberships (workspace_id, account_id, role)
+    VALUES ('${north.context.workspace_id}', '${asBea.actor.account_id}', 'viewer')`);
+  const [beaNorth, beaPhone] = [await asBea.enter("North"), await asBea.enter("North")];
+  const { position: quiet } = await list(north);
+  const takes = crypto.randomUUID();
+  const taken = await saved(
+    await arrange(beaNorth, 0, [{ block: a.block_id }], {
+      ...{ off: [c.block_id], changed: { [c.block_id]: takes }, operation_id: takes },
+    }),
+  );
+  assert.deepEqual((await batch(ask(beaPhone, quiet, false))).changes, [taken]);
+  const silent = await batch(ask(north, quiet, false));
+  assert.deepEqual(silent, { ...silent, position: quiet + 1, changes: [] });
+  assert.deepEqual((await list(north)).layout, none);
+  const { block: edited } = await added(await edit(north, c, { name: "C2" }));
+  const after = await list(beaPhone);
+  assert.deepEqual(after.layout.off, [c.block_id]);
+  assert(after.blocks.some((block) => block.name === "C2"));
+  await added(await edit(north, edited, { name: "C" }));
+  database.sql(`DELETE FROM memberships WHERE id = '${beaNorth.context.membership_id}'`);
+
   // Whoever missed both hears of both, in order and without a gap.
   assert.deepEqual(
     (await batch(ask(camPhone, position, false))).changes.map((change) => change.position),
-    [position + 1, position + 2],
+    // The last two are what happened to C.
+    [position + 1, position + 2, position + 4, position + 5],
   );
 
   // Every role arranges their own. Nobody reaches another member's.
@@ -184,6 +220,17 @@ export async function checkLayout(database: Postgres) {
     many(1001).map((block) => ({ block })),
   ])
     await expect(await arrange(camNorth, at, wrong), 400, invalid);
+  for (const off of [[a.block_id], [c.block_id, c.block_id], ["c"], many(1000)])
+    await expect(await arrange(camNorth, at, [one], { off }), 400, invalid);
+  // A client that knows nothing of what is off the rail cannot empty it unnoticed.
+  const older = { entries: [], changed: {} };
+  await expect(
+    await camNorth.send("layout", {
+      ...{ workspace: camNorth.context, operation_id: crypto.randomUUID(), version: at },
+      layout: older,
+    }),
+    ...([400, invalid] as const),
+  );
   const { folder_id } = named.folder;
   for (const wrong of [
     { [b.block_id]: "x" },

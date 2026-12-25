@@ -60,7 +60,7 @@ pub(crate) async fn list(
     // One statement, so the position, the blocks and the layout come from one snapshot.
     let row = sqlx::query!(
         r#"SELECT w.sync_position AS "position?", l.version AS "version?",
-            l.entries AS "entries?: Json<Vec<LayoutEntry>>",
+            l.entries AS "entries?: Json<Vec<LayoutEntry>>", l.off AS "off?: Json<Vec<String>>",
             l.changed AS "changed?: Json<BTreeMap<String, String>>",
             ARRAY(SELECT block_record(b) FROM blocks b
                 WHERE b.workspace_id = w.id ORDER BY b.added_at) AS "blocks!: Vec<Json<Block>>",
@@ -85,7 +85,7 @@ pub(crate) async fn list(
         mark: row.mark.ok_or(Failure::Unavailable)?,
         restored: row.restored,
         list: row.blocks.into_iter().map(|block| block.0).collect(),
-        layout: layout(row.version, row.entries, row.changed).unwrap_or_default(),
+        layout: layout(row.version, row.entries, row.off, row.changed).unwrap_or_default(),
         workspace: WorkspaceName {
             name: row.name.ok_or(Failure::Forbidden)?,
             version: row.named_at.ok_or(Failure::Forbidden)?,
@@ -98,11 +98,13 @@ pub(crate) async fn list(
 fn layout(
     version: Option<i64>,
     entries: Option<Json<Vec<LayoutEntry>>>,
+    off: Option<Json<Vec<String>>>,
     changed: Option<Json<BTreeMap<String, String>>>,
 ) -> Option<Layout> {
     Some(Layout {
         version: version?,
         entries: entries?.0,
+        off: off?.0,
         changed: changed?.0,
     })
 }
@@ -165,7 +167,7 @@ pub(crate) async fn changes(
             c.operation_id AS "operation_id?", c.block AS "block?: Json<Block>",
             c.removed AS "removed?", c.named AS "named?", actor.role AS "role?: Role",
             c.arranged IS NOT NULL AS "arranged!", l.version AS "version?",
-            l.entries AS "entries?: Json<Vec<LayoutEntry>>",
+            l.entries AS "entries?: Json<Vec<LayoutEntry>>", l.off AS "off?: Json<Vec<String>>",
             l.changed AS "changed?: Json<BTreeMap<String, String>>", c.mark AS "mark?",
             history.latest_mark AS "latest_mark?", history.continues AS "continues!",
             history.recorded AS "recorded!", history.people AS "people?"
@@ -227,7 +229,7 @@ pub(crate) async fn changes(
                     mark: row.mark.ok_or(Failure::Unavailable)?.to_string(),
                     operation_id: row.operation_id.ok_or(Failure::Unavailable)?,
                     effect: if row.arranged {
-                        Effect::Layout(layout(row.version, row.entries, row.changed))
+                        Effect::Layout(layout(row.version, row.entries, row.off, row.changed))
                     } else if let Some(id) = row.removed {
                         Effect::Removed(id.to_string())
                     } else if let Some(name) = row.named {

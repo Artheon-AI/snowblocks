@@ -28,6 +28,11 @@ it("makes the whole address from a part, also when all of it is pasted", () => {
   expect(addressFrom(ask("salesforce"), "acme--test")).toBe("https://acme--test.my.salesforce.com");
   for (const typed of ["", " ", "-acme", "a b", "acme.example.com", "a@b", ".atlassian.net"])
     expect(addressFrom(ask("jira"), typed), typed).toBeUndefined();
+  // A whole address is one at the vendor, or somewhere else. It is never a part.
+  for (const typed of ["http://localhost", "https://n8n/home"])
+    expect(addressFrom(ask("n8n"), typed), typed).toBeUndefined();
+  const cloud = addressFrom(ask("n8n"), "acme");
+  expect(addressFrom(ask("n8n"), "https://acme.app.n8n.cloud/home")).toBe(cloud);
 });
 
 it("gives the next one of an app a name that nothing else has", () => {

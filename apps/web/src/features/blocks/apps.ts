@@ -59,14 +59,17 @@ export function answersTo({ name, short = "", also = [], job, about }: App, word
 
 /**
  * The whole address from the part that someone typed. They may as well have pasted all of it, so
- * what stands around the part is dropped first.
+ * what stands around the part is dropped first. Any other whole address has no such part.
  */
 export function addressFrom({ after }: Ask, typed: string) {
   const host = (address: string) => address.split("/")[0]!;
   const whole = typed.trim().toLowerCase();
   const part = host(whole.replace(/^.*?:\/\//, ""));
   const end = host(after);
-  const own = part.endsWith(end) ? part.slice(0, -end.length) : part;
+  const theirs = part.endsWith(end);
+  // The whole address of something else, such as a server of their own.
+  if (whole.includes("://") && !theirs) return undefined;
+  const own = theirs ? part.slice(0, -end.length) : part;
   return /^[a-z\d]([a-z\d-]*[a-z\d])?$/.test(own) ? `https://${own}${after}` : undefined;
 }
 

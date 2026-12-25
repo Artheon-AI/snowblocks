@@ -101,13 +101,17 @@ impl Catalog {
 
 impl Ask {
     /// The whole address from the part that someone typed. They may as well have pasted all of it,
-    /// so what stands around the part is dropped first.
+    /// so what stands around the part is dropped first. Any other whole address has no such part.
     pub fn address(&self, typed: &str) -> Option<String> {
         let typed = typed.trim().to_lowercase();
-        let whole = typed.split_once("://").map_or(&*typed, |(_, rest)| rest);
+        let pasted = typed.split_once("://").map(|(_, rest)| rest);
         let host = |text: &str| text.split('/').next().unwrap_or_default().to_owned();
-        let part = host(whole);
-        let part = part.strip_suffix(&host(&self.after)).unwrap_or(&part);
+        let part = host(pasted.unwrap_or(&typed));
+        let part = match part.strip_suffix(&host(&self.after)) {
+            Some(part) => part,
+            None if pasted.is_some() => return None,
+            None => &part,
+        };
         let valid = !part.is_empty()
             && !part.starts_with('-')
             && !part.ends_with('-')
@@ -185,5 +189,11 @@ mod tests {
         ] {
             assert_eq!(ask("jira").address(typed), None, "{typed}");
         }
+        // A whole address is one at the vendor, or somewhere else. It is never a part.
+        for typed in ["http://localhost", "https://n8n/home"] {
+            assert_eq!(ask("n8n").address(typed), None, "{typed}");
+        }
+        let cloud = ask("n8n").address("https://acme.app.n8n.cloud/home");
+        assert_eq!(cloud, ask("n8n").address("acme"));
     }
 }

@@ -24,7 +24,8 @@ export function isAddress(value: string) {
   return (
     !!url &&
     /^https?:$/.test(url.protocol) &&
-    !!url.hostname &&
+    // Chrome reads a space there as %20.
+    /^[^%\s]+$/.test(url.hostname) &&
     !url.username &&
     !url.password &&
     url.href.length <= 2048

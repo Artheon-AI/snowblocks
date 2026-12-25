@@ -108,14 +108,14 @@ async function compile(what: string, work: () => Promise<void>) {
   }
 }
 
+// Both connect to where the releases are. They have to run on every Linux, so OpenSSL is inside.
 const programs = {
   server: {
     crate: "snowblocks-server",
     manifest: "apps/server/Cargo.toml",
     bin: "snowblocks-server",
-    features: [] as string[],
+    features: ["snowblocks-release/vendored"],
   },
-  // It has to run on every Linux, so its OpenSSL is inside.
   cli: {
     crate: "snowblocks-cli",
     manifest: "apps/cli/Cargo.toml",

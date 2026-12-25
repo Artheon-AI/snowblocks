@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 
 import {
   addressOf,
-  claim,
   currentActor,
   issueCode,
   launch,

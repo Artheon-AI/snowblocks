@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
 import { SnowblocksApp } from "@/app";
-import { hold } from "@/lib/invitation";
+import { holdOnly } from "@/lib/held-link";
 import { wide } from "./viewport";
 
 const instance_id = "156c4f4a-53d7-4601-8702-c82cee7818ba";
@@ -36,10 +36,9 @@ let listed: boolean;
 /** Whether they are an administrator of the instance. */
 let operates: boolean;
 let readiness: Record<string, string>;
-let answer: ((outcome: string) => void) | undefined;
+/** What the host answers to an operation, by its path, or the plain code that it rejects with. */
+let answers: Record<string, { status: number; body?: unknown } | string>;
 let failure: Record<string, string>;
-let opening: Promise<void> | undefined;
-let reopening: Promise<void> | undefined;
 let launching: (() => Promise<void>) | undefined;
 /** Another installation answers. The host tells the page, and asks it only who it is. */
 let replaced: boolean;
@@ -56,17 +55,15 @@ beforeEach(() => {
   listed = false;
   operates = false;
   readiness = { status: "claimed", instance_id };
-  answer = undefined;
+  answers = {};
   failure = {};
-  opening = undefined;
-  reopening = undefined;
   launching = undefined;
   replaced = false;
   misfit = undefined;
   lacking = undefined;
   localStorage.clear();
   sessionStorage.clear();
-  hold(undefined);
+  holdOnly();
   window.history.replaceState(null, "", "/");
   Object.defineProperty(globalThis, "__SNOWBLOCKS_DESKTOP__", {
     value: "macos",
@@ -101,15 +98,6 @@ beforeEach(() => {
       known = known.filter((c) => c.id !== args.connection);
       return { ended: true };
     }
-    if (command === "begin_sign_in") {
-      const started = { id: "attempt", check: "2A8A BFA8" };
-      return opening ? opening.then(() => started) : started;
-    }
-    if (command === "finish_sign_in")
-      return new Promise((resolve) => {
-        answer = resolve;
-      });
-    if (command === "reopen_sign_in") return reopening;
     if (command === "open_page") return launching?.();
     if (command !== "request") return null;
     const reply = (body: unknown, status = 200) => ({
@@ -127,6 +115,10 @@ beforeEach(() => {
     if (replaced) return Promise.reject("replaced");
     // oxlint-disable-next-line prefer-promise-reject-errors
     if (args.path!.endsWith("/blocks/edit")) return Promise.reject("unreachable");
+    const told = answers[args.path!];
+    // oxlint-disable-next-line prefer-promise-reject-errors
+    if (typeof told === "string") return Promise.reject(told);
+    if (told) return reply(told.body ?? null, told.status);
     if (args.path === "/api/workspaces")
       return reply({ can_create: operates, workspaces: listed ? [north] : [] });
     if (args.path === `/api/workspaces/${north.workspace_id}/open`) return reply(north);
@@ -149,62 +141,79 @@ afterEach(() => {
   cleanup();
   clearMocks();
   Reflect.deleteProperty(globalThis, "__SNOWBLOCKS_DESKTOP__");
+  Reflect.deleteProperty(navigator, "locks");
 });
+
+const wrong = { status: 401, body: { error: "invalid_credentials" } };
+const signedIn = () => (readiness = { status: "signed_in", instance_id, ...alex });
+/** What a page asked of an instance with this in it, by path. */
+const sent = (part: string) =>
+  calls
+    .filter(({ payload }) => JSON.stringify(payload).includes(part))
+    .map(({ command, payload }) => payload.path ?? command);
+const password = "synthetic alex password";
+async function type(user: ReturnType<typeof userEvent.setup>, label: string, text: string) {
+  const field = await screen.findByLabelText<HTMLInputElement>(label);
+  await user.clear(field);
+  await user.type(field, text);
+  return field;
+}
+
+/** Every browser has them, and jsdom does not. */
+function giveLocks() {
+  const request = (_: string, __: object, run: (lock: object) => unknown) => run({});
+  Object.defineProperty(navigator, "locks", { value: { request }, configurable: true });
+}
 
 const made = (command: string) => calls.filter((call) => call.command === command);
 const button = (name: string | RegExp) => screen.findByRole("button", { name });
 
-it("asks what someone wants first and explains an address it cannot use", async () => {
+it("asks where Snowblocks is and explains an address it cannot use", async () => {
   known = [];
   const user = userEvent.setup();
   render(<SnowblocksApp />);
-  await user.click(await button(/^Sign in/));
-  const field = await screen.findByLabelText("Instance address");
+  await screen.findByRole("heading", { name: "Where should Snowblocks run?" });
+  await user.click(await button(/^It already runs somewhere/));
+  await user.click(await button("Back"));
+  expect(document.activeElement).toBe(await button(/^It already runs somewhere/));
+  await user.click(await button(/^It already runs somewhere/));
   expect(made("request")).toEqual([]);
-  await user.clear(field);
-  await user.type(field, "http://office.example.test");
   failure.connect = "insecure_address";
-  await user.click(await button("Connect"));
+  const field = await type(user, one, "http://office.example.test{Enter}");
   expect((await screen.findByRole("alert")).textContent).toMatch(/https/i);
   expect(document.activeElement).toBe(field);
+  for (const [code, next] of [
+    ["not_snowblocks", /Check the address/],
+    ["unreachable", /Check that the instance is running/],
+  ] as const) {
+    failure.connect = code;
+    await user.click(await button("Continue"));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(next));
+  }
   delete failure.connect;
-  await user.clear(field);
-  await user.type(field, address);
-  await user.click(await button("Connect"));
+  await type(user, one, address);
+  await user.click(await button("Continue"));
   expect(await screen.findByText(address)).toBeTruthy();
-  expect(await button("Sign in with your browser")).toBeTruthy();
+  expect(await button("Sign in")).toBeTruthy();
+  // Signing in is only for an account that is there.
+  await user.click(await screen.findByRole("link", { name: "Join or create a workspace" }));
+  await user.click(await screen.findByRole("link", { name: "Create a workspace" }));
+  await screen.findByRole("heading", { name: "Sign in to create a workspace" });
 });
 
+const one = "Invitation or address";
 const secret = "0123456789abcdef0123456789abcdef";
 const invitation = (at: string, instance = instance_id) => `${at}/join#${instance}.${secret}`;
 /** What the instance was asked with the secret in it. The host gets nothing else. */
 const told = () => calls.filter(({ payload }) => JSON.stringify(payload).includes(secret));
-
-it("keeps what someone came for: a new workspace, and back to the choice", async () => {
-  known = [];
-  const user = userEvent.setup();
-  render(<SnowblocksApp />);
-  await user.click(await button(/^Join a workspace/));
-  await user.click(await button("Back"));
-  expect(document.activeElement).toBe(await button(/^Join a workspace/));
-  await user.click(await button(/^Create a workspace/));
-  expect(await screen.findByText(/computer that is always on/)).toBeTruthy();
-  expect(await screen.findByText(/Just for you, this computer is enough/)).toBeTruthy();
-  await user.click(await button("Connect"));
-  expect(made("connect")[0]?.payload).toEqual({
-    address: "http://127.0.0.1:3001",
-    moved: null,
-  });
-  await screen.findByRole("heading", { name: "Sign in to create a workspace" });
-});
 
 it("joins from the first screen, and sends only the address before it knows the instance", async () => {
   known = [];
   readiness = { status: "signed_in", instance_id, ...alex };
   const user = userEvent.setup();
   render(<SnowblocksApp />);
-  await user.click(await button(/^Join a workspace/));
-  const field = await screen.findByLabelText("Invitation link");
+  await user.click(await button(/^It already runs somewhere/));
+  const field = await screen.findByLabelText(one);
   // Without its address nobody can tell where a link leads.
   await user.type(field, invitation("").slice(1) + "{Enter}");
   expect((await screen.findByRole("alert")).textContent).toMatch(/whole invitation link/);
@@ -255,8 +264,8 @@ it("drops an invitation when someone goes to another address by themselves", asy
   installed[south] = "31108e43-d4aa-4ba6-ab61-9c76638ac3f8";
   readiness = { status: "claimed", instance_id: installed[south] };
   await user.click(await button("Connect another"));
-  await user.click(await button(/^Sign in/));
-  await user.type(await screen.findByLabelText("Instance address"), south + "{Enter}");
+  await user.click(await button(/^It already runs somewhere/));
+  await user.type(await screen.findByLabelText(one), south + "{Enter}");
   expect(await screen.findByText("https://south.example.test")).toBeTruthy();
   await user.click(await screen.findByRole("link", { name: "Join or create a workspace" }));
   expect(await screen.findByLabelText("Invitation link")).toBeTruthy();
@@ -265,97 +274,169 @@ it("drops an invitation when someone goes to another address by themselves", asy
   expect(told()).toEqual([]);
 });
 
-it("signs in through the system browser and never asks for a password", async () => {
+it("takes a password itself and says it to nobody else", async () => {
+  giveLocks();
   const user = userEvent.setup();
   render(<SnowblocksApp />);
-  await user.click(await button("Sign in with your browser"));
-  expect(await screen.findByText("2A8A BFA8")).toBeTruthy();
-  expect(document.querySelector("input")).toBeNull();
-  expect(made("begin_sign_in")).toEqual([
-    { command: "begin_sign_in", payload: { connection: office.id } },
-  ]);
-  await user.click(await button("Open browser again"));
-  expect(made("reopen_sign_in")[0]?.payload).toEqual({ id: "attempt" });
-  readiness = {
-    status: "signed_in",
-    instance_id,
-    ...alex,
-  };
-  answer!("connected");
+  answers["/api/sign-in"] = wrong;
+  await type(user, "Username or email", "alex");
+  await type(user, "Password", password + "{Enter}");
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toMatch(/Check your username or email and your password/);
+  answers["/api/sign-in"] = { status: 204 };
+  signedIn();
+  await user.click(await button("Sign in"));
   expect(await screen.findByText("No workspaces yet")).toBeTruthy();
+  expect(sent(password)).toEqual(["/api/sign-in", "/api/sign-in"]);
   for (const { payload } of made("request")) expect(payload.connection).toBe(office.id);
+  expect(JSON.stringify([localStorage, sessionStorage])).not.toContain(password);
+  expect(made("open_page")).toEqual([]);
+  expect(made("open_instance")).toEqual([]);
 });
 
-it("cancels, reports each failure and lets the person try again", async () => {
+it.each([
+  ["storage", /Unlock the system keychain/],
+  ["unreachable", /Check your connection and that it is running/],
+  ["unavailable", /Check your connection and that it is running/],
+])("says what to do when a sign-in ends with %s", async (code, next) => {
+  giveLocks();
   const user = userEvent.setup();
   render(<SnowblocksApp />);
-  await user.click(await button("Sign in with your browser"));
-  // The button that had the keyboard is gone, so the next step has it.
-  expect(document.activeElement).toBe(
-    await screen.findByRole("heading", { name: "Continue in your browser" }),
+  answers["/api/sign-in"] = code;
+  await type(user, "Username or email", "alex");
+  const field = await type(user, "Password", password + "{Enter}");
+  expect((await screen.findByRole("alert")).textContent).toMatch(next);
+  // They try again without typing it again.
+  expect(field.value).toBe(password);
+});
+
+it("creates the first account with a setup link, which is spent only then", async () => {
+  known = [];
+  readiness = { status: "setup_required", instance_id };
+  operates = true;
+  giveLocks();
+  const user = userEvent.setup();
+  render(<SnowblocksApp />);
+  await user.click(await button(/^On a server/));
+  const link = `${address}/setup#${instance_id}.${secret}`;
+  const field = await type(user, "Setup link or address", link.slice(0, -4) + "{Enter}");
+  expect((await screen.findByRole("alert")).textContent).toMatch(/whole setup link/);
+  expect(made("connect")).toEqual([]);
+  await user.clear(field);
+  await user.type(field, link + "{Enter}");
+  await screen.findByRole("heading", { name: "Create your account" });
+  expect(
+    screen.getByText(/^On office\.example\.test\. You will be its administrator/),
+  ).toBeTruthy();
+  expect(screen.queryByLabelText("Setup code")).toBeNull();
+  // Looking changes nothing, and only the address left this page.
+  expect(made("connect")).toEqual([{ command: "connect", payload: { address, moved: null } }]);
+  expect(sent(secret)).toEqual([]);
+
+  answers["/api/claim"] = { status: 403, body: { error: "invalid_code" } };
+  await type(user, "Username", "alex");
+  await type(user, "Email address", "alex@example.test");
+  await type(user, "Password", password + "{Enter}");
+  const code = await screen.findByLabelText("Setup code");
+  expect((await screen.findByRole("alert")).textContent).toMatch(/Get a new one/);
+  expect(sent(secret)).toEqual(["/api/claim"]);
+  await user.type(code, "another code");
+  answers["/api/claim"] = { status: 204 };
+  readiness = { status: "resume_setup", instance_id, ...alex };
+  await user.click(await button("Create account"));
+  await screen.findByRole("heading", { name: "Name your workspace" });
+  expect(sent("another code")).toEqual(["/api/claim"]);
+});
+
+it("signs in to an instance that someone else has set up meanwhile", async () => {
+  const user = userEvent.setup();
+  known = [];
+  render(<SnowblocksApp />);
+  await user.click(await button(/^It already runs somewhere/));
+  await type(user, one, `${address}/setup#${instance_id}.${secret}{Enter}`);
+  expect((await screen.findByRole("alert")).textContent).toMatch(
+    /set up already\. Sign in, or ask/,
   );
-  await user.click(await button("Cancel"));
-  expect(document.activeElement).toBe(await button("Sign in with your browser"));
-  expect(made("cancel_sign_in")[0]?.payload).toEqual({ id: "attempt" });
-  answer!("cancelled");
-  for (const [outcome, message] of [
-    ["denied", /cancelled in the browser/i],
-    ["expired", /expired/i],
-    ["storage", /keychain/i],
-    ["failed", /could not finish/i],
-  ] as const) {
-    await user.click(await button("Sign in with your browser"));
-    await screen.findByText("2A8A BFA8");
-    answer!(outcome);
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(message));
-  }
-  for (const [code, message] of [
-    ["browser", /^could not open your browser/i],
-    ["unreachable", /^could not reach the instance/i],
-  ] as const) {
-    failure.begin_sign_in = code;
-    await user.click(await button("Sign in with your browser"));
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(message));
-  }
-  delete failure.begin_sign_in;
-  await user.click(await button("Sign in with your browser"));
-  failure.reopen_sign_in = "moved";
-  await user.click(await button("Open browser again"));
-  expect((await screen.findByRole("alert")).textContent).toMatch(/^this sign-in ended/i);
+  await button("Sign in");
+  expect(sent(secret)).toEqual([]);
 });
 
-it("ignores a cancelled sign-in that ends while the next one opens", async () => {
+it("creates an account for whoever was invited, and joins with it", async () => {
+  giveLocks();
   const user = userEvent.setup();
+  known = [];
   render(<SnowblocksApp />);
-  await user.click(await button("Sign in with your browser"));
-  await user.click(await button("Cancel"));
-  const late = answer!;
-  let opened = () => {};
-  opening = new Promise((resolve) => {
-    opened = resolve;
-  });
-  await user.click(await button("Sign in with your browser"));
-  late("failed");
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  await user.click(await button("Opening your browser…"));
-  expect(made("begin_sign_in")).toHaveLength(2);
-  expect(screen.queryByRole("alert")).toBeNull();
-  opened();
-  expect(await screen.findByText("2A8A BFA8")).toBeTruthy();
-});
-
-it("opens the workspace when cancelling came too late", async () => {
-  const user = userEvent.setup();
-  render(<SnowblocksApp />);
-  await user.click(await button("Sign in with your browser"));
-  await user.click(await button("Cancel"));
-  readiness = {
-    status: "signed_in",
-    instance_id,
-    ...alex,
+  await user.click(await button(/^It already runs somewhere/));
+  answers["/api/invitations/preview"] = {
+    status: 200,
+    body: { status: "open", workspace_name: "North", invited_by: "alex", role: "editor" },
   };
-  answer!("connected");
-  expect(await screen.findByText("No workspaces yet")).toBeTruthy();
+  await type(user, one, invitation(address) + "{Enter}");
+  await screen.findByRole("heading", { name: "Join North" });
+  await type(user, "Username", "bea");
+  await type(user, "Email address", "bea@example.test");
+  await type(user, "Password", password);
+  // The answer got lost. The same form again signs them in, so it is the same.
+  answers["/api/invitations/join"] = "unreachable";
+  await user.click(await button("Create account and join"));
+  expect((await screen.findByRole("alert")).textContent).toMatch(/Check your connection/);
+  answers["/api/invitations/join"] = {
+    status: 409,
+    body: { error: "invitation_used" },
+  };
+  await user.click(await button("Create account and join"));
+  await screen.findByRole("heading", { name: "This invitation was already used" });
+  expect(screen.getByText(/sign in with the account you used.*ask for a new link/)).toBeTruthy();
+  await button("Sign in");
+  const forms = made("request")
+    .filter(({ payload }) => payload.path === "/api/invitations/join")
+    .map(({ payload }) => (JSON.parse(payload.body as string) as { form: string }).form);
+  expect(forms).toHaveLength(2);
+  expect(forms[0]).toBe(forms[1]);
+  expect(made("open_page")).toEqual([]);
+});
+
+it("sets a new password with a link that someone pastes", async () => {
+  const user = userEvent.setup();
+  render(<SnowblocksApp />);
+  await user.click(await screen.findByRole("link", { name: "Forgot your password?" }));
+  const label = "Link for a new password";
+  const link = `${address}/reset#${instance_id}.${secret}`;
+  await type(user, label, link.slice(0, -1) + "{Enter}");
+  expect((await screen.findByRole("alert")).textContent).toMatch(/isn’t a whole link/);
+  expect(sent(secret.slice(0, 20))).toEqual([]);
+  answers["/api/password/link"] = { status: 200, body: { username: "alex" } };
+  answers["/api/password/reset"] = { status: 204 };
+  await type(user, label, link + "{Enter}");
+  await type(user, "New password", password + "{Enter}");
+  await screen.findByRole("heading", { name: "Your new password is set" });
+  expect(sent(password)).toEqual(["/api/password/reset"]);
+  // It signs nobody in, so they type the new one.
+  await button("Sign in");
+});
+
+it("takes a link for a new password in the field of the first screen, and another instance's", async () => {
+  const other = "https://north.example.test";
+  installed[other] = theirs;
+  const user = userEvent.setup();
+  render(<SnowblocksApp />);
+  await user.click(await button("Connections"));
+  await user.click(await button("Connect another"));
+  await user.click(await button(/^It already runs somewhere/));
+  answers["/api/password/link"] = { status: 200, body: { username: "alex" } };
+  await type(user, one, `Here: <${address}/reset#${instance_id}.${secret}>.{Enter}`);
+  await screen.findByLabelText("New password");
+  expect(made("connect")).toEqual([]);
+  await user.click(await screen.findByRole("link", { name: "Back to Snowblocks" }));
+  await user.click(await screen.findByRole("link", { name: "Forgot your password?" }));
+  calls = [];
+  await type(user, "Link for a new password", `${other}/reset#${theirs}.${secret}{Enter}`);
+  await screen.findByRole("heading", { name: "This link is for another Snowblocks" });
+  expect(sent(secret)).toEqual([]);
+  readiness = { status: "claimed", instance_id: theirs };
+  await user.click(await button("Connect to north.example.test"));
+  await screen.findByRole("heading", { name: "Set a new password" });
+  expect(made("request").at(-1)?.payload.connection).toBe(other);
 });
 
 it("sends an administrator without a workspace to the browser to help someone", async () => {
@@ -373,30 +454,23 @@ it("sends an administrator without a workspace to the browser to help someone", 
   expect(document.querySelector("input")).toBeNull();
 });
 
-it("keeps setup in the browser and lets the person choose another instance", async () => {
+it("lets the person choose another instance before this one is set up", async () => {
   readiness = { status: "setup_required", instance_id };
   const user = userEvent.setup();
   render(<SnowblocksApp />);
-  failure.open_instance = "unreachable";
-  await user.click(await button("Open in browser"));
-  expect((await screen.findByRole("alert")).textContent).toMatch(/^could not reach the instance/i);
-  delete failure.open_instance;
-  await user.click(await button("Open in browser"));
-  expect(screen.queryByRole("alert")).toBeNull();
-  expect(made("open_instance")).toHaveLength(2);
-  expect(document.querySelector("input")).toBeNull();
+  await screen.findByLabelText("Setup code");
   // Looking at the others and coming back changes nothing.
   await user.click(await button("Connections"));
   await user.click(await button("Back"));
   await user.click(await button("Connections"));
   await user.click(await button("Connect another"));
-  await user.click(await button(/^Sign in/));
+  await user.click(await button(/^It already runs somewhere/));
   const next = "http://127.0.0.1:3101";
   installed[next] = "31108e43-d4aa-4ba6-ab61-9c76638ac3f9";
   readiness = { status: "claimed", instance_id: installed[next] };
-  await user.type(await screen.findByLabelText("Instance address"), next);
-  await user.click(await button("Connect"));
-  expect(await button("Sign in with your browser")).toBeTruthy();
+  await type(user, one, next);
+  await user.click(await button("Continue"));
+  expect(await button("Sign in")).toBeTruthy();
   expect(screen.queryByText(/Another Snowblocks answers/)).toBeNull();
 });
 
@@ -409,7 +483,7 @@ it("warns before using a replacement at a remembered address", async () => {
   expect(await screen.findByText(/^Another Snowblocks answers/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Sign in/ })).toBeNull();
   await user.click(await button("Use the new one"));
-  expect(await button("Sign in with your browser")).toBeTruthy();
+  expect(await button("Sign in")).toBeTruthy();
   expect(known).toEqual([{ id: "next", address, instance: instance_id }]);
 });
 
@@ -428,18 +502,18 @@ it("says that an instance it knows is at a new address, and lets the person deci
   const connect = async () => {
     await user.click(await button("Connections"));
     await user.click(await button("Connect another"));
-    await user.click(await button(/^Sign in/));
-    const field = await screen.findByLabelText("Instance address");
+    await user.click(await button(/^It already runs somewhere/));
+    const field = await screen.findByLabelText(one);
     await user.type(field, "https://new.example.test{Enter}");
     await screen.findByRole("heading", { name: "You already use this Snowblocks" });
   };
   await connect();
   await user.click(await button("Keep office.example.test"));
-  await button("Sign in with your browser");
+  await button("Sign in");
   expect(known).toEqual([office]);
   await connect();
   await user.click(await button("Use new.example.test from now on"));
-  await button("Sign in with your browser");
+  await button("Sign in");
   expect(known.map((c) => c.address)).toEqual(["https://new.example.test"]);
 });
 
@@ -452,12 +526,9 @@ it("opens a pasted workspace link in the connection it is for, without asking it
   render(<SnowblocksApp />);
   await user.click(await button("Connections"));
   await user.click(await button("Connect another"));
-  await user.click(await button(/^Sign in/));
+  await user.click(await button(/^It already runs somewhere/));
   const page = `/instances/${instance_id}/workspaces/${north.workspace_id}?page=help`;
-  await user.type(
-    await screen.findByLabelText("Instance address"),
-    `https://old.example.test${page}{Enter}`,
-  );
+  await user.type(await screen.findByLabelText(one), `https://old.example.test${page}{Enter}`);
   await screen.findByRole("tab", { name: "Getting around", selected: true });
   expect(made("connect")).toEqual([]);
   expect(made("select_connection").at(-1)?.payload).toEqual({ connection: office.id });
@@ -488,10 +559,10 @@ it("forgets a connection with all that names it, and says when its session may b
 
 it("goes on without a connection that another run of the app forgot", async () => {
   render(<SnowblocksApp />);
-  await button("Sign in with your browser");
+  await button("Sign in");
   known = [];
   window.dispatchEvent(new Event("focus"));
-  await screen.findByRole("heading", { name: "Welcome to Snowblocks" });
+  await screen.findByRole("heading", { name: "Where should Snowblocks run?" });
 });
 
 it("says when a block could not open, whichever attempt answers last", async () => {
@@ -532,28 +603,9 @@ it("says when the setup guide could not open", async () => {
   failure.open_page = "browser";
   const user = userEvent.setup();
   render(<SnowblocksApp />);
-  await user.click(await button(/^Create a workspace/));
+  await user.click(await button(/^On a server/));
   await user.click(await screen.findByRole("link", { name: "Read the setup guide" }));
   expect((await screen.findByRole("alert")).textContent).toMatch(/could not open your browser/i);
-});
-
-it("ignores a browser that fails to reopen after the person cancelled", async () => {
-  const user = userEvent.setup();
-  let fail = () => {};
-  render(<SnowblocksApp />);
-  await user.click(await button("Sign in with your browser"));
-  reopening = new Promise((_, reject) => {
-    // oxlint-disable-next-line prefer-promise-reject-errors
-    fail = () => reject("browser");
-  });
-  await user.click(await button("Open browser again"));
-  await user.click(await button("Cancel"));
-  fail();
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  expect(screen.queryByRole("alert")).toBeNull();
-  await user.click(await button("Sign in with your browser"));
-  await screen.findByText("2A8A BFA8");
-  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 /** An edit that nobody answered, with its form closed. */
@@ -592,11 +644,8 @@ it("says what someone would lose wherever a connection or a session is given up"
   await screen.findByText(loses);
   await user.click(await button("Back"));
   await user.click(await button("Connect another"));
-  await user.click(await button(/^Sign in/));
-  await user.type(
-    await screen.findByLabelText("Instance address"),
-    "https://new.example.test{Enter}",
-  );
+  await user.click(await button(/^It already runs somewhere/));
+  await user.type(await screen.findByLabelText(one), "https://new.example.test{Enter}");
   await screen.findByRole("heading", { name: "You already use this Snowblocks" });
   await screen.findByText(loses);
 }, 20_000);
@@ -658,26 +707,27 @@ it.each([
   // Once that is done, they go on from here.
   misfit = undefined;
   await user.click(await button("Retry"));
-  expect(await button("Sign in with your browser")).toBeTruthy();
+  expect(await button("Sign in")).toBeTruthy();
 });
 
 it("says so when a sign-in is about to begin, and when someone enters an address", async () => {
+  giveLocks();
   const user = userEvent.setup();
   render(<SnowblocksApp />);
-  await button("Sign in with your browser");
+  await button("Sign in");
   misfit = "server_too_old";
-  failure.begin_sign_in = misfit;
-  await user.click(await button("Sign in with your browser"));
+  await type(user, "Username or email", "alex");
+  await type(user, "Password", password + "{Enter}");
   await screen.findByRole("heading", { name: serverTooOld });
   await user.click(await button("Connections"));
   await user.click(await button("Connect another"));
-  await user.click(await button(/^Sign in/));
+  await user.click(await button(/^It already runs somewhere/));
   for (const [side, message] of [
     ["client_too_old", /^This app is too old.* Update the Snowblocks app on this machine/],
     ["server_too_old", /^This instance is too old.* Ask an administrator/],
   ] as const) {
     failure.connect = side;
-    const field = await screen.findByLabelText("Instance address");
+    const field = await screen.findByLabelText(one);
     await user.clear(field);
     await user.type(field, "https://south.example.test{Enter}");
     await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(message));

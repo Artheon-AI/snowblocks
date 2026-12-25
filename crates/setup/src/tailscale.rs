@@ -99,6 +99,33 @@ enum At {
 }
 
 impl Routes {
+    /// All but our own from when this machine had another name.
+    fn without_old(mut self, ours: Option<&Route>, name: &str) -> Self {
+        let (Some(ours), Some(web)) = (ours, &mut self.web) else {
+            return self;
+        };
+        let mut gone = false;
+        for old in ours.names.iter().filter(|old| *old != name) {
+            let host = format!("{old}:{}", ours.port);
+            let paths = web.get(&host).and_then(|web| web.paths.as_ref());
+            let is_ours = paths.is_some_and(|paths| {
+                let proxy = paths.get("/").and_then(|handler| handler.proxy.as_deref());
+                paths.len() == 1 && proxy == Some(ours.leads_to.as_str())
+            });
+            if is_ours {
+                web.remove(&host);
+                gone = true;
+            }
+        }
+        // The port itself is only there for what is at it.
+        let ending = format!(":{}", ours.port);
+        if gone && !web.keys().any(|host| host.ends_with(&ending)) {
+            let ports = self.ports.as_mut();
+            ports.and_then(|ports| ports.remove(&ours.port.to_string()));
+        }
+        self
+    }
+
     fn at(&self, name: &str, port: u16, leads_to: &str) -> At {
         let number = port.to_string();
         let holds = |routes: &Self| {
@@ -141,6 +168,8 @@ impl Routes {
 pub(crate) struct Route {
     pub(crate) port: u16,
     leads_to: String,
+    /// What this machine was called whenever it was made. The last one is its name now.
+    names: Vec<String>,
 }
 
 /// The command line of Tailscale, run as whoever it answers.
@@ -194,10 +223,11 @@ impl Tailscale {
         (own, None)
     }
 
-    fn routes(&self) -> Result<Routes, Problem> {
+    /// What it serves, without what is left of ours under an old name.
+    fn routes(&self, ours: Option<&Route>, node: &Node) -> Result<Routes, Problem> {
         let routes: Result<Option<Routes>, _> = self.json(&["serve", "status", "--json"]);
         let routes = routes.map_err(|why| failed("Asking Tailscale what it serves", &why))?;
-        Ok(routes.unwrap_or_default())
+        Ok(routes.unwrap_or_default().without_old(ours, &node.name))
     }
 }
 
@@ -414,8 +444,9 @@ fn recorded(system: &dyn System) -> Option<Route> {
 pub(crate) fn check(system: &dyn System, address: &str, leads_to: &str) -> Result<(), Problem> {
     let (tailscale, node) = find(system)?;
     let port = port_of(address);
-    let routes = tailscale.routes()?;
-    let is_ours = recorded(system).is_some_and(|ours| {
+    let ours = recorded(system);
+    let routes = tailscale.routes(ours.as_ref(), &node)?;
+    let is_ours = ours.is_some_and(|ours| {
         ours.port == port && routes.at(&node.name, port, &ours.leads_to) == At::Same
     });
     match routes.at(&node.name, port, leads_to) {
@@ -429,15 +460,22 @@ pub(crate) fn check(system: &dyn System, address: &str, leads_to: &str) -> Resul
 /// Let Tailscale serve it at this address, and nothing of ours anywhere else.
 pub(crate) fn serve(system: &dyn System, address: &str, leads_to: &str) -> Result<Node, Problem> {
     let (tailscale, node) = find(system)?;
+    let before = recorded(system);
+    let names = before.as_ref().map(|route| route.names.clone());
+    let mut names = names.unwrap_or_default();
+    names.retain(|name| *name != node.name);
+    names.push(node.name.clone());
     let route = Route {
         port: port_of(address),
         leads_to: leads_to.to_owned(),
+        names,
     };
-    if recorded(system).is_some_and(|before| before != route) {
+    let place = |route: &Route| (route.port, route.leads_to.clone());
+    if before.is_some_and(|before| place(&before) != place(&route)) {
         leave(system)?;
     }
     let at = |routes: &Routes| routes.at(&node.name, route.port, leads_to);
-    match at(&tailscale.routes()?) {
+    match at(&tailscale.routes(Some(&route), &node)?) {
         // Whoever made it also removes it.
         At::Same => return Ok(node),
         At::Nothing => {}
@@ -451,7 +489,7 @@ pub(crate) fn serve(system: &dyn System, address: &str, leads_to: &str) -> Resul
     let serves = ["serve", "--bg", "--yes", &https, "--set-path=/", leads_to];
     finish(what, said(tailscale.command(&serves)))
         .map_err(|problem| failed(what, &reason(&problem)))?;
-    if at(&tailscale.routes()?) == At::Same {
+    if at(&tailscale.routes(Some(&route), &node)?) == At::Same {
         return Ok(node);
     }
     Err(failed(what, "it took the route and does not have it"))
@@ -476,7 +514,7 @@ pub(crate) fn leave(system: &dyn System) -> Result<(), Problem> {
     if system.tailscale().is_some() {
         let (tailscale, node) = find(system)?;
         if tailscale
-            .routes()?
+            .routes(Some(&route), &node)?
             .at(&node.name, route.port, &route.leads_to)
             == At::Same
         {
@@ -531,7 +569,8 @@ pub(crate) fn look(
             true,
         ));
     }
-    let routes = tailscale.routes().map_err(|problem| (problem, false))?;
+    let routes = tailscale.routes(recorded(system).as_ref(), &node);
+    let routes = routes.map_err(|problem| (problem, false))?;
     match routes.at(&node.name, port, leads_to) {
         // Whoever opened our own route to the internet did it on purpose.
         At::Same | At::Internet => Ok(node),
@@ -645,6 +684,36 @@ mod tests {
         assert_eq!(at(forwarded, 443), At::Other(None));
         let terminal = format!(r#"{{ "Foreground": {{ "a1b2": {ours} }} }}"#);
         assert_eq!(at(&terminal, 443), At::Other(None));
+    }
+
+    /// Tailscale keeps a route under the name that the machine had, and removes only those of its
+    /// name now. So ours from before stays there, and leads nobody anywhere.
+    #[test]
+    fn our_route_under_an_old_name_is_in_nobodys_way() {
+        let proxy = |port| format!(r#"{{ "/": {{ "Proxy": "http://127.0.0.1:{port}" }} }}"#);
+        let at = |text: &str, names: &[&str]| {
+            let routes: Routes = serde_json::from_str(text).unwrap();
+            let ours = Route {
+                port: 443,
+                leads_to: OURS.to_owned(),
+                names: names.iter().map(|name| (*name).to_owned()).collect(),
+            };
+            routes.without_old(Some(&ours), NAME).at(NAME, 443, OURS)
+        };
+        let old = "old.fern-otter.ts.net";
+        let before = web(&format!("{old}:443"), &proxy(3001));
+        assert_eq!(at(&before, &[old]), At::Nothing);
+        assert_eq!(at(&before, &[old, NAME]), At::Nothing);
+        // Nobody wrote down that this one is ours.
+        assert!(matches!(at(&before, &[NAME]), At::Other(_)));
+        let theirs = web(&format!("{old}:443"), &proxy(8123));
+        assert!(matches!(at(&theirs, &[old]), At::Other(_)));
+        let both = format!(
+            r#"{{ "TCP": {{ "443": {{ "HTTPS": true }} }}, "Web": {{
+                "{old}:443": {{ "Handlers": {0} }}, "{NAME}:443": {{ "Handlers": {0} }} }} }}"#,
+            proxy(3001)
+        );
+        assert_eq!(at(&both, &[old, NAME]), At::Same);
     }
 
     /// It stays open after what was there is gone, for whatever comes next.

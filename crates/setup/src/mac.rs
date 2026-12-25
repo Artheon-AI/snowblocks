@@ -3,6 +3,7 @@
 //! administrator. Then it starts when that person logs in, and runs as them.
 use std::fs;
 use std::io;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -95,6 +96,17 @@ impl Mac {
 
     fn log_file(&self, name: &str) -> PathBuf {
         self.logs.join(format!("{name}.log"))
+    }
+
+    /// The log of a service, for nobody else. Launchd would make one that everybody can read.
+    fn private_log(&self, who: Who) -> io::Result<PathBuf> {
+        let file = self.log_file(who.name());
+        fs::File::options().append(true).create(true).open(&file)?;
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o600))?;
+        if let Some((user, group)) = self.is_shared().then(|| user(name(who))).flatten() {
+            std::os::unix::fs::chown(&file, Some(user), Some(group))?;
+        }
+        Ok(file)
     }
 
     /// Somebody decided that our services do not start by themselves, so a new one does not either.
@@ -213,8 +225,7 @@ impl System for Mac {
     }
 
     fn holds_port(&self, port: u16) -> Option<Option<String>> {
-        let said = tool("netstat").args(["-an", "-p", "tcp"]).output().ok()?;
-        if !listens(&String::from_utf8_lossy(&said.stdout), port) {
+        if !is_taken(port) {
             return None;
         }
         let mut asks = tool("lsof");
@@ -284,13 +295,15 @@ impl System for Mac {
         let who = service.who;
         let program = service.program.display().to_string();
         let mut environment = service.environment.clone();
+        let log = self.private_log(who);
+        let log = log.map_err(|error| Problem::failed("Making the log", error))?;
         // Without it PostgreSQL asks the system for a language, and refuses to start after that.
         environment.push(("LC_ALL", "C".to_owned()));
         let definition = Definition {
             command: [&[program][..], &service.arguments].concat(),
             environment,
             account: self.is_shared().then(|| name(who)),
-            log: self.log_file(who.name()),
+            log,
             every: None,
         };
         let by_itself = !self.is_turned_off();
@@ -311,7 +324,8 @@ impl System for Mac {
     }
 
     fn start(&self, who: Who, anew: bool) -> Result<(), Problem> {
-        if anew {
+        // One that is ending can take long, and this makes it end soon.
+        if anew || !matches!(self.state(who), State::Runs | State::Starts) {
             self.stop(who)?;
         }
         self.launchd.start(who.name(), anew)
@@ -423,15 +437,30 @@ fn give(folder: &Path, (user, group): (u32, u32)) -> io::Result<()> {
     Err(io::Error::other(String::from_utf8_lossy(&output.stderr)))
 }
 
-/// Whether something listens at this port, from what `netstat` says. It writes the port after a
-/// dot, also behind an address.
-fn listens(said: &str, port: u16) -> bool {
-    let port = format!(".{port}");
-    said.lines().any(|line| {
-        let fields: Vec<_> = line.split_whitespace().collect();
-        fields.get(3).is_some_and(|local| local.ends_with(&port))
-            && fields.get(5) == Some(&"LISTEN")
-    })
+/// Whether a program has this port, at whichever address of the machine. It asks the system for the
+/// port and gives it back, without listening. `lsof` tells only an administrator about all
+/// programs, and `netstat` says nothing at all to some of those that start it.
+fn is_taken(port: u16) -> bool {
+    use rustix::net::{AddressFamily, SocketType, bind, socket, sockopt};
+    let at = |address: SocketAddr| {
+        let family = if address.is_ipv4() {
+            AddressFamily::INET
+        } else {
+            AddressFamily::INET6
+        };
+        let socket = socket(family, SocketType::STREAM, None)?;
+        // As every server does. Otherwise a connection that has just ended counts too.
+        sockopt::set_socket_reuseaddr(&socket, true)?;
+        bind(&socket, &address)
+    };
+    let addresses: [IpAddr; 4] = [
+        Ipv4Addr::UNSPECIFIED.into(),
+        Ipv4Addr::LOCALHOST.into(),
+        Ipv6Addr::UNSPECIFIED.into(),
+        Ipv6Addr::LOCALHOST.into(),
+    ];
+    let taken = |ip| at(SocketAddr::new(ip, port)) == Err(rustix::io::Errno::ADDRINUSE);
+    addresses.into_iter().any(taken)
 }
 
 #[cfg(test)]
@@ -439,20 +468,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_program_that_listens_is_found_by_its_port() {
-        let said = "\
-Active Internet connections (including servers)
-Proto Recv-Q Send-Q  Local Address          Foreign Address        (state)
-tcp4       0      0  127.0.0.1.3001         *.*                    LISTEN
-tcp46      0      0  *.443                  *.*                    LISTEN
-tcp4       0      0  192.0.2.7.51234        198.51.100.4.3080      ESTABLISHED
-tcp4       0      0  192.0.2.7.3090         198.51.100.4.443       CLOSE_WAIT
-";
-        assert!(listens(said, 3001));
-        assert!(listens(said, 443));
-        assert!(!listens(said, 3080));
-        assert!(!listens(said, 3090));
-        assert!(!listens(said, 1));
+    #[cfg(target_os = "macos")]
+    fn it_names_who_holds_a_port() {
+        for address in ["127.0.0.1:0", "0.0.0.0:0", "[::]:0", "[::1]:0"] {
+            let listener = std::net::TcpListener::bind(address).unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let name = Mac::default().holds_port(port).unwrap().unwrap();
+            assert!(name.starts_with("snowblocks_setup"), "{address}: {name}");
+            drop(listener);
+            assert_eq!(Mac::default().holds_port(port), None, "{address}");
+        }
     }
 
     /// The part of a large log that is kept, and that the program goes on in the same file.

@@ -239,7 +239,7 @@ fn how(
                 );
                 ANSWERS[chosen.ok_or_else(stopped)?].0
             }
-            None => return Err(no_answer(here)),
+            None => return Err(no_answer(here, suggested())),
         },
     };
     let unused = [
@@ -302,8 +302,13 @@ pub(crate) fn stopped() -> Problem {
 }
 
 /// Nobody can be asked here.
-fn no_answer(here: &Here) -> Problem {
-    let example = here.elsewhere("setup --connect direct --yes");
+fn no_answer(here: &Here, suggested: How) -> Problem {
+    let example = match suggested {
+        How::Direct => "setup --connect direct --yes",
+        How::Tailscale => "setup --connect tailscale --yes",
+        How::Local => "setup --connect local --yes",
+    };
+    let example = here.elsewhere(example);
     Problem::new(
         "missing_option",
         "Nothing was changed, because it is not clear how people will connect.",

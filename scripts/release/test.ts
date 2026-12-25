@@ -23,6 +23,7 @@ import {
 import { testKey } from "./sign.ts";
 import { reachesThroughTailscale } from "./tailscale.ts";
 import { updatesAServer, updatesOnThisMac } from "./update.ts";
+import { updatesInTheApp } from "./update-in-app.ts";
 import { finishesAnUpdate, isEndedAtAnyMoment } from "./update-stopped.ts";
 
 // The released package on a clean machine: what people do with a release, with its real files and
@@ -317,6 +318,7 @@ function onMachine(name: string) {
     all.push(on(name, "setup interrupted", [survivesInterruptions, takesAProxy, finishesHalves]));
   if (name === "debian-12") all.push(on(name, "an update interrupted", [isEndedAtAnyMoment]));
   if (name === "debian-13") all.push(on(name, "an update", [updatesAServer]));
+  if (name === "debian-12") all.push(on(name, "an update in the app", [updatesInTheApp]));
   if (name === "ubuntu-26.04") all.push(on(name, "an update that stopped", [finishesAnUpdate]));
   if (name === "ubuntu-24.04") {
     all.push(on(name, "Tailscale", [reachesThroughTailscale]));

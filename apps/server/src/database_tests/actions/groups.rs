@@ -183,3 +183,55 @@ async fn members_are_the_same_inside_as_over_http() {
         .step(&viewer, &blocks, json!({}), &NOBODY, "no_workspace")
         .await;
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn workspaces_are_the_same_inside_as_over_http() {
+    let sides = Sides::start().await;
+    let (owner, admin) = (sides.owner(), sides.admin());
+    let (viewer, name) = sides.joins("viewer").await;
+
+    let list = ["workspace", "list"];
+    let mine = sides.step(&viewer, &list, json!({}), &NOBODY, "").await;
+    assert_eq!(mine["workspaces"][0]["role"], "viewer");
+    // Nobody here administers the instance.
+    let create = ["workspace", "create", "East"];
+    let given = json!({ "name": "East" });
+    sides
+        .step(&owner, &create, given, &NOBODY, "forbidden")
+        .await;
+
+    let rename = ["workspace", "rename", "North"];
+    let given = json!({ "name": "North" });
+    sides
+        .step(&viewer, &rename, given.clone(), &NOBODY, "forbidden")
+        .await;
+    let renamed = sides.step(&admin, &rename, given, &NOBODY, "").await;
+    assert_eq!(renamed["workspace"]["name"], "North");
+
+    let leave = ["workspace", "leave", "--confirm", "North"];
+    let transfer = ["workspace", "transfer", "<name>", "--confirm", "North"];
+    let delete = ["workspace", "delete", "--confirm", "North"];
+    let to = json!({ "member": "<name>" });
+    sides
+        .step(&admin, &transfer, to.clone(), &name, "forbidden")
+        .await;
+    sides
+        .step(&owner, &leave, json!({}), &NOBODY, "owner_must_transfer")
+        .await;
+    let given = sides.step(&owner, &transfer, to, &name, "").await;
+    assert_eq!(given["workspace"]["role"], "admin");
+
+    // From now on the two have changed places.
+    let (before, owner) = (owner, viewer);
+    sides
+        .step(&before, &delete, json!({}), &NOBODY, "forbidden")
+        .await;
+    sides.step(&before, &leave, json!({}), &NOBODY, "").await;
+    sides
+        .step(&before, &delete, json!({}), &NOBODY, "no_workspace")
+        .await;
+    sides.step(&owner, &delete, json!({}), &NOBODY, "").await;
+    let none = sides.step(&owner, &list, json!({}), &NOBODY, "").await;
+    assert_eq!(none["workspaces"], json!([]));
+}

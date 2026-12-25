@@ -4,13 +4,11 @@ use std::sync::OnceLock;
 use clap::builder::PossibleValuesParser;
 use clap::{Arg, ArgAction, ArgMatches};
 use serde_json::{Map, Value};
-use snowblocks_actions as actions;
 use snowblocks_actions::{
-    Action, Advice, Argument, Chosen, Client, Kind, Need, Pending, Question, Voice, Who,
+    Action, Advice, Argument, Chosen, Client, Kind, Need, Pending, Question, Risk, Voice, Who,
 };
 
-use crate::app::{App, quoted};
-use crate::ask::Risk;
+use crate::app::App;
 use crate::choice::{self, Choice};
 use crate::note;
 use crate::operations::{Operation, Values, option};
@@ -214,16 +212,8 @@ impl Client for Person<'_> {
         self.has_confirmed(name)
     }
 
-    fn ask(&self, risk: &actions::Risk<'_>) -> Result<(), Outcome> {
-        let what = match risk.what {
-            "" => String::new(),
-            what => format!(" {}", quoted(what)),
-        };
-        self.ask_for_name(&Risk {
-            happens: risk.happens.clone(),
-            name: risk.name,
-            command: format!("{}{what}", risk.command),
-        })
+    fn ask(&self, risk: &Risk<'_>) -> Result<(), Outcome> {
+        self.ask_for_name(risk)
     }
 
     fn missing(&self, question: &Question) -> Option<String> {

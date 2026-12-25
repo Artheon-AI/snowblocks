@@ -9,10 +9,10 @@ use crate::client::{Pending, Voice};
 use crate::operations::Values;
 use crate::outcome::{Outcome, Problem};
 use crate::work::Work;
-use crate::{block, member};
+use crate::{block, member, workspace};
 
 /// In the order in which they are listed.
-pub const GROUPS: &[&Group] = &[&block::GROUP, &member::GROUP];
+pub const GROUPS: &[&Group] = &[&workspace::GROUP, &block::GROUP, &member::GROUP];
 
 /// The workspace that an action is about, which every action takes.
 pub const WORKSPACE: &str = "workspace";

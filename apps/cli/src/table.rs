@@ -36,13 +36,10 @@ const GROUPS: &[&Group] = &[
 ];
 
 /// Whoever does this has to confirm the name of what they lose or give away, in its command and by
-/// its operation. Of a shared action, its effect says so.
-const CANNOT_BE_UNDONE: [&str; 3] = ["deleteWorkspace", "leaveWorkspace", "transferOwnership"];
-
+/// its operation.
 pub(crate) fn cannot_be_undone(operation: &str) -> bool {
     let action = shared::about(operation).map(|(_, action)| action);
-    CANNOT_BE_UNDONE.contains(&operation)
-        || action.is_some_and(|action| action.effect == Effect::CannotBeUndone)
+    action.is_some_and(|action| action.effect == Effect::CannotBeUndone)
 }
 
 /// What stays without a command, and why.

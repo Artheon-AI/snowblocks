@@ -12,6 +12,7 @@ use serde_json::Value;
 use signal_hook::consts::{SIGCONT, SIGINT, SIGQUIT, SIGTERM};
 use signal_hook::iterator::Signals;
 use signal_hook::low_level::emulate_default_handler;
+use snowblocks_actions::Risk;
 
 use crate::app::{lock, quoted};
 use crate::client::Person;
@@ -46,16 +47,6 @@ pub(crate) enum Given {
     Typed(Unseen),
 }
 
-/// Something that nobody can take back.
-pub(crate) struct Risk<'a> {
-    /// What happens, and to whom.
-    pub(crate) happens: String,
-    /// What to type, which is the name of what they lose.
-    pub(crate) name: &'a str,
-    /// Without `--confirm`, such as `workspace delete`.
-    pub(crate) command: String,
-}
-
 impl Person<'_> {
     /// Whether `--confirm` has this name.
     pub(crate) fn has_confirmed(&self, name: &str) -> bool {
@@ -72,9 +63,14 @@ impl Person<'_> {
             happens,
             name,
             command,
+            what,
         } = risk;
         let here = self.here();
-        let command = here.exactly(&format!("{command} --confirm {}", quoted(name)));
+        let what = match *what {
+            "" => String::new(),
+            what => format!(" {}", quoted(what)),
+        };
+        let command = here.exactly(&format!("{command}{what} --confirm {}", quoted(name)));
         let stop = |message: &str, next: &str| {
             let message = format!("Nothing was changed, because {message}.");
             let problem = Problem::new("not_confirmed", message, next);
@@ -123,16 +119,6 @@ impl Person<'_> {
 }
 
 impl Work<'_> {
-    /// Whether `--confirm` has this name.
-    pub(crate) fn confirms(&self, name: &str) -> bool {
-        self.person.has_confirmed(name)
-    }
-
-    /// Say what happens and ask for the name. Fails unless someone types it.
-    pub(crate) fn ask(&self, risk: &Risk<'_>) -> Result<(), Outcome> {
-        self.person.ask_for_name(risk)
-    }
-
     /// A secret, which is typed unseen or comes from standard input.
     pub(crate) fn secret(&self, wanted: &Wanted<'_>) -> Result<String, Problem> {
         match self.given(wanted)? {

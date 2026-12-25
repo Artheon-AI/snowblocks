@@ -6,8 +6,6 @@ use snowblocks_actions::member as shared;
 
 use crate::ask::text;
 use crate::client::options;
-use crate::lookup::one;
-use crate::outcome::Problem;
 use crate::output::Here;
 use crate::person::{about, called};
 use crate::table::{Entry, Group};
@@ -37,32 +35,11 @@ pub(crate) const GROUP: Group = Group {
     refusals: shared::GROUP.refusals,
 };
 
-// Until invitations and workspaces have moved as well.
-pub(crate) use shared::{CHANGED, ROLES};
-
-pub(crate) fn which() -> Arg {
-    let arg = Arg::new("member").value_name("MEMBER").required(true);
-    arg.help("Their username or ID")
-}
-
+// Until invitations have moved as well.
 pub(crate) fn role(help: &'static str) -> Arg {
     let arg = Arg::new("role").value_name("ROLE").required(true);
     arg.help(help)
-        .value_parser(PossibleValuesParser::new(ROLES))
-}
-
-/// The one member with this name, in the answer to `listMembers`.
-pub(crate) fn find(team: &Value, wanted: &str) -> Result<Value, Problem> {
-    let known = team.as_array().map_or(&[][..], Vec::as_slice);
-    one("member", wanted, known, "membership_id", "username")
-}
-
-/// Everyone but the person who asks.
-pub(crate) fn others(team: &Value) -> Vec<String> {
-    let all = team.as_array().into_iter().flatten();
-    all.filter(|member| member["current"] != true)
-        .map(called)
-        .collect()
+        .value_parser(PossibleValuesParser::new(shared::ROLES))
 }
 
 fn listed(answer: &Value, here: &Here) -> Text {

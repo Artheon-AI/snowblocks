@@ -77,6 +77,14 @@ pub(crate) fn named(team: &Value, work: &Work<'_>) -> Result<Value, Problem> {
     one("member", wanted, known, "membership_id", "username")
 }
 
+/// Everyone but the person who asks.
+pub(crate) fn others(team: &Value) -> Vec<String> {
+    let all = team.as_array().into_iter().flatten();
+    all.filter(|member| member["current"] != true)
+        .map(called)
+        .collect()
+}
+
 async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
     let team = work.find("listMembers", &place).await?;

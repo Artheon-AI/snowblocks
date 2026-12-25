@@ -150,6 +150,12 @@ mod tests {
         assert_eq!(
             hints,
             [
+                ("workspace_list", true, None, false),
+                ("workspace_create", false, Some(false), false),
+                ("workspace_rename", false, Some(false), false),
+                ("workspace_transfer", false, Some(true), true),
+                ("workspace_leave", false, Some(true), true),
+                ("workspace_delete", false, Some(true), true),
                 ("block_list", true, None, false),
                 ("block_apps", true, None, false),
                 ("block_add", false, Some(false), false),
@@ -168,7 +174,8 @@ mod tests {
             assert!(!about.contains("--") && !about.contains('{'), "{about}");
             assert_eq!(tool["inputSchema"]["additionalProperties"], false);
         }
-        let add = &tools[2]["inputSchema"];
+        let add = tools.iter().find(|tool| tool["name"] == "block_add");
+        let add = &add.unwrap()["inputSchema"];
         assert_eq!(add["required"], json!(["app"]));
         assert_eq!(add["properties"]["personal"]["type"], "boolean");
         assert_eq!(add["properties"]["workspace"]["type"], "string");

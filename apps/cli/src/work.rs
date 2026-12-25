@@ -126,12 +126,6 @@ impl<'a> Work<'a> {
         self.shared.look(id, values).await
     }
 
-    /// Stop someone who may not do it, instead of asking them to confirm what the instance will
-    /// refuse. `who` says who may.
-    pub(crate) fn only(&self, roles: &[&str], place: &Place, who: &str) -> Result<(), Outcome> {
-        self.shared.only(roles, place, who)
-    }
-
     /// The answer to `listBlocks` in the workspace of this command.
     pub(crate) async fn blocks(&mut self, place: &Place) -> Result<Value, Outcome> {
         self.shared.blocks(place).await

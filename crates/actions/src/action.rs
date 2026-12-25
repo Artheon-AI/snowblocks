@@ -9,7 +9,7 @@ use crate::client::{Pending, Voice};
 use crate::operations::Values;
 use crate::outcome::{Outcome, Problem};
 use crate::work::Work;
-use crate::{block, invite, member, workspace};
+use crate::{account, block, invite, member, workspace};
 
 /// In the order in which they are listed.
 pub const GROUPS: &[&Group] = &[
@@ -17,6 +17,7 @@ pub const GROUPS: &[&Group] = &[
     &block::GROUP,
     &member::GROUP,
     &invite::GROUP,
+    &account::GROUP,
 ];
 
 /// The workspace that an action is about, which every action takes.

@@ -17,6 +17,7 @@
 //! - `person` and `words` say who somebody is, and a time, a role or a few names in a sentence.
 //!
 //! `docs/adr/0010-one-table-of-actions.md` says why.
+pub mod account;
 pub mod action;
 pub mod block;
 pub mod client;

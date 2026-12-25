@@ -3,9 +3,9 @@
 //! A link is `https://…/reset#INSTANCE.SECRET`, as in `link.rs`.
 use clap::Arg;
 use serde_json::{Value, json};
+use snowblocks_actions::account::WRONG_PASSWORD;
 use snowblocks_actions::link::{self, unseen};
 
-use crate::account::{WRONG_PASSWORD, password};
 use crate::app::quoted;
 use crate::ask::{Wanted, text};
 use crate::link::for_whom;
@@ -116,6 +116,12 @@ pub(crate) const GROUP: Group = Group {
 fn who() -> Arg {
     let arg = Arg::new("person").value_name("PERSON").required(true);
     arg.help("Their username or ID")
+}
+
+/// Its name keeps it out of the record, also when someone types a password here.
+fn password() -> Arg {
+    let arg = Arg::new("password").value_name("-");
+    arg.help("Read the password from standard input")
 }
 
 /// The answer to `listAccounts`, or its refusal. Before anyone types a password.

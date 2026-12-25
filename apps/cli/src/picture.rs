@@ -5,22 +5,14 @@ use std::io::Read;
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
-pub(crate) use snowblocks_actions::picture::TOO_LARGE;
+use snowblocks_actions::picture::TOO_LARGE;
 
-use crate::client;
 use crate::outcome::Problem;
 use crate::table::Refusal;
 use crate::work::Work;
 
 /// What the instance takes at most.
 const MOST: u64 = 5 * 1024 * 1024;
-
-// Until accounts have moved as well.
-pub(crate) use snowblocks_actions::picture::{CHANGED, INVALID, TOO_MANY_PIXELS};
-
-pub(crate) fn options() -> Vec<clap::Arg> {
-    client::options(&snowblocks_actions::workspace::PICTURE, &["file"])
-}
 
 /// The file in Base64, as the instance takes it, or nothing to remove what is there.
 pub(crate) fn given(work: &Work<'_>) -> Result<Option<String>, Problem> {

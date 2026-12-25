@@ -171,6 +171,10 @@ mod tests {
                 ("invite_renew", false, Some(false), false),
                 ("invite_revoke", false, Some(true), false),
                 ("invite_accept", false, Some(false), false),
+                ("account_show", true, None, false),
+                ("account_name", false, Some(false), false),
+                ("account_sessions", true, None, false),
+                ("account_end", false, Some(true), false),
             ]
         );
         for tool in tools {

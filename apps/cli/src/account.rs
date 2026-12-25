@@ -1,214 +1,85 @@
-//! The group `account`: what someone sees and changes about their own account.
-use clap::Arg;
+//! The group `account` in a terminal, with what only a terminal does: reading a photo from a file and
+//! asking for a password.
 use serde_json::{Value, json};
+use snowblocks_actions::account::{self as shared, about, own, twice};
 
 use crate::app::quoted;
 use crate::ask::{Given, Wanted, text};
+use crate::client::options;
 use crate::logout;
-use crate::lookup::{one, short};
+use crate::lookup::short;
 use crate::outcome::{Outcome, Problem};
 use crate::output::{self, Here};
 use crate::person::{self, called};
 use crate::picture;
-use crate::table::{Entry, Group, Refusal};
+use crate::table::{Entry, Group};
 use crate::text::{Row, Text, counted};
 use crate::words::time;
 use crate::work::Work;
 
-const WHO: &str = "Only the person themselves can do this with their account.";
-
-pub(crate) const WRONG_PASSWORD: Refusal = Refusal {
-    reason: "wrong_password",
-    message: "This is not your current password, so nothing was changed.",
-    next: "Run it again with the password that you sign in with now.",
-};
-
 pub(crate) const GROUP: Group = Group {
-    name: "account",
-    about: "Shows and changes your own account, and ends sessions.",
+    name: shared::GROUP.name,
+    about: shared::GROUP.about,
     commands: &[
-        Entry {
-            action: None,
-            name: "show",
-            about: "Shows your name, your email address and the recent changes to your account.",
-            help: "",
-            operations: &["getAccount"],
-            who: WHO,
-            look: None,
-            options: Vec::new,
-            run: |work| Box::pin(show(work)),
-            text: shown,
-        },
-        Entry {
-            action: None,
-            name: "name",
-            about: "Changes your name, which everyone in your workspaces sees.",
-            help: "It has 1 to 100 characters. You still sign in with your username, and that \
-                   stays as it is.\n\n\
-                   Example:\n  NAME account name \"Nora Berg\"",
-            operations: &["changeName"],
-            who: WHO,
-            look: Some("account show"),
-            options: || {
-                let name = Arg::new("name").value_name("NAME").required(true);
-                vec![name.help("Your new name")]
+        Entry::of(&shared::SHOW, "", Vec::new, shown),
+        Entry::of(
+            &shared::NAME,
+            "Example:\n  NAME account name \"Nora Berg\"",
+            || options(&shared::NAME, &["name"]),
+            name_changed,
+        ),
+        Entry::of(
+            &shared::PHOTO,
+            "Examples:\n  NAME account photo portrait.jpg\n  NAME account photo --remove",
+            || options(&shared::PHOTO, &["file"]),
+            photo_changed,
+        )
+        .by(|work| Box::pin(change_photo(work))),
+        Entry::of(
+            &shared::EMAIL,
+            "In a terminal it asks for your password. Elsewhere, write the password to \
+             standard input and add a dash:\n  \
+             NAME account email nora@example.com - < FILE",
+            || options(&shared::EMAIL, &["email", "password"]),
+            email_changed,
+        )
+        .by(|work| Box::pin(change_email(work))),
+        Entry::of(
+            &shared::PASSWORD,
+            "In a terminal it asks for both passwords. Elsewhere, write the current one and \
+             the new one to standard input, each on a line of its own, and add a dash:\n  \
+             printf '%s\\n' \"$CURRENT\" \"$NEW\" | NAME account password -\n\n\
+             The new password needs at least 15 characters.",
+            || {
+                let both = options(&shared::PASSWORD, &["password"]).into_iter();
+                both.map(|one| one.help("Read both passwords from standard input"))
+                    .collect()
             },
-            run: |work| Box::pin(change_name(work)),
-            text: name_changed,
-        },
-        Entry {
-            action: None,
-            name: "photo",
-            about: "Sets or removes your photo.",
-            help: "Whoever sees your name sees it too. Snowblocks keeps only a small square from \
-                   the middle, without what the file says about where it was taken.\n\n\
-                   Examples:\n  NAME account photo portrait.jpg\n  NAME account photo --remove",
-            operations: &["setPhoto", "removePhoto"],
-            who: WHO,
-            look: Some("account show"),
-            options: picture::options,
-            run: |work| Box::pin(change_photo(work)),
-            text: photo_changed,
-        },
-        Entry {
-            action: None,
-            name: "email",
-            about: "Changes the email address that you sign in with.",
-            help: "In a terminal it asks for your password. Elsewhere, write the password to \
-                   standard input and add a dash:\n  \
-                   NAME account email nora@example.com - < FILE",
-            operations: &["changeEmail"],
-            who: WHO,
-            look: Some("account show"),
-            options: || {
-                let email = Arg::new("email").value_name("ADDRESS").required(true);
-                vec![email.help("The new address"), password()]
-            },
-            run: |work| Box::pin(change_email(work)),
-            text: email_changed,
-        },
-        Entry {
-            action: None,
-            name: "password",
-            about: "Changes your password and signs you out everywhere else.",
-            help: "In a terminal it asks for both passwords. Elsewhere, write the current one and \
-                   the new one to standard input, each on a line of its own, and add a dash:\n  \
-                   printf '%s\\n' \"$CURRENT\" \"$NEW\" | NAME account password -\n\n\
-                   The new password needs at least 15 characters.",
-            operations: &["changePassword"],
-            who: WHO,
-            look: Some("account show"),
-            options: || vec![password().help("Read both passwords from standard input")],
-            run: |work| Box::pin(change_password(work)),
-            text: password_changed,
-        },
-        Entry {
-            action: None,
-            name: "sessions",
-            about: "Lists your sessions, which are the places where you are signed in.",
-            help: "",
-            operations: &["listSessions"],
-            who: WHO,
-            look: None,
-            options: Vec::new,
-            run: |work| Box::pin(sessions(work)),
-            text: listed,
-        },
-        Entry {
-            action: None,
-            name: "end",
-            about: "Ends one of your sessions.",
-            help: "Ending the session of this terminal is the same as NAME logout.\n\n\
-                   Example:\n  NAME account end \"Firefox on Linux\"",
-            operations: &["revokeSession"],
-            who: WHO,
-            look: Some("account sessions"),
-            options: || {
-                let arg = Arg::new("session").value_name("SESSION").required(true);
-                vec![arg.help("Its name, or the start of its ID if several have that name")]
-            },
-            run: |work| Box::pin(end(work)),
-            text: ended,
-        },
+            password_changed,
+        )
+        .by(|work| Box::pin(change_password(work))),
+        Entry::of(&shared::SESSIONS, "", Vec::new, listed),
+        Entry::of(
+            &shared::END,
+            "Ending the session of this terminal is the same as NAME logout.\n\n\
+             Example:\n  NAME account end \"Firefox on Linux\"",
+            || options(&shared::END, &["session"]),
+            ended,
+        )
+        .by(|work| Box::pin(end(work))),
     ],
-    refusals: &[
-        WRONG_PASSWORD,
-        picture::CHANGED,
-        picture::INVALID,
-        picture::TOO_LARGE,
-        picture::TOO_MANY_PIXELS,
-        Refusal {
-            reason: "invalid_name",
-            message: "This cannot be your name, so nothing was changed.",
-            next: "Use 1 to 100 characters that people can see, on one line and without \
-                   characters that turn text around.",
-        },
-        Refusal {
-            reason: "name_changed",
-            message: "Your name was changed meanwhile, so nothing was changed.",
-            next: "Look at your account again, then decide.",
-        },
-        Refusal {
-            reason: "invalid_password",
-            message: "The new password is too easy to guess, or not of the right length.",
-            next: "Use 15 to 256 characters, and nothing like a common password, your username or \
-                   your email address.",
-        },
-        Refusal {
-            reason: "invalid_email",
-            message: "This is not a whole email address.",
-            next: "Give one such as name@example.com.",
-        },
-        Refusal {
-            reason: "email_taken",
-            message: "Someone here has this email address already, so nothing was changed.",
-            next: "Use another one.",
-        },
-        Refusal {
-            reason: "access_changed",
-            message: "Your email address was changed meanwhile, so nothing was changed.",
-            next: "Look at your account again, then decide.",
-        },
-    ],
+    refusals: shared::GROUP.refusals,
 };
-
-/// Its name keeps it out of the record, also when someone types a password here.
-pub(crate) fn password() -> Arg {
-    let arg = Arg::new("password").value_name("-");
-    arg.help("Read the password from standard input")
-}
-
-/// Your account, or the refusal that says that your session ended. Before anyone types a password.
-async fn own(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let actor = work.actor().await?;
-    work.look("getAccount", actor).await
-}
-
-async fn show(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    own(work).await
-}
-
-async fn change_name(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let account = own(work).await?;
-    let values = json!({ "from": account["name"], "name": work.text("name") });
-    work.call("changeName", values).await?;
-    // As the instance keeps it, which leaves out the spaces around it.
-    let saved = own(work).await.ok();
-    let name = saved.map_or_else(|| work.text("name").into(), |saved| saved["name"].clone());
-    Ok(json!({
-        "username": account["username"], "name": name, "was": { "name": account["name"] },
-    }))
-}
 
 async fn change_photo(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let image = picture::given(work)?;
-    let account = own(work).await?;
+    let account = own(work.shared()).await?;
     let from = &account["photo"];
     let photo = if let Some(image) = image {
         let values = json!({ "from": from, "image": image });
         work.call("setPhoto", values).await?;
         // The instance names the new one.
-        own(work)
+        own(work.shared())
             .await
             .map_or(Value::Null, |mut saved| saved["photo"].take())
     } else {
@@ -224,7 +95,7 @@ async fn change_photo(work: &mut Work<'_>) -> Result<Value, Outcome> {
 }
 
 async fn change_email(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let from = own(work).await?["email"].take();
+    let from = own(work.shared()).await?["email"].take();
     let to = work.text("email").unwrap_or_default();
     let password = work.password(&Wanted {
         what: "current password",
@@ -238,7 +109,7 @@ async fn change_email(work: &mut Work<'_>) -> Result<Value, Outcome> {
 }
 
 async fn change_password(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    own(work).await?;
+    own(work.shared()).await?;
     let given = work.person.read_input(&Wanted {
         what: "current password",
         how: "Write the current password and the new one to standard input, each on a line of its \
@@ -286,19 +157,8 @@ fn two(input: &str) -> Result<(String, String), Problem> {
     ))
 }
 
-async fn all(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let actor = work.actor().await?;
-    work.look("listSessions", actor).await
-}
-
-async fn sessions(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let sessions = all(work).await?;
-    Ok(json!({ "username": work.caller().name, "sessions": sessions }))
-}
-
 async fn end(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let sessions = all(work).await?;
-    let found = find(&sessions, work.text("session").unwrap_or_default())?;
+    let found = shared::session(work.shared()).await?;
     // A session of --as is no sign-in of this terminal.
     if found["current"] == true && work.caller().option.is_none() {
         return match logout::leave(work.app).await? {
@@ -306,51 +166,7 @@ async fn end(work: &mut Work<'_>) -> Result<Value, Outcome> {
             failed => Err(failed),
         };
     }
-    let id = json!({ "session_id": found["id"] });
-    work.call("revokeSession", id).await?;
-    Ok(json!({ "ended": found }))
-}
-
-/// The one session with this name or ID, or with an ID that starts like this.
-fn find(sessions: &Value, wanted: &str) -> Result<Value, Problem> {
-    let sessions = sessions.as_array().map_or(&[][..], Vec::as_slice);
-    let id = wanted.to_lowercase();
-    let whole = |session: &&Value| text(&session["id"]) == id;
-    if let Some(session) = sessions.iter().find(whole) {
-        return Ok(session.clone());
-    }
-    let known: Vec<_> = sessions
-        .iter()
-        .map(|session| {
-            // Where the ID stands in for the name, someone still wants to read that.
-            let about = if twice(sessions, session) {
-                format!("{}, {}", text(&session["device"]), about(session))
-            } else {
-                about(session)
-            };
-            json!({
-                "id": short(&session["id"]), "name": session["device"], "about": about, "whole": session,
-            })
-        })
-        .collect();
-    let by_id = known.iter().any(|one| one["id"] == id.as_str());
-    let wanted = if by_id { &id } else { wanted };
-    Ok(one("session", wanted, &known, "id", "name")?["whole"].take())
-}
-
-/// Whether another session has the same name.
-fn twice(sessions: &[Value], session: &Value) -> bool {
-    let same = |one: &&Value| one["device"] == session["device"];
-    sessions.iter().filter(same).count() > 1
-}
-
-fn about(session: &Value) -> String {
-    let since = format!("since {}", time(text(&session["created_at"])));
-    if session["current"] == true {
-        since + ", this one"
-    } else {
-        since
-    }
+    shared::end(work.shared(), &found).await
 }
 
 fn shown(answer: &Value, here: &Here) -> Text {
@@ -503,30 +319,6 @@ mod tests {
             session("1c0e8d2f", "Chrome on Mac", false),
             session("2d1f9e30", "Chrome on Mac", false),
         ])
-    }
-
-    #[test]
-    fn a_session_is_known_by_its_name_or_the_start_of_its_id() {
-        let sessions = some_sessions();
-        let id = |wanted| find(&sessions, wanted).map(|one| one["id"].clone());
-        assert_eq!(id("CLI on aspen-vps").unwrap(), sessions[0]["id"]);
-        assert_eq!(id("2d1f9e30").unwrap(), sessions[2]["id"]);
-        assert_eq!(id("2D1F9E30").unwrap(), sessions[2]["id"]);
-        assert_eq!(id(text(&sessions[1]["id"])).unwrap(), sessions[1]["id"]);
-
-        // Two have this name, so someone has to choose.
-        let both = Outcome::from(id("Chrome on Mac").unwrap_err()).output(None);
-        assert_eq!(both["error"], "ambiguous_name");
-        assert_eq!(
-            both["choices"],
-            json!([
-                { "id": "1c0e8d2f", "name": "Chrome on Mac", "about": "Chrome on Mac, since 2030-01-31 09:30 UTC" },
-                { "id": "2d1f9e30", "name": "Chrome on Mac", "about": "Chrome on Mac, since 2030-01-31 09:30 UTC" },
-            ])
-        );
-        // One that ended is not another one that starts alike.
-        let gone = "2d1f9e30-9999-4222-8333-444455556666";
-        assert_eq!(id(gone).unwrap_err().error, "unknown_name");
     }
 
     #[test]

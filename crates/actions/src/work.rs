@@ -82,6 +82,14 @@ impl<'a> Work<'a> {
         Ok(self.lookup.actor(None).await?)
     }
 
+    /// The name that whoever acts signs in with.
+    ///
+    /// # Errors
+    /// Fails if that cannot be found out.
+    pub async fn username(&mut self) -> Result<Value, Outcome> {
+        Ok(self.lookup.username().await?)
+    }
+
     /// The workspace that was named, or else the one that the client chooses.
     ///
     /// # Errors

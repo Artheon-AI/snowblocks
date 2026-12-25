@@ -322,3 +322,47 @@ async fn invitations_are_the_same_inside_as_over_http() {
         .await;
     sides.step(&owner, &revoke, which, &ids, "").await;
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn accounts_are_the_same_inside_as_over_http() {
+    let sides = Sides::start().await;
+    let (viewer, _) = sides.joins("viewer").await;
+    let show = ["account", "show"];
+    let own = sides.step(&viewer, &show, json!({}), &NOBODY, "").await;
+    assert!(own["username"].as_str().unwrap().starts_with("viewer-"));
+
+    let name = |to: &'static str| (["account", "name", to], json!({ "name": to }));
+    let (line, given) = name("Nora Berg");
+    let named = sides.step(&viewer, &line, given, &NOBODY, "").await;
+    assert_eq!(named["name"], "Nora Berg");
+    let (line, given) = name("\u{202e}Nora");
+    sides
+        .step(&viewer, &line, given, &NOBODY, "invalid_name")
+        .await;
+    let own = sides.step(&viewer, &show, json!({}), &NOBODY, "").await;
+    assert_eq!(own["name"], "Nora Berg");
+
+    let list = ["account", "sessions"];
+    let mine = sides.step(&viewer, &list, json!({}), &NOBODY, "").await;
+    assert_eq!(mine["username"], own["username"]);
+    let sessions = mine["sessions"].as_array().unwrap();
+    assert_eq!(sessions.len(), 1);
+    let end = ["account", "end", "Firefox"];
+    let given = json!({ "session": "Firefox" });
+    sides
+        .step(&viewer, &end, given, &NOBODY, "unknown_name")
+        .await;
+    // A terminal signs out in place of ending its own, so the suite of the command line has that.
+    let given = json!({ "session": sessions[0]["id"] });
+    let ended = sides
+        .server
+        .inside(&viewer.agent, "account end", &given)
+        .await;
+    assert_eq!(ended["ended"]["id"], sessions[0]["id"]);
+    let gone = sides
+        .server
+        .inside(&viewer.agent, "account show", &json!({}))
+        .await;
+    assert_eq!(gone["error"], "unauthorized");
+}

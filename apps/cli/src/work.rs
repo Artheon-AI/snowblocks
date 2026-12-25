@@ -77,6 +77,11 @@ impl<'a> Work<'a> {
         self.caller
     }
 
+    /// What the shared actions work with, for a command that does a part of one.
+    pub(crate) const fn shared(&mut self) -> &mut actions::Work<'a> {
+        &mut self.shared
+    }
+
     /// Do what the shared action of this command does.
     pub(crate) async fn act(&mut self) -> Result<Value, Outcome> {
         match self.entry.action {

@@ -16,7 +16,7 @@ An administrator of the instance hears once of each newer version, and updates f
 
 - **Settings**, **Snowblocks instance**, **Version**, as an administrator of the instance.
 - The notice at the bottom right after a newer version was found.
-- `just snowblocks version show --as dev` and the others, as an administrator.
+- `just snowblocks version show --as felix` and the others, as an administrator.
 - On the machine of a server also `snowblocks server update`. See [Look after a server](look-after-a-server.md).
 
 ## Driving it
@@ -24,14 +24,14 @@ An administrator of the instance hears once of each newer version, and updates f
 A checkout updates with Git, so its instance has nobody to ask and looks nowhere. It shows the version and refuses the rest:
 
 ```sh
-just snowblocks version show --as dev
-just snowblocks version check --as dev
-just snowblocks version daily off --as dev
-just snowblocks version update --yes --as dev
 just snowblocks version show --as felix
+just snowblocks version check --as felix
+just snowblocks version daily off --as felix
+just snowblocks version update --yes --as felix
+just snowblocks version show --as nora
 ```
 
-`show` says that nobody updates it. `check` and `update` end with `no_updater`, and Felix, who administers nothing here, gets `forbidden`.
+`show` says that nobody updates it. `check` and `update` end with `no_updater`, and Nora, who administers nothing here, gets `forbidden`.
 
 To see all of it in the app and in a terminal, two journeys put made-up releases and a made-up update service beside a real server:
 

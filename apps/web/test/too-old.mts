@@ -98,9 +98,9 @@ export async function checkTooOld<Run extends Host>(database: Postgres, tools: T
     await assert.rejects(host.call("begin", { connection: connection!.id }), /server_too_old/);
     await button("Connections").click();
     await button("Connect another").click();
-    await button(/^Sign in/).click();
-    await page.getByLabel("Instance address").fill(at.url);
-    await page.getByLabel("Instance address").press("Enter");
+    await button(/^It already runs somewhere/).click();
+    await page.getByLabel("Invitation or address").fill(at.url);
+    await page.getByLabel("Invitation or address").press("Enter");
     await page
       .getByRole("alert")
       .getByText(/^This instance is too old/)

@@ -94,7 +94,7 @@ export const rules: Rule[] = [
   // Checks that nothing else uses.
   { name: "Unit tests", paths: ["apps/web/test/*[a-z].test.{ts,tsx}", "apps/web/test/viewport.ts"], run: ["test-browser"] },
   { name: "Database tests", paths: ["apps/server/src/database_tests/**", "scripts/database.ts"], run: ["test-database", "check-queries"] },
-  { name: "Desktop journeys", paths: ["apps/web/test/{desktop,connections,elsewhere,too-old}.mts"], run: ["test-desktop"] },
+  { name: "Desktop journeys", paths: ["apps/web/test/{desktop,connections,elsewhere,entering,too-old}.mts"], run: ["test-desktop"] },
   { name: "Phone journey", paths: ["apps/web/test/remote.mts"], run: ["test-remote", "test-remote-webkit"] },
   { name: "Adding apps", paths: ["apps/web/test/adding.mts"], run: ["adding-browser"] },
   { name: "Search journey", paths: ["apps/web/test/find.mts"], run: ["find-browser"] },

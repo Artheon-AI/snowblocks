@@ -54,7 +54,7 @@ As Adam, choose **Codex** or **Claude Code**, copy the command, and run it as un
 
 `node apps/web/test/instance.mts --browser --only=agents-browser` connects one on an instance of its own, allows it in a browser, adds a block that a second member sees, and refuses. It needs `just web-build` and a built server.
 
-`--only=tools-commands` does the same for the work itself, without a browser: one agent sets up a workspace, invites someone and arranges blocks, the agent of another person joins, and both see who did what.
+`--only=agent-tools` does the same for the work itself, without a browser: one agent sets up a workspace, invites someone and arranges blocks, the agent of another person joins, and both see who did what.
 
 ### By hand, without a program
 

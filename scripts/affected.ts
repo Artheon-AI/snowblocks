@@ -92,7 +92,7 @@ export const rules: Rule[] = [
     run: [...new Set(["converge-browser", "apart-browser", "stores-browser", ...features.flatMap(({ run }) => run)])],
   },
   { name: "Desktop app", paths: ["apps/desktop/**", "scripts/desktop*.sh"], run: ["desktop-check", "test-desktop"] },
-  { name: "snowblocks, the command line", paths: ["apps/cli/**", "apps/cli-dev/**", "apps/web/test/{snowblocks,shell,seed,levels,*-commands}.mts"], run: ["test-snowblocks", "test-launcher", "test-release"] },
+  { name: "snowblocks, the command line", paths: ["apps/cli/**", "apps/cli-dev/**", "apps/web/test/{snowblocks,shell,seed,levels,agent-tools,*-commands}.mts"], run: ["test-snowblocks", "test-launcher", "test-release"] },
   { name: "Actions of the command line and the server", paths: ["crates/actions/**"], run: ["test-snowblocks", "test-launcher", "test-database", "test-release"] },
   { name: "Release files", paths: ["scripts/release/**", "crates/release/**"], run: ["test-release"] },
   { name: "Setting up a server", paths: ["crates/setup/**"], run: ["test-release"] },

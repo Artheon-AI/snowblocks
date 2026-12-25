@@ -164,6 +164,30 @@ fn what_is_no_still_image_is_refused() {
     }
 }
 
+/// Phones put a film behind the photo, and a small picture into a part before it. Both are full of
+/// what would mean something in the photo itself.
+#[test]
+fn a_photo_with_something_before_or_behind_it_is_read() {
+    let markers = b"\xff\xd9 \xff\xda \xff\xd8 \xff\xe1\xff\xff";
+    let ending = b"\xff\xd9";
+    let length = u16::try_from(markers.len() + 2).unwrap().to_be_bytes();
+    for photo in [
+        file(RgbImage::from_pixel(9, 9, RED), ImageFormat::Jpeg),
+        PROGRESSIVE.to_vec(),
+    ] {
+        let (start, rest) = photo.split_at(2);
+        let whole = [start, b"\xff\xe5", &length, markers, rest].concat();
+        for film in [&b""[..], markers] {
+            assert!(read(&[&whole, film].concat()).is_ok(), "{film:?}");
+        }
+        let without_end = whole.strip_suffix(ending).unwrap();
+        assert_eq!(read(without_end), Err(Failure::InvalidPicture));
+        // The end of the small picture is not that of the photo.
+        let cut = &whole[..whole.len() - 9];
+        assert_eq!(read(cut), Err(Failure::InvalidPicture));
+    }
+}
+
 #[test]
 fn a_file_that_was_cut_off_is_refused() {
     let shade = |value: u32| u8::try_from(value % 251).unwrap();

@@ -100,7 +100,10 @@ export async function appTrial(temp: string) {
     const env = Object.entries(settings).flatMap(([name, value]) => ["--env", `${name}=${value}`]);
     const files = ["--stdin", input, "--stdout", log, "--stderr", log];
     const more = first ? ["--args", "--take-over"] : [];
-    execFileSync("open", ["-g", "-j", "-n", ...env, ...files, app, ...more]);
+    execFileSync("open", ["-g", "-j", "-n", ...env, ...files, app, ...more], {
+      // It passes on what it has, and a checkout has settings that lead the app to its own instance.
+      env: { HOME: homedir(), PATH: "/usr/bin:/bin" } as unknown as NodeJS.ProcessEnv,
+    });
     const pid = await until("The app does not start", () =>
       at(app).find((pid) => !before.includes(pid)),
     );

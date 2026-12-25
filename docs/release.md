@@ -107,6 +107,7 @@ rm tap-key tap-key.pub
 just release-files     # everything, on a Mac with Docker
 just test-release      # install and run it on clean machines
 just test-homebrew     # install, update and remove it with the Homebrew of this Mac
+just test-app-update   # let the desktop app replace itself with the next version (macOS)
 just test-publish      # publish a small release to stand-ins, also with every step interrupted
 ```
 

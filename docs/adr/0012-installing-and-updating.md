@@ -73,6 +73,37 @@ Somebody who runs a server for five people does not follow our releases. So the 
 | Let each browser look | Every person would show GitHub their own address, for something that only administrators need |
 | Tell every member | They cannot do anything about it, and hear of it when it happens |
 
+### The app and the command line update themselves
+
+Both lie on machines of people who never think about versions, and one of them can be connected to a server that somebody else updated yesterday.
+
+- **There is one way to trust a file.** Both use the list and the signature that the server uses, through [crates/release](../../crates/release/src/lib.rs). A new program is unpacked beside the old one and has to say its version before it takes its place, in one step. So whatever is changed, unsigned, older or cut off leaves the old one working.
+- **The app gets its update quietly and uses it at the next start.** It looks after it started and then once a day. Nothing interrupts anybody, and no notice asks for a restart. Only where a server does not accept the app any more, the page has **Restart the app**.
+- **The command line changes only when somebody says so**, with `snowblocks update`. A script that ran yesterday should not run another program today. That there is a newer version it says at most once a day, after a command that worked, and only to a person: in a terminal, never in JSON, in a pipe, in CI or for an agent. We know agents by the variables that they set, so one that sets none and has a terminal can see it.
+- **Whoever installed a program updates it.** A command line from Homebrew names the command of Homebrew, one that belongs to a server is updated with the server, and one that we cannot place names the script. The app updates itself also if Homebrew installed it. Its cask says `auto_updates true`, so `brew upgrade` leaves it alone, and Homebrew sees the version that is there and never puts the older one back. An app that may not change itself, because it belongs to another account, says how to do it by hand.
+- **Looking gives nothing away**, as for the server, and `SNOWBLOCKS_UPDATES=off` turns it off for both.
+
+**A session has to move with the update.** macOS lets only the program that saved an entry in the keychain read it without a question. It knows a program without a certificate of Apple by its exact content, so each version is another program. The old version therefore reads the sessions for the last time and hands them to the new one through a pipe, never as an argument, a setting or a file. The new one saves them as its own. Nobody sees any of that. If it fails, or if somebody replaced the program by hand or with `brew upgrade`, macOS asks once for each instance whether Snowblocks may use an entry of the keychain. It wants the password of the Mac, and **Always Allow** ends it for this version.
+
+These words are spoken between two versions, so they can grow and have to keep their meaning: the answer to `--version`, `--take-over` with `{"sessions": …}` on standard input, `update --take-over` of the command line, and the folder `updates` of the app with the names `.open` and `.turn`.
+
+| Alternative | Why not |
+| --- | --- |
+| The updater of Tauri | It has a key and a signature of its own. We would keep two secrets, and each release would have two ways to be trusted |
+| Restart the app when an update is there | It would take away what somebody is typing |
+| Let the command line update itself | It would change under scripts and agents, in the middle of what they do |
+| Leave the app to Homebrew | Most people do not have it, and those who do rarely run it |
+| A certificate of Apple, which gives all versions one name | It costs an account with them. It would make the handing over unnecessary, and nothing here is in its way |
+
+### When an older app or command line is stopped
+
+An older client goes on working with a newer server, and the other way round, in everything that both know. A client is stopped, by raising `OLDEST_CLIENT`, only for a way to use the server that is unsafe or cannot work any more:
+
+- A security fix removes the unsafe way at once, in the server.
+- A fix that is only in a client also raises the oldest client, because the server cannot see the difference otherwise.
+
+We promise no number of months. Whoever is stopped hears how to update in the way in which they installed it.
+
 ### The link for the first account
 
 The one who set it up gets a link instead of a page that is open to whoever finds it first. It has a secret behind the `#`, which a browser sends to nobody. The server knows only a digest of it. It ends after 30 minutes, when there is a newer one, or with the first account. Opening it does not use it up, because chats and mail programs open links to show a preview.

@@ -16,7 +16,7 @@ import { makeApp, signApp } from "./app.ts";
 import { filesIn, pack } from "./archive.ts";
 import { caddyLicenses } from "./licenses-of-caddy.ts";
 import { download, sha256 } from "./download.ts";
-import { type Entry, finish, type Made, output } from "./finish.ts";
+import { type Entry, finish, made as madeFolder, type Made, output } from "./finish.ts";
 import { buildImage, images } from "./image.ts";
 import { rustLicenses, styleLicenses } from "./licenses-of-ours.ts";
 import { CADDY, ownSystem, POSTGRES, type SystemName, systemNames, systems } from "./pins.ts";
@@ -130,6 +130,8 @@ const programs = {
 type Program = keyof typeof programs;
 
 const image = (system: SystemName) => `snowblocks-release:${system}`;
+// A workflow without a key gives an empty one, which a program would take as it is.
+if (!process.env["SNOWBLOCKS_RELEASE_KEY"]) delete process.env["SNOWBLOCKS_RELEASE_KEY"];
 const key = process.env["SNOWBLOCKS_RELEASE_KEY"];
 
 const targetOf = (system: SystemName, program: Program) =>
@@ -407,8 +409,7 @@ process.on("uncaughtException", (error) => {
 });
 const wanted = chosen();
 console.log(`Snowblocks ${version} at ${commit} for ${wanted.join(", ")}`);
-const notes = path.join(place, "made");
-for (const folder of [output, notes, images]) {
+for (const folder of [output, madeFolder, images]) {
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(folder, { recursive: true });
 }
@@ -422,8 +423,8 @@ await run("docker", ["version"]).catch(() => {
 await run("cargo", ["fetch", "--locked"]);
 const web = buildWeb();
 for (const made of await Promise.all(wanted.map((system) => build(system, web))))
-  writeFileSync(path.join(notes, `${made.files[0]!.system}.json`), JSON.stringify(made));
-finish(output, notes);
+  writeFileSync(path.join(madeFolder, `${made.files[0]!.system}.json`), JSON.stringify(made));
+finish(output, madeFolder);
 for (const file of [output, images].flatMap((folder) =>
   filesIn(folder).map((name) => path.join(folder, name)),
 ))

@@ -63,7 +63,9 @@ export async function appTrial(temp: string) {
   const updates = path.join(settings, "updates");
   const saved = path.join(settings, "connections.json");
   const instances = await Promise.all([standIn(), standIn()]);
-  const connections = instances.map(({ id, address }) => ({
+  // The one on screen does not answer. The app then asks all others, each with its own session.
+  const away = { address: "http://127.0.0.1:9", id: "0f1c3a52-6f5e-4c38-9f43-000000000000" };
+  const connections = [away, ...instances].map(({ id, address }) => ({
     ...{ id: randomBytes(16).toString("hex"), address, instance: id },
   }));
   mkdirSync(settings, { recursive: true });

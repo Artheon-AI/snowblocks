@@ -15,6 +15,8 @@
 //!   sessions in the `keychain` of the system if there is one.
 //! - `setup` makes this machine a server, with the crate `snowblocks-setup`. `select` is its
 //!   question with a few answers.
+//! - `server` looks after that server, with the same crate. `administrator` runs both of them with
+//!   sudo when they change the system.
 //! - `person` is how a command says who somebody is.
 //! - `api` is the group that runs any operation by its name.
 //! - `program` is what the two programs do differently: which instance, whose session and where
@@ -23,6 +25,7 @@
 mod account;
 mod address;
 mod admin;
+mod administrator;
 mod api;
 mod app;
 mod ask;
@@ -50,6 +53,7 @@ mod program;
 mod rail;
 mod refusal;
 mod select;
+mod server;
 mod session;
 mod setup;
 mod status;

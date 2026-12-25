@@ -30,13 +30,17 @@ tokio.workspace = true
 tower.workspace = true
 tower-http.workspace = true
 tracing.workspace = true
+snowblocks-actions.workspace = true
 snowblocks-local.workspace = true
 url.workspace = true
 utoipa.workspace = true
 utoipa-axum.workspace = true
 uuid.workspace = true
 
+# The command line is what the actions inside the server are compared with.
 [dev-dependencies]
+clap.workspace = true
+snowblocks-cli.workspace = true
 tokio = { workspace = true, features = ["io-util", "time"] }
 
 [lints]

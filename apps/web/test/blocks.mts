@@ -8,7 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { Browser, Page, Request, Route } from "playwright";
 
 import { launch, post, setVisible, webOrigin, workspacePassword } from "./support.mts";
-import { expect, seedTeam, signIn, waitForLock } from "./team.mts";
+import { expect, inTheMiddle, seedTeam, signIn, waitForLock } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 export type Block = {
@@ -609,6 +609,7 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   // Wrong details are explained beside their field and keep everything typed.
   await addButton.press("Enter");
   await dialog.waitFor();
+  await inTheMiddle(page);
   await name.and(page.locator(":focus")).waitFor();
   await name.fill("CRM");
   for (const wrong of ["javascript:alert(1)", "https://me:secret@crm.example"]) {

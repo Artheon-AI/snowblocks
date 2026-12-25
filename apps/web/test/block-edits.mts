@@ -24,7 +24,7 @@ import {
   type Visitor,
 } from "./blocks.mts";
 import { launch, nextRequest, post, setVisible, webOrigin } from "./support.mts";
-import { expect, seedTeam, seenIn, signIn } from "./team.mts";
+import { expect, inTheMiddle, seedTeam, seenIn, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 const changed = { error: "block_changed" };
@@ -405,6 +405,7 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
 
   // Alex picks an icon while Dev renames. Both are kept, and the form follows the name.
   await open();
+  await inTheMiddle(page);
   await page.getByRole("radio", { name: "Contacts" }).check({ force: true });
   await unseen({ name: "Clients" }, () => save.click());
   await closed();
@@ -476,6 +477,7 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   const confirm = page.getByRole("alertdialog");
   await button("Remove").press("Enter");
   await confirm.getByRole("heading", { name: "Remove Newer from North?" }).waitFor();
+  await inTheMiddle(page);
   await page.keyboard.press("Escape");
   await confirm.waitFor({ state: "hidden" });
   await focused(button("Remove"));

@@ -7,7 +7,7 @@ import type { Browser, Locator } from "playwright";
 import { edit, removed, remove } from "./block-edits.mts";
 import { add, added, crm, site, visit, type Block, type Visitor } from "./blocks.mts";
 import { post, webOrigin } from "./support.mts";
-import { expect, seedTeam, signIn } from "./team.mts";
+import { expect, inTheMiddle, seedTeam, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 const desktop = { width: 1200, height: 768 };
@@ -266,6 +266,24 @@ export async function browserFind(database: Postgres, browser: Browser) {
 
     "search by keyboard": async () => {
       const alex = await start("alex");
+      // Nothing moves under someone who types, from every result to none.
+      await alex.searchFor("");
+      await inTheMiddle(alex.page);
+      const many = await alex.options.count();
+      const place = await alex.window.boundingBox();
+      for (const [text, left] of [
+        ["wik", 1],
+        ["nothing like this", 0],
+      ] as const) {
+        await alex.input.fill(text);
+        await alex.page.waitForFunction(
+          (count) => document.querySelectorAll('[role="option"]').length === count,
+          left,
+        );
+        assert(many > left);
+        assert.deepEqual(await alex.window.boundingBox(), place, "The search window moved");
+      }
+      await alex.input.press("Escape");
       await alex.searchFor("wik");
       await alex.preview.getByText(blocks.Wiki!.destination, { exact: true }).waitFor();
       await alex.input.press("Enter");

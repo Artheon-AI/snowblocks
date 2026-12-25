@@ -3,6 +3,7 @@ import type { components } from "@snowblocks/api-client";
 import { useRef, useState } from "react";
 
 import { Field } from "@/components/field";
+import { Scrim } from "@/components/window";
 import { FormWindow } from "@/components/form-window";
 import { RowButton } from "@/components/row-button";
 import { progressNames } from "@/features/blocks/catalog";
@@ -99,7 +100,7 @@ export function WorkspaceDetails({
         }}
       >
         <Dialog.Portal>
-          <Dialog.Backdrop forceRender className="fixed inset-0 bg-(--scrim)" />
+          <Scrim />
           {now && (
             <RenameWorkspace
               {...{ list, workspace, renaming, now }}

@@ -327,6 +327,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lists the agents that work for the person. */
+        post: operations["listAgents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disconnects one of the person's agents. It can do nothing from then on. */
+        post: operations["disconnectAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/claim": {
         parameters: {
             query?: never;
@@ -1130,6 +1164,19 @@ export interface components {
              *     there. Only an instance at an IP address has one.
              */
             domain?: string | null;
+            reach: components["schemas"]["Reach"];
+        };
+        Agent: {
+            created_at: string;
+            /** @description Whether it is the one that asks. */
+            current: boolean;
+            /** @description The website that has the access. None for a program on the person's machine. */
+            goes_to?: string | null;
+            id: string;
+            /** @description What it calls itself. Nobody checked that. */
+            name: string;
+            /** @description When it last asked for something, to about a minute. */
+            used_at: string;
         };
         AgentPreview: {
             /** @description The address of the instance that it wants to use, as a browser shows it. */
@@ -1438,6 +1485,10 @@ export interface components {
             /** @description The ID of their photo, or nothing while they have none. */
             photo?: string | null;
             workspaces: components["schemas"]["Workspace"][];
+        };
+        DisconnectAgent: {
+            actor: components["schemas"]["AccountContext"];
+            agent_id: string;
         };
         DomainProof: {
             proof: string;
@@ -1873,6 +1924,12 @@ export interface components {
             instance_id: string;
             secret: string;
         };
+        /**
+         * @description From where the instance can be reached, as far as its own address tells. A domain that someone
+         *     added leads to the same machine, so it changes nothing about this.
+         * @enum {string}
+         */
+        Reach: "machine" | "network" | "internet";
         ReadBlocks: {
             /** @description Every point that what the client has relies on. None for a client with nothing. */
             seen: components["schemas"]["Point"][];
@@ -3307,6 +3364,99 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    listAgents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountContext"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agent"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    disconnectAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DisconnectAgent"];
+            };
+        };
+        responses: {
+            /** @description None of the person's agents has this ID any more. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

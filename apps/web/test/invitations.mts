@@ -6,6 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { Browser, Page } from "playwright";
 
+import { connected } from "./agent-program.mts";
 import { promptly, stillWaiting } from "./live.mts";
 import {
   addressOf,
@@ -502,6 +503,25 @@ export async function checkLivePeople(database: Postgres) {
   await expect(await accept(invited.secret, guest), 200);
   await promptly(heard, "A workspace someone joined");
   await Promise.all(quiet);
+
+  // Their agents concern only the person they work for.
+  await Promise.all([managing.next(), administering.next()]);
+  const beside = administering.next();
+  let mine = managing.next();
+  await delay(150);
+  const agent = await connected(running.url, alex, "Codex");
+  await promptly(mine, "An agent that connects");
+  const list = await expect(await post(running.url, "agents", alex.actor, alex.cookie), 200);
+  const [{ id: agent_id }] = JSON.parse(list) as [{ id: string }];
+  mine = managing.next();
+  await delay(150);
+  const ending = { actor: alex.actor, agent_id };
+  await expect(await post(running.url, "agents/disconnect", ending, alex.cookie), 204);
+  await promptly(mine, "An agent that is disconnected");
+  await stillWaiting(beside, 300);
+  await beside;
+  await agent.close();
+
   // Being told that nothing happened after a while is no news either.
   const before = await editing.now();
   await expect(await owner.invite("editor"), 200);

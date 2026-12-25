@@ -107,7 +107,7 @@ When the keychain does not let go of an old entry, `login` and `logout` say so, 
 
 ## Let an agent work for you
 
-An agent such as Claude Code or Codex can do in Snowblocks what you can. Give it the address of your instance with `/mcp` at the end, and let it sign in:
+An agent such as Claude Code or Codex can do in Snowblocks what you can. Give it the address of your instance with `/mcp` at the end, and let it sign in. **Settings → You → Agents** has these commands with your address:
 
 ```sh
 claude mcp add --scope user --transport http snowblocks https://snowblocks.example.com/mcp
@@ -120,11 +120,24 @@ codex mcp add snowblocks --url https://snowblocks.example.com/mcp
 
 It opens a page in your browser. That page shows what the agent calls itself, the instance, the account it will use and where the access goes. Nobody has checked the name, so select **Allow** only if you just started this. If you select **Don’t allow** or close the page, nothing is connected. The page works for 10 minutes and one answer.
 
-The agent can then do everything you can, in every workspace of yours, except change your password or sign in anyone else. What you may not do, it may not do either. Its access ends when you change your password, or when it was not used for 90 days. Logging out the browser that allowed it does not end it.
+The agent can then do everything you can, in every workspace of yours, except change your password or sign in anyone else. What you may not do, it may not do either. Its access ends when you disconnect it or change your password, or when it was not used for 90 days. Logging out the browser that allowed it does not end it.
 
 An agent also reads what others wrote in Snowblocks. Let it ask you before it deletes something or shares it with everyone, as Claude Code and Codex do unless you tell them otherwise.
 
 An instance with [a domain beside its IP address](../README.md#use-your-own-domain) is two addresses for an agent. It works at the one that you gave it. Connect it again if you want it to use the other one. A chat that runs in the cloud can only reach an instance with a public address.
+
+### See and disconnect your agents
+
+The same page lists the agents that are connected, with the day you allowed each and when it last did something. **Disconnect** ends one at its next request, also when its access would have lasted longer. What it did stays. In a terminal, and for an agent:
+
+```sh
+snowblocks agent list
+snowblocks agent disconnect "Claude Code (snowblocks)"
+```
+
+If two have the same name, name one by the start of its ID, which `agent list` shows then. Nobody else sees your agents, and no administrator can disconnect them. An administrator who has to stop one makes [a link for a new password](#someone-forgot-their-password), and using it ends every agent of that account.
+
+A program that you connect a second time can be there twice. The dates say which one is the old one.
 
 [ADR 11](adr/0011-agents.md) says why it works like this.
 
@@ -149,6 +162,7 @@ Send a link only to the person it is for, in a way you already use with them. Ca
 | Someone logs out a browser | That session, and a terminal's request that it allowed, if the terminal did not collect its session yet |
 | A terminal's session is collected a second time | That session |
 | An agent collects its access a second time, or renews it twice with the same secret | The access of that agent |
+| Someone disconnects an agent of theirs | The access of that agent |
 | An agent does nothing for 90 days | Its access |
 | Someone changes their email address | Nothing |
 | An administrator makes or cancels a link | Nothing |

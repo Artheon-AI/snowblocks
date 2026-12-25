@@ -15,7 +15,7 @@ const actor = {
   instance_id: "156c4f4a-53d7-4601-8702-c82cee7818ba",
   account_id: "fbcc382d-6a48-437e-83c0-f320faf88b44",
 };
-let addresses: Addresses | undefined;
+let addresses: Omit<Addresses, "reach"> | undefined;
 let copied: string | undefined;
 /** What the instance says to a change. Nobody hears it if there is none. */
 let answers: Record<string, () => Response | Promise<Response>> = {};
@@ -26,7 +26,8 @@ const says = (status: number, error?: string) =>
 const client = createSnowblocksClient("http://127.0.0.1:4123", {
   fetch: async (request) => {
     const { pathname } = new URL(request.url);
-    if (pathname === "/api/address") return new Response(JSON.stringify(addresses), json);
+    if (pathname === "/api/address")
+      return new Response(JSON.stringify({ ...addresses, reach: "internet" }), json);
     const answer = answers[pathname];
     if (!answer) throw new TypeError("Nobody answers");
     return answer();

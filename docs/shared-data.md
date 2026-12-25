@@ -99,6 +99,8 @@ The name of the workspace is the smallest example. [name.rs](../apps/server/src/
 
 A page follows the history of the workspace it has open and no other. What people see of their other workspaces, as names and roles, is in `people_mark` in the migrations. When that changes for someone, their page reads its list of workspaces again. It needs a trigger that wakes them too, such as `announce_name`.
 
+The agents of a person are no history either. `people_mark` has the IDs of the reader’s own, a trigger on `agents` wakes the pages of that person, and `peopleChanged` reads the list again.
+
 ### Name a person
 
 The name of a person belongs to their account and not to a workspace, so it is in no history. `people_mark` has it for whoever may see it: the person themselves, and the Owner and Admins, who also see who made and accepted an invitation. `announce_person` wakes the workspaces of that person. Their pages then read the lists of people again. Editors and Viewers hear nothing, because they see no one else.

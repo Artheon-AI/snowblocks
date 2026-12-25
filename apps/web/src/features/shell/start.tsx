@@ -1,5 +1,5 @@
 import { Circle, CircleCheck, Flag } from "lucide-react";
-import { useEffect, useEffectEvent, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 
 import {
   AlertDialogCancel,
@@ -9,6 +9,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import type { useAddresses } from "@/features/address/queries";
+import { ConnectAgent } from "@/features/agents/connect-agent";
+import { useAgents } from "@/features/agents/queries";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import { currentTile, tile } from "@/features/rail/rail-blocks";
 import type { Navigation } from "@/features/tabs/use-navigation";
@@ -25,10 +27,15 @@ type Step = {
 };
 /** What the first step is called, and the window that it opens. */
 export const startApps = "Add the apps you use";
-const steps = { app: startApps, domain: "Use your own domain", invite: "Invite a teammate" };
+const steps = {
+  app: startApps,
+  domain: "Use your own domain",
+  agent: "Connect your agent",
+  invite: "Invite a teammate",
+};
 
 /**
- * How far the first two steps are. Always from what the workspace has now, so nothing is
+ * How far the steps are that someone can finish. Always from what the workspace has now, so nothing is
  * asked for twice after an interruption, and what someone undid counts as undone.
  */
 function useProgress(people: TeamProps, list: WorkspaceBlocks, all: boolean) {
@@ -38,6 +45,7 @@ function useProgress(people: TeamProps, list: WorkspaceBlocks, all: boolean) {
   const team = useTeam(people, all || !!apps?.length);
   const others = team.data && team.data.length - 1;
   const invitations = useInvitations(people, others === 0);
+  const agents = useAgents(people, all);
   const waiting = invitations.data?.invitations.filter(({ state }) => state === "pending").length;
 
   const app: Step = !apps
@@ -74,15 +82,28 @@ function useProgress(people: TeamProps, list: WorkspaceBlocks, all: boolean) {
             done: false,
             text: "They get the same apps, and you work in one place.",
           };
+  const agent: Step = {
+    done: agents.data && !!agents.data.length,
+    text: !agents.data
+      ? "Could not check your agents."
+      : agents.data.length
+        ? "Your agent works here as you."
+        : "Claude, Codex or another agent works here as you.",
+    failed: agents.isError && !agents.data,
+  };
   return {
     app,
+    agent,
     invite,
-    done: app.done && invite.done,
-    checking: list.checking || team.isFetching || invitations.isFetching,
+    /** For whoever only wants the workspace to be of use to a team. */
+    ready: app.done && invite.done,
+    done: app.done && agent.done && invite.done,
+    checking: list.checking || team.isFetching || invitations.isFetching || agents.isFetching,
     refresh: () => {
       if (!apps) list.refresh();
       if (team.isError) void team.refetch();
       if (invitations.isError) void invitations.refetch();
+      if (agents.isError) void agents.refetch();
     },
   };
 }
@@ -114,10 +135,11 @@ export function FirstOffer({
   list: WorkspaceBlocks;
   nav: Navigation;
 }) {
-  const { app, invite, done } = useProgress(people, list, false);
+  // A workspace that is in use is not begun again on each device for an agent.
+  const { app, invite, ready } = useProgress(people, list, false);
   const undone = app.done === false || invite.done === false;
   useEffect(() => {
-    if (done || undone) note({ start: done ? "over" : "offered" });
+    if (ready || undone) note({ start: ready ? "over" : "offered" });
   });
   return null;
 }
@@ -168,7 +190,7 @@ export function EndSetup({
 export function StartPage({
   people,
   list,
-  addresses: { ip, domain },
+  addresses,
   manageAddress,
   add,
   invite,
@@ -187,6 +209,7 @@ export function StartPage({
   const narrow = useNarrow();
   const progress = useProgress(people, list, true);
   const { done, checking, refresh } = progress;
+  const { ip, domain } = addresses;
   return (
     <article className="page-scroll min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-xl flex-col gap-(--space-6) px-5 py-8 sm:px-8 sm:py-14">
@@ -196,7 +219,7 @@ export function StartPage({
           <p role="status" className="text-base text-pretty wrap-anywhere text-text-2">
             {done
               ? `That’s it. ${name} is ready to use.`
-              : `Two steps, and ${name} is ready for your team.`}
+              : `A few steps, and ${name} is ready for your team.`}
           </p>
         </div>
         <ul className="surface-card divide-y divide-hair rounded-xl px-(--space-4)">
@@ -225,8 +248,17 @@ export function StartPage({
             />
           )}
           <StepRow
+            title={steps.agent}
+            lead={progress.agent.done === false && progress.app.done === true}
+            step={progress.agent}
+            action={progress.agent.done ? "Show the command" : "Connect"}
+            {...{ checking, refresh }}
+          >
+            <ConnectAgent addresses={addresses} />
+          </StepRow>
+          <StepRow
             title={steps.invite}
-            lead={progress.invite.done === false && progress.app.done === true}
+            lead={progress.invite.done === false && !!progress.app.done && !!progress.agent.done}
             step={progress.invite}
             action={progress.invite.done ? "Invite someone else" : steps.invite}
             {...{ checking, refresh }}
@@ -253,16 +285,20 @@ function StepRow({
   act,
   checking,
   refresh,
+  children,
 }: {
   title: string;
   /** Whether this is the next thing to do. */
   lead: boolean;
   step: Step;
   action: string;
-  act: () => void;
+  /** Where its button leads. Without it the step opens under its own row. */
+  act?: () => void;
   checking: boolean;
   refresh: () => void;
+  children?: ReactNode;
 }) {
+  const [open, setOpen] = useState(false);
   const Icon = done ? CircleCheck : Circle;
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-3 py-(--space-4)">
@@ -297,14 +333,16 @@ function StepRow({
       </div>
       {/* One button for both, so that the keyboard stays where it is. */}
       <Button
-        variant={lead ? "default" : "outline"}
+        variant={lead && !open ? "default" : "outline"}
         className="max-sm:h-11 max-sm:w-full"
         disabled={done === undefined && checking}
         focusableWhenDisabled
-        onClick={failed ? refresh : act}
+        aria-expanded={act || failed ? undefined : open}
+        onClick={failed ? refresh : (act ?? (() => setOpen(!open)))}
       >
-        {failed ? "Retry" : action}
+        {failed ? "Retry" : open ? "Close" : action}
       </Button>
+      {open && !failed && <div className="w-full sm:pl-7">{children}</div>}
     </li>
   );
 }

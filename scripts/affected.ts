@@ -35,12 +35,17 @@ const features: Rule[] = [
   {
     name: "Accounts",
     paths: [`${web}/account/**`, "apps/web/test/{passwords,administrators}-browser.mts"],
-    run: ["names-browser", "sign-in-browser", "terminals-browser", "agents-browser", "cookies", "recovery", "passwords-browser", "reset-browser", "helper-browser", "administrators-browser", "founder-browser", "teammate-browser", "invitations-browser", "joining-browser", "workspace-name-browser", "workspaces-browser", "test-browser", ...everywhere],
+    run: ["names-browser", "sign-in-browser", "terminals-browser", "agents-browser", "your-agents-browser", "cookies", "recovery", "passwords-browser", "reset-browser", "helper-browser", "administrators-browser", "founder-browser", "teammate-browser", "invitations-browser", "joining-browser", "workspace-name-browser", "workspaces-browser", "test-browser", ...everywhere],
+  },
+  {
+    name: "Agents",
+    paths: [`${web}/agents/**`, "apps/web/test/your-agents.mts"],
+    run: ["your-agents-browser", "founder-browser", "domain-browser", "test-browser", ...everywhere],
   },
   {
     name: "Address",
     paths: [`${web}/address/**`, "apps/web/test/domain.mts"],
-    run: ["domain-browser", "founder-browser", "test-browser", ...everywhere],
+    run: ["domain-browser", "founder-browser", "your-agents-browser", "test-browser", ...everywhere],
   },
   {
     name: "Setting up an instance",

@@ -15,6 +15,7 @@ import type { Pictured } from "@/components/person";
 import { Button } from "@/components/ui/button";
 import { Scrim } from "@/components/window";
 import { useAddresses } from "@/features/address/queries";
+import { AgentSettings } from "@/features/agents/agent-settings";
 import { AddApps } from "@/features/blocks/add-apps";
 import { BlockPage } from "@/features/blocks/block-page";
 import { BlockSettings } from "@/features/blocks/block-settings";
@@ -444,6 +445,7 @@ export default function Station({
                 switcher,
               }}
               finalFocus={asking ? false : finalFocus}
+              agents={<AgentSettings {...{ client, actor, signedOut }} />}
               team={team(current)}
               details={
                 <WorkspaceDetails

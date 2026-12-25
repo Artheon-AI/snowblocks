@@ -133,10 +133,11 @@ export const useDesktop = () => use(DesktopContext);
 export const hostOf = ({ address }: Pick<Connection, "address">) => new URL(address).host;
 
 /** The instance this client uses, whose address is not this page's own on desktop. */
-export function useInstanceHost() {
+export function useInstanceOrigin() {
   const desktop = useDesktop();
-  return desktop?.connection ? hostOf(desktop.connection) : window.location.host;
+  return desktop?.connection ? new URL(desktop.connection.address).origin : window.location.origin;
 }
+export const useInstanceHost = () => new URL(useInstanceOrigin()).host;
 
 /** Why the app could not finish a request that begins a session, if the host said so. */
 export function describeSend(error: unknown) {

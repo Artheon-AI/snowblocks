@@ -1,6 +1,6 @@
 # 11. An agent works as its person, and a browser lets it in
 
-Date: 2026-12-25. Status: accepted. An agent can work with blocks. The other groups of actions follow.
+Date: 2026-12-25. Status: accepted. An agent can work with blocks and with the list of agents. The other groups of actions follow.
 
 ## Context
 
@@ -30,8 +30,11 @@ This holds twice. What an agent sends from outside counts only at `/mcp`, and th
 The access lasts an hour and is good for nothing but `/mcp` at one address. With it comes a renewal, which works once and gives the next pair. We keep only digests of both.
 
 - **A renewal that is used a second time ends everything.** Two programs have it then, and nobody can tell which is the thief. The same goes for the code that a program collects its first access with.
+- **It ends when its person disconnects it**, at the next request. Every request looks the agent up, so an access that has not run out yet is worth nothing.
 - **It ends after 90 days without use**, and when the person sets a new password. It does not end when they log out the browser that allowed it.
 - **It belongs to one address.** An instance can have [two](0007-addresses.md). A program that was registered or allowed at one is unknown at the other.
+
+Only the person sees their agents and ends them, also not an administrator: what someone works with is their own business, and a link for a new password ends all of it if it has to. An agent can do it as well. It can then end others of the same person, or itself, which takes access away and gives none.
 
 An access that was renewed goes on until its own hour is over, so a request that is under way does not fail.
 
@@ -65,6 +68,6 @@ The tools are made from the shared table and named after it, such as `block_add`
 
 - Someone can be talked into allowing an agent that is not theirs. The page makes that harder and does not prevent it. The [command line](0006-command-line.md) has the same weakness.
 - An agent of an administrator can make someone else an administrator only with the password of its person, as in a terminal.
-- A chat that runs in the cloud, such as one in a browser, has to reach the instance. That needs a server with a public address. An agent on the same machine needs nothing.
+- A chat that runs in the cloud, such as one in a browser, has to reach the instance. That needs a server with a public address. An agent on the same machine needs nothing. The app says so where someone looks for such an address. The instance judges by the address that its operator set: a private one, or a name that only a network knows such as one of Tailscale, is out of reach for the cloud. If someone opens that name to the internet, it does not notice.
 - Registering and asking need no sign-in, so they have limits for the whole instance. Someone who uses them up keeps new agents out for that long. Those that are allowed go on.
 - Our own server for OAuth is code that we have to keep right. It has no other use, takes one kind of request and one kind of proof, and each protection has a test that fails without it.

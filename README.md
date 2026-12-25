@@ -90,9 +90,9 @@ This first account is an administrator, and the next page asks for the name of y
 
 Someone who is not signed in can sign in at the instance address, or choose **Join or create a workspace**. Only an instance administrator can create another workspace, there or with **New workspace** in the workspace menu. `/join` and `/create` lead to both directly, and stay in place through sign-in.
 
-Whoever creates a workspace lands on **Get started**, with two steps: add the apps you use and invite a teammate. An administrator of an instance at an IP address also finds one that is optional: [use your own domain](#use-your-own-domain). Each says what it gives your team, and opens the ordinary form. What is done follows from the workspace itself: a block that everyone has, and another member or an invitation that still works. So nothing is asked for twice after an interruption, and what someone undoes is open again.
+Whoever creates a workspace lands on **Get started**, with three steps: add the apps you use, connect your agent and invite a teammate. An administrator of an instance at an IP address also finds one that is optional: [use your own domain](#use-your-own-domain). Each says what it gives your team, and opens the ordinary form or shows the command. What is done follows from what is there: a block that everyone has, an agent of yours that is connected, and another member or an invitation that still works. So nothing is asked for twice after an interruption, and what someone undoes is open again.
 
-The Owner has Get started at the top of the rail until they choose **Skip setup** or, once both steps are done, **Finish setup**. The browser or app remembers that for one person in one workspace, so another device may offer it once more. The Owner and Admins bring the page back with **Show Get started** in **Help**, or find it in search.
+The Owner has Get started at the top of the rail until they choose **Skip setup** or, once these steps are done, **Finish setup**. The browser or app remembers that for one person in one workspace, so another device may offer it once more. The Owner and Admins bring the page back with **Show Get started** in **Help**, or find it in search.
 
 An instance at a loopback address works only on that machine, and the window that makes an invitation says so. A team needs a machine that is always on, at an HTTPS address everyone can open. See [Open an instance from a phone](#open-an-instance-from-a-phone).
 
@@ -282,7 +282,7 @@ While the server is running, this prints `{"baseUrl":"http://127.0.0.1:3001","st
 
 ### Use the command line
 
-`snowblocks` does in a terminal what people do in the app: they list and change blocks, invite a teammate, or look after workspaces and accounts. A person reads text, and an agent or a script gets JSON. It signs in [with a link and a code](docs/accounts.md#sign-in-from-a-terminal), also through SSH, and works at [several instances](docs/accounts.md#work-at-several-instances). It cannot be downloaded yet. [ADR 6](docs/adr/0006-command-line.md) says why it works like this.
+`snowblocks` does in a terminal what people do in the app: they list and change blocks, invite a teammate, or look after workspaces, accounts and agents. A person reads text, and an agent or a script gets JSON. It signs in [with a link and a code](docs/accounts.md#sign-in-from-a-terminal), also through SSH, and works at [several instances](docs/accounts.md#work-at-several-instances). It cannot be downloaded yet. [ADR 6](docs/adr/0006-command-line.md) says why it works like this.
 
 In a checkout, `just snowblocks` has the same commands for the instance that runs there. It adds `--as`, which acts as a [seeded person](#start-with-example-companies) or anyone who signed in with `api signIn`, and `dev`, which seeds and checks the instance.
 
@@ -296,20 +296,20 @@ just snowblocks api getReadiness
 
 A failure has a stable name in `error`, says in `next` what to do, and in `repeat` which command sends exactly the same again if nobody knows what became of it. Secrets are left out of it. `where` names the instance and the workspace of each answer, and why it was these. Only `api` prints the answer of the instance as it came, and says on standard error where it acted if the command did not name it.
 
-The commands for people are in [one table](apps/cli/src/table.rs), written by hand. What those about blocks do is in [crates/actions](crates/actions/src/lib.rs), so that the server can do it for an agent as well. The other groups will follow, and [ADR 10](docs/adr/0010-one-table-of-actions.md) says how to add an action. Those under `api` come from the description of the API. What a client knows by itself is filled in there, such as a new operation ID or the current version, and can be given to repeat a request or to send an old version. That goes by the name of a field, in [meaning.rs](crates/actions/src/meaning.rs), so a new operation with the same fields needs nothing. Passwords, codes and the secrets of links are only read from standard input, because others can read a command while it runs.
+The commands for people are in [one table](apps/cli/src/table.rs), written by hand. What those about blocks and agents do is in [crates/actions](crates/actions/src/lib.rs), so that the server can do it for an agent as well. The other groups will follow, and [ADR 10](docs/adr/0010-one-table-of-actions.md) says how to add an action. Those under `api` come from the description of the API. What a client knows by itself is filled in there, such as a new operation ID or the current version, and can be given to repeat a request or to send an old version. That goes by the name of a field, in [meaning.rs](crates/actions/src/meaning.rs), so a new operation with the same fields needs nothing. Passwords, codes and the secrets of links are only read from standard input, because others can read a command while it runs.
 
 `just snowblocks` adds each call as a line to `.data/snowblocks/record.jsonl`, without passwords, sessions, codes and the secrets of links. `just reset-db` keeps this file. `just test-snowblocks` runs both programs against disposable instances.
 
 ### Connect an agent
 
-An agent such as Claude Code or Codex works in Snowblocks as you, once you allow it in your browser. It needs only the address of the instance with `/mcp` at the end. In a checkout that is the address that `just dev` prints:
+An agent such as Claude Code or Codex works in Snowblocks as you, once you allow it in your browser. It needs only the address of the instance with `/mcp` at the end. **Settings → You → Agents** has the command for it, and lists the agents you connected. In a checkout the address is the one that `just dev` prints:
 
 ```sh
-claude mcp add --transport http snowblocks http://127.0.0.1:5173/mcp
+claude mcp add --scope user --transport http snowblocks http://127.0.0.1:5173/mcp
 claude mcp login snowblocks
 ```
 
-For now it can work with blocks. [Let an agent work for you](docs/accounts.md#let-an-agent-work-for-you) says what it may do and what ends that, and [ADR 11](docs/adr/0011-agents.md) why it works like this. The code is in [agents](apps/server/src/agents.rs), and its tools are the actions in [crates/actions](crates/actions/src/lib.rs).
+For now it can work with blocks and with the list of your agents. [Let an agent work for you](docs/accounts.md#let-an-agent-work-for-you) says what it may do and what ends that, and [ADR 11](docs/adr/0011-agents.md) why it works like this. The code is in [agents](apps/server/src/agents.rs), and its tools are the actions in [crates/actions](crates/actions/src/lib.rs).
 
 ### When the app or the command line does not fit the server
 

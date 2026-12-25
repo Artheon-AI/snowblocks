@@ -18,6 +18,7 @@ use snowblocks_server::{ServerConfig, issue_setup_code};
 use crate::doctor::{self, AFRESH, Found};
 use crate::ours::Ours;
 
+mod agents;
 mod blocks;
 pub(crate) mod people;
 
@@ -86,7 +87,8 @@ impl Seed<'_> {
     /// The parts, in the order they need each other.
     async fn fill(&mut self) -> Result<(), Outcome> {
         people::fill(self).await?;
-        blocks::fill(self).await
+        blocks::fill(self).await?;
+        agents::fill(self).await
     }
 
     /// Do one operation as someone, or as nobody yet.

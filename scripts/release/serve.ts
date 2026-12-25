@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
@@ -94,7 +94,11 @@ export async function serve(work: string, bind: string) {
     ["update", newer.output],
     ["update-broken", broken.output],
   ] as const;
-  for (const [prefix, folder] of all)
+  // The journey of the desktop app builds only this version, and has no other to update to.
+  const built = all.filter(
+    ([prefix, folder]) => !prefix || existsSync(path.join(folder, "versions.json")),
+  );
+  for (const [prefix, folder] of built)
     for (const [name, change] of Object.entries(places(folder, path.join(work, prefix || "own"))))
       known[prefix && name === "good" ? prefix : `${prefix && `${prefix}-`}${name}`] = {
         folder,

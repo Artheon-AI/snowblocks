@@ -34,8 +34,8 @@ export const shared = [
 const features: Rule[] = [
   {
     name: "Accounts",
-    paths: [`${web}/account/**`, "apps/web/test/passwords-browser.mts"],
-    run: ["sign-in-browser", "terminals-browser", "cookies", "recovery", "passwords-browser", "reset-browser", "helper-browser", "founder-browser", "teammate-browser", "invitations-browser", "joining-browser", "workspace-name-browser", "workspaces-browser", "test-browser", ...everywhere],
+    paths: [`${web}/account/**`, "apps/web/test/{passwords,administrators}-browser.mts"],
+    run: ["sign-in-browser", "terminals-browser", "cookies", "recovery", "passwords-browser", "reset-browser", "helper-browser", "administrators-browser", "founder-browser", "teammate-browser", "invitations-browser", "joining-browser", "workspace-name-browser", "workspaces-browser", "test-browser", ...everywhere],
   },
   {
     name: "Address",

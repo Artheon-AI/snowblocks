@@ -53,18 +53,32 @@ impl AccountTurn {
         actor: &AccountContext,
         token: &str,
     ) -> Result<(Self, Person), Failure> {
+        Self::take_with(db, actor, token, None).await
+    }
+
+    /// Also hold the account of someone else, if there is one. Everyone takes two in the same
+    /// order, so that two people who do something about each other do not wait for each other.
+    pub(super) async fn take_with(
+        db: &Database,
+        actor: &AccountContext,
+        token: &str,
+        other: Option<Uuid>,
+    ) -> Result<(Self, Person), Failure> {
         let mut write = Write::begin(db).await?;
-        let session = sqlx::query_scalar!(
+        let held = sqlx::query_scalar!(
             r#"WITH actor AS MATERIALIZED (SELECT * FROM active_session($1,$2,$3))
             SELECT (SELECT id FROM actor) AS "session!" FROM accounts a
-            WHERE a.id = (SELECT account_id FROM actor) FOR NO KEY UPDATE"#,
+            WHERE EXISTS (SELECT FROM actor)
+                AND (a.id = (SELECT account_id FROM actor) OR a.id = $4)
+            ORDER BY a.id FOR NO KEY UPDATE"#,
             digest(token),
             actor.instance_id,
             actor.account_id,
+            other,
         )
-        .fetch_optional(write.db())
-        .await?
-        .ok_or(Failure::Unauthorized)?;
+        .fetch_all(write.db())
+        .await?;
+        let session = *held.first().ok_or(Failure::Unauthorized)?;
         // A statement of its own, because only a new one sees what was committed during the
         // wait. It holds on to the session, so that does not end before this.
         let person = sqlx::query_as!(

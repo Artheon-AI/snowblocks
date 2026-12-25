@@ -40,8 +40,7 @@ export function AccountRow({
     <li className="flex min-h-(--item-h) items-center gap-x-3 py-(--space-2-5)">
       <div className="min-w-0 flex-1">
         <p className="font-medium wrap-anywhere">
-          {username}
-          {own && <span className="ml-2 font-normal text-text-2">You</span>}
+          {username} {own && <span className="ml-1 font-normal text-text-2">You</span>}
         </p>
         {!!note.length && <p className="text-xs text-pretty text-text-2">{note.join(", ")}</p>}
       </div>

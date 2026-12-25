@@ -31,7 +31,7 @@ just test-release debian-12
 just test-release
 ```
 
-The first line takes about two minutes, most of it for building. It proves on this machine that a script installs without a question, that each refusal changes nothing, that the link works once and only by creating the account, that others are kept out, and that somebody signs in again after a restart. On Debian 13 and Ubuntu 26.04 somebody types the answers in a terminal, and the whole dialog is compared word by word. Another container is stopped at growing times until setup is through.
+The first line takes about two minutes, most of it for building. It proves on this machine that a script installs without a question, that each refusal changes nothing, that the link works once and only by creating the account, that others are kept out, and that somebody signs in again after a restart. Then it [looks after that server](look-after-a-server.md) and removes it. On Debian 13 and Ubuntu 26.04 somebody types the answers in a terminal, and the whole dialog is compared word by word. Another container is stopped at growing times until setup is through.
 
 Inside each container is a small internet with [Pebble](https://github.com/letsencrypt/pebble) in place of Let's Encrypt, so nobody outside is asked.
 

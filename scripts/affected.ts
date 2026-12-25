@@ -35,7 +35,7 @@ const features: Rule[] = [
   {
     name: "Accounts",
     paths: [`${web}/account/**`, "apps/web/test/{passwords,administrators}-browser.mts"],
-    run: ["sign-in-browser", "terminals-browser", "cookies", "recovery", "passwords-browser", "reset-browser", "helper-browser", "administrators-browser", "founder-browser", "teammate-browser", "invitations-browser", "joining-browser", "workspace-name-browser", "workspaces-browser", "test-browser", ...everywhere],
+    run: ["names-browser", "sign-in-browser", "terminals-browser", "cookies", "recovery", "passwords-browser", "reset-browser", "helper-browser", "administrators-browser", "founder-browser", "teammate-browser", "invitations-browser", "joining-browser", "workspace-name-browser", "workspaces-browser", "test-browser", ...everywhere],
   },
   {
     name: "Address",
@@ -60,7 +60,7 @@ const features: Rule[] = [
   {
     name: "Team",
     paths: [`${web}/team/**`],
-    run: ["team-browser", "invitations-browser", "transfer-browser", "departure-browser", "founder-browser", "teammate-browser", "passwords-browser", "workspace-name-browser", "workspaces-browser", ...everywhere],
+    run: ["team-browser", "names-browser", "invitations-browser", "transfer-browser", "departure-browser", "founder-browser", "teammate-browser", "passwords-browser", "workspace-name-browser", "workspaces-browser", ...everywhere],
   },
   {
     name: "Joining",
@@ -99,6 +99,7 @@ export const rules: Rule[] = [
   { name: "Phone journey", paths: ["apps/web/test/remote.mts"], run: ["test-remote", "test-remote-webkit"] },
   { name: "Adding apps", paths: ["apps/web/test/adding.mts"], run: ["adding-browser"] },
   { name: "Search journey", paths: ["apps/web/test/find.mts"], run: ["find-browser"] },
+  { name: "Names of people", paths: ["apps/web/test/names.mts"], run: ["names-browser"] },
   { name: "First steps", paths: ["apps/web/test/start.mts"], run: ["founder-browser", "teammate-browser"] },
   { name: "Tabs and page list", paths: ["apps/web/test/station.mts"], run: ["workspaces-browser"] },
   { name: "Opening again", paths: ["apps/web/test/reopen.mts"], run: ["reopen-browser", "stores-browser", "reopen-restored", "test-instance-webkit"] },

@@ -22,6 +22,7 @@ use crate::meaning::once;
 use crate::operations::{Operation, Values};
 use crate::outcome::{Outcome, PLACE, Problem};
 use crate::output::{self, Here, note_text};
+use crate::person::called;
 use crate::program::Program;
 use crate::session::{self, Ended, Session, same_instance};
 use crate::store::{New, Store, Waiting};
@@ -449,7 +450,14 @@ async fn wait(
             }
             Outcome::Done(answer) => {
                 if let Some((username, token)) = allowed(asked, &answer, session) {
-                    return keep(app, store, asked, &username, token).await;
+                    let kept = keep(app, store, asked, &username, token).await?;
+                    return Ok(match kept {
+                        Outcome::Done(mut said) => {
+                            said["name"] = answer["name"].clone();
+                            Outcome::Done(said)
+                        }
+                        other => other,
+                    });
                 }
             }
             Outcome::Refused { reason, .. }
@@ -579,7 +587,7 @@ fn question(asked: &Waiting, local: bool, browser: bool) -> Text {
 
 pub(crate) fn signed_in(answer: &Value, here: &Here) -> Text {
     let said = |field: &str| answer[field].as_str().unwrap_or_default();
-    let mut text = Text::done(&format!("Signed in as {}", said("username")));
+    let mut text = Text::done(&format!("Signed in as {}", called(answer)));
     if answer["earlier_session"] == "may_be_open" {
         let earlier = "The session that this terminal had before may still be open. You can end it \
                        in the app, under Settings, You.";

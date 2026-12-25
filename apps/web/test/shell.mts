@@ -173,7 +173,7 @@ export function shell(database: Postgres, address: string) {
  */
 export const between = (
   instance: string,
-  answer: (path: string, text: string) => string | undefined,
+  answer: (path: string, text: string) => string | undefined | Promise<string | undefined>,
   arrives: (path: string) => boolean = () => true,
 ) =>
   stand(async (request, response) => {
@@ -186,7 +186,7 @@ export const between = (
       headers,
       ...(!reads && { body }),
     });
-    const text = answer(request.url!, await real.text());
+    const text = await answer(request.url!, await real.text());
     if (text === undefined) return void response.destroy();
     const { "content-length": _, ...rest } = Object.fromEntries(real.headers);
     response.writeHead(real.status, rest);

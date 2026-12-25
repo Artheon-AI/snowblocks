@@ -2,6 +2,7 @@ import type { components, SnowblocksApiClient } from "@snowblocks/api-client";
 import { useRef } from "react";
 
 import { More } from "@/components/more";
+import { called } from "@/components/person";
 import { ask, privateRequest } from "@/lib/api";
 import { drawSecret } from "@/lib/invitation";
 import { OwnPassword } from "./own-password";
@@ -63,7 +64,7 @@ export function MakeLink({
   }
   return (
     <OwnPassword
-      title={`Make a password link for ${account.username}?`}
+      title={`Make a password link for ${called(account)}?`}
       action="Make link"
       doing="Making…"
       problems={{

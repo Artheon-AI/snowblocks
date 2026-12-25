@@ -22,6 +22,7 @@ type Workspace = { workspace_id: string; membership_id: string; name: string; ro
 type Member = {
   membership_id: string;
   username: string;
+  name: string;
   role: string;
   current: boolean;
   assignable_roles: string[];
@@ -130,6 +131,7 @@ async function members(place: Awaited<ReturnType<Person["enter"]>>) {
       "assignable_roles",
       "current",
       "membership_id",
+      "name",
       "password_reset",
       "role",
       "username",

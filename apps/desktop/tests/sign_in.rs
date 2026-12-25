@@ -264,9 +264,9 @@ async fn answer(State(instance): State<Arc<Instance>>, request: Request) -> Resp
             )
                 .into_response();
         }
-        "/api/readiness" if live => {
-            Json(json!({"status":"signed_in","instance_id":id,"account_id":OTHER,"username":"a"}))
-        }
+        "/api/readiness" if live => Json(
+            json!({"status":"signed_in","instance_id":id,"account_id":OTHER,"username":"a","name":"A"}),
+        ),
         "/api/readiness" if had_proof => Json(json!({"status":"session_ended","instance_id":id})),
         "/api/readiness" => Json(json!({"status":"claimed","instance_id":id})),
         "/api/client-authorization" => {
@@ -857,6 +857,7 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
         forwarded,
         [
             "/api/account",
+            "/api/account/name",
             "/api/address",
             // The native side takes the session out of the answer to these.
             "/api/claim",

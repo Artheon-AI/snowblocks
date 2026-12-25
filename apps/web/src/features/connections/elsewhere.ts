@@ -1,6 +1,7 @@
 import { getReadiness, type components } from "@snowblocks/api-client";
 import { QueryClient, useQueries, type QueryClient as Cache } from "@tanstack/react-query";
 
+import { called, type Person } from "@/components/person";
 import { askStatusAgain, latestStatus } from "@/features/instance/queries";
 import { forgetPlaces, resume } from "@/features/tabs/storage";
 import { latestAccess } from "@/features/workspace/queries";
@@ -24,7 +25,7 @@ type Actor = components["schemas"]["AccountContext"];
 type Workspace = components["schemas"]["Workspace"];
 /** What the app shows of an instance that is not on screen. Nothing else of it is read. */
 type Overview =
-  | { state: "signed_in"; actor: Actor; username: string; workspaces: Workspace[] }
+  | { state: "signed_in"; actor: Actor; person: Person; workspaces: Workspace[] }
   | { state: "signed_out" | "replaced" | "attention" | "setup" | TooOldSide };
 
 /** Only in memory, so it starts empty and no instance ever hears of it. */
@@ -91,7 +92,7 @@ const overviewOf = (connection: Connection, { client, cache }: Session) => ({
     };
     const signedOut = (): Overview => (settled(null), { state: "signed_out" });
     if (ready.status === "claimed" || ready.status === "session_ended") return signedOut();
-    const { account_id, username } = ready;
+    const { account_id } = ready;
     const actor = { instance_id, account_id };
     const { data, response } = await client.POST("/api/workspaces", {
       ...privateRequest,
@@ -100,9 +101,9 @@ const overviewOf = (connection: Connection, { client, cache }: Session) => ({
     });
     if (response.status === 401) return signedOut();
     if (!data) throw new Error("Cannot verify memberships");
-    const { workspaces } = data;
+    const { person, workspaces } = data;
     settled({ actor, workspaces });
-    return { state: "signed_in", actor, username, workspaces };
+    return { state: "signed_in", actor, person, workspaces };
   },
 });
 
@@ -114,11 +115,11 @@ export function leave(connection: Connection, { cache }: Session) {
   const access = latestAccess(cache);
   const key = overviewKey(connection);
   if ("account_id" in status && access) {
-    const { instance_id, account_id, username } = status;
+    const { instance_id, account_id } = status;
     overviews.setQueryData<Overview>(key, {
       state: "signed_in",
       actor: { instance_id, account_id },
-      username,
+      person: access.person,
       workspaces: access.workspaces,
     });
   }
@@ -211,7 +212,9 @@ export function describeState({ state, known }: Elsewhere) {
     case "setup":
       return "Not set up yet";
     case "signed_in":
-      return known!.workspaces.length ? `Signed in as ${known!.username}` : "No workspaces yet";
+      return known!.workspaces.length
+        ? `Signed in as ${called(known!.person)}`
+        : "No workspaces yet";
   }
 }
 

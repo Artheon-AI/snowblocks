@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::accounts::{self, AccountTurn};
+use crate::accounts::{self, AccountTurn, Named};
 use crate::platform::{
     AccountContext, Database, Failure, Role, WorkspaceContext, digest, valid_name, valid_operation,
 };
@@ -18,6 +18,8 @@ pub struct Workspace {
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Directory {
+    /// Whoever asks, as the others see them now.
+    person: Named,
     can_create: bool,
     workspaces: Vec<Workspace>,
 }
@@ -28,7 +30,8 @@ pub(crate) async fn list(
     token: &str,
 ) -> Result<Directory, Failure> {
     let rows = sqlx::query!(
-        r#"SELECT a.instance_admin AS "instance_admin!", w.id::text AS "id?",
+        r#"SELECT a.username AS "username!", a.name AS "called!",
+            a.instance_admin AS "instance_admin!", w.id::text AS "id?",
             m.id::text AS "membership?", w.name AS "name?", m.role AS "role?: Role"
         FROM active_session($1,$2,$3) actor
         JOIN accounts a ON a.id = actor.account_id
@@ -43,6 +46,10 @@ pub(crate) async fn list(
     .await?;
     let first = rows.first().ok_or(Failure::Unauthorized)?;
     Ok(Directory {
+        person: Named {
+            username: first.username.clone(),
+            name: first.called.clone(),
+        },
         can_create: first.instance_admin,
         workspaces: rows
             .into_iter()

@@ -8,7 +8,7 @@ import { wide } from "./viewport";
 
 const address = "http://127.0.0.1:4123";
 const instance_id = "156c4f4a-53d7-4601-8702-c82cee7818ba";
-const alex = { account_id: "fbcc382d-6a48-437e-83c0-f320faf88b44", username: "alex" };
+const alex = { account_id: "fbcc382d-6a48-437e-83c0-f320faf88b44", username: "alex", name: "alex" };
 const north = {
   workspace_id: "4bd46cf4-2d3c-4a8f-9c0b-3d3f0f6d7a11",
   membership_id: "0c7f7d0e-6f0f-4f43-8a52-5f0a7cbb1f02",
@@ -83,7 +83,14 @@ const instance: typeof fetch = async (input) => {
     });
   if (path === "/api/sessions")
     return reply([{ id: "here", device: "Chrome", current: true, created_at: null }]);
-  if (path === "/api/account") return reply({ email, events: [] });
+  if (path === "/api/account") return reply({ ...person, email, events: [] });
+  if (path === "/api/account/name") {
+    const { from, name } = (await request.json()) as { from: string; name: string };
+    if (from !== person.name) return reply({ error: "name_changed" }, 409);
+    if (!name) return reply({ error: "invalid_name" }, 422);
+    person = { ...person, name };
+    return reply(null, 204);
+  }
   if (path === "/api/account/email") {
     const body = (await request.json()) as { from: string; email: string };
     if (body.from !== email) return reply({ error: "access_changed" }, 409);
@@ -104,7 +111,7 @@ const instance: typeof fetch = async (input) => {
   const mine = { ...north, role, name: directoryName };
   if (path === "/api/workspaces" && down) return reply({ error: "unavailable" }, 503);
   if (path === "/api/workspaces")
-    return reply({ can_create: fresh, workspaces: gone ? [] : [mine, south] });
+    return reply({ person, can_create: fresh, workspaces: gone ? [] : [mine, south] });
   for (const workspace of [mine, south]) {
     const at = `/api/workspaces/${workspace.workspace_id}`;
     if (path === `${at}/open` && !ended.includes(workspace.name)) return reply(workspace);
@@ -127,7 +134,7 @@ const instance: typeof fetch = async (input) => {
       });
     if (path === `${at}/invitations/create`) {
       const made = {
-        ...{ invitation_id: crypto.randomUUID(), role: "editor", invited_by: "alex" },
+        ...{ invitation_id: crypto.randomUUID(), role: "editor", invited_by: person },
         ...{ created_at: "2026-01-01T10:00:00Z", expires_at: "2026-01-08T10:00:00Z" },
         ...{ state: "pending", accepted_by: null, manageable: true },
       };
@@ -145,7 +152,7 @@ beforeEach(() => {
   role = "owner";
   email = "alex@example.test";
   blocks = [];
-  members = [{ membership_id: north.membership_id, username: "alex", role: "owner" }];
+  members = [{ membership_id: north.membership_id, username: "alex", name: "alex", role: "owner" }];
   revoke = undefined;
   renamed = () => Promise.reject(new TypeError("Failed to fetch"));
   directoryName = "North";
@@ -245,7 +252,10 @@ it("keeps Get started in the rail on every page until setup is skipped, and brin
 
 it("offers to finish once both steps are done, and stays until then", async () => {
   blocks = [crm];
-  members = [...members, { membership_id: south.membership_id, username: "bea", role: "editor" }];
+  members = [
+    ...members,
+    { membership_id: south.membership_id, username: "bea", name: "Bea", role: "editor" },
+  ];
   const user = open("start");
   await button("Finish setup");
   await user.click(await button("Home"));
@@ -268,7 +278,10 @@ it("offers Get started to an Owner with something left to do, and to nobody else
   localStorage.clear();
   // Everything is done, on a browser that never offered it.
   blocks = [crm];
-  members = [...members, { membership_id: south.membership_id, username: "bea", role: "editor" }];
+  members = [
+    ...members,
+    { membership_id: south.membership_id, username: "bea", name: "Bea", role: "editor" },
+  ];
   open();
   await button(/^CRM, opens/);
   await settled();
@@ -720,9 +733,11 @@ it("says that someone joined in the window that still shows their link", async (
   const dialog = await inviting();
   await user.click(await dialog.findByRole("button", { name: "Create link" }));
   await dialog.findByRole("textbox");
-  invitations = [{ ...invitations[0]!, state: "accepted", accepted_by: "erin" }];
+  invitations = [
+    { ...invitations[0]!, state: "accepted", accepted_by: { username: "erin", name: "Erin" } },
+  ];
   window.dispatchEvent(new Event("visibilitychange"));
-  await dialog.findByText("Accepted by erin");
+  await dialog.findByText("Accepted by Erin");
   expect(dialog.queryByRole("textbox")).toBeNull();
   dialog.getByRole("button", { name: "Done" });
 });
@@ -1063,6 +1078,58 @@ it("replaces the email address someone saw, and not one that came after it", asy
   expect(email).toBe("alex@new.test");
 });
 
+it("changes the name someone saw, everywhere on their page, and not one that came after it", async () => {
+  const user = open();
+  await title("Welcome back, alex");
+  await user.click(await button("Settings"));
+  await user.click(await button("Change name"));
+  person = { ...person, name: "Newer" };
+  window.dispatchEvent(new Event("visibilitychange"));
+  await screen.findByText("Newer");
+  const field = await screen.findByLabelText<HTMLInputElement>("Name");
+  expect(field.value).toBe("alex");
+  await user.clear(field);
+  await user.keyboard("{Enter}");
+  await screen.findByText(/Your name was changed meanwhile/);
+  await user.keyboard("{Enter}");
+  await screen.findByText(/^Use 1 to 100 characters/);
+  expect(person.name).toBe("Newer");
+  await user.type(field, "Alex Stone{Enter}");
+  await screen.findByText("Your name is changed.");
+  expect(person.name).toBe("Alex Stone");
+  await user.keyboard("{Escape}");
+  await title("Welcome back, Alex Stone");
+  await button("Alex Stone, account menu");
+});
+
+it("tells people with the same name apart, on screen and in the name of every control", async () => {
+  const cam = { username: "cam", name: "Alex Stone", role: "editor" };
+  const dan = { username: "dan", name: "Alex Stone", role: "viewer" };
+  const may = { assignable_roles: ["editor", "viewer"], removable: true };
+  members = [
+    ...members,
+    { membership_id: south.membership_id, ...cam, ...may },
+    { membership_id: crm.block_id, ...dan, ...may },
+  ];
+  invitations = [
+    {
+      ...{ invitation_id: crm.block_id, role: "editor", state: "accepted", manageable: true },
+      ...{ created_at: "2026-01-01T10:00:00Z", expires_at: "2026-01-08T10:00:00Z" },
+      ...{ invited_by: cam, accepted_by: dan },
+    },
+  ];
+  const user = open();
+  await user.click(await button("Settings"));
+  await user.click(await button("Workspace"));
+  await button("Remove Alex Stone (cam)");
+  await button("Remove Alex Stone (dan)");
+  await screen.findByRole("combobox", { name: "Role of Alex Stone (cam)" });
+  await screen.findByText(/Accepted by Alex Stone \(dan\)/);
+  const rows = screen.getAllByRole("listitem").map((row) => row.textContent);
+  expect(rows.filter((text) => text.includes("Alex Stone cam"))).toHaveLength(1);
+  expect(rows.filter((text) => text.includes("Alex Stone dan"))).toHaveLength(1);
+});
+
 it("no longer calls it the first workspace once there was one", async () => {
   fresh = true;
   const user = open();
@@ -1094,7 +1161,7 @@ it("keeps the look someone chose in all their workspaces, and leaves other accou
   );
   cleanup();
 
-  person = { account_id: "0d1d6a0e-8c0b-4a35-b0a3-52b2f3c1a9d4", username: "bea" };
+  person = { account_id: "0d1d6a0e-8c0b-4a35-b0a3-52b2f3c1a9d4", username: "bea", name: "bea" };
   open("", elsewhere);
   await button("bea, account menu");
   expect(look()).toBe("default");

@@ -290,7 +290,7 @@ pub(crate) fn same(typed: &str, name: &str) -> bool {
 }
 
 /// A few names as a sentence has them.
-pub(crate) fn names(all: &[&str]) -> String {
+pub(crate) fn names<T: ToString>(all: &[T]) -> String {
     const FEW: usize = 5;
     let (shown, more) = all.split_at(all.len().min(FEW));
     let mut shown: Vec<_> = shown.iter().map(ToString::to_string).collect();
@@ -339,7 +339,7 @@ mod tests {
 
     #[test]
     fn a_sentence_names_a_few_people() {
-        assert_eq!(names(&[]), "nobody");
+        assert_eq!(names::<&str>(&[]), "nobody");
         assert_eq!(names(&["cam"]), "cam");
         assert_eq!(names(&["bea", "cam", "dev"]), "bea, cam and dev");
         let many = ["a", "b", "c", "d", "e", "f", "g"];

@@ -1,6 +1,7 @@
 import type { components } from "@snowblocks/api-client";
 import { useRef, useState } from "react";
 
+import { called, PersonName, PersonPicture } from "@/components/person";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -204,14 +205,14 @@ export function Members({
         {removing && (
           <AlertDialogContent finalFocus={() => (removed.current ? focusHeading() : true)}>
             <AlertDialogTitle>
-              Remove {removing.username} from {workspace.name}?
+              Remove {called(removing)} from {workspace.name}?
             </AlertDialogTitle>
             <AlertDialogDescription>
               They lose access at once. Their account stays.
             </AlertDialogDescription>
             {unconfirmed && (
               <p role="alert" className="text-destructive wrap-anywhere">
-                Could not confirm that {removing.username} was removed. Try again.
+                Could not confirm that {called(removing)} was removed. Try again.
               </p>
             )}
             <div className="mt-2 flex justify-end gap-2">
@@ -259,16 +260,17 @@ function describe(
       failed: false,
       text:
         to === "removed"
-          ? `${member.username} no longer has access to ${workspace}.`
-          : `${member.username} is now ${withArticle(to)}.`,
+          ? `${called(member)} no longer has access to ${workspace}.`
+          : `${called(member)} is now ${withArticle(to)}.`,
     };
   return saved ? undefined : { failed: true, text: refusal(member, status) };
 }
 
-function refusal({ username }: Member, status: number) {
-  if (status === 403) return `You can no longer change ${username}’s access.`;
-  if (status === 409) return `${username}’s access changed meanwhile. Check it and try again.`;
-  return `Could not confirm the change for ${username}. Try again.`;
+function refusal(member: Member, status: number) {
+  const who = called(member);
+  if (status === 403) return `You can no longer change ${who}’s access.`;
+  if (status === 409) return `${who}’s access changed meanwhile. Check it and try again.`;
+  return `Could not confirm the change for ${who}. Try again.`;
 }
 
 function MemberRow({
@@ -284,26 +286,19 @@ function MemberRow({
   changeRole: (role: Role) => void;
   remove: () => void;
 }) {
-  const { username, role, current, assignable_roles, password_reset: reset } = member;
+  const { role, current, assignable_roles, password_reset: reset } = member;
   return (
     <li className="flex min-h-(--item-h) flex-wrap items-center gap-x-3 gap-y-2 py-(--space-2-5)">
-      <span
-        aria-hidden
-        className="grid size-7 shrink-0 place-items-center rounded-full bg-(--wash-press) text-xs font-medium uppercase"
-      >
-        {Array.from(username)[0]}
-      </span>
+      <PersonPicture person={member} />
       <div className="min-w-0 flex-1">
         <p className="flex items-baseline gap-2">
-          <span className="truncate font-medium" title={username}>
-            {username}
-          </span>
+          <PersonName person={member} className="font-medium" />
           {current && <span className="shrink-0 text-text-2">You</span>}
         </p>
         {reset && (
           <p className="text-xs text-pretty wrap-anywhere text-text-2">
             {reset.by
-              ? `Set a new password on ${day(reset.at)} with a link from ${reset.by}`
+              ? `Set a new password on ${day(reset.at)} with a link from ${called(reset.by)}`
               : `Password replaced on ${day(reset.at)} on the computer that runs Snowblocks`}
           </p>
         )}
@@ -320,7 +315,7 @@ function MemberRow({
             }}
           >
             <SelectTrigger
-              aria-label={"Role of " + username}
+              aria-label={"Role of " + called(member)}
               aria-busy={saving}
               className="max-sm:flex-1"
             >
@@ -340,7 +335,7 @@ function MemberRow({
             variant="ghost"
             size="sm"
             className="max-sm:h-11"
-            aria-label={"Remove " + username}
+            aria-label={"Remove " + called(member)}
             disabled={locked}
             focusableWhenDisabled
             onClick={remove}

@@ -94,6 +94,8 @@ export async function browserPasswords(database: Postgres, browser: Browser) {
   await cam.says("Your password is changed. You’re logged out everywhere else.");
   await cam.says("You changed your password");
   assert.equal(await cam.page.getByText("You changed your password").count(), 1);
+  // The question stays until the list of sessions is new, and hides what is behind it.
+  await dialog.waitFor({ state: "hidden" });
   assert.equal(await cam.button(/^Log out/).count(), 1, "A session that ended is still listed");
   assert(await ask.works(bea), "Someone else was signed out");
 

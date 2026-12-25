@@ -211,6 +211,7 @@ describe("Workspace links", () => {
   const account_id = "fbcc382d-6a48-437e-83c0-f320faf88b44";
   const workspace_id = "6996da09-2518-42ce-ab65-2e60e89d2fe5";
 
+  const person = { username: "alex", name: "Alex Stone" };
   const listed = {
     workspace_id,
     membership_id: "0d0f7a52-3c39-4a43-9a7e-1d1ee0a7c8b1",
@@ -227,13 +228,16 @@ describe("Workspace links", () => {
         const path = new URL(request.url).pathname;
         if (path === "/api/health") return jsonResponse({ status: "ok" });
         if (path === "/api/readiness")
-          return jsonResponse({ status: "signed_in", instance_id, account_id, username: "alex" });
+          return jsonResponse({
+            ...{ status: "signed_in", instance_id, account_id },
+            ...person,
+          });
         if (path === "/api/sessions") return jsonResponse([]);
         if (path === "/api/account")
-          return jsonResponse({ email: "alex@example.test", events: [] });
+          return jsonResponse({ ...person, email: "alex@example.test", events: [] });
         requests.push({ path, body: await request.json() });
         if (path === "/api/workspaces")
-          return jsonResponse({ can_create: false, workspaces: [listed] });
+          return jsonResponse({ person, can_create: false, workspaces: [listed] });
         return jsonResponse({ error: "forbidden" }, 403);
       },
     });

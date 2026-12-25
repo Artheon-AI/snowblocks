@@ -19,7 +19,7 @@ export function JoinPage(props: JoinProps) {
   const [busy, setBusy] = useState<Busy>();
   const who = person && (
     <SignedInAs
-      {...{ client, ...person }}
+      {...{ client, person, actor: person.actor }}
       label="Use another account"
       changed={() => changed()}
       locked={busy === "join"}

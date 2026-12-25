@@ -769,7 +769,8 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   await dev.says("Only the Owner and Admins can add apps for everyone in North.");
   // What Dev made stays ticked, and could still be added for Dev alone.
   await dev.page.getByRole("checkbox", { name: "Late", checked: true }).waitFor();
-  assert.equal(await dev.button("Add 1 app").isDisabled(), true);
+  // The page reads the new role after the refusal.
+  await dev.page.getByRole("button", { name: "Add 1 app", disabled: true }).waitFor();
   assert.equal((await read(north)).blocks.length, 3);
 
   // The reply arrives after Alex has moved to another workspace. It changes nothing there.

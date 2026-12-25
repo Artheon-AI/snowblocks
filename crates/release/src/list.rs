@@ -45,6 +45,8 @@ pub enum Part {
     Cli,
     /// The server with everything that it needs.
     Server,
+    /// The desktop app.
+    App,
     /// Something that this program does not know.
     #[serde(other)]
     Other,
@@ -55,6 +57,7 @@ impl fmt::Display for Part {
         f.write_str(match self {
             Self::Cli => "command line",
             Self::Server => "server",
+            Self::App => "desktop app",
             Self::Other => "such part",
         })
     }

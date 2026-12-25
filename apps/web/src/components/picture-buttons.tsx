@@ -38,6 +38,7 @@ export function PictureButtons({
   save,
   look,
   forbidden,
+  small,
 }: {
   what: "photo" | "picture";
   /** The one in place. */
@@ -47,6 +48,8 @@ export function PictureButtons({
   look: () => Promise<unknown>;
   /** Why someone may not do this any more. */
   forbidden?: string;
+  /** As the other buttons around it are. */
+  small?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const choose = useRef<HTMLButtonElement>(null);
@@ -95,11 +98,12 @@ export function PictureButtons({
   }
   const size = "max-sm:h-11 max-sm:flex-1";
   return (
-    <div className="flex min-w-0 flex-col items-end gap-2 max-sm:w-full">
+    <div className="flex min-w-0 flex-col items-end max-sm:w-full">
       <div className="flex gap-2 max-sm:w-full">
         {picture && (
           <Button
             variant="ghost"
+            size={small ? "sm" : "default"}
             className={size}
             aria-label={`Remove the ${what}`}
             disabled={!!pending}
@@ -112,6 +116,7 @@ export function PictureButtons({
         <Button
           ref={choose}
           variant="outline"
+          size={small ? "sm" : "default"}
           className={size}
           aria-label={picture ? `Change the ${what}` : `Upload a ${what}`}
           disabled={!!pending}
@@ -139,7 +144,7 @@ export function PictureButtons({
       </p>
       <div role="alert" className="max-sm:w-full">
         {problem && (
-          <p className="max-w-80 text-pretty text-destructive sm:text-right">
+          <p className="mt-2 max-w-80 text-pretty text-destructive sm:text-right">
             {problem}{" "}
             {unconfirmed && (
               <button

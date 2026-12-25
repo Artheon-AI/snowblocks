@@ -135,6 +135,7 @@ export function WorkspaceDetails({
                 className="size-9 rounded-lg text-sm font-semibold"
               />
               <PictureButtons
+                small
                 what="picture"
                 picture={workspace.picture ?? null}
                 save={save}

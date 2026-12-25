@@ -22,6 +22,8 @@ import {
 } from "./setup.ts";
 import { testKey } from "./sign.ts";
 import { reachesThroughTailscale } from "./tailscale.ts";
+import { updatesAServer, updatesOnThisMac } from "./update.ts";
+import { finishesAnUpdate, isEndedAtAnyMoment } from "./update-stopped.ts";
 
 // The released package on a clean machine: what people do with a release, with its real files and
 // its real script. It serves the files itself. Run it for some machines with their names, and for
@@ -303,6 +305,7 @@ function onMachine(name: string) {
       files,
       on(name, "a server", [runsOnThisMac]),
       on(name, "Tailscale", [servesFromThisMac]),
+      on(name, "an update", [updatesOnThisMac]),
     ];
   // The two systems that have nothing but wget are also those where somebody types.
   const how = ["debian-13", "ubuntu-26.04"].includes(name) ? "talks" : "asks nobody";
@@ -312,6 +315,9 @@ function onMachine(name: string) {
   ];
   if (name === "debian-12")
     all.push(on(name, "setup interrupted", [survivesInterruptions, takesAProxy, finishesHalves]));
+  if (name === "debian-12") all.push(on(name, "an update interrupted", [isEndedAtAnyMoment]));
+  if (name === "debian-13") all.push(on(name, "an update", [updatesAServer]));
+  if (name === "ubuntu-26.04") all.push(on(name, "an update that stopped", [finishesAnUpdate]));
   if (name === "ubuntu-24.04") {
     all.push(on(name, "Tailscale", [reachesThroughTailscale]));
     all.push(on(tooOld, "setup", [refusesOldSystem]));

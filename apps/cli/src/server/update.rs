@@ -93,40 +93,55 @@ fn doing(update: &Update) -> String {
     }
 }
 
-/// Says each step to whoever watches. A program only gets the answer at the end.
-fn watched(last: &mut Option<Stage>, update: &Update) {
-    let before = last.replace(update.stage);
-    if before == *last {
-        return;
-    }
-    output::went_on();
-    let is = |stage| before == Some(stage);
-    if update.stage == Stage::Stopping {
-        output::note_text(&Text::done("Downloaded and checked"));
-        let away = "Nobody can use Snowblocks until this is done.";
-        output::note_text(&Text::default().line(away));
-    } else if is(Stage::Copying) && update.stage == Stage::Starting {
-        output::note_text(&Text::done("Database copied"));
-    } else if update.stage == Stage::Returning {
-        let cause = update.cause().map(|cause| cause.message.as_str());
-        output::note_text(&Text::failed(cause.unwrap_or("That did not work.")));
-    }
-    if !update.is_over() {
-        output::going_on(&doing(update));
+/// Says each step to whoever watches. A program only gets the answer at the end. Some steps take
+/// less time than between two looks, so it says what is done by now and not what was just seen.
+#[derive(Default)]
+struct Watched {
+    is_away: bool,
+    has_copy: bool,
+    returns: bool,
+}
+
+impl Watched {
+    fn says(&mut self, update: &Update) {
+        output::went_on();
+        if update.closed_at.is_some() && !std::mem::replace(&mut self.is_away, true) {
+            output::note_text(&Text::done("Downloaded and checked"));
+            let away = "Nobody can use Snowblocks until this is done.";
+            output::note_text(&Text::default().line(away));
+        }
+        let new = [
+            Stage::Starting,
+            Stage::Opening,
+            Stage::Tidying,
+            Stage::Updated,
+        ];
+        if new.contains(&update.stage) && !std::mem::replace(&mut self.has_copy, true) {
+            output::note_text(&Text::done("Database copied"));
+        }
+        if let (Stage::Returning, Some(cause)) = (update.stage, update.cause())
+            && !std::mem::replace(&mut self.returns, true)
+        {
+            output::note_text(&Text::failed(&cause.message));
+        }
+        if !update.is_over() {
+            output::going_on(&doing(update));
+        }
     }
 }
 
 impl Server<'_> {
     pub(super) async fn update(&self) -> Result<Outcome, Problem> {
         self.rule(&["update"])?;
-        let mut last = None;
-        let mut watched = |update: &Update| {
-            if !self.call.json {
-                watched(&mut last, update);
+        let quiet = self.call.json;
+        let mut watched = Watched::default();
+        let mut says = |update: &Update| {
+            if !quiet {
+                watched.says(update);
             }
         };
-        let done = update(self.system, &mut watched).await;
-        if !self.call.json {
+        let done = update(self.system, &mut says).await;
+        if !quiet {
             output::went_on();
         }
         Ok(ended(&done?, &self.call.here))

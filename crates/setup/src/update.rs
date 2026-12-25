@@ -108,6 +108,9 @@ pub async fn update(system: &dyn System, said: &mut dyn FnMut(&Update)) -> Resul
     let layout = system.layout();
     let before = last_update(system)?;
     let goes_on = before.as_ref().is_some_and(Update::is_unfinished);
+    if goes_on && let Some(before) = &before {
+        said(before);
+    }
     let mut began = lock(system);
     let end = Instant::now() + DECIDING;
     // Whoever has it can be about to say where the releases are. Before that nobody should ask.

@@ -61,7 +61,7 @@ export async function refuses(
 
 const all = [
   ...["status", "start", "stop", "restart", "logs", "autostart", "autostart off", "setup-code"],
-  ...["recover ines -", "uninstall --yes", "uninstall --delete-data"],
+  ...["update", "recover ines -", "uninstall --yes", "uninstall --delete-data"],
 ];
 /** For anybody, because nobody can do anything about it by becoming an administrator. */
 export async function hasNoServer(place: Place) {

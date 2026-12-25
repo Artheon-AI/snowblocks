@@ -7,10 +7,10 @@ import { identify, isAlive, processes } from "../postgres.ts";
 // a name of their own for each home, and are only ever addressed by that whole name.
 
 const domain = `gui/${String(process.getuid?.())}`;
-/** What people reach ends first, and the database last. */
-const services = ["web", "snowblocks", "database", "logs"];
+/** What starts the others ends first, then what people reach, and the database last. */
+const services = ["update", "web", "snowblocks", "database", "logs"];
 /** The run that made it is part of the name, so that another one knows when nobody needs it. */
-const known = /^(snowblocks\.test\.(\d+)-\d([\da-z]+))\.(?:web|snowblocks|database|logs)$/;
+const known = /^(snowblocks\.test\.(\d+)-\d([\da-z]+))\.(?:update|web|snowblocks|database|logs)$/;
 
 let count = 0;
 /** Another one each time. Short, because it becomes part of the path to a socket. */

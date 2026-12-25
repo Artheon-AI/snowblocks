@@ -63,6 +63,7 @@ import { checkTeamCommands } from "./team-commands.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, fits } from "./team.mts";
 import { browserTerminals, checkTerminals } from "./terminals.mts";
+import { browserUpdating } from "./updating.mts";
 import { checkVersionCommands } from "./version-commands.mts";
 import { checkCommandsWithoutDatabase } from "./waiting-commands.mts";
 import { checkLateDatabase } from "./waiting.mts";
@@ -1899,6 +1900,7 @@ const browserJourneys: Record<string, Journey> = {
   "terminals-browser": async (a, _, open) => browserTerminals(a, await open()),
   "logos-browser": async (a, _, open) => browserLogos(a, await open()),
   "block-edits-browser": async (a, _, open) => browserBlockEdits(a, await open()),
+  "updating-browser": async (a, _, open) => browserUpdating(a, await open()),
   "workspace-name-browser": async (a, _, open) => browserWorkspaceName(a, await open()),
 };
 /** Those about coming back, where each browser has its own ways to sleep and to store. */

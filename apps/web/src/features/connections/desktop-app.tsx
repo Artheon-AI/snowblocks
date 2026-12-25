@@ -1,5 +1,4 @@
 import type { SnowblocksApiClient } from "@snowblocks/api-client";
-import type { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, type AnyRouter, type RouterHistory } from "@tanstack/react-router";
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
@@ -20,6 +19,7 @@ import {
 import { carriedTo, holdOnly } from "@/lib/held-link";
 import { readSecret, type Invitation, type SecretPage } from "@/lib/invitation";
 import {
+  comesBack,
   isOwn,
   machineHost,
   nameOwn,
@@ -30,6 +30,7 @@ import {
   type Trouble,
 } from "@/lib/machine";
 import { newCache } from "@/lib/query-cache";
+import { watchUpdates } from "@/lib/updating";
 import { afterForms } from "@/sync/unsaved";
 import { Address } from "./address";
 import { Connect } from "./connect-form";
@@ -54,7 +55,7 @@ export function DesktopApp({
   show,
 }: {
   start: Start;
-  show: (router: AnyRouter, cache: QueryClient) => ReactNode;
+  show: (router: AnyRouter, session: Session) => ReactNode;
 }) {
   // undefined until the host answers.
   const [connections, setConnections] = useState<Connection[]>();
@@ -96,7 +97,7 @@ export function DesktopApp({
             if (isOwn(connection.address)) void look();
           },
         });
-        session = { client, cache };
+        session = { client: watchUpdates(client), cache };
         sessions.set(connection.id, session);
       }
       return session;
@@ -121,9 +122,9 @@ export function DesktopApp({
         if (error === "moved") void refresh();
       });
     }
-    /** Whether a page of it can be on screen. One that was there before stays while it starts. */
+    /** Whether a page of it can be on screen. One that was there before stays until it is back. */
     function runs() {
-      if (own.condition !== "starting") return own.condition === "running";
+      if (!comesBack(own)) return own.condition === "running";
       return !!on && !isAway && !!latestStatus(sessionOf(on).cache);
     }
     function leaveOut(value: boolean) {
@@ -141,7 +142,7 @@ export function DesktopApp({
       own = now;
       nameOwn(now.address);
       setMachine(now);
-      if (now.condition === "starting")
+      if (comesBack(now))
         setTimeout(() => {
           if (at === looks) void look();
         }, 1000);
@@ -361,7 +362,7 @@ export function DesktopApp({
           {away ? (
             <Away desktop={context} connection={shown} />
           ) : (
-            show(visit.router, app.sessionOf(shown).cache)
+            show(visit.router, app.sessionOf(shown))
           )}
           {lacking === shown.id && (
             <NeedsNewerServer host={hostOf(shown)} dismiss={() => setLacking(undefined)} />

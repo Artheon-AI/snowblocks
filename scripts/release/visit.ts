@@ -34,7 +34,7 @@ export const wayTo = (machine: Machine): Way =>
 export async function visit(
   machine: Machine,
   path: string,
-  { body, cookie = "" }: { body?: object; cookie?: string } = {},
+  { body, cookie = "", options = "" }: { body?: object; cookie?: string; options?: string } = {},
 ) {
   const way = wayTo(machine);
   const file = `${way.work}/body`;
@@ -46,7 +46,7 @@ ${body ? JSON.stringify(body) : ""}
 END
     visit="${way.through}"
     if command -v curl >/dev/null; then
-      $visit curl -sSi --max-time 20 ${way.options ?? ""} ${all} \\
+      $visit curl -sSi --max-time 20 ${way.options ?? ""} ${options} ${all} \\
         ${body ? `--data-binary @${file}` : ""} ${way.origin}${path}
     else
       $visit wget -qSO- --timeout=20 --tries=1 --content-on-error ${all} \\

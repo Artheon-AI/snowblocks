@@ -18,7 +18,7 @@ See [README.md](README.md) for the product idea. Keep internal planning in Notio
 ## From start to handoff
 
 - **Start** in a checkout of your own with a fresh, seeded instance: `just setup` once, then `just fresh`.
-- **In each ticket**, use what you changed with `just snowblocks` as the people it affects and run `just affected`. [`verify-snowblocks`](.agents/skills/verify-snowblocks/SKILL.md) explains how to drive the app. The CLI is part of the product, so a feature is finished when its command exists, reads well in text and JSON, and is on its page in the feature map. Extend its seed data if the seed does not show it yet. Report what you ran and what remains unverified.
+- **In each ticket**, use what you changed with `just snowblocks` as the people it affects and run `just affected`. [`verify-snowblocks`](.agents/skills/verify-snowblocks/SKILL.md) explains how to drive the app. The CLI and the tools of agents are part of the product. So a feature is finished when its command and its tool exist or have a written reason, the command reads well in text and JSON, and both are on its page in the feature map. Extend its seed data if the seed does not show it yet. Report what you ran and what remains unverified.
 - **The last ticket of a spec** verifies the integrated app. Run [`snowblocks-review`](.agents/skills/snowblocks-review/SKILL.md) in place of the built-in `code-review` and fix step of `/implement-spec`, then follow [handoff.md](docs/agents/handoff.md) to a green pull request.
 - **Pull requests** open as drafts. Leave a green one open by default. Merge only when explicitly requested. If requested during implementation or later, verify the final revision and merge once green without asking again. A PR unchanged since its review needs no second retrospective.
 
@@ -56,7 +56,7 @@ When a correction repeats, add its rule here with a check. Drop a rule once its 
 | Test databases never outlive their run for long. The next run removes those of a killed one. | `scripts/postgres.ts`, `just test-runner` on demand |
 | Every write takes a turn, every query is checked, and only the turn writes the history. | Clippy with `clippy.toml`, `just check-sql` |
 | The saved queries fit the migrations. | `just check-queries`, also in CI |
-| The feature map shows every command and operation, and the CLI takes what it shows. | A test in `apps/cli-dev/src/map.rs`, in `just verify` |
+| The feature map shows every command with its tool or the reason for none, and every operation, and the CLI takes what it shows. | A test in `apps/cli-dev/src/map.rs`, in `just verify` |
 | Whatever the command line suggests or asks names the instance and workspace it is about. | `apps/web/test/suggestions.mts`, in `just test-snowblocks` |
 | The program that people install holds nothing for development. | `apps/cli/tests/released.rs`, in `just verify` |
 | Whatever we pass on has its license in the package, starts on the systems we promise and names no folder of who built it. | `just release-files` stops otherwise |

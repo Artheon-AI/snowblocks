@@ -162,7 +162,11 @@ mod tests {
         let list = serde_json::to_string(&tools()).unwrap();
         // English text has about four bytes to a token and JSON fewer.
         let tokens = (list.len() + INSTRUCTIONS.len()) / 3;
-        assert!(tokens < 10_000, "The tools take some {tokens} tokens");
+        // They took 5,600 when this was written, which leaves room for two more.
+        assert!(
+            tokens < 6_000,
+            "The tools take some {tokens} tokens. Say it in fewer words, or raise this and say why."
+        );
         assert!(INSTRUCTIONS.len() <= 512, "Some programs read no further");
     }
 

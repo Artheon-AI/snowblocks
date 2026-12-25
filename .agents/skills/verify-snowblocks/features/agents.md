@@ -6,7 +6,9 @@ A person lets a program such as Claude Code or Codex work as them, and it does w
 
 - **Connecting:** the program registers itself, opens a page in the browser, and gets an access for an hour that it renews.
 - **The page** names the program as its own claim, the instance, the account and where the access goes. **Allow** and **Don’t allow**.
-- **Tools** at `/mcp`, made from the actions in `crates/actions`. Those that ask for a password, take a file or belong to one machine are no tools, and say why there.
+- **Tools** at `/mcp`, made from the actions in `crates/actions`. Those that ask for a password, take a file or belong to one machine are no tools, and say why there. Each page here has the tool beside the command.
+- **Answers** in few words, with a link into the app. A refusal says what the person is here and what to do next.
+- **What it takes away:** its own access, a sign-in, the domain, a member or a workspace. Those that nobody can undo are marked, so that its program asks the person.
 - **Seeing and disconnecting:** each person has a list of their own agents, in Settings and as `agent list` and `agent disconnect`. Nobody has one of someone else.
 - **Connect your agent** in **Get started**, done once an agent of that person is connected.
 - **Agents in the cloud:** the page says when they cannot reach the instance, under **Other**.
@@ -51,6 +53,8 @@ As Adam, choose **Codex** or **Claude Code**, copy the command, and run it as un
 ### With the official client
 
 `node apps/web/test/instance.mts --browser --only=agents-browser` connects one on an instance of its own, allows it in a browser, adds a block that a second member sees, and refuses. It needs `just web-build` and a built server.
+
+`--only=tools-commands` does the same for the work itself, without a browser: one agent sets up a workspace, invites someone and arranges blocks, the agent of another person joins, and both see who did what.
 
 ### By hand, without a program
 

@@ -1,6 +1,6 @@
 # Snowblocks shell prototype
 
-Run `just prototype` and open [the prototype](http://127.0.0.1:5173/prototype). It draws one shell over a synthetic workspace: the live app, plus the features we plan next. The shell is decided: its layout has no options left to switch. The design system is decided too. It is called Station, and it has no options left either. Open [the design page](http://127.0.0.1:5173/design) to see every token and part, and read [DESIGN.md](../../../../DESIGN.md) for the rules.
+Run `just prototype` and open [the prototype](http://127.0.0.1:5173/prototype). It draws one shell over a synthetic workspace: the live app, plus the features we plan next. The shell is decided: its layout has no options left to switch. What is open is [how blocks and apps are chosen](#to-decide). The design system is decided too. It is called Station, and it has no options left either. Open [the design page](http://127.0.0.1:5173/design) to see every token and part, and read [DESIGN.md](../../../../DESIGN.md) for the rules.
 
 The shell borrows its layout from Discord. Blocks stand in a rail where Discord puts servers, and a block's pages fill the list where Discord puts channels. Home and Inbox are fixed at the top of that rail, your account at its foot, and the blocks scroll between them. Get started joins Home and Inbox above Home until the workspace is ready. They are pages of their own, with no page list. The title bar holds Back, Forward and search, then the tabs, with the address and Help at the right. That is the bar of Discord's desktop app, which the web app we mapped does not have.
 
@@ -10,9 +10,10 @@ What exists on `main` looks, reads and behaves the same here. When the live app 
 
 These parts are only here:
 
-- Native blocks with their pages and records, the Inbox, automations, plugins and app connections.
-- The catalogue of blocks. The live app adds a block by its web address, and the catalogue links to that form.
-- In Get started, the steps for a first block, your agent and your data.
+- Native blocks with their pages and records, the Inbox, automations and plugins.
+- The window behind the plus, with native blocks and known apps. The live app adds a block by its web address, which is "Add your own app" here.
+- Personal blocks, and taking a block off your own rail.
+- In Get started, the steps for your blocks, your apps, your agent and your data.
 - In Settings, every page except Account, General and Overview, and on those three the avatar and the rules for joining.
 - Records, filters and commands that create a record, in search.
 
@@ -20,6 +21,7 @@ These decisions are newer than the live app:
 
 - The first screen asks where Snowblocks should run, and a server is claimed with its setup link.
 - Snowblocks on this machine can move to a server.
+- An external block is a link and nothing more. Snowblocks does not connect to the app, and the groups that Settings once shared with everyone are gone.
 - The desktop app creates accounts, signs in, joins and sets passwords in its own window.
 
 ## Design system
@@ -60,12 +62,27 @@ Station takes its look from a polar research station: matte steel, off-white and
 - Get started is its own tile at the top of the rail, above Home, until the workspace is ready.
 - Get started asks before it goes away, and Help brings it back. Only the Owner and Admins see it.
 - Help is a place with a list of its own pages: Getting around, Keyboard shortcuts and What's new.
-- The Owner and Admins add, edit and remove blocks for everyone. Editors and Viewers use them, and arrange their own rail.
+- An external block opens outside Snowblocks. Nothing connects to it, shows a status for it or searches in it. Your agent sees which app you use for a job, and works there through that app's own MCP server if it has one.
+- The Owner and Admins add, edit and remove workspace blocks. A new one lands at the end of everyone's rail.
+- Anyone can take a workspace block off their own rail. It stays off until they add it back with the plus, and search and links still open it. Removing it from the workspace is another action, with a question. Nothing is locked onto a rail.
+- Everyone can add an external block for themselves. A person in the corner of its tile marks it. The Owner and Admins choose Everyone or Just me, and can later share a personal block of their own. There is no way back.
+- The plus in the rail is there for every role. One click adds one block, the window stays open for the next, and a second click undoes it.
+- "Add your own app" is always in the window. A search that finds nothing offers it with the name filled in.
+- An app whose address differs per customer asks for the missing part and shows the whole address.
+- Settings, Workspace, Blocks lists what the workspace has. Folders are personal.
 - A change that was refused, or whose outcome nobody knows, is told in the corner and stays until it is dealt with. When the connection is lost, a line under the page header says that the page may be out of date.
 - Settings open in a window. A switch at the top moves between You, Workspace and Snowblocks instance, and each page is a stack of cards. The server is the backend as a whole. An instance is one deployment of it on some machine.
 - A click on an external block selects it. A preference under Settings opens it straight away instead.
 - Inbox is a list with a reading pane, with no tray in the title bar. Its filters are All, Unread and one Source menu. On a phone the list fills the screen, and an open item gets one header with Back and a stepper.
 - On a phone, the page fills the screen and one drawer holds the navigation. In a block the drawer is the rail, with your account at its foot, and the block's pages. On Home and Inbox it is the rail alone. The page stays in view beside it, blurred. Open tabs are behind a button in the header.
+
+## To decide
+
+These three choices are open. They stand at the top of the panel, each with a hint on what an option tries, and in the address.
+
+- Choose native blocks, in Get started: [Inline](http://127.0.0.1:5173/prototype?at=start&scenario=first&domain=ip), [Window](http://127.0.0.1:5173/prototype?at=start&scenario=first&domain=ip&choose=window&o=choose-blocks) or [By job](http://127.0.0.1:5173/prototype?at=start&scenario=first&domain=ip&choose=jobs). By job takes in the step for external apps too.
+- Browse apps, in the window behind the plus and in Get started: [List](http://127.0.0.1:5173/prototype?at=home&rail=off&o=add), [Logo grid](http://127.0.0.1:5173/prototype?at=home&rail=off&o=add&browse=grid) or [Jobs beside apps](http://127.0.0.1:5173/prototype?at=home&rail=off&o=add&browse=jobs).
+- How many apps: Full with 35, Medium with 24 or Short with 12. Add `apps=medium` or `apps=short` to any of these.
 
 ## Ways in
 
@@ -78,6 +95,7 @@ See also [the address of Snowblocks on this machine](http://127.0.0.1:5173/proto
 Press `\` or choose States in the bar to open the panel. It lists what to look at.
 
 - Workspace: [six months in](http://127.0.0.1:5173/prototype?at=home), [native blocks only](http://127.0.0.1:5173/prototype?scenario=native), [external tools only](http://127.0.0.1:5173/prototype?scenario=external), [one block](http://127.0.0.1:5173/prototype?scenario=one), [first visit](http://127.0.0.1:5173/prototype?scenario=first&domain=ip).
+- Blocks: [the plus as an Admin](http://127.0.0.1:5173/prototype?at=home&role=admin&rail=off&o=add), [as an Editor](http://127.0.0.1:5173/prototype?at=home&role=editor&rail=off&o=add), [one taken off the rail](http://127.0.0.1:5173/prototype?at=home&rail=off), [a personal one](http://127.0.0.1:5173/prototype?at=b/gmail&rail=own), [sharing it](http://127.0.0.1:5173/prototype?at=home&rail=own&o=share-block:gmail), [an address that differs per customer](http://127.0.0.1:5173/prototype?at=home&o=add-app:n8n), [a search that finds nothing](http://127.0.0.1:5173/prototype?at=home&o=add:Ledgerly) and [the list in Settings](http://127.0.0.1:5173/prototype?set=workspace/blocks).
 - Look: [Default](http://127.0.0.1:5173/prototype?at=b/crm/companies) and [Compact](http://127.0.0.1:5173/prototype?at=b/crm/companies&look=compact). It is the same choice as in Settings, and both show what the other set.
 - Address: [your own domain](http://127.0.0.1:5173/prototype?at=home), [the IP address](http://127.0.0.1:5173/prototype?at=home&domain=ip), [this machine](http://127.0.0.1:5173/prototype?at=home&domain=local) and [what a Viewer sees](http://127.0.0.1:5173/prototype?at=home&domain=ip&role=viewer).
 - Role: [Owner](http://127.0.0.1:5173/prototype?set=workspace/general), [Admin](http://127.0.0.1:5173/prototype?set=workspace/general&role=admin), [Editor](http://127.0.0.1:5173/prototype?set=workspace/general&role=editor), [Viewer](http://127.0.0.1:5173/prototype?set=workspace/general&role=viewer) and [the new Owner after a transfer](http://127.0.0.1:5173/prototype?at=home&role=handed).
@@ -94,7 +112,7 @@ Press `\` or choose States in the bar to open the panel. It lists what to look a
 - Click Home's search box or press `⌘K`. Type `hal` to see the preview, or `new deal` to reach the commands.
 - Press `⌘K` for search, `G H` for Home, `G I` for Inbox and `⌘,` for Settings. Press `⌥↑` and `⌥↓` to step through a block's pages, and `⌘⌥↑` and `⌘⌥↓` to step through blocks.
 - Open a CRM record. Change how this record opens from its peek, or set a default for the current view from the view controls.
-- Choose [First visit](http://127.0.0.1:5173/prototype?scenario=first&domain=ip), name the workspace and press Enter. You land on Get started. Add a block, skip the rest, then open Get started again from Help.
+- Choose [First visit](http://127.0.0.1:5173/prototype?scenario=first&domain=ip), name the workspace and press Enter. You land on Get started. Add your blocks, skip the rest, then open Get started again from Help.
 - Choose [Phone](http://127.0.0.1:5173/prototype?at=home&device=phone) and open the drawer from the top left. On Home it is the rail alone. Tap a block and its pages join it. Open the [Inbox on a phone](http://127.0.0.1:5173/prototype?at=inbox&device=phone), filter by source and open an item.
 - Copy the URL to share a layout and location. Add `bare=1` to hide the prototype bar. Rail order, folders, preferences and checklist progress reset on reload.
 
@@ -116,6 +134,6 @@ The browser renders the app in its own frame so device sizes affect dialogs and 
 
 ## Change the shell
 
-The shell lives in `shells/`: `rail.tsx` lays out the frame and the phone's drawer, `rail-tiles.tsx` draws the rail, `rail-drag.tsx` moves its tiles, `rail-list.tsx` the page list, `rail-chrome.tsx` the title bar and the account, and `rail-model.ts` holds rail order, folders and page headings. Home lives in `pages/home.tsx`, the Inbox in `pages/inbox.tsx`, search in `shared/palette.tsx` and notices in `shared/notices.tsx`. The screens before the shell are `pages/entry*.tsx`, the settings pages `pages/settings*.tsx`, and the windows that add, edit and remove a block `pages/block-forms.tsx`. Forms and questions share the windows in `shared/form-window.tsx`. The shell renders `Content` from `shared/content.tsx` once. Use the actions in `nav.ts` for navigation. Keep sample data synthetic and use the local shadcn components and the theme's tokens. Write no colour, radius or shadow by hand in a component, and never ask which look is on: read a token.
+The shell lives in `shells/`: `rail.tsx` lays out the frame and the phone's drawer, `rail-tiles.tsx` draws the rail, `rail-drag.tsx` moves its tiles, `rail-list.tsx` the page list, `rail-chrome.tsx` the title bar and the account, and `rail-model.ts` holds rail order, folders and page headings. Home lives in `pages/home.tsx`, the Inbox in `pages/inbox.tsx`, search in `shared/palette.tsx` and notices in `shared/notices.tsx`. The screens before the shell are `pages/entry*.tsx`, the settings pages `pages/settings*.tsx`, and the forms and questions about one block `pages/block-forms.tsx`. The known apps are in `apps.ts` and their logos in `logos/`, with the source of each. The window behind the plus is `pages/add-window.tsx`, `pages/adding.tsx` holds what it offers, `pages/browse-apps.tsx` the ways to browse and `pages/choose-blocks.tsx` the first step of Get started. Forms and questions share the windows in `shared/form-window.tsx`. The shell renders `Content` from `shared/content.tsx` once. Use the actions in `nav.ts` for navigation. Keep sample data synthetic and use the local shadcn components and the theme's tokens. Write no colour, radius or shadow by hand in a component, and never ask which look is on: read a token.
 
-`tweaks.ts` holds the states above and mirrors each one to the URL. Nothing in it is an open question about the shell or the design: theme and look are choices the product keeps.
+`tweaks.ts` holds the states above and mirrors each one to the URL. The group `decide` holds the open questions. When one is decided, delete the other options and the tweak. Theme and look are choices the product keeps.

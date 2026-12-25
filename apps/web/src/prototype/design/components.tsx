@@ -18,6 +18,8 @@ import { type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 import { Meter, SearchField, SectionEmpty, Status } from "../blocks/kit";
+import { APPS } from "../apps";
+import { AppIcon } from "../shared/identity";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
@@ -78,6 +80,22 @@ function RailExample() {
   );
 }
 
+function LogoExample() {
+  return (
+    <Stage className="flex flex-col gap-4">
+      {(["rail", "xs"] as const).map((size) => (
+        <ul key={size} className="flex flex-wrap gap-2">
+          {APPS.map((app) => (
+            <li key={app.id} title={app.name}>
+              <AppIcon app={app} size={size} />
+            </li>
+          ))}
+        </ul>
+      ))}
+    </Stage>
+  );
+}
+
 export function Components() {
   return (
     <Section
@@ -94,6 +112,13 @@ export function Components() {
 
       <Group title="Block tiles">
         <RailExample />
+      </Group>
+
+      <Group
+        title="App logos"
+        note="An external app keeps its own logo, in full colour on a white plate in both themes. Each is sized by its own weight, so they look equal. A corner is cut for the mark: an arrow for everyone’s, a person for one only you see."
+      >
+        <LogoExample />
       </Group>
 
       <Group

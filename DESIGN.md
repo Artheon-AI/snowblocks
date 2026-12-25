@@ -168,6 +168,10 @@ components:
     textColor: "#ffffff"
     rounded: "{rounded.tile}"
     size: "40px"
+  app-tile:
+    backgroundColor: "#ffffff"
+    rounded: "{rounded.tile}"
+    size: "40px"
   count:
     backgroundColor: "{colors.signal-fill}"
     textColor: "{colors.on-signal}"
@@ -344,6 +348,10 @@ A tab has a 5px corner and holds an icon, a name and a close button. Tabs sit 2p
 ### Block tiles
 
 A square with a 6px corner, filled with one paint under a white glyph. It has a faint lit top edge and a shaded foot, like matte paint, and no gloss. The open block has a 2px ring of the window's colour and then a ring of ink. Under the pointer it brightens by 7%. A count sits on the lower right corner. A dot at the rail's edge marks a block with something unread, and a taller bar marks the open one.
+
+An external app keeps its own logo, unaltered and in full colour, on a white plate in both themes (`--plate`). A hairline over the logo closes the plate on light surfaces (`--plate-line`). The logo is sized by its weight and not by its box, so a full square stands smaller than a thin mark and all of them look equal. An app without a logo here gets a painted tile with a glyph or its first letter.
+
+The upper right corner of an external block is cut out for a small mark. An arrow says that it opens outside Snowblocks. A person says that it is a personal block, which only this member sees. The two never stand together, and native blocks carry neither.
 
 Blocks are reordered by dragging, the way Discord reorders servers. The rail holds still while a block is dragged. A copy of the tile follows the pointer and the tile itself dims to 40% in its place. A line of the attention colour, drawn in the gap between two tiles, marks where the block would land. The line is wider than a tile, so it shows either side of the copy held over it. Over the middle of another block, that block takes a ring of the attention colour and no line is drawn, and a release there makes a folder of the two. An open folder that would take the block shows a thin ring of the same colour around its tray. Where a release would change nothing, nothing is marked. On release the tiles change place once. A release away from the rail, or Escape, sends the copy back.
 

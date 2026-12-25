@@ -68,7 +68,6 @@ for (const set of [
   "you/agents",
   "workspace/general",
   "workspace/blocks",
-  "workspace/connections",
   "workspace/plugins",
   "workspace/automations",
   "instance/overview",
@@ -88,10 +87,16 @@ for (const page of ["help", "help/shortcuts", "help/new"]) {
   cases.push(`at=${page}&device=phone&theme=dark`);
 }
 for (const overlay of [
-  "catalogue",
-  "add-block",
+  "add",
+  "add:Ledgerly",
+  "add:apps",
+  "add-app",
+  "add-app:n8n",
+  "add-app:jira",
+  "add-app:make",
   "edit-block:linear",
   "remove-block:linear",
+  "remove-block:crm",
   "invite",
   "end-setup",
   "new-workspace",
@@ -100,6 +105,26 @@ for (const overlay of [
 ]) {
   cases.push(`o=${overlay}`);
   cases.push(`o=${overlay}&device=phone&theme=dark`);
+}
+// Every way to browse, at every amount of apps, for whoever adds blocks and whoever adds their own.
+for (const apps of ["full", "medium", "short"]) {
+  for (const browse of ["list", "grid", "jobs"]) {
+    const how = `browse=${browse}&apps=${apps}`;
+    cases.push(`o=add&rail=off&role=admin&${how}`);
+    cases.push(`o=add&rail=off&role=editor&${how}&look=compact&theme=dark`);
+    cases.push(`o=add&rail=off&role=viewer&${how}&device=phone`);
+    cases.push(`o=add&rail=off&${how}&device=tablet`);
+    cases.push(`at=start&scenario=first&o=add:apps&${how}`);
+  }
+  cases.push(`at=start&scenario=first&choose=jobs&apps=${apps}`);
+  cases.push(`at=start&scenario=first&choose=jobs&apps=${apps}&device=phone&theme=dark`);
+}
+for (const device of ["desktop", "tablet", "phone"]) {
+  cases.push(`at=start&scenario=first&device=${device}`);
+  cases.push(`at=start&scenario=first&choose=window&o=choose-blocks&device=${device}`);
+  cases.push(`at=home&rail=both&device=${device}`);
+  cases.push(`at=b/gmail&rail=own&device=${device}`);
+  cases.push(`o=share-block:gmail&rail=own&device=${device}`);
 }
 for (const step of [
   "where",
@@ -301,6 +326,30 @@ const linesUp: Step = async (page) => {
     throw new Error(`Home and the two headers stand at ${rows.join(", ")}`);
   if (small.length > 0) throw new Error(`Lower than 24px: ${small.join(", ")}`);
 };
+const rightClick =
+  (selector: string): Step =>
+  (page) =>
+    page.locator(selector).first().click({ button: "right", timeout: 4000 });
+const expectRail =
+  (blocks: string[]): Step =>
+  async (page) => {
+    const found = await railOrder(page);
+    // An app that is not listed gets an id that starts with "own".
+    if (found.length !== blocks.length || blocks.some((id, at) => !found[at]?.startsWith(id)))
+      throw new Error(`The rail holds ${found.join(", ")}`);
+  };
+const PLUS = 'nav [data-rail="add"]';
+const NATIVE = [
+  "Leads",
+  "Outreach",
+  "CRM",
+  "Booking",
+  "Automations",
+  "Advertising",
+  "Content",
+  "Knowledge",
+  "Projects",
+];
 const listWidth = (page: Page) =>
   page.evaluate(
     () => document.querySelector('nav[aria-label="CRM pages"]')?.getBoundingClientRect().width ?? 0,
@@ -340,7 +389,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       click("input"),
       type("Atlas Works"),
       press("Enter"),
-      expectVisible("[aria-label='Add your first block, to do']"),
+      expectVisible("[aria-label='Choose your blocks, to do']"),
       expectGone("[data-step=domain]"),
       click("button[aria-label^='Address']"),
       expectText("Only this machine can open it."),
@@ -429,7 +478,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     ],
   },
   {
-    name: "name the workspace, add a block, end setup, then find Get started again in Help",
+    name: "name the workspace, choose blocks, end setup, then find Get started again in Help",
     query: "scenario=first",
     steps: [
       click("input"),
@@ -443,9 +492,12 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
           .getAttribute("data-rail");
         if (first !== "start") throw new Error(`The rail starts with ${String(first)}`);
       },
-      click("[data-step=block] button"),
-      click("[data-step=block] button:has-text('CRM')"),
-      expectVisible("[aria-label='Add your first block, done']"),
+      expectVisible("button:text-is('Add 9 blocks')"),
+      click("[data-step=block] [role=checkbox][aria-label='Content']"),
+      click("[data-step=block] [role=checkbox][aria-label='Advertising']"),
+      click("button:text-is('Add 7 blocks')"),
+      expectVisible("[aria-label='Choose your blocks, done']"),
+      expectRail(["leads", "outreach", "crm", "booking", "automations", "knowledge", "projects"]),
       click("button:has-text('Skip setup')"),
       click("[role=alertdialog] button:has-text('Skip setup')"),
       expectUrl("at=home"),
@@ -456,11 +508,62 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     ],
   },
   {
-    name: "add an app by its web address, change it, then remove it",
+    name: "choose no blocks at all, then only one",
+    query: "at=start&scenario=first&choose=window",
+    steps: [
+      click("button:has-text('Choose blocks')"),
+      ...NATIVE.map((name) => click(`[role=dialog] [role=checkbox][aria-label="${name}"]`)),
+      expectVisible("[role=dialog] button:text-is('Continue without blocks')"),
+      click("[role=dialog] [role=checkbox][aria-label='CRM']"),
+      click("[role=dialog] button:text-is('Add 1 block')"),
+      expectGone("[role=dialog]"),
+      expectRail(["crm"]),
+      expectVisible("[aria-label='Choose your blocks, done']"),
+    ],
+  },
+  {
+    name: "choose by job: Attio in place of CRM, both for Projects, an own app and an address",
+    query: "at=start&scenario=first&choose=jobs",
+    steps: [
+      click("[data-job=crm] button[aria-haspopup]"),
+      click("[role=menuitemcheckbox]:has-text('Attio')"),
+      expectVisible("[data-job=crm] [role=checkbox][aria-checked=false]"),
+      click("[data-job=projects] button[aria-haspopup]"),
+      click("[role=menuitemcheckbox]:has-text('Jira')"),
+      type("tidewater"),
+      expectText("https://tidewater.atlassian.net"),
+      press("Enter"),
+      click("[data-job=projects] [role=checkbox]"),
+      expectVisible("[data-job=projects] [role=checkbox][aria-checked=true]"),
+      click("[data-job=everyday] button[aria-haspopup]"),
+      click("[role=menuitem]:has-text('Add your own app')"),
+      type("Ledgerly"),
+      press("Tab"),
+      type("https://ledgerly.example.com"),
+      press("Enter"),
+      click("button:text-is('Add 8 blocks and 3 apps')"),
+      expectRail([
+        "leads",
+        "outreach",
+        "booking",
+        "automations",
+        "advertising",
+        "content",
+        "knowledge",
+        "projects",
+        "attio",
+        "jira",
+        "own",
+      ]),
+      expectVisible("[aria-label='Choose your blocks and apps, done']"),
+    ],
+  },
+  {
+    name: "add your own app, change it, then remove it",
     query: "at=home",
     steps: [
-      click('[aria-label="Add a block"]'),
-      click("button:has-text('Add an app by its web address')"),
+      click(PLUS),
+      click("button:has-text('Add your own app')"),
       type("Ledger"),
       press("Tab"),
       type("ledger"),
@@ -469,7 +572,10 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       press("Meta+a"),
       type("https://ledger.example.com"),
       press("Enter"),
-      expectVisible("main button:has-text('Open')"),
+      expectVisible('[data-block][aria-label^="Ledger"]'),
+      press("Escape"),
+      expectGone("[role=dialog]"),
+      click('[data-block][aria-label^="Ledger"]'),
       click("main [aria-label^='Edit']"),
       press("Meta+a"),
       type("Books"),
@@ -482,6 +588,134 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     ],
   },
   {
+    name: "a search by another name finds the app, and one that finds nothing offers to add it",
+    query: "at=home",
+    steps: [
+      click(PLUS),
+      type("GoHighLevel"),
+      expectVisible('[data-offer="highlevel"]'),
+      press("Meta+a"),
+      type("Facebook Ads"),
+      expectVisible('[data-offer="meta-ads-manager"]'),
+      press("Meta+a"),
+      type("Ledgerly"),
+      expectText("No app called “Ledgerly” here"),
+      click("button:has-text('Add Ledgerly')"),
+      async (page) => {
+        const name = await page.getByLabel("Name", { exact: true }).inputValue();
+        if (name !== "Ledgerly") throw new Error(`The name is filled in as "${name}"`);
+      },
+      // Escape closes the form and leaves the window behind it.
+      press("Escape"),
+      expectText("No app called “Ledgerly” here"),
+    ],
+  },
+  {
+    name: "take a block off the rail, undo it, take it off again and bring it back with the plus",
+    query: "at=home&role=viewer",
+    steps: [
+      rightClick('[data-block="crm"]'),
+      click("[role=menuitem]:has-text('Remove from my rail')"),
+      expectGone('nav [data-block="crm"]'),
+      click("button:has-text('Undo')"),
+      expectVisible('nav [data-block="crm"]'),
+      rightClick('[data-block="crm"]'),
+      async (page) => {
+        if ((await page.locator("[role=menuitem]:has-text('workspace')").count()) > 0)
+          throw new Error("A Viewer can remove a block from the workspace");
+      },
+      click("[role=menuitem]:has-text('Remove from my rail')"),
+      expectGone('nav [data-block="crm"]'),
+      // Search still opens it, and that does not put it back.
+      press("Meta+k"),
+      type("Companies"),
+      click("[role=dialog] [cmdk-item]:has-text('Companies')"),
+      expectUrl("b/crm/companies"),
+      expectGone('nav [data-block="crm"]'),
+      click(PLUS),
+      click('[data-offer="crm"]'),
+      expectVisible('nav [data-block="crm"]'),
+      async (page) => {
+        const last = (await railOrder(page)).at(-1);
+        if (last !== "crm") throw new Error(`The last tile is ${String(last)}`);
+      },
+    ],
+  },
+  {
+    name: "add an app just for me, share it, and it cannot become personal again",
+    query: "at=home&browse=grid",
+    steps: [
+      click(PLUS),
+      click(
+        "[role=dialog] [role=radio]:has-text('Just me'), [role=dialog] label:has-text('Just me')",
+      ),
+      click('[data-offer="slack"]'),
+      press("Escape"),
+      click('[data-block="slack"]'),
+      expectText("Only you see this block"),
+      click("main button:has-text('Share with everyone')"),
+      click("[role=alertdialog] button:has-text('Share')"),
+      expectGone("text=Only you see this block"),
+      rightClick('[data-block="slack"]'),
+      expectVisible("[role=menuitem]:has-text('Remove from workspace')"),
+      expectGone("[role=menuitem]:has-text('Share')"),
+    ],
+  },
+  {
+    name: "add an app with one click and undo it in the window",
+    query: "at=home",
+    steps: [
+      click(PLUS),
+      click('[data-offer="apollo"]'),
+      expectVisible('nav [data-block="apollo"]'),
+      expectVisible("[role=dialog]"),
+      click('[data-offer="apollo"]'),
+      expectGone('nav [data-block="apollo"]'),
+    ],
+  },
+  {
+    name: "the arrow keys walk the offers and Enter adds one",
+    query: "at=home&browse=grid",
+    steps: [
+      click(PLUS),
+      press("ArrowDown"),
+      press("ArrowDown"),
+      press("ArrowRight"),
+      async (page) => {
+        const id = await page.evaluate(
+          () => document.activeElement?.getAttribute("data-offer") ?? "nothing",
+        );
+        if (id === "nothing") throw new Error("The arrow keys reached no offer");
+        await page.keyboard.press("Enter");
+        await page.locator(`nav [data-block="${id}"]`).waitFor({ timeout: 4000 });
+      },
+    ],
+  },
+  {
+    name: "remove a block from the workspace and add it back from Settings",
+    query: "at=home",
+    steps: [
+      async (page) => page.goto(`http://127.0.0.1:${port}/prototype?set=workspace/blocks&bare=1`),
+      click("[role=dialog] button[aria-label='Remove Outreach']"),
+      click("[role=alertdialog] button:has-text('Remove')"),
+      expectGone("[role=dialog] button[aria-label='Remove Outreach']"),
+      expectGone('nav [data-block="outreach"]'),
+      click("[role=dialog] button:has-text('Add a block')"),
+      click('[data-offer="outreach"]'),
+      expectVisible('nav [data-block="outreach"]'),
+    ],
+  },
+  {
+    name: "what an agent can do with an app opens from the keyboard",
+    query: "at=home",
+    steps: [
+      click(PLUS),
+      press("Shift+Tab"),
+      press("Enter"),
+      expectText("Attio’s official MCP server"),
+    ],
+  },
+  {
     name: "an Editor uses an external block and has no way to change it",
     query: "at=b/linear&role=editor",
     steps: [
@@ -489,9 +723,32 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       async (page) => {
         for (const gone of ["main [aria-label^='Edit']", "main [aria-label^='Remove']"])
           if ((await page.locator(gone).count()) > 0) throw new Error(`An Editor sees ${gone}`);
-        if ((await page.locator('nav [aria-label="Add a block"]').count()) > 0)
-          throw new Error("An Editor can add a block");
       },
+    ],
+  },
+  {
+    name: "an Editor adds an app of their own and is offered nothing for everyone",
+    query: "at=home&role=editor&rail=off",
+    steps: [
+      click('nav [aria-label="Add to your rail"]'),
+      expectVisible('[data-offer="content"]'),
+      async (page) => {
+        if ((await page.locator('[data-offer="advertising"]').count()) > 0)
+          throw new Error("An Editor is offered a native block");
+        if ((await page.getByText("Everyone", { exact: true }).count()) > 0)
+          throw new Error("An Editor is asked who an app is for");
+      },
+      click('[data-offer="n8n"]'),
+      type("tidewater"),
+      press("Enter"),
+      press("Escape"),
+      click('[data-block="n8n"]'),
+      expectText("https://tidewater.app.n8n.cloud"),
+      expectText("Only you see this block"),
+      expectGone("main button:has-text('Share')"),
+      click("main [aria-label^='Remove']"),
+      click("[role=alertdialog] button:has-text('Remove')"),
+      expectGone('[data-block="n8n"]'),
     ],
   },
   {

@@ -15,6 +15,7 @@ import { Route as CreateRouteImport } from './routes/create'
 import { Route as JoinRouteImport } from './routes/join'
 import { Route as ResetRouteImport } from './routes/reset'
 import { Route as SetupRouteImport } from './routes/setup'
+import { Route as AgentRequestRouteImport } from './routes/agent.$request'
 import { Route as ConnectRequestRouteImport } from './routes/connect.$request'
 import { Route as InstancesInstanceIdWorkspacesWorkspaceIdRouteImport } from './routes/instances.$instanceId.workspaces.$workspaceId'
 
@@ -48,6 +49,11 @@ const SetupRoute = SetupRouteImport.update({
   path: '/setup',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AgentRequestRoute = AgentRequestRouteImport.update({
+  id: '/agent/$request',
+  path: '/agent/$request',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ConnectRequestRoute = ConnectRequestRouteImport.update({
   id: '/connect/$request',
   path: '/connect/$request',
@@ -67,6 +73,7 @@ export interface FileRoutesByFullPath {
   '/join': typeof JoinRoute
   '/reset': typeof ResetRoute
   '/setup': typeof SetupRoute
+  '/agent/$request': typeof AgentRequestRoute
   '/connect/$request': typeof ConnectRequestRoute
   '/instances/$instanceId/workspaces/$workspaceId': typeof InstancesInstanceIdWorkspacesWorkspaceIdRoute
 }
@@ -77,6 +84,7 @@ export interface FileRoutesByTo {
   '/join': typeof JoinRoute
   '/reset': typeof ResetRoute
   '/setup': typeof SetupRoute
+  '/agent/$request': typeof AgentRequestRoute
   '/connect/$request': typeof ConnectRequestRoute
   '/instances/$instanceId/workspaces/$workspaceId': typeof InstancesInstanceIdWorkspacesWorkspaceIdRoute
 }
@@ -88,6 +96,7 @@ export interface FileRoutesById {
   '/join': typeof JoinRoute
   '/reset': typeof ResetRoute
   '/setup': typeof SetupRoute
+  '/agent/$request': typeof AgentRequestRoute
   '/connect/$request': typeof ConnectRequestRoute
   '/instances/$instanceId/workspaces/$workspaceId': typeof InstancesInstanceIdWorkspacesWorkspaceIdRoute
 }
@@ -100,6 +109,7 @@ export interface FileRouteTypes {
     | '/join'
     | '/reset'
     | '/setup'
+    | '/agent/$request'
     | '/connect/$request'
     | '/instances/$instanceId/workspaces/$workspaceId'
   fileRoutesByTo: FileRoutesByTo
@@ -110,6 +120,7 @@ export interface FileRouteTypes {
     | '/join'
     | '/reset'
     | '/setup'
+    | '/agent/$request'
     | '/connect/$request'
     | '/instances/$instanceId/workspaces/$workspaceId'
   id:
@@ -120,6 +131,7 @@ export interface FileRouteTypes {
     | '/join'
     | '/reset'
     | '/setup'
+    | '/agent/$request'
     | '/connect/$request'
     | '/instances/$instanceId/workspaces/$workspaceId'
   fileRoutesById: FileRoutesById
@@ -131,6 +143,7 @@ export interface RootRouteChildren {
   JoinRoute: typeof JoinRoute
   ResetRoute: typeof ResetRoute
   SetupRoute: typeof SetupRoute
+  AgentRequestRoute: typeof AgentRequestRoute
   ConnectRequestRoute: typeof ConnectRequestRoute
   InstancesInstanceIdWorkspacesWorkspaceIdRoute: typeof InstancesInstanceIdWorkspacesWorkspaceIdRoute
 }
@@ -179,6 +192,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SetupRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/agent/$request': {
+      id: '/agent/$request'
+      path: '/agent/$request'
+      fullPath: '/agent/$request'
+      preLoaderRoute: typeof AgentRequestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/connect/$request': {
       id: '/connect/$request'
       path: '/connect/$request'
@@ -203,6 +223,7 @@ const rootRouteChildren: RootRouteChildren = {
   JoinRoute: JoinRoute,
   ResetRoute: ResetRoute,
   SetupRoute: SetupRoute,
+  AgentRequestRoute: AgentRequestRoute,
   ConnectRequestRoute: ConnectRequestRoute,
   InstancesInstanceIdWorkspacesWorkspaceIdRoute:
     InstancesInstanceIdWorkspacesWorkspaceIdRoute,

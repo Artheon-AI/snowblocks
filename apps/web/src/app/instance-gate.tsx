@@ -14,6 +14,7 @@ import { SignIn } from "@/features/account/sign-in";
 import { OtherConnections } from "@/features/connections/connections";
 import { Replaced } from "@/features/connections/replaced";
 import { TooOld } from "@/features/connections/too-old";
+import { ApproveAgent } from "@/features/instance/approve-agent";
 import { ApproveClient, type ClientRequest } from "@/features/instance/approve-client";
 import { ApproveTerminal } from "@/features/instance/approve-terminal";
 import { ClaimForm } from "@/features/instance/claim-form";
@@ -39,6 +40,8 @@ export type InstanceGateProps = {
   request?: ClientRequest;
   /** The last part of the link that a terminal shows, waiting for approval as well. */
   terminal?: string;
+  /** The last part of the link of an agent. */
+  agent?: string;
   /** Someone came to join a workspace, with the link in memory. */
   joining?: boolean;
   /** Someone forgot their password, or opened a link to set a new one. */
@@ -89,6 +92,7 @@ export function InstanceGate({
   destination,
   request,
   terminal,
+  agent,
   joining = false,
   resetting = false,
   settingUp = false,
@@ -277,12 +281,14 @@ export function InstanceGate({
           loggedOut={loggedOut}
         />
       );
-    if (terminal)
+    const Approve = agent ? ApproveAgent : ApproveTerminal;
+    const link = agent ?? terminal;
+    if (link)
       return (
-        <ApproveTerminal
+        <Approve
           actor={actor}
           key={actor.account_id}
-          request={terminal}
+          request={link}
           client={apiClient}
           username={state.username}
           refresh={reset}
@@ -445,7 +451,7 @@ export function InstanceGate({
       {(state?.status === "claimed" || state?.status === "session_ended") && (
         <SignIn
           key={state.instance_id}
-          beside={!!request || !!terminal}
+          beside={!!request || !!terminal || !!agent}
           client={apiClient}
           instanceId={state.instance_id}
           changed={(issued) =>
@@ -469,6 +475,7 @@ export function InstanceGate({
         !creating &&
         !request &&
         !terminal &&
+        !agent &&
         (state?.status === "claimed" ||
           state?.status === "session_ended" ||
           state?.status === "setup_required") && (

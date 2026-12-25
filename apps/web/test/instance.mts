@@ -24,6 +24,7 @@ import {
 import { checkAddresses } from "./addresses.mts";
 import { browserAdding } from "./adding.mts";
 import { checkAppSignIn } from "./app-sign-in.mts";
+import { browserAgents } from "./agents.mts";
 import { browserArrange } from "./arrange.mts";
 import { browserConverge } from "./converge.mts";
 import { checkPace } from "./pace.mts";
@@ -1852,6 +1853,7 @@ const browserJourneys: Record<string, Journey> = {
   },
   "personal-browser": async (a, _, open) => browserPersonal(a, await open()),
   "share-browser": async (a, _, open) => browserShare(a, await open()),
+  "agents-browser": async (a, _, open) => browserAgents(a, await open()),
   "terminals-browser": async (a, _, open) => browserTerminals(a, await open()),
   "logos-browser": async (a, _, open) => browserLogos(a, await open()),
   "block-edits-browser": async (a, _, open) => browserBlockEdits(a, await open()),

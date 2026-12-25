@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.username AS \"username!\", a.name AS \"name!\", a.email AS \"email!\",\n            v.what AS \"what?: Happened\", maker.username AS \"by?\",\n            maker.name AS \"by_name?\",\n            to_char(v.at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS \"at?\",\n            v.times AS \"times?\"\n        FROM active_session($1,$2,$3) actor JOIN accounts a ON a.id = actor.account_id\n        LEFT JOIN LATERAL (SELECT o.what, o.by, max(o.at) AS at, max(o.id) AS last,\n                count(*) AS times, row_number() OVER (ORDER BY max(o.id) DESC) AS place\n            FROM account_events o WHERE o.account_id = a.id\n            GROUP BY o.what, o.by, (o.at AT TIME ZONE 'UTC')::date) v\n            ON v.place <= 10 OR v.at > now() - interval '30 days'\n        LEFT JOIN accounts maker ON maker.id = v.by\n        ORDER BY v.last DESC",
+  "query": "SELECT a.username AS \"username!\", a.name AS \"name!\", a.email AS \"email!\",\n            p.id::text AS \"photo?\", v.what AS \"what?: Happened\", maker.username AS \"by?\",\n            maker.name AS \"by_name?\",\n            to_char(v.at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS \"at?\",\n            v.times AS \"times?\"\n        FROM active_session($1,$2,$3) actor JOIN accounts a ON a.id = actor.account_id\n        LEFT JOIN pictures p ON p.account_id = a.id\n        LEFT JOIN LATERAL (SELECT o.what, o.by, max(o.at) AS at, max(o.id) AS last,\n                count(*) AS times, row_number() OVER (ORDER BY max(o.id) DESC) AS place\n            FROM account_events o WHERE o.account_id = a.id\n            GROUP BY o.what, o.by, (o.at AT TIME ZONE 'UTC')::date) v\n            ON v.place <= 10 OR v.at > now() - interval '30 days'\n        LEFT JOIN accounts maker ON maker.id = v.by\n        ORDER BY v.last DESC",
   "describe": {
     "columns": [
       {
@@ -38,6 +38,12 @@
       },
       {
         "ordinal": 3,
+        "name": "photo?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
         "name": "what?: Happened",
         "type_info": "Text",
         "origin": {
@@ -48,7 +54,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "by?",
         "type_info": "Text",
         "origin": {
@@ -59,7 +65,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "by_name?",
         "type_info": "Text",
         "origin": {
@@ -70,13 +76,13 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "at?",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "times?",
         "type_info": "Int8",
         "origin": "Expression"
@@ -93,6 +99,7 @@
       false,
       false,
       false,
+      null,
       false,
       false,
       false,
@@ -100,5 +107,5 @@
       null
     ]
   },
-  "hash": "a97befd25d11316ff9dc4b6eb6506ce5986f64a9a9a639faeac0556b9009529d"
+  "hash": "4cf6fb54dd1cdb74b4284d09740c430c1e96d009fbf67d769ef9719d2429487d"
 }

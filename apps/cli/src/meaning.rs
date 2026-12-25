@@ -10,9 +10,10 @@ use crate::operations::{Field, Operation, Values, plain};
 use crate::outcome::Problem;
 use crate::program::Caller;
 
-/// Never written down. The names are those of requests and of answers.
-const SECRETS: [&str; 8] = [
-    "password", "current", "secret", "form", "code", "verifier", "token", "link",
+/// Never written down. The names are those of requests and of answers. An image is no secret, but it
+/// is somebody's face and far too long to read.
+const SECRETS: [&str; 9] = [
+    "password", "current", "secret", "form", "code", "verifier", "token", "link", "image",
 ];
 /// Names one change, so that sending it again never does it twice.
 pub(crate) const ONCE: [&str; 3] = ["operation_id", "creation_id", "form"];

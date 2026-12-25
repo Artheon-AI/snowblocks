@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import type { Browser } from "playwright";
 
 import { inviter } from "./invitations.mts";
+import { photo, png } from "./picture-files.mts";
 import { post, webOrigin, workspacePassword } from "./support.mts";
 import { expect, fits, seedTeam, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
-/** Someone changes their name, and whoever sees them hears of it without reloading. */
+/** Someone changes their name or photo, and whoever sees them has it without reloading. */
 export async function browserNames(database: Postgres, browser: Browser) {
   const { running, instance_id } = await seedTeam(database, "names-browser");
   const { url } = running;
@@ -112,6 +113,42 @@ export async function browserNames(database: Postgres, browser: Browser) {
   await late.getByText(/^Your name was changed meanwhile/).waitFor();
   await late.getByRole("button", { name: "Cancel" }).tap();
   await elsewhere.says("Welcome back, Nora");
+
+  // Without a picture there is the first letter.
+  async function choose(who: typeof cam, button: string, name: string, buffer: Buffer) {
+    const chooser = who.page.waitForEvent("filechooser");
+    await who.page.getByRole("button", { name: button }).tap();
+    const mimeType = name.endsWith("png") ? "image/png" : "image/jpeg";
+    await (await chooser).setFiles({ name, mimeType, buffer });
+  }
+  const listed = members.filter({ hasText: /Nora\s*alex/ });
+  const menu = elsewhere.page.getByRole("button", { name: "Nora, account menu" });
+  const place = elsewhere.page.getByRole("button", { name: "North, Switch workspace" });
+  for (const where of [listed, menu, place]) {
+    await where.getByText("N", { exact: true }).waitFor();
+    assert.equal(await where.locator("img").count(), 0);
+  }
+
+  // A photo reaches the list of an Admin and the other device of its person, and the picture of the
+  // workspace everyone in it.
+  await choose(alex, "Upload a photo", "portrait.jpg", photo());
+  await listed.locator("img").waitFor();
+  await menu.locator("img").waitFor();
+  await choose(dev, "Upload a picture", "logo.png", png(300, 200, [20, 90, 160]));
+  await place.locator("img").waitFor();
+  await fits(dev.page);
+  // An Editor sees it in the settings of the workspace and cannot change it.
+  await cam.page.getByRole("button", { name: "Workspace", exact: true }).tap();
+  await cam.says("Your role");
+  assert.equal(await cam.page.getByRole("button", { name: /picture/ }).count(), 0);
+
+  // Removing them brings the letters back.
+  await alex.page.getByRole("button", { name: "Remove the photo" }).tap();
+  await dev.page.getByRole("button", { name: "Remove the picture" }).tap();
+  for (const where of [listed, menu, place]) {
+    await where.getByText("N", { exact: true }).waitFor();
+    await where.locator("img").waitFor({ state: "detached" });
+  }
 
   for (const { context } of [alex, elsewhere, cam, dev]) await context.close();
   await running.stop();

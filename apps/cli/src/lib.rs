@@ -43,6 +43,7 @@ mod operations;
 mod outcome;
 mod output;
 mod person;
+mod picture;
 mod program;
 mod rail;
 mod refusal;

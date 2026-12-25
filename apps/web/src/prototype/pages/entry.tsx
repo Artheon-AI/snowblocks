@@ -4,81 +4,73 @@
 //
 // The step is the overlay "entry/<step>", so every screen has its own address.
 import { ArrowUpRight, ChevronLeft, ChevronRight, Laptop, Link2, Server } from "lucide-react";
-import {
-  useEffect,
-  useId,
-  useState,
-  type ComponentType,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useId, useState, type ComponentType } from "react";
 
 import { cn } from "@/lib/utils";
 
 import { WORKSPACES } from "../data";
 import { closeOverlay, openOverlay } from "../nav";
-import { WindowButtons } from "../shared/window-buttons";
 import { SERVER_IP } from "../shared/address";
-import { WorkspaceAvatar } from "../shared/identity";
-import { store, useProto } from "../state";
+import { WindowButtons } from "../shared/window-buttons";
+import { useProto } from "../state";
 import { setTweak, useTweak } from "../tweaks";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "../ui/card";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "../ui/field";
+import { Card, CardContent, CardFooter } from "../ui/card";
+import { Field, FieldGroup, FieldLabel } from "../ui/field";
 import { Input } from "../ui/input";
 import { Spinner } from "../ui/spinner";
+import { ConnectionEnds, Connections, NewAddress } from "./entry-connections";
+import { Join, JoinAs, JoinEnds, PasteLink } from "./entry-join";
+import {
+  AccountFields,
+  ENTRY,
+  enter,
+  Head,
+  Host,
+  OWN_DOMAIN,
+  Said,
+  show,
+  SignedInAs,
+  submit,
+  TextField,
+  TextLink,
+  WithGoogle,
+} from "./entry-parts";
 import { INSTALL } from "./install";
 import { Progress } from "./move-server";
 import { CodeBlock } from "./settings-parts";
 import { restartFirstRun } from "./start-model";
 
-type Step =
-  | "where"
-  | "server"
-  | "local"
-  | "connect"
-  | "create"
-  | "signin"
-  | "code"
-  | "google"
-  | "join"
-  | "forgot"
-  | "reset"
-  | "command-line";
-
-export const ENTRY = "entry/";
-const show = (step: Step) => openOverlay(`${ENTRY}${step}`);
-
-const OWN_DOMAIN = "blocks.tidewater.example";
-/** The server answers and the person is in. */
-function enter() {
-  setTweak("scenario", "mix");
-  store.set({ at: "home", settings: null, peek: null });
-  closeOverlay();
-}
-
 export default function Entry() {
-  const step = useProto((s) => s.overlay?.slice(ENTRY.length)) as Step;
+  const step = useProto((s) => s.overlay?.slice(ENTRY.length)) ?? "signin";
   const app = useTweak("host") === "app";
   // Which server the forms talk to. A setup link and this machine change it.
   const [host, setHost] = useState(OWN_DOMAIN);
-  const [from, setFrom] = useState<Step>("signin");
+  const [from, setFrom] = useState("signin");
+  // Whoever comes from a workspace is signed in, and goes back to it.
+  const [signedIn] = useState(step === "paste-link" || step === "connections");
 
-  const back: Partial<Record<Step, Step>> = app
-    ? {
-        server: "where",
-        local: "where",
-        connect: "where",
-        create: host === "this machine" ? "where" : "server",
-        signin: "connect",
-        join: "connect",
-        code: "signin",
-        google: from,
-        forgot: "signin",
-        reset: "forgot",
-      }
-    : { code: "signin", google: from, forgot: "signin", reset: "forgot" };
+  const back: Record<string, string> = {
+    ...(app && {
+      server: "where",
+      local: "where",
+      connect: "where",
+      create: host === "this machine" ? "where" : "server",
+      signin: "connect",
+      join: "connect",
+      "new-address": "connections",
+      known: "connections",
+    }),
+    ...(signedIn && app && { where: "connections" }),
+    code: "signin",
+    google: from,
+    forgot: "signin",
+    reset: "forgot",
+    "signin-create": "paste-link",
+    "join-signin": "join",
+    ...(!signedIn && !app && { "paste-link": "signin" }),
+  };
   const previous = back[step];
 
   return (
@@ -88,12 +80,12 @@ export default function Entry() {
         className="flex h-(--bar-h) shrink-0 items-center gap-2 pl-(--bar-start)"
       >
         {app && <WindowButtons />}
-        {previous && (
+        {(previous ?? (signedIn && ["paste-link", "connections"].includes(step))) && (
           <Button
             variant="ghost"
             size="sm"
             className="text-text-2 hover:text-foreground"
-            onClick={() => show(previous)}
+            onClick={() => (previous ? show(previous) : closeOverlay())}
           >
             <ChevronLeft data-icon="inline-start" />
             Back
@@ -105,7 +97,7 @@ export default function Entry() {
           key={step}
           className={cn(
             "page-in m-auto w-full",
-            step === "where" || step === "server" ? "max-w-md" : "max-w-sm",
+            ["where", "server", "connections"].includes(step) ? "max-w-md" : "max-w-sm",
           )}
         >
           {step === "where" && <Where />}
@@ -138,11 +130,13 @@ export default function Entry() {
             />
           )}
           {step === "create" && <CreateAccount host={host === OWN_DOMAIN ? SERVER_IP : host} />}
-          {step === "signin" && (
+          {step === "setup" && <Setup />}
+          {SIGN_IN[step] && (
             <SignIn
+              step={step}
               host={host}
               onGoogle={() => {
-                setFrom("signin");
+                setFrom(step);
                 if (app) show("google");
                 else enter();
               }}
@@ -160,99 +154,17 @@ export default function Entry() {
               }}
             />
           )}
+          {step === "paste-link" && <PasteLink signedIn={signedIn} />}
+          {step === "join-as" && <JoinAs />}
+          <JoinEnds step={step} />
           {step === "forgot" && <Forgot />}
           {step === "reset" && <Reset />}
+          {step === "connections" && <Connections />}
+          {step === "new-address" && <NewAddress />}
+          <ConnectionEnds step={step} />
+          <Ends step={step} />
           {step === "command-line" && <CommandLine host={host} />}
         </div>
-      </div>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------- pieces
-
-function Head({ title, children }: { title: ReactNode; children?: ReactNode }) {
-  return (
-    <CardHeader>
-      <CardTitle className="text-lg">{title}</CardTitle>
-      {children !== undefined && (
-        <CardDescription className="text-pretty">{children}</CardDescription>
-      )}
-    </CardHeader>
-  );
-}
-
-/** The app has no address bar, so each form names the server that gets the password. */
-function Host({ children }: { children: ReactNode }) {
-  return <span className="font-medium text-foreground">{children}</span>;
-}
-
-function TextField({
-  label,
-  value,
-  type = "text",
-  autoComplete,
-  hint,
-  aside,
-  autoFocus = false,
-}: {
-  label: string;
-  value: string;
-  type?: string;
-  autoComplete: string;
-  hint?: string;
-  aside?: ReactNode;
-  autoFocus?: boolean;
-}) {
-  const id = useId();
-  return (
-    <Field>
-      <div className="flex items-center justify-between gap-2">
-        <FieldLabel htmlFor={id}>{label}</FieldLabel>
-        {aside}
-      </div>
-      <Input
-        id={id}
-        type={type}
-        defaultValue={value}
-        autoComplete={autoComplete}
-        autoFocus={autoFocus}
-        className="h-9"
-      />
-      {hint && <FieldDescription>{hint}</FieldDescription>}
-    </Field>
-  );
-}
-
-function TextLink({ children, onClick }: { children: ReactNode; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="rounded-sm text-sm text-text-2 underline decoration-hair-3 underline-offset-3 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      {children}
-    </button>
-  );
-}
-
-const submit = (run: () => void) => (event: FormEvent) => {
-  event.preventDefault();
-  run();
-};
-
-/** Shown once an administrator has turned Google on. Without it there is no trace of it. */
-function WithGoogle({ onClick }: { onClick: () => void }) {
-  if (useTweak("login") !== "google") return null;
-  return (
-    <div className="flex flex-col gap-(--space-4)">
-      <Button type="button" variant="outline" size="lg" className="w-full" onClick={onClick}>
-        Continue with Google
-      </Button>
-      <div className="flex items-center gap-3 text-xs text-faint">
-        <span className="h-px flex-1 bg-hair" />
-        or
-        <span className="h-px flex-1 bg-hair" />
       </div>
     </div>
   );
@@ -265,7 +177,7 @@ const CHOICES: {
   title: string;
   about: string;
   recommended?: boolean;
-  to: Step;
+  to: string;
 }[] = [
   {
     icon: Server,
@@ -338,7 +250,7 @@ function OnServer({ onLink }: { onLink: () => void }) {
               placeholder={`https://${SERVER_IP}/setup#…`}
               autoComplete="off"
               spellCheck={false}
-              className="h-9"
+              className="h-(--ctl-lg)"
             />
           </Field>
         </CardContent>
@@ -390,20 +302,7 @@ function CreateAccount({ host }: { host: string }) {
         </Head>
         <CardContent>
           <FieldGroup>
-            <TextField label="Username" value="mara" autoComplete="username" autoFocus />
-            <TextField
-              label="Email"
-              value="mara@tidewater.example"
-              type="email"
-              autoComplete="email"
-            />
-            <TextField
-              label="Password"
-              value="a long synthetic password"
-              type="password"
-              autoComplete="new-password"
-              hint="At least 15 characters."
-            />
+            <AccountFields username="mara" />
           </FieldGroup>
         </CardContent>
         <CardFooter>
@@ -454,7 +353,7 @@ function Connect({
               autoComplete="off"
               spellCheck={false}
               autoFocus
-              className="h-9"
+              className="h-(--ctl-lg)"
             />
           </Field>
         </CardContent>
@@ -469,34 +368,117 @@ function Connect({
   );
 }
 
-function SignIn({ host, onGoogle }: { host: string; onGoogle: () => void }) {
-  const second = useTweak("login") === "code";
+/**
+ * A browser on a server that nobody has set up yet. The setup link carries the code, so only
+ * somebody who typed the address by hand is asked for it.
+ */
+function Setup() {
   return (
-    <form onSubmit={submit(() => (second ? show("code") : enter()))}>
+    <form
+      onSubmit={submit(() => {
+        restartFirstRun();
+        setTweak("domain", "ip");
+      })}
+    >
       <Card>
-        <Head title="Sign in">
-          To <Host>{host}</Host>
+        <Head title="Set up Snowblocks">
+          Create the first account. It will be the administrator.
         </Head>
-        <CardContent className="flex flex-col gap-(--space-4)">
-          <WithGoogle onClick={onGoogle} />
+        <CardContent>
           <FieldGroup>
-            <TextField label="Username or email" value="mara" autoComplete="username" autoFocus />
             <TextField
-              label="Password"
-              value="a long synthetic password"
+              label="Setup code"
+              value="a synthetic code"
               type="password"
-              autoComplete="current-password"
-              aside={<TextLink onClick={() => show("forgot")}>Forgot your password?</TextLink>}
+              autoComplete="one-time-code"
+              hint={
+                <>
+                  Run <code className="font-mono text-xs">snowblocks server setup-code</code> on the
+                  server to get one.
+                </>
+              }
+              autoFocus
             />
+            <AccountFields username="mara" autoFocus={false} />
           </FieldGroup>
         </CardContent>
         <CardFooter>
           <Button type="submit" className="w-full">
-            Sign in
+            Create account
           </Button>
         </CardFooter>
       </Card>
     </form>
+  );
+}
+
+/** The same form with another reason to be here. The first one is the plain sign-in. */
+const SIGN_IN: Record<string, { title: string; text?: string }> = {
+  signin: { title: "Sign in" },
+  ended: {
+    title: "Your session ended. Sign in again.",
+    text: "You were logged out on this device, or your password changed. If that wasn’t you, set a new password.",
+  },
+  "signin-create": {
+    title: "Sign in to create a workspace",
+    text: "Only the administrator can create one.",
+  },
+  "reset-done": {
+    title: "Your new password is set",
+    text: "You’re logged out everywhere, so sign in with the new one.",
+  },
+  "join-signin": { title: `Sign in to join ${WORKSPACES[0]?.name ?? ""}` },
+};
+
+function SignIn({ step, host, onGoogle }: { step: string; host: string; onGoogle: () => void }) {
+  const second = useTweak("login") === "code";
+  const about = SIGN_IN[step];
+  const next = () => {
+    if (step === "join-signin") show("join-as");
+    else if (second) show("code");
+    else enter();
+  };
+  return (
+    <>
+      <form onSubmit={submit(next)}>
+        <Card>
+          <Head title={about?.title}>
+            {about?.text ?? (
+              <>
+                To <Host>{host}</Host>
+              </>
+            )}
+          </Head>
+          <CardContent className="flex flex-col gap-(--space-4)">
+            <WithGoogle onClick={onGoogle} />
+            <FieldGroup>
+              <TextField label="Username or email" value="mara" autoComplete="username" autoFocus />
+              <TextField
+                label="Password"
+                value="a long synthetic password"
+                type="password"
+                autoComplete="current-password"
+                aside={<TextLink onClick={() => show("forgot")}>Forgot your password?</TextLink>}
+              />
+            </FieldGroup>
+          </CardContent>
+          <CardFooter>
+            <Button type="submit" className="w-full">
+              Sign in
+            </Button>
+          </CardFooter>
+        </Card>
+      </form>
+      {(step === "signin" || step === "ended") && (
+        <Button
+          variant="ghost"
+          className="mt-(--space-3) w-full"
+          onClick={() => show("paste-link")}
+        >
+          Join or create a workspace
+        </Button>
+      )}
+    </>
   );
 }
 
@@ -522,7 +504,7 @@ function Code() {
               inputMode="numeric"
               autoComplete="one-time-code"
               autoFocus
-              className="h-9 font-mono tracking-[0.2em]"
+              className="h-(--ctl-lg) font-mono tracking-[0.2em]"
             />
           </Field>
         </CardContent>
@@ -564,92 +546,38 @@ function InBrowser({ onBack }: { onBack: () => void }) {
   );
 }
 
-function Join({ host, onGoogle }: { host: string; onGoogle: () => void }) {
-  const workspace = WORKSPACES[0];
-  if (!workspace) return null;
-  return (
-    <form onSubmit={submit(enter)}>
-      <Card>
-        <CardHeader className="gap-3">
-          <WorkspaceAvatar workspace={workspace} size="md" />
-          <div className="flex flex-col gap-1">
-            <CardTitle className="text-lg">Join {workspace.name}</CardTitle>
-            <CardDescription className="text-pretty">
-              Mara Voss invited you. Create your account on <Host>{host}</Host>.
-            </CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-(--space-4)">
-          <WithGoogle onClick={onGoogle} />
-          <FieldGroup>
-            <TextField label="Username" value="jonas" autoComplete="username" autoFocus />
-            <TextField
-              label="Email"
-              value="jonas@tidewater.example"
-              type="email"
-              autoComplete="email"
-            />
-            <TextField
-              label="Password"
-              value="a long synthetic password"
-              type="password"
-              autoComplete="new-password"
-              hint="At least 15 characters."
-            />
-          </FieldGroup>
-        </CardContent>
-        <CardFooter className="flex-col gap-(--space-3)">
-          <Button type="submit" className="w-full">
-            Join
-          </Button>
-          <TextLink onClick={() => show("signin")}>I already have an account here</TextLink>
-        </CardFooter>
-      </Card>
-    </form>
-  );
-}
-
 /**
  * The link that `snowblocks login` prints leads here, on any device. Opening it does nothing. Whoever
  * sent the link could be a stranger, so the page asks for the code and says what they would get.
  */
 function CommandLine({ host }: { host: string }) {
-  const [answer, setAnswer] = useState<"allowed" | "refused" | null>(null);
-  if (answer) {
-    return (
-      <Card>
-        <Head title={answer === "allowed" ? "You’re signed in there" : "Nobody was signed in"}>
-          {answer === "allowed"
-            ? "Go back to the terminal. You can end this session in Settings."
-            : "If you didn’t start this, you can close the page."}
-        </Head>
-      </Card>
-    );
-  }
   return (
-    <Card>
-      <Head title="Sign in to the command line?">
-        A terminal that calls itself <Host>mara-vps</Host> wants to use <Host>{host}</Host> as{" "}
-        <Host>mara</Host>.
-      </Head>
-      <CardContent className="flex flex-col gap-(--space-4)">
-        <p className="rounded-lg border bg-(--wash) py-(--space-4) text-center font-mono text-2xl tracking-[0.12em]">
-          BXKR-PMTW
-        </p>
-        <p className="text-sm text-pretty text-muted-foreground">
-          Allow it only if you started this and your terminal shows the same code. It can then do
-          everything you can.
-        </p>
-      </CardContent>
-      <CardFooter className="gap-2">
-        <Button variant="outline" className="flex-1" onClick={() => setAnswer("refused")}>
-          Don’t allow
-        </Button>
-        <Button className="flex-1" onClick={() => setAnswer("allowed")}>
-          Allow
-        </Button>
-      </CardFooter>
-    </Card>
+    <>
+      <Card>
+        <Head title="Sign in to the command line?">
+          A terminal that calls itself <Host>mara-vps</Host> wants to use <Host>{host}</Host> as{" "}
+          <Host>mara</Host>.
+        </Head>
+        <CardContent className="flex flex-col gap-(--space-4)">
+          <p className="rounded-lg border bg-(--wash) py-(--space-4) text-center font-mono text-2xl tracking-[0.12em]">
+            BXKR-PMTW
+          </p>
+          <p className="text-sm text-pretty text-muted-foreground">
+            Allow it only if you started this and your terminal shows the same code. It can then do
+            everything you can.
+          </p>
+        </CardContent>
+        <CardFooter className="gap-2">
+          <Button variant="outline" className="flex-1" onClick={() => show("command-line-refused")}>
+            Don’t allow
+          </Button>
+          <Button className="flex-1" onClick={() => show("command-line-allowed")}>
+            Allow
+          </Button>
+        </CardFooter>
+      </Card>
+      <SignedInAs label="Use another account" />
+    </>
   );
 }
 
@@ -677,7 +605,7 @@ function Forgot() {
 function Reset() {
   const id = useId();
   return (
-    <form onSubmit={submit(() => show("signin"))}>
+    <form onSubmit={submit(() => show("reset-done"))}>
       <Card>
         <Head title="Set a new password">
           For <Host>mara</Host>
@@ -692,7 +620,7 @@ function Reset() {
                 autoComplete="off"
                 spellCheck={false}
                 autoFocus
-                className="h-9"
+                className="h-(--ctl-lg)"
               />
             </Field>
             <TextField
@@ -702,6 +630,9 @@ function Reset() {
               autoComplete="new-password"
               hint="At least 15 characters."
             />
+            <p className="text-pretty text-text-2">
+              This logs you out everywhere, and changes that aren’t saved yet are lost.
+            </p>
           </FieldGroup>
         </CardContent>
         <CardFooter>
@@ -711,5 +642,80 @@ function Reset() {
         </CardFooter>
       </Card>
     </form>
+  );
+}
+
+// ---------------------------------------------------------------- one thing to say
+
+const ENDS: Record<string, { title: string; text?: string; to?: [string, () => void][] }> = {
+  "command-line-allowed": {
+    title: "You allowed it",
+    text: "Go back to the terminal. It signs in when it asks next. You can end its session in Settings.",
+  },
+  "command-line-refused": {
+    title: "Nobody was signed in",
+    text: "If you didn’t start this, you can close the page.",
+  },
+  "command-line-used": {
+    title: "This link was already used",
+    text: "If you allowed it, go back to the terminal. You can end its session in Settings.",
+  },
+  "command-line-expired": {
+    title: "This link has expired",
+    text: "It works for 10 minutes. Go back to the terminal and start again.",
+  },
+  "command-line-unknown": {
+    title: "This sign-in link isn’t valid",
+    text: "Go back to the terminal and start again.",
+  },
+  "reset-used": {
+    title: "This link was already used",
+    text: "If you set your password with it, sign in with that one. If it wasn’t you, ask for a new link now.",
+    to: [["Ask for a new link", () => show("forgot")]],
+  },
+  "reset-expired": {
+    title: "This link has expired",
+    text: "Ask for a new one.",
+    to: [["Ask for a new link", () => show("forgot")]],
+  },
+  "no-workspaces": {
+    title: "No workspaces yet",
+    to: [
+      ["New workspace", () => openOverlay("new-workspace")],
+      ["Join a workspace", () => show("paste-link")],
+    ],
+  },
+  "cannot-create": {
+    title: "You can’t create a workspace here",
+    text: "Only the administrator can. Ask them for one, or join your team with an invitation link.",
+    to: [["Join a workspace", () => show("paste-link")]],
+  },
+  "access-ended": {
+    title: "Your access to this workspace ended",
+    text: "You’re no longer a member, or it was deleted. Your account still works.",
+    to: [[`Open ${WORKSPACES[0]?.name ?? ""}`, enter]],
+  },
+  "connection-lost": {
+    title: "Connection lost",
+    text: "Check your connection and try again.",
+    to: [["Retry", enter]],
+  },
+};
+
+/** Screens that somebody meets when something ended, went wrong or is not there yet. */
+function Ends({ step }: { step: string }) {
+  const end = ENDS[step];
+  if (!end) return null;
+  return (
+    <>
+      <Said title={end.title} text={end.text}>
+        {end.to?.map(([label, run], index) => (
+          <Button key={label} variant={index === 0 ? "default" : "outline"} onClick={run}>
+            {label}
+          </Button>
+        ))}
+      </Said>
+      {["no-workspaces", "cannot-create", "access-ended"].includes(step) && <SignedInAs />}
+    </>
   );
 }

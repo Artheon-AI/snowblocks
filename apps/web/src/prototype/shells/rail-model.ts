@@ -33,7 +33,12 @@ function reconcile(entries: RailEntry[], blocks: Block[]): RailEntry[] {
   return out;
 }
 
-export function useRail(): { key: string; entries: RailEntry[] } {
+export function useRail(): {
+  key: string;
+  entries: RailEntry[];
+  /** Whether this person has an arrangement of their own. */
+  arranged: boolean;
+} {
   const blocks = useBlocks();
   const ws = useProto((s) => s.ws);
   const scenario = useTweak("scenario");
@@ -48,11 +53,19 @@ export function useRail(): { key: string; entries: RailEntry[] } {
       ),
     [stored, blocks],
   );
-  return { key, entries };
+  return { key, entries, arranged: stored !== undefined };
 }
 
 export function saveRail(key: string, entries: RailEntry[]): void {
   store.set((s) => ({ railOrder: { ...s.railOrder, [key]: entries } }));
+}
+
+/** Forget the arrangement: no folders, and the order the blocks were added in. */
+export function resetRail(key: string): void {
+  store.set((s) => {
+    const { [key]: _, ...rest } = s.railOrder;
+    return { railOrder: rest };
+  });
 }
 
 export type Drop = { target: string; zone: "before" | "after" | "into" };
@@ -131,7 +144,7 @@ export function closeAllFolders(entries: RailEntry[]): RailEntry[] {
   return entries.map((entry) => (entry.kind === "folder" ? { ...entry, open: false } : entry));
 }
 
-/** Folder Settings: a name and a colour, both optional in Discord. */
+/** Folder settings: a name and a colour. */
 export function editFolder(
   entries: RailEntry[],
   id: string,
@@ -139,7 +152,7 @@ export function editFolder(
 ): RailEntry[] {
   return entries.map((entry) =>
     entry.kind === "folder" && entry.id === id
-      ? { ...entry, name: patch.name.trim() || "Folder", hue: patch.hue }
+      ? { ...entry, name: patch.name.trim(), hue: patch.hue }
       : entry,
   );
 }
@@ -147,8 +160,23 @@ export function editFolder(
 export type Move =
   | { to: "first" }
   | { to: "last" }
+  | { to: "up" }
+  | { to: "down" }
   /** A folder id, "new" for a folder of its own, or null for no folder. */
   | { to: "folder"; folder: string | null };
+
+/** Where something stands among what is beside it: in its folder, or in the rail. */
+export function standing(entries: RailEntry[], id: string): { at: number; of: number } {
+  const home = entries.find((entry) => entry.kind === "folder" && entry.blocks.includes(id));
+  const row = home?.kind === "folder" ? home.blocks : entries.map((entry) => entry.id);
+  return { at: row.indexOf(id) + 1, of: row.length };
+}
+
+const step = <T>(row: T[], from: number, by: number): T[] => {
+  const moved = row[from];
+  if (moved === undefined || from + by < 0 || from + by >= row.length) return row;
+  return row.toSpliced(from, 1).toSpliced(from + by, 0, moved);
+};
 
 /**
  * Discord's right-click "Move to": the same moves as dragging, for people who do not drag.
@@ -156,6 +184,18 @@ export type Move =
  */
 export function moveTo(entries: RailEntry[], id: string, move: Move): RailEntry[] {
   const home = entries.find((entry) => entry.kind === "folder" && entry.blocks.includes(id));
+  if (move.to === "up" || move.to === "down") {
+    const by = move.to === "up" ? -1 : 1;
+    if (home?.kind !== "folder") {
+      return step(
+        entries,
+        entries.findIndex((entry) => entry.id === id),
+        by,
+      );
+    }
+    const blocks = step(home.blocks, home.blocks.indexOf(id), by);
+    return entries.map((entry) => (entry.id === home.id ? { ...home, blocks } : entry));
+  }
   if (home?.kind === "folder" && move.to !== "folder") {
     const others = home.blocks.filter((block) => block !== id);
     const blocks = move.to === "first" ? [id, ...others] : [...others, id];

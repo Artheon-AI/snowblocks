@@ -1,105 +1,85 @@
-// PROTOTYPE ONLY. Shared interactive steps and checklist for first-run onboarding ("Get started").
-import {
-  Check,
-  ChevronDown,
-  Circle,
-  CircleCheck,
-  CircleDashed,
-  Globe,
-  LayoutGrid,
-  Plus,
-  Send,
-  Sparkles,
-} from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+// PROTOTYPE ONLY. The steps of "Get started": one row for each, and under it what the steps hold
+// that are done right there.
+import { Check, Circle, CircleCheck, LayoutGrid, Link2, Plus, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 
 import { EXTERNAL_APPS, NATIVE_BLOCKS, type Block } from "../data";
-import { addBlock, go, openOverlay, openSettings, useBlocks, useWorkspace } from "../nav";
-import { ADDRESS_SETTINGS } from "../shared/address";
+import { addBlock, openOverlay, useBlocks, useWorkspace } from "../nav";
 import { BlockIcon, OpensOutside } from "../shared/identity";
-import { store } from "../state";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "../ui/field";
-import { Input } from "../ui/input";
-import { Progress } from "../ui/progress";
 import { Spinner } from "../ui/spinner";
-import { CodeBlock, Pick, Segmented } from "./settings-parts";
-import { INVITE_ROLES } from "./setup-parts";
+import { CodeBlock, Segmented } from "./settings-parts";
 import {
   AGENT_KINDS,
   agentCommand,
   completeStep,
   DATA_PROMPT,
-  finishStart,
   QUICK_EXTERNAL,
   QUICK_NATIVE,
-  skipStart,
-  skipStep,
-  START_NAME,
-  useSteps,
   type StartStepId,
-  type StepStatus,
   type StepView,
 } from "./start-model";
 
-// ---------------------------------------------------------------- finish / skip
+// ---------------------------------------------------------------- one step
 
-/** Finish onboarding once every step is resolved, with a concise Settings confirmation. */
-export function finishOnboarding(): void {
-  finishStart();
-  if (store.get().at === "start") go("home");
-  openOverlay("start-result");
-}
-
-/** Skip onboarding at any point, keeping progress and telling the person how to reopen it. */
-export function skipOnboarding(): void {
-  skipStart();
-  if (store.get().at === "start") go("home");
-  openOverlay("start-result");
-}
-
-// ---------------------------------------------------------------- status icon
-
-export function StepStatusIcon({ status, className }: { status: StepStatus; className?: string }) {
-  if (status === "done") {
-    return (
-      <CircleCheck aria-label="Done" className={cn("size-4 shrink-0 text-success", className)} />
-    );
-  }
-  if (status === "skipped") {
-    return (
-      <CircleDashed aria-label="Skipped" className={cn("size-4 shrink-0 text-faint", className)} />
-    );
-  }
+export function StepRow({
+  step,
+  note,
+  lead,
+  act,
+}: {
+  step: StepView;
+  note: ReactNode;
+  /** Whether this is the next thing to do. */
+  lead: boolean;
+  /** Where its button leads. Without it the step opens under its own row. */
+  act?: () => void;
+}) {
+  const { id, title, done } = step;
+  const [open, setOpen] = useState(false);
+  const Icon = done ? CircleCheck : Circle;
   return (
-    <Circle
-      aria-label="To do"
-      className={cn("size-4 shrink-0 text-muted-foreground/45", className)}
-    />
+    <li className="py-(--space-4)" data-step={id}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <div className="flex min-w-0 flex-1 basis-56 gap-3">
+          <Icon
+            aria-hidden
+            className={cn("mt-0.5 size-4 shrink-0", done ? "text-mark-green" : "text-text-3")}
+          />
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h3 className="font-medium" aria-label={`${title}, ${done ? "done" : "to do"}`}>
+              {title}
+            </h3>
+            <p className="text-pretty wrap-anywhere text-text-2">{note}</p>
+          </div>
+        </div>
+        <Button
+          variant={lead && !open ? "default" : "outline"}
+          className="max-sm:w-full"
+          {...(act ? {} : { "aria-expanded": open })}
+          onClick={act ?? (() => setOpen(!open))}
+        >
+          {open ? "Close" : done ? step.again : step.action}
+        </Button>
+      </div>
+      {open && !act && (
+        <div className="pt-(--space-4) sm:pl-7">
+          <StepBody stepId={id} />
+        </div>
+      )}
+    </li>
   );
 }
 
-// ---------------------------------------------------------------- step bodies
-
 function StepBody({ stepId }: { stepId: StartStepId }) {
-  switch (stepId) {
-    case "block":
-      return <QuickBlocksStep kind="native" />;
-    case "external":
-      return <QuickBlocksStep kind="external" />;
-    case "domain":
-      return <DomainStep />;
-    case "agent":
-      return <AgentStep />;
-    case "data":
-      return <DataStep />;
-    case "invite":
-      return <InviteStep />;
-  }
+  if (stepId === "block") return <QuickBlocksStep kind="native" />;
+  if (stepId === "external") return <QuickBlocksStep kind="external" />;
+  if (stepId === "agent") return <AgentStep />;
+  return stepId === "data" ? <DataStep /> : null;
 }
 
 function QuickBlocksStep({ kind }: { kind: "native" | "external" }) {
@@ -141,15 +121,15 @@ function QuickBlocksStep({ kind }: { kind: "native" | "external" }) {
                   <span className="truncate">{block.name}</span>
                   {block.kind === "external" && <OpensOutside className="size-3 shrink-0" />}
                 </span>
-                <span className="truncate text-xs text-muted-foreground">{block.about}</span>
+                <span className="truncate text-xs text-text-2">{block.about}</span>
               </div>
               {added ? (
                 <Badge variant="secondary" className="shrink-0 gap-1 font-normal">
-                  <Check className="size-3 text-success" />
+                  <Check className="size-3 text-mark-green" />
                   Added
                 </Badge>
               ) : (
-                <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground">
+                <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-text-2">
                   <Plus className="size-3.5" />
                   Add
                 </span>
@@ -158,29 +138,18 @@ function QuickBlocksStep({ kind }: { kind: "native" | "external" }) {
           );
         })}
       </div>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" size="sm" onClick={() => openOverlay("catalogue")}>
           <LayoutGrid data-icon="inline-start" />
-          {kind === "native" ? "All blocks" : "All tools"}
+          {kind === "native" ? "All blocks" : "All apps"}
         </Button>
+        {kind === "external" && (
+          <Button type="button" variant="ghost" size="sm" onClick={() => openOverlay("add-block")}>
+            <Link2 data-icon="inline-start" />
+            Add by web address
+          </Button>
+        )}
       </div>
-    </div>
-  );
-}
-
-/** Settings is the one place for the domain, so this step only leads there. */
-function DomainStep() {
-  return (
-    <div>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => openSettings(ADDRESS_SETTINGS)}
-      >
-        <Globe data-icon="inline-start" />
-        Set it up in settings
-      </Button>
     </div>
   );
 }
@@ -232,7 +201,7 @@ function AgentStep() {
         />
         {connected && (
           <Badge variant="secondary" className="gap-1 font-normal">
-            <Check className="size-3 text-success" />
+            <Check className="size-3 text-mark-green" />
             Connected
           </Badge>
         )}
@@ -247,7 +216,7 @@ function AgentStep() {
         }}
       />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-pretty text-muted-foreground" aria-live="polite">
+        <p className="text-xs text-pretty text-text-2" aria-live="polite">
           {connected
             ? `${label} is connected through Snowblocks MCP.`
             : copied
@@ -312,7 +281,7 @@ function DataStep() {
         }}
       />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-pretty text-muted-foreground" aria-live="polite">
+        <p className="text-xs text-pretty text-text-2" aria-live="polite">
           {imported
             ? "Simulated import complete: 24 contacts and 6 deals."
             : copied
@@ -321,7 +290,7 @@ function DataStep() {
         </p>
         {imported ? (
           <Badge variant="secondary" className="gap-1 font-normal">
-            <Check className="size-3 text-success" />
+            <Check className="size-3 text-mark-green" />
             Imported
           </Badge>
         ) : (
@@ -339,198 +308,6 @@ function DataStep() {
             )}
             {importing ? "Importing…" : "Simulate import"}
           </Button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function InviteStep() {
-  const { workspace, instance } = useWorkspace();
-  const id = useId();
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState("member");
-  const [invalid, setInvalid] = useState(false);
-  const [sent, setSent] = useState<{ email: string; role: string }[]>([]);
-
-  const handleSubmit = (event: React.FormEvent) => {
-    event.preventDefault();
-    const trimmed = email.trim();
-    if (!trimmed || !trimmed.includes("@")) {
-      setInvalid(true);
-      return;
-    }
-    setInvalid(false);
-    const roleLabel = INVITE_ROLES.find((entry) => entry.value === role)?.label ?? "Member";
-    setSent((current) => [...current, { email: trimmed, role: roleLabel }]);
-    setEmail("");
-    completeStep("invite");
-    toast(`Invite sent to ${trimmed}`, {
-      position: "top-center",
-      id: `start-invite-${trimmed}`,
-      description: `${roleLabel} in ${workspace.name} on ${instance.host}.`,
-    });
-  };
-
-  return (
-    <div className="flex flex-col gap-(--space-3)">
-      <form onSubmit={handleSubmit} className="flex flex-col gap-(--space-3)">
-        <FieldGroup className="gap-3">
-          <div className="flex flex-col gap-(--space-2) sm:flex-row sm:items-end">
-            <Field className="flex-1" {...(invalid ? { "data-invalid": true } : {})}>
-              <FieldLabel htmlFor={`${id}-email`}>Email</FieldLabel>
-              <Input
-                id={`${id}-email`}
-                type="email"
-                value={email}
-                onChange={(event) => {
-                  setEmail(event.target.value);
-                  if (invalid) setInvalid(false);
-                }}
-                placeholder="jonas@tidewater.example"
-                autoComplete="off"
-                aria-invalid={invalid}
-              />
-            </Field>
-            <div className="flex items-end gap-2">
-              <Pick
-                value={role}
-                onChange={setRole}
-                options={INVITE_ROLES}
-                label="Role"
-                className="min-w-28"
-              />
-              <Button type="submit">
-                <Send data-icon="inline-start" />
-                Send invite
-              </Button>
-            </div>
-          </div>
-          {invalid && <FieldDescription>Enter a valid email address.</FieldDescription>}
-        </FieldGroup>
-      </form>
-      {sent.length > 0 && (
-        <ul className="flex flex-col gap-1.5 text-xs text-muted-foreground" aria-live="polite">
-          {sent.map((entry) => (
-            <li key={entry.email} className="flex items-center gap-1.5">
-              <Check className="size-3.5 shrink-0 text-success" />
-              <span className="truncate text-foreground">{entry.email}</span>
-              <span>invited as {entry.role}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------- checklist
-
-/** Expandable checklist of the "Get started" page. */
-export function StartChecklist({ className }: { className?: string }) {
-  const { steps, next, resolved, total, complete } = useSteps();
-  const [openId, setOpenId] = useState<StartStepId | null>(() => next?.id ?? null);
-
-  // If the currently expanded step was just skipped, advance smoothly to the next open step.
-  const handleSkipStep = (step: StepView) => {
-    skipStep(step.id);
-    const remaining = steps.find((entry) => entry.id !== step.id && entry.status === "open");
-    setOpenId(remaining?.id ?? null);
-  };
-
-  const progressValue = total === 0 ? 0 : Math.round((resolved / total) * 100);
-
-  return (
-    <div className={cn("flex flex-col gap-(--space-5)", className)}>
-      <div className="flex flex-col gap-(--space-2)">
-        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span>{complete ? "All set" : `${String(resolved)} of ${String(total)} steps`}</span>
-          <span className="tabular-nums">{progressValue}%</span>
-        </div>
-        <Progress value={progressValue} aria-label="Onboarding progress" />
-      </div>
-
-      <ol className="flex flex-col divide-y rounded-xl border bg-card">
-        {steps.map((step) => {
-          const expanded = openId === step.id;
-          return (
-            <li key={step.id} className="flex flex-col">
-              <button
-                type="button"
-                aria-expanded={expanded}
-                onClick={() => setOpenId(expanded ? null : step.id)}
-                className={cn(
-                  "flex w-full items-center gap-3 px-(--space-4) py-(--space-3-5) text-left transition-colors",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                  !expanded && "hover:bg-(--wash-hover)",
-                )}
-              >
-                <StepStatusIcon status={step.status} />
-                <span
-                  className={cn(
-                    "min-w-0 flex-1 truncate text-sm font-medium",
-                    step.status === "skipped" && "text-muted-foreground",
-                  )}
-                >
-                  {step.title}
-                </span>
-                <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-                  {step.status === "done" && <span className="text-success">Done</span>}
-                  {step.status === "skipped" && <span>Skipped</span>}
-                  <ChevronDown
-                    className={cn(
-                      "size-4 text-faint transition-transform",
-                      expanded && "rotate-180",
-                    )}
-                  />
-                </span>
-              </button>
-
-              {expanded && (
-                <div className="flex flex-col gap-(--space-3-5) px-(--space-4) pb-(--space-4) sm:pl-11">
-                  <p className="max-w-[60ch] text-sm leading-relaxed text-pretty text-muted-foreground">
-                    {step.about}
-                  </p>
-                  <StepBody stepId={step.id} />
-                  {step.status === "open" && (
-                    <div className="flex items-center pt-0.5">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="-ml-2.5 text-muted-foreground"
-                        onClick={() => handleSkipStep(step)}
-                      >
-                        Skip this step
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {complete ? (
-          <>
-            <p className="text-sm text-muted-foreground">
-              You can reopen {START_NAME} any time in Settings.
-            </p>
-            <Button type="button" onClick={finishOnboarding}>
-              Finish
-            </Button>
-          </>
-        ) : (
-          <>
-            <p className="text-sm text-muted-foreground">
-              You can come back to this checklist later.
-            </p>
-            <Button type="button" variant="ghost" onClick={skipOnboarding}>
-              Skip onboarding
-            </Button>
-          </>
         )}
       </div>
     </div>

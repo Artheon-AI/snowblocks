@@ -2,25 +2,41 @@
 //
 //   title bar   Back, Forward, search, tabs ............................... help
 //   rail        Home and Inbox, fixed at the top; then every block as a square tile, which
-//               scroll. "Get started" is a tile above Home until first-run onboarding is
-//               finished or skipped
-//   page list   the open block's pages
+//               scroll. "Get started" is a tile above Home until somebody finishes or hides it
+//   page list   the open block's pages, or those of Help
 //   page        whatever the place draws, with the record peek on its right
 //
 // Home and Inbox are places of their own: no page list, and the page runs to the rail. Your
 // account is the same in every view: the settings cog over your avatar at the foot of the rail.
 // A phone keeps all of it in one drawer; see the end of this file.
-import { Menu, Search } from "lucide-react";
-import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
+import { GalleryVerticalEnd, Menu, Search, X } from "lucide-react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import { cn } from "@/lib/utils";
 
-import { openSearch, parseAt, useDevice } from "../nav";
-import { Content } from "../shared/content";
+import {
+  activateTab,
+  closeTab,
+  describeAt,
+  openSearch,
+  parseAt,
+  useBlocks,
+  useDevice,
+  useTabs,
+} from "../nav";
+import { Content, PlaceIcon } from "../shared/content";
 import { store, useProto } from "../state";
 import { Button } from "../ui/button";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "../ui/sheet";
-import { AccountRow, TitleBar } from "./rail-chrome";
+import { AccountRow, HelpButton, TitleBar } from "./rail-chrome";
 import { PageList, useHasList } from "./rail-list";
 import { Rail } from "./rail-tiles";
 
@@ -33,11 +49,11 @@ const LIST_MIN = 192;
 const LIST_MAX = 360;
 
 /** Your account closes the rail in every view: the settings cog above your avatar. */
-function RailFoot() {
+function RailFoot({ help }: { help?: ReactNode }) {
   return (
     <div className="flex shrink-0 flex-col items-center [--under:var(--frame)]">
       <span aria-hidden className="h-px w-(--rail-rule) rounded-full bg-hair-2" />
-      <AccountRow />
+      <AccountRow help={help} />
     </div>
   );
 }
@@ -136,44 +152,112 @@ function ResizeHandle({ list }: { list: RefObject<HTMLDivElement | null> }) {
 
 // ---------------------------------------------------------------- phone
 
-const SearchButton = (
-  <Button
-    variant="ghost"
-    size="icon-sm"
-    aria-label="Search"
-    onClick={() => openSearch()}
-    className="-mr-1"
-  >
-    <Search />
-  </Button>
-);
+/** What a finger presses in the header of a page. */
+function Tool({ label, icon, onClick }: { label: string; icon: ReactNode; onClick: () => void }) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={label}
+      onClick={onClick}
+      className="text-icon hover:text-foreground"
+    >
+      {icon}
+    </Button>
+  );
+}
+
+/** The tabs of a screen that is too narrow to show them in a row. */
+function OpenTabs() {
+  const { tabs, active } = useTabs();
+  const ws = useProto((s) => s.ws);
+  const blocks = useBlocks();
+  const [open, setOpen] = useState(false);
+  if (tabs.length < 2) return null;
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Open tabs"
+            className="text-icon hover:text-foreground"
+          >
+            <GalleryVerticalEnd />
+          </Button>
+        }
+      />
+      <PopoverContent align="end" className="w-72 gap-0 p-1">
+        <PopoverTitle className="sr-only">Open tabs</PopoverTitle>
+        <ul className="flex flex-col gap-0.5">
+          {tabs.map((tab) => {
+            const about = describeAt(ws, tab.at, blocks);
+            const current = tab.id === active;
+            return (
+              <li
+                key={tab.id}
+                className="flex items-center rounded-lg has-aria-[current=true]:bg-(--wash-on)"
+              >
+                <button
+                  type="button"
+                  aria-current={current ? "true" : undefined}
+                  onClick={() => {
+                    activateTab(tab.id);
+                    setOpen(false);
+                  }}
+                  className="flex h-(--ctl) min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2.5 text-left text-base text-text-2 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid aria-[current=true]:font-medium aria-[current=true]:text-foreground"
+                >
+                  <PlaceIcon place={parseAt(tab.at)} block={about.block} />
+                  <span className="truncate">{about.title}</span>
+                </button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Close ${about.title}`}
+                  onClick={() => closeTab(tab.id)}
+                  className="text-icon hover:text-foreground"
+                >
+                  <X />
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 /**
  * The phone: the page fills the screen and one drawer holds the navigation, as in Slack's and
- * Linear's phone apps. In a block the drawer is the rail, with your account at its foot, and the
- * block's pages.
- * On Home and Inbox, which have no pages, it is the rail alone, and the page stays in view
- * beside it, dimmed.
+ * Linear's phone apps. In a block or in Help the drawer is the rail and the pages beside it.
+ * Elsewhere it is the rail alone, and the page stays in view beside it, dimmed. There is no title
+ * bar, so Help stands at the foot of the rail and opens its own pages there.
  */
 function PhoneDrawer() {
   const [drawer, setDrawer] = useState(false);
   const at = useProto((s) => s.at);
-  const settings = useProto((s) => s.settings);
-  const hasList = useHasList();
+  /** Whether Help's button showed or hid its list, and on which page. Another page forgets it. */
+  const [pressed, setPressed] = useState<{ at: string; shown: boolean }>();
+  const help = pressed?.at === at ? pressed.shown : undefined;
+  const here = useHasList();
+  const inHelp = parseAt(at).kind === "help";
+  const listed = help ?? here;
   const fromRail = useRef(false);
 
   // Picking a block in the rail keeps the drawer open on its pages. Anything else you pick is a
   // place to go to, so the drawer gets out of the way.
   useEffect(() => {
-    const keep = fromRail.current && parseAt(at).kind === "block" && settings === null;
+    const keep = fromRail.current && parseAt(at).kind === "block";
     fromRail.current = false;
     if (!keep) setDrawer(false);
-  }, [at, settings]);
-  // Search and the block catalogue open over everything, so the drawer steps aside for them.
+  }, [at]);
+  // Settings, search and the block catalogue open over everything, so the drawer steps aside.
   useEffect(
     () =>
       store.subscribe(() => {
-        if (store.get().overlay !== null) setDrawer(false);
+        if (store.get().overlay !== null || store.get().settings !== null) setDrawer(false);
       }),
     [],
   );
@@ -182,27 +266,32 @@ function PhoneDrawer() {
     <div className="flex h-full min-h-0 flex-col bg-panel">
       <Content
         leading={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Open navigation"
-            onClick={() => setDrawer(true)}
-            className="-ml-1"
-          >
-            <Menu />
-          </Button>
+          <Tool
+            label="Open navigation"
+            icon={<Menu />}
+            onClick={() => {
+              setPressed(undefined);
+              setDrawer(true);
+            }}
+          />
         }
-        trailing={SearchButton}
+        trailing={
+          <div className="flex shrink-0">
+            <OpenTabs />
+            <Tool label="Search" icon={<Search />} onClick={() => openSearch()} />
+          </div>
+        }
       />
       <Sheet open={drawer} onOpenChange={setDrawer}>
         <SheetContent
           side="left"
+          blur
           showCloseButton={false}
           className={cn(
-            "flex-row gap-0 border-hair-2 bg-frame p-0 pt-2",
+            "flex-row gap-0 border-hair-2 bg-frame p-0",
             // With no pages to show, the drawer is only as wide as the rail.
-            hasList
-              ? "max-w-[88vw] data-[side=left]:w-[21rem] data-[side=left]:sm:max-w-[21rem]"
+            listed
+              ? "max-w-[calc(100vw-2rem)] data-[side=left]:w-[19.5rem] data-[side=left]:sm:max-w-[19.5rem]"
               : "data-[side=left]:w-auto",
           )}
         >
@@ -211,7 +300,7 @@ function PhoneDrawer() {
             Pick a block on the left, then one of its pages.
           </SheetDescription>
           <div
-            className="flex min-h-0"
+            className="flex min-h-0 pt-2"
             onClickCapture={() => {
               fromRail.current = true;
               window.setTimeout(() => {
@@ -219,11 +308,23 @@ function PhoneDrawer() {
               }, 0);
             }}
           >
-            <Rail foot={<RailFoot />} />
+            <Rail
+              foot={
+                <RailFoot
+                  help={
+                    <HelpButton
+                      expanded={(help ?? inHelp) && listed}
+                      className="size-(--rail-tile) rounded-(--rail-r) [&_svg]:size-[1.125rem]"
+                      onClick={() => setPressed({ at, shown: !(help ?? inHelp) })}
+                    />
+                  }
+                />
+              }
+            />
           </div>
-          {hasList && (
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-              <PageList />
+          {listed && (
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-panel">
+              <PageList help={help === true} />
             </div>
           )}
         </SheetContent>

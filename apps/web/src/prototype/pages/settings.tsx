@@ -1,33 +1,36 @@
-// PROTOTYPE ONLY. Settings: a scope switch (You, Workspace, Snowblocks instance) above the pages of the scope
-// you are in. The page bodies are in settings-you.tsx, settings-workspace.tsx and
-// settings-instance.tsx, built from the pieces in settings-parts.tsx.
-import { ChevronLeft, ChevronRight, Laptop, Server, Settings as SettingsIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+// PROTOTYPE ONLY. The settings window: a scope switch (You, Workspace, Snowblocks instance) above
+// the pages of the scope you are in. The first page of a scope is what the live app has today.
+// The pages after it are planned. Their bodies are in settings-you.tsx, settings-workspace.tsx,
+// settings-team.tsx, settings-address.tsx and settings-instance.tsx, built from settings-parts.tsx.
+import { Laptop, Server, Settings as SettingsIcon, X } from "lucide-react";
+import { useEffect, useMemo, useRef, type ComponentType, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { openSettings, useDevice, useWorkspace } from "../nav";
-import { PageHeader } from "../shared/content";
-import { WorkspaceAvatar } from "../shared/identity";
+import { closeSettings, openSettings, useAdministrator, useManages, useWorkspace } from "../nav";
 import { useProto } from "../state";
-import { useAdministrator } from "../shared/address";
-import { AddressPage } from "./settings-address";
-import { AccountsPage, OverviewPage, UpdatesPage, WorkspacesPage } from "./settings-instance";
+import { Button } from "../ui/button";
+import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
+import {
+  AccessPage,
+  HealthPage,
+  OverviewPage,
+  UpdatesPage,
+  WorkspacesPage,
+} from "./settings-instance";
 import {
   AutomationsPage,
   BlocksPage,
   ConnectionsPage,
   GeneralPage,
-  MembersPage,
   PluginsPage,
 } from "./settings-workspace";
 import {
+  AccountPage,
   AgentsPage,
-  InstancesPage,
   NotificationsPage,
   PreferencesPage,
   ProfilePage,
-  ShortcutsPage,
 } from "./settings-you";
 
 // ---------------------------------------------------------------- navigation model
@@ -41,139 +44,56 @@ type PageDef = {
   Body: ComponentType;
 };
 
-const DEFAULT_PATH = "you/profile";
-
 const PAGES: Record<ScopeId, PageDef[]> = {
   you: [
-    {
-      path: "you/profile",
-      label: "Profile",
-      Body: ProfilePage,
-    },
-    {
-      path: "you/preferences",
-      label: "Preferences",
-      Body: PreferencesPage,
-    },
-    {
-      path: "you/notifications",
-      label: "Notifications",
-      Body: NotificationsPage,
-    },
-    {
-      path: "you/agents",
-      label: "Personal agents",
-      Body: AgentsPage,
-    },
-    {
-      path: "you/instances",
-      label: "Instances",
-      Body: InstancesPage,
-    },
-    {
-      path: "you/shortcuts",
-      label: "Keyboard shortcuts",
-      Body: ShortcutsPage,
-    },
+    { path: "you/account", label: "Account", Body: AccountPage },
+    { path: "you/profile", label: "Profile", Body: ProfilePage },
+    { path: "you/preferences", label: "Preferences", Body: PreferencesPage },
+    { path: "you/notifications", label: "Notifications", Body: NotificationsPage },
+    { path: "you/agents", label: "Personal agents", Body: AgentsPage },
   ],
   workspace: [
-    {
-      path: "workspace/general",
-      label: "General",
-      Body: GeneralPage,
-    },
-    {
-      path: "workspace/members",
-      label: "Members",
-      Body: MembersPage,
-    },
-    {
-      path: "workspace/blocks",
-      label: "Blocks",
-      Body: BlocksPage,
-    },
-    {
-      path: "workspace/connections",
-      label: "Connections",
-      Body: ConnectionsPage,
-    },
-    {
-      path: "workspace/plugins",
-      label: "Plugins",
-      Body: PluginsPage,
-    },
-    {
-      path: "workspace/automations",
-      label: "Automations",
-      Body: AutomationsPage,
-    },
+    { path: "workspace/general", label: "General", Body: GeneralPage },
+    { path: "workspace/blocks", label: "Blocks", Body: BlocksPage },
+    { path: "workspace/connections", label: "App connections", Body: ConnectionsPage },
+    { path: "workspace/plugins", label: "Plugins", Body: PluginsPage },
+    { path: "workspace/automations", label: "Automations", Body: AutomationsPage },
   ],
   instance: [
-    {
-      path: "instance/overview",
-      label: "Overview",
-      Body: OverviewPage,
-    },
-    {
-      path: "instance/address",
-      label: "Address",
-      Body: AddressPage,
-    },
-    {
-      path: "instance/accounts",
-      label: "User accounts",
-      Body: AccountsPage,
-    },
-    {
-      path: "instance/workspaces",
-      label: "Workspaces",
-      Body: WorkspacesPage,
-    },
-    {
-      path: "instance/updates",
-      label: "Updates and backups",
-      Body: UpdatesPage,
-    },
+    { path: "instance/overview", label: "Overview", Body: OverviewPage },
+    { path: "instance/access", label: "Access", Body: AccessPage },
+    { path: "instance/workspaces", label: "Workspaces", Body: WorkspacesPage },
+    { path: "instance/health", label: "Health and storage", Body: HealthPage },
+    { path: "instance/updates", label: "Updates and backups", Body: UpdatesPage },
   ],
 };
+/** Links to a part of a page. */
+const PARTS: Record<string, string> = { "instance/address": "instance/overview" };
 
-type ScopeView = {
-  id: ScopeId;
-  /**
-   * The name on the scope switch. The server is the backend as a whole; an instance is one
-   * deployment of it on some machine, and that is what these settings belong to.
-   */
-  label: string;
-  mark: ReactNode;
-  pages: PageDef[];
-};
+type ScopeView = { id: ScopeId; label: string; mark: ReactNode; pages: PageDef[] };
 
-type Nav = {
-  scopes: ScopeView[];
-  scope: ScopeView;
-  page: PageDef;
-  deepLinked: boolean;
-  selectScope: (id: ScopeId) => void;
-};
+const MARK =
+  "grid size-4 shrink-0 place-items-center text-[9px] font-semibold uppercase max-sm:hidden";
 
-function useSettingsNav(): Nav {
-  const path = useProto((s) => s.settings);
+function useSettingsNav() {
+  const stored = useProto((s) => s.settings);
   const { workspace, instance } = useWorkspace();
   const administrator = useAdministrator();
+  const manages = useManages();
   const lastByScope = useRef<Partial<Record<ScopeId, string>>>({});
+  const path = PARTS[stored ?? ""] ?? stored;
+  const { name } = workspace;
+  const { kind, account } = instance;
 
-  const nav = useMemo(() => {
-    const InstanceIcon = instance.kind === "local" ? Laptop : Server;
-    const scopes: ScopeView[] = [
+  const scopes = useMemo((): ScopeView[] => {
+    const InstanceIcon = kind === "local" ? Laptop : Server;
+    return [
       {
         id: "you",
         label: "You",
         mark: (
-          <span
-            aria-hidden
-            className="grid size-4 shrink-0 place-items-center rounded-full bg-(--wash-press) text-[9px] font-semibold text-foreground"
-          >
-            {instance.account.initials}
+          <span aria-hidden className={cn(MARK, "rounded-full bg-(--wash-press)")}>
+            {Array.from(account.username)[0]}
           </span>
         ),
         pages: PAGES.you,
@@ -181,273 +101,127 @@ function useSettingsNav(): Nav {
       {
         id: "workspace",
         label: "Workspace",
-        mark: <WorkspaceAvatar workspace={workspace} size="xs" />,
-        pages: PAGES.workspace,
+        mark: (
+          <span aria-hidden className={cn(MARK, "swatch rounded-sm")}>
+            {Array.from(name)[0]}
+          </span>
+        ),
+        // What is planned beyond the blocks is for whoever manages the workspace.
+        pages: manages ? PAGES.workspace : PAGES.workspace.slice(0, 2),
       },
       {
         id: "instance",
         label: "Snowblocks instance",
-        mark: (
-          <span
-            aria-hidden
-            className="grid size-4 shrink-0 place-items-center rounded-sm border border-hair-2 text-icon"
-          >
-            <InstanceIcon className="size-2.5" />
-          </span>
-        ),
+        mark: <InstanceIcon aria-hidden className="size-4 max-sm:hidden" />,
         pages: administrator ? PAGES.instance : PAGES.instance.slice(0, 1),
       },
     ];
-    const first = scopes[0] as ScopeView;
-    const scope = scopes.find((entry) => entry.pages.some((page) => page.path === path)) ?? first;
-    const page = scope.pages.find((entry) => entry.path === path) ?? (first.pages[0] as PageDef);
-    const selectScope = (id: ScopeId) => {
-      const target = scopes.find((entry) => entry.id === id);
-      if (!target) return;
-      const remembered = lastByScope.current[id];
-      const next =
-        remembered && target.pages.some((candidate) => candidate.path === remembered)
-          ? remembered
-          : (target.pages[0]?.path ?? DEFAULT_PATH);
-      openSettings(next);
-    };
-    return {
-      scopes,
-      scope,
-      page,
-      deepLinked: page.path === path && path !== DEFAULT_PATH,
-      selectScope,
-    };
-  }, [path, workspace, instance, administrator]);
+  }, [name, kind, account.username, administrator, manages]);
 
+  const first = scopes[0] as ScopeView;
+  const scope =
+    scopes.find((entry) => entry.pages.some((page) => page.path === path)) ??
+    scopes.find((entry) => path?.startsWith(`${entry.id}/`)) ??
+    first;
+  const page = scope.pages.find((entry) => entry.path === path) ?? (scope.pages[0] as PageDef);
   useEffect(() => {
-    lastByScope.current[nav.scope.id] = nav.page.path;
-  }, [nav.scope.id, nav.page.path]);
-
-  return nav;
+    lastByScope.current[scope.id] = page.path;
+  }, [scope.id, page.path]);
+  const select = (target: ScopeView) => {
+    const last = lastByScope.current[target.id];
+    const known = target.pages.some((entry) => entry.path === last);
+    openSettings(known && last ? last : (target.pages[0] as PageDef).path);
+  };
+  return { scopes, scope, page, select };
 }
 
-// ---------------------------------------------------------------- shared pieces
+// ---------------------------------------------------------------- the window
 
-/** The scope switch: horizontal tabs in PageHeader's `below` slot, matching BlockSubnav. */
-function ScopeTabs({ nav, onSelect }: { nav: Nav; onSelect: (id: ScopeId) => void }) {
-  return (
-    <nav
-      aria-label="Settings scope"
-      className="flex items-center overflow-x-auto px-2 no-scrollbar"
-    >
-      {nav.scopes.map((scope) => {
-        const selected = scope.id === nav.scope.id;
-        return (
-          <button
-            key={scope.id}
-            type="button"
-            aria-current={selected ? "true" : undefined}
-            onClick={() => onSelect(scope.id)}
-            className={cn(
-              "relative flex h-(--ctl-lg) shrink-0 items-center gap-1.5 px-2.5 text-sm outline-none after:absolute after:inset-x-2.5 after:bottom-0 after:h-0.5 after:rounded-full focus-visible:ring-2 focus-visible:ring-ring",
-              selected
-                ? "font-medium text-foreground after:bg-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {scope.mark}
-            <span>{scope.label}</span>
-          </button>
-        );
-      })}
-    </nav>
-  );
-}
-
-/** The active scope's pages in the left column. */
-function ScopePageNav({ scope, current }: { scope: ScopeView; current: string }) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      {scope.pages.map((page) => {
-        const active = page.path === current;
-        return (
-          <button
-            key={page.path}
-            type="button"
-            aria-current={active ? "page" : undefined}
-            onClick={() => openSettings(page.path)}
-            className={cn(
-              "flex h-(--ctl) w-full items-center rounded-md px-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              active
-                ? "bg-(--wash-on) font-medium text-accent-foreground"
-                : "text-muted-foreground hover:bg-(--wash-hover) hover:text-foreground",
-            )}
-          >
-            <span className="truncate">{page.label}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-/** The active scope's pages as a horizontal scrollable strip, for narrow panels. */
-function NarrowPageStrip({ scope, current }: { scope: ScopeView; current: string }) {
+/** A scope's pages: a column beside the page, or a strip above it where there is no room. */
+function Pages({ scope, current }: { scope: ScopeView; current: string }) {
+  if (scope.pages.length < 2) return null;
   return (
     <nav
       aria-label={`${scope.label} pages`}
-      className="flex shrink-0 items-center gap-1 overflow-x-auto border-b px-3 py-(--space-1-5) no-scrollbar @2xl/frame:hidden"
+      className="flex shrink-0 gap-0.5 overflow-x-auto border-hair px-3 py-(--space-1-5) no-scrollbar max-md:border-b md:w-52 md:flex-col md:overflow-y-auto md:border-r md:px-2 md:py-(--space-3)"
     >
-      {scope.pages.map((page) => {
-        const active = page.path === current;
-        return (
-          <button
-            key={page.path}
-            type="button"
-            aria-current={active ? "page" : undefined}
-            onClick={() => openSettings(page.path)}
-            className={cn(
-              "flex h-(--ctl-sm) shrink-0 items-center rounded-md px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              active
-                ? "bg-(--wash-on) font-medium text-accent-foreground"
-                : "text-muted-foreground hover:bg-(--wash-hover) hover:text-foreground",
-            )}
-          >
-            {page.label}
-          </button>
-        );
-      })}
+      {scope.pages.map((page) => (
+        <button
+          key={page.path}
+          type="button"
+          aria-current={page.path === current ? "page" : undefined}
+          onClick={() => openSettings(page.path)}
+          className="flex h-(--row-h) shrink-0 items-center rounded-lg px-2.5 text-left whitespace-nowrap text-text-2 hover:bg-(--wash-hover) hover:text-foreground aria-[current=page]:bg-(--wash-on) aria-[current=page]:font-medium aria-[current=page]:text-foreground"
+        >
+          {page.label}
+        </button>
+      ))}
     </nav>
   );
 }
 
-/** One settings page: its title, then its sections. */
-function PageView({ page, className }: { page: PageDef; className?: string }) {
+export default function SettingsWindow() {
+  const { scopes, scope, page, select } = useSettingsNav();
+  const strip = useRef<HTMLElement>(null);
+  useEffect(() => {
+    strip.current
+      ?.querySelector('[aria-current="true"]')
+      ?.scrollIntoView({ inline: "nearest", block: "nearest" });
+  }, [scope.id]);
   return (
-    <article
-      className={cn(
-        "@container/settings mx-auto flex w-full max-w-[42rem] flex-col gap-(--space-7)",
-        className,
-      )}
-    >
-      <header className="flex flex-col gap-1.5">
-        <h2 className="type-title text-xl">{page.label}</h2>
-      </header>
-      <div className="flex flex-col gap-(--space-5)">
-        <page.Body />
-      </div>
-    </article>
-  );
-}
-
-// ---------------------------------------------------------------- desktop & tablet view
-
-function ScopesView({ nav }: { nav: Nav }) {
-  return (
-    <>
-      <PageHeader
-        title="Settings"
-        icon={<SettingsIcon className="size-4 shrink-0 text-muted-foreground" />}
-        below={<ScopeTabs nav={nav} onSelect={nav.selectScope} />}
-      />
-      <div className="@container/frame flex min-h-0 flex-1 flex-col">
-        <div className="flex min-h-0 flex-1 flex-col @2xl/frame:flex-row">
-          <nav
-            aria-label={`${nav.scope.label} settings`}
-            className="hidden w-52 shrink-0 overflow-y-auto border-r px-2.5 pt-(--space-3) pb-(--space-6) @2xl/frame:block"
+    <Dialog open onOpenChange={(next) => !next && closeSettings()}>
+      <DialogContent
+        showCloseButton={false}
+        className="flex h-dvh max-w-full flex-col gap-0 overflow-hidden p-0 max-sm:rounded-none max-sm:border-0 sm:h-[min(88dvh,52rem)] sm:max-w-[min(72rem,calc(100vw-5rem))]"
+      >
+        <header className="flex h-(--head-h) shrink-0 items-center justify-between px-(--space-4)">
+          <DialogTitle className="flex items-center gap-2 text-sm font-semibold">
+            <SettingsIcon className="size-4 text-icon" />
+            Settings
+          </DialogTitle>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Close settings"
+            title="Close  Esc"
+            onClick={closeSettings}
           >
-            <ScopePageNav scope={nav.scope} current={nav.page.path} />
-          </nav>
-          <NarrowPageStrip scope={nav.scope} current={nav.page.path} />
-          <div key={nav.page.path} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-            <PageView page={nav.page} className="px-(--space-6) pt-(--space-7) pb-16" />
+            <X />
+          </Button>
+        </header>
+        <nav
+          ref={strip}
+          aria-label="Settings scope"
+          className="flex shrink-0 items-center overflow-x-auto border-b border-hair px-[calc(var(--space-4)-8px)] no-scrollbar"
+        >
+          {scopes.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              aria-current={entry.id === scope.id}
+              onClick={() => select(entry)}
+              className="relative flex h-(--strip-h) shrink-0 items-center gap-1.5 px-2.5 text-text-2 hover:text-foreground aria-[current=true]:font-medium aria-[current=true]:text-foreground aria-[current=true]:after:absolute aria-[current=true]:after:inset-x-2.5 aria-[current=true]:after:bottom-0 aria-[current=true]:after:h-0.5 aria-[current=true]:after:bg-foreground max-sm:px-1.5 max-sm:aria-[current=true]:after:inset-x-1.5"
+            >
+              {entry.mark}
+              {entry.label}
+            </button>
+          ))}
+        </nav>
+        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+          <Pages scope={scope} current={page.path} />
+          <div
+            key={page.path}
+            className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-(--space-6) sm:py-(--space-7)"
+          >
+            <article
+              aria-label={page.label}
+              className="mx-auto flex max-w-[39rem] flex-col gap-(--space-7)"
+            >
+              <page.Body />
+            </article>
           </div>
         </div>
-      </div>
-    </>
+      </DialogContent>
+    </Dialog>
   );
-}
-
-// ---------------------------------------------------------------- phone view
-
-/** A scope's list of pages first, then one page with a way back to the list. */
-function PhoneView({ nav }: { nav: Nav }) {
-  const [view, setView] = useState<"list" | "page">(nav.deepLinked ? "page" : "list");
-  const seen = useRef(nav.page.path);
-  useEffect(() => {
-    if (seen.current === nav.page.path) return;
-    seen.current = nav.page.path;
-    setView("page");
-  }, [nav.page.path]);
-
-  const pick = (path: string) => {
-    seen.current = path;
-    openSettings(path);
-    setView("page");
-  };
-
-  const switchScopeInList = (id: ScopeId) => {
-    const target = nav.scopes.find((entry) => entry.id === id);
-    if (!target) return;
-    const next = target.pages[0]?.path ?? DEFAULT_PATH;
-    seen.current = next;
-    openSettings(next);
-    setView("list");
-  };
-
-  if (view === "page") {
-    return (
-      <>
-        <PageHeader
-          title="Settings"
-          icon={<SettingsIcon className="size-4 shrink-0 text-muted-foreground" />}
-          below={
-            <div className="flex px-3 pb-(--space-1-5)">
-              <button
-                type="button"
-                onClick={() => setView("list")}
-                className="-ml-1.5 flex h-9 items-center gap-0.5 rounded-md pr-2.5 pl-1 text-sm font-medium outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <ChevronLeft className="size-4 shrink-0 text-muted-foreground" />
-                <span className="truncate">{nav.scope.label}</span>
-              </button>
-            </div>
-          }
-        />
-        <div key={nav.page.path} className="min-h-0 flex-1 overflow-y-auto">
-          <PageView page={nav.page} className="px-(--space-4) pt-(--space-3) pb-14" />
-        </div>
-      </>
-    );
-  }
-
-  return (
-    <>
-      <PageHeader
-        title="Settings"
-        icon={<SettingsIcon className="size-4 shrink-0 text-muted-foreground" />}
-        below={<ScopeTabs nav={nav} onSelect={switchScopeInList} />}
-      />
-      <div className="min-h-0 flex-1 overflow-y-auto px-(--space-4)">
-        <ul className="flex flex-col divide-y border-b">
-          {nav.scope.pages.map((page) => (
-            <li key={page.path}>
-              <button
-                type="button"
-                onClick={() => pick(page.path)}
-                className="flex h-11 w-full items-center justify-between gap-3 text-left text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <span className="truncate">{page.label}</span>
-                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </>
-  );
-}
-
-// ---------------------------------------------------------------- root
-
-export default function Settings() {
-  const nav = useSettingsNav();
-  const phone = useDevice() === "phone";
-  return phone ? <PhoneView nav={nav} /> : <ScopesView nav={nav} />;
 }

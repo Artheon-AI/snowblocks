@@ -1,249 +1,110 @@
 // PROTOTYPE ONLY. Settings, scope "Workspace": what belongs to the current workspace.
-import { Ellipsis, GripVertical, Plus, UserPlus } from "lucide-react";
+import { Ellipsis, GripVertical, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { KIND_LABEL, ME, PEOPLE, type Block, type Person } from "../data";
-import { go, groupBlocks, openOverlay, openSettings, useBlocks, useWorkspace } from "../nav";
-import { ActorAvatar, BlockIcon, OpensOutside, WorkspaceAvatar } from "../shared/identity";
+import { KIND_LABEL, type Block } from "../data";
+import {
+  addressOf,
+  groupBlocks,
+  openOverlay,
+  useBlocks,
+  useManages,
+  useRole,
+  useWorkspace,
+} from "../nav";
+import { FormWindow, TextField } from "../shared/form-window";
+import { BlockIcon, OpensOutside, WorkspaceAvatar } from "../shared/identity";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
 import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
-import { Textarea } from "../ui/textarea";
-import { List, ListRow, Pick, Rows, Section, SettingRow, Status } from "./settings-parts";
-import { reopenStart, useStart } from "./start-model";
+import {
+  List,
+  ListRow,
+  Nothing,
+  Pick,
+  Section,
+  SettingRow,
+  SettingsCard,
+  Status,
+} from "./settings-parts";
+import { InvitationsSection, JoiningSection, OwnershipSection, TeamSection } from "./settings-team";
+import { renameWorkspace } from "./start-model";
 
 // ---------------------------------------------------------------- general
 
 export function GeneralPage() {
-  const { workspace, instance } = useWorkspace();
-  const soleOwner = workspace.role === "Owner";
-  return (
-    <>
-      <Section title="Name and avatar" save>
-        <Rows>
-          <SettingRow label="Avatar">
-            <WorkspaceAvatar workspace={workspace} size="lg" className="size-10 text-sm" />
-            <Button variant="outline" size="sm">
-              Upload an image
-            </Button>
-            <Button variant="ghost" size="sm">
-              Change colour
-            </Button>
-          </SettingRow>
-          <SettingRow wide id="ws-name" label="Name">
-            <Input
-              id="ws-name"
-              key={workspace.id}
-              defaultValue={workspace.name}
-              autoComplete="off"
-            />
-          </SettingRow>
-          <SettingRow wide id="ws-about" label="About">
-            <Textarea id="ws-about" key={workspace.id} defaultValue={workspace.about} rows={3} />
-          </SettingRow>
-        </Rows>
-      </Section>
-
-      <GetStarted />
-
-      <Section title="Where it lives">
-        <List>
-          <ListRow title={instance.name} description={instance.host}>
-            <Button variant="ghost" size="sm" onClick={() => openSettings("instance/overview")}>
-              Instance settings
-            </Button>
-          </ListRow>
-          <ListRow inline title="Your role">
-            <span className="text-sm text-muted-foreground">{workspace.role}</span>
-          </ListRow>
-        </List>
-      </Section>
-
-      <Section title="Danger zone" tone="danger">
-        <List>
-          <ListRow
-            title="Leave this workspace"
-            description={
-              soleOwner
-                ? "You are the only owner. Make someone else an owner first."
-                : "You lose access until someone invites you again."
-            }
-          >
-            <Button variant="outline" size="sm" disabled={soleOwner}>
-              Leave
-            </Button>
-          </ListRow>
-          <ListRow
-            title="Delete this workspace"
-            description="Everyone loses its blocks and records."
-          >
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={() =>
-                toast("Nothing was deleted", {
-                  description: "The prototype stops before the confirmation.",
-                })
-              }
-            >
-              Delete workspace
-            </Button>
-          </ListRow>
-        </List>
-      </Section>
-    </>
-  );
-}
-
-/** First-run onboarding can be brought back once it has been finished or skipped. */
-function GetStarted() {
-  const start = useStart();
-  if (start.closed === null) return null;
-  const reopenAndOpen = () => {
-    reopenStart();
-    go("start");
-  };
-  return (
-    <Section title="Get started">
-      <List>
-        <ListRow title="First-run checklist">
-          {start.reopened ? (
-            <>
-              <Status tone="success">Showing</Status>
-              <Button variant="ghost" size="sm" onClick={() => go("start")}>
-                Open
-              </Button>
-            </>
-          ) : (
-            <Button variant="outline" size="sm" onClick={reopenAndOpen}>
-              Show Get started again
-            </Button>
-          )}
-        </ListRow>
-      </List>
-    </Section>
-  );
-}
-
-// ---------------------------------------------------------------- members
-
-const WORKSPACE_MEMBERS: Record<string, { person: string; role: string }[]> = {
-  labs: [
-    { person: "mara", role: "owner" },
-    { person: "jonas", role: "admin" },
-    { person: "priya", role: "member" },
-  ],
-  advisory: [
-    { person: "mara", role: "owner" },
-    { person: "teo", role: "member" },
-  ],
-  sandbox: [{ person: "mara", role: "owner" }],
-};
-
-const PENDING: Record<string, { email: string; role: string; sent: string }[]> = {
-  labs: [{ email: "noor@tidewater.example", role: "Member", sent: "Invited 2 days ago by you" }],
-};
-
-const ROLE_OPTIONS = [
-  { value: "owner", label: "Owner" },
-  { value: "admin", label: "Admin" },
-  { value: "member", label: "Member" },
-];
-
-export function MembersPage() {
   const { workspace } = useWorkspace();
-  const members = (WORKSPACE_MEMBERS[workspace.id] ?? []).flatMap((entry) => {
-    const person = PEOPLE.find((candidate) => candidate.id === entry.person);
-    return person ? [{ person, role: entry.role }] : [];
-  });
-  const pending = PENDING[workspace.id] ?? [];
+  const role = useRole();
+  const manages = useManages();
+  const [renaming, setRenaming] = useState(false);
   return (
     <>
-      <Section
-        title={`${String(members.length)} ${members.length === 1 ? "member" : "members"}`}
-        action={
-          <Button size="sm" onClick={() => openOverlay("invite")}>
-            <UserPlus data-icon="inline-start" />
-            Invite
-          </Button>
-        }
-      >
+      <Section title="Workspace details">
         <List>
-          {members.map(({ person, role }) => (
-            <MemberRow key={person.id} person={person} role={role} />
-          ))}
+          <SettingRow label="Name">
+            <span className="min-w-0 text-right font-medium wrap-anywhere">{workspace.name}</span>
+            {manages && (
+              <Button variant="outline" onClick={() => setRenaming(true)}>
+                Rename
+              </Button>
+            )}
+          </SettingRow>
+          <SettingRow label="Your role">
+            <span className="font-medium">{role}</span>
+          </SettingRow>
+          {manages && (
+            <SettingRow label="Avatar">
+              <WorkspaceAvatar workspace={workspace} />
+              <Button variant="outline">Upload</Button>
+            </SettingRow>
+          )}
         </List>
       </Section>
-
-      {pending.length > 0 && (
-        <Section title="Invited, not joined yet">
-          <List>
-            {pending.map((invite) => (
-              <ListRow
-                key={invite.email}
-                media={
-                  <span
-                    aria-hidden
-                    className="grid size-7 shrink-0 place-items-center rounded-full border border-dashed text-[11px] text-muted-foreground"
-                  >
-                    {invite.email.charAt(0).toUpperCase()}
-                  </span>
-                }
-                title={invite.email}
-                description={`${invite.sent}, as ${invite.role}`}
-              >
-                <Button variant="ghost" size="sm">
-                  New link
-                </Button>
-                <Button variant="ghost" size="sm">
-                  Withdraw
-                </Button>
-              </ListRow>
-            ))}
-          </List>
-        </Section>
-      )}
-
-      <Section title="Joining">
-        <Rows>
-          <SettingRow id="members-default" label="New members join as">
-            <Pick id="members-default" defaultValue="member" options={ROLE_OPTIONS.slice(1)} />
-          </SettingRow>
-          <SettingRow inline id="members-invite" label="Members may invite people">
-            <Switch id="members-invite" />
-          </SettingRow>
-        </Rows>
-      </Section>
+      <TeamSection />
+      {manages && <InvitationsSection />}
+      {manages && <JoiningSection />}
+      <OwnershipSection />
+      {renaming && <Rename close={() => setRenaming(false)} />}
     </>
   );
 }
 
-function MemberRow({ person, role }: { person: Person; role: string }) {
-  const you = person.id === ME.id;
+function Rename({ close }: { close: () => void }) {
+  const { workspace } = useWorkspace();
+  const [name, setName] = useState(workspace.name);
+  const [invalid, setInvalid] = useState(false);
   return (
-    <ListRow
-      inline
-      media={<ActorAvatar who={{ type: "person", name: person.name }} />}
-      title={
-        <>
-          <span className="truncate">{person.name}</span>
-          {you && <span className="font-normal text-muted-foreground">You</span>}
-        </>
-      }
-      description={`${person.email}, ${person.role.toLowerCase()}`}
+    <FormWindow
+      title="Rename workspace"
+      description="Everyone in the workspace sees the new name."
+      submit="Save"
+      close={close}
+      onSubmit={() => {
+        const next = name.trim();
+        if (!next || next.length > 100) return setInvalid(true);
+        renameWorkspace(workspace.id, next);
+        close();
+      }}
     >
-      <Pick
-        size="sm"
-        label={`Role of ${person.name}`}
-        defaultValue={role}
-        options={ROLE_OPTIONS}
-        disabled={you}
-        className="min-w-28"
+      <TextField
+        label="Workspace name"
+        value={name}
+        onChange={(next) => {
+          setName(next);
+          setInvalid(false);
+        }}
+        error={invalid && "Use 1 to 100 characters."}
       />
-    </ListRow>
+    </FormWindow>
   );
 }
 
@@ -252,9 +113,10 @@ function MemberRow({ person, role }: { person: Person; role: string }) {
 export function BlocksPage() {
   const blocks = useBlocks();
   const { workspace } = useWorkspace();
+  const manages = useManages();
   const groups = groupBlocks(blocks);
   const addButton = (
-    <Button size="sm" onClick={() => openOverlay("catalogue")}>
+    <Button variant="outline" onClick={() => openOverlay("catalogue")}>
       <Plus data-icon="inline-start" />
       Add a block
     </Button>
@@ -262,86 +124,101 @@ export function BlocksPage() {
 
   if (blocks.length === 0) {
     return (
-      <Empty className="border border-dashed">
+      <Empty className="surface-card rounded-xl">
         <EmptyHeader>
           <EmptyTitle>{workspace.name} has no blocks yet</EmptyTitle>
           <EmptyDescription>
-            A block is an app in this workspace: one that Snowblocks builds, a tool you already use,
-            or one somebody built for you.
+            {manages ? "Add one, and everyone here finds it." : "The Owner and Admins add them."}
           </EmptyDescription>
         </EmptyHeader>
-        <EmptyContent>{addButton}</EmptyContent>
+        {manages && <EmptyContent>{addButton}</EmptyContent>}
       </Empty>
     );
   }
 
   return (
-    <>
-      <Section
-        title={`${String(blocks.length)} ${blocks.length === 1 ? "block" : "blocks"} in ${String(groups.length)} ${groups.length === 1 ? "group" : "groups"}`}
-        action={addButton}
-      >
-        <div className="flex flex-col gap-(--space-5)">
-          {groups.map(({ group, blocks: members }) => (
-            <div key={group} className="flex flex-col">
-              <div className="flex h-(--ctl) items-center justify-between gap-2">
-                <span className="text-xs font-medium text-muted-foreground">{group}</span>
-                <Button variant="ghost" size="xs" className="text-muted-foreground">
-                  Rename
-                </Button>
-              </div>
-              <List>
-                {members.map((block) => (
-                  <BlockRow key={block.id} block={block} />
-                ))}
-              </List>
-            </div>
-          ))}
-        </div>
-      </Section>
-      <div>
-        <Button variant="outline" size="sm">
+    <Section title="Blocks" bare {...(manages ? { action: addButton } : {})}>
+      {groups.map(({ group, blocks: members }) => (
+        <SettingsCard key={group}>
+          <div className="flex min-h-(--item-h) items-center justify-between gap-2 border-b border-hair">
+            <h3 className="font-medium">{group}</h3>
+            {manages && (
+              <Button variant="ghost" className="-mr-3" aria-label={`Rename the group ${group}`}>
+                Rename
+              </Button>
+            )}
+          </div>
+          <List>
+            {members.map((block) => (
+              <BlockRow key={block.id} block={block} manages={manages} />
+            ))}
+          </List>
+        </SettingsCard>
+      ))}
+      {manages && (
+        <Button variant="outline" className="self-start">
           <Plus data-icon="inline-start" />
           New group
         </Button>
-      </div>
-    </>
+      )}
+    </Section>
   );
 }
 
-function BlockRow({ block }: { block: Block }) {
+function BlockRow({ block, manages }: { block: Block; manages: boolean }) {
+  const external = block.kind === "external";
   return (
-    <li className="flex min-h-[calc(var(--item-h)-4px)] items-center gap-2.5 py-(--space-1-5)">
-      <button
-        type="button"
-        aria-label={`Reorder ${block.name}`}
-        className="grid size-6 shrink-0 cursor-grab place-items-center rounded-md text-faint outline-none hover:bg-(--wash-hover) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <GripVertical className="size-4" />
-      </button>
-      <BlockIcon block={block} variant="tile" size="sm" />
-      <div className="flex min-w-0 flex-1 items-baseline gap-2">
-        {/* The name never gives way; the description beside it is what shortens. */}
-        <span className="flex shrink-0 items-center gap-1 font-medium">
-          <span>{block.name}</span>
-          {block.kind === "external" && <OpensOutside className="size-3 shrink-0" />}
+    <ListRow
+      inline
+      media={
+        <span className="flex items-center gap-1">
+          {manages && (
+            <button
+              type="button"
+              aria-label={`Reorder ${block.name}`}
+              className="-ml-1.5 grid size-6 cursor-grab place-items-center rounded-md text-icon hover:bg-(--wash-hover) hover:text-foreground [&_svg]:size-4"
+            >
+              <GripVertical />
+            </button>
+          )}
+          <BlockIcon block={block} variant="tile" size="sm" />
         </span>
-        <span className="hidden truncate text-sm text-muted-foreground @lg/settings:inline">
-          {block.author ?? block.about}
-        </span>
-      </div>
-      <Badge variant={block.kind === "native" ? "secondary" : "outline"} className="shrink-0">
-        {KIND_LABEL[block.kind]}
-      </Badge>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={`More for ${block.name}`}
-        className="text-muted-foreground"
-      >
-        <Ellipsis />
-      </Button>
-    </li>
+      }
+      title={
+        <>
+          <span className="truncate">{block.name}</span>
+          {external && <OpensOutside className="size-3 shrink-0 self-center" />}
+        </>
+      }
+      note={block.author ?? (external ? addressOf(block) : KIND_LABEL[block.kind])}
+    >
+      {manages && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`More for ${block.name}`}
+                className="text-icon"
+              >
+                <Ellipsis />
+              </Button>
+            }
+          />
+          <DropdownMenuContent align="end" className="w-44">
+            {external && (
+              <DropdownMenuItem onClick={() => openOverlay(`edit-block:${block.id}`)}>
+                Edit
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onClick={() => openOverlay(`remove-block:${block.id}`)}>
+              Remove
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </ListRow>
   );
 }
 
@@ -357,7 +234,7 @@ export function ConnectionsPage() {
 
   if (apps.length === 0) {
     return (
-      <Empty className="border border-dashed">
+      <Empty className="surface-card rounded-xl">
         <EmptyHeader>
           <EmptyTitle>No external blocks in {workspace.name}</EmptyTitle>
           <EmptyDescription>
@@ -366,7 +243,7 @@ export function ConnectionsPage() {
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <Button size="sm" onClick={() => openOverlay("catalogue")}>
+          <Button variant="outline" onClick={() => openOverlay("catalogue")}>
             <Plus data-icon="inline-start" />
             Add a block
           </Button>
@@ -377,7 +254,7 @@ export function ConnectionsPage() {
 
   return (
     <>
-      <Section title="External apps">
+      <Section title="App connections">
         <List>
           {apps.map((block) => {
             const external = block.external;
@@ -390,26 +267,17 @@ export function ConnectionsPage() {
             return (
               <ListRow
                 key={block.id}
-                className="items-start"
-                media={<BlockIcon block={block} variant="tile" className="mt-0.5" />}
-                title={
-                  <>
-                    <span className="truncate">{block.name}</span>
-                    <span className="truncate font-normal text-muted-foreground">
-                      {external.host}
-                    </span>
-                  </>
-                }
+                media={<BlockIcon block={block} variant="tile" />}
+                title={block.name}
                 description={
                   <>
                     {status === "connected" &&
                       (external.suppliesData
-                        ? `Used for search and peek of its records. Connected as ${external.account}.`
-                        : `Connected as ${external.account}. ${block.name} does not share records with Snowblocks yet.`)}
+                        ? `Connected as ${external.account}`
+                        : `Connected as ${external.account}, without records`)}
                     {status === "expired" &&
-                      `Access expired yesterday at 18:20. Its records are missing from search and from peeks until you reconnect.`}
-                    {status === "not-connected" &&
-                      "Would be used for search and peek of its records."}
+                      "Its records are missing from search until you reconnect."}
+                    {status === "not-connected" && external.host}
                   </>
                 }
               >
@@ -418,7 +286,7 @@ export function ConnectionsPage() {
                     <Status tone="success">Connected</Status>
                     <Button
                       variant="ghost"
-                      size="sm"
+
                       onClick={() => set("not-connected", `${block.name} disconnected`)}
                     >
                       Disconnect
@@ -430,7 +298,7 @@ export function ConnectionsPage() {
                     <Status tone="danger">Expired</Status>
                     <Button
                       variant="outline"
-                      size="sm"
+
                       onClick={() => set("connected", `${block.name} reconnected`)}
                     >
                       Reconnect
@@ -442,7 +310,7 @@ export function ConnectionsPage() {
                     <Status tone="muted">Not connected</Status>
                     <Button
                       variant="outline"
-                      size="sm"
+
                       onClick={() => set("connected", `${block.name} connected`)}
                     >
                       Connect
@@ -456,24 +324,20 @@ export function ConnectionsPage() {
       </Section>
 
       <Section title="Who connects">
-        <Rows>
-          <SettingRow
-            id="connections-who"
-            label="Connections are made by"
-            description="Everyone here uses the account of whoever connects it."
-          >
+        <List>
+          <SettingRow id="connections-who" label="Connections are made by">
             <Pick
               id="connections-who"
               options={[
-                { value: "admins", label: "Owners and admins" },
-                { value: "anyone", label: "Any member" },
+                { value: "admins", label: "Owner and Admins" },
+                { value: "anyone", label: "Everyone here" },
               ]}
             />
           </SettingRow>
-          <SettingRow inline id="connections-agents" label="Agents can read connected records">
+          <SettingRow id="connections-agents" label="Agents can read connected records">
             <Switch id="connections-agents" defaultChecked />
           </SettingRow>
-        </Rows>
+        </List>
       </Section>
     </>
   );
@@ -508,17 +372,13 @@ export function PluginsPage() {
       <Section
         title="Installed"
         action={
-          <Button variant="outline" size="sm" onClick={() => openOverlay("catalogue")}>
+          <Button variant="outline" onClick={() => openOverlay("catalogue")}>
             Add a block
           </Button>
         }
       >
         {none ? (
-          <List>
-            <li className="py-(--space-3) text-muted-foreground">
-              No plugins are installed in {workspace.name}.
-            </li>
-          </List>
+          <Nothing>No plugins are installed in {workspace.name}.</Nothing>
         ) : (
           <List>
             {community.map((block) => (
@@ -531,12 +391,10 @@ export function PluginsPage() {
                     <Badge variant="outline">{KIND_LABEL[block.kind]}</Badge>
                   </>
                 }
-                description={`Adds the block ${block.name}. ${block.author ?? "Community plugin"}, version 0.4.2.`}
+                note={`${block.author ?? "Community plugin"}, version 0.4.2`}
               >
                 <Status tone="success">Up to date</Status>
-                <Button variant="ghost" size="sm">
-                  Remove
-                </Button>
+                <Button variant="ghost">Remove</Button>
               </ListRow>
             ))}
             {extensions.map((plugin) => (
@@ -545,18 +403,16 @@ export function PluginsPage() {
                 media={
                   <span
                     aria-hidden
-                    className="grid size-8 shrink-0 place-items-center rounded-lg border text-xs font-semibold text-muted-foreground"
+                    className="grid size-8 shrink-0 place-items-center rounded-lg border text-xs font-semibold text-icon"
                   >
                     {plugin.name.charAt(0)}
                   </span>
                 }
                 title={plugin.name}
-                description={`${plugin.does} Community plugin by ${plugin.author}, version ${plugin.version}.`}
+                note={`${plugin.does} By ${plugin.author}, version ${plugin.version}`}
               >
                 <Status tone="warning">Update to 1.2.0</Status>
-                <Button variant="outline" size="sm">
-                  Update
-                </Button>
+                <Button variant="outline">Update</Button>
               </ListRow>
             ))}
           </List>
@@ -564,25 +420,20 @@ export function PluginsPage() {
       </Section>
 
       <Section title="Installing">
-        <Rows>
+        <List>
           <SettingRow id="plugins-who" label="Plugins are installed by">
             <Pick
               id="plugins-who"
               options={[
-                { value: "owners", label: "Owners" },
-                { value: "admins", label: "Owners and admins" },
+                { value: "owners", label: "Owner" },
+                { value: "admins", label: "Owner and Admins" },
               ]}
             />
           </SettingRow>
-          <SettingRow
-            inline
-            id="plugins-update"
-            label="Update plugins automatically"
-            description="Updates that ask for more access always wait for an owner."
-          >
+          <SettingRow id="plugins-update" label="Update plugins automatically">
             <Switch id="plugins-update" />
           </SettingRow>
-        </Rows>
+        </List>
       </Section>
     </>
   );
@@ -600,15 +451,15 @@ export function AutomationsPage() {
   return (
     <>
       <Section title="Approvals">
-        <Rows>
+        <List>
           <SettingRow id="auto-approve" label="Who may approve">
             <Pick
               id="auto-approve"
               defaultValue="admins"
               options={[
                 { value: "starter", label: "Whoever started it" },
-                { value: "admins", label: "Owners and admins" },
-                { value: "anyone", label: "Any member" },
+                { value: "admins", label: "Owner and Admins" },
+                { value: "anyone", label: "Everyone here" },
               ]}
             />
           </SettingRow>
@@ -620,35 +471,29 @@ export function AutomationsPage() {
               defaultValue={20}
               className="w-20 text-right tabular-nums"
             />
-            <span className="text-muted-foreground">messages</span>
+            <span className="text-text-2">messages</span>
           </SettingRow>
-          <SettingRow
-            inline
-            id="auto-outside"
-            label="Ask before contacting anyone outside the workspace"
-          >
+          <SettingRow id="auto-outside" label="Ask before contacting anyone outside the workspace">
             <Switch id="auto-outside" defaultChecked />
           </SettingRow>
-        </Rows>
+        </List>
       </Section>
 
       <Section title="Quiet hours">
-        <Rows>
-          <SettingRow inline id="auto-quiet" label="Use quiet hours">
+        <List>
+          <SettingRow id="auto-quiet" label="Use quiet hours">
             <Switch id="auto-quiet" checked={quiet} onCheckedChange={setQuiet} />
           </SettingRow>
           <SettingRow label="From">
             <Pick
-              size="sm"
               label="Quiet from"
               defaultValue="20:00"
               options={HOURS}
               disabled={!quiet}
               className="min-w-24"
             />
-            <span className="text-muted-foreground">to</span>
+            <span className="text-text-2">to</span>
             <Pick
-              size="sm"
               label="Quiet until"
               defaultValue="07:00"
               options={HOURS}
@@ -656,18 +501,18 @@ export function AutomationsPage() {
               className="min-w-24"
             />
           </SettingRow>
-          <SettingRow inline id="auto-weekend" label="All of Saturday and Sunday">
+          <SettingRow id="auto-weekend" label="All of Saturday and Sunday">
             <Switch id="auto-weekend" defaultChecked disabled={!quiet} />
           </SettingRow>
-        </Rows>
+        </List>
       </Section>
 
       <Section title="Stop everything">
-        <Rows>
-          <SettingRow inline id="auto-pause" label="Pause all automations">
+        <List>
+          <SettingRow id="auto-pause" label="Pause all automations">
             <Switch id="auto-pause" checked={paused} onCheckedChange={setPaused} />
           </SettingRow>
-        </Rows>
+        </List>
       </Section>
     </>
   );

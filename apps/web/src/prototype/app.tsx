@@ -36,11 +36,11 @@ import {
 } from "./nav";
 import { useSetupOpen } from "./pages/start-model";
 import { Guard } from "./shared/content";
-import { ConnectionBanner } from "./shared/menus";
+import { Notices } from "./shared/notices";
 import { CommandPalette } from "./shared/palette";
 import { isEmbedded, store, useProto, type ShellId } from "./state";
 import { useAddress } from "./shared/address";
-import { getTweak, setTweak, useTweak } from "./tweaks";
+import { getTweak, setTweak, useDark, useTweak } from "./tweaks";
 import { Toaster } from "./ui/sonner";
 import { TooltipProvider } from "./ui/tooltip";
 
@@ -177,9 +177,10 @@ function Surface({ fill = false }: { fill?: boolean }) {
   const entryOpen = useProto((s) => s.overlay?.startsWith("entry/") ?? false);
   // Written onto the instance (shared/address.tsx), so everything below draws again with it.
   useAddress();
-  const theme = useTweak("theme");
-  // A phone keeps Default, whose targets are for a finger.
-  const phone = useDevice() === "phone";
+  const dark = useDark();
+  // A phone keeps Default, whose targets grow to the size of a finger there.
+  const device = useDevice();
+  const phone = device === "phone";
   const chosen = useTweak("look");
   const look = !phone && chosen === "compact" ? "compact" : "default";
   useAnnouncements();
@@ -187,14 +188,16 @@ function Surface({ fill = false }: { fill?: boolean }) {
   // Before paint, so a reload never shows the other look first.
   useLayoutEffect(() => {
     document.documentElement.dataset.look = look;
+    document.documentElement.dataset.device = device;
     return () => {
       delete document.documentElement.dataset.look;
+      delete document.documentElement.dataset.device;
     };
-  }, [look]);
+  }, [look, device]);
 
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", theme === "dark");
-  }, [theme]);
+    document.documentElement.classList.toggle("dark", dark);
+  }, [dark]);
 
   const surface = useRef<HTMLDivElement>(null);
   useEffect(() => (surface.current ? observeSurface(surface.current) : undefined), []);
@@ -210,7 +213,6 @@ function Surface({ fill = false }: { fill?: boolean }) {
           fill ? "h-full" : "h-dvh",
         )}
       >
-        <ConnectionBanner />
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           {entryOpen ? (
             <Guard name="entry">
@@ -223,6 +225,7 @@ function Surface({ fill = false }: { fill?: boolean }) {
           ) : (
             <Guard name={shell}>
               <Shell />
+              <Notices />
             </Guard>
           )}
         </div>
@@ -231,7 +234,7 @@ function Surface({ fill = false }: { fill?: boolean }) {
       <Guard name="overlays" quiet>
         <Overlays />
       </Guard>
-      <Toaster theme={theme === "dark" ? "dark" : "light"} position="bottom-right" />
+      <Toaster theme={dark ? "dark" : "light"} position="bottom-right" />
     </TooltipProvider>
   );
 }

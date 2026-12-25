@@ -1,23 +1,16 @@
 // PROTOTYPE ONLY. The page list beside the rail: where Discord keeps a server's channels.
 // A block gets a header with its own menu, then its pages one under another. A block may file
-// pages under a plain heading. Home and Inbox are places of their own and have no list.
-import { ChevronDown, Plus } from "lucide-react";
+// pages under a plain heading. Help has a list too, without a menu. Home, Inbox and the page of an
+// external block are places of their own and have none.
+import { BookOpen, ChevronDown, Flag, Keyboard, Newspaper, Plus } from "lucide-react";
 import type { MouseEvent, ReactElement, ReactNode } from "react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 
 import type { Block } from "../data";
-import {
-  go,
-  handOff,
-  openSettings,
-  useBlocks,
-  usePlace,
-  useSettingsForm,
-  useWorkspace,
-} from "../nav";
-import { BlockIcon, OpensOutside } from "../shared/identity";
+import { go, HELP_PAGES, openOverlay, openSettings, useBlocks, useManages, usePlace } from "../nav";
+import { START_NAME, useStart } from "../pages/start-model";
 import { PageIcon } from "../shared/page-icon";
 import { Button } from "../ui/button";
 import {
@@ -126,8 +119,7 @@ function Header({
 // ---------------------------------------------------------------- one block
 
 function BlockMenu({ block, trigger }: { block: Block; trigger: ReactElement }) {
-  const { workspace } = useWorkspace();
-  const external = block.kind === "external";
+  const manages = useManages();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={trigger} />
@@ -147,21 +139,22 @@ function BlockMenu({ block, trigger }: { block: Block; trigger: ReactElement }) 
           <DropdownMenuItem onClick={() => openSettings("you/notifications")}>
             Notifications
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => openSettings("workspace/members")}>
-            Who can use {block.name}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onClick={() => openSettings(external ? "workspace/connections" : "workspace/blocks")}
-          >
-            {external ? "Connection" : "Block settings"}
-          </DropdownMenuItem>
+          {manages && (
+            <DropdownMenuItem onClick={() => openSettings("workspace/blocks")}>
+              Block settings
+            </DropdownMenuItem>
+          )}
         </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuItem variant="destructive" onClick={() => openSettings("workspace/blocks")}>
-            Remove from {workspace.name}
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
+        {manages && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem onClick={() => openOverlay(`remove-block:${block.id}`)}>
+                Remove…
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -206,7 +199,6 @@ function BlockList({ block }: { block: Block }) {
   const place = usePlace();
   const here = place.kind === "block" && place.block === block.id;
   const current = here ? (place.section ?? block.sections[0]?.id) : undefined;
-  const external = block.kind === "external";
 
   return (
     <Frame
@@ -214,7 +206,7 @@ function BlockList({ block }: { block: Block }) {
         <Header
           title={block.name}
           menu={(trigger) => <BlockMenu block={block} trigger={trigger} />}
-          end={external ? undefined : <NewMenu block={block} />}
+          end={<NewMenu block={block} />}
         />
       }
     >
@@ -241,38 +233,68 @@ function BlockList({ block }: { block: Block }) {
           ))}
         </nav>
       )}
-      {external && (
-        <nav aria-label={block.name} className="flex flex-col">
-          <Line
-            icon={<BlockIcon block={block} />}
-            label={`Open ${block.name}`}
-            onClick={() => handOff(block)}
-            end={<OpensOutside className="ml-auto" />}
-          />
-        </nav>
-      )}
     </Frame>
+  );
+}
+
+// ---------------------------------------------------------------- help
+
+const HELP_ICONS = { around: BookOpen, shortcuts: Keyboard, new: Newspaper };
+
+function HelpList() {
+  const place = usePlace();
+  const manages = useManages();
+  const start = useStart();
+  return (
+    <nav aria-label="Help pages" className="flex h-full min-h-0 w-full flex-col">
+      <h2 className="flex h-(--head-h) shrink-0 items-center border-b border-hair px-(--space-4) text-base font-semibold">
+        Help
+      </h2>
+      <div className="flex flex-col gap-0.5 p-(--space-2)">
+        {HELP_PAGES.map((page) => {
+          const Icon = HELP_ICONS[page.id];
+          return (
+            <Line
+              key={page.id}
+              icon={<Icon />}
+              label={page.title}
+              active={place.kind === "help" && place.page === page.id}
+              onClick={visit(page.at)}
+            />
+          );
+        })}
+        {manages && !start.showing && (
+          <>
+            <span aria-hidden className="mx-(--space-2) my-(--space-1-5) h-px bg-hair" />
+            <Line icon={<Flag />} label={`Show ${START_NAME}`} onClick={visit("start")} />
+          </>
+        )}
+      </div>
+    </nav>
   );
 }
 
 // ---------------------------------------------------------------- the column
 
-/** The block whose pages the list shows, when the current place has a list at all. */
-function useListBlock(): Block | undefined {
+/** What the list beside the page is about: a block, or Help. */
+function useListed(): Block | "help" | undefined {
   const place = usePlace();
   const blocks = useBlocks();
-  const settingsPage = useSettingsForm() === "page";
-  if (place.kind !== "block" || settingsPage) return undefined;
-  return blocks.find((entry) => entry.id === place.block);
+  if (place.kind === "help") return "help";
+  if (place.kind !== "block") return undefined;
+  const block = blocks.find((entry) => entry.id === place.block);
+  return block?.kind === "external" ? undefined : block;
 }
 
-/** True when the current place has a page list: only a block has one. */
+/** True when the current place has a page list. */
 export function useHasList(): boolean {
-  return useListBlock() !== undefined;
+  return useListed() !== undefined;
 }
 
-/** The list for the current place, or nothing on Home and Inbox. */
-export function PageList() {
-  const block = useListBlock();
-  return block ? <BlockList key={block.id} block={block} /> : null;
+/** The list for the current place, or nothing where there is none. A phone also asks for Help's. */
+export function PageList({ help = false }: { help?: boolean }) {
+  const here = useListed();
+  const listed = help ? "help" : here;
+  if (listed === undefined) return null;
+  return listed === "help" ? <HelpList /> : <BlockList key={listed.id} block={listed} />;
 }

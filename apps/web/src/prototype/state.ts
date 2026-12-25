@@ -2,6 +2,8 @@
 // combination of shell, tweaks and place is shareable and survives a reload.
 import { useSyncExternalStore } from "react";
 
+import type { Role } from "./data";
+
 export const SHELL_IDS = ["rail"] as const;
 export type ShellId = (typeof SHELL_IDS)[number];
 
@@ -28,12 +30,31 @@ export type StartState = {
   named: string | null;
   /** Ids of the steps the person has completed. */
   done: string[];
-  /** Ids of the steps the person chose to leave out. */
-  skipped: string[];
   /** How the person put the checklist away, or null while it is still showing. */
   closed: "finished" | "skipped" | null;
-  /** Brought back from Settings after it was put away. */
+  /** Brought back from Help after it was put away. */
   reopened: boolean;
+};
+
+/** What the form for an external block holds, see pages/block-forms.tsx. */
+export type BlockDetails = {
+  name: string;
+  /** The whole address, such as "https://crm.example.com". */
+  address: string;
+  hue: number;
+  /** An icon by name, or null for the first letter. See shared/glyphs.ts. */
+  glyph: string | null;
+};
+
+/** Somebody in a workspace. `person` is their username. */
+export type Member = { person: string; role: Role };
+export type Invitation = {
+  id: string;
+  role: Role;
+  by: string;
+  state: "open" | "accepted" | "expired" | "revoked";
+  /** The day it works until, or who accepted it. */
+  detail: string;
 };
 
 export type ProtoState = {
@@ -48,7 +69,7 @@ export type ProtoState = {
   viewDefaults: Record<string, OpenIn>;
   /** Open settings page as "scope/page", or null when settings is closed. */
   settings: string | null;
-  /** Shell-level overlay: "palette" | "catalogue" | "setup" | "invite" | "new-workspace". */
+  /** Shell-level overlay, see openOverlay in nav.ts. */
   overlay: string | null;
   /** Tweak values that differ from their defaults, by tweak id. */
   tweaks: Record<string, string>;
@@ -80,6 +101,15 @@ export type ProtoState = {
   handoff: { block: string; n: number } | null;
   /** Blocks added during setup or from the catalogue, by workspace id. */
   addedBlocks: Record<string, string[]>;
+  /** Apps added by web address, what was changed about a block, and what was removed. */
+  ownBlocks: Record<string, (BlockDetails & { id: string })[]>;
+  blockEdits: Record<string, BlockDetails>;
+  removedBlocks: Record<string, string[]>;
+  /** Who is in a workspace and who is invited, once that was changed here. See pages/people.ts. */
+  members: Record<string, Member[]>;
+  /** Workspaces somebody renamed. */
+  names: Record<string, string>;
+  invitations: Record<string, Invitation[]>;
   /** The states panel is open. */
   panel: boolean;
   /** The rail as the person arranged it, keyed "ws|scenario". Unset means the default. */
@@ -118,6 +148,12 @@ function initialState(): ProtoState {
     agentTouched: [],
     handoff: null,
     addedBlocks: {},
+    ownBlocks: {},
+    blockEdits: {},
+    removedBlocks: {},
+    members: {},
+    names: {},
+    invitations: {},
     panel: false,
     railOrder: {},
     listWidth: null,

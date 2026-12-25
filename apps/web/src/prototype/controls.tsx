@@ -26,7 +26,7 @@ import {
 } from "./nav";
 import { restartFirstRun } from "./pages/start-model";
 import { store, useProto } from "./state";
-import { setTweak, tweaksFor, useTweak, type TweakDef } from "./tweaks";
+import { setTweak, tweaksFor, useDark, useTweak, type TweakDef } from "./tweaks";
 
 const DEVICES = {
   desktop: { width: 0, height: 0, label: "Desktop", icon: Monitor },
@@ -155,7 +155,7 @@ function BarButton({
 function PrototypeBar() {
   const panel = useProto((s) => s.panel);
   const device = useTweak("device");
-  const theme = useTweak("theme");
+  const dark = useDark();
   return (
     <div className="flex h-11 shrink-0 items-center gap-1 overflow-hidden border-t border-neutral-800 bg-neutral-900 px-2 sm:gap-3">
       <p className="min-w-0 flex-1 truncate px-1 text-neutral-400">
@@ -188,11 +188,11 @@ function PrototypeBar() {
         })}
         <span className="mx-1 h-4 w-px bg-neutral-700" />
         <BarButton
-          label={theme === "dark" ? "Light theme" : "Dark theme"}
-          onClick={() => setTweak("theme", theme === "dark" ? "light" : "dark")}
+          label={dark ? "Light theme" : "Dark theme"}
+          onClick={() => setTweak("theme", dark ? "light" : "dark")}
           className="px-1.5"
         >
-          {theme === "dark" ? <Sun className="size-4" /> : <MoonStar className="size-4" />}
+          {dark ? <Sun className="size-4" /> : <MoonStar className="size-4" />}
         </BarButton>
         <BarButton
           label="States"
@@ -292,7 +292,18 @@ const ENTRIES: { label: string; run: () => void }[] = [
     },
   },
   { label: "Sign in", run: () => openOverlay("entry/signin") },
+  { label: "Your session ended", run: () => openOverlay("entry/ended") },
   { label: "Join with an invitation", run: () => openOverlay("entry/join") },
+  { label: "Use an invitation that is spent", run: () => openOverlay("entry/join-used") },
+  { label: "No workspaces yet", run: () => openOverlay("entry/no-workspaces") },
+  { label: "Your access ended", run: () => openOverlay("entry/access-ended") },
+  {
+    label: "Every Snowblocks the app knows",
+    run: () => {
+      setTweak("host", "app");
+      openOverlay("entry/connections");
+    },
+  },
   {
     label: "Allow the command line",
     run: () => {
@@ -304,14 +315,14 @@ const ENTRIES: { label: string; run: () => void }[] = [
     label: "Move from this machine to a server",
     run: () => {
       setTweak("domain", "local");
-      openSettings("instance/address");
+      openSettings("instance/overview");
     },
   },
   {
     label: "Add your own domain",
     run: () => {
       setTweak("domain", "ip");
-      openSettings("instance/address");
+      openSettings("instance/overview");
     },
   },
 ];

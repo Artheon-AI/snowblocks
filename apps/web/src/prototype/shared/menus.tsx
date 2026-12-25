@@ -1,48 +1,58 @@
-// PROTOTYPE ONLY. The connection notice.
-import { RefreshCw, WifiOff } from "lucide-react";
+// PROTOTYPE ONLY. The notices that stand above a page: no connection, and a workspace that was
+// handed to you.
 import { useState } from "react";
 
 import { useOnline, useWorkspace } from "../nav";
-import { setTweak } from "../tweaks";
+import { setTweak, useTweak } from "../tweaks";
 import { Button } from "../ui/button";
-import { Spinner } from "../ui/spinner";
+
+const NOTICE =
+  "flex shrink-0 items-center justify-between gap-3 border-b border-hair bg-(--wash) py-(--space-1-5) pr-(--space-2) pl-(--space-4)";
 
 /**
- * Shown across the top when the instance cannot be reached. The shell owns connection status:
- * what is on screen stays readable, changes wait, and other instances keep working.
+ * Stands above the page when the instance cannot be reached. What is on screen stays readable,
+ * and the person decides whether that is good enough.
  */
-export function ConnectionBanner() {
+export function StaleNotice() {
   const online = useOnline();
-  const { instance } = useWorkspace();
-  const [retrying, setRetrying] = useState(false);
+  const [checking, setChecking] = useState(false);
   if (online) return null;
   return (
-    <div
-      role="status"
-      className="flex min-h-(--ctl-lg) shrink-0 items-center gap-2 border-b bg-warning/12 px-3 py-(--space-1-5) text-sm"
-    >
-      <WifiOff className="size-4 shrink-0 text-warning" />
-      <span className="min-w-0">
-        <span className="font-medium">Can't reach {instance.host}.</span>{" "}
-        <span className="text-muted-foreground">
-          You are looking at what loaded 2 minutes ago. Changes wait until it is back.
-        </span>
-      </span>
+    <div className={NOTICE}>
+      <p role="alert" className="flex min-w-0 items-center gap-2.5 text-pretty">
+        <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-mark-amber" />
+        Could not check for changes. What you see may be out of date.
+      </p>
       <Button
-        size="xs"
         variant="outline"
-        className="ml-auto shrink-0"
-        disabled={retrying}
+        disabled={checking}
         onClick={() => {
-          setRetrying(true);
+          setChecking(true);
           window.setTimeout(() => {
-            setRetrying(false);
+            setChecking(false);
             setTweak("conn", "online");
           }, 900);
         }}
       >
-        {retrying ? <Spinner data-icon="inline-start" /> : <RefreshCw data-icon="inline-start" />}
-        Try again
+        Retry
+      </Button>
+    </div>
+  );
+}
+
+/** Tells someone that a workspace was handed to them. Nobody else says so. */
+export function OwnerNotice() {
+  const handed = useTweak("role") === "handed";
+  const { workspace } = useWorkspace();
+  if (!handed) return null;
+  return (
+    <div role="status" className={NOTICE}>
+      <p className="min-w-0 text-pretty wrap-anywhere">
+        You are now the Owner of {workspace.name}. Only you can appoint Admins, hand it over or
+        delete it.
+      </p>
+      <Button variant="outline" onClick={() => setTweak("role", "owner")}>
+        OK
       </Button>
     </div>
   );

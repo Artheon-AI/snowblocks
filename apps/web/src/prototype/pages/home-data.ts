@@ -2,6 +2,7 @@
 // Each entry names the block it comes from, so a workspace without that block never sees it.
 
 /** Where a click on Home leads. */
+import { go, openRecord, openSettings } from "../nav";
 export type Jump =
   | { to: "place"; at: string; peek?: string }
   | { to: "record"; ref: string }
@@ -126,3 +127,16 @@ export const RECENTS: Record<string, Recent[]> = {
     },
   ],
 };
+
+/** Go to one of them again, from Home or from search. */
+export function jump(target: Jump): void {
+  if (target.to === "place") {
+    go(target.at, target.peek ? { peek: target.peek } : {});
+  } else if (target.to === "record") {
+    openRecord(target.ref);
+  } else if (target.to === "settings") {
+    openSettings(target.path);
+  } else {
+    go("inbox");
+  }
+}

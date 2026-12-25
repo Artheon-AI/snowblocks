@@ -1,9 +1,9 @@
-// PROTOTYPE ONLY. Settings, scope "You": what follows the person on this instance.
-import { ArrowRight, Laptop, Server } from "lucide-react";
+// PROTOTYPE ONLY. Settings, scope "You": your account on this instance, and what follows you.
+import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { ACTIVITY, AGENT, findRecord, INSTANCES, ME, WORKSPACES, type Instance } from "../data";
+import { ACTIVITY, AGENT, findRecord, ME, WORKSPACES } from "../data";
 import {
   openOverlay,
   openSettings,
@@ -12,63 +12,260 @@ import {
   useWorkspace,
   workspaceOf,
 } from "../nav";
+import { Question, TextField } from "../shared/form-window";
 import { ActorAvatar, BlockIcon, WorkspaceAvatar } from "../shared/identity";
 import { useProto } from "../state";
 import { setTweak, useTweak } from "../tweaks";
-import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { Field, FieldLabel } from "../ui/field";
 import { Input } from "../ui/input";
-import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "../ui/input-group";
-import { Kbd, KbdGroup } from "../ui/kbd";
 import { Switch } from "../ui/switch";
 import {
   List,
   ListRow,
   McpSettings,
+  Nothing,
+  Notice,
   Pick,
-  Rows,
   Section,
   Segmented,
   SettingRow,
+  SettingsCard,
   Status,
 } from "./settings-parts";
+
+// ---------------------------------------------------------------- account
+
+type Device = { id: string; name: string; since: string; current?: boolean };
+const DEVICES: Device[] = [
+  { id: "here", name: "This device", since: "21 Dec 2026, 08:04", current: true },
+  { id: "phone", name: "Browser", since: "19 Dec 2026, 18:22" },
+  { id: "terminal", name: "Terminal", since: "3 Dec 2026, 11:40" },
+];
+
+/** Exactly what the live app has under You. */
+export function AccountPage() {
+  const { instance } = useWorkspace();
+  const theme = useTweak("theme");
+  const look = useTweak("look");
+  const [email, setEmail] = useState(instance.account.email);
+  const [asking, setAsking] = useState<"email" | "password">();
+  const [notice, setNotice] = useState("");
+  const [devices, setDevices] = useState(DEVICES);
+  const [changes, setChanges] = useState([
+    { what: "You changed your password", at: "14 Aug 2026, 10:31" },
+  ]);
+  const done = (what: string, said: string) => {
+    setChanges((list) => [{ what, at: "Just now" }, ...list]);
+    setNotice(said);
+    setAsking(undefined);
+  };
+  return (
+    <>
+      <Section title="Appearance">
+        <List>
+          <SettingRow roomy label="Theme on this device">
+            <Segmented
+              label="Theme"
+              value={theme}
+              onChange={(next) => setTweak("theme", next)}
+              options={[
+                { value: "system", label: "System" },
+                { value: "light", label: "Light" },
+                { value: "dark", label: "Dark" },
+              ]}
+            />
+          </SettingRow>
+          <SettingRow roomy label="Look on this device">
+            <Segmented
+              label="Look"
+              value={look === "compact" ? "compact" : "default"}
+              onChange={(next) => setTweak("look", next)}
+              options={[
+                { value: "default", label: "Default" },
+                { value: "compact", label: "Compact" },
+              ]}
+            />
+          </SettingRow>
+        </List>
+      </Section>
+
+      <div className="flex flex-col gap-(--space-2)">
+        <p className="wrap-anywhere text-text-2">
+          Signed in as <strong>{instance.account.username}</strong>
+        </p>
+        <Section title="You" bare>
+          <SettingsCard>
+            <List>
+              <ListRow roomy title="Email address" description={email}>
+                <Button
+                  variant="outline"
+                  aria-label="Change email address"
+                  onClick={() => setAsking("email")}
+                >
+                  Change
+                </Button>
+              </ListRow>
+              <ListRow
+                roomy
+                title="Password"
+                description="Changing it logs you out everywhere else."
+              >
+                <Button
+                  variant="outline"
+                  aria-label="Change password"
+                  onClick={() => setAsking("password")}
+                >
+                  Change
+                </Button>
+              </ListRow>
+            </List>
+            <Notice>{notice}</Notice>
+          </SettingsCard>
+          <SettingsCard>
+            <h3 className="py-(--space-3) font-medium">Active sessions</h3>
+            <ul>
+              {devices.map((device) => (
+                <li
+                  key={device.id}
+                  className="flex items-center justify-between gap-2 border-t border-hair py-(--space-3)"
+                >
+                  <div className="min-w-0">
+                    <p className="font-medium">{device.name}</p>
+                    <p className="text-xs text-text-2">{device.since}</p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    aria-label={`Log out ${device.current ? "this device" : device.name}`}
+                    onClick={() => {
+                      if (device.current) openOverlay("entry/signin");
+                      else setDevices((list) => list.filter((entry) => entry.id !== device.id));
+                    }}
+                  >
+                    Log out
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </SettingsCard>
+          <SettingsCard className="pb-(--space-3)">
+            <h3 className="py-(--space-3) font-medium">Recent changes</h3>
+            <ul className="flex flex-col gap-(--space-2-5)">
+              {changes.map(({ what, at }) => (
+                <li key={what + at}>
+                  <p className="text-pretty wrap-anywhere">{what}</p>
+                  <p className="text-xs text-text-2">{at}</p>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-(--space-3) text-pretty text-text-2">
+              If one of these wasn’t you, change your password.
+            </p>
+          </SettingsCard>
+        </Section>
+      </div>
+      {asking === "email" && (
+        <ChangeEmail
+          close={() => setAsking(undefined)}
+          done={(next) => {
+            setEmail(next);
+            done("You changed your email address", "Your email address is changed.");
+          }}
+        />
+      )}
+      {asking === "password" && (
+        <ChangePassword
+          close={() => setAsking(undefined)}
+          done={() => {
+            setDevices((list) => list.filter((device) => device.current));
+            done(
+              "You changed your password",
+              "Your password is changed. You’re logged out everywhere else.",
+            );
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function ChangeEmail({ close, done }: { close: () => void; done: (email: string) => void }) {
+  const [email, setEmail] = useState("");
+  const [current, setCurrent] = useState("");
+  const [wrong, setWrong] = useState(false);
+  return (
+    <Question
+      title="Change your email address"
+      text="From then on you sign in with the new one or your username."
+      action="Change email address"
+      close={close}
+      onConfirm={() => {
+        if (!/^\S+@\S+\.\S+$/.test(email)) setWrong(true);
+        else if (current) done(email);
+      }}
+    >
+      <TextField
+        label="New email address"
+        type="email"
+        value={email}
+        onChange={(next) => {
+          setEmail(next);
+          setWrong(false);
+        }}
+        error={wrong && "Enter an email address, like name@example.com."}
+      />
+      <TextField label="Current password" type="password" value={current} onChange={setCurrent} />
+    </Question>
+  );
+}
+
+function ChangePassword({ close, done }: { close: () => void; done: () => void }) {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [short, setShort] = useState(false);
+  return (
+    <Question
+      title="Change your password"
+      text="This logs you out everywhere else, and changes that aren’t saved there yet are lost."
+      action="Change password"
+      close={close}
+      onConfirm={() => {
+        if (next.length < 15) setShort(true);
+        else if (current) done();
+      }}
+    >
+      <TextField label="Current password" type="password" value={current} onChange={setCurrent} />
+      <TextField
+        label="New password"
+        type="password"
+        value={next}
+        onChange={(value) => {
+          setNext(value);
+          setShort(false);
+        }}
+        hint="At least 15 characters."
+        error={short && "Use at least 15 characters."}
+      />
+    </Question>
+  );
+}
 
 // ---------------------------------------------------------------- profile
 
 export function ProfilePage() {
   const { instance } = useWorkspace();
-  const local = instance.kind === "local";
   return (
     <>
-      <Section title="Your details" save>
-        <Rows>
+      <Section title="Your details">
+        <List>
           <SettingRow label="Photo">
-            <span
-              aria-hidden
-              className="grid size-10 shrink-0 place-items-center rounded-full bg-(--wash-on) text-sm font-medium"
-            >
-              {instance.account.initials}
-            </span>
-            <Button variant="outline" size="sm">
-              Upload a photo
-            </Button>
-            <Button variant="ghost" size="sm">
-              Remove
-            </Button>
+            <ActorAvatar who={{ type: "person", name: instance.account.username }} />
+            <Button variant="outline">Upload</Button>
           </SettingRow>
           <SettingRow wide id="profile-name" label="Name">
             <Input id="profile-name" defaultValue={instance.account.name} autoComplete="off" />
           </SettingRow>
           <SettingRow wide id="profile-title" label="Title">
             <Input id="profile-title" defaultValue={ME.role} autoComplete="off" />
-          </SettingRow>
-          <SettingRow wide id="profile-email" label="Email">
-            <Input
-              id="profile-email"
-              readOnly
-              value={local ? "No email, this account lives here" : instance.account.email}
-            />
           </SettingRow>
           <SettingRow id="profile-zone" label="Time zone">
             <Pick
@@ -81,32 +278,15 @@ export function ProfilePage() {
               ]}
             />
           </SettingRow>
-        </Rows>
+        </List>
       </Section>
-
-      {!local && (
-        <Section title="Sign-in">
-          <Rows>
-            <SettingRow inline label="Password" description="Last changed 4 months ago.">
-              <Button variant="outline" size="sm">
-                Change password
-              </Button>
-            </SettingRow>
-            <SettingRow inline id="profile-2fa" label="Two-step sign-in">
-              <Switch id="profile-2fa" defaultChecked />
-            </SettingRow>
-            <SettingRow
-              inline
-              label="Signed in on 2 devices"
-              description="This machine, and a phone last used yesterday."
-            >
-              <Button variant="outline" size="sm">
-                Sign out the others
-              </Button>
-            </SettingRow>
-          </Rows>
-        </Section>
-      )}
+      <Section title="Sign-in">
+        <List>
+          <SettingRow id="profile-2fa" label="Two-step sign-in">
+            <Switch id="profile-2fa" defaultChecked />
+          </SettingRow>
+        </List>
+      </Section>
     </>
   );
 }
@@ -114,43 +294,11 @@ export function ProfilePage() {
 // ---------------------------------------------------------------- preferences
 
 export function PreferencesPage() {
-  const theme = useTweak("theme");
-  const look = useTweak("look");
   const externalDirect = useProto((s) => s.externalDirect);
   return (
     <>
-      <Section title="Appearance">
-        <Rows>
-          <SettingRow label="Theme">
-            <Segmented
-              label="Theme"
-              value={theme === "dark" ? "dark" : "light"}
-              onChange={(next) => setTweak("theme", next)}
-              options={[
-                { value: "light", label: "Light" },
-                { value: "dark", label: "Dark" },
-              ]}
-            />
-          </SettingRow>
-          <SettingRow label="Look on this device">
-            <Segmented
-              label="Look on this device"
-              value={look === "compact" ? "compact" : "default"}
-              onChange={(next) => setTweak("look", next)}
-              options={[
-                { value: "default", label: "Default" },
-                { value: "compact", label: "Compact" },
-              ]}
-            />
-          </SettingRow>
-          <SettingRow inline id="pref-motion" label="Reduce motion">
-            <Switch id="pref-motion" />
-          </SettingRow>
-        </Rows>
-      </Section>
-
       <Section title="Starting and opening">
-        <Rows>
+        <List>
           <SettingRow id="pref-start" label="Start page">
             <Pick
               id="pref-start"
@@ -162,21 +310,24 @@ export function PreferencesPage() {
               ]}
             />
           </SettingRow>
-          <SettingRow inline id="pref-external-direct" label="Open external blocks straight away">
+          <SettingRow id="pref-external-direct" label="Open external blocks straight away">
             <Switch
               id="pref-external-direct"
               checked={externalDirect}
               onCheckedChange={(next) => setExternalDirect(next)}
             />
           </SettingRow>
-          <SettingRow inline id="pref-external" label="External blocks on a phone">
+          <SettingRow id="pref-external" label="External blocks on a phone">
             <Switch id="pref-external" defaultChecked />
           </SettingRow>
-        </Rows>
+          <SettingRow id="pref-motion" label="Reduce motion">
+            <Switch id="pref-motion" />
+          </SettingRow>
+        </List>
       </Section>
 
       <Section title="Language and dates">
-        <Rows>
+        <List>
           <SettingRow id="pref-language" label="Language">
             <Pick
               id="pref-language"
@@ -206,7 +357,7 @@ export function PreferencesPage() {
               ]}
             />
           </SettingRow>
-        </Rows>
+        </List>
       </Section>
     </>
   );
@@ -240,21 +391,17 @@ export function NotificationsPage() {
       <Section title="Needs you">
         <List>
           <ListRow inline title="Approvals and questions from automations">
-            <span className="text-sm text-muted-foreground">Always on</span>
+            <span className="text-text-2">Always on</span>
           </ListRow>
           <ListRow inline title="Expired connections and sign-ins">
-            <span className="text-sm text-muted-foreground">Always on</span>
+            <span className="text-text-2">Always on</span>
           </ListRow>
         </List>
       </Section>
 
       <Section title="From blocks">
         {senders.length === 0 ? (
-          <List>
-            <li className="py-(--space-3) text-muted-foreground">
-              This workspace has no blocks that send anything yet.
-            </li>
-          </List>
+          <Nothing>This workspace has no blocks that send anything yet.</Nothing>
         ) : (
           <List>
             {senders.map((block) => (
@@ -262,10 +409,9 @@ export function NotificationsPage() {
                 key={block.id}
                 media={<BlockIcon block={block} variant="tile" size="sm" />}
                 title={block.name}
-                description={BLOCK_SENDS[block.id] ?? "Updates from this block"}
+                note={BLOCK_SENDS[block.id] ?? "Updates from this block"}
               >
                 <Pick
-                  size="sm"
                   label={`What ${block.name} sends`}
                   defaultValue={block.id === "leads" || block.id === "content" ? "direct" : "all"}
                   options={SEND_OPTIONS}
@@ -282,7 +428,7 @@ export function NotificationsPage() {
             media={<ActorAvatar who={{ type: "agent", name: AGENT.name }} />}
             title={`${AGENT.name} never notifies you`}
           >
-            <Button variant="ghost" size="sm" onClick={() => openSettings("you/agents")}>
+            <Button variant="ghost" onClick={() => openSettings("you/agents")}>
               Recent activity
               <ArrowRight data-icon="inline-end" />
             </Button>
@@ -291,11 +437,11 @@ export function NotificationsPage() {
       </Section>
 
       <Section title="Outside Snowblocks">
-        <Rows>
-          <SettingRow inline id="notify-desktop" label="Desktop notifications">
+        <List>
+          <SettingRow id="notify-desktop" label="Desktop notifications">
             <Switch id="notify-desktop" defaultChecked />
           </SettingRow>
-        </Rows>
+        </List>
       </Section>
     </>
   );
@@ -328,12 +474,11 @@ export function AgentsPage() {
             <ListRow
               media={<ActorAvatar who={{ type: "agent", name: AGENT.name }} />}
               title={AGENT.name}
-              description={`Last active ${AGENT.lastSeen}`}
+              note={`Last active ${AGENT.lastSeen}`}
             >
               <Status tone="success">Connected</Status>
               <Button
                 variant="ghost"
-                size="sm"
                 onClick={() => {
                   setConnected(false);
                   toast(`${AGENT.name} disconnected`, {
@@ -359,7 +504,6 @@ export function AgentsPage() {
               title={workspace.name}
             >
               <Pick
-                size="sm"
                 label={`What your agent may do in ${workspace.name}`}
                 defaultValue={ACCESS_DEFAULT[workspace.id] ?? "read"}
                 options={ACCESS_OPTIONS}
@@ -371,7 +515,7 @@ export function AgentsPage() {
       </Section>
 
       <Section title="Connect an agent">
-        <McpSettings instance={instance} />
+        <McpSettings instance={instance} className="my-(--space-4)" />
       </Section>
 
       <Section title="Recent agent activity">
@@ -389,7 +533,7 @@ export function AgentsPage() {
                     <span className="font-medium">{item.who.name}</span> {item.text}
                   </span>
                 }
-                description={
+                note={
                   <span className="flex flex-wrap items-center gap-x-1.5">
                     <WorkspaceAvatar workspace={workspace} size="xs" />
                     {workspace.name}
@@ -397,193 +541,12 @@ export function AgentsPage() {
                   </span>
                 }
               >
-                <span className="text-sm text-muted-foreground tabular-nums">{item.when}</span>
+                <span className="text-text-2 tabular-nums">{item.when}</span>
               </ListRow>
             );
           })}
         </List>
       </Section>
-    </>
-  );
-}
-
-// ---------------------------------------------------------------- instances
-
-function InstanceMark({ instance }: { instance: Instance }) {
-  const Icon = instance.kind === "local" ? Laptop : Server;
-  return (
-    <span
-      aria-hidden
-      className="grid size-8 shrink-0 place-items-center rounded-lg border text-muted-foreground"
-    >
-      <Icon className="size-4" />
-    </span>
-  );
-}
-
-export function InstancesPage() {
-  const { instance: current } = useWorkspace();
-  const [address, setAddress] = useState("");
-  return (
-    <>
-      <Section title="Connected instances">
-        <List>
-          {INSTANCES.map((instance) => {
-            const count = WORKSPACES.filter((entry) => entry.instance === instance.id).length;
-            const signedOut = instance.status === "signed-out";
-            return (
-              <ListRow
-                inline={!signedOut}
-                key={instance.id}
-                media={<InstanceMark instance={instance} />}
-                title={
-                  <>
-                    <span className="truncate">{instance.name}</span>
-                    {instance.id === current.id && <Badge variant="secondary">You are here</Badge>}
-                  </>
-                }
-                description={
-                  <>
-                    {instance.host}
-                    <br />
-                    {signedOut ? "Was signed in as " : "Signed in as "}
-                    {instance.kind === "local" ? "a local account" : instance.account.email}
-                    {`, ${String(count)} ${count === 1 ? "workspace" : "workspaces"}`}
-                  </>
-                }
-              >
-                {signedOut ? (
-                  <>
-                    <Status tone="warning">Signed out</Status>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => openOverlay(`sign-in:${instance.id}`)}
-                    >
-                      Sign in again
-                    </Button>
-                  </>
-                ) : (
-                  <Status tone="success">Online</Status>
-                )}
-              </ListRow>
-            );
-          })}
-        </List>
-      </Section>
-
-      <Section title="Connect another instance">
-        <form
-          className="flex max-w-md flex-wrap items-end gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (address.trim() === "") return;
-            toast(`Opening the sign-in page of ${address.trim()}`, {
-              description: "The prototype stops here.",
-            });
-            setAddress("");
-          }}
-        >
-          <Field>
-            <FieldLabel htmlFor="instance-address">Instance address</FieldLabel>
-            <InputGroup>
-              <InputGroupAddon>
-                <InputGroupText>https://</InputGroupText>
-              </InputGroupAddon>
-              <InputGroupInput
-                id="instance-address"
-                placeholder="blocks.example"
-                autoComplete="off"
-                value={address}
-                onChange={(event) => setAddress(event.target.value)}
-              />
-            </InputGroup>
-          </Field>
-          <Button type="submit" variant="outline">
-            Connect
-          </Button>
-        </form>
-      </Section>
-    </>
-  );
-}
-
-// ---------------------------------------------------------------- keyboard shortcuts
-
-const SHORTCUTS: { group: string; rows: { label: string; keys: string[][] }[] }[] = [
-  {
-    group: "Anywhere",
-    rows: [
-      { label: "Search and commands", keys: [["⌘", "K"]] },
-      { label: "Open or close settings", keys: [["⌘", ","]] },
-      { label: "Close a peek or a dialog", keys: [["Esc"]] },
-    ],
-  },
-  {
-    group: "Go to",
-    rows: [
-      { label: "Home", keys: [["G"], ["H"]] },
-      { label: "Inbox", keys: [["G"], ["I"]] },
-    ],
-  },
-  {
-    group: "Workspaces",
-    rows: [
-      { label: "Switch to the first workspace", keys: [["⌃", "1"]] },
-      {
-        label: "Switch to the second, third or fourth",
-        keys: [
-          ["⌃", "2"],
-          ["⌃", "3"],
-          ["⌃", "4"],
-        ],
-      },
-    ],
-  },
-  {
-    group: "Lists",
-    rows: [
-      { label: "Move down and up", keys: [["J"], ["K"]] },
-      { label: "Open the selected record", keys: [["↵"]] },
-      { label: "Open it in a side peek", keys: [["Space"]] },
-    ],
-  },
-];
-
-export function ShortcutsPage() {
-  return (
-    <>
-      {SHORTCUTS.map(({ group, rows }) => (
-        <Section key={group} title={group}>
-          <List>
-            {rows.map((row) => (
-              <li
-                key={row.label}
-                className="flex min-h-(--line-h) flex-wrap items-center justify-between gap-x-4 gap-y-(--space-1-5) py-(--space-2)"
-              >
-                <span>{row.label}</span>
-                <span className="flex items-center gap-2">
-                  {row.keys.map((combo, index) => (
-                    // oxlint-disable-next-line react/no-array-index-key
-                    <span key={index} className="flex items-center gap-2">
-                      {index > 0 && (
-                        <span className="text-xs text-muted-foreground">
-                          {group === "Go to" ? "then" : "or"}
-                        </span>
-                      )}
-                      <KbdGroup>
-                        {combo.map((key) => (
-                          <Kbd key={key}>{key}</Kbd>
-                        ))}
-                      </KbdGroup>
-                    </span>
-                  ))}
-                </span>
-              </li>
-            ))}
-          </List>
-        </Section>
-      ))}
     </>
   );
 }

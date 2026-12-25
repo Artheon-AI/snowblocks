@@ -1,129 +1,99 @@
-// PROTOTYPE ONLY. The workspace menu.
-// One client connects to several instances, so workspaces are listed under their instance
-// together with the account that is signed in there.
-import { Check, LogIn, Monitor, Plus, Server, Settings2, UserPlus } from "lucide-react";
-import type { ReactElement } from "react";
+// PROTOTYPE ONLY. The workspace switcher: every workspace someone can go to and the ways to more.
+// A browser shows one instance. The desktop app knows several, so there the list also holds the
+// workspaces of the others, and says which of them wants a sign-in first.
+import { Check, ChevronDown, Link2, Plus, Server } from "lucide-react";
 
-import { cn } from "@/lib/utils";
-
-import { INSTANCES, WORKSPACES } from "../data";
-import { openOverlay, openSettings, switchWorkspace, useWorkspace } from "../nav";
+import { INSTANCES, WORKSPACES, type Workspace } from "../data";
+import { openOverlay, roleIn, switchWorkspace, useAdministrator, useWorkspace } from "../nav";
+import { useProto } from "../state";
+import { useTweak } from "../tweaks";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import { WorkspaceAvatar } from "./identity";
 
-/** Everything the workspace menu lists, for use inside any dropdown. */
+function Row({ workspace, current }: { workspace: Workspace; current: Workspace }) {
+  const instance = INSTANCES.find((entry) => entry.id === workspace.instance);
+  const role = useProto((s) => roleIn(s, workspace));
+  const elsewhere = workspace.instance !== current.instance;
+  const notes = [
+    role,
+    elsewhere && (instance?.kind === "local" ? "this machine" : instance?.host),
+    instance?.status === "signed-out" && "signed out",
+  ];
+  return (
+    <DropdownMenuItem
+      onClick={() => switchWorkspace(workspace.id)}
+      className="min-h-(--pick-row) gap-2.5 py-(--pick-y)"
+    >
+      <WorkspaceAvatar workspace={workspace} />
+      <span className="flex min-w-0 flex-col">
+        <span className="truncate font-medium">{workspace.name}</span>
+        <span className="text-xs wrap-anywhere text-text-2">
+          {notes.filter(Boolean).join(" · ")}
+        </span>
+      </span>
+      {workspace.id === current.id && (
+        <Check className="ml-auto size-4 shrink-0" aria-label="Current" />
+      )}
+    </DropdownMenuItem>
+  );
+}
+
+/** Everything the switcher lists, for use inside any dropdown. */
 export function WorkspaceMenuItems() {
   const { workspace: current } = useWorkspace();
+  const desktop = useTweak("host") === "app";
+  const administrator = useAdministrator();
   return (
     <>
-      {INSTANCES.map((instance, index) => {
-        const workspaces = WORKSPACES.filter((workspace) => workspace.instance === instance.id);
-        const signedOut = instance.status === "signed-out";
-        return (
-          <DropdownMenuGroup key={instance.id}>
-            {index > 0 && <DropdownMenuSeparator />}
-            <DropdownMenuLabel className="flex items-center gap-2 font-normal">
-              {instance.kind === "local" ? (
-                <Monitor className="size-3.5 min-w-3" />
-              ) : (
-                <Server className="size-3.5 min-w-3" />
-              )}
-              <span className="truncate">{instance.host}</span>
-              <span
-                className={cn("ml-auto text-muted-foreground", signedOut ? "shrink-0" : "truncate")}
-              >
-                {signedOut ? "Signed out" : instance.account.email}
-              </span>
-            </DropdownMenuLabel>
-            {workspaces.map((workspace) => {
-              const shortcut = WORKSPACES.indexOf(workspace) + 1;
-              return (
-                <DropdownMenuItem
-                  key={workspace.id}
-                  onClick={() => switchWorkspace(workspace.id)}
-                  className="gap-2.5"
-                >
-                  <WorkspaceAvatar
-                    workspace={workspace}
-                    className={cn(signedOut && "opacity-50")}
-                  />
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate font-medium">{workspace.name}</span>
-                    <span className="truncate text-xs text-muted-foreground">
-                      {signedOut
-                        ? "Sign in to open"
-                        : `${workspace.role}, ${String(workspace.members)} ${workspace.members === 1 ? "person" : "people"}`}
-                    </span>
-                  </span>
-                  {workspace.id === current.id ? (
-                    <Check className="ml-auto size-4" />
-                  ) : signedOut ? (
-                    <LogIn className="ml-auto size-4 text-muted-foreground" />
-                  ) : (
-                    <DropdownMenuShortcut>⌃{shortcut}</DropdownMenuShortcut>
-                  )}
-                </DropdownMenuItem>
-              );
-            })}
-          </DropdownMenuGroup>
-        );
-      })}
+      {WORKSPACES.filter((entry) => desktop || entry.instance === current.instance).map((entry) => (
+        <Row key={entry.id} workspace={entry} current={current} />
+      ))}
       <DropdownMenuSeparator />
-      <DropdownMenuGroup>
+      <DropdownMenuItem onClick={() => openOverlay("entry/paste-link")}>
+        <Link2 />
+        Join a workspace
+      </DropdownMenuItem>
+      {administrator && (
         <DropdownMenuItem onClick={() => openOverlay("new-workspace")}>
           <Plus />
           New workspace
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => openSettings("you/instances")}>
+      )}
+      {desktop && (
+        <DropdownMenuItem onClick={() => openOverlay("entry/connections")}>
           <Server />
-          Connect another instance
+          Connections
         </DropdownMenuItem>
-      </DropdownMenuGroup>
-      <DropdownMenuSeparator />
-      <DropdownMenuGroup>
-        <DropdownMenuItem onClick={() => openSettings("workspace/general")}>
-          <Settings2 />
-          {current.name} settings
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => openOverlay("invite")}>
-          <UserPlus />
-          Invite people
-        </DropdownMenuItem>
-      </DropdownMenuGroup>
+      )}
     </>
   );
 }
 
-/** Wrap any trigger element to open the workspace menu from it. */
-export function WorkspaceMenu({
-  trigger,
-  side = "bottom",
-  align = "start",
-  alignOffset = 0,
-}: {
-  trigger: ReactElement;
-  side?: "bottom" | "right" | "top";
-  align?: "start" | "center" | "end";
-  alignOffset?: number;
-}) {
+/** The workspace's name at the top of a page. It opens the switcher. */
+export function WorkspaceTitle() {
+  const { workspace } = useWorkspace();
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={trigger} />
-      <DropdownMenuContent
-        side={side}
-        align={align}
-        alignOffset={alignOffset}
-        className="w-(--pick-w)"
-      >
+      <DropdownMenuTrigger
+        render={
+          <button
+            type="button"
+            aria-label={`${workspace.name}, Switch workspace`}
+            className="press -ml-4 flex h-(--ctl) min-w-0 items-center gap-2 rounded-lg px-2 text-base font-semibold tracking-tight hover:bg-(--wash-on) aria-expanded:bg-(--wash-on)"
+          >
+            <WorkspaceAvatar workspace={workspace} size="sm" />
+            <span className="truncate">{workspace.name}</span>
+            <ChevronDown className="size-3.5 shrink-0 text-icon" />
+          </button>
+        }
+      />
+      <DropdownMenuContent align="start" sideOffset={4} className="w-(--pick-w)">
         <WorkspaceMenuItems />
       </DropdownMenuContent>
     </DropdownMenu>

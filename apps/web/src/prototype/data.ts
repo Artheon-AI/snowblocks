@@ -24,8 +24,10 @@ export type Block = {
   id: string;
   name: string;
   kind: BlockKind;
-  /** Lucide icon for native and custom blocks. External blocks draw a lettermark. */
+  /** Lucide icon. An external block draws its first letter until someone picks an icon for it. */
   icon?: LucideIcon;
+  /** The name of the icon someone picked for an external block. */
+  glyph?: string;
   /** Hue of the block's tile, 0 to 360. */
   hue: number;
   /** Navigation group. Grouping changes presentation only. */
@@ -37,6 +39,8 @@ export type Block = {
   external?: {
     vendor: string;
     host: string;
+    /** The whole address, when it is more than the host. */
+    url?: string;
     account: string;
     status: "connected" | "expired" | "not-connected";
     /** True when a connection lets Snowblocks search and peek this app's records. */
@@ -52,24 +56,29 @@ export type Instance = {
   name: string;
   host: string;
   kind: "server" | "local";
-  account: { name: string; email: string; initials: string };
+  /** Who you are on it. The shell says the username, which people sign in with. */
+  account: { username: string; name: string; email: string };
   status: "online" | "signed-out";
   version: string;
 };
 
+/** The authority a member has in a workspace, as in GLOSSARY.md. */
+export const ROLES = ["Owner", "Admin", "Editor", "Viewer"] as const;
+export type Role = (typeof ROLES)[number];
+
 export type Workspace = {
   id: string;
   name: string;
-  /** Two letters for the avatar. */
-  short: string;
+  /** Its avatar is its first letter on this colour. 0 is the slate every workspace starts with. */
   hue: number;
   instance: string;
-  role: "Owner" | "Admin" | "Member";
+  role: Role;
   members: number;
   about: string;
 };
 
-export type Person = { id: string; name: string; initials: string; role: string; email: string };
+/** `id` is the username, which the shell says. The full name is for what blocks hold. */
+export type Person = { id: string; name: string; role: string; email: string };
 
 export type RecordItem = {
   /** "type:id", unique within a workspace. */
@@ -134,22 +143,11 @@ export type ActivityItem = {
   when: string;
 };
 
-export type ResumeItem = {
-  ws: string;
-  at: string;
-  peek?: string;
-  title: string;
-  where: string;
-  note: string;
-  when: string;
-};
-
 // ---------------------------------------------------------------- people
 
 export const ME: Person = {
   id: "mara",
   name: "Mara Voss",
-  initials: "MV",
   role: "Founder",
   email: "mara@tidewater.example",
 };
@@ -159,21 +157,18 @@ export const PEOPLE: Person[] = [
   {
     id: "jonas",
     name: "Jonas Reiter",
-    initials: "JR",
     role: "Sales",
     email: "jonas@tidewater.example",
   },
   {
     id: "priya",
     name: "Priya Nair",
-    initials: "PN",
     role: "Operations",
     email: "priya@tidewater.example",
   },
   {
     id: "teo",
     name: "Teo Almeida",
-    initials: "TA",
     role: "Contractor",
     email: "teo@almeida.example",
   },
@@ -190,7 +185,7 @@ export const INSTANCES: Instance[] = [
     name: "Tidewater server",
     host: "blocks.tidewater.example",
     kind: "server",
-    account: { name: "Mara Voss", email: "mara@tidewater.example", initials: "MV" },
+    account: { username: "mara", name: "Mara Voss", email: "mara@tidewater.example" },
     status: "online",
     version: "1.0.3",
   },
@@ -199,7 +194,7 @@ export const INSTANCES: Instance[] = [
     name: "This machine",
     host: "localhost",
     kind: "local",
-    account: { name: "Mara", email: "local account", initials: "M" },
+    account: { username: "mara", name: "Mara Voss", email: "mara@tidewater.example" },
     status: "online",
     version: "1.0.3",
   },
@@ -208,7 +203,7 @@ export const INSTANCES: Instance[] = [
     name: "Glasswing Collective",
     host: "snow.glasswing.example",
     kind: "server",
-    account: { name: "Mara Voss", email: "mara.voss@glasswing.example", initials: "MV" },
+    account: { username: "mara", name: "Mara Voss", email: "mara.voss@glasswing.example" },
     status: "signed-out",
     version: "1.0.1",
   },
@@ -218,8 +213,7 @@ export const WORKSPACES: Workspace[] = [
   {
     id: "labs",
     name: "Tidewater Labs",
-    short: "TL",
-    hue: 255,
+    hue: 0,
     instance: "tidewater",
     role: "Owner",
     members: 3,
@@ -228,8 +222,7 @@ export const WORKSPACES: Workspace[] = [
   {
     id: "advisory",
     name: "Tidewater Advisory",
-    short: "TA",
-    hue: 25,
+    hue: 0,
     instance: "tidewater",
     role: "Owner",
     members: 2,
@@ -238,8 +231,7 @@ export const WORKSPACES: Workspace[] = [
   {
     id: "sandbox",
     name: "Sandbox",
-    short: "SB",
-    hue: 150,
+    hue: 0,
     instance: "local",
     role: "Owner",
     members: 1,
@@ -248,12 +240,11 @@ export const WORKSPACES: Workspace[] = [
   {
     id: "glasswing",
     name: "Glasswing Collective",
-    short: "GC",
-    hue: 320,
+    hue: 0,
     instance: "glasswing",
-    role: "Member",
+    role: "Editor",
     members: 14,
-    about: "A founders' community. You are a member, not an admin.",
+    about: "A founders' community, which someone else runs.",
   },
 ];
 
@@ -261,7 +252,9 @@ export const WORKSPACES: Workspace[] = [
 
 const GTM = "Go-to-market";
 const OPS = "Operations";
-const APPS = "Your apps";
+/** Where an app added by its web address belongs. */
+export const EXTERNAL_GROUP = "Your apps";
+const APPS = EXTERNAL_GROUP;
 const BUILT = "Built for you";
 
 /** Every native block Snowblocks ships, whether or not a workspace has added it. */
@@ -1516,77 +1509,3 @@ export const ACTIVITY: ActivityItem[] = [
     when: "Yesterday",
   },
 ];
-
-/** Interrupted work, newest first. This is what "pick up where you left off" lists. */
-export const RESUME: ResumeItem[] = [
-  {
-    ws: "labs",
-    at: "b/leads/prospects",
-    title: "Reviewing prospects",
-    where: "Leads, Warehouse operators, Nordics",
-    note: "12 of 30 reviewed",
-    when: "20 min ago",
-  },
-  {
-    ws: "labs",
-    at: "b/outreach/replies",
-    peek: "lead:tomas",
-    title: "Reply to Tomás Ferreira",
-    where: "Outreach, Replies",
-    note: "Draft not sent",
-    when: "1 hour ago",
-  },
-  {
-    ws: "labs",
-    at: "b/crm/companies",
-    peek: "company:halden",
-    title: "Halden Robotics",
-    where: "CRM, Companies",
-    note: "Pilot terms due Friday",
-    when: "Yesterday",
-  },
-  {
-    ws: "advisory",
-    at: "b/crm/companies",
-    peek: "company:halden-group",
-    title: "Halden Group",
-    where: "CRM, Companies",
-    note: "Preparing the January review",
-    when: "Yesterday",
-  },
-  {
-    ws: "advisory",
-    at: "b/projects/active",
-    title: "Halden Group operations review",
-    where: "Projects, Active",
-    note: "Week 3 of 6",
-    when: "2 days ago",
-  },
-];
-
-/** Things pinned to navigation by the person. Pins can point into any block. */
-export const PINNED: Record<string, { at: string; peek?: string; label: string; block: string }[]> =
-  {
-    labs: [
-      { at: "b/crm/deals", label: "Deals closing this month", block: "crm" },
-      { at: "b/crm/companies", peek: "company:halden", label: "Halden Robotics", block: "crm" },
-      { at: "b/leads/lists", label: "Warehouse operators, Nordics", block: "leads" },
-    ],
-    advisory: [
-      { at: "b/crm/companies", peek: "company:halden-group", label: "Halden Group", block: "crm" },
-    ],
-    sandbox: [],
-    glasswing: [],
-  };
-
-/** Today's agenda in the main workspace, for Home. */
-export const TODAY = [
-  { time: "11:00", title: "Weekly pipeline with Jonas", where: "Projects", record: undefined },
-  {
-    time: "14:30",
-    title: "Pilot terms with Ines Castell",
-    where: "Booking",
-    record: "meeting:halden-intro",
-  },
-  { time: "16:00", title: "Send pilot terms to Halden", where: "CRM", record: "company:halden" },
-] as const;

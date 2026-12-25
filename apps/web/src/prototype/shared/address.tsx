@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { INSTANCES } from "../data";
-import { openSettings, useDevice, useWorkspace } from "../nav";
+import { openSettings, useAdministrator, useDevice, useWorkspace } from "../nav";
 import { store } from "../state";
 import { getTweak, useTweak } from "../tweaks";
 import { Button } from "../ui/button";
@@ -61,10 +61,10 @@ type Row = { address: string; note: string };
 
 function rowsOf({ kind, main }: Address): Row[] {
   if (kind === "local") return [];
-  if (kind === "ip") return [{ address: SERVER_IP, note: "Your server's IP address" }];
+  if (kind === "ip") return [{ address: SERVER_IP, note: "Your server’s IP address" }];
   return [
     { address: main, note: "Your domain" },
-    { address: SERVER_IP, note: "Your server's IP address" },
+    { address: SERVER_IP, note: "Your server’s IP address" },
   ];
 }
 
@@ -94,8 +94,7 @@ function useCopy(address: string): [copied: boolean, copy: () => void] {
 
 // ---------------------------------------------------------------- the menu
 
-/** Everyone can copy the address. Only an administrator can change it. */
-export const useAdministrator = () => useTweak("role") === "admin";
+// Everyone can copy the address. Only an administrator can change it.
 
 function MenuRow({ row }: { row: Row }) {
   const [copied, copy] = useCopy(row.address);
@@ -104,7 +103,7 @@ function MenuRow({ row }: { row: Row }) {
       closeOnClick={false}
       onClick={copy}
       aria-label={`Copy ${row.address}`}
-      className="gap-3 py-(--space-1-5)"
+      className="gap-3"
     >
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate font-medium">{row.address}</span>
@@ -112,7 +111,7 @@ function MenuRow({ row }: { row: Row }) {
           {copied ? "Copied" : row.note}
         </span>
       </span>
-      {copied ? <Check className="text-success" /> : <Copy />}
+      {copied ? <Check className="text-mark-green" /> : <Copy />}
     </DropdownMenuItem>
   );
 }
@@ -191,7 +190,7 @@ export function PhoneAddress() {
   if (useDevice() !== "phone" || address.kind === "local") return null;
   return (
     <DropdownMenuItem closeOnClick={false} onClick={copy}>
-      {copied ? <Check className="text-success" /> : <Globe />}
+      {copied ? <Check className="text-mark-green" /> : <Globe />}
       <span aria-live="polite">{copied ? "Copied" : "Copy address"}</span>
       <span className="ml-auto truncate pl-4 text-xs text-muted-foreground">{address.main}</span>
     </DropdownMenuItem>

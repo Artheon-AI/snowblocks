@@ -1,5 +1,5 @@
-// PROTOTYPE ONLY. The shell's dialogs: the block catalogue, invite, new workspace, and signing in
-// again to an instance. Always mounted; it draws whichever one `overlay` names.
+// PROTOTYPE ONLY. The shell's dialogs: the block catalogue, new workspace, and signing in again to
+// an instance. The others have files of their own. Always mounted; it draws whichever one `overlay` names.
 import { ArrowUpRight, Check, Laptop, Plus, Search, Server } from "lucide-react";
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -10,13 +10,14 @@ import {
   closeOverlay,
   go,
   openOverlay,
-  openSettings,
   useBlocks,
   useDevice,
   useWorkspace,
 } from "../nav";
 import { BlockIcon, OpensOutside } from "../shared/identity";
+import { FormWindow, TextField } from "../shared/form-window";
 import { useProto } from "../state";
+import { useTweak } from "../tweaks";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
@@ -32,34 +33,40 @@ import {
   Field,
   FieldContent,
   FieldDescription,
-  FieldGroup,
   FieldLabel,
   FieldLegend,
   FieldSet,
   FieldTitle,
 } from "../ui/field";
-import { Input } from "../ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { RadioGroup, RadioGroupItem } from "../ui/radio-group";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../ui/sheet";
 import { Switch } from "../ui/switch";
+import { AddBlock, EditBlock, RemoveBlock } from "./block-forms";
+import { InviteWindow } from "./invite";
 import { MoveToServer } from "./move-server";
 import { Segmented } from "./settings-parts";
-import { nameWorkspace, restartFirstRun, useStart } from "./start-model";
-import { InviteFields } from "./setup-parts";
+import { EndSetup } from "./start";
+import { nameWorkspace, restartFirstRun } from "./start-model";
 
 export default function Overlays() {
   const overlay = useProto((s) => s.overlay);
-  if (overlay === "start-result") return <StartResult />;
+  const blocks = useBlocks();
+  if (overlay === "end-setup") return <EndSetup />;
   if (overlay === "catalogue") return <Catalogue />;
-  if (overlay === "invite") return <Invite />;
+  if (overlay === "add-block") return <AddBlock />;
+  if (overlay === "invite") return <InviteWindow close={closeOverlay} />;
   if (overlay === "new-workspace") return <NewWorkspace />;
-  if (overlay?.startsWith("sign-in:")) {
-    const instance = INSTANCES.find((entry) => entry.id === overlay.slice("sign-in:".length));
+  if (overlay === "move-server") return <MoveToServer />;
+  const [what, id] = overlay?.split(":") ?? [];
+  if (what === "sign-in") {
+    const instance = INSTANCES.find((entry) => entry.id === id);
     return instance ? <SignIn instance={instance} /> : null;
   }
-  if (overlay === "move-server") return <MoveToServer />;
-  return null;
+  const block = blocks.find((entry) => entry.id === id);
+  if (!block) return null;
+  if (what === "edit-block") return <EditBlock block={block} />;
+  return what === "remove-block" ? <RemoveBlock block={block} /> : null;
 }
 
 const onOpenChange = (open: boolean) => {
@@ -174,8 +181,15 @@ function Catalogue() {
             </section>
           ))
         )}
-        <div className="pt-(--space-5)">
-          <Button variant="link" className="h-auto p-0 text-muted-foreground">
+        <div className="flex flex-wrap gap-x-(--space-5) gap-y-(--space-2) pt-(--space-5)">
+          <Button
+            variant="link"
+            className="h-auto p-0 text-text-2"
+            onClick={() => openOverlay("add-block")}
+          >
+            Add an app by its web address
+          </Button>
+          <Button variant="link" className="h-auto p-0 text-text-2">
             Build your own block
             <ArrowUpRight data-icon="inline-end" />
           </Button>
@@ -235,7 +249,7 @@ function CatalogueRow({
     toast(`${block.name} added to ${workspaceName}`, {
       description: external
         ? connect
-          ? "It opens in your browser. Finish connecting it under Settings, Connections."
+          ? "It opens in your browser. Finish connecting it under Settings, App connections."
           : "It opens in your browser."
         : "It is in the navigation now.",
     });
@@ -307,71 +321,6 @@ function CatalogueRow({
   );
 }
 
-// ---------------------------------------------------------------- invite
-
-function Invite() {
-  const { workspace, instance } = useWorkspace();
-  const [emails, setEmails] = useState("");
-  const [role, setRole] = useState("member");
-  const [tried, setTried] = useState(false);
-  const list = emails
-    .split(/[\s,;]+/)
-    .map((entry) => entry.trim())
-    .filter(Boolean);
-  return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <form
-          className="contents"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (list.length === 0) {
-              setTried(true);
-              return;
-            }
-            closeOverlay();
-            toast(
-              list.length === 1
-                ? `Invite sent to ${list[0] ?? ""}`
-                : `${String(list.length)} invites sent`,
-              { description: `To join ${workspace.name} on ${instance.host}.` },
-            );
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>Invite people to {workspace.name}</DialogTitle>
-            <DialogDescription className="text-pretty">
-              Each person gets a user account on {instance.host} and joins this workspace only. Your
-              other workspaces stay closed to them.
-            </DialogDescription>
-          </DialogHeader>
-          <InviteFields
-            several
-            emails={emails}
-            onEmails={(value) => {
-              setEmails(value);
-              setTried(false);
-            }}
-            role={role}
-            onRole={setRole}
-            instance={instance}
-            workspaceName={workspace.name}
-            invalid={tried && list.length === 0}
-          />
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={closeOverlay}>
-              Cancel
-            </Button>
-            <Button type="submit">
-              {list.length > 1 ? `Send ${String(list.length)} invites` : "Send invites"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 // ---------------------------------------------------------------- new workspace
 
 /** A radio option drawn as a bordered row. */
@@ -420,139 +369,70 @@ function InstanceMark({ instance }: { instance: Instance }) {
   );
 }
 
-function StartResult() {
-  const { closed } = useStart();
-  const { workspace } = useWorkspace();
-  return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>
-            {closed === "finished" ? "You’re all set" : "Onboarding skipped"}
-          </DialogTitle>
-          <DialogDescription>
-            Your progress is saved. To reopen Get started, go to Settings → {workspace.name} →
-            General.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => openSettings("workspace/general")}>
-            Open settings
-          </Button>
-          <Button onClick={closeOverlay}>Got it</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
+/** The desktop app knows several instances, so there it also asks where. */
 function NewWorkspace() {
   const { instance: current } = useWorkspace();
+  const desktop = useTweak("host") === "app";
   const id = useId();
   const [name, setName] = useState("");
-  const [where, setWhere] = useState(current.status === "online" ? current.id : "tidewater");
-  const [start, setStart] = useState("empty");
-  const target = INSTANCES.find((entry) => entry.id === where) ?? current;
-  const named = name.trim() !== "";
+  const [invalid, setInvalid] = useState(false);
+  const [where, setWhere] = useState(current.id);
   return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
-        <form
-          className="contents"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!named) return;
-            if (start === "setup") {
-              restartFirstRun();
-              nameWorkspace(name);
-              go("start");
-              return;
-            }
-            closeOverlay();
-            toast(`${name.trim()} created on ${target.host}`, {
-              description: "In the prototype nothing is really created.",
-            });
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>New workspace</DialogTitle>
-            <DialogDescription className="text-pretty">
-              A workspace has its own members, data, blocks and automations. Nothing is shared with
-              your other workspaces.
-            </DialogDescription>
-          </DialogHeader>
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
-              <Input
-                id={`${id}-name`}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                placeholder="Your company, a client or a side project"
-                autoComplete="off"
-                autoFocus
-              />
-            </Field>
-            <FieldSet>
-              <FieldLegend variant="label">Instance</FieldLegend>
-              <FieldDescription>Where the workspace and its data will live.</FieldDescription>
-              <RadioGroup
-                value={where}
-                onValueChange={(next) => {
-                  if (typeof next === "string") setWhere(next);
-                }}
-              >
-                {INSTANCES.map((instance) => {
-                  const signedOut = instance.status === "signed-out";
-                  return (
-                    <Choice
-                      key={instance.id}
-                      id={`${id}-${instance.id}`}
-                      value={instance.id}
-                      media={<InstanceMark instance={instance} />}
-                      title={instance.name}
-                      description={
-                        signedOut
-                          ? "Signed out. Sign in again to use it."
-                          : instance.kind === "local"
-                            ? "Stays on this machine, for you alone."
-                            : instance.host
-                      }
-                      disabled={signedOut}
-                    />
-                  );
-                })}
-              </RadioGroup>
-            </FieldSet>
-            <Field>
-              <FieldTitle>Start with</FieldTitle>
-              <Segmented
-                label="Start with"
-                value={start}
-                onChange={setStart}
-                options={[
-                  { value: "empty", label: "An empty workspace" },
-                  { value: "setup", label: "Setup" },
-                ]}
-              />
-              <FieldDescription>
-                {start === "setup"
-                  ? "Choose blocks, connect your agent and invite a teammate now."
-                  : "Add blocks from the catalogue when you need them."}
-              </FieldDescription>
-            </Field>
-          </FieldGroup>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={closeOverlay}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={!named}>
-              {start === "setup" ? "Continue to setup" : "Create"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <FormWindow
+      title="New workspace"
+      submit="Create workspace"
+      close={closeOverlay}
+      onSubmit={() => {
+        const typed = name.trim();
+        if (!typed || typed.length > 100) return setInvalid(true);
+        restartFirstRun();
+        nameWorkspace(typed);
+        go("start");
+      }}
+    >
+      <TextField
+        label="Workspace name"
+        value={name}
+        onChange={(next) => {
+          setName(next);
+          setInvalid(false);
+        }}
+        error={invalid && "Use 1 to 100 characters."}
+        autoFocus
+      />
+      {desktop && (
+        <FieldSet>
+          <FieldLegend variant="label">Snowblocks instance</FieldLegend>
+          <RadioGroup
+            value={where}
+            onValueChange={(next) => {
+              if (typeof next === "string") setWhere(next);
+            }}
+          >
+            {INSTANCES.map((instance) => {
+              const signedOut = instance.status === "signed-out";
+              return (
+                <Choice
+                  key={instance.id}
+                  id={`${id}-${instance.id}`}
+                  value={instance.id}
+                  media={<InstanceMark instance={instance} />}
+                  title={instance.kind === "local" ? "This machine" : instance.host}
+                  description={
+                    signedOut
+                      ? "Logged out"
+                      : instance.kind === "local"
+                        ? "Nobody else can open it"
+                        : instance.name
+                  }
+                  disabled={signedOut}
+                />
+              );
+            })}
+          </RadioGroup>
+        </FieldSet>
+      )}
+    </FormWindow>
   );
 }
 
@@ -565,7 +445,7 @@ function SignIn({ instance }: { instance: Instance }) {
         <DialogHeader>
           <DialogTitle>Sign in to {instance.name} again</DialogTitle>
           <DialogDescription className="text-pretty">
-            You were signed out of this instance. Its workspaces stay closed until you sign in.
+            Your session there ended. Its workspaces open again once you sign in.
           </DialogDescription>
         </DialogHeader>
         <dl className="flex flex-col divide-y rounded-lg border px-3 text-sm">
@@ -575,27 +455,14 @@ function SignIn({ instance }: { instance: Instance }) {
           </div>
           <div className="flex min-h-(--ctl-lg) items-center justify-between gap-4 py-(--space-1-5)">
             <dt className="text-muted-foreground">Your account there</dt>
-            <dd className="truncate font-medium">{instance.account.email}</dd>
+            <dd className="truncate font-medium">{instance.account.username}</dd>
           </div>
         </dl>
-        <p className="text-sm text-pretty text-muted-foreground">
-          Every instance has its own user account. Signing in here does not change the account you
-          use on your other instances.
-        </p>
-        <DialogFooter className="flex-col sm:flex-row-reverse sm:justify-between">
-          <Button onClick={() => openOverlay("entry/signin")}>Sign in</Button>
-          <Button
-            variant="ghost"
-            className="text-destructive hover:text-destructive"
-            onClick={() => {
-              closeOverlay();
-              toast(`${instance.name} would be removed from this client`, {
-                description: "The instance and its data are not touched. Prototype only.",
-              });
-            }}
-          >
-            Remove this instance
+        <DialogFooter>
+          <Button variant="outline" onClick={closeOverlay}>
+            Cancel
           </Button>
+          <Button onClick={() => openOverlay("entry/signin")}>Sign in</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

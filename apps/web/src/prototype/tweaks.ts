@@ -1,6 +1,8 @@
 // PROTOTYPE ONLY. The shell and its design are decided, so nothing here changes either. What
 // remains is what to look at: the workspace, the connection, the window, the device, and the two
 // choices a person has in Settings, which are the theme and the look. Each is mirrored to the URL. The first option is the default unless defaultValue is set.
+import { useSyncExternalStore } from "react";
+
 import { store, useProto, type ShellId } from "./state";
 
 export type TweakOption = {
@@ -47,7 +49,7 @@ export const TWEAKS: TweakDef[] = [
   {
     id: "look",
     label: "Look",
-    hint: "The same choice as in Settings, Preferences. A phone always gets Default.",
+    hint: "The same choice as in Settings, You. A phone always gets Default.",
     group: "scenario",
     options: [
       { value: "default", label: "Default" },
@@ -73,6 +75,19 @@ export const TWEAKS: TweakDef[] = [
     options: [
       { value: "online", label: "Online" },
       { value: "lost", label: "Lost" },
+    ],
+  },
+  {
+    id: "notice",
+    label: "After a save went wrong",
+    group: "scenario",
+    options: [
+      { value: "none", label: "Nothing" },
+      { value: "refused", label: "Not saved" },
+      { value: "unknown", label: "Not confirmed" },
+      { value: "rail", label: "Rail" },
+      { value: "restored", label: "Restored" },
+      { value: "old", label: "Old server" },
     ],
   },
   {
@@ -104,6 +119,7 @@ export const TWEAKS: TweakDef[] = [
     options: [
       { value: "light", label: "Light" },
       { value: "dark", label: "Dark" },
+      { value: "system", label: "System" },
     ],
   },
   {
@@ -119,11 +135,14 @@ export const TWEAKS: TweakDef[] = [
   {
     id: "role",
     label: "You are",
-    hint: "Only an administrator can change the address.",
+    hint: "The Owner here also administers the instance. An Admin manages the workspace, and an Editor and a Viewer only use it. A new Owner was just handed it.",
     group: "scenario",
     options: [
-      { value: "admin", label: "Administrator" },
-      { value: "member", label: "Member" },
+      { value: "owner", label: "Owner" },
+      { value: "admin", label: "Admin" },
+      { value: "editor", label: "Editor" },
+      { value: "viewer", label: "Viewer" },
+      { value: "handed", label: "New Owner" },
     ],
   },
   {
@@ -162,6 +181,19 @@ export function setTweak(id: string, value: string): void {
     else tweaks[id] = value;
     return { tweaks };
   });
+}
+
+const darkSystem = matchMedia("(prefers-color-scheme: dark)");
+const onSystemTheme = (changed: () => void) => {
+  darkSystem.addEventListener("change", changed);
+  return () => darkSystem.removeEventListener("change", changed);
+};
+
+/** Whether the app is dark now. "System" follows the machine. */
+export function useDark(): boolean {
+  const theme = useTweak("theme");
+  const system = useSyncExternalStore(onSystemTheme, () => darkSystem.matches);
+  return theme === "dark" || (theme === "system" && system);
 }
 
 /** Tweaks that apply to a shell, in panel order. */

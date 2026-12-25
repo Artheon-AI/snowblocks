@@ -2,24 +2,29 @@
 // search, then tabs, with help at the right) and the account at the foot of the rail with its
 // menu.
 import {
+  ArrowLeftRight,
   Bot,
   CircleHelp,
-  Flag,
   Keyboard,
   LogOut,
-  MoonStar,
-  Newspaper,
+  Moon,
   Plus,
   Search,
   Settings,
   Sun,
   X,
 } from "lucide-react";
-import { useEffect, useRef, type MouseEvent, type ReactElement } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 
 import { cn } from "@/lib/utils";
 
-import { AGENT } from "../data";
 import {
   activateTab,
   closeTab,
@@ -32,17 +37,16 @@ import {
   parseAt,
   useBlocks,
   useOnline,
+  usePlace,
   useTabs,
   useWorkspace,
 } from "../nav";
-import { reopenStart, useStart } from "../pages/start-model";
 import { AddressMenu, PhoneAddress } from "../shared/address";
 import { HistoryButtons, PlaceIcon } from "../shared/content";
-import { WorkspaceAvatar } from "../shared/identity";
 import { WindowButtons } from "../shared/window-buttons";
 import { WorkspaceMenuItems } from "../shared/workspace-menu";
 import { useProto } from "../state";
-import { setTweak, useTweak } from "../tweaks";
+import { setTweak, useDark, useTweak } from "../tweaks";
 import { Button } from "../ui/button";
 import {
   DropdownMenu,
@@ -68,11 +72,11 @@ function Avatar({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "relative grid size-7 shrink-0 place-items-center rounded-full bg-(--wash-press) text-[0.6875rem] font-semibold text-foreground",
+        "relative grid size-7 shrink-0 place-items-center rounded-full bg-(--wash-press) text-xs font-semibold text-foreground uppercase",
         className,
       )}
     >
-      {instance.account.initials}
+      {Array.from(instance.account.username)[0]}
       <span
         aria-hidden
         className={cn(
@@ -84,82 +88,69 @@ function Avatar({ className }: { className?: string }) {
   );
 }
 
-/**
- * The menu behind your avatar. Workspaces sit one level down, the way Discord tucks Switch
- * Accounts into its profile card; the switcher proper is Home's header. Settings are not in it:
- * the cog above the avatar opens them.
- */
-function MainMenu({
-  trigger,
-  side,
-  align,
-}: {
-  trigger: ReactElement;
-  side: "top" | "bottom" | "right";
-  align: "start" | "center" | "end";
-}) {
-  const { instance, workspace } = useWorkspace();
-  const theme = useTweak("theme");
+/** Who is signed in, and what is about them and not about the page. */
+function MainMenu({ trigger }: { trigger: ReactElement }) {
+  const { instance } = useWorkspace();
+  const dark = useDark();
+  const [state, setState] = useState<"asked" | "failed">();
+  const online = useOnline();
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={() => setState(undefined)}>
       <DropdownMenuTrigger render={trigger} />
-      <DropdownMenuContent side={side} align={align} sideOffset={10} className="w-80">
+      <DropdownMenuContent side="right" align="end" sideOffset={8} className="w-56">
         <DropdownMenuGroup>
-          <DropdownMenuLabel className="flex items-center gap-2.5 py-2 font-normal">
-            <Avatar className="size-9 text-xs [--under:var(--popover)]" />
-            <span className="flex min-w-0 flex-col gap-0.5">
-              <span className="truncate text-sm font-medium text-foreground">
-                {instance.account.name}
-              </span>
-              <span className="truncate">
-                {instance.account.email} on {instance.host}
-              </span>
+          <DropdownMenuLabel className="flex flex-col px-2 py-(--space-1-5) text-sm font-normal text-foreground">
+            <strong className="truncate">{instance.account.username}</strong>
+            <span className="truncate text-xs text-text-2">
+              {instance.kind === "local" ? "This machine" : instance.host}
             </span>
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem onClick={() => openSettings("you/agents")}>
-            <Bot />
-            <span className="flex flex-col">
-              Personal agent
-              <span className="text-xs text-muted-foreground">
-                {AGENT.name}, active {AGENT.lastSeen}
-              </span>
-            </span>
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
-              <WorkspaceAvatar workspace={workspace} size="xs" />
+              <ArrowLeftRight />
               Switch workspace
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="w-(--pick-w)">
               <WorkspaceMenuItems />
             </DropdownMenuSubContent>
           </DropdownMenuSub>
+          <DropdownMenuItem onClick={() => openSettings("you/agents")}>
+            <Bot />
+            Personal agent
+          </DropdownMenuItem>
           <PhoneAddress />
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuItem onClick={() => openSettings("you/shortcuts")}>
+          <DropdownMenuItem onClick={() => go("help/shortcuts")}>
             <Keyboard />
             Keyboard shortcuts
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => setTweak("theme", theme === "dark" ? "light" : "dark")}>
-            {theme === "dark" ? <Sun /> : <MoonStar />}
-            {theme === "dark" ? "Light theme" : "Dark theme"}
+          <DropdownMenuItem onClick={() => setTweak("theme", dark ? "light" : "dark")}>
+            {dark ? <Sun /> : <Moon />}
+            {dark ? "Light theme" : "Dark theme"}
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuItem onClick={() => openOverlay("entry/signin")}>
-            <LogOut />
-            Sign out of {instance.host}
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
+        {state === "failed" && (
+          <p role="alert" className="px-2 py-(--space-1-5) text-pretty text-destructive">
+            Could not confirm that you are logged out. Try again.
+          </p>
+        )}
+        {/* It stays open until the answer is there. */}
+        <DropdownMenuItem
+          closeOnClick={false}
+          onClick={() => {
+            setState("asked");
+            window.setTimeout(() => {
+              if (online) openOverlay("entry/signin");
+              else setState("failed");
+            }, 500);
+          }}
+        >
+          <LogOut />
+          {state === "asked" ? "Logging out…" : "Log out"}
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -168,32 +159,30 @@ function MainMenu({
 // ---------------------------------------------------------------- the account
 
 /**
- * Who you are, at the foot of the rail in every view: the settings cog above your avatar. The
- * avatar opens the account menu. Settings are reached from the cog, so the menu does not repeat
- * them.
+ * What closes the rail in every view: the settings cog above your avatar, which opens the account
+ * menu. A phone has no title bar, so Help stands there too.
  */
-export function AccountRow() {
+export function AccountRow({ help }: { help?: ReactNode }) {
   const { instance } = useWorkspace();
   return (
-    <div className="flex flex-col items-center gap-0.5 pt-1.5 pb-2">
-      <Tip label="Your settings" side="right">
+    <div className="flex flex-col items-center gap-0.5 pt-1 pb-2">
+      {help}
+      <Tip label="Settings" side="right">
         <Button
           variant="ghost"
           size="icon"
-          aria-label="Your settings"
-          onClick={() => openSettings("you/profile")}
+          aria-label="Settings"
+          onClick={() => openSettings()}
           className={cn(BAR_BUTTON, "size-(--rail-tile) rounded-(--rail-r)")}
         >
           <Settings className="size-[1.125rem]" />
         </Button>
       </Tip>
       <MainMenu
-        side="right"
-        align="end"
         trigger={
           <button
             type="button"
-            aria-label={`${instance.account.name}, account menu`}
+            aria-label={`${instance.account.username}, account menu`}
             className="press grid size-(--rail-tile) place-items-center rounded-(--rail-r) outline-none hover:bg-(--wash-on) focus-visible:outline-2 focus-visible:outline-offset-(--rail-focus) focus-visible:outline-ring focus-visible:outline-solid aria-expanded:bg-(--wash-on)"
           >
             <Avatar className="size-(--rail-avatar) text-(length:--rail-avatar-letter) [--presence:var(--rail-presence)]" />
@@ -215,46 +204,38 @@ function Tip({ label, side, children }: { label: string; side?: "right"; childre
 
 // ---------------------------------------------------------------- the title bar
 
-function HelpMenu() {
-  const start = useStart();
+/** Help is a place with pages of its own, so its button says when you are there. */
+export function HelpButton({
+  className,
+  expanded,
+  onClick,
+}: {
+  className: string;
+  /** On a phone it shows or hides the list of its pages. */
+  expanded?: boolean;
+  onClick?: () => void;
+}) {
+  const here = usePlace().kind === "help";
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Help"
-            className={cn(BAR_BUTTON, "size-(--bar-item)")}
-          >
-            <CircleHelp />
-          </Button>
-        }
-      />
-      <DropdownMenuContent align="end" sideOffset={8} className="w-56">
-        <DropdownMenuGroup>
-          <DropdownMenuItem onClick={() => openSettings("you/shortcuts")}>
-            <Keyboard />
-            Keyboard shortcuts
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => openSettings("instance/updates")}>
-            <Newspaper />
-            What's new
-          </DropdownMenuItem>
-          {!start.showing && (
-            <DropdownMenuItem
-              onClick={() => {
-                reopenStart();
-                go("start");
-              }}
-            >
-              <Flag />
-              Show Get started again
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label="Help"
+      title="Help"
+      aria-current={here ? "page" : undefined}
+      aria-expanded={expanded}
+      onClick={(event) => {
+        if (onClick) onClick();
+        else go("help", { newTab: event.metaKey || event.ctrlKey });
+      }}
+      className={cn(
+        BAR_BUTTON,
+        "aria-[current=page]:bg-(--wash-press) aria-[current=page]:text-foreground",
+        className,
+      )}
+    >
+      <CircleHelp />
+    </Button>
   );
 }
 
@@ -282,21 +263,38 @@ function Tabs() {
       // Every tab is the same width. With too many to fit, they share what there is.
       className="flex h-(--bar-item) min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto no-scrollbar"
     >
-      {tabs.map((tab) => {
+      {tabs.map((tab, index) => {
         const about = describeAt(ws, tab.at, blocks);
         const selected = tab.id === active;
         return (
           <div
             key={tab.id}
             role="tab"
-            tabIndex={0}
+            tabIndex={selected ? 0 : -1}
             aria-selected={selected}
             onClick={() => activateTab(tab.id)}
             onAuxClick={(event: MouseEvent) => {
               if (event.button === 1 && tabs.length > 1) closeTab(tab.id);
             }}
             onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") activateTab(tab.id);
+              if (event.target !== event.currentTarget) return;
+              if (event.key === "Enter" || event.key === " ") return activateTab(tab.id);
+              const row = [...(strip.current?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])];
+              if (event.key === "Delete" && tabs.length > 1) {
+                (row[index + 1] ?? row[index - 1])?.focus();
+                return closeTab(tab.id);
+              }
+              const target = {
+                ArrowLeft: (index + tabs.length - 1) % tabs.length,
+                ArrowRight: (index + 1) % tabs.length,
+                Home: 0,
+                End: tabs.length - 1,
+              }[event.key];
+              const beside = target === undefined ? undefined : tabs[target];
+              if (target === undefined || !beside) return;
+              event.preventDefault();
+              activateTab(beside.id);
+              row[target]?.focus();
             }}
             className={cn(
               "tab group/tab flex max-w-44 min-w-20 flex-1 basis-44 cursor-pointer items-center gap-2 rounded-lg pr-1 pl-2.5 text-sm outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid",
@@ -370,7 +368,7 @@ export function TitleBar() {
       <Tabs />
       <div className="ml-auto flex shrink-0 items-center pl-3">
         <AddressMenu className={cn(BAR_BUTTON, "size-(--bar-item)")} />
-        <HelpMenu />
+        <HelpButton className="size-(--bar-item)" />
       </div>
     </header>
   );

@@ -2,7 +2,7 @@
 // peek and the settings window. The shell renders <Content /> once and draws only its navigation
 // around it.
 import { ViewDefaultMenu } from "./open-mode";
-import { ArrowLeft, ArrowRight, Flag, Home, Inbox, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CircleHelp, Flag, Home, Inbox } from "lucide-react";
 import { Component, createContext, lazy, Suspense, useContext, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
@@ -10,14 +10,12 @@ import { cn } from "@/lib/utils";
 import { findRecord, type Block } from "../data";
 import {
   closePeek,
-  closeSettings,
   go,
   historyStep,
   useBlocks,
   useDevice,
   useHistory,
   usePlace,
-  useSettingsForm,
   type Place,
 } from "../nav";
 import { useProto } from "../state";
@@ -27,7 +25,10 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
 import { Sheet, SheetContent, SheetTitle } from "../ui/sheet";
 import { Skeleton } from "../ui/skeleton";
 import { BlockIcon } from "./identity";
+import { OwnerNotice, StaleNotice } from "./menus";
+import { WorkspaceTitle } from "./workspace-menu";
 
+const HelpPage = lazy(() => import("../pages/help"));
 const HomePage = lazy(() => import("../pages/home"));
 const InboxPage = lazy(() => import("../pages/inbox"));
 const RecordView = lazy(() => import("../pages/record"));
@@ -108,30 +109,62 @@ export function PageHeader({
 }) {
   const slots = useContext(SlotsContext);
   return (
-    <header className={cn("shrink-0 border-b border-hair", className)}>
-      <div className="flex h-(--head-h) items-center gap-2 pr-3 pl-(--space-4) max-sm:pl-3">
-        {leading ?? slots.leading}
-        <div className="flex min-w-0 items-center gap-2 text-sm">
-          {icon}
-          {crumbs?.map((crumb, index) => (
-            // oxlint-disable-next-line react/no-array-index-key
-            <span key={index} className="flex shrink-0 items-center gap-2 text-text-2">
-              {crumb}
-              <span aria-hidden className="text-hair-3">
-                /
+    <>
+      <header className={cn("shrink-0", below !== undefined && "border-b border-hair", className)}>
+        <div
+          className={cn(
+            "flex h-(--head-h) items-center gap-2 pr-3 pl-(--space-4) max-sm:px-1",
+            below === undefined && "border-b border-hair",
+          )}
+        >
+          {leading ?? slots.leading}
+          <div className="flex min-w-0 items-center gap-2 text-sm">
+            {icon}
+            {crumbs?.map((crumb, index) => (
+              // oxlint-disable-next-line react/no-array-index-key
+              <span key={index} className="flex shrink-0 items-center gap-2 text-text-2">
+                {crumb}
+                <span aria-hidden className="text-hair-3">
+                  /
+                </span>
               </span>
-            </span>
-          ))}
-          <h1 className="truncate font-semibold">{title}</h1>
-          {inline}
+            ))}
+            <h1 className="truncate font-semibold max-sm:text-base">{title}</h1>
+            {inline}
+          </div>
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            {children}
+            {slots.trailing}
+          </div>
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          {children}
-          {slots.trailing}
-        </div>
-      </div>
-      {below}
-    </header>
+        {below}
+      </header>
+      <StaleNotice />
+      <OwnerNotice />
+    </>
+  );
+}
+
+/**
+ * The header of a place that belongs to the shell. The rail and the tabs already say which page
+ * it is, so there it names the workspace and leads to the others. On a phone, where neither is in
+ * sight, it is the page's title.
+ */
+export function ShellHeader({
+  title,
+  always = false,
+}: {
+  title?: string;
+  /** The page is one of several in a list, so it is named on every device. */
+  always?: boolean;
+}) {
+  const phone = useDevice() === "phone";
+  const named = title !== undefined && (always || phone);
+  return (
+    <PageHeader
+      title={named ? title : <span className="sr-only">{title ?? "Home"}</span>}
+      inline={named ? undefined : <WorkspaceTitle />}
+    />
   );
 }
 
@@ -142,6 +175,7 @@ export function PlaceIcon({ place, block }: { place: Place; block: Block | undef
   if (place.kind === "home") return <Home className="size-3.5 shrink-0" />;
   if (place.kind === "start") return <Flag className="size-3.5 shrink-0" />;
   if (place.kind === "inbox") return <Inbox className="size-3.5 shrink-0" />;
+  if (place.kind === "help") return <CircleHelp className="size-3.5 shrink-0" />;
   return block ? <BlockIcon block={block} className="size-3.5" /> : null;
 }
 
@@ -204,18 +238,18 @@ function BlockPage({ place }: { place: Extract<Place, { kind: "block" }> }) {
   if (!block) {
     return (
       <>
-        <PageHeader title="Not in this workspace" />
-        <Empty className="flex-1">
-          <EmptyHeader>
-            <EmptyTitle>This workspace does not have that block</EmptyTitle>
-            <EmptyDescription>
-              You may have followed a link from another workspace, or the block was removed.
-            </EmptyDescription>
-          </EmptyHeader>
+        <ShellHeader title="Block unavailable" />
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-(--space-4) p-6 text-center">
+          <div className="flex flex-col gap-1.5">
+            <h2 className="type-title text-lg">Block unavailable</h2>
+            <p className="text-pretty text-text-2">
+              It may have been removed, or be in another workspace.
+            </p>
+          </div>
           <Button variant="outline" onClick={() => go("home")}>
-            Go to Home
+            Go Home
           </Button>
-        </Empty>
+        </div>
       </>
     );
   }
@@ -254,11 +288,10 @@ function BlockPage({ place }: { place: Extract<Place, { kind: "block" }> }) {
 
 function Page() {
   const place = usePlace();
-  const settingsOpen = useSettingsForm() === "page";
-  if (settingsOpen) {
+  if (place.kind === "help") {
     return (
-      <Guard name="settings">
-        <Settings />
+      <Guard name="help">
+        <HelpPage page={place.page} />
       </Guard>
     );
   }
@@ -340,40 +373,15 @@ function Peek() {
 // ---------------------------------------------------------------- settings as a window
 
 /**
- * Settings in a window over the dimmed app, as Discord's User Settings and Notion's are. The
- * page underneath stays where it was, and closing is the way back.
+ * Settings in a window over the dimmed app, and over all of it on a phone. The page underneath
+ * stays where it was, and closing is the way back.
  */
 function SettingsWindow() {
-  if (useSettingsForm() !== "window") return null;
+  if (!useProto((s) => s.settings !== null)) return null;
   return (
-    <Dialog open onOpenChange={(next) => !next && closeSettings()}>
-      <DialogContent
-        showCloseButton={false}
-        className="flex h-[min(88dvh,52rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(72rem,calc(100vw-5rem))]"
-      >
-        <DialogTitle className="sr-only">Settings</DialogTitle>
-        <SlotsContext.Provider
-          value={{
-            trailing: (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Close settings"
-                title="Close  Esc"
-                onClick={closeSettings}
-                className="-mr-1"
-              >
-                <X />
-              </Button>
-            ),
-          }}
-        >
-          <Guard name="settings">
-            <Settings />
-          </Guard>
-        </SlotsContext.Provider>
-      </DialogContent>
-    </Dialog>
+    <Guard name="settings" quiet>
+      <Settings />
+    </Guard>
   );
 }
 

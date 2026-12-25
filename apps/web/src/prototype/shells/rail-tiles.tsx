@@ -4,7 +4,28 @@
 // Home. Blocks are square tiles with a pill on the left edge that grows from unread (short)
 // through hover to selected (full height), a count where something needs you, and folders.
 // Drag to reorder is in rail-drag.tsx.
-import { ArrowDown, ArrowUp, Check, Flag, Folder, Home, Inbox, Plus } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowDownToLine,
+  ArrowRight,
+  ArrowUp,
+  ArrowUpToLine,
+  Bell,
+  Flag,
+  Folder,
+  FolderMinus,
+  FolderOutput,
+  FolderPlus,
+  FoldVertical,
+  Home,
+  Inbox,
+  Move as MoveIcon,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Settings2,
+  UnfoldVertical,
+} from "lucide-react";
 import {
   createContext,
   useCallback,
@@ -29,12 +50,21 @@ import {
   openSettings,
   openTab,
   useBlocks,
+  useDevice,
   useInbox,
+  useManages,
   usePlace,
-  useSettingsForm,
-  useWorkspace,
 } from "../nav";
-import { START_NAME, useStart, useSteps } from "../pages/start-model";
+import { START_NAME, useStart } from "../pages/start-model";
+import {
+  Choice,
+  Choices,
+  FormWindow,
+  PICKED_COLOUR,
+  Question,
+  TextField,
+} from "../shared/form-window";
+import { PAINTS } from "../shared/glyphs";
 import { OpensOutside, paletteColor, paletteProps } from "../shared/identity";
 import { useProto, type RailEntry } from "../state";
 import {
@@ -42,30 +72,23 @@ import {
   ContextMenuContent,
   ContextMenuGroup,
   ContextMenuItem,
+  ContextMenuLabel,
   ContextMenuSeparator,
   ContextMenuSub,
   ContextMenuSubContent,
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "../ui/context-menu";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "../ui/dialog";
-import { Input } from "../ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
-import { Button } from "../ui/button";
 import { DndProvider, useDrag, useDragging, useRailDrag, useReceiving } from "./rail-drag";
 import {
   applyDrop,
   closeAllFolders,
   editFolder,
   moveTo,
+  resetRail,
   saveRail,
+  standing,
   toggleFolder,
   ungroup,
   useRail,
@@ -80,53 +103,90 @@ import {
  * A stand-in: each block is meant to get artwork of its own, the way a Discord server has an icon.
  */
 
-/** A block's glyph, or the first letter of an external app. */
+/** A block's icon, or the first letter of its name. */
 function Glyph({ block, small = false }: { block: Block; small?: boolean }) {
   const Icon = block.icon;
-  if (block.kind === "external" || !Icon) {
+  if (!Icon) {
     return (
       <span
         className={cn(
           "font-semibold",
           small
-            ? "text-[8px] leading-none"
+            ? "text-(length:--rail-mini-letter) leading-none"
             : "rail-letter text-(length:--rail-letter) leading-[1.45]",
         )}
       >
-        {block.name.charAt(0)}
+        {Array.from(block.name)[0]?.toUpperCase()}
       </span>
     );
   }
-  return <Icon aria-hidden className={small ? "size-2.5" : "size-(--rail-glyph)"} />;
+  return <Icon aria-hidden className={small ? "size-[1.25em]" : "size-(--rail-glyph)"} />;
 }
 
-/** The arrangement of the rail and a way to change it, for the right-click menus. */
-const RailContext = createContext<{ entries: RailEntry[]; save: (next: RailEntry[]) => void }>({
-  entries: [],
-  save: () => undefined,
-});
+/** The arrangement of the rail and the ways to change it, for the right-click menus. */
+const RailContext = createContext<{
+  entries: RailEntry[];
+  save: (next: RailEntry[]) => void;
+  /** Ask whether to forget the arrangement. Missing while there is none. */
+  reset: (() => void) | undefined;
+}>({ entries: [], save: () => undefined, reset: undefined });
 
-/** Discord's "Move to": every move a drag can make, from the right-click menu. */
+type FolderEntry = Extract<RailEntry, { kind: "folder" }>;
+const isFolder = (entry: RailEntry): entry is FolderEntry => entry.kind === "folder";
+
+/** Every move a drag can make, from the right-click menu. A step leaves it open for the next. */
 function MoveMenu({ id, folder = false }: { id: string; folder?: boolean }) {
   const { entries, save } = useContext(RailContext);
-  const folders = entries.filter(
-    (entry): entry is Extract<RailEntry, { kind: "folder" }> => entry.kind === "folder",
-  );
-  const home = folders.find((entry) => entry.blocks.includes(id));
+  const folders = entries.filter(isFolder);
+  const home = folder ? undefined : folders.find((entry) => entry.blocks.includes(id));
+  const { at, of } = standing(entries, id);
   const move = (to: Move) => save(moveTo(entries, id, to));
   return (
     <ContextMenuSub>
-      <ContextMenuSubTrigger>Move to</ContextMenuSubTrigger>
-      <ContextMenuSubContent className="w-48">
+      <ContextMenuSubTrigger>
+        <MoveIcon />
+        Move to
+      </ContextMenuSubTrigger>
+      <ContextMenuSubContent className="w-56">
+        <ContextMenuGroup>
+          <ContextMenuLabel className="font-normal wrap-anywhere text-text-2">
+            {at} of {of} in {home ? home.name : "your rail"}
+          </ContextMenuLabel>
+          <ContextMenuItem
+            closeOnClick={false}
+            disabled={at === 1}
+            onClick={() => move({ to: "up" })}
+          >
+            <ArrowUp />
+            Move up
+          </ContextMenuItem>
+          <ContextMenuItem
+            closeOnClick={false}
+            disabled={at === of}
+            onClick={() => move({ to: "down" })}
+          >
+            <ArrowDown />
+            Move down
+          </ContextMenuItem>
+          <ContextMenuItem disabled={at === 1} onClick={() => move({ to: "first" })}>
+            <ArrowUpToLine />
+            Move to the top
+          </ContextMenuItem>
+          <ContextMenuItem disabled={at === of} onClick={() => move({ to: "last" })}>
+            <ArrowDownToLine />
+            Move to the bottom
+          </ContextMenuItem>
+        </ContextMenuGroup>
         {!folder && (
           <>
+            <ContextMenuSeparator />
             <ContextMenuGroup>
-              <ContextMenuItem
-                disabled={!home}
-                onClick={() => move({ to: "folder", folder: null })}
-              >
-                No folder
-              </ContextMenuItem>
+              {home && (
+                <ContextMenuItem onClick={() => move({ to: "folder", folder: null })}>
+                  <FolderOutput />
+                  No folder
+                </ContextMenuItem>
+              )}
               {folders
                 .filter((entry) => entry.id !== home?.id)
                 .map((entry) => (
@@ -134,26 +194,62 @@ function MoveMenu({ id, folder = false }: { id: string; folder?: boolean }) {
                     key={entry.id}
                     onClick={() => move({ to: "folder", folder: entry.id })}
                   >
-                    <span className="truncate">{entry.name}</span>
+                    <Folder />
+                    <span className="min-w-0 wrap-anywhere">{entry.name}</span>
                   </ContextMenuItem>
                 ))}
-              <ContextMenuItem onClick={() => move({ to: "folder", folder: "new" })}>
-                A new folder
-              </ContextMenuItem>
+              {!(home && of === 1) && (
+                <ContextMenuItem onClick={() => move({ to: "folder", folder: "new" })}>
+                  <FolderPlus />
+                  Create a folder
+                </ContextMenuItem>
+              )}
             </ContextMenuGroup>
-            <ContextMenuSeparator />
           </>
         )}
-        <ContextMenuGroup>
-          <ContextMenuItem onClick={() => move({ to: "first" })}>
-            {home ? "First in the folder" : "First in the list"}
-          </ContextMenuItem>
-          <ContextMenuItem onClick={() => move({ to: "last" })}>
-            {home ? "Last in the folder" : "Last in the list"}
-          </ContextMenuItem>
-        </ContextMenuGroup>
       </ContextMenuSubContent>
     </ContextMenuSub>
+  );
+}
+
+/** What someone can do with a folder, in its own menu and in those of its blocks. */
+function FolderItems({ entry, settings }: { entry: FolderEntry; settings: () => void }) {
+  const { entries, save } = useContext(RailContext);
+  return (
+    <>
+      <ContextMenuGroup>
+        <ContextMenuItem onClick={() => save(toggleFolder(entries, entry.id))}>
+          {entry.open ? <FoldVertical /> : <UnfoldVertical />}
+          {entry.open ? "Close folder" : "Open folder"}
+        </ContextMenuItem>
+        <MoveMenu id={entry.id} folder />
+      </ContextMenuGroup>
+      <ContextMenuSeparator />
+      <ContextMenuGroup>
+        <ContextMenuItem onClick={settings}>
+          <Pencil />
+          Folder settings
+        </ContextMenuItem>
+        <ContextMenuItem onClick={() => save(closeAllFolders(entries))}>
+          <FoldVertical />
+          Close all folders
+        </ContextMenuItem>
+        <ContextMenuItem onClick={() => save(ungroup(entries, entry.id))}>
+          <FolderMinus />
+          Remove the folder
+        </ContextMenuItem>
+      </ContextMenuGroup>
+    </>
+  );
+}
+
+function ResetItem() {
+  const { reset } = useContext(RailContext);
+  return (
+    <ContextMenuItem disabled={!reset} onClick={() => reset?.()}>
+      <RotateCcw />
+      Reset your rail…
+    </ContextMenuItem>
   );
 }
 
@@ -189,7 +285,28 @@ function Row({
 }) {
   const dragging = useDragging();
   const row = (
-    <div data-flip={id} className="rail-row group/row relative flex w-full flex-col items-center">
+    <div
+      data-flip={id}
+      onKeyDown={
+        menu
+          ? (event) => {
+              // The Mac has no key for this menu.
+              if (event.key !== "F10" || !event.shiftKey) return;
+              event.preventDefault();
+              const { left, bottom, width } = event.currentTarget.getBoundingClientRect();
+              event.currentTarget.dispatchEvent(
+                new window.MouseEvent("contextmenu", {
+                  bubbles: true,
+                  cancelable: true,
+                  clientX: left + width / 2,
+                  clientY: bottom,
+                }),
+              );
+            }
+          : undefined
+      }
+      className="rail-row group/row relative flex w-full flex-col items-center"
+    >
       <span
         aria-hidden
         className="pointer-events-none absolute inset-y-0 left-(--rail-mark-x) flex items-center"
@@ -221,7 +338,11 @@ function Row({
   return (
     <ContextMenu>
       <ContextMenuTrigger render={row} />
-      <ContextMenuContent className="w-52">{menu}</ContextMenuContent>
+      <ContextMenuContent className="w-56">
+        {menu}
+        <ContextMenuSeparator />
+        <ResetItem />
+      </ContextMenuContent>
     </ContextMenu>
   );
 }
@@ -235,35 +356,29 @@ function Count({ children }: { children: ReactNode }) {
   );
 }
 
-function Rule() {
-  return (
-    <span
-      aria-hidden
-      className="my-(--rail-rule-m) h-px w-(--rail-rule) shrink-0 rounded-full bg-hair-2"
-    />
-  );
-}
-
 // ---------------------------------------------------------------- blocks
 
 function BlockTile({ block, nested = false }: { block: Block; nested?: boolean }) {
   const place = usePlace();
-  const settings = useSettingsForm();
-  const { workspace } = useWorkspace();
+  const manages = useManages();
+  const phone = useDevice() === "phone";
+  const { entries } = useContext(RailContext);
+  const home = entries.filter(isFolder).find((entry) => entry.blocks.includes(block.id));
+  const [editing, setEditing] = useState(false);
   const needsYou = useInbox().needsYou.filter((item) => item.block === block.id).length;
   const justOpened = useProto((s) => s.handoff?.block === block.id);
   const drag = useDrag(block.id, { into: !nested });
   const external = block.kind === "external";
-  const active = place.kind === "block" && place.block === block.id && settings !== "page";
+  const active = place.kind === "block" && place.block === block.id;
   const hint = [
     block.name,
-    external ? "opens outside Snowblocks" : null,
+    external ? block.external?.host : null,
     needsYou > 0 ? `${String(needsYou)} ${needsYou === 1 ? "needs" : "need"} you` : null,
   ]
     .filter(Boolean)
     .join(", ");
 
-  return (
+  const row = (
     <Row
       label={block.name}
       hint={hint}
@@ -273,38 +388,59 @@ function BlockTile({ block, nested = false }: { block: Block; nested?: boolean }
       menu={
         <>
           <ContextMenuGroup>
-            <ContextMenuItem onClick={() => openBlock(block)}>Open</ContextMenuItem>
-            <ContextMenuItem onClick={() => go(`b/${block.id}`, { newTab: true })}>
-              Open in a new tab
+            <ContextMenuItem onClick={() => go(`b/${block.id}`)}>
+              <ArrowRight />
+              Open
             </ContextMenuItem>
+            {!phone && (
+              <ContextMenuItem onClick={() => go(`b/${block.id}`, { newTab: true })}>
+                <Plus />
+                Open in a new tab
+              </ContextMenuItem>
+            )}
           </ContextMenuGroup>
           <ContextMenuSeparator />
           <ContextMenuGroup>
             <MoveMenu id={block.id} />
+            {home && (
+              <ContextMenuSub>
+                <ContextMenuSubTrigger>
+                  <Folder />
+                  <span className="min-w-0 truncate">Folder {home.name}</span>
+                </ContextMenuSubTrigger>
+                <ContextMenuSubContent className="w-56">
+                  <FolderItems entry={home} settings={() => setEditing(true)} />
+                </ContextMenuSubContent>
+              </ContextMenuSub>
+            )}
           </ContextMenuGroup>
           <ContextMenuSeparator />
           <ContextMenuGroup>
-            <ContextMenuItem onClick={() => openSettings("you/notifications")}>
-              Notifications from {block.name}
-            </ContextMenuItem>
-            <ContextMenuItem
-              onClick={() => openSettings(external ? "workspace/connections" : "workspace/blocks")}
-            >
-              {external ? "Connection" : "Block settings"}
-            </ContextMenuItem>
-          </ContextMenuGroup>
-          <ContextMenuSeparator />
-          <ContextMenuGroup>
-            <ContextMenuItem variant="destructive" onClick={() => openSettings("workspace/blocks")}>
-              Remove from {workspace.name}
-            </ContextMenuItem>
+            {!external && (
+              <ContextMenuItem onClick={() => openSettings("you/notifications")}>
+                <Bell />
+                Notifications from {block.name}
+              </ContextMenuItem>
+            )}
+            {manages && (
+              <ContextMenuItem
+                onClick={() =>
+                  openSettings(external ? "workspace/connections" : "workspace/blocks")
+                }
+              >
+                <Settings2 />
+                {external ? "App connection" : "Block settings"}
+              </ContextMenuItem>
+            )}
           </ContextMenuGroup>
         </>
       }
     >
       <button
         type="button"
-        aria-label={hint}
+        aria-label={
+          external ? `${block.name}, opens ${block.external?.host ?? ""} outside Snowblocks` : hint
+        }
         aria-current={active ? "page" : undefined}
         data-block={block.id}
         data-needs={needsYou > 0 ? needsYou : undefined}
@@ -331,81 +467,68 @@ function BlockTile({ block, nested = false }: { block: Block; nested?: boolean }
       </button>
     </Row>
   );
+  return (
+    <>
+      {row}
+      {editing && home && <FolderSettings entry={home} onClose={() => setEditing(false)} />}
+    </>
+  );
 }
 
-const FOLDER_HUES: (number | undefined)[] = [undefined, 27, 50, 84, 152, 200, 250, 292, 345];
-
-/** Discord's Folder Settings: a name and a colour, both optional. */
-function FolderSettings({
-  entry,
-  onClose,
-}: {
-  entry: Extract<RailEntry, { kind: "folder" }>;
-  onClose: () => void;
-}) {
+/** The name and the colour of a folder. Nobody else sees either. */
+function FolderSettings({ entry, onClose }: { entry: FolderEntry; onClose: () => void }) {
   const { entries, save } = useContext(RailContext);
   const [name, setName] = useState(entry.name);
   const [hue, setHue] = useState(entry.hue);
-  const done = () => {
-    save(editFolder(entries, entry.id, { name, hue }));
-    onClose();
-  };
+  const [invalid, setInvalid] = useState(false);
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Folder settings</DialogTitle>
-          <DialogDescription>Only you see how your rail is arranged.</DialogDescription>
-        </DialogHeader>
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            done();
-          }}
+    <FormWindow
+      title="Folder settings"
+      description="Only you see this folder."
+      submit="Save"
+      close={onClose}
+      onSubmit={() => {
+        if (!name.trim() || name.trim().length > 100) return setInvalid(true);
+        save(editFolder(entries, entry.id, { name, hue }));
+        onClose();
+      }}
+    >
+      <TextField
+        label="Folder name"
+        value={name}
+        onChange={(next) => {
+          setName(next);
+          setInvalid(false);
+        }}
+        error={invalid && "Use 1 to 100 characters."}
+        autoFocus
+      />
+      <Choices legend="Folder colour">
+        <Choice
+          name="folder-colour"
+          label="No colour"
+          checked={hue === undefined}
+          onPick={() => setHue(undefined)}
         >
-          <label className="flex flex-col gap-1.5 text-sm font-medium">
-            Folder name
-            <Input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Folder"
-              autoFocus
-            />
-          </label>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium">Folder colour</span>
-            <div role="radiogroup" aria-label="Folder colour" className="flex flex-wrap gap-2">
-              {FOLDER_HUES.map((option) => (
-                <button
-                  key={option ?? "none"}
-                  type="button"
-                  role="radio"
-                  aria-checked={hue === option}
-                  aria-label={option === undefined ? "No colour" : `Colour ${String(option)}`}
-                  onClick={() => setHue(option)}
-                  className={cn(
-                    "press grid size-8 place-items-center rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring",
-                    option === undefined ? "bg-wash-press text-foreground" : "swatch",
-                  )}
-                  {...(option === undefined ? {} : paletteProps(option))}
-                >
-                  {hue === option && <Check className="size-4" />}
-                </button>
-              ))}
-            </div>
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit">Done</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          <span aria-hidden className={cn("border border-dashed border-hair-3", PICKED_COLOUR)} />
+        </Choice>
+        {PAINTS.map((paint) => (
+          <Choice
+            key={paint.label}
+            name="folder-colour"
+            label={paint.label}
+            checked={hue === paint.hue}
+            onPick={() => setHue(paint.hue)}
+          >
+            <span aria-hidden className={cn("tile", PICKED_COLOUR)} {...paletteProps(paint.hue)} />
+          </Choice>
+        ))}
+      </Choices>
+    </FormWindow>
   );
 }
+
+const countOf = (count: number) => `${String(count)} ${count === 1 ? "block" : "blocks"}`;
 
 function FolderRows({
   entry,
@@ -435,29 +558,7 @@ function FolderRows({
       : {
           background: `color-mix(in oklab, ${paletteColor(entry.hue)} ${String(share)}%, transparent)`,
         };
-  const menu = (
-    <>
-      <ContextMenuGroup>
-        <ContextMenuItem onClick={onToggle}>
-          {entry.open ? "Close folder" : "Open folder"}
-        </ContextMenuItem>
-        <MoveMenu id={entry.id} folder />
-      </ContextMenuGroup>
-      <ContextMenuSeparator />
-      <ContextMenuGroup>
-        <ContextMenuItem onClick={() => setEditing(true)}>Folder settings</ContextMenuItem>
-        <ContextMenuItem onClick={() => save(closeAllFolders(entries))}>
-          Close all folders
-        </ContextMenuItem>
-      </ContextMenuGroup>
-      <ContextMenuSeparator />
-      <ContextMenuGroup>
-        <ContextMenuItem onClick={() => save(ungroup(entries, entry.id))}>
-          Remove the folder
-        </ContextMenuItem>
-      </ContextMenuGroup>
-    </>
-  );
+  const menu = <FolderItems entry={entry} settings={() => setEditing(true)} />;
   const settings = editing ? (
     <FolderSettings entry={entry} onClose={() => setEditing(false)} />
   ) : null;
@@ -466,7 +567,7 @@ function FolderRows({
       <>
         <Row
           label={entry.name}
-          hint={`${entry.name}, ${String(members.length)} blocks`}
+          hint={`${entry.name}, ${countOf(members.length)}`}
           active={holdsCurrent}
           unread={unread}
           id={entry.id}
@@ -474,7 +575,7 @@ function FolderRows({
         >
           <button
             type="button"
-            aria-label={`${entry.name}, folder of ${String(members.length)} blocks`}
+            aria-label={`${entry.name}, folder of ${countOf(members.length)}`}
             aria-expanded={false}
             data-needs={needsYou > 0 ? needsYou : undefined}
             onClick={onToggle}
@@ -542,15 +643,13 @@ function FolderRows({
  */
 function TopTiles() {
   const place = usePlace();
-  const settings = useSettingsForm();
+  const manages = useManages();
   const start = useStart();
-  const steps = useSteps();
   const { unread, needsYou } = useInbox();
-  const inShell = settings !== "page";
-  const atHome = place.kind === "home" && inShell;
-  const atInbox = place.kind === "inbox" && inShell;
-  const atStart = place.kind === "start" && inShell;
-  const startTile = atStart || start.showing;
+  const atHome = place.kind === "home";
+  const atInbox = place.kind === "inbox";
+  const atStart = place.kind === "start";
+  const startTile = manages && (atStart || start.showing);
   const open = (at: string) => (event: MouseEvent) => {
     if (event.metaKey || event.ctrlKey) openTab(at);
     else go(at);
@@ -559,11 +658,7 @@ function TopTiles() {
   return (
     <>
       {startTile && (
-        <Row
-          label={START_NAME}
-          hint={`${START_NAME}, ${String(steps.resolved)} of ${String(steps.total)} steps`}
-          active={atStart}
-        >
+        <Row label={START_NAME} active={atStart}>
           <button
             type="button"
             aria-label={START_NAME}
@@ -606,7 +701,6 @@ function TopTiles() {
           {needsYou.length > 0 && <Count>{needsYou.length}</Count>}
         </button>
       </Row>
-      <Rule />
     </>
   );
 }
@@ -622,7 +716,9 @@ export function Rail({
   className?: string;
 }) {
   const blocks = useBlocks();
-  const { key, entries } = useRail();
+  const { key, entries, arranged } = useRail();
+  const manages = useManages();
+  const [resetting, setResetting] = useState(false);
   const at = useProto((s) => s.at);
   const scroller = useRef<HTMLDivElement>(null);
 
@@ -642,8 +738,12 @@ export function Rail({
   );
   const dnd = useRailDrag({ scroller, entries, moves, onDrop });
   const arrangement = useMemo(
-    () => ({ entries, save: (next: RailEntry[]) => saveRail(key, next) }),
-    [entries, key],
+    () => ({
+      entries,
+      save: (next: RailEntry[]) => saveRail(key, next),
+      reset: arranged ? () => setResetting(true) : undefined,
+    }),
+    [entries, key, arranged],
   );
 
   // Discord's "NEW" pills: what needs you but has scrolled out of sight, above or below.
@@ -687,7 +787,10 @@ export function Rail({
   return (
     <RailContext.Provider value={arrangement}>
       <DndProvider value={dnd}>
-        <nav aria-label="Blocks" className={cn("flex w-(--rail-w) shrink-0 flex-col", className)}>
+        <nav
+          aria-label="Workspace navigation"
+          className={cn("flex w-(--rail-w) shrink-0 flex-col", className)}
+        >
           {/* Home and Inbox stay put at the top, as your account does at the foot. Only the
               blocks between them scroll. */}
           <div className="flex shrink-0 flex-col items-center gap-(--rail-gap) pt-(--rail-top)">
@@ -701,23 +804,24 @@ export function Rail({
             >
               <div className="flex w-(--rail-w) flex-col items-center gap-(--rail-gap) pt-(--rail-list-top) pb-3">
                 <RailEntries entries={entries} blocks={blocks} />
-                {blocks.length > 0 && <Rule />}
-                <Row label="Add a block" id="add">
-                  <button
-                    type="button"
-                    aria-label="Add a block"
-                    onClick={() => openOverlay("catalogue")}
-                    className={cn(
-                      TILE,
-                      // An empty slot: the outline of a tile that is not there yet.
-                      blocks.length === 0
-                        ? "bg-primary text-primary-foreground"
-                        : "border border-dashed border-hair-3 text-icon hover:border-solid hover:bg-wash-on hover:text-foreground",
-                    )}
-                  >
-                    <Plus className="size-(--rail-glyph)" />
-                  </button>
-                </Row>
+                {manages && (
+                  <Row label="Add a block" id="add">
+                    <button
+                      type="button"
+                      aria-label="Add a block"
+                      onClick={() => openOverlay("catalogue")}
+                      className={cn(
+                        TILE,
+                        // An empty slot: the outline of a tile that is not there yet.
+                        blocks.length === 0
+                          ? "bg-primary text-primary-foreground"
+                          : "border border-dashed border-hair-3 text-icon hover:border-solid hover:bg-wash-on hover:text-foreground",
+                      )}
+                    >
+                      <Plus className="size-[1.125rem]" />
+                    </button>
+                  </Row>
+                )}
               </div>
             </div>
             {hidden.above > 0 && (
@@ -728,6 +832,19 @@ export function Rail({
             )}
           </div>
           {foot}
+          {resetting && (
+            <Question
+              title="Reset your rail?"
+              text="Your folders go, and the blocks return to the order they were added in. This only changes your own rail, on all your devices."
+              action="Reset"
+              destructive
+              close={() => setResetting(false)}
+              onConfirm={() => {
+                resetRail(key);
+                setResetting(false);
+              }}
+            />
+          )}
         </nav>
       </DndProvider>
     </RailContext.Provider>

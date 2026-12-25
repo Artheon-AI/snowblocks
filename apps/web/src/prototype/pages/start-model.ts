@@ -3,13 +3,13 @@
 //
 // The flow: a brand-new workspace asks only for its name. After that the person is in the app,
 // on a page called "Get started" whose tile stays at the top of the rail until they finish or
-// skip its checklist. Either way they are told it can be brought back from Settings, and
-// bringing it back keeps what was done.
-import { ArrowUpRight, Blocks, Bot, Globe, Import, UserPlus, type LucideIcon } from "lucide-react";
+// skip its checklist. Help brings it back, and keeps what was done.
 import { useMemo } from "react";
 
 import { blocksFor, WORKSPACES, type Instance } from "../data";
+import { blocksOf } from "../nav";
 import { store, useProto, type ProtoState, type StartState } from "../state";
+import { invitationsOf, membersOf } from "./people";
 
 /** The one name for the checklist, wherever it is drawn. */
 export const START_NAME = "Get started";
@@ -20,58 +20,67 @@ export type StartStepId = "block" | "external" | "domain" | "agent" | "data" | "
 
 export type StartStep = {
   id: StartStepId;
-  icon: LucideIcon;
   title: string;
-  /** One sentence. */
+  /** Why someone would do it. */
   about: string;
-  /** The label of the step's one action, for the forms that only have room for a button. */
+  /** What it says once it is done, unless pages/start.tsx says it from what is there. */
+  after?: string;
   action: string;
+  /** The label of the action once the step is done. */
+  again: string;
+  /** Not everyone wants it, so it never holds up the others. */
+  optional?: boolean;
 };
 
+// "Add an app", "Use your own domain" and "Invite a teammate" are in the live app. The others are
+// planned.
 export const START_STEPS: StartStep[] = [
   {
     id: "block",
-    icon: Blocks,
     title: "Add your first block",
     about: "A block is an app in your workspace, such as CRM or Knowledge.",
+    after: "Your first block is on the rail.",
     action: "Add a block",
+    again: "Add another",
   },
   {
     id: "external",
-    icon: ArrowUpRight,
-    title: "Connect a tool you already use",
-    about:
-      "An external block keeps it one click away. It opens in your browser and its data stays with the vendor.",
-    action: "Add a tool",
+    title: "Add an app",
+    about: "Everyone finds the apps your team uses in one place.",
+    action: "Add an app",
+    again: "Add another",
   },
   {
     id: "domain",
-    icon: Globe,
     title: "Use your own domain",
-    about: "Open Snowblocks at your own domain instead of your server's IP address.",
+    about: "Optional. Open Snowblocks at your own domain instead of your server’s IP address.",
     action: "Open settings",
+    again: "Open settings",
+    optional: true,
   },
   {
     id: "agent",
-    icon: Bot,
     title: "Connect your agent",
-    about:
-      "Claude Code or Codex works here as you through Snowblocks MCP. Snowblocks has no assistant of its own.",
-    action: "Copy the command",
+    about: "Claude Code or Codex works here as you, through Snowblocks MCP.",
+    after: "Your agent works here as you.",
+    action: "Connect",
+    again: "Show the command",
   },
   {
     id: "data",
-    icon: Import,
     title: "Bring in your data",
-    about: "Your agent can add blocks and import contacts and deals from the tools you use now.",
-    action: "Copy a prompt",
+    about: "Optional. Your agent imports contacts and deals from the tools you use now.",
+    after: "Your agent has what it needs.",
+    action: "Show how",
+    again: "Show how",
+    optional: true,
   },
   {
     id: "invite",
-    icon: UserPlus,
     title: "Invite a teammate",
-    about: "They get a user account on this instance and join this workspace only.",
-    action: "Invite",
+    about: "They get the same apps, and you work in one place.",
+    action: "Invite a teammate",
+    again: "Invite someone else",
   },
 ];
 
@@ -124,7 +133,6 @@ const FIRST_WS = "labs";
 const FRESH: StartState = {
   named: null,
   done: [],
-  skipped: [],
   closed: null,
   reopened: false,
 };
@@ -143,15 +151,17 @@ function storedOf(s: ProtoState): StartState {
   return s.start[keyOf(s)] ?? (isFirst(s) ? FRESH : SETTLED);
 }
 
-/** What is stored plus what the workspace shows: a step is done once its block is there. */
+/** What is stored plus what the workspace shows, so what someone undid counts as undone. */
 function stateOf(s: ProtoState): StartState {
   const stored = storedOf(s);
-  const blocks = blocksFor(s.ws, scenarioOf(s), s.addedBlocks[s.ws]);
-  const seen = new Set(stored.done);
-  if (blocks.some((block) => block.kind !== "external")) seen.add("block");
-  if (blocks.some((block) => block.kind === "external")) seen.add("external");
-  const done = STEP_IDS.filter((id) => seen.has(id));
-  return { ...stored, done, skipped: stored.skipped.filter((id) => !seen.has(id)) };
+  const blocks = blocksOf(s);
+  const shown: Partial<Record<string, boolean>> = {
+    block: blocks.some((block) => block.kind !== "external"),
+    external: blocks.some((block) => block.kind === "external"),
+    domain: (s.tweaks.domain ?? "own") === "own",
+    invite: membersOf(s).length > 1 || invitationsOf(s).some((entry) => entry.state === "open"),
+  };
+  return { ...stored, done: STEP_IDS.filter((id) => shown[id] ?? stored.done.includes(id)) };
 }
 
 function update(patch: (current: StartState) => Partial<StartState>): void {
@@ -165,57 +175,38 @@ function update(patch: (current: StartState) => Partial<StartState>): void {
 export function useStart(): StartState & {
   /** The first screen (name your workspace) is still to be answered. */
   unnamed: boolean;
-  /** The checklist is within reach: not put away, or brought back from Settings. */
+  /** The checklist is within reach: not put away, or brought back from Help. */
   showing: boolean;
-  /** How many steps there are, and how many are done or skipped. */
-  total: number;
-  resolved: number;
 } {
   const json = useProto((s) => JSON.stringify(stateOf(s)));
-  const address = useProto((s) => s.tweaks.domain ?? "own");
   return useMemo(() => {
     const state = JSON.parse(json) as StartState;
     return {
       ...state,
       unnamed: state.named === null,
       showing: state.named !== null && (state.closed === null || state.reopened),
-      total: stepsFor(address).length,
-      resolved: state.done.length + state.skipped.length,
     };
-  }, [json, address]);
+  }, [json]);
 }
 
-export type StepStatus = "open" | "done" | "skipped";
-export type StepView = StartStep & { status: StepStatus };
+export type StepView = StartStep & { done: boolean };
 
-/** The steps with where each one stands, and the first one still open. */
+/** The steps with where each one stands, and the first one still to do. */
 export function useSteps(): {
   steps: StepView[];
   next: StepView | undefined;
-  resolved: number;
-  total: number;
   complete: boolean;
 } {
-  const { done, skipped } = useStart();
+  const { done } = useStart();
   const address = useProto((s) => s.tweaks.domain ?? "own");
   return useMemo(() => {
-    const steps = stepsFor(address).map((step): StepView => {
-      const status = done.includes(step.id)
-        ? "done"
-        : skipped.includes(step.id)
-          ? "skipped"
-          : "open";
-      return { ...step, status };
-    });
-    const resolved = steps.filter((step) => step.status !== "open").length;
-    return {
-      steps,
-      next: steps.find((step) => step.status === "open"),
-      resolved,
-      total: steps.length,
-      complete: resolved === steps.length,
-    };
-  }, [done, skipped, address]);
+    const steps = stepsFor(address).map((step): StepView => ({
+      ...step,
+      done: done.includes(step.id),
+    }));
+    const next = steps.find((step) => !step.done && !step.optional);
+    return { steps, next, complete: next === undefined };
+  }, [done, address]);
 }
 
 /** True while the first-run screen takes the place of the shell. */
@@ -230,33 +221,15 @@ export function nameWorkspace(name: string): void {
 }
 
 export function completeStep(id: string): void {
-  update((current) =>
-    current.done.includes(id)
-      ? {}
-      : { done: [...current.done, id], skipped: current.skipped.filter((entry) => entry !== id) },
-  );
+  update((current) => (current.done.includes(id) ? {} : { done: [...current.done, id] }));
 }
 
-/** Leave one step out. It can still be done later. */
-export function skipStep(id: string): void {
-  update((current) =>
-    current.done.includes(id) || current.skipped.includes(id)
-      ? {}
-      : { skipped: [...current.skipped, id] },
-  );
+/** Take the checklist out of the rail, whether everything is done or not. */
+export function endStart(how: "finished" | "skipped"): void {
+  update(() => ({ closed: how, reopened: false }));
 }
 
-/** "Finish" once every step is done. */
-export function finishStart(): void {
-  update(() => ({ closed: "finished", reopened: false }));
-}
-
-/** "Skip onboarding" at any point. */
-export function skipStart(): void {
-  update(() => ({ closed: "skipped", reopened: false }));
-}
-
-/** From Settings: put "Get started" back where it was, keeping what was done. */
+/** From Help: put "Get started" back where it was, keeping what was done. */
 export function reopenStart(): void {
   update(() => ({ reopened: true }));
 }
@@ -266,8 +239,10 @@ export function restartFirstRun(): void {
   store.set((s) => {
     const start = { ...s.start };
     delete start[`${FIRST_WS}:first`];
-    const addedBlocks = { ...s.addedBlocks };
-    delete addedBlocks[FIRST_WS];
+    const without = <T>(held: Record<string, T>): Record<string, T> => {
+      const { [FIRST_WS]: _ws, [`${FIRST_WS}:first`]: _first, ...rest } = held;
+      return rest;
+    };
     return {
       ws: FIRST_WS,
       at: "home",
@@ -278,37 +253,35 @@ export function restartFirstRun(): void {
       overlay: null,
       tweaks: { ...s.tweaks, scenario: "first", domain: "ip" },
       start,
-      addedBlocks,
+      addedBlocks: without(s.addedBlocks),
+      ownBlocks: without(s.ownBlocks),
+      removedBlocks: without(s.removedBlocks),
+      members: without(s.members),
+      invitations: without(s.invitations),
+      names: without(s.names),
       tabs: { ...s.tabs, [FIRST_WS]: [] },
     };
   });
 }
 
-// ---------------------------------------------------------------- the typed name
-
-/** Two letters for the workspace mark, from the name as typed. */
-export function shortOf(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  const letters =
-    words.length > 1
-      ? `${words[0]?.charAt(0) ?? ""}${words[1]?.charAt(0) ?? ""}`
-      : (words[0] ?? "").slice(0, 2);
-  return letters.toUpperCase();
+export function renameWorkspace(id: string, name: string): void {
+  store.set((s) => ({ names: { ...s.names, [id]: name } }));
 }
+
+// ---------------------------------------------------------------- the typed name
 
 // The name typed on the first screen becomes the workspace's name for the rest of the session.
 // The synthetic workspaces are plain objects that everything reads, so the name is written onto
 // them here. The real thing would be a rename; nav.ts could read it from the store instead.
-const ORIGINAL = new Map(WORKSPACES.map(({ id, name, short }) => [id, { name, short }]));
+const ORIGINAL = new Map(WORKSPACES.map(({ id, name }) => [id, name]));
 
 function applyNames(): void {
-  const { start, tweaks } = store.get();
+  const { start, tweaks, names } = store.get();
   for (const workspace of WORKSPACES) {
     const typed = tweaks.scenario === "first" && start[`${workspace.id}:first`]?.named;
     const original = ORIGINAL.get(workspace.id);
     if (!original) continue;
-    workspace.name = typed || original.name;
-    workspace.short = typed ? shortOf(typed) : original.short;
+    workspace.name = names[workspace.id] ?? (typed || original);
   }
 }
 

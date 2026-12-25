@@ -1,73 +1,146 @@
-// PROTOTYPE ONLY. The "Get started" page for first-run onboarding.
-import { Flag, RotateCcw } from "lucide-react";
+// PROTOTYPE ONLY. The "Get started" page: its frame, the state of each step and the way out. What
+// the steps that are not in the live app yet hold is in start-steps.tsx.
+import { useEffect, type ReactNode } from "react";
 
-import { go, useWorkspace } from "../nav";
-import { PageHeader } from "../shared/content";
-import { Button } from "../ui/button";
+import { cn } from "@/lib/utils";
+
 import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "../ui/empty";
-import { reopenStart, START_NAME, useStart, useSteps } from "./start-model";
-import { StartChecklist } from "./start-steps";
+  closeOverlay,
+  go,
+  openOverlay,
+  openSettings,
+  useBlocks,
+  useDevice,
+  useManages,
+  useWorkspace,
+} from "../nav";
+import { ADDRESS_SETTINGS, useAddress } from "../shared/address";
+import { ShellHeader } from "../shared/content";
+import { Question } from "../shared/form-window";
+import { Button } from "../ui/button";
+import { useInvitations, useMembers } from "./people";
+import {
+  endStart,
+  reopenStart,
+  START_NAME,
+  useStart,
+  useSteps,
+  type StepView,
+} from "./start-model";
+import { StepRow } from "./start-steps";
+
+/** What a step says about where it stands. */
+function useNote(): (step: StepView) => ReactNode {
+  const blocks = useBlocks();
+  const members = useMembers();
+  const invitations = useInvitations();
+  const address = useAddress();
+  const apps = blocks.filter((block) => block.kind === "external");
+  const others = members.length - 1;
+  return (step) => {
+    if (!step.done) return step.about;
+    if (step.id === "external") {
+      return apps.length === 1
+        ? `${apps[0]?.name ?? "One app"} is on the rail.`
+        : `${String(apps.length)} apps are on the rail.`;
+    }
+    if (step.id === "domain") return `${address.main} leads here.`;
+    if (step.id === "invite") {
+      if (others > 0) {
+        return others === 1
+          ? "One more person is here."
+          : `${String(others)} more people are here.`;
+      }
+      const waiting = invitations.filter((entry) => entry.state === "open").length;
+      return waiting === 1
+        ? "Your invitation is waiting. Nobody has joined yet."
+        : `${String(waiting)} invitations are waiting. Nobody has joined yet.`;
+    }
+    return step.after ?? step.about;
+  };
+}
 
 export default function StartPage() {
   const { workspace } = useWorkspace();
-  const start = useStart();
-  const steps = useSteps();
+  const manages = useManages();
+  const phone = useDevice() === "phone";
+  const { showing } = useStart();
+  const { steps, next, complete } = useSteps();
+  const note = useNote();
+  // Opening it puts it back in the rail, wherever that was.
+  useEffect(() => {
+    if (manages && !showing) reopenStart();
+  }, [manages, showing]);
 
+  if (!manages) {
+    return (
+      <>
+        <ShellHeader />
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-(--space-4) p-6 text-center">
+          <h2 className="type-title text-lg">Page unavailable</h2>
+          <Button variant="outline" onClick={() => go("home")}>
+            Go Home
+          </Button>
+        </div>
+      </>
+    );
+  }
   return (
     <>
-      <PageHeader
-        title={START_NAME}
-        icon={<Flag className="size-4 shrink-0 text-muted-foreground" />}
-      />
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {!start.showing ? (
-          <div className="mx-auto flex w-full max-w-[36rem] flex-col px-(--space-4) py-12 sm:px-(--space-6)">
-            <Empty>
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <Flag />
-                </EmptyMedia>
-                <EmptyTitle>
-                  {start.closed === "skipped"
-                    ? "Onboarding was skipped"
-                    : `${START_NAME} is finished`}
-                </EmptyTitle>
-                <EmptyDescription>
-                  {String(steps.resolved)} of {String(steps.total)} steps resolved. Bring the
-                  checklist back whenever you want. Your progress is kept.
-                </EmptyDescription>
-              </EmptyHeader>
-              <EmptyContent className="flex-row flex-wrap justify-center gap-2">
-                <Button type="button" variant="outline" onClick={reopenStart}>
-                  <RotateCcw data-icon="inline-start" />
-                  Reopen {START_NAME}
-                </Button>
-                <Button type="button" onClick={() => go("home")}>
-                  Go to Home
-                </Button>
-              </EmptyContent>
-            </Empty>
+      <ShellHeader title={START_NAME} />
+      <article className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-xl flex-col gap-(--space-6) px-5 py-8 sm:px-8 sm:py-14">
+          <div className="flex flex-col gap-1">
+            {/* At the top of a phone it is the title already. */}
+            {!phone && <h2 className="type-title text-xl">{START_NAME}</h2>}
+            <p role="status" className="text-base text-pretty wrap-anywhere text-text-2">
+              {complete
+                ? `That’s it. ${workspace.name} is ready to use.`
+                : `A few steps, and ${workspace.name} is ready for your team.`}
+            </p>
           </div>
-        ) : (
-          <div className="mx-auto flex w-full max-w-[42rem] flex-col gap-(--space-6) px-(--space-4) py-(--space-7) sm:px-(--space-6) sm:py-(--space-10)">
-            <header className="flex flex-col gap-1.5">
-              <h2 className="type-title text-xl text-balance">Get {workspace.name} ready</h2>
-              <p className="max-w-[60ch] text-sm text-pretty text-muted-foreground">
-                Do these in any order, or skip what you do not need yet. Adding blocks keeps this
-                checklist here until you finish or skip it.
-              </p>
-            </header>
-            <StartChecklist />
-          </div>
-        )}
-      </div>
+          <ul className="surface-card divide-y divide-hair rounded-xl px-(--space-4)">
+            {steps.map((step) => (
+              <StepRow
+                key={step.id}
+                step={step}
+                note={note(step)}
+                lead={next?.id === step.id}
+                {...(step.id === "domain"
+                  ? { act: () => openSettings(ADDRESS_SETTINGS) }
+                  : step.id === "invite"
+                    ? { act: () => openOverlay("invite") }
+                    : {})}
+              />
+            ))}
+          </ul>
+          <Button
+            variant={complete ? "default" : "ghost"}
+            className={cn("self-start", !complete && "-ml-3 text-text-2")}
+            onClick={() => openOverlay("end-setup")}
+          >
+            {complete ? "Finish setup" : "Skip setup"}
+          </Button>
+        </div>
+      </article>
     </>
+  );
+}
+
+/** Asks before Get started leaves the rail, and says where it is from then on. */
+export function EndSetup() {
+  const { complete } = useSteps();
+  const action = complete ? "Finish setup" : "Skip setup";
+  return (
+    <Question
+      title={`${action}?`}
+      text={`You can find ${START_NAME} again in Help.`}
+      action={action}
+      close={closeOverlay}
+      onConfirm={() => {
+        endStart(complete ? "finished" : "skipped");
+        go("home");
+      }}
+    />
   );
 }

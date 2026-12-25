@@ -2,39 +2,53 @@
 // and a preview pane beside the list, as Notion's search has them; typing also lists commands.
 import { Command as CommandPrimitive } from "cmdk";
 import {
+  BookOpen,
   Bot,
+  Building2,
   ChevronDown,
-  CornerDownRight,
+  Flag,
   Home,
   Inbox,
-  LayoutGrid,
+  Keyboard,
+  Link2,
+  Newspaper,
   PanelRight,
   Plus,
   Search,
-  Settings,
-  UserPlus,
+  Server,
+  UserRound,
+  UsersRound,
+  X,
+  type LucideIcon,
 } from "lucide-react";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 
-import { RECORDS, WORKSPACES, type Block, type RecordItem } from "../data";
+import { INSTANCES, RECORDS, WORKSPACES, type Block, type RecordItem } from "../data";
 import {
+  addressOf,
   closeOverlay,
   go,
+  HELP_PAGES,
   openBlock,
   openOverlay,
   openRecord,
   openSettings,
   switchWorkspace,
   takeSearchSeed,
+  useAdministrator,
   useBlocks,
-  useResume,
+  useManages,
   useWorkspace,
+  type HelpPage,
 } from "../nav";
+import { jump, RECENTS } from "../pages/home-data";
+import { START_NAME } from "../pages/start-model";
 import { createsOf } from "../shells/rail-model";
 import { store, useProto } from "../state";
+import { useTweak } from "../tweaks";
 import { Button } from "../ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList } from "../ui/command";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
@@ -46,36 +60,25 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
-import { Kbd } from "../ui/kbd";
+import { Keys } from "../ui/kbd";
 import { BlockIcon, WorkspaceAvatar } from "./identity";
 import { PageIcon } from "./page-icon";
 
 // ---------------------------------------------------------------- what can be found
 
-type Kind =
-  | "recent"
-  | "place"
-  | "block"
-  | "page"
-  | "record"
-  | "elsewhere"
-  | "workspace"
-  | "action"
-  | "create";
+type Kind = "place" | "block" | "page" | "record" | "elsewhere" | "workspace" | "action" | "create";
 
 type Entry = {
   id: string;
   kind: Kind;
   title: string;
-  /** Secondary text beside the title. */
+  /** What tells it apart from another result with the same name. */
   note?: string;
-  /** Where it lives: a block or a workspace. */
-  scope?: string;
-  /** What kind of thing it is, in a word. */
+  /** What kind of thing it is, at the end of the row. */
   label: string;
+  /** What the preview says about it. */
+  about?: string;
   icon: ReactNode;
-  /** Its shortcut elsewhere in the app. No row draws it yet. */
-  keys?: string;
   /** Everything a query can match, in lower case. */
   text: string;
   run: (newTab?: boolean) => void;
@@ -88,7 +91,7 @@ type Draft = Omit<Entry, "text">;
 
 const entry = (draft: Draft): Entry => ({
   ...draft,
-  text: `${draft.title} ${draft.note ?? ""} ${draft.scope ?? ""} ${draft.label}`.toLowerCase(),
+  text: `${draft.title} ${draft.note ?? ""} ${draft.about ?? ""} ${draft.label}`.toLowerCase(),
 });
 
 const tab = (newTab?: boolean) => (newTab ? { newTab: true } : {});
@@ -99,60 +102,59 @@ const stops = (what: string) =>
     id: "new",
   });
 
-/** Everything the palette can reach from the current workspace. */
+const HELP_LOOK: Record<HelpPage, { icon: LucideIcon; about: string }> = {
+  around: { icon: BookOpen, about: "Blocks, search, and switching between workspaces." },
+  shortcuts: {
+    icon: Keyboard,
+    about: "Use the keyboard to search, navigate and manage tabs.",
+  },
+  new: { icon: Newspaper, about: "What changed in Snowblocks lately." },
+};
+
+/** Everything the palette can reach from the current workspace, for this role. */
 function useEntries(): Entry[] {
-  const { workspace } = useWorkspace();
+  const { workspace, instance } = useWorkspace();
   const blocks = useBlocks();
-  const resume = useResume();
+  const manages = useManages();
+  const administrator = useAdministrator();
+  const desktop = useTweak("host") === "app";
 
   return useMemo(() => {
     const list: Entry[] = [];
     const add = (draft: Draft) => list.push(entry(draft));
     const blockOf = (id: string) => blocks.find((block) => block.id === id);
-
-    resume.forEach((item, index) =>
+    const place = (at: string, name: string, about: string, Icon: LucideIcon) =>
       add({
-        id: `recent:${index}`,
-        kind: "recent",
-        title: item.title,
-        note: item.note,
-        scope: item.when,
-        label: item.where,
-        icon: <CornerDownRight />,
-        run: (newTab) => go(item.at, { peek: item.peek ?? null, ...tab(newTab) }),
-      }),
-    );
-    add({
-      id: "place:home",
-      kind: "place",
-      title: "Home",
-      label: "Place",
-      icon: <Home />,
-      keys: "G H",
-      run: (newTab) => go("home", tab(newTab)),
-    });
-    add({
-      id: "place:inbox",
-      kind: "place",
-      title: "Inbox",
-      label: "Place",
-      icon: <Inbox />,
-      keys: "G I",
-      run: (newTab) => go("inbox", tab(newTab)),
-    });
+        id: `place:${at}`,
+        kind: "place",
+        title: name,
+        label: "Page",
+        about,
+        icon: <Icon />,
+        run: (newTab) => go(at, tab(newTab)),
+      });
+
     for (const block of blocks) {
       const external = block.kind === "external";
       add({
         id: `block:${block.id}`,
         kind: "block",
         title: block.name,
-        note: block.about,
-        label: external ? "External block" : "Block",
+        ...(external && block.external ? { note: block.external.host } : {}),
+        label: "Block",
+        about: block.about,
         icon: <BlockIcon block={block} />,
         block,
         run: (newTab) =>
           newTab && !external ? go(`b/${block.id}`, { newTab: true }) : openBlock(block),
       });
+    }
+    place("home", "Home", "Search, and the places you opened last.", Home);
+    if (blocks.some((block) => block.kind !== "external"))
+      place("inbox", "Inbox", "What needs you, and what happened.", Inbox);
+    if (manages) place("start", START_NAME, "Add an app and invite a teammate.", Flag);
+    for (const page of HELP_PAGES) {
+      place(page.at, page.title, HELP_LOOK[page.id].about, HELP_LOOK[page.id].icon);
     }
     for (const block of blocks) {
       for (const section of block.sections) {
@@ -160,7 +162,7 @@ function useEntries(): Entry[] {
           id: `page:${block.id}/${section.id}`,
           kind: "page",
           title: section.name,
-          scope: block.name,
+          note: block.name,
           label: "Page",
           icon: <PageIcon id={section.id} />,
           block,
@@ -178,7 +180,6 @@ function useEntries(): Entry[] {
           kind: "record",
           title: record.title,
           note: record.subtitle,
-          scope: block.name,
           label: title(record.type),
           icon: <BlockIcon block={block} />,
           block,
@@ -187,13 +188,12 @@ function useEntries(): Entry[] {
         });
       } else if (record.type === "company") {
         const other = WORKSPACES.find((candidate) => candidate.id === record.ws);
-        if (!other) continue;
+        if (!other || (!desktop && other.instance !== instance.id)) continue;
         add({
           id: `elsewhere:${record.ws}/${record.ref}`,
           kind: "elsewhere",
           title: record.title,
-          note: record.subtitle,
-          scope: other.name,
+          note: other.name,
           label: title(record.type),
           icon: <WorkspaceAvatar workspace={other} size="xs" />,
           record,
@@ -204,49 +204,87 @@ function useEntries(): Entry[] {
         });
       }
     }
-    WORKSPACES.forEach((other, index) =>
+    for (const other of WORKSPACES) {
+      const here = other.instance === instance.id;
+      if (other.id === workspace.id || (!here && !desktop)) continue;
+      const home = INSTANCES.find((candidate) => candidate.id === other.instance);
+      const host = home?.kind === "local" ? "this machine" : home?.host;
       add({
         id: `workspace:${other.id}`,
         kind: "workspace",
         title: other.name,
-        ...(other.id === workspace.id ? { note: "You are here" } : {}),
+        ...(here || !host ? {} : { note: host }),
         label: "Workspace",
-        icon: <WorkspaceAvatar workspace={other} size="xs" />,
-        keys: `⌃${index + 1}`,
+        about: here ? "Switch to this workspace" : `Switch to this workspace at ${host ?? ""}`,
+        icon: <Building2 />,
         run: () => switchWorkspace(other.id),
-      }),
-    );
+      });
+    }
     for (const block of blocks) {
       for (const thing of createsOf(block.id)) {
         add({
           id: `create:${block.id}/${thing}`,
           kind: "create",
           title: `New ${thing.toLowerCase()}`,
-          scope: block.name,
-          label: "Create",
+          note: block.name,
+          label: "Command",
+          about: `Start one in ${block.name}`,
           icon: <Plus />,
           block,
           run: () => stops(`New ${thing.toLowerCase()}`),
         });
       }
     }
-    const action = (id: string, name: string, icon: ReactNode, run: () => void, keys?: string) =>
+    const command = (name: string, about: string, Icon: LucideIcon, run: () => void) =>
       add({
-        id: `action:${id}`,
+        id: `action:${name.toLowerCase().replaceAll(" ", "-")}`,
         kind: "action",
         title: name,
-        label: "Action",
-        icon,
+        label: "Command",
+        about,
+        icon: <Icon />,
         run,
-        ...(keys ? { keys } : {}),
       });
-    action("catalogue", "Add a block", <LayoutGrid />, () => openOverlay("catalogue"));
-    action("invite", "Invite people", <UserPlus />, () => openOverlay("invite"));
-    action("workspace", "New workspace", <Plus />, () => openOverlay("new-workspace"));
-    action("settings", "Open settings", <Settings />, () => openSettings("you/profile"), "⌘,");
-    action("agent", "Connect a personal agent", <Bot />, () => openSettings("you/agents"));
+    if (manages) {
+      command("Add a block", "Put an app on the rail for everyone", Plus, () =>
+        openOverlay("catalogue"),
+      );
+    }
+    command("Personal settings", "Theme, password and active sessions", UserRound, () =>
+      openSettings("you/account"),
+    );
+    command("Workspace settings", "Workspace name and your role", Building2, () =>
+      openSettings("workspace/general"),
+    );
+    command(
+      "Snowblocks instance settings",
+      administrator ? "Address, accounts and new workspaces" : "Address and your account",
+      Server,
+      () => openSettings("instance/overview"),
+    );
+    if (manages) {
+      command("Team settings", "Members, their roles and invitations", UsersRound, () =>
+        openSettings("workspace/general"),
+      );
+    }
+    command("Connect a personal agent", "Let your own agent work here as you", Bot, () =>
+      openSettings("you/agents"),
+    );
+    command("Join a workspace", "Use an invitation link you were sent", Link2, () =>
+      openOverlay("entry/paste-link"),
+    );
+    if (administrator) {
+      command("New workspace", "Start another workspace here", Plus, () =>
+        openOverlay("new-workspace"),
+      );
+    }
+    if (desktop) {
+      command("Connections", "Every Snowblocks this app knows", Server, () =>
+        openOverlay("entry/connections"),
+      );
+    }
     return list;
-  }, [blocks, resume, workspace.id]);
+  }, [blocks, workspace.id, instance.id, manages, administrator, desktop]);
 }
 
 /** Entries that match every word of the query, best first. An empty query matches everything. */
@@ -288,10 +326,10 @@ export function Right({ children, className }: { children?: ReactNode; className
   );
 }
 
-export function Key({ keys, children }: { keys: string; children: ReactNode }) {
+export function Key({ keys, children }: { keys: string[]; children: ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-1.5">
-      <Kbd>{keys}</Kbd>
+    <span className="flex items-center gap-1.5">
+      <Keys keys={keys} />
       {children}
     </span>
   );
@@ -302,7 +340,7 @@ export function Foot({ children, className }: { children: ReactNode; className?:
     <div
       className={cn(
         // Keys mean nothing on a phone.
-        "flex min-h-9 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t px-3 py-(--space-1-5) text-xs text-muted-foreground max-sm:hidden",
+        "flex h-(--strip-h) shrink-0 items-center gap-4 border-t px-(--space-3) text-xs text-text-2 max-sm:hidden",
         className,
       )}
     >
@@ -310,8 +348,6 @@ export function Foot({ children, className }: { children: ReactNode; className?:
     </div>
   );
 }
-
-const NOTHING = "Nothing matches. Try a company, a person or a block.";
 
 /** A taller field than the shadcn one: the field is the hero of this window. */
 export function BigField({
@@ -329,7 +365,7 @@ export function BigField({
 }) {
   return (
     <div className={cn("flex items-center gap-3 px-(--space-4)", className)}>
-      <Search className="size-[1.125rem] shrink-0 text-muted-foreground" />
+      <Search className="size-4 shrink-0 text-icon" />
       <CommandPrimitive.Input
         autoFocus={autoFocus}
         value={value}
@@ -383,52 +419,41 @@ const CHIP =
   "inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
 const CHIP_ON = "bg-(--wash-on) font-medium text-foreground";
 
-function PreviewPane({ item }: { item: Entry | undefined }) {
-  if (!item) {
-    return (
-      <p className="m-auto max-w-48 text-center text-sm text-muted-foreground">
-        Move through the results to look at one before you open it.
-      </p>
-    );
-  }
+/** What a result is, without going there. */
+function PreviewPane({ item }: { item: Entry }) {
   const record = item.record;
   const block = item.block;
   const section = block?.sections.find(
     (candidate) => candidate.id === (record?.section ?? item.section),
   );
-  const crumbs = [
-    item.kind === "elsewhere" ? item.scope : item.kind === "recent" ? item.label : block?.name,
-    record ? section?.name : null,
-  ]
-    .filter(Boolean)
-    .join(" › ");
+  const external = item.kind === "block" ? block?.external : undefined;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-(--space-3) overflow-y-auto p-(--space-4)">
-      {crumbs && <p className="truncate text-xs text-muted-foreground">{crumbs}</p>}
-      <div className="flex items-start gap-2.5">
-        {block && item.kind === "block" ? (
-          <BlockIcon block={block} variant="tile" size="lg" />
-        ) : (
-          <span className="mt-0.5 flex size-5 items-center justify-center text-muted-foreground [&_svg]:size-4">
-            {item.icon}
-          </span>
-        )}
-        <div className="min-w-0">
-          <p className="text-base leading-snug font-semibold">{item.title}</p>
-          <p className="text-sm text-muted-foreground">
-            {record
-              ? record.subtitle
-              : item.kind === "page"
-                ? `A page in ${item.scope}`
-                : item.note || item.label}
-          </p>
+      {block && item.kind === "block" ? (
+        <BlockIcon block={block} variant="tile" size="lg" />
+      ) : (
+        <span className="flex text-icon [&_svg]:size-4">{item.icon}</span>
+      )}
+      <h2 className="type-title text-base wrap-anywhere">{item.title}</h2>
+      {block && external ? (
+        <div className="flex flex-col gap-(--space-3) text-xs text-text-2">
+          <p className="font-mono wrap-anywhere">{addressOf(block)}</p>
+          <p className="text-pretty">Shows its page here. You open the app from there.</p>
         </div>
-      </div>
+      ) : (
+        <p className="text-pretty text-text-2">
+          {record
+            ? record.subtitle
+            : item.kind === "page"
+              ? `A page in ${item.note ?? ""}`
+              : item.about}
+        </p>
+      )}
       {record && (
         <dl className="grid grid-cols-[6.5rem_1fr] gap-x-3 gap-y-(--space-1-5) border-t pt-(--space-3) text-sm">
           {record.fields.slice(0, 6).map(([label, value]) => (
             <Fragment key={label}>
-              <dt className="text-muted-foreground">{label}</dt>
+              <dt className="text-text-2">{label}</dt>
               <dd className="min-w-0 truncate">{value}</dd>
             </Fragment>
           ))}
@@ -437,42 +462,31 @@ function PreviewPane({ item }: { item: Entry | undefined }) {
       {item.kind === "block" && block && block.sections.length > 0 && (
         <ul className="flex flex-col gap-1 border-t pt-(--space-3) text-sm">
           {block.sections.map((page) => (
-            <li key={page.id} className="flex items-center gap-2 text-muted-foreground">
+            <li key={page.id} className="flex items-center gap-2 text-icon">
               <PageIcon id={page.id} />
               <span className="text-foreground">{page.name}</span>
               {page.count !== undefined && (
-                <span className="ml-auto tabular-nums">{page.count}</span>
+                <span className="ml-auto text-text-2 tabular-nums">{page.count}</span>
               )}
             </li>
           ))}
         </ul>
       )}
-      {item.kind === "page" && section?.count !== undefined && (
-        <p className="border-t pt-(--space-3) text-sm text-muted-foreground">
-          {section.count} in this page.
+      {record && (
+        <p className="text-xs text-pretty text-text-2">
+          {item.kind === "elsewhere"
+            ? `In ${item.note ?? ""}. Opening it switches the workspace.`
+            : [block?.name, section?.name, `updated ${record.updated.toLowerCase()}`]
+                .filter(Boolean)
+                .join(" · ")}
         </p>
       )}
-      {item.kind === "elsewhere" && (
-        <p className="border-t pt-(--space-3) text-sm text-muted-foreground">
-          In {item.scope}. Opening it switches workspace.
-        </p>
-      )}
-      <p className="mt-auto pt-(--space-2) text-xs text-muted-foreground">
-        {record
-          ? `Updated ${record.updated.toLowerCase()}`
-          : item.kind === "recent"
-            ? item.scope
-            : ""}
-      </p>
     </div>
   );
 }
 
 const FOUND: Kind[] = ["place", "block", "page", "record", "elsewhere", "workspace"];
 const COMMANDS: Kind[] = ["create", "action"];
-
-/** The preview pane is this wide, so the list beside it is as wide as Home's field. */
-const PANE = 320;
 
 function Previewed() {
   const { workspace } = useWorkspace();
@@ -498,42 +512,56 @@ function Previewed() {
   const filtered = only !== "all" || within !== "any";
   const searching = term !== "" || filtered;
   const hits = searching ? find(pool(kinds), term) : [];
-  // Commands come once something is typed. They are neither records nor pages, so those filters
-  // hide them.
+  // Commands are neither records nor pages, so those filters hide them.
   const commands = term && only === "all" ? find(pool(COMMANDS), term) : [];
-  const recents = [
-    ...entries.filter((candidate) => candidate.kind === "recent"),
-    ...entries.filter((candidate) => candidate.kind === "record").slice(0, 5),
-  ];
-  const shown = searching ? [...hits, ...commands] : recents;
+  // Before anything is typed: the same places as on Home, then everything except records, of
+  // which there are too many, and what a block can create.
+  const recents = (RECENTS[workspace.id] ?? []).flatMap((recent): Entry[] => {
+    const block = blocks.find((candidate) => candidate.id === recent.block);
+    if (!block) return [];
+    const { jump: to } = recent;
+    const ref = to.to === "record" ? to.ref : to.to === "place" ? to.peek : undefined;
+    const record = RECORDS.find((one) => one.ws === workspace.id && one.ref === ref);
+    return [
+      {
+        id: `recent:${recent.block}/${recent.title}`,
+        kind: record ? "record" : "page",
+        title: recent.title,
+        note: block.name,
+        label: record ? title(record.type) : "Page",
+        icon: <BlockIcon block={block} />,
+        block,
+        ...(record ? { record } : {}),
+        text: "",
+        run: () => jump(to),
+      },
+    ];
+  });
+  const others = entries.filter(
+    (candidate) => !["record", "elsewhere", "create", "page"].includes(candidate.kind),
+  );
+  const shown = searching ? [...hits, ...commands] : [...recents, ...others];
   const highlighted = shown.find((candidate) => candidate.id === active);
-  // A command has nothing to look at, so the pane falls back to its hint.
-  const previewed = highlighted && COMMANDS.includes(highlighted.kind) ? undefined : highlighted;
   const inBlock = blocks.find((block) => block.id === within);
   const pick = (chosen: Entry, newTab = false) => {
     closeOverlay();
     chosen.run(newTab);
   };
 
-  // One line a row: what it is, a quieter note, and where it lives at the right edge. The rest is
-  // the preview's to show.
+  // One line a row: what it is, a quieter note that tells it apart, and its kind at the edge.
   const line = (item: Entry) => (
     <CommandItem
       key={item.id}
       value={item.id}
       onSelect={() => pick(item)}
-      className="h-(--result-h) gap-2.5"
+      className="h-(--result-h) gap-2.5 max-sm:h-11"
     >
-      <span className="flex shrink-0 text-muted-foreground">{item.icon}</span>
-      <span className="shrink-0 truncate">
+      <span className="flex shrink-0 text-icon">{item.icon}</span>
+      <span className="min-w-0 truncate">
         <Marked text={item.title} query={term} />
       </span>
-      {item.note && (
-        <span className="min-w-0 truncate text-sm text-muted-foreground max-sm:hidden">
-          {item.note}
-        </span>
-      )}
-      <Right>{item.scope ?? item.label}</Right>
+      {item.note && <span className="max-w-1/2 shrink-0 truncate text-text-2">{item.note}</span>}
+      <Right className="max-sm:hidden">{item.label}</Right>
     </CommandItem>
   );
 
@@ -553,7 +581,7 @@ function Previewed() {
       }}
       className="p-0"
     >
-      <div className="flex h-(--find-h) shrink-0 items-center border-b pr-2">
+      <div className="flex h-(--find-h) shrink-0 items-center border-b pr-(--space-2)">
         <BigField
           value={query}
           onValueChange={setQuery}
@@ -563,15 +591,24 @@ function Previewed() {
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label={pane ? "Hide the preview" : "Show the preview"}
+          aria-label="Show preview"
           aria-pressed={pane}
           onClick={() => setPane((value) => !value)}
-          className="hidden text-muted-foreground md:inline-flex"
+          className="text-icon max-sm:hidden"
         >
           <PanelRight />
         </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Close search"
+          onClick={closeOverlay}
+          className="text-icon sm:hidden"
+        >
+          <X />
+        </Button>
       </div>
-      <div className="flex h-[min(56vh,24rem)] min-h-0">
+      <div className="flex h-[min(56dvh,24rem)] min-h-0 max-sm:h-auto max-sm:flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Filters wait until there is something to filter. */}
           {searching && (
@@ -613,8 +650,8 @@ function Previewed() {
               </DropdownMenu>
             </div>
           )}
-          <CommandList className="h-full max-h-none min-w-0 flex-1 p-1">
-            <CommandEmpty>{NOTHING}</CommandEmpty>
+          <CommandList className="h-full max-h-none min-w-0 flex-1 p-(--space-2)">
+            <CommandEmpty>No matches</CommandEmpty>
             {searching ? (
               <>
                 {hits.length > 0 && <CommandGroup>{hits.map(line)}</CommandGroup>}
@@ -623,23 +660,32 @@ function Previewed() {
                 )}
               </>
             ) : (
-              <CommandGroup heading="Recent">{recents.map(line)}</CommandGroup>
+              <>
+                {recents.length > 0 && (
+                  <CommandGroup heading="Recent">{recents.map(line)}</CommandGroup>
+                )}
+                <CommandGroup heading={recents.length > 0 ? "Everything else" : undefined}>
+                  {others.map(line)}
+                </CommandGroup>
+              </>
             )}
           </CommandList>
         </div>
-        {pane && (
+        {pane && highlighted && (
           <aside
-            style={{ width: PANE }}
-            className="hidden shrink-0 flex-col border-l bg-(--wash) md:flex"
+            aria-label="Preview"
+            className="flex w-80 max-w-[42%] shrink-0 flex-col border-l bg-(--wash) max-sm:hidden"
           >
-            <PreviewPane item={previewed} />
+            <PreviewPane item={highlighted} />
           </aside>
         )}
       </div>
       <Foot>
-        <Key keys="↑↓">Select</Key>
-        <Key keys="↵">Open</Key>
-        <Key keys="⌘↵">New tab</Key>
+        <Key keys={["↑", "↓"]}>Select</Key>
+        <Key keys={["↵"]}>Open</Key>
+        {highlighted && ["place", "block", "page"].includes(highlighted.kind) && (
+          <Key keys={["⌘", "↵"]}>New tab</Key>
+        )}
       </Foot>
     </Command>
   );
@@ -658,14 +704,14 @@ export function CommandPalette() {
       }}
     >
       <DialogHeader className="sr-only">
-        <DialogTitle>Search and commands</DialogTitle>
+        <DialogTitle>Search</DialogTitle>
         <DialogDescription>
           Go to a block, find a record, switch workspace or run a command.
         </DialogDescription>
       </DialogHeader>
       <DialogContent
         showCloseButton={false}
-        className="top-[14%] translate-y-0 overflow-hidden rounded-xl p-0 sm:max-w-4xl"
+        className="top-[14%] translate-y-0 overflow-hidden rounded-2xl p-0 max-sm:top-0 max-sm:h-dvh max-sm:max-w-none max-sm:rounded-none max-sm:border-0 sm:max-w-4xl"
       >
         <Previewed />
       </DialogContent>

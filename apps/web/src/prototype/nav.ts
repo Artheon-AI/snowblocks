@@ -3,24 +3,30 @@
 import { useMemo, useSyncExternalStore } from "react";
 
 import {
-  ACTIVITY,
   blocksFor,
+  EXTERNAL_GROUP,
   findRecord,
   INBOX,
   INSTANCES,
-  PINNED,
-  RESUME,
   SIMULATED_ARRIVAL,
   WORKSPACES,
-  type ActivityItem,
   type Block,
   type InboxItem,
   type Instance,
   type RecordItem,
-  type ResumeItem,
+  type Role,
   type Workspace,
 } from "./data";
-import { store, useProto, viewKey, type OpenIn, type ProtoState, type Tab } from "./state";
+import { glyphIcon } from "./shared/glyphs";
+import {
+  store,
+  useProto,
+  viewKey,
+  type BlockDetails,
+  type OpenIn,
+  type ProtoState,
+  type Tab,
+} from "./state";
 import { useTweak } from "./tweaks";
 
 // ---------------------------------------------------------------- places
@@ -28,13 +34,23 @@ import { useTweak } from "./tweaks";
 export type Place =
   | { kind: "home" }
   | { kind: "start" }
+  | { kind: "help"; page: HelpPage }
   | { kind: "inbox"; item?: string }
   | { kind: "block"; block: string; section?: string; record?: string };
+
+export type HelpPage = "around" | "shortcuts" | "new";
+/** The pages of Help, in the order of its list. */
+export const HELP_PAGES: { id: HelpPage; at: string; title: string }[] = [
+  { id: "around", at: "help", title: "Getting around" },
+  { id: "shortcuts", at: "help/shortcuts", title: "Keyboard shortcuts" },
+  { id: "new", at: "help/new", title: "What’s new" },
+];
 
 /**
  * `at` grammar:
  *   home
  *   start            the "Get started" page of first-run onboarding
+ *   help             help/shortcuts  help/new
  *   inbox            inbox/<itemId>
  *   b/<block>        b/<block>/<section>        b/<block>/<section>/<type:id>  (record as a page)
  */
@@ -42,6 +58,9 @@ export function parseAt(at: string): Place {
   const [head, a, b, c] = at.split("/");
   if (head === "inbox") return a ? { kind: "inbox", item: a } : { kind: "inbox" };
   if (head === "start") return { kind: "start" };
+  if (head === "help") {
+    return { kind: "help", page: HELP_PAGES.find((page) => page.at === at)?.id ?? "around" };
+  }
   if (head === "b" && a) {
     return {
       kind: "block",
@@ -76,16 +95,105 @@ export function useWorkspace(): { workspace: Workspace; instance: Instance } {
   }, [ws]);
 }
 
-function currentBlocks(s: ProtoState): Block[] {
-  return blocksFor(s.ws, s.tweaks.scenario ?? "mix", s.addedBlocks[s.ws]);
+// ---------------------------------------------------------------- your role
+
+/** Your role in a workspace. The "You are" tweak only takes something away from an Owner. */
+export function roleIn(s: Pick<ProtoState, "tweaks">, workspace: Workspace): Role {
+  const as = s.tweaks.role;
+  const picked = as === "admin" ? "Admin" : as === "editor" ? "Editor" : "Viewer";
+  return as === undefined || as === "owner" || as === "handed" || workspace.role !== "Owner"
+    ? workspace.role
+    : picked;
+}
+export const useRole = (): Role => useProto((s) => roleIn(s, workspaceOf(s.ws)));
+
+/** The Owner and Admins manage the blocks, the team and the name. Everyone else uses them. */
+export const manages = (role: Role): boolean => role === "Owner" || role === "Admin";
+export const useManages = (): boolean => manages(useRole());
+
+/** The instance administrator, who is the Owner here. Being an Admin of a workspace is not it. */
+export const useAdministrator = (): boolean => useRole() === "Owner";
+
+// ---------------------------------------------------------------- blocks
+
+/** The whole address an external block opens. */
+export const addressOf = (block: Block): string =>
+  block.external ? (block.external.url ?? `https://${block.external.host}`) : "";
+
+export const detailsOf = (block: Block): BlockDetails => ({
+  name: block.name,
+  address: addressOf(block),
+  hue: block.hue,
+  glyph: block.glyph ?? null,
+});
+
+const hostIn = (address: string) => URL.parse(address)?.host ?? address;
+
+function dressed(block: Block, details: BlockDetails): Block {
+  const { name, address, hue, glyph } = details;
+  const { icon: _icon, glyph: _glyph, ...rest } = block;
+  const icon = glyphIcon(glyph);
+  return {
+    ...rest,
+    name,
+    hue,
+    ...(icon && glyph ? { icon, glyph } : {}),
+    ...(block.external
+      ? { external: { ...block.external, vendor: name, host: hostIn(address), url: address } }
+      : {}),
+  };
+}
+
+type BlockSource = Pick<
+  ProtoState,
+  "ws" | "tweaks" | "addedBlocks" | "ownBlocks" | "blockEdits" | "removedBlocks"
+>;
+
+/** What the workspace holds: its scenario, what was added and changed here, less what was removed. */
+export function blocksOf(s: BlockSource): Block[] {
+  const own = (s.ownBlocks[s.ws] ?? []).map(({ id, ...details }): Block =>
+    dressed(
+      {
+        id,
+        name: details.name,
+        kind: "external",
+        hue: details.hue,
+        group: EXTERNAL_GROUP,
+        about: "",
+        sections: [],
+        external: {
+          vendor: details.name,
+          host: "",
+          account: "",
+          status: "not-connected",
+          suppliesData: false,
+          phoneApp: false,
+        },
+      },
+      details,
+    ),
+  );
+  const gone = s.removedBlocks[s.ws] ?? [];
+  return [...blocksFor(s.ws, s.tweaks.scenario ?? "mix", s.addedBlocks[s.ws]), ...own]
+    .filter((block) => !gone.includes(block.id))
+    .map((block) => {
+      const edit = s.blockEdits[`${s.ws}:${block.id}`];
+      return edit ? dressed(block, edit) : block;
+    });
 }
 
 /** Blocks of the current workspace under the current scenario, in navigation order. */
 export function useBlocks(): Block[] {
   const ws = useProto((s) => s.ws);
-  const scenario = useTweak("scenario");
-  const added = useProto((s) => s.addedBlocks[s.ws]);
-  return useMemo(() => blocksFor(ws, scenario, added), [ws, scenario, added]);
+  const tweaks = useProto((s) => s.tweaks);
+  const addedBlocks = useProto((s) => s.addedBlocks);
+  const ownBlocks = useProto((s) => s.ownBlocks);
+  const blockEdits = useProto((s) => s.blockEdits);
+  const removedBlocks = useProto((s) => s.removedBlocks);
+  return useMemo(
+    () => blocksOf({ ws, tweaks, addedBlocks, ownBlocks, blockEdits, removedBlocks }),
+    [ws, tweaks, addedBlocks, ownBlocks, blockEdits, removedBlocks],
+  );
 }
 
 /** Blocks by navigation group, keeping first-seen order. */
@@ -109,8 +217,12 @@ export function describeAt(
   if (place.kind === "home") return { title: "Home", context: workspaceOf(ws).name };
   if (place.kind === "inbox") return { title: "Inbox", context: workspaceOf(ws).name };
   if (place.kind === "start") return { title: "Get started", context: workspaceOf(ws).name };
+  if (place.kind === "help") {
+    const page = HELP_PAGES.find((entry) => entry.id === place.page);
+    return { title: page?.title ?? "Help", context: "Help" };
+  }
   const block = blocks.find((entry) => entry.id === place.block);
-  if (!block) return { title: place.block, context: workspaceOf(ws).name };
+  if (!block) return { title: "Block unavailable", context: workspaceOf(ws).name };
   const section = block.sections.find((entry) => entry.id === place.section);
   if (place.record) {
     const record = findRecord(ws, place.record);
@@ -140,7 +252,7 @@ function seedTabs(s: ProtoState): { tabs: Tab[]; active: string } {
   if (existing && existing.length > 0) {
     return { tabs: existing, active: s.activeTab[s.ws] ?? (existing[0] as Tab).id };
   }
-  const blocks = currentBlocks(s);
+  const blocks = blocksOf(s);
   const starts = ["home", ...blocks.slice(0, 2).map((block) => defaultAt(s, block))];
   const ats = starts.some((at) => tabKey(at) === tabKey(s.at)) ? starts : [...starts, s.at];
   // Seeded ids are positional so they stay the same until the first real change is stored.
@@ -298,7 +410,7 @@ export function openRecord(
   const s = store.get();
   const record = findRecord(s.ws, ref);
   if (!record) return;
-  const block = currentBlocks(s).find((entry) => entry.id === record.block);
+  const block = blocksOf(s).find((entry) => entry.id === record.block);
   // Records that only exist in an external app, or in a block this workspace lacks, can only peek.
   const peekOnly = !block || block.kind === "external";
   const mode = options.force ?? (s.peek ? s.peekMode : (s.viewDefaults[viewKey(s)] ?? "peek"));
@@ -380,21 +492,13 @@ export function switchWorkspace(id: string): void {
   store.set((next) => withTabs(next, at, false));
 }
 
-/** Open settings at "scope/page", for example "workspace/members". */
-export function openSettings(path = "you/profile"): void {
+/** Open settings at "scope/page", for example "workspace/blocks". */
+export function openSettings(path = "you/account"): void {
   store.set({ settings: path, overlay: null });
 }
 
 export function closeSettings(): void {
   store.set({ settings: null });
-}
-
-/** Settings open in a window over the app. A phone has no room for one, so there they are a page. */
-export function useSettingsForm(): "closed" | "window" | "page" {
-  const open = useProto((s) => s.settings !== null);
-  const phone = useDevice() === "phone";
-  if (!open) return "closed";
-  return phone ? "page" : "window";
 }
 
 export function setExternalDirect(on: boolean): void {
@@ -407,7 +511,7 @@ export function setExternalDirect(on: boolean): void {
  */
 export function stepBlock(by: -1 | 1): void {
   const s = store.get();
-  const blocks = currentBlocks(s).filter((block) => block.kind !== "external");
+  const blocks = blocksOf(s).filter((block) => block.kind !== "external");
   if (blocks.length === 0) return;
   const place = parseAt(s.at);
   const index = place.kind === "block" ? blocks.findIndex((b) => b.id === place.block) : -1;
@@ -422,7 +526,7 @@ export function stepPage(by: -1 | 1): void {
   const s = store.get();
   const place = parseAt(s.at);
   if (place.kind !== "block") return;
-  const block = currentBlocks(s).find((entry) => entry.id === place.block);
+  const block = blocksOf(s).find((entry) => entry.id === place.block);
   if (!block || block.sections.length === 0) return;
   const index = Math.max(
     0,
@@ -432,7 +536,11 @@ export function stepPage(by: -1 | 1): void {
   if (next) go(`b/${block.id}/${next.id}`);
 }
 
-/** "palette" | "catalogue" | "setup" | "invite" | "new-workspace" | "sign-in:<instance>" */
+/**
+ * What lies over the app: "palette", "catalogue", "setup", "invite", "new-workspace",
+ * "move-server", "sign-in:<instance>", "end-setup", "add-block", "edit-block:<id>",
+ * "remove-block:<id>", and the screens before the app as "entry/<screen>".
+ */
 let searchSeed = "";
 
 /** `seed` is what the palette's field starts with. */
@@ -457,8 +565,35 @@ export function closeOverlay(): void {
 export function addBlock(id: string): void {
   store.set((s) => {
     const added = s.addedBlocks[s.ws] ?? [];
-    return added.includes(id) ? {} : { addedBlocks: { ...s.addedBlocks, [s.ws]: [...added, id] } };
+    const gone = s.removedBlocks[s.ws] ?? [];
+    return {
+      removedBlocks: { ...s.removedBlocks, [s.ws]: gone.filter((entry) => entry !== id) },
+      ...(added.includes(id) ? {} : { addedBlocks: { ...s.addedBlocks, [s.ws]: [...added, id] } }),
+    };
   });
+}
+
+/** Put an app on the rail for everyone, by its web address. */
+export function addOwnBlock(details: BlockDetails): string {
+  const id = `own-${crypto.randomUUID().slice(0, 8)}`;
+  store.set((s) => ({
+    ownBlocks: { ...s.ownBlocks, [s.ws]: [...(s.ownBlocks[s.ws] ?? []), { ...details, id }] },
+  }));
+  return id;
+}
+
+export function editBlock(id: string, details: BlockDetails): void {
+  store.set((s) => ({ blockEdits: { ...s.blockEdits, [`${s.ws}:${id}`]: details } }));
+}
+
+/** Take a block away for everyone. Whoever is on its page goes Home. */
+export function removeBlock(id: string): void {
+  store.set((s) => ({
+    removedBlocks: { ...s.removedBlocks, [s.ws]: [...(s.removedBlocks[s.ws] ?? []), id] },
+  }));
+  const place = parseAt(store.get().at);
+  if (place.kind === "block" && place.block === id) go("home");
+  else closeOverlay();
 }
 
 // ---------------------------------------------------------------- inbox, activity, resume
@@ -504,39 +639,6 @@ export function resolveInbox(id: string, how: string): void {
   }));
 }
 
-function useInstalled<T extends { ws: string }>(source: T[], blockOf: (item: T) => string): T[] {
-  const ws = useProto((s) => s.ws);
-  const blocks = useBlocks();
-  return useMemo(() => {
-    const installed = new Set(blocks.map((block) => block.id));
-    return source.filter((item) => item.ws === ws && installed.has(blockOf(item)));
-  }, [source, blockOf, ws, blocks]);
-}
-
-const activityBlock = (item: ActivityItem) => item.block;
-const resumeBlock = (item: ResumeItem) => {
-  const place = parseAt(item.at);
-  return place.kind === "block" ? place.block : "";
-};
-
-export function useActivity(): ActivityItem[] {
-  return useInstalled(ACTIVITY, activityBlock);
-}
-
-/** Interrupted work in the current workspace, newest first. */
-export function useResume(): ResumeItem[] {
-  return useInstalled(RESUME, resumeBlock);
-}
-
-export function usePinned(): { at: string; peek?: string; label: string; block: string }[] {
-  const ws = useProto((s) => s.ws);
-  const blocks = useBlocks();
-  return useMemo(
-    () => (PINNED[ws] ?? []).filter((pin) => blocks.some((block) => block.id === pin.block)),
-    [ws, blocks],
-  );
-}
-
 /** Has the person's agent changed this record in this session (simulation)? */
 export function useAgentTouched(ref: string): boolean {
   return useProto((s) => s.agentTouched.includes(ref));
@@ -557,7 +659,7 @@ type Device = "desktop" | "tablet" | "phone";
 // The width the app really has. A narrow window gets the phone form even when the device tweak
 // says desktop, and the tablet form in between, so shrinking a window never clips a page.
 const fitFor = (width: number): Device =>
-  width < 700 ? "phone" : width < 900 ? "tablet" : "desktop";
+  width < 640 ? "phone" : width < 900 ? "tablet" : "desktop";
 let fit: Device = fitFor(window.innerWidth);
 const fitListeners = new Set<() => void>();
 const subscribeFit = (listener: () => void) => {

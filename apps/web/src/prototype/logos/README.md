@@ -14,6 +14,8 @@ Each file is the vendor's current logo in full colour and unaltered. Those marke
 | `calendly.svg` | calendly.com/media/favicon/icon.svg |
 | `canva.png` | static.canva.com, web app icon |
 | `clay.png` | clay.com, site icon, scaled |
+| `clickup.svg` | clickup.com, the symbol in the site's own header |
+| `confluence.png` | Confluence's own app icon in the App Store, scaled |
 | `github.svg` | github.githubassets.com/favicons/favicon.svg |
 | `gmail.svg` | gstatic.com product logos, as on workspace.google.com |
 | `google-ads.svg` | gstatic.com product logos, as on business.google.com |
@@ -32,7 +34,6 @@ Each file is the vendor's current logo in full colour and unaltered. Those marke
 | `meta-ads-manager.png` | Meta Ads Manager's own app icon in the App Store, scaled |
 | `n8n.svg` | github.com/n8n-io/n8n, documentation site icon |
 | `notion.svg` | notion.com, shared logos |
-| `obsidian.svg` | obsidian.md/images/obsidian-logo-gradient.svg |
 | `outlook.svg` | res.cdn.office.net, Microsoft's brand icons |
 | `pipedrive.png` | pipedrive.com, site icon |
 | `salesforce.svg` | wp.sfdcdigital.com, the logo in the header of salesforce.com |

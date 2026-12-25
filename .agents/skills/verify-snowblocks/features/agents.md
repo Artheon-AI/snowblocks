@@ -47,7 +47,7 @@ curl -s $WEB/mcp -H "authorization: Bearer $ACCESS" -H 'content-type: applicatio
 curl -s $WEB/api/readiness -H "authorization: Bearer $ACCESS"
 ```
 
-The first answer holds the blocks and a link into the app. The second says `session_ended`, because the access counts only at `/mcp`. After `just snowblocks account password` for that person, `/mcp` answers 401.
+The first answer holds the blocks and a link into the app. The second says `session_ended`, because the access counts only at `/mcp`. After that person changes their password, `/mcp` answers 401.
 
 ### With a real program
 

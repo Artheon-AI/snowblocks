@@ -35,6 +35,10 @@ _Avoid_: Icon, avatar
 **Instance administrator**:
 A person who manages an **instance** and its **user accounts**. An instance can have several, all with the same powers, and always keeps one. Access to a **workspace** still requires **membership**.
 
+**Update** of an instance:
+Replacing its **server** with a newer version that keeps all data. An **instance administrator** starts it. Either the new version runs at the end, or the one from before.
+_Avoid_: Upgrade
+
 **Workspace**:
 An independent environment for a business or team within an **instance**. It has its own members, data, **blocks** and **automations**.
 

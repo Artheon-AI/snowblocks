@@ -118,15 +118,19 @@ It needs only the database. To let somebody in again before the others can conne
 
 ## Update it
 
+Snowblocks looks once a day whether there is a newer version. Each administrator of the instance then hears of it once, in the app. Under **Settings → Snowblocks instance** they see what is new and select **Update**. Nobody else is asked or told, and only an administrator can start it.
+
+On the machine this does the same, also when the app does not open:
+
 ```sh
 snowblocks server update
 ```
 
-This installs the newest version, with the PostgreSQL and the Caddy that belong to it. It says what it does, how long nobody could use Snowblocks, and how it ended. Nothing updates by itself, and an older version is never installed.
+Either way installs the newest version, with the PostgreSQL and the Caddy that belong to it. It says what it does, how long nobody could use Snowblocks, and how it ended. Nothing updates by itself, and an older version is never installed.
 
-It downloads and checks the new version while everybody goes on working. Only then it stops Snowblocks, copies the database and starts the new version, where nobody can reach it yet. When that answers, everybody can come back. With a small database this takes a few seconds, and copying a large one takes longer. An app that is open says so and connects again.
+It downloads and checks the new version while everybody goes on working. Only then it stops Snowblocks, copies the database and starts the new version, where nobody can reach it yet. When that answers, everybody can come back. With a small database this takes a few seconds, and copying a large one takes longer. Whoever has the app open sees that Snowblocks is being updated. The app connects again by itself, nobody has to sign in again, and what they were typing stays.
 
-**If something goes wrong before that, the old version comes back with all data.** This is also so after a power cut or a full disk: the machine goes on by itself once it runs again. The command says what was wrong. From the moment when people can use the new version, nothing goes back by itself, because what they wrote since would be lost.
+**If something goes wrong before that, the old version comes back with all data.** This is also so after a power cut or a full disk: the machine goes on by itself once it runs again. The administrators and the command hear what was wrong. From the moment when people can use the new version, nothing goes back by itself, because what they wrote since would be lost.
 
 You can stop the command with Ctrl-C. The update goes on, and `snowblocks server update` shows it again. If two people start it at the same time, it runs once and both see it.
 
@@ -136,7 +140,15 @@ You can stop the command with Ctrl-C. The update goes on, and `snowblocks server
 - **A database that you moved to another disk** with a link is not updated. The command says so and changes nothing.
 - **If neither version starts**, nobody can use Snowblocks, and the data stays as it was. `snowblocks server status` says so, `snowblocks server logs` says why, and `snowblocks server update` tries again.
 
-A script gets the same in JSON. The exit code is 0 when the newest version runs, 2 when nothing was stopped, and 1 when the old version came back or nothing runs.
+A script gets the same in JSON from `snowblocks server update --json`. The exit code is 0 when the newest version runs, 2 when nothing was stopped, and 1 when the old version came back or nothing runs.
+
+### What GitHub sees
+
+Our releases are on GitHub, so that is where your server asks: once a day, and when somebody selects **Check now** or starts an update. It fetches the same two files as everyone else, a list of versions and its signature. The request comes from a program called `snowblocks`, and says nothing about your instance: no version, no name, no number of people and nothing by which it could be known again. Like every website, GitHub sees the address from which your server connects, and when.
+
+Snowblocks believes the list only if we signed it. Without the internet it goes on as before and tells nobody.
+
+To turn the daily look off, use **Check once a day** in the same settings, or `snowblocks version daily off`. **Check now** still works then.
 
 ## Remove it
 
@@ -233,6 +245,8 @@ server {
     }
 }
 ```
+
+During an [update](#update-it) nothing answers behind the proxy for some seconds. A page that is open waits by itself. Whoever opens the address at that moment sees the error page of your proxy, so tell people to try again after a minute.
 
 [Limit strangers in the proxy](accounts.md#limit-strangers-in-the-proxy) adds a limit for people who try passwords. For a proxy at a public IP address, see [Open an instance from a phone](../README.md#open-an-instance-from-a-phone).
 

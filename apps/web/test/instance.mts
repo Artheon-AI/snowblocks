@@ -7,7 +7,7 @@ import { availableParallelism } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { webkit, chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { webkit, type Browser, type BrowserContext, type Page } from "playwright";
 
 import { checkAccountCommands } from "./account-commands.mts";
 import { browserAdministrators } from "./administrators-browser.mts";

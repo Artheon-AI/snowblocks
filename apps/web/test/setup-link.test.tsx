@@ -15,7 +15,7 @@ afterEach(() => {
 const address = "https://north.example.test";
 const here = "156c4f4a-53d7-4601-8702-c82cee7818ba";
 const elsewhere = "31108e43-d4aa-4ba6-ab61-9c76638ac3f9";
-const link = (secret: string, instance = here) => ({ address, instance, secret });
+const link = (secret: string, instance = here) => ({ address, instance, id: 0, secret });
 
 /** The page of a setup link, at an instance in this state. It takes only the code `good`. */
 function open(status: "setup_required" | "claimed") {

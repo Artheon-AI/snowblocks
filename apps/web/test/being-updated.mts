@@ -156,7 +156,10 @@ export async function browserUpdating(database: Postgres, browser: Browser) {
   await alex.says("The update to 0.2.0 didn’t work");
   await alex.says("Snowblocks 0.1.0 runs again. Nothing was lost. The disk is full.");
   await show(alex.page, "failed-notice");
-  await alex.button("Dismiss").tap();
+  await Promise.all([
+    alex.page.waitForResponse((answer) => answer.url().endsWith("/api/version/dismiss")),
+    alex.button("Dismiss").tap(),
+  ]);
   await alex.page.reload();
   await alex.titled("North");
   assert.equal(await alex.page.getByText("0.2.0").count(), 0);

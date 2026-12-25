@@ -13,7 +13,10 @@ export function VersionNotice({ open, ...props }: VersionProps & { open: () => v
   function dismiss() {
     note((known) => ({ ...known, notice: null }));
     const body = { actor: props.actor, notice: notice! };
-    void change(() => props.client.POST("/api/version/dismiss", { ...options(), body }));
+    // Whoever dismisses it may close the page in the same moment.
+    void change(() =>
+      props.client.POST("/api/version/dismiss", { ...options(), keepalive: true, body }),
+    );
   }
   const failed = notice.startsWith("failed");
   return (

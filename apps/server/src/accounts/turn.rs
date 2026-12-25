@@ -140,9 +140,8 @@ impl AccountTurn {
     }
 
     /// The one way in which a password changes. Whatever else could get someone in ends with
-    /// the old one: every session but the one that asked, what that one let in and is not there
-    /// yet, a desktop app, a terminal or an agent, and an open link. `form` is the digest of the form that
-    /// did it.
+    /// the old one: every agent, every session but the one that asked, what that one let in and is
+    /// not there yet, and an open link. `form` is the digest of the form that did it.
     pub(super) async fn set_password(
         &mut self,
         hash: &str,
@@ -158,6 +157,10 @@ impl AccountTurn {
         )
         .execute(self.db())
         .await?;
+        // Before their sessions, because one that renews its access also holds itself first.
+        sqlx::query!("DELETE FROM agents WHERE account_id = $1", account)
+            .execute(self.db())
+            .await?;
         sqlx::query!(
             "DELETE FROM sessions WHERE account_id = $1 AND id IS DISTINCT FROM $2",
             account,
@@ -172,10 +175,6 @@ impl AccountTurn {
             .execute(self.db())
             .await?;
         sqlx::query!("DELETE FROM agent_requests WHERE session_id = $1", kept)
-            .execute(self.db())
-            .await?;
-        // Their sessions are gone already. This also takes what they would renew them with.
-        sqlx::query!("DELETE FROM agents WHERE account_id = $1", account)
             .execute(self.db())
             .await?;
         self.end_link(account, "replaced").await?;

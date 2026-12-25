@@ -71,6 +71,7 @@ fn api() -> OpenApiRouter<Database> {
         .route_layer(middleware::from_fn(|request, next| {
             origin::no_native_credential(Failure::Forbidden, request, next)
         }))
+        .merge(accounts::password_routes().route_layer(middleware::from_fn(origin::no_agent)))
         .merge(accounts::routes())
         .merge(address::routes())
         .merge(workspaces::routes())
@@ -86,8 +87,12 @@ fn api() -> OpenApiRouter<Database> {
         .merge(private)
 }
 
-/// Builds the Axum router with structured request tracing and explicit origin policy.
-pub(crate) fn router(config: &ServerConfig, origins: Origins, instance: Database) -> Router {
+/// Everything that is behind every guard, and what it can do. The steps of an agent go in here.
+pub(crate) fn inside(
+    config: &ServerConfig,
+    origins: Origins,
+    instance: Database,
+) -> (Router, Arc<[Operation]>) {
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list(config.allowed_origins.clone()))
         .allow_methods([Method::GET, Method::OPTIONS])
@@ -107,13 +112,20 @@ pub(crate) fn router(config: &ServerConfig, origins: Origins, instance: Database
     };
     let router = router
         .layer(DefaultBodyLimit::max(8192))
-        .with_state(instance.clone())
-        .layer(middleware.clone());
+        .with_state(instance)
+        .layer(middleware);
+    (router, described(&document))
+}
+
+/// Builds the Axum router with structured request tracing and explicit origin policy.
+pub(crate) fn router(config: &ServerConfig, origins: Origins, instance: Database) -> Router {
+    let (inside, operations) = inside(config, origins.clone(), instance.clone());
     // An agent works inside, on the same routes with the same guards as everyone else.
-    agents::mcp(instance.clone(), router.clone(), described(&document))
+    agents::mcp(instance.clone(), inside.clone(), operations)
         .route_layer(middleware::from_fn(not_another_page))
-        .layer(middleware)
-        .merge(router)
+        .layer(middleware::from_fn_with_state(origins, origin::known_host))
+        .layer(middleware::from_fn(trace_request))
+        .merge(inside)
         .layer(middleware::from_fn_with_state(
             instance,
             origin::from_outside,

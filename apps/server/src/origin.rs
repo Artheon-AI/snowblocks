@@ -301,6 +301,17 @@ pub(crate) async fn from_outside(
     }
 }
 
+/// Guards what decides who can sign in as someone. An agent can do everything else for its person.
+pub(crate) async fn no_agent(request: Request, next: Next) -> Response {
+    let bearer = request.headers().get(header::AUTHORIZATION);
+    let token = bearer.and_then(|value| value.to_str().ok()?.strip_prefix("Bearer "));
+    if token.is_some_and(is_inside) {
+        ([(header::CACHE_CONTROL, "no-store")], Failure::Forbidden).into_response()
+    } else {
+        next.run(request).await
+    }
+}
+
 /// Guards the routes that issue a credential. They are for a signed-in browser,
 /// or for someone without a session, so a native client's own is refused.
 pub(crate) async fn no_native_credential(

@@ -1,8 +1,11 @@
-//! How an agent gets access to what a person can do, and what ends it.
+//! How an agent gets access to what a person can do, and what ends it. `work` is about what it does
+//! with that.
 //!
 //! Everything here goes through the router, as a program, a browser or a stranger would send it.
 //! After a change to `agents` or to the guards in `router.rs`, take each protection away once and
 //! watch its test fail.
+mod work;
+
 use std::collections::HashMap;
 
 use axum::Router;
@@ -12,14 +15,20 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use http::{HeaderMap, Method, Request, StatusCode, header};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use snowblocks_local::levels::API_LEVEL;
 use tower::Service;
 use url::{Url, form_urlencoded};
 
-use super::{Business, Person, connect};
+use super::startup::empty;
+use super::{Business, Person, accounts};
+use crate::accounts::tidy;
 use crate::config::ServerConfig;
 use crate::origin::{Origins, PublicOrigin};
-use crate::platform::{Database, secret, session_name};
-use crate::router::router;
+use crate::platform::{
+    AccountContext, Database, MIGRATOR, digest, inside as agent_inside, operator, secret,
+    session_name,
+};
+use crate::router::{inside, openapi_document, router};
 
 const HERE: &str = "127.0.0.1:4010";
 const CALLBACK: &str = "http://127.0.0.1:49321/callback";
@@ -29,6 +38,8 @@ const CALLBACK: &str = "http://127.0.0.1:49321/callback";
 pub(super) struct Door {
     pub(super) db: Database,
     router: Router,
+    /// Behind `/mcp`, where the network does not lead.
+    inside: Router,
     pub(super) origins: Origins,
 }
 
@@ -51,12 +62,15 @@ impl Answer {
 }
 
 impl Door {
-    pub(super) async fn open(db: Database) -> Self {
-        Self::at(db, None).await
+    pub(super) async fn open() -> Self {
+        Self::at(None).await
     }
 
-    /// Also at this address, which the operator set.
-    pub(super) async fn at(db: Database, public: Option<&str>) -> Self {
+    /// Also at this address, which the operator set. It has a database of its own, because all
+    /// agents of an instance share their limits.
+    pub(super) async fn at(public: Option<&str>) -> Self {
+        let (place, _) = empty(&MIGRATOR).await;
+        let db = operator(&place).await.unwrap();
         // Until then an instance says of nobody who they are.
         sqlx::query!("UPDATE installation SET claimed = true")
             .execute(db.pool().unwrap())
@@ -67,13 +81,18 @@ impl Door {
         let origins = Origins::new(public, None);
         Self {
             router: router(&config, origins.clone(), db.clone()),
+            inside: inside(&config, origins.clone(), db.clone()).0,
             db,
             origins,
         }
     }
 
     pub(super) async fn send(&self, request: Request<Body>) -> Answer {
-        let answer = self.router.clone().call(request).await.unwrap();
+        Self::answer(&self.router, request).await
+    }
+
+    async fn answer(router: &Router, request: Request<Body>) -> Answer {
+        let answer = router.clone().call(request).await.unwrap();
         let (parts, body) = answer.into_parts();
         let body = to_bytes(body, usize::MAX).await.unwrap();
         Answer {
@@ -101,6 +120,7 @@ impl Door {
             .header(header::ORIGIN, format!("{scheme}://{host}"))
             .header("sec-fetch-site", "same-origin")
             .header(header::COOKIE, cookie)
+            .header("snowblocks-level", API_LEVEL)
             .header(header::CONTENT_TYPE, "application/json");
         self.send(request.body(body.to_string().into()).unwrap())
             .await
@@ -240,6 +260,14 @@ impl Program {
             .await
     }
 
+    /// What the page shows for this link.
+    async fn preview(&self, who: &Person, link: &str) -> Answer {
+        let body = json!({ "actor": actor(who), "request": link });
+        self.door
+            .page(self.host, "/api/agent-access/preview", &who.token, &body)
+            .await
+    }
+
     /// Where the page goes after someone answered, and what it says there.
     async fn sent_back(
         &self,
@@ -290,6 +318,11 @@ impl Program {
     }
 }
 
+/// Someone may only read this once a test is certain that it was refused.
+fn gone(answer: &Answer) -> (StatusCode, Value) {
+    (answer.status, answer.json())
+}
+
 fn actor(who: &Person) -> Value {
     let actor = &who.context.actor;
     json!({ "instance_id": actor.instance_id, "account_id": actor.account_id })
@@ -330,7 +363,7 @@ async fn initialize(door: &Door, host: &str, token: Option<&str>) -> Answer {
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn a_program_finds_its_way_from_the_address_to_an_access() {
-    let door = Door::open(connect().await).await;
+    let door = Door::open().await;
     let owner = Business::start(&door.db).await.owner;
 
     // It knows only the address, and hears where to go on.
@@ -374,10 +407,7 @@ async fn a_program_finds_its_way_from_the_address_to_an_access() {
 
     let program = Program::start(&door).await;
     let link = program.link(&[]).await;
-    let body = json!({ "actor": actor(&owner), "request": link });
-    let shown = door
-        .page(HERE, "/api/agent-access/preview", &owner.token, &body)
-        .await;
+    let shown = program.preview(&owner, &link).await;
     assert_eq!(shown.status, StatusCode::OK, "{}", shown.body);
     let shown = shown.json();
     assert_eq!(shown["name"], "Claude Code (snowblocks)");
@@ -401,4 +431,570 @@ async fn a_program_finds_its_way_from_the_address_to_an_access() {
     assert_ne!(first.token, second.token);
     let third = access(&program.renew(&second.renewal).await);
     assert!(works(&door, HERE, &third.token).await);
+}
+
+/// It is no session for anything else, whatever form it comes in.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_access_works_only_where_agents_work() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let owner = &business.owner;
+    let access = Program::start(&door).await.connect(owner).await;
+    assert!(works(&door, HERE, &access.token).await);
+
+    let blocks = format!("/api/workspaces/{}/blocks", business.workspace);
+    let asks = [
+        ("/api/workspaces", actor(owner)),
+        ("/api/sessions", actor(owner)),
+        ("/api/account", actor(owner)),
+        (&*blocks, owner.asks::<Value>(json!({ "seen": [] }))),
+    ];
+    let named = agent_inside(&access.token);
+    for (path, body) in &asks {
+        // The person themselves gets an answer, so this is what is asked.
+        let answer = door.page(HERE, path, &owner.token, body).await;
+        assert_eq!(answer.status, StatusCode::OK, "{path}: {}", answer.body);
+        for token in [&access.token, &access.renewal, &named] {
+            for answer in [
+                door.native(path, token, body).await,
+                door.page(HERE, path, token, body).await,
+            ] {
+                assert_eq!(answer.status, StatusCode::UNAUTHORIZED, "{path}");
+            }
+        }
+    }
+    // It is not one of the devices where the person is signed in.
+    let (path, body) = &asks[1];
+    let sessions = door.page(HERE, path, &owner.token, body).await.json();
+    assert_eq!(sessions.as_array().unwrap().len(), 1);
+    // Nor does anything else open `/mcp`.
+    for token in [&owner.token, &access.renewal, &named, ""] {
+        assert!(!works(&door, HERE, token).await);
+    }
+    let cookie = format!("{}={}", session_name(door.db.id().unwrap()), access.token);
+    let request = Request::post("/mcp")
+        .header(header::HOST, HERE)
+        .header(header::COOKIE, cookie)
+        .header(header::CONTENT_TYPE, "application/json");
+    let answer = door.send(request.body("{}".into()).unwrap()).await;
+    assert_eq!(answer.status, StatusCode::UNAUTHORIZED);
+}
+
+/// It can do what the person can, and not decide who can sign in as them. That holds inside as
+/// well, for whatever becomes a tool one day.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_agent_lets_nobody_in_and_changes_no_password() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let owner = &business.owner;
+    let program = Program::start(&door).await;
+    let access = program.connect(owner).await;
+    let link = program.link(&[]).await;
+
+    let named = agent_inside(&access.token);
+    let send = async |path: &str, body: &Value| {
+        let request = Request::post(path)
+            .header(header::HOST, HERE)
+            .header(header::AUTHORIZATION, format!("Bearer {named}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(body.to_string().into())
+            .unwrap();
+        Door::answer(&door.inside, request).await.status
+    };
+    assert_eq!(send("/api/workspaces", &actor(owner)).await, StatusCode::OK);
+    let (actor, form) = (actor(owner), secret().unwrap());
+    for (path, body) in [
+        (
+            "/api/agent-access/answer",
+            json!({ "actor": actor, "request": link, "allow": true }),
+        ),
+        (
+            "/api/agent-access/preview",
+            json!({ "actor": actor, "request": link }),
+        ),
+        (
+            "/api/terminal-sign-in/answer",
+            json!({ "actor": actor, "request": link, "allow": true }),
+        ),
+        (
+            "/api/client-authorization/approve",
+            json!({ "actor": actor, "challenge": "ab".repeat(32), "port": 49321 }),
+        ),
+        (
+            "/api/account/password",
+            json!({ "actor": actor, "current": "x", "password": "y", "form": form }),
+        ),
+        (
+            "/api/accounts/reset",
+            json!({ "actor": actor, "password": "x", "account_id": owner.account.to_string(), "secret": form }),
+        ),
+    ] {
+        let known = openapi_document().paths.paths.contains_key(path);
+        assert!(known, "There is no {path}");
+        assert_eq!(send(path, &body).await, StatusCode::FORBIDDEN, "{path}");
+    }
+}
+
+/// Whoever comes second shows that two have it, and nobody can tell which one is the agent.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_code_or_a_renewal_that_comes_twice_ends_the_access() {
+    let door = Door::open().await;
+    let owner = Business::start(&door.db).await.owner;
+    let program = Program::start(&door).await;
+
+    let code = program.allowed(&owner).await;
+    let first = access(&program.exchange(&code, &[]).await);
+    let renewed = access(&program.renew(&first.renewal).await);
+    assert!(works(&door, HERE, &renewed.token).await);
+    let again = program.exchange(&code, &[]).await;
+    assert_eq!(refusal(&again), "invalid_grant");
+    for token in [&first.token, &renewed.token] {
+        assert!(!works(&door, HERE, token).await);
+    }
+    assert_eq!(
+        refusal(&program.renew(&renewed.renewal).await),
+        "invalid_grant"
+    );
+
+    // Also one from long ago, and also from the only one who has it.
+    let first = program.connect(&owner).await;
+    let second = access(&program.renew(&first.renewal).await);
+    let third = access(&program.renew(&second.renewal).await);
+    let other = program.connect(&owner).await;
+    assert!(works(&door, HERE, &third.token).await);
+    assert_eq!(
+        refusal(&program.renew(&first.renewal).await),
+        "invalid_grant"
+    );
+    for token in [&first.token, &second.token, &third.token] {
+        assert!(!works(&door, HERE, token).await);
+    }
+    assert_eq!(
+        refusal(&program.renew(&third.renewal).await),
+        "invalid_grant"
+    );
+    assert!(works(&door, HERE, &other.token).await);
+
+    // At the same moment too.
+    let code = program.allowed(&owner).await;
+    let (one, two) = tokio::join!(program.exchange(&code, &[]), program.exchange(&code, &[]));
+    ends(&door, one, two).await;
+    let held = program.connect(&owner).await;
+    let (one, two) = tokio::join!(program.renew(&held.renewal), program.renew(&held.renewal));
+    ends(&door, one, two).await;
+    assert!(!works(&door, HERE, &held.token).await);
+}
+
+/// One of the two got something, and it is worth nothing any more.
+async fn ends(door: &Door, one: Answer, two: Answer) {
+    let (given, refused) = if one.status == StatusCode::OK {
+        (one, two)
+    } else {
+        (two, one)
+    };
+    assert_eq!(refusal(&refused), "invalid_grant");
+    assert!(!works(door, HERE, &access(&given).token).await);
+}
+
+/// Whoever reads a code on its way cannot use it, and it is spent after one attempt.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_code_is_only_for_the_program_that_asked() {
+    let door = Door::open().await;
+    let owner = Business::start(&door.db).await.owner;
+    let program = Program::start(&door).await;
+    let other = Program::start(&door).await;
+    for wrong in [
+        ("code_verifier", other.verifier.as_str()),
+        ("client_id", &other.client),
+        ("redirect_uri", "http://127.0.0.1:49322/callback"),
+    ] {
+        let code = program.allowed(&owner).await;
+        let refused = program.exchange(&code, &[wrong]).await;
+        assert_eq!(refusal(&refused), "invalid_grant", "{wrong:?}");
+        let spent = program.exchange(&code, &[]).await;
+        assert_eq!(refusal(&spent), "invalid_grant", "{wrong:?}");
+    }
+    // The program did not collect it in time.
+    let code = program.allowed(&owner).await;
+    sqlx::query!(
+        "UPDATE agent_requests SET code_expires_at = clock_timestamp() WHERE code_hash = $1",
+        digest(&code),
+    )
+    .execute(door.db.pool().unwrap())
+    .await
+    .unwrap();
+    let late = program.exchange(&code, &[]).await;
+    assert_eq!(refusal(&late), "invalid_grant");
+    // Only the program that has it renews it.
+    let held = program.connect(&owner).await;
+    assert_eq!(refusal(&other.renew(&held.renewal).await), "invalid_grant");
+    assert!(works(&door, HERE, &held.token).await);
+}
+
+/// Otherwise a link of this instance could send someone anywhere, with or without a code.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_redirect_that_was_not_registered_gets_nothing() {
+    let door = Door::open().await;
+    let owner = Business::start(&door.db).await.owner;
+    let program = Program::start(&door).await;
+    let nowhere = format!("http://{HERE}/agent/invalid");
+    for (name, value) in [
+        ("redirect_uri", Some("http://127.0.0.1:49321/elsewhere")),
+        ("redirect_uri", Some("https://evil.example/callback")),
+        ("redirect_uri", None),
+        ("client_id", Some("00000000-0000-4000-8000-000000000000")),
+        ("client_id", Some("x")),
+        ("client_id", None),
+        ("response_type", Some("token")),
+        ("code_challenge", None),
+        ("code_challenge", Some("short")),
+        ("code_challenge_method", Some("plain")),
+        ("code_challenge_method", None),
+        ("resource", Some("https://elsewhere.example/mcp")),
+    ] {
+        let answer = door.get(HERE, &program.asks(&[(name, value)])).await;
+        assert_eq!(answer.location(), nowhere, "{name} {value:?}");
+    }
+    let twice = format!(
+        "{}&redirect_uri=https%3A%2F%2Fevil.example",
+        program.asks(&[])
+    );
+    assert_eq!(door.get(HERE, &twice).await.location(), nowhere);
+    let shown = program.preview(&owner, "invalid").await;
+    assert_eq!(shown.status, StatusCode::NOT_FOUND);
+
+    // Some leave out what there is only one of here.
+    assert_ne!(program.link(&[("resource", None)]).await, "invalid");
+    // Its port is another one each time.
+    let port = ("redirect_uri", Some("http://127.0.0.1:50111/callback"));
+    let link = program.link(&[port]).await;
+    let (to, _) = program.sent_back(&owner, &link, true).await;
+    assert_eq!(to, "http://127.0.0.1:50111/callback");
+
+    for redirects in [
+        json!([]),
+        json!(["http://evil.example/callback"]),
+        json!([CALLBACK, "javascript:alert(1)"]),
+        json!(vec![CALLBACK; 11]),
+        json!([format!("https://a.example/{}", "x".repeat(1000))]),
+    ] {
+        let about = json!({ "client_name": "Chat", "redirect_uris": redirects });
+        let refused = door.register(HERE, &about).await;
+        assert_eq!(refusal(&refused), "invalid_redirect_uri", "{redirects}");
+    }
+}
+
+const IP: &str = "203.0.113.24";
+const DOMAIN: &str = "crm.example.com";
+
+/// An address can end up with someone else, so none of them speaks for another.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_access_for_one_address_does_not_work_at_another() {
+    let door = Door::at(Some("https://203.0.113.24")).await;
+    let owner = Business::start(&door.db).await.owner;
+
+    // Added while the server runs.
+    assert_eq!(
+        initialize(&door, DOMAIN, None).await.status,
+        StatusCode::MISDIRECTED_REQUEST
+    );
+    door.origins.set_domain(PublicOrigin::of_domain(DOMAIN));
+    let mut all = Vec::new();
+    for host in [HERE, IP, DOMAIN] {
+        let program = Program::with(&door, host, "Codex", CALLBACK).await;
+        let held = program.connect(&owner).await;
+        let held = access(&program.renew(&held.renewal).await);
+        all.push((program, held));
+    }
+    for (program, held) in &all {
+        for host in [HERE, IP, DOMAIN] {
+            let own = host == program.host;
+            assert_eq!(works(&door, host, &held.token).await, own, "{host}");
+            if own {
+                continue;
+            }
+            // Nor does what comes before an access, or after it.
+            let elsewhere = Program {
+                door: door.clone(),
+                host,
+                client: program.client.clone(),
+                verifier: program.verifier.clone(),
+                redirect: program.redirect.clone(),
+            };
+            assert_eq!(elsewhere.link(&[]).await, "invalid");
+            let code = program.allowed(&owner).await;
+            assert_eq!(
+                refusal(&elsewhere.exchange(&code, &[]).await),
+                "invalid_client"
+            );
+            assert_eq!(
+                refusal(&elsewhere.renew(&held.renewal).await),
+                "invalid_client"
+            );
+            // It says itself that it means another one.
+            let resource = program.resource();
+            let meant = elsewhere.exchange(&code, &[("resource", &resource)]).await;
+            assert_eq!(refusal(&meant), "invalid_target");
+        }
+        assert!(works(&door, program.host, &held.token).await);
+    }
+
+    // No other name gets an answer, whatever it leads to, and no page of another site.
+    let (program, held) = &all[1];
+    for host in ["evil.example", "localhost.evil.example", "203.0.113.25"] {
+        let answer = initialize(&door, host, Some(&held.token)).await;
+        assert_eq!(answer.status, StatusCode::MISDIRECTED_REQUEST, "{host}");
+    }
+    for (path, kind) in [
+        ("/mcp", "application/json"),
+        ("/oauth/token", "application/x-www-form-urlencoded"),
+        ("/oauth/register", "application/json"),
+    ] {
+        let request = Request::post(path)
+            .header(header::HOST, program.host)
+            .header(header::ORIGIN, "https://evil.example")
+            .header(header::AUTHORIZATION, format!("Bearer {}", held.token))
+            .header(header::CONTENT_TYPE, kind);
+        let answer = door.send(request.body("{}".into()).unwrap()).await;
+        assert_eq!(answer.status, StatusCode::FORBIDDEN, "{path}");
+    }
+
+    door.origins.set_domain(None);
+    let answer = initialize(&door, DOMAIN, Some(&all[2].1.token)).await;
+    assert_eq!(answer.status, StatusCode::MISDIRECTED_REQUEST);
+}
+
+/// Whoever refuses or does nothing leaves a program with nothing, and everyone hears how it ended.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_request_ends_clearly_whatever_someone_does() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let (owner, admin) = (&business.owner, &business.admin);
+    let program = Program::start(&door).await;
+
+    // A program on this machine waits, so it hears of it.
+    let link = program.link(&[]).await;
+    let (to, said) = program.sent_back(owner, &link, false).await;
+    assert_eq!(to, CALLBACK);
+    assert_eq!(said["error"], "access_denied");
+    assert_eq!(said["state"], "its own state");
+    assert!(!said.contains_key("code"));
+    // The same answer again, because the first may have got lost.
+    program.sent_back(owner, &link, false).await;
+    let refused = (StatusCode::GONE, json!({ "error": "sign_in_refused" }));
+    assert_eq!(gone(&program.answer(owner, &link, true).await), refused);
+    assert_eq!(gone(&program.preview(owner, &link).await), refused);
+
+    // A website could be anything, so nobody goes there after they refused it.
+    let website = Program::with(&door, HERE, "Chat", "https://chat.example/back").await;
+    let link = website.link(&[]).await;
+    let shown = website.preview(owner, &link).await.json();
+    assert_eq!(shown["goes_to"], "chat.example");
+    let answer = website.answer(owner, &link, false).await;
+    assert_eq!(answer.json(), json!({ "go_to": null }));
+    let link = website.link(&[]).await;
+    let (to, _) = website.sent_back(owner, &link, true).await;
+    assert_eq!(to, "https://chat.example/back");
+
+    // Whoever closes the page allowed nothing, and the link is over soon.
+    let link = program.link(&[]).await;
+    for _ in 0..2 {
+        assert_eq!(program.preview(owner, &link).await.status, StatusCode::OK);
+    }
+    sqlx::query!(
+        "UPDATE agent_requests SET expires_at = clock_timestamp() WHERE link_hash = $1",
+        digest(&link),
+    )
+    .execute(door.db.pool().unwrap())
+    .await
+    .unwrap();
+    let expired = (StatusCode::GONE, json!({ "error": "sign_in_expired" }));
+    assert_eq!(gone(&program.preview(owner, &link).await), expired);
+    assert_eq!(gone(&program.answer(owner, &link, true).await), expired);
+
+    // Allowed twice from the same page, because the first answer got lost. The last code counts.
+    let link = program.link(&[]).await;
+    let before = program.sent_back(owner, &link, true).await.1["code"].clone();
+    let code = program.sent_back(owner, &link, true).await.1["code"].clone();
+    let used = (StatusCode::GONE, json!({ "error": "sign_in_used" }));
+    assert_eq!(gone(&program.answer(admin, &link, true).await), used);
+    let stale = program.exchange(&before, &[]).await;
+    assert_eq!(refusal(&stale), "invalid_grant");
+    let held = access(&program.exchange(&code, &[]).await);
+    // The program was faster than the page.
+    let answer = program.answer(owner, &link, true).await;
+    assert_eq!(answer.json(), json!({ "go_to": null }));
+    assert_eq!(gone(&program.answer(admin, &link, true).await), used);
+    assert!(works(&door, HERE, &held.token).await);
+
+    let unknown = program.preview(owner, &secret().unwrap()).await;
+    assert_eq!(
+        gone(&unknown),
+        (StatusCode::NOT_FOUND, json!({ "error": "sign_in_unknown" }))
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_new_password_and_time_end_an_access() {
+    let door = Door::open().await;
+    let pool = door.db.pool().unwrap();
+    let program = Program::start(&door).await;
+    let someone = accounts::Person::start(&door.db).await;
+    let actor: AccountContext = accounts::read(someone.actor.clone());
+    let owner = Business::start(&door.db).await.owner;
+    let other = program.connect(&owner).await;
+    // They need no workspace to allow an agent.
+    let person = Person {
+        account: someone.account,
+        membership: someone.account,
+        token: someone.token.clone(),
+        context: super::context(
+            &actor.instance_id,
+            someone.account,
+            someone.account,
+            someone.account,
+        ),
+    };
+    let held = program.connect(&person).await;
+    let allowed = program.allowed(&person).await;
+    let body = json!({
+        "actor": someone.actor, "current": accounts::OLD, "password": accounts::NEW,
+        "form": secret().unwrap(),
+    });
+    let changed = door
+        .page(HERE, "/api/account/password", &someone.token, &body)
+        .await;
+    assert_eq!(changed.status, StatusCode::NO_CONTENT, "{}", changed.body);
+    assert!(!works(&door, HERE, &held.token).await);
+    assert_eq!(
+        refusal(&program.renew(&held.renewal).await),
+        "invalid_grant"
+    );
+    // The browser that changed it stays, and what it had allowed before does not.
+    assert_eq!(
+        refusal(&program.exchange(&allowed, &[]).await),
+        "invalid_grant"
+    );
+    assert!(works(&door, HERE, &other.token).await);
+
+    // It outlives the browser, and ends by itself only after nobody used it for long.
+    sqlx::query!("DELETE FROM sessions WHERE kind = 'browser'")
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query!("UPDATE sessions SET expires_at = clock_timestamp()")
+        .execute(pool)
+        .await
+        .unwrap();
+    assert!(!works(&door, HERE, &other.token).await, "The hour is over");
+    let renewed = access(&program.renew(&other.renewal).await);
+    assert!(works(&door, HERE, &renewed.token).await);
+    let unused = async |days: i32| {
+        sqlx::query!(
+            "UPDATE agents SET used_at = clock_timestamp() - make_interval(days => $1)",
+            days,
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+    };
+    unused(89).await;
+    assert!(works(&door, HERE, &renewed.token).await);
+    // That counted as use.
+    let fresh = sqlx::query_scalar!(
+        r#"SELECT used_at > clock_timestamp() - interval '1 minute' AS "fresh!" FROM agents"#
+    );
+    assert!(fresh.fetch_one(pool).await.unwrap());
+    unused(91).await;
+    let refused = program.renew(&renewed.renewal).await;
+    assert_eq!(refusal(&refused), "invalid_grant");
+    assert!(!works(&door, HERE, &renewed.token).await);
+}
+
+/// Strangers can register and ask as often as they like, and leave nothing behind.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn registrations_and_requests_have_limits_and_old_ones_go() {
+    let door = Door::open().await;
+    let pool = door.db.pool().unwrap();
+    let owner = Business::start(&door.db).await.owner;
+    let used = Program::start(&door).await;
+    let held = used.connect(&owner).await;
+    let asked = Program::start(&door).await;
+    let link = asked.link(&[]).await;
+    let idle = Program::start(&door).await;
+
+    let about = json!({ "client_name": "Flood", "redirect_uris": [CALLBACK] });
+    let mut made = 3;
+    let limited = loop {
+        let answer = door.register(HERE, &about).await;
+        if answer.status != StatusCode::CREATED {
+            break answer;
+        }
+        made += 1;
+    };
+    assert_eq!(made, 60);
+    assert_eq!(limited.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(limited.json()["error"], "temporarily_unavailable");
+    let mut made = 2;
+    let limited = loop {
+        let answer = door.get(HERE, &idle.asks(&[])).await;
+        if answer.status != StatusCode::SEE_OTHER {
+            break answer;
+        }
+        made += 1;
+    };
+    assert_eq!(made, 60);
+    assert_eq!(limited.status, StatusCode::TOO_MANY_REQUESTS);
+    // Whoever has an access already does not notice.
+    let held = access(&used.renew(&held.renewal).await);
+
+    // What is old and without access goes, and the rest stays.
+    sqlx::query!("UPDATE agent_clients SET created_at = created_at - interval '25 hours'")
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query!(
+        "UPDATE agent_requests SET expires_at = expires_at - interval '2 hours'
+        WHERE link_hash <> $1",
+        digest(&link),
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let recent = Program::with(&door, HERE, "Recent", CALLBACK);
+    // The limit counts for a minute.
+    sqlx::query!("DELETE FROM attempts")
+        .execute(pool)
+        .await
+        .unwrap();
+    let recent = recent.await;
+    let tidying = tokio::spawn(tidy(door.db.clone()));
+    let left = async || {
+        sqlx::query_scalar!("SELECT id::text AS \"id!\" FROM agent_clients")
+            .fetch_all(pool)
+            .await
+            .unwrap()
+    };
+    let started = tokio::time::Instant::now();
+    while left().await.len() > 3 {
+        assert!(started.elapsed().as_secs() < 4, "They are still there");
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    tidying.abort();
+    let mut left = left().await;
+    left.sort();
+    let mut expected = [used.client.clone(), asked.client.clone(), recent.client];
+    expected.sort();
+    assert_eq!(left, expected);
+    assert!(works(&door, HERE, &held.token).await);
+    assert_eq!(asked.preview(&owner, &link).await.status, StatusCode::OK);
 }

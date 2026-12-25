@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT used_at > clock_timestamp() - interval '1 minute' AS \"fresh!\" FROM agents",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "fresh!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "bf2499c35c7eb8f4b6105271d260a3b65d8fe8c1c753390e14cb47ccea52aadf"
+}

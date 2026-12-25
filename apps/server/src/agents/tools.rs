@@ -108,3 +108,58 @@ fn object(value: Value) -> JsonObject {
         _ => JsonObject::new(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Everything an agent reads before it does anything, in each conversation of a person.
+    #[test]
+    fn the_tools_leave_room_for_the_work() {
+        let list = serde_json::to_string(&tools()).unwrap();
+        // English text has about four bytes to a token and JSON fewer.
+        let tokens = (list.len() + INSTRUCTIONS.len()) / 3;
+        assert!(tokens < 10_000, "The tools take some {tokens} tokens");
+        assert!(INSTRUCTIONS.len() <= 512, "Some programs read no further");
+    }
+
+    #[test]
+    fn a_tool_says_what_it_does_and_which_ones_need_a_person() {
+        let tools = serde_json::to_value(tools()).unwrap();
+        let tools = tools.as_array().unwrap();
+        let hints: Vec<_> = tools
+            .iter()
+            .map(|tool| {
+                let hints = &tool["annotations"];
+                (
+                    tool["name"].as_str().unwrap(),
+                    hints["readOnlyHint"] == true,
+                    hints["destructiveHint"].as_bool(),
+                    tool["_meta"]["anthropic/requiresUserInteraction"] == true,
+                )
+            })
+            .collect();
+        assert_eq!(
+            hints,
+            [
+                ("block_list", true, None, false),
+                ("block_apps", true, None, false),
+                ("block_add", false, Some(false), false),
+                ("block_edit", false, Some(false), false),
+                ("block_share", false, Some(true), true),
+                ("block_remove", false, Some(true), false),
+                ("block_arrange", false, Some(false), false),
+            ]
+        );
+        for tool in tools {
+            // It speaks of tools and their arguments, and not of commands and options.
+            let about = tool["description"].as_str().unwrap();
+            assert!(!about.contains("--") && !about.contains('{'), "{about}");
+            assert_eq!(tool["inputSchema"]["additionalProperties"], false);
+        }
+        let add = &tools[2]["inputSchema"];
+        assert_eq!(add["required"], json!(["app"]));
+        assert_eq!(add["properties"]["personal"]["type"], "boolean");
+        assert_eq!(add["properties"]["workspace"]["type"], "string");
+    }
+}

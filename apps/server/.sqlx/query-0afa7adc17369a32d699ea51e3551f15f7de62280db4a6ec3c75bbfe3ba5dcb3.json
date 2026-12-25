@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE agent_requests SET code_expires_at = clock_timestamp() WHERE code_hash = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0afa7adc17369a32d699ea51e3551f15f7de62280db4a6ec3c75bbfe3ba5dcb3"
+}

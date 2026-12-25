@@ -142,6 +142,7 @@ impl Agent {
             // Only a program that follows the changes needs the one, and only a terminal the other.
             answer.remove("position");
             answer.remove("command");
+            answer.values_mut().for_each(shorten);
             let workspace = answer
                 .get("workspace")
                 .and_then(|it| it["workspace_id"].as_str());
@@ -155,6 +156,18 @@ impl Agent {
         } else {
             CallToolResult::structured_error(answer)
         }
+    }
+}
+
+/// Leave out what says nothing, and the version of a block, which each change looks up by itself.
+fn shorten(value: &mut Value) {
+    match value {
+        Value::Object(fields) => {
+            fields.retain(|name, value| !value.is_null() && name != "version");
+            fields.values_mut().for_each(shorten);
+        }
+        Value::Array(all) => all.iter_mut().for_each(shorten),
+        _ => {}
     }
 }
 

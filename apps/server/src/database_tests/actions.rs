@@ -149,7 +149,7 @@ impl Program for Terminal {
 }
 
 /// Someone new in this business.
-async fn joins(db: &Database, business: &Business, role: &str) -> Person {
+pub(super) async fn joins(db: &Database, business: &Business, role: &str) -> Person {
     let token = secret().unwrap();
     let account = account(db, &format!("{role}-{}", &token[..16])).await;
     sign_in(db, account, &token).await;

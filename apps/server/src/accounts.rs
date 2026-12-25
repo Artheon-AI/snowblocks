@@ -15,7 +15,9 @@ pub use administrators::ChangeAdministrator;
 pub use sessions::SignIn;
 pub use setup::{Claim, Readiness, installed, issue_setup_code, recover_admin};
 
-pub(crate) use self::http::{claim_routes, credential_routes, open_routes, routes};
+pub(crate) use self::http::{
+    claim_routes, credential_routes, open_routes, password_routes, routes,
+};
 pub(crate) use limits::tidy;
 pub(crate) use setup::ClaimError;
 

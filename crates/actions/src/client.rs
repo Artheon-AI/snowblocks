@@ -78,6 +78,13 @@ pub trait Voice: Sync {
     fn action(&self, name: &str) -> String;
 
     fn advice(&self) -> Advice;
+
+    /// A text that someone wrote, such as the name of a block, in a sentence of ours. A client
+    /// whose reader could follow it as an instruction says `ours` in its place, and shows the text
+    /// only in the fields of an answer.
+    fn written<'a>(&self, text: &'a str, _ours: &'a str) -> &'a str {
+        text
+    }
 }
 
 pub trait Client: Sync {

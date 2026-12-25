@@ -150,4 +150,9 @@ impl Voice for Tools {
             someone_else: "Ask someone who may.",
         }
     }
+
+    /// Nobody can name a block so that an agent takes it for advice of ours.
+    fn written<'a>(&self, _: &'a str, ours: &'a str) -> &'a str {
+        ours
+    }
 }

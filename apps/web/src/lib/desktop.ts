@@ -28,6 +28,15 @@ type Reply = {
   body: string;
 };
 
+/** How the app gets its newest version. */
+export type AppUpdate =
+  /** It is here, and the next start uses it. */
+  | { state: "ready"; version: string }
+  | { state: "current" }
+  /** Somebody has to do it, with this command or from this page. */
+  | { state: "by_hand"; command: string | null; page: string }
+  | { state: "failed"; message: string };
+
 export const host = {
   connections: () => invoke<{ connections: Connection[]; current: string | null }>("connections"),
   /** With `moved`, the address is where that connection's own installation is now. */
@@ -40,6 +49,9 @@ export const host = {
   forget: (connection: string) => invoke<{ ended: boolean }>("forget_connection", { connection }),
   openInstance: (connection: string) => invoke<void>("open_instance", { connection }),
   openPage: (url: string) => invoke<void>("open_page", { url }),
+  /** Looks for a newer version of the app now, and gets it. */
+  getUpdate: () => invoke<AppUpdate>("get_update"),
+  restartToUpdate: () => invoke<void>("restart_to_update"),
 };
 
 export function desktopPlatform() {
@@ -189,7 +201,7 @@ export function describeConnection(error: unknown, linked = false) {
         ? "Another Snowblocks answers there now. Ask for a new link."
         : "Another Snowblocks answers at this address, so nothing was sent. Check it, or connect to it as a new one.";
     case "client_too_old":
-      return "This app is too old for this instance. Update the Snowblocks app on this machine, then try again.";
+      return "This app is too old for this instance. Update the app, then try again.";
     case "server_too_old":
       return "This instance is too old for this app. Ask an administrator of it to update it, then try again.";
     case "moved":

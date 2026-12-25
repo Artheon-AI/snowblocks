@@ -4,6 +4,7 @@ import { useRef, useState, type SubmitEvent } from "react";
 import { OutsideLink } from "@/components/outside";
 import { StatusPanel } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
+import { UpdateApp } from "@/components/update-app";
 import {
   describeConnection,
   host,
@@ -77,6 +78,7 @@ export function Address({
   const input = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState("");
+  const [outdated, setOutdated] = useState(false);
   /** An installation that this device knows says that it is at this address now. */
   const [found, setFound] = useState<{ connection: Connection; address: string }>();
   const { title, text, label, placeholder } = ways[way];
@@ -92,6 +94,7 @@ export function Address({
       whileShown(() => void next?.());
     } catch (error) {
       setFailure(describeConnection(error, linked));
+      setOutdated(error === "client_too_old");
       input.current?.focus();
     }
     setPending(false);
@@ -100,6 +103,7 @@ export function Address({
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
+    setOutdated(false);
     const typed = input.current?.value ?? "";
     // Whoever moves a connection names its address, and a link may lead to another one.
     const pasted = readPasted(typed);
@@ -215,6 +219,7 @@ export function Address({
             {failure}
           </p>
         )}
+        {outdated && <UpdateApp />}
         <div className="flex gap-2">
           <Button
             type="button"

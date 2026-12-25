@@ -103,6 +103,7 @@ beforeEach(() => {
     }
     if (command === "open_page") return launching?.();
     if (command === "look_at_machine") return machine;
+    if (command === "get_update") return { state: "current" };
     if (command !== "request") return null;
     const reply = (body: unknown, status = 200) => ({
       status,
@@ -701,7 +702,7 @@ const appTooOld = "This app is too old for this instance";
 const serverTooOld = "This instance is too old for this app";
 
 it.each([
-  ["client_too_old", appTooOld, /Update the Snowblocks app on this machine/],
+  ["client_too_old", appTooOld, /Until the app is updated/],
   ["server_too_old", serverTooOld, /administrator of the instance to update/],
 ] as const)("says who has to update what before anyone signs in: %s", async (side, title, next) => {
   misfit = side;
@@ -731,7 +732,7 @@ it("says so when a sign-in is about to begin, and when someone enters an address
   await user.click(await button("Connect another"));
   await user.click(await button(/^It already runs somewhere/));
   for (const [side, message] of [
-    ["client_too_old", /^This app is too old.* Update the Snowblocks app on this machine/],
+    ["client_too_old", /^This app is too old.* Update the app, then try again/],
     ["server_too_old", /^This instance is too old.* Ask an administrator/],
   ] as const) {
     failure.connect = side;

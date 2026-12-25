@@ -375,7 +375,7 @@ export function InstanceGate({
             {describeFailure(query.error, local)}
           </p>
         ) : old && desktop ? (
-          <TooOld desktop={desktop} side={old} />
+          <TooOld key={query.dataUpdatedAt} desktop={desktop} side={old} />
         ) : state?.status === "starting" ? (
           <p>Starting instance</p>
         ) : state?.status === "updating" ? (

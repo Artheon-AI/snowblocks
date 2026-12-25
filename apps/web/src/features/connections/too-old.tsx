@@ -1,6 +1,7 @@
 import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
+import { UpdateApp } from "@/components/update-app";
 import { inText, type Desktop, type TooOldSide } from "@/lib/desktop";
 import { Losing } from "@/sync/losing";
 
@@ -14,10 +15,11 @@ export function TooOld({ desktop, side }: { desktop: Desktop; side: TooOldSide }
       </h2>
       <p className="text-pretty text-text-2">
         {app
-          ? "Update the Snowblocks app on this machine, then open it again. Until then it doesn’t sign in or save anything here."
+          ? "Until the app is updated, it doesn’t sign in or save anything here."
           : "Ask an administrator of the instance to update it, then select Retry. Until then the app doesn’t sign in or save anything here."}
       </p>
       {app && <Losing cache={desktop.sessionOf(desktop.connection!).cache} />}
+      {app && <UpdateApp />}
     </div>
   );
 }

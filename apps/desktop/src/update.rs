@@ -268,7 +268,7 @@ impl Updates {
                     Update::Ready { version } => info!("{version} is ready for the next start."),
                     Update::Current => info!("There is no newer version."),
                     Update::ByHand { .. } => info!("Somebody has to update this app by hand."),
-                    Update::Failed { message } => warn!("No update was taken. {message}"),
+                    Update::Failed { .. } => {}
                 }
                 let looked = SystemTime::now();
                 while looked.elapsed().is_ok_and(|since| since < A_DAY) {
@@ -303,9 +303,18 @@ impl Updates {
             Ok(Some(version)) => Update::Ready { version },
             Ok(None) => Update::Current,
             Err(Refusal::NoPackage { .. }) => self.by_hand(),
-            Err(why) => Update::Failed {
-                message: why.to_string(),
-            },
+            Err(why) => {
+                warn!("No update was taken. {why}");
+                let message = match why {
+                    // What the network said helps nobody who reads a page.
+                    Refusal::NoAnswer(_) => {
+                        "GitHub didn’t answer. Check your internet connection, then try again."
+                            .into()
+                    }
+                    why => why.to_string(),
+                };
+                Update::Failed { message }
+            }
         }
     }
 

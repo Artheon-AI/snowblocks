@@ -191,8 +191,9 @@ export async function finishesHalves(used: Used) {
       n=$p/versions/$new; c=$d/${copy}; echo '${JSON.stringify(journal)}' >/etc/snowblocks/update.json
       ${late ? "ln -sfn versions/" + versions.old + " $p/updater" : "cp -a /root/new/opt/versions/$new $n"}
       ${half.then}; sync`);
+    // The time is in whole seconds, and the start from before the cut must not be in the same one.
     if (half.slow)
-      await used.rule(`date +%s >/root/cut; sleep 1; mkdir ${slow}; printf '[Service]\\nExecStartPre=/bin/sleep 1\\n' >${slow}/slow.conf
+      await used.rule(`sleep 1; date +%s >/root/cut; mkdir ${slow}; printf '[Service]\\nExecStartPre=/bin/sleep 1\\n' >${slow}/slow.conf
         systemctl daemon-reload`);
     const what = `${half.stage}: ${half.what}${cut ? ", and the power went" : ""}`;
     try {

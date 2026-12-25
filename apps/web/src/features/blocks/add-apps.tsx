@@ -91,7 +91,7 @@ export function AddApps({
           personal={personal}
           taken={names}
           back={back}
-          done={(wanted) => made(adding.tickMade(wanted, app))}
+          done={(wanted, first) => made(adding.tickMade(wanted, app, first))}
         />
       );
     }
@@ -103,7 +103,7 @@ export function AddApps({
           start={{ name, destination: "", paint, glyph: null }}
           personal={personal}
           back={back}
-          done={(wanted) => made(adding.tickMade(wanted, undefined))}
+          done={(wanted, first) => made(adding.tickMade(wanted, undefined, first))}
         />
       );
     }

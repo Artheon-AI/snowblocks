@@ -77,8 +77,9 @@ it("suggests nothing for everyone that only the person who adds it knows", async
   // A suggestion they left as it was is made anew for whoever it goes to in the end.
   const destination = "https://acme.my.salesforce.com/";
   const wanted = { ...another(), destination, glyph: "logo", app: "salesforce" } as const;
-  at.do((adding) => void adding.tickMade(wanted, app("salesforce")));
-  at.do((adding) => void adding.tickMade({ ...wanted, name: "Our sales" }, app("salesforce")));
+  at.do((adding) => void adding.tickMade(wanted, app("salesforce"), wanted));
+  const ours = { ...wanted, name: "Our sales" };
+  at.do((adding) => void adding.tickMade(ours, app("salesforce"), wanted));
   const names = () => at.now().chosen.map(({ name }) => name);
   expect(names()).toEqual(["Salesforce 2", "Our sales"]);
   at.do((adding) => adding.toggle("apollo"));
@@ -90,6 +91,18 @@ it("suggests nothing for everyone that only the person who adds it knows", async
     ["Our sales", "teal", false],
   ]);
   expect(at.closed()).toBe(true);
+});
+
+it("knows a suggestion again when their blocks change while the form is open", () => {
+  const mine = block("Notion 2", { app: "notion", paint: "teal", personal: true });
+  const at = open([block("Notion", { app: "notion" }), mine]);
+  at.do((adding) => adding.setPersonal(true));
+  const start = { ...at.now().suggestion(app("notion")), glyph: "logo" } as const;
+  expect(start).toMatchObject({ name: "Notion 3", paint: "green" });
+  at.hears([block("Notion", { app: "notion" })]);
+  at.do((adding) => void adding.tickMade({ ...start, app: "notion" }, app("notion"), start));
+  at.do((adding) => adding.setPersonal(false));
+  expect(at.now().chosen).toMatchObject([{ name: "Notion 2", wanted: { paint: "teal" } }]);
 });
 
 it("suggests the address that everyone has already", () => {

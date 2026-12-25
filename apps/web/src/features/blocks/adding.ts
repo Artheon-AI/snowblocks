@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { managesTeam } from "@/lib/roles";
 import { without } from "@/sync/edits";
 import { broughtBack } from "@/sync/layout";
-import type { Block, Problem } from "@/sync/types";
+import type { Block, Details, Problem } from "@/sync/types";
 import { answersTo, hasWords, nextName, offered, type App } from "./apps";
 import { freePaint, hostOf } from "./catalog";
 import type { WorkspaceBlocks } from "./use-blocks";
@@ -245,12 +245,15 @@ export function useAdding({
       setAddresses((known) => ({ ...known, [app.id]: address }));
       tick(app.id);
     },
-    /** Tick what someone filled in, and say what it is known by. */
-    tickMade(wanted: Wanted, app: App | undefined) {
+    /**
+     * Tick what someone filled in, and say what it is known by. What they left as the form had it
+     * at the start is still a suggestion, also when another one would be made by now.
+     */
+    tickMade(wanted: Wanted, app: App | undefined, start: Details) {
       const id = crypto.randomUUID();
       const suggested = {
-        name: !!app && wanted.name === nextName(app, names),
-        paint: wanted.paint === paint,
+        name: !!app && wanted.name === start.name,
+        paint: wanted.paint === start.paint,
       };
       setForms((before) => [...before, { id, app, wanted, suggested }]);
       if (app) untick(app.id);

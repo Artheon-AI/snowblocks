@@ -39,9 +39,11 @@ export function AppForm({
   /** Names it may not have. */
   taken?: string[];
   back: () => void;
-  done: (wanted: Wanted) => void;
+  /** With what the form had at the start, which `start` may no longer be. */
+  done: (wanted: Wanted, first: Details) => void;
 }) {
-  const [details, setDetails] = useState(start);
+  const [first] = useState(start);
+  const [details, setDetails] = useState(first);
   const [problem, setProblem] = useState<"invalid_name" | "invalid_destination" | "taken">();
   const fields = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -68,7 +70,7 @@ export function AppForm({
                 : "invalid_destination";
         setProblem(wrong);
         if (wrong) focusField(form, wrong === "taken" ? "invalid_name" : wrong);
-        else done({ ...details, name, destination, app: app?.id ?? null });
+        else done({ ...details, name, destination, app: app?.id ?? null }, first);
       }}
     >
       <div ref={fields} className="flex flex-col gap-(--space-4)">

@@ -25,6 +25,7 @@ pub(crate) struct Work<'a> {
     pub(crate) typed: &'a ArgMatches,
     pub(crate) person: &'a Person<'a>,
     caller: &'a Caller,
+    entry: &'static Entry,
     shared: actions::Work<'a>,
     call: &'a mut Call,
 }
@@ -32,6 +33,7 @@ pub(crate) struct Work<'a> {
 impl<'a> Work<'a> {
     /// `given` is what was typed, as the shared actions take it.
     pub(crate) fn new(
+        entry: &'static Entry,
         person: &'a Person<'a>,
         caller: &'a Caller,
         typed: &'a ArgMatches,
@@ -43,6 +45,7 @@ impl<'a> Work<'a> {
             typed,
             person,
             caller,
+            entry,
             shared: actions::Work::new(person, given),
             call,
         }
@@ -68,9 +71,12 @@ impl<'a> Work<'a> {
         self.caller
     }
 
-    /// What a shared action works with.
-    pub(crate) const fn shared(&mut self) -> &mut actions::Work<'a> {
-        &mut self.shared
+    /// Do what the shared action of this command does.
+    pub(crate) async fn act(&mut self) -> Result<Value, Outcome> {
+        match self.entry.action {
+            Some(action) => action.with(&mut self.shared).await,
+            None => Err(self.app.not_signed_in().into()),
+        }
     }
 
     /// Who acts, as the API takes it.

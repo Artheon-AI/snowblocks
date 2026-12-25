@@ -24,6 +24,7 @@ pub(crate) const GROUP: Group = Group {
     about: "Lists all accounts, helps someone who is locked out, and says who administers the instance.",
     commands: &[
         Entry {
+            action: None,
             name: "list",
             about: "Lists every account of the instance.",
             help: "",
@@ -35,6 +36,7 @@ pub(crate) const GROUP: Group = Group {
             text: listed,
         },
         Entry {
+            action: None,
             name: "link",
             about: "Makes a link with which someone sets a new password.",
             help: "It works once, for 24 hours, and is shown only now. An earlier link stops \
@@ -50,6 +52,7 @@ pub(crate) const GROUP: Group = Group {
             text: linked,
         },
         Entry {
+            action: None,
             name: "unlink",
             about: "Stops the link that someone was given for a new password.",
             help: "Their password stays as it is.\n\nExample:\n  NAME admin unlink mia",
@@ -61,6 +64,7 @@ pub(crate) const GROUP: Group = Group {
             text: unlinked,
         },
         Entry {
+            action: None,
             name: "add",
             about: "Makes someone an instance administrator, with the same powers as you.",
             help: "They can then also remove you. Workspaces that they are not in stay closed to \
@@ -76,6 +80,7 @@ pub(crate) const GROUP: Group = Group {
             text: changed,
         },
         Entry {
+            action: None,
             name: "remove",
             about: "Ends that someone is an instance administrator, also you yourself.",
             help: "Their account and workspaces stay. Links that they made for a new password stop \

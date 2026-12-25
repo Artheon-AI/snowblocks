@@ -27,6 +27,7 @@ pub(crate) const GROUP: Group = Group {
     about: "Shows and changes your own account, and ends sessions.",
     commands: &[
         Entry {
+            action: None,
             name: "show",
             about: "Shows your name, your email address and the recent changes to your account.",
             help: "",
@@ -38,6 +39,7 @@ pub(crate) const GROUP: Group = Group {
             text: shown,
         },
         Entry {
+            action: None,
             name: "name",
             about: "Changes your name, which everyone in your workspaces sees.",
             help: "It has 1 to 100 characters. You still sign in with your username, and that \
@@ -54,6 +56,7 @@ pub(crate) const GROUP: Group = Group {
             text: name_changed,
         },
         Entry {
+            action: None,
             name: "photo",
             about: "Sets or removes your photo.",
             help: "Whoever sees your name sees it too. Snowblocks keeps only a small square from \
@@ -67,6 +70,7 @@ pub(crate) const GROUP: Group = Group {
             text: photo_changed,
         },
         Entry {
+            action: None,
             name: "email",
             about: "Changes the email address that you sign in with.",
             help: "In a terminal it asks for your password. Elsewhere, write the password to \
@@ -83,6 +87,7 @@ pub(crate) const GROUP: Group = Group {
             text: email_changed,
         },
         Entry {
+            action: None,
             name: "password",
             about: "Changes your password and signs you out everywhere else.",
             help: "In a terminal it asks for both passwords. Elsewhere, write the current one and \
@@ -97,6 +102,7 @@ pub(crate) const GROUP: Group = Group {
             text: password_changed,
         },
         Entry {
+            action: None,
             name: "sessions",
             about: "Lists your sessions, which are the places where you are signed in.",
             help: "",
@@ -108,6 +114,7 @@ pub(crate) const GROUP: Group = Group {
             text: listed,
         },
         Entry {
+            action: None,
             name: "end",
             about: "Ends one of your sessions.",
             help: "Ending the session of this terminal is the same as NAME logout.\n\n\

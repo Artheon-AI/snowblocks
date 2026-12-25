@@ -1,10 +1,9 @@
 //! The group `block` in a terminal: its options, and how a person reads its answers. What each
-//! command does is in `crates/actions`, except `watch`, which goes on for as long as someone looks.
+//! command does is in `crates/actions`, except `watch`, which only a terminal has.
 use clap::Arg;
 use serde_json::Value;
 use snowblocks_actions::block as shared;
 use snowblocks_actions::block::NO_ICON;
-use snowblocks_actions::work::MEMBERS;
 
 use crate::ask::text;
 use crate::client::options;
@@ -21,14 +20,12 @@ pub(crate) const GROUP: Group = Group {
             &shared::LIST,
             "In JSON, position is where NAME block watch --after can go on from.",
             Vec::new,
-            |work| (shared::LIST.run)(work.shared()),
             listed,
         ),
         Entry::of(
             &shared::APPS,
             "Examples:\n  NAME block apps\n  NAME block apps CRM",
             || options(&shared::APPS, &["words"]),
-            |work| (shared::APPS.run)(work.shared()),
             offered,
         ),
         Entry::of(
@@ -40,14 +37,12 @@ pub(crate) const GROUP: Group = Group {
              NAME block add Timesheets time.example.com --icon tasks\n  \
              NAME block add Gmail --name \"My Gmail\" --personal",
             || either_spelling(options(&shared::ADD, &["app", "address"])),
-            |work| (shared::ADD.run)(work.shared()),
             added,
         ),
         Entry::of(
             &shared::EDIT,
             "Example:\n  NAME block edit HubSpot --name \"Sales CRM\" --colour teal",
             || either_spelling(options(&shared::EDIT, &["block"])),
-            |work| (shared::EDIT.run)(work.shared()),
             edited,
         ),
         Entry::of(
@@ -56,14 +51,12 @@ pub(crate) const GROUP: Group = Group {
              --confirm:\n  \
              NAME block share \"Team mail\" --confirm \"Team mail\"",
             || options(&shared::SHARE, &["block"]),
-            |work| (shared::SHARE.run)(work.shared()),
             shared_with_all,
         ),
         Entry::of(
             &shared::REMOVE,
             "",
             || options(&shared::REMOVE, &["block"]),
-            |work| (shared::REMOVE.run)(work.shared()),
             removed,
         ),
         Entry::of(
@@ -73,23 +66,18 @@ pub(crate) const GROUP: Group = Group {
              NAME block arrange HubSpot Apollo --folder Sales\n  \
              NAME block arrange Stripe --off",
             || options(&shared::ARRANGE, &["things"]),
-            |work| (shared::ARRANGE.run)(work.shared()),
             arranged,
         ),
-        Entry {
-            name: "watch",
-            about: "Shows each change in the workspace as it happens.",
-            help: "It goes on until you stop it, also while the instance restarts. A script or an \
-                   agent sets an end with --seconds or --changes.\n\n\
-                   In JSON each change is one line. The last line says what ended it, and the \
-                   position to go on from with --after.",
-            operations: watch::OPERATIONS,
-            who: MEMBERS,
-            look: None,
-            options: watch::options,
-            run: |work| Box::pin(watch::run(work)),
-            text: watch::ended,
-        },
+        Entry::of(
+            &shared::WATCH,
+            "It goes on until you stop it, also while the instance restarts. A script or an \
+             agent sets an end with --seconds or --changes.\n\n\
+             In JSON each change is one line. The last line says what ended it, and the \
+             position to go on from with --after.",
+            watch::options,
+            watch::ended,
+        )
+        .by(|work| Box::pin(watch::run(work))),
     ],
     refusals: shared::GROUP.refusals,
 };

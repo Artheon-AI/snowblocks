@@ -1,5 +1,5 @@
-//! What an agent can call: every action of `crates/actions` is a tool, such as `block_add`. A new
-//! action there is a tool here with nothing else to write.
+//! What an agent can call: every action of `crates/actions` is a tool, such as `block_add`, except
+//! those that say there why no agent has them. A new action is a tool with nothing else to write.
 use std::sync::Arc;
 
 use rmcp::model::{JsonObject, MetaObject, Tool, ToolAnnotations};
@@ -30,6 +30,7 @@ pub(super) fn action(tool: &str) -> Option<&'static Action> {
 fn all() -> impl Iterator<Item = (String, &'static Action)> {
     GROUPS.iter().flat_map(|group| {
         let actions = group.actions.iter();
+        let actions = actions.filter(|action| action.without_tool().is_none());
         actions.map(|action| {
             (
                 Tools.action(&format!("{} {}", group.name, action.name)),
@@ -121,6 +122,13 @@ mod tests {
         let tokens = (list.len() + INSTRUCTIONS.len()) / 3;
         assert!(tokens < 10_000, "The tools take some {tokens} tokens");
         assert!(INSTRUCTIONS.len() <= 512, "Some programs read no further");
+    }
+
+    #[test]
+    fn what_only_a_terminal_has_is_no_tool() {
+        assert!(snowblocks_actions::action::find("block watch").is_some());
+        assert!(action("block_watch").is_none());
+        assert!(action("block_list").is_some());
     }
 
     #[test]

@@ -42,8 +42,18 @@ pub struct Action {
     pub who: &'static str,
     /// The action that shows whether it was done, after a lost answer. None if it only reads.
     pub look: Option<&'static str>,
-    /// Gives JSON. Whoever shows it to a person makes a text of that.
-    pub run: for<'a, 'b> fn(&'a mut Work<'b>) -> Pending<'a, Result<Value, Outcome>>,
+    pub run: Run,
+}
+
+/// Who does an action, and how.
+#[derive(Clone, Copy)]
+pub enum Run {
+    /// A person in a terminal and an agent both have it, and both run this. It gives JSON, and
+    /// whoever shows that to a person makes a text of it.
+    Everywhere(for<'a, 'b> fn(&'a mut Work<'b>) -> Pending<'a, Result<Value, Outcome>>),
+    /// Only the command line has it, and has the code for it too, so no server can run it for an
+    /// agent. Says why.
+    InATerminal(&'static str),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -174,6 +184,28 @@ fn named(text: &str) -> Option<(&str, &str, &str)> {
 }
 
 impl Action {
+    /// Why no agent has this as a tool. None if it has.
+    pub const fn without_tool(&self) -> Option<&'static str> {
+        match self.run {
+            Run::Everywhere(_) => None,
+            Run::InATerminal(why) => Some(why),
+        }
+    }
+
+    /// Do it, for a client that has checked what was given.
+    ///
+    /// # Errors
+    /// Gives whatever became of it, if it was not done.
+    pub async fn with(&self, work: &mut Work<'_>) -> Result<Value, Outcome> {
+        match self.run {
+            Run::Everywhere(run) => run(work).await,
+            Run::InATerminal(why) => {
+                let message = "Only a person in a terminal can do this, so nothing was done.";
+                Err(Problem::new("only_in_a_terminal", message, why).into())
+            }
+        }
+    }
+
     /// Whether these arguments fit, for a client that did not check them itself.
     ///
     /// # Errors
@@ -299,6 +331,18 @@ mod tests {
         }
         let text = "Look with {block list} or give {part}.";
         assert_eq!(said(text, &Plain), "Look with block_list or give part.");
+    }
+
+    /// Whoever adds one that no agent has says so for others to read.
+    #[test]
+    fn what_no_agent_has_says_why() {
+        let all = GROUPS.iter().flat_map(|group| group.actions);
+        let reasons: Vec<_> = all.filter_map(Action::without_tool).collect();
+        assert_ne!(reasons.len(), 0);
+        for why in reasons {
+            let sentence = why.len() > 20 && why.ends_with('.') && !why.contains('{');
+            assert!(sentence, "This is no reason that someone can read: {why}");
+        }
     }
 
     #[test]

@@ -28,6 +28,7 @@ pub(crate) const GROUP: Group = Group {
     about: "Lists the members of a workspace, changes their roles and removes them.",
     commands: &[
         Entry {
+            action: None,
             name: "list",
             about: "Lists who belongs to a workspace.",
             help: "",
@@ -39,6 +40,7 @@ pub(crate) const GROUP: Group = Group {
             text: listed,
         },
         Entry {
+            action: None,
             name: "role",
             about: "Gives a member another role.",
             help: "It counts at once. An Admin manages blocks, invitations, Editors and Viewers.\n\n\
@@ -51,6 +53,7 @@ pub(crate) const GROUP: Group = Group {
             text: changed,
         },
         Entry {
+            action: None,
             name: "remove",
             about: "Removes a member from a workspace.",
             help: "In a terminal it asks for the name of the member. Elsewhere, give the \

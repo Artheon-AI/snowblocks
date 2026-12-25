@@ -11,6 +11,7 @@ use std::pin::Pin;
 use clap::{Arg, ArgMatches, Command};
 use serde_json::Value;
 use snowblocks_actions::action::{self as shared, Action, Effect};
+use snowblocks_actions::block::WATCH;
 
 use crate::app::{App, Call};
 use crate::client::{Person, Spoken, values};
@@ -19,7 +20,7 @@ use crate::output::Here;
 use crate::program::Words;
 use crate::text::Text;
 use crate::work::Work;
-use crate::{account, address, admin, block, invite, member, watch, workspace};
+use crate::{account, address, admin, block, invite, member, workspace};
 
 pub(crate) use snowblocks_actions::Refusal;
 
@@ -144,6 +145,8 @@ pub(crate) struct Group {
 
 /// One command. It gives JSON, and `text` shows the same JSON to a person.
 pub(crate) struct Entry {
+    /// What it runs, unless its group has not moved to `crates/actions` yet.
+    pub(crate) action: Option<&'static Action>,
     pub(crate) name: &'static str,
     pub(crate) about: &'static str,
     /// The end of its help, mostly examples. NAME stands for the program.
@@ -164,16 +167,15 @@ pub(crate) struct Entry {
 type Run = for<'a, 'b> fn(&'a mut Work<'b>) -> Answer<'a>;
 
 impl Entry {
-    /// A command that runs a shared action. `help` stands below what the action says itself, and
-    /// `run` passes `work.shared()` to it.
+    /// A command that runs a shared action. `help` stands below what the action says itself.
     pub(crate) const fn of(
         action: &'static Action,
         help: &'static str,
         options: fn() -> Vec<Arg>,
-        run: Run,
         text: fn(&Value, &Here) -> Text,
     ) -> Self {
         Self {
+            action: Some(action),
             name: action.name,
             about: action.about,
             help,
@@ -181,9 +183,15 @@ impl Entry {
             who: action.who,
             look: action.look,
             options,
-            run,
+            run: |work| Box::pin(work.act()),
             text,
         }
+    }
+
+    /// The same with code of our own, for what a terminal alone can do or does differently.
+    pub(crate) const fn by(mut self, run: Run) -> Self {
+        self.run = run;
+        self
     }
 
     /// The end of its help. What a shared action says about itself comes first.
@@ -277,10 +285,10 @@ pub(crate) async fn run(
     };
     call.here = Here::new(app.words().name, &caller, typed);
     // One that goes on prints each thing as it comes.
-    call.lines = entry.operations == watch::OPERATIONS;
+    call.lines = entry.operations == WATCH.operations;
     let person = Person::running(app, &caller, entry, typed, call.json);
     let given = values(entry, &call.given);
-    let mut work = Work::new(&person, &caller, typed, &given, call);
+    let mut work = Work::new(entry, &person, &caller, typed, &given, call);
     let answer = (entry.run)(&mut work).await;
     Ok(work.end(entry, answer))
 }

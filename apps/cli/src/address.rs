@@ -31,6 +31,7 @@ pub(crate) const GROUP: Group = Group {
     about: "Shows where people open the instance, and sets its own domain.",
     commands: &[
         Entry {
+            action: None,
             name: "show",
             about: "Shows the address of the server and the domain.",
             help: "",
@@ -42,6 +43,7 @@ pub(crate) const GROUP: Group = Group {
             text: shown,
         },
         Entry {
+            action: None,
             name: "use",
             about: "Uses a domain beside the address of the server.",
             help: "First add an A record for it at your domain provider, with the IP address of \
@@ -58,6 +60,7 @@ pub(crate) const GROUP: Group = Group {
             text: used,
         },
         Entry {
+            action: None,
             name: "remove",
             about: "Stops using the domain. The address of the server still works.",
             help: "",

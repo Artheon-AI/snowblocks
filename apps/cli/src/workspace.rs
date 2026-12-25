@@ -23,6 +23,7 @@ pub(crate) const GROUP: Group = Group {
     about: "Lists, chooses, creates, renames, hands over, leaves and deletes workspaces.",
     commands: &[
         Entry {
+            action: None,
             name: "list",
             about: "Lists your workspaces, with your role in each.",
             help: "",
@@ -34,6 +35,7 @@ pub(crate) const GROUP: Group = Group {
             text: listed,
         },
         Entry {
+            action: None,
             name: "use",
             about: "Chooses the workspace that commands at this instance are for.",
             help: "It counts for every command there that names none. What comes first is -w, then \
@@ -50,6 +52,7 @@ pub(crate) const GROUP: Group = Group {
             text: chosen,
         },
         Entry {
+            action: None,
             name: "create",
             about: "Creates a workspace with you as its Owner.",
             help: "Example:\n  NAME workspace create \"North Sea\"",
@@ -61,6 +64,7 @@ pub(crate) const GROUP: Group = Group {
             text: created,
         },
         Entry {
+            action: None,
             name: "rename",
             about: "Renames a workspace for everyone in it.",
             help: "Example:\n  NAME workspace rename \"North Sea\" -w North",
@@ -72,6 +76,7 @@ pub(crate) const GROUP: Group = Group {
             text: renamed,
         },
         Entry {
+            action: None,
             name: "picture",
             about: "Sets or removes the picture of a workspace, for everyone in it.",
             help: "Snowblocks keeps only a small square from the middle, and nothing else that the \
@@ -86,6 +91,7 @@ pub(crate) const GROUP: Group = Group {
             text: picture_changed,
         },
         Entry {
+            action: None,
             name: "transfer",
             about: "Hands a workspace over to another member.",
             help: "They become the Owner and you become an Admin. Only they can give it back.\n\n\
@@ -100,6 +106,7 @@ pub(crate) const GROUP: Group = Group {
             text: transferred,
         },
         Entry {
+            action: None,
             name: "leave",
             about: "Ends your own membership of a workspace.",
             help: "In a terminal it asks for the name of the workspace. Elsewhere, give the \
@@ -113,6 +120,7 @@ pub(crate) const GROUP: Group = Group {
             text: left,
         },
         Entry {
+            action: None,
             name: "delete",
             about: "Deletes a workspace and everything in it, for everyone.",
             help: "In a terminal it asks for the name of the workspace. Elsewhere, give the \

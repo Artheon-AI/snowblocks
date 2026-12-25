@@ -28,7 +28,7 @@ pub mod work;
 
 use serde_json::Value;
 
-pub use crate::action::{Action, Argument, Effect, Group, Kind, Need, Refusal};
+pub use crate::action::{Action, Argument, Effect, Group, Kind, Need, Refusal, Run};
 pub use crate::client::{Advice, Chosen, Client, Pending, Question, Risk, Voice, Who};
 pub use crate::operations::{Operation, Values, operations};
 pub use crate::outcome::{Outcome, Problem};
@@ -41,7 +41,7 @@ pub async fn run(client: &dyn Client, action: &Action, given: &Values) -> Outcom
         return problem.into();
     }
     let mut work = Work::new(client, given);
-    match (action.run)(&mut work).await {
+    match action.with(&mut work).await {
         Ok(answer) => Outcome::Done(answer),
         Err(outcome) => work.explained(action.who, action.look, outcome),
     }

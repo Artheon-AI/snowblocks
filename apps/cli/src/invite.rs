@@ -24,6 +24,7 @@ pub(crate) const GROUP: Group = Group {
     about: "Invites people to a workspace with a link, and joins one.",
     commands: &[
         Entry {
+            action: None,
             name: "create",
             about: "Makes a link that lets one person join.",
             help: "It works once, for 7 days, and is shown only now. Whoever has it can join, so \
@@ -37,6 +38,7 @@ pub(crate) const GROUP: Group = Group {
             text: created,
         },
         Entry {
+            action: None,
             name: "list",
             about: "Lists the open invitations and those that ended in the last week.",
             help: "Nobody can see a link again. invite renew makes a new one.",
@@ -48,6 +50,7 @@ pub(crate) const GROUP: Group = Group {
             text: listed,
         },
         Entry {
+            action: None,
             name: "renew",
             about: "Makes a new link for an invitation and stops the earlier one.",
             help: "It has the same role and works for 7 days from now.",
@@ -59,6 +62,7 @@ pub(crate) const GROUP: Group = Group {
             text: renewed,
         },
         Entry {
+            action: None,
             name: "revoke",
             about: "Stops the link of an invitation.",
             help: "Whoever joined with it already stays a member.",
@@ -70,6 +74,7 @@ pub(crate) const GROUP: Group = Group {
             text: revoked,
         },
         Entry {
+            action: None,
             name: "accept",
             about: "Joins a workspace with a link that someone sent you.",
             help: "In a terminal it asks for the link. Elsewhere, write the link to standard \

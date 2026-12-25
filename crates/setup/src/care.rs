@@ -10,13 +10,13 @@ use serde::Deserialize;
 use snowblocks_release::Version;
 use tokio::time::{Instant, sleep};
 
-use crate::Problem;
 use crate::plan::{Connect, Plan};
-use crate::reach::{has_certificate, readiness};
+use crate::reach::{has_certificate, readiness, readiness_at};
 use crate::steps::{
     PAUSE, STARTING, as_server, finish, log, needs_attention, not_reachable, only_one,
 };
 use crate::system::{State, System, Who};
+use crate::{Problem, tailscale};
 
 /// For something that is mostly there at once, such as the end of a service that cannot start.
 const MOMENT: Duration = Duration::from_secs(10);
@@ -38,6 +38,8 @@ pub enum WayOut {
     Log(Who),
     /// Look again.
     Wait,
+    /// Tailscale has to run and be signed in. The problem says how.
+    Tailscale,
 }
 
 #[derive(Debug)]
@@ -105,6 +107,20 @@ pub async fn status(system: &dyn System, plan: &Plan) -> Status {
                     problem: not_reachable(*address),
                     way_out: WayOut::Setup,
                 });
+            }
+            Connect::Tailscale { address } => {
+                match tailscale::look(system, address, &plan.own_address()) {
+                    Ok(node) => reachable = readiness_at(address, node.ip).await.is_some(),
+                    Err((problem, setup_helps)) => {
+                        reachable = false;
+                        let way_out = if setup_helps {
+                            WayOut::Setup
+                        } else {
+                            WayOut::Tailscale
+                        };
+                        trouble = Some(Trouble { problem, way_out });
+                    }
+                }
             }
             // Not every machine reaches its own public address, so this proves nothing.
             Connect::Proxy { address } => reachable = readiness(address).await.is_some(),
@@ -394,6 +410,8 @@ pub struct Left {
     pub data: bool,
     /// Files that others put beside ours, which nobody touched.
     pub others: Vec<PathBuf>,
+    /// The command that removes our route from Tailscale, if that did not answer.
+    pub route: Option<String>,
 }
 
 /// Remove the services, the accounts, the programs and the settings, and with `data` also that.
@@ -407,6 +425,10 @@ pub fn uninstall(system: &dyn System, data: bool) -> Result<Left, Problem> {
     // Without a server there is no place for the lock, and nothing to protect with it.
     let _alone = is_set_up.then(|| alone(system)).transpose()?;
     let work = || {
+        // First what others reach. Tailscale may be off, and that keeps nobody from removing this.
+        let route = tailscale::leave(system)
+            .err()
+            .and_then(|_| tailscale::left(system));
         // What they read goes only once they have ended.
         for who in Who::ALL.into_iter().rev() {
             system.end(who)?;
@@ -451,12 +473,23 @@ pub fn uninstall(system: &dyn System, data: bool) -> Result<Left, Problem> {
         remove(&layout.setting("setup.json.new")).map_err(&failed)?;
         remove(&layout.record()).map_err(&failed)?;
         others.extend(rest(&layout.settings).map_err(&failed)?);
-        let ours = [layout.versions(), layout.database(), layout.web()];
+        if let Some(whole) = &layout.whole {
+            others.extend(rest(whole).map_err(&failed)?);
+        }
+        let ours = [
+            layout.versions(),
+            layout.database(),
+            layout.web(),
+            layout.programs.clone(),
+            layout.data.clone(),
+            layout.settings.clone(),
+        ];
         others.retain(|path| !ours.contains(path));
         others.sort();
         Ok(Left {
             data: has_data(system),
             others: mem::take(&mut others),
+            route,
         })
     };
     let next = "Correct what it names, then run this again. It goes on from here.";

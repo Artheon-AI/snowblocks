@@ -256,23 +256,25 @@ impl Server<'_> {
     /// to become one.
     fn rule(&self, command: &[&str]) -> Result<(), Problem> {
         let words = words(command);
-        let administrator = Administrator::find();
+        let administrator = Administrator::find(self.system);
         administrator.check(self.asks, ONLY_ADMINISTRATORS, &words)?;
         administrator.take_over(&words, self.call.json)
     }
 
     /// What is wrong, with the command that helps.
     fn wrong(&self, trouble: &Trouble) -> Problem {
+        let problem = &trouble.problem;
+        let problem = Problem::new(problem.error, &problem.message, &problem.next);
         let command = match trouble.way_out {
+            // No command of ours starts another program.
+            WayOut::Tailscale => return problem,
             WayOut::Start => "server start".to_owned(),
             WayOut::Setup => setup::NAME.to_owned(),
             WayOut::Wait => "server status".to_owned(),
             WayOut::Log(Who::Server) => "server logs".to_owned(),
             WayOut::Log(who) => format!("server logs {}", who.name()),
         };
-        let problem = &trouble.problem;
-        Problem::new(problem.error, &problem.message, &problem.next)
-            .with("next_command", self.call.here.elsewhere(&command).into())
+        problem.with("next_command", self.call.here.elsewhere(&command).into())
     }
 
     fn shown(&self, status: &Status) -> Outcome {
@@ -495,7 +497,7 @@ impl Server<'_> {
             )),
             [one] => Ok(one),
             _ if self.asks => {
-                let chosen = select("Who cannot sign in any more?", &names);
+                let chosen = select("Who cannot sign in any more?", &names, 0);
                 let chosen = chosen.and_then(|at| all.get(at));
                 chosen.ok_or_else(setup::stopped)
             }
@@ -592,7 +594,7 @@ fn remove(
         &["uninstall"]
     };
     let mut command = words(command);
-    let administrator = Administrator::find();
+    let administrator = Administrator::find(system);
     // As it was typed, so that whoever repeats it with sudo is asked the same.
     let mut repeated = command.clone();
     let confirmed = typed.get_one::<String>("confirm");
@@ -667,6 +669,7 @@ fn remove(
         "data": if left.data { "kept" } else { "none" },
         "folder": folder,
         "left": others,
+        "left_route": left.route,
     })))
 }
 
@@ -735,9 +738,14 @@ fn runs(answer: &Value, here: &Here) -> Text {
         .rows(&rows(services.map_or(&[], Vec::as_slice)))
         .line(starts(answer));
     if answer["reachable"] == false {
+        let through = if answer["connect"] == "tailscale" {
+            "Tailscale"
+        } else {
+            "your proxy"
+        };
         text = text.line(&format!(
             "This machine cannot open {address} itself. If others can, all is well. Otherwise \
-             look at your proxy."
+             look at {through}."
         ));
     }
     if answer["has_account"] == false {
@@ -806,6 +814,11 @@ fn removed(answer: &Value, here: &Here) -> Text {
         text = text
             .line("These are not from Snowblocks, so they are still here:")
             .rows(&left);
+    }
+    if let Some(command) = answer["left_route"].as_str() {
+        text = text
+            .line("Tailscale did not answer, so it still leads here. Once it runs, this ends that:")
+            .command(command);
     }
     if kept {
         let folder = said(answer, "folder");

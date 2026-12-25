@@ -4,6 +4,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { claim, identify, isAlive, processes } from "../postgres.ts";
+import { endLeftOvers, endServices, logIn, ownName } from "./launchd.ts";
 import { ownSystem, type SystemName, systems } from "./pins.ts";
 
 // Clean machines to try a release on: Linux servers in containers with systemd, and a folder of its
@@ -33,7 +34,7 @@ export type Machine = {
   root: (script: string) => Promise<Said>;
   /** Copy a file of this computer there, for the administrator. */
   put: (file: string, place: string) => void;
-  /** Turn it off and on again. */
+  /** Turn it off and on again. On a Mac, only the services of this run. */
   restart: () => Promise<void>;
   close: () => void;
 };
@@ -202,20 +203,27 @@ async function container(name: string, system: SystemName): Promise<Machine> {
   }
 }
 
-/** Not another computer, but another home, and nothing in the environment that leads to the real one. */
+/**
+ * Not another computer, but another home, and nothing in the environment that leads to the real one.
+ * A server here belongs to whoever runs this, never to the machine.
+ */
 function folder(): Machine {
+  const name = ownName();
   const top = mkdtempSync("/tmp/snowblocks-");
   // A run that is killed leaves it, and the next run of any suite removes it.
   claim(top);
-  const home = path.join(top, "home");
+  // Short for the same reason as the name.
+  const home = path.join(top, "me");
   const work = path.join(top, "work");
   mkdirSync(home);
   mkdirSync(work);
   const env = {
     HOME: home,
     LANG: "en_US.UTF-8",
-    PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
+    // Checks put into the first one what stands in for something of this Mac.
+    PATH: `${work}/bin:/usr/bin:/bin:/usr/sbin:/sbin`,
     SHELL: "/bin/zsh",
+    SNOWBLOCKS_OWN_SERVER: name,
     TERM: "xterm",
     TMPDIR: work,
     USER: "person",
@@ -232,14 +240,23 @@ function folder(): Machine {
     put: () => {
       throw new Error("No test changes this Mac.");
     },
-    restart: () => Promise.reject(new Error("No test restarts this Mac.")),
-    close: () => rmSync(top, { recursive: true, force: true }),
+    restart: () => {
+      endServices(name);
+      return logIn(path.join(home, "Library/LaunchAgents"));
+    },
+    close: () => {
+      endServices(name);
+      rmSync(top, { recursive: true, force: true });
+    },
   };
 }
 
 let clean = false;
 export async function open(name: string, system = ownLinux()): Promise<Machine> {
-  if (name === "mac") return folder();
+  if (name === "mac") {
+    endLeftOvers();
+    return folder();
+  }
   if (!clean) removeLeftOvers();
   clean = true;
   return container(name, system);

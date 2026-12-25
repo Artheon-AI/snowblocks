@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 
 use snowblocks_release::{Part, Release, Releases, Version};
 
-use crate::plan::Plan;
-use crate::system::{System, Who};
-use crate::{Problem, reach};
+use crate::plan::{Connect, Plan};
+use crate::system::{Kind, System, Who};
+use crate::{Problem, reach, tailscale};
 
 /// For the data of a new server and what it writes until somebody looks.
 const ROOM_FOR_DATA: u64 = 1_000_000_000;
@@ -94,7 +94,7 @@ pub(crate) fn refused(refusal: snowblocks_release::Refusal) -> Problem {
         ),
         NoPackage { .. } => (
             "unsupported_system",
-            "A server runs on Linux on x86-64 and ARM (64 bit).",
+            "A server runs on Linux on x86-64 and ARM (64 bit), and on a Mac with Apple silicon.",
         ),
         Disk(_) => ("no_download", "Make room, then run setup again."),
         _ => (
@@ -154,7 +154,6 @@ pub(crate) fn amount(bytes: u64) -> String {
 /// # Errors
 /// Says who has one of them, and the way out.
 pub fn check_ports(system: &dyn System, plan: &Plan, before: Option<&Plan>) -> Result<(), Problem> {
-    use crate::Connect;
     let direct = |plan: &Plan| matches!(plan.connect, Connect::Direct { .. });
     if !(system.runs(Who::Server) && before.is_some_and(|before| before.port == plan.port))
         && let Some(name) = system.holds_port(plan.port)
@@ -178,7 +177,48 @@ pub fn check_ports(system: &dyn System, plan: &Plan, before: Option<&Plan>) -> R
             }
         }
     }
+    if let Connect::Tailscale { address } = &plan.connect {
+        tailscale::check(system, address, &plan.own_address())?;
+    }
     Ok(())
+}
+
+/// The answers to the question how people will connect.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum How {
+    Direct,
+    Tailscale,
+    Local,
+}
+
+/// The answer that fits this machine, before anybody chose. Changes nothing.
+pub fn suggested(system: &dyn System, found: &Found, port: u16) -> How {
+    let kind = system.kind();
+    // Asked only where it matters, because it takes a moment.
+    let is_ready = || {
+        let address = tailscale::address(system, tailscale::HTTPS);
+        address.is_ok_and(|address| {
+            let plan = Plan {
+                connect: Connect::Tailscale { address },
+                port,
+            };
+            check_ports(system, &plan, None).is_ok()
+        })
+    };
+    fits(kind, found.public_address.is_some(), is_ready)
+}
+
+/// A laptop goes away with whoever carries it, so nobody else should depend on it. Tailscale is for
+/// a machine that stays, and only once it works there.
+fn fits(kind: Kind, is_public: bool, has_tailscale: impl FnOnce() -> bool) -> How {
+    match kind {
+        Kind::Laptop => How::Local,
+        _ if is_public => How::Direct,
+        _ if has_tailscale() => How::Tailscale,
+        // Many of those that somebody rents do not know their public address.
+        Kind::Server => How::Direct,
+        Kind::Desktop => How::Local,
+    }
 }
 
 fn taken(port: u16, name: Option<&str>, next: &str) -> Problem {
@@ -188,4 +228,23 @@ fn taken(port: u16, name: Option<&str>, next: &str) -> Problem {
         format!("Port {port} of this machine is in use by {who}."),
         next,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_answer_that_fits_is_chosen_at_first() {
+        let fits = |kind, is_public, has| fits(kind, is_public, || has);
+        // Whatever else is true, a laptop stays by itself.
+        for is_public in [true, false] {
+            assert_eq!(fits(Kind::Laptop, is_public, true), How::Local);
+        }
+        assert_eq!(fits(Kind::Desktop, false, true), How::Tailscale);
+        assert_eq!(fits(Kind::Desktop, false, false), How::Local);
+        assert_eq!(fits(Kind::Server, false, true), How::Tailscale);
+        assert_eq!(fits(Kind::Server, false, false), How::Direct);
+        assert_eq!(fits(Kind::Server, true, true), How::Direct);
+    }
 }

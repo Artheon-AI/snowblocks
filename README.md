@@ -158,7 +158,7 @@ A page also notices when the instance went back to an earlier copy of its databa
 
 ### Set up a server
 
-`snowblocks setup` makes a machine with Debian 12, Ubuntu 24.04 or newer a server that others open over the internet, without a domain. It installs Snowblocks, a PostgreSQL and a Caddy as services and ends with a link for the first account. `snowblocks server` looks after it later: whether it runs, its logs, a lost password, and removing it. [Set up a server](docs/server.md) explains all of it, also for whoever has a proxy already. Whoever uses Docker can [run Snowblocks with Docker Compose](docs/compose.md) beside their other services. There is no release to download yet, so today both run only in the containers of `just test-release`. What follows is for an instance from a checkout.
+`snowblocks setup` makes a machine with Debian 12, Ubuntu 24.04 or newer a server that others open over the internet, without a domain. A Mac that stays where it is works too, and [Tailscale](docs/server.md#through-tailscale) can take the place of a public address. It installs Snowblocks, a PostgreSQL and a Caddy as services and ends with a link for the first account. `snowblocks server` looks after it later: whether it runs, its logs, a lost password, and removing it. [Set up a server](docs/server.md) explains all of it, also for whoever has a proxy already. Whoever uses Docker can [run Snowblocks with Docker Compose](docs/compose.md) beside their other services. There is no release to download yet, so today both run only in `just test-release`. What follows is for an instance from a checkout.
 
 ### Open an instance from a phone
 

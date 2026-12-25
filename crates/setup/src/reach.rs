@@ -4,7 +4,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, UdpSocket};
 use std::time::Duration;
 
 use native_tls::TlsConnector;
-use reqwest::Client;
+use reqwest::{Client, ClientBuilder};
 use serde::Deserialize;
 
 use crate::Problem;
@@ -21,7 +21,24 @@ pub(crate) struct Readiness {
 
 /// Nothing if nobody answers there, or somebody else does.
 pub(crate) async fn readiness(address: &str) -> Option<Readiness> {
-    let http = Client::builder().no_proxy().timeout(PATIENCE).build();
+    ask(Client::builder(), address).await
+}
+
+/// The same at an address whose name this machine may not know. `ip` is what the name stands for.
+pub(crate) async fn readiness_at(address: &str, ip: Option<IpAddr>) -> Option<Readiness> {
+    let http = Client::builder();
+    let name = address.trim_start_matches("https://");
+    let name = name.split_once(':').map_or(name, |(name, _)| name);
+    let http = match ip {
+        // The port is the one in the address.
+        Some(ip) => http.resolve(name, SocketAddr::new(ip, 0)),
+        None => http,
+    };
+    ask(http, address).await
+}
+
+async fn ask(http: ClientBuilder, address: &str) -> Option<Readiness> {
+    let http = http.no_proxy().timeout(PATIENCE).build();
     let answer = http.ok()?.get(format!("{address}/api/readiness"));
     let text = answer.send().await.ok()?.text().await.ok()?;
     serde_json::from_str(&text).ok()
@@ -80,7 +97,7 @@ pub async fn ask_for_address() -> Result<Ipv4Addr, Problem> {
             "no_public_address",
             format!("{ADDRESS_SERVICE} did not say which public address this server has."),
             "Name it with --ip. Your provider shows it beside the server. If this server has none, \
-             use --connect local, or a proxy of your own with --proxy.",
+             use --connect tailscale, --connect local, or a proxy of your own with --proxy.",
         )
     })
 }

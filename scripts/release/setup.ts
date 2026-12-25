@@ -13,12 +13,12 @@ import {
   looksAfter,
   removesHalves,
 } from "./server.ts";
-import { type Account, origin, password, shown, signIn, until, visit } from "./visit.ts";
+import { type Account, origin, password, shown, signIn, until, visit, wayTo } from "./visit.ts";
 
-// Setting up a server, as its owner does it in a terminal and as a script does it. Setup runs only
-// in the containers of this suite, never on the computer that runs it.
+// Setting up a server, as its owner does it in a terminal and as a script does it. What needs an
+// administrator runs only in the containers of this suite, never on the computer that runs it.
 
-const setup = (from: Place["from"], options: string) =>
+export const setup = (from: Place["from"], options: string) =>
   `SNOWBLOCKS_RELEASES=${from("good")} ${installed} setup ${options}`;
 
 type Answered = {
@@ -31,33 +31,44 @@ type Answered = {
   link?: string;
   link_minutes?: number;
   reachable?: boolean;
+  tailscale_starts_after_login?: boolean;
 };
 /** What a script reads. */
-async function answers({ machine, from }: Place, options: string, user: User = "script") {
+export async function answers({ machine, from }: Place, options: string, user: User = "script") {
   const { status, output } = await machine.run(setup(from, options), user);
   // What it says while it works is on the other output, before the answer.
   const json = output.slice(output.search(/^\{/m));
   assert(json.startsWith("{"), `${machine.name}: setup ${options}\n${output}`);
   return { status, said: output, ...(JSON.parse(json) as Answered) };
 }
-async function works(place: Place, options: string) {
+export async function works(place: Place, options: string) {
   const answer = await answers(place, options);
   assert.equal(answer.status, 0, `${place.machine.name}: setup ${options}\n${answer.said}`);
   return answer;
 }
 
 /** All that setup could change. The time of a folder tells of what came and went in it. */
-const system = `{ find /etc /opt /var/lib /usr/local -xdev -printf '%p %u %m %s %T@\\n'; ls /run; } |
+const onLinux = `{ find /etc /opt /var/lib /usr/local -xdev -printf '%p %u %m %s %T@\\n'; ls /run; } |
   grep -v '^/var/lib/systemd\\|^/etc/ld.so.cache\\|^/run' | sort | cksum`;
+const onAMac = `{ find "$HOME" -exec stat -f '%N %u %p %m %z' {} +; launchctl list | grep -c "$SNOWBLOCKS_OWN_SERVER"; } |
+  sort | cksum`;
+const system = (machine: Machine) =>
+  machine.name === "mac" ? done(machine, onAMac) : ruled(machine, onLinux);
 /** It says why, before it changes anything. */
-async function refuses(place: Place, options: string, error: string, why: RegExp, user?: User) {
+export async function refuses(
+  place: Place,
+  options: string,
+  error: string,
+  why: RegExp,
+  user?: User,
+) {
   const { machine } = place;
-  const before = await ruled(machine, system);
+  const before = await system(machine);
   const answer = await answers(place, options, user);
   const said = `${machine.name}: setup ${options}\n${answer.said}`;
   assert.deepEqual([answer.status, answer.outcome, answer.error], [2, "not_run", error], said);
   assert.match(`${answer.message} ${answer.next} ${answer.next_command ?? ""}`, why, said);
-  assert.equal(await ruled(machine, system), before, `${said}\nsomething changed`);
+  assert.equal(await system(machine), before, `${said}\nsomething changed`);
 }
 
 /** As long as this is wrong with the machine. */
@@ -141,7 +152,7 @@ export const instanceStatus = async (machine: Machine) =>
 /** The link leads to the first account, once, and opening it is not using it. */
 export async function createsTheAccount(machine: Machine, link: string) {
   const { page, link: secret } = readPasted(link) ?? {};
-  assert(page === "/setup" && secret?.address === origin, link);
+  assert(page === "/setup" && secret?.address === wayTo(machine).origin, link);
   for (let opened = 0; opened < 2; opened++) {
     // As a preview in a chat does it too. What follows the # stays with whoever opens it.
     assert.match((await visit(machine, "/setup")).text, /<div id="root">/);
@@ -259,6 +270,7 @@ const dialog = `
   How will people connect to this Snowblocks?
 
   > Directly to this server
+    Through Tailscale
     Only from this machine
 
   Asking checkip.amazonaws.com for the public address of this server…

@@ -574,8 +574,18 @@ html.proto-doc [data-look="default"] {
   --mark-sm: 24px;
   --mark-md: 32px;
   --mark-lg: 44px;
-  /* Blocks with a line on each, beside the grid of apps. */
-  --beside: 16rem;
+  /* The windows that choose and add blocks (pages/shelf.tsx): a logo with its corner and letter,
+     the width of its cell, the space above and below it, to its name and to the next one, and the
+     mark on it with how far that stands out. */
+  --shelf-logo: 40px;
+  --shelf-r: 6px;
+  --shelf-letter: 1rem;
+  --shelf-cell: 104px;
+  --shelf-y: 8px;
+  --shelf-stack: 8px;
+  --shelf-gap: 4px;
+  --shelf-mark: 17px;
+  --shelf-out: 6px;
   /* Blank space between things, and inside panels, windows and pages. Named after Tailwind's
      step, which is the size in Default. Compact gives back about a quarter of the small steps
      and a third of the large. */
@@ -662,7 +672,15 @@ html.proto-doc [data-look="compact"] {
   --mark-sm: 20px;
   --mark-md: 26px;
   --mark-lg: 36px;
-  --beside: 14.5rem;
+  --shelf-logo: 32px;
+  --shelf-r: 5px;
+  --shelf-letter: 0.875rem;
+  --shelf-cell: 96px;
+  --shelf-y: 6px;
+  --shelf-stack: 5px;
+  --shelf-gap: 2px;
+  --shelf-mark: 15px;
+  --shelf-out: 6px;
   --space-1-5: 4px;
   --space-2: 6px;
   --space-2-5: 6px;
@@ -706,106 +724,6 @@ html.proto-doc [data-look="compact"] {
   --rail-mini-glyph: none;
   --rail-line: 2px;
   --rail-line-in: 5px;
-}
-/* The windows that choose and add blocks (pages/shelf.tsx), in the three sizes of the open "Logo
- * size" question. The logo and its corner, the width of a cell that holds an app, a block's name
- * alone and a block's name over what it does, the space above and below a tile, between logo and
- * name and between tiles, and the mark on the logo. Large and Medium stand a name under its logo.
- * Small puts it beside. */
-html.proto-doc [data-logos="large"],
-html.proto-doc [data-look="default"] [data-logos="large"] {
-  --shelf-logo: 40px;
-  --shelf-r: 6px;
-  --shelf-letter: 1rem;
-  --shelf-app: 104px;
-  --shelf-name: 120px;
-  --shelf-words: 178px;
-  --shelf-y: 8px;
-  --shelf-stack: 8px;
-  --shelf-gap: 4px;
-  --shelf-mark: 17px;
-  --shelf-out: 6px;
-}
-html.proto-doc [data-logos="medium"],
-html.proto-doc [data-look="default"] [data-logos="medium"] {
-  --shelf-logo: 32px;
-  --shelf-r: 5px;
-  --shelf-letter: 0.875rem;
-  --shelf-app: 92px;
-  --shelf-name: 112px;
-  --shelf-words: 124px;
-  --shelf-y: 8px;
-  --shelf-stack: 6px;
-  --shelf-gap: 4px;
-  --shelf-mark: 15px;
-  --shelf-out: 6px;
-}
-html.proto-doc [data-logos="small"],
-html.proto-doc [data-look="default"] [data-logos="small"] {
-  --shelf-logo: 24px;
-  --shelf-r: 4px;
-  --shelf-letter: 0.75rem;
-  --shelf-app: 128px;
-  --shelf-name: 126px;
-  --shelf-words: 156px;
-  --shelf-y: 5px;
-  --shelf-stack: 8px;
-  --shelf-gap: 2px;
-  --shelf-mark: 13px;
-  --shelf-out: 5px;
-  --plate-zoom: 1.24;
-  --beside: 15rem;
-}
-html.proto-doc[data-look="compact"] [data-logos="large"],
-html.proto-doc [data-look="compact"] [data-logos="large"] {
-  --shelf-logo: 32px;
-  --shelf-r: 5px;
-  --shelf-letter: 0.875rem;
-  --shelf-app: 92px;
-  --shelf-name: 104px;
-  --shelf-words: 174px;
-  --shelf-y: 6px;
-  --shelf-stack: 5px;
-  --shelf-gap: 2px;
-  --shelf-mark: 15px;
-  --shelf-out: 6px;
-}
-html.proto-doc[data-look="compact"] [data-logos="medium"],
-html.proto-doc [data-look="compact"] [data-logos="medium"] {
-  --shelf-logo: 26px;
-  --shelf-r: 5px;
-  --shelf-letter: 0.75rem;
-  --shelf-app: 89px;
-  --shelf-name: 100px;
-  --shelf-words: 122px;
-  --shelf-y: 5px;
-  --shelf-stack: 4px;
-  --shelf-gap: 2px;
-  --shelf-mark: 13px;
-  --shelf-out: 5px;
-}
-html.proto-doc[data-look="compact"] [data-logos="small"],
-html.proto-doc [data-look="compact"] [data-logos="small"] {
-  --shelf-logo: 20px;
-  --shelf-r: 4px;
-  --shelf-letter: 0.6875rem;
-  --shelf-app: 123px;
-  --shelf-name: 122px;
-  --shelf-words: 148px;
-  --shelf-y: 3px;
-  --shelf-stack: 7px;
-  --shelf-gap: 1px;
-  --shelf-mark: 12px;
-  --shelf-out: 5px;
-  --beside: 13.5rem;
-}
-/* Nine blocks have more room around each than 35 apps do. */
-html.proto-doc [data-logos="small"]:not([data-cell="app"]) {
-  --shelf-y: 7px;
-}
-html.proto-doc[data-look="compact"] [data-logos="small"]:not([data-cell="app"]),
-html.proto-doc [data-look="compact"] [data-logos="small"]:not([data-cell="app"]) {
-  --shelf-y: 5px;
 }
 /* On a phone everything a finger presses is 44px, as in the live app. app.tsx sets data-device.
  * The rows of records and the strips inside a block keep the height that fits their content. */

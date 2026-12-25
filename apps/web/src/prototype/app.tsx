@@ -150,16 +150,9 @@ function useAnnouncements() {
     if (!handoff) return;
     const block = blocksOf(store.get()).find((entry) => entry.id === handoff.block);
     if (!block?.external) return;
-    const { host, url } = block.external;
-    // An address with a scheme of its own belongs to an app on this machine.
-    const own = !/^https?:/.test(url);
-    const where = own
-      ? "its own app"
-      : device === "phone"
-        ? "its app or your browser"
-        : "your browser";
+    const where = device === "phone" ? "its app or your browser" : "your browser";
     toast(`${block.name} opened in ${where}`, {
-      ...(own ? {} : { description: host }),
+      description: block.external.host,
       id: "handoff",
     });
   }, [handoff, device]);

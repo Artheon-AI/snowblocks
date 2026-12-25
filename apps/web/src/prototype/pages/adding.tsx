@@ -2,7 +2,7 @@
 // it is in add-window.tsx.
 import { useMemo, useState, type ReactNode } from "react";
 
-import { appMatches, appOf, appsIn, JOBS, jobOf, type App } from "../apps";
+import { appMatches, appOf, APPS, JOBS, jobOf, type App } from "../apps";
 import { BRIEF, customBlocksFor, NATIVE_BLOCKS, type Block } from "../data";
 import {
   addApp,
@@ -35,139 +35,123 @@ export type Offer = {
   /** Made by this workspace, and not by the community. */
   ours?: boolean;
   icon: ReactNode;
-  /** "here" is on the rail already. "fresh" was added in this window, so a press undoes it. */
-  state: "add" | "here" | "fresh";
-  /** It was on the rail when the window opened, so only a catalogue lists it. */
-  before: boolean;
+  /** "here" is on the rail, and nothing more can be done. "again" is an app that can be there twice. */
+  state: "add" | "here" | "again";
   press: () => void;
 };
 
+/** What was just done in the window, and the way back. */
+export type Done = {
+  /** Finds its tile, if it has one. */
+  id: string;
+  text: string;
+  /** Missing once it is undone. */
+  undo?: () => void;
+};
+
 export type Offers = {
-  /** Workspace blocks this member took off their rail. */
+  /** Workspace blocks that were off this member's rail when the window opened. */
   off: Offer[];
   /** Native and custom blocks, for whoever may add them. */
   native: Offer[];
   custom: Offer[];
   apps: Offer[];
   find: (query: string) => Offer[];
-  /** What was just done, for a screen reader. */
-  said: string;
+  done: Done | null;
+  /** Says that a form added something. */
+  added: (id: string, name: string, personal: boolean) => void;
+  forget: () => void;
 };
 
 const kindOf = (block: Block): string =>
   block.kind === "native"
-    ? "Native"
+    ? "Snowblocks"
     : block.by
       ? `By ${block.by}`
-      : block.personal
-        ? "Only you"
-        : jobOf(appOf(block.app)?.job ?? "everyday").name;
+      : block.kind === "external"
+        ? jobOf(appOf(block.app)?.job ?? "everyday").name
+        : "Custom";
 
-/**
- * `ask` opens the window for the part of an address that only the customer knows. It gets a way to
- * say that the app was added.
- */
-export function useOffers(personal: boolean, ask: (app: App, done: () => void) => void): Offers {
+/** `open` shows the form for an app that needs an address, or that this member has already. */
+export function useOffers(personal: boolean, open: (app: App) => void): Offers {
   const manages = useManages();
   const all = useBlocks();
   const rail = useRailBlocks();
   const { key, entries } = useRail();
-  const amount = useTweak("apps");
   const ws = useProto((s) => s.ws);
   const scenario = useTweak("scenario");
-  /** What was added in this window, and what a press then undoes. */
-  const [fresh, setFresh] = useState<Record<string, "added" | "returned">>({});
   // Everything keeps its place while the window is open, whatever is added meanwhile.
-  const [atFirst] = useState(() => ({
-    on: rail.on.map((block) => block.id),
-    off: rail.off.map((block) => block.id),
-  }));
-  const [said, setSaid] = useState("");
+  const [offAtFirst] = useState(() => rail.off.map((block) => block.id));
+  const [done, setDone] = useState<Done | null>(null);
 
   return useMemo(() => {
     const isOff = (id: string) => rail.off.some((block) => block.id === id);
-    const mark = (id: string, name: string, how: "added" | "returned") => {
-      setFresh((now) => ({ ...now, [id]: how }));
-      setSaid(
-        how === "added" && !id.startsWith("my-")
-          ? `${name} is on everyone’s rail`
-          : `${name} is on your rail`,
-      );
+    const tell = (id: string, name: string, forEveryone: boolean, undo: () => void) =>
+      setDone({
+        id,
+        text: `${name} is on ${forEveryone ? "everyone’s" : "your"} rail`,
+        undo: () => {
+          undo();
+          setDone({ id, text: `${name} is off the rail again` });
+        },
+      });
+    const added = (id: string, name: string, own: boolean) =>
+      tell(id.replace(/^my-/, ""), name, !own, () => removeBlock(id));
+    const comeBack = ({ id, name }: Block) => {
+      returnToRail(key, entries, id);
+      tell(id, name, false, () => takeOffRail(id));
     };
-    const offer = (
-      it: Pick<Offer, "id" | "name" | "about" | "kind" | "icon"> & Partial<Offer>,
-      put: () => void,
-    ): Offer => {
-      const how = fresh[it.id];
-      const off = isOff(it.id);
-      const here = all.some((block) => block.id === it.id) && !off;
+    const ofBlock = (block: Block): Offer => {
+      const off = isOff(block.id);
+      const here = all.some((entry) => entry.id === block.id);
       return {
-        short: it.name,
-        ...it,
-        state: here ? (how ? "fresh" : "here") : "add",
-        before: atFirst.on.includes(it.id),
+        id: block.id,
+        name: block.name,
+        short: block.name,
+        about: BRIEF[block.id] ?? block.external?.host ?? block.about,
+        kind: kindOf(block),
+        ours: block.kind === "custom",
+        icon: <BlockIcon block={block} variant="tile" size="shelf" />,
+        state: here && !off ? "here" : "add",
         press: () => {
-          if (here && how) {
-            if (how === "returned") takeOffRail(it.id);
-            else removeBlock(it.id);
-            setFresh(({ [it.id]: _undone, ...rest }) => rest);
-            setSaid(`${it.name} is off the rail again`);
-          } else if (off) {
-            returnToRail(key, entries, it.id);
-            mark(it.id, it.name, "returned");
-          } else if (!here) put();
+          if (off) comeBack(block);
+          else if (!here) added(addBlock(block.id), block.name, false);
         },
       };
     };
-    const ofBlock = (block: Block): Offer =>
-      offer(
-        {
-          id: block.id,
-          name: block.name,
-          short: appOf(block.app)?.short ?? block.name,
-          about: BRIEF[block.id] ?? block.external?.host ?? block.about,
-          kind: kindOf(block),
-          ours: block.kind === "custom",
-          icon: <BlockIcon block={block} variant="tile" size="shelf" />,
-        },
-        () => {
-          addBlock(block.id);
-          mark(block.id, block.name, "added");
-        },
-      );
     const ofApp = (app: App): Offer => {
-      const mine = all.find((block) => block.app === app.id && block.personal);
-      const everyones = all.find((block) => block.app === app.id && !block.personal);
-      // Someone's own app and everyone's are two blocks. Whoever has everyone's needs no own.
-      const target = personal ? (mine ?? everyones) : everyones;
-      return offer(
-        {
-          id: target?.id ?? (personal ? `my-${app.id}` : app.id),
-          name: app.name,
-          short: app.short ?? app.name,
-          about: app.about,
-          kind: jobOf(app.job).name,
-          icon: <AppIcon app={app} size="shelf" />,
+      const had = all.filter((block) => block.app === app.id);
+      const away = had.every((block) => isOff(block.id)) ? had[0] : undefined;
+      return {
+        id: app.id,
+        name: app.name,
+        short: app.short ?? app.name,
+        about: app.about,
+        kind: jobOf(app.job).name,
+        icon: <AppIcon app={app} size="shelf" />,
+        state: had.length > 0 && !away ? "again" : "add",
+        press: () => {
+          if (away) comeBack(away);
+          else if (had.length > 0 || app.ask) open(app);
+          else added(addApp(app, personal), app.name, personal);
         },
-        () => {
-          const add = (id: string) => mark(id, app.name, "added");
-          if (app.ask) ask(app, () => add(personal ? `my-${app.id}` : app.id));
-          else add(addApp(app, { personal }));
-        },
-      );
+      };
     };
-    const mayAdd = (blocks: Block[]) => (manages ? blocks.map(ofBlock) : []);
-    const native = mayAdd(NATIVE);
-    const custom = mayAdd(customBlocksFor(ws, scenario));
-    const known = appsIn(amount);
+    const native = manages ? NATIVE.map(ofBlock) : [];
+    const listed = customBlocksFor(ws, scenario);
+    // One that came from a repository is this workspace's from then on.
+    const fetched = all.filter(
+      (block) => block.kind === "custom" && !listed.some((entry) => entry.id === block.id),
+    );
+    const custom = manages ? [...listed, ...fetched].map(ofBlock) : [];
     return {
-      off: atFirst.off.flatMap((id) => {
+      off: offAtFirst.flatMap((id) => {
         const block = all.find((entry) => entry.id === id);
         return block ? [ofBlock(block)] : [];
       }),
       native,
       custom,
-      apps: known.map(ofApp),
+      apps: APPS.map(ofApp),
       find: (query) => {
         const words = query.toLowerCase().split(/\s+/).filter(Boolean);
         const says = (text: string) => words.every((word) => text.toLowerCase().includes(word));
@@ -179,47 +163,55 @@ export function useOffers(personal: boolean, ask: (app: App, done: () => void) =
         };
         return [
           ...built.filter((it) => says(`${it.name} ${it.about} ${it.kind}`)),
-          // What this member has beyond the lists: apps added by address, and for whoever cannot
-          // add blocks, those of the workspace.
+          // What this member has beyond the lists: apps with an address or a name of their own, and
+          // for whoever cannot add blocks, those of the workspace.
           ...all
-            .filter((block) => !appOf(block.app) && !built.some((it) => it.id === block.id))
+            .filter((block) => appOf(block.app)?.name !== block.name)
+            .filter((block) => !built.some((it) => it.id === block.id))
             .filter((block) => says(`${block.name} ${block.about}`))
             .map(ofBlock),
-          ...known.filter((app) => appMatches(app, query.trim())).map(ofApp),
+          ...APPS.filter((app) => appMatches(app, query.trim())).map(ofApp),
         ].toSorted((a, b) => rank(a) - rank(b));
       },
-      said,
+      done,
+      added,
+      forget: () => setDone(null),
     };
-  }, [all, rail, key, entries, amount, ask, fresh, personal, manages, said, atFirst, ws, scenario]);
+  }, [all, rail, key, entries, open, personal, manages, done, offAtFirst, ws, scenario]);
 }
 
-/** One press adds it, and while the window is open a second one undoes that. */
-export function OfferTile({ offer, row = false }: { offer: Offer; row?: boolean }) {
-  const { id, name, short, about, kind, state } = offer;
-  const undo = <span className="underline underline-offset-3">Undo</span>;
+/** One press adds it. A tick says that it is there. */
+export function OfferTile({
+  offer: { id, name, short, about, kind, icon, state, press },
+  row = false,
+  loud = false,
+}: {
+  offer: Offer;
+  /** With what it does beside the logo. */
+  row?: boolean;
+  /** Its plus always shows, in a list where little is left to add. */
+  loud?: boolean;
+}) {
   return (
     <Tile
-      data-offer={id.replace(/^my-/, "")}
+      data-offer={id}
       name={row ? name : short}
-      title={name}
-      icon={offer.icon}
-      mark={state}
+      title={kind === "Snowblocks" ? `${name}: ${about}` : name}
+      icon={icon}
+      mark={state === "add" && loud ? "offer" : state}
       row={row}
-      words={row}
       second={
-        state === "fresh" ? (
-          undo
-        ) : row ? (
+        row ? (
           <>
             {about}
-            {kind !== "Native" && <span className="block text-text-3">{kind}</span>}
+            <span className="block text-text-3">{kind}</span>
           </>
-        ) : (
+        ) : loud ? undefined : (
           kind
         )
       }
-      aria-label={state === "fresh" ? `Undo adding ${name}` : `Add ${name}. ${about}`}
-      onClick={offer.press}
+      aria-label={state === "again" ? `Add another ${name}` : `Add ${name}. ${about}`}
+      onClick={press}
     />
   );
 }

@@ -80,7 +80,7 @@ export default function StartPage() {
   const allNative = NATIVE.every((block) => blocks.some((entry) => entry.id === block.id));
   const act: Partial<Record<StartStepId, () => void>> = {
     // With the full set there, the plus has the rest: what other people built.
-    block: () => openOverlay(allNative ? "add" : "choose-blocks"),
+    block: () => openOverlay(allNative ? "add/custom" : "choose-blocks"),
     external: () => openOverlay("choose-apps"),
     domain: () => openSettings(ADDRESS_SETTINGS),
     invite: () => openOverlay("invite"),

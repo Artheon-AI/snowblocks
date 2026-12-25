@@ -116,7 +116,7 @@ export function Components() {
 
       <Group
         title="App logos"
-        note="An external app keeps its own logo, in full colour on a white plate in both themes. Each is sized by its own weight, so they look equal. A corner is cut for the mark: an arrow for everyone’s, a person for one only you see."
+        note="An external app keeps its own logo, in full colour on a white plate in both themes. Each is sized by its own weight, so they look equal. A corner is cut for the mark: an arrow for everyone’s, a person for a personal one."
       >
         <LogoExample />
       </Group>

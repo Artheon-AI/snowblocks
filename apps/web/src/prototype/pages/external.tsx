@@ -1,7 +1,7 @@
 // PROTOTYPE ONLY. The page of an external block. It always opens outside Snowblocks, so its page is
 // one card: what it is, a button that opens it, and the ways to change it for whoever may. That is
 // an Owner or Admin, or the member whose personal block it is.
-import { Pencil, Share2, Trash2, UserRound } from "lucide-react";
+import { Pencil, Share2, Trash2 } from "lucide-react";
 import { useId } from "react";
 
 import type { Block } from "../data";
@@ -17,6 +17,7 @@ import {
 import { ShellHeader } from "../shared/content";
 import { BlockIcon, OpensOutside } from "../shared/identity";
 import { useTweak } from "../tweaks";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 
 export default function ExternalPage({ block }: { block: Block }) {
@@ -26,7 +27,6 @@ export default function ExternalPage({ block }: { block: Block }) {
   // At the top of a phone it is the title already.
   const Name = useDevice() === "phone" ? "p" : "h2";
   const help = useId();
-  const own = !/^https?:/.test(addressOf(block));
   return (
     <>
       <ShellHeader title={block.name} />
@@ -37,7 +37,10 @@ export default function ExternalPage({ block }: { block: Block }) {
               <div className="flex items-center gap-3">
                 <BlockIcon block={block} variant="tile" size="lg" />
                 <div className="min-w-0 flex-1">
-                  <Name className="type-title text-base wrap-anywhere">{block.name}</Name>
+                  <div className="flex items-center gap-2">
+                    <Name className="type-title min-w-0 text-base wrap-anywhere">{block.name}</Name>
+                    {block.personal && <Badge variant="secondary">Personal</Badge>}
+                  </div>
                   <p className="font-mono text-xs wrap-anywhere text-text-2">{addressOf(block)}</p>
                 </div>
               </div>
@@ -77,26 +80,18 @@ export default function ExternalPage({ block }: { block: Block }) {
                 )}
               </div>
               <p id={help} className="sr-only">
-                Opens {own ? "in its own app" : desktop ? "in your browser" : "in a new tab"}.
+                Opens in {desktop ? "your browser" : "a new tab"}.
               </p>
             </div>
-            {block.personal && (
-              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-text-2">
-                <p className="flex items-center gap-1.5">
-                  <UserRound className="size-3.5 shrink-0 text-icon" aria-hidden />
-                  Only you see this block
-                </p>
-                {manages && !everyoneHas(block, blocks) && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => openOverlay(`share-block:${block.id}`)}
-                  >
-                    <Share2 data-icon="inline-start" />
-                    Share with everyone
-                  </Button>
-                )}
-              </div>
+            {block.personal && manages && !everyoneHas(block, blocks) && (
+              <Button
+                variant="ghost"
+                className="text-text-2"
+                onClick={() => openOverlay(`share-block:${block.id}`)}
+              >
+                <Share2 data-icon="inline-start" />
+                Share with everyone
+              </Button>
             )}
           </div>
         </div>

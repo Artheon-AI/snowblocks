@@ -33,9 +33,12 @@ export type Block = {
   kind: BlockKind;
   /** Lucide icon. An external block without one draws its app's logo, or its first letter. */
   icon?: LucideIcon;
-  /** The name of the icon someone picked for an external block. */
-  glyph?: string;
-  /** Which known app an external block opens, see apps.ts. It has that app's logo. */
+  /**
+   * The picture someone picked for an external block: an icon by name, or null for the first letter.
+   * Without it a known app has its logo.
+   */
+  glyph?: string | null;
+  /** Which known app an external block opens, see apps.ts. It stays that when it is renamed. */
   app?: string;
   /** Hue of the block's tile, 0 to 360. */
   hue: number;
@@ -377,7 +380,7 @@ export const NATIVE_BLOCKS: Record<string, Block> = {
   },
 };
 
-/** What a native block does in a few words, for a tile or one line. */
+/** What a native block does in a few words, for search and for a screen reader. */
 export const BRIEF: Record<string, string> = {
   leads: "Find and qualify prospects",
   outreach: "Email, calls and follow-ups",
@@ -390,11 +393,8 @@ export const BRIEF: Record<string, string> = {
   projects: "Tasks, clients and roadmaps",
 };
 
-/** What a person recognises of an address. An app that has its own scheme is named by it. */
-export const hostIn = (address: string): string => {
-  const url = URL.parse(address);
-  return url && /^https?:$/.test(url.protocol) ? url.host : address;
-};
+/** What a person recognises of an address. */
+export const hostIn = (address: string): string => URL.parse(address)?.host ?? address;
 
 /** The external blocks of the known apps. One that asks for a part of its address is given it. */
 const APP_BLOCKS: Record<string, Block> = Object.fromEntries(

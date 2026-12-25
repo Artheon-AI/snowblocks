@@ -3,7 +3,6 @@
 import { Laptop, Server } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 
-import { appOf } from "../apps";
 import { INSTANCES, type Instance } from "../data";
 import {
   closeOverlay,
@@ -37,7 +36,7 @@ import {
 } from "../ui/field";
 import { RadioGroup, RadioGroupItem } from "../ui/radio-group";
 import { AddWindow } from "./add-window";
-import { AddApp, AddOwnApp, EditBlock, RemoveBlock, ShareBlock } from "./block-forms";
+import { EditBlock, RemoveBlock, ShareBlock } from "./block-forms";
 import { ChooseApps, ChooseBlocks } from "./choose-blocks";
 import { InviteWindow } from "./invite";
 import { MoveToServer } from "./move-server";
@@ -53,13 +52,11 @@ export default function Overlays() {
   if (overlay === "new-workspace") return <NewWorkspace />;
   if (overlay === "move-server") return <MoveToServer />;
   if (overlay === "choose-blocks") return manages ? <ChooseBlocks /> : null;
-  if (overlay === "choose-apps") return manages ? <ChooseApps /> : null;
+  const [window, at = ""] = overlay?.split("/") ?? [];
+  if (window === "choose-apps") return manages ? <ChooseApps at={at} /> : null;
+  if (window === "add") return <AddWindow at={at} />;
   const [what, id] = overlay?.split(":") ?? [];
-  if (what === "add") return <AddWindow start={id} />;
-  if (what === "add-app") {
-    const app = appOf(id);
-    return app?.ask ? <AddApp app={app} /> : <AddOwnApp />;
-  }
+  if (what === "add") return <AddWindow at="" start={id} />;
   if (what === "sign-in") {
     const instance = INSTANCES.find((entry) => entry.id === id);
     return instance ? <SignIn instance={instance} /> : null;

@@ -1,5 +1,6 @@
 // PROTOTYPE ONLY. Where the person is, what the workspace contains, and the moves every shell
 // shares. Shells call these and never write to the store themselves.
+import { Blocks } from "lucide-react";
 import { useMemo, useSyncExternalStore } from "react";
 
 import { appOf, type App } from "./apps";
@@ -22,6 +23,7 @@ import {
 } from "./data";
 import { glyphIcon } from "./shared/glyphs";
 import {
+  LOGO,
   store,
   useProto,
   viewKey,
@@ -127,7 +129,7 @@ export const detailsOf = (block: Block): BlockDetails => ({
   name: block.name,
   address: addressOf(block),
   hue: block.hue,
-  glyph: block.glyph ?? null,
+  glyph: block.glyph === undefined && block.app ? LOGO : (block.glyph ?? null),
 });
 
 function dressed(block: Block, details: BlockDetails): Block {
@@ -138,7 +140,8 @@ function dressed(block: Block, details: BlockDetails): Block {
     ...rest,
     name,
     hue,
-    ...(icon && glyph ? { icon, glyph } : {}),
+    ...(glyph === LOGO ? {} : { glyph }),
+    ...(icon ? { icon } : {}),
     ...(block.external ? { external: { host: hostIn(address), url: address } } : {}),
   };
 }
@@ -157,6 +160,12 @@ const showsRail = (s: Pick<ProtoState, "ws" | "tweaks">, what: "off" | "own") =>
   (s.tweaks.rail === what || s.tweaks.rail === "both");
 /** A personal block has an id of its own, so it can stand beside the workspace's for one app. */
 const personalId = (app: string) => `my-${app}`;
+/** One app can be there several times, each with its own name and address. */
+function freeId(blocks: Block[], id: string): string {
+  let free = id;
+  for (let n = 2; blocks.some((block) => block.id === free); n += 1) free = `${id}-${String(n)}`;
+  return free;
+}
 const NONE: never[] = [];
 const OFF: string[] = ["content"];
 const OWN: AddedBlock[] = [{ id: personalId("gmail"), app: "gmail", personal: true }];
@@ -183,10 +192,30 @@ export function showRail(state: string): void {
   });
 }
 
-function made({ id, app: appId, details, personal }: AddedBlock): Block | undefined {
+/** A custom block that was added from its repository is called what that is called. */
+export function nameIn(repository: string): string {
+  const words = (repository.split("/").at(-1) ?? "").replaceAll(/[-_]+/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function fromRepository(id: string, repository: string): Block {
+  return {
+    id,
+    name: nameIn(repository),
+    kind: "custom",
+    icon: Blocks,
+    hue: 0,
+    about: `Installed from ${repository}.`,
+    sections: [],
+    author: `Installed from ${repository}`,
+  };
+}
+
+function made({ id, app: appId, details, personal, repository }: AddedBlock): Block | undefined {
   const app = appOf(appId);
   const known = NATIVE_BLOCKS[id] ?? CUSTOM_BLOCKS[id];
   if (known) return known;
+  if (repository) return fromRepository(id, repository);
   const address = details?.address ?? app?.url;
   if (address === undefined) return undefined;
   const block: Block = {
@@ -578,12 +607,14 @@ export function stepPage(by: -1 | 1): void {
 }
 
 /**
- * What lies over the app: "palette", "add" (the plus, with "add:<search>" to start with something
- * typed), "add-app" (your own, or "add-app:<app>" for one whose address differs per customer),
- * "choose-blocks" and "choose-apps" (the windows of Get started), "edit-block:<id>",
- * "remove-block:<id>",
+ * What lies over the app: "palette", "add" (the plus), "choose-blocks" and "choose-apps" (the
+ * windows of Get started), "edit-block:<id>", "remove-block:<id>",
  * "share-block:<id>", "setup", "end-setup", "invite", "new-workspace", "move-server",
  * "sign-in:<instance>", and the screens before the app as "entry/<screen>".
+ *
+ * What the plus shows comes after it: a tab as "add/native", "add/external" or "add/custom", a form
+ * as "add/own", "add/app:<app>" or "add/repository", and "add:<search>" starts with something typed.
+ * "choose-apps" has the first two forms as well.
  */
 let searchSeed = "";
 
@@ -621,18 +652,40 @@ function add(entry: AddedBlock): string {
 /** Give the workspace a block that is built for Snowblocks. */
 export const addBlock = (id: string): string => add({ id });
 
+/** What a known app is added as when nothing else is said. */
+export const asItComes = (app: App, address = app.url ?? ""): BlockDetails => ({
+  name: app.name,
+  address,
+  hue: 0,
+  glyph: LOGO,
+});
+
 /**
- * Add a known app as an external block, for everyone or for this member alone. `address` is for
- * those whose address differs per customer.
+ * Add a known app as an external block, for everyone or for this member alone. Whoever has it can
+ * add it again, which makes another block with `details` of its own.
  */
-export function addApp(app: App, options: { personal: boolean; address?: string }): string {
-  const { personal, address } = options;
+export function addApp(app: App, personal: boolean, details = asItComes(app)): string {
   return add({
-    id: personal ? personalId(app.id) : app.id,
+    id: freeId(blocksOf(store.get()), personal ? personalId(app.id) : app.id),
     app: app.id,
-    ...(address ? { details: { name: app.name, address, hue: 0, glyph: null } } : {}),
+    details,
     ...(personal ? { personal } : {}),
   });
+}
+
+/** The part of a repository's link that names it, such as "github.com/acme/deal-room". */
+export function repositoryIn(link: string): string | undefined {
+  const url = URL.parse(link.trim());
+  const path = url?.pathname.replace(/\/+$/, "").replace(/\.git$/, "") ?? "";
+  return url?.protocol === "https:" && !url.username && /^\/[^/]+(\/[^/]+)+$/.test(path)
+    ? `${url.host}${path}`
+    : undefined;
+}
+
+/** Add a custom block that is not in the list. */
+export function addRepository(repository: string): string {
+  const name = repository.split("/").at(-1) ?? "block";
+  return add({ id: freeId(blocksOf(store.get()), `repo-${name}`), repository });
 }
 
 /** Add any other app by its address. */
@@ -645,10 +698,12 @@ export function editBlock(id: string, details: BlockDetails): void {
   store.set((s) => ({ blockEdits: { ...s.blockEdits, [`${s.ws}:${id}`]: details } }));
 }
 
-/** Whether everyone has the app of a personal block already. Then there is nothing to share. */
+/** Whether everyone has the same app at the same address. Then there is nothing to share. */
 export const everyoneHas = (block: Block, blocks: Block[]): boolean =>
   block.app !== undefined &&
-  blocks.some((entry) => entry.app === block.app && !entry.personal && entry.id !== block.id);
+  blocks.some(
+    (entry) => entry.app === block.app && !entry.personal && addressOf(entry) === addressOf(block),
+  );
 
 /** Give a personal block to the whole workspace. There is no way back. */
 export function shareBlock(id: string): void {

@@ -330,12 +330,14 @@ const ENTRIES: { label: string; run: () => void }[] = [
   },
 ];
 
-/** The moments the open questions are about, one press away. */
+/** The windows that choose and add blocks, and what comes of it. */
 const BLOCK_STATES: { label: string; run: () => void }[] = [
   { label: "Get started on the first visit", run: () => atStart(null) },
   { label: "Choose your blocks", run: () => atStart("choose-blocks") },
   { label: "Add the apps you use", run: () => atStart("choose-apps") },
   { label: "The plus as an Admin", run: () => at("admin", "off", () => openOverlay("add")) },
+  { label: "Its apps", run: () => at("admin", "plain", () => openOverlay("add/external")) },
+  { label: "Its custom blocks", run: () => at("admin", "plain", () => openOverlay("add/custom")) },
   { label: "The plus as an Editor", run: () => at("editor", "off", () => openOverlay("add")) },
   { label: "A block taken off the rail", run: () => at("owner", "off", () => go("home")) },
   { label: "A personal block", run: () => at("owner", "own", () => go("b/my-gmail")) },
@@ -344,8 +346,12 @@ const BLOCK_STATES: { label: string; run: () => void }[] = [
     run: () => at("owner", "twice", () => go("b/my-gmail")),
   },
   {
+    label: "Another Notion",
+    run: () => at("owner", "plain", () => openOverlay("add/app:notion")),
+  },
+  {
     label: "An address that differs per customer",
-    run: () => at("owner", "plain", () => openOverlay("add-app:n8n")),
+    run: () => at("owner", "plain", () => openOverlay("add/app:n8n")),
   },
   {
     label: "A search that finds nothing",
@@ -450,10 +456,7 @@ function StatesPanel() {
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <Group title="To decide" note="Four open questions. Pick what you like best.">
-          {group("decide").map((tweak) => (
-            <Segmented key={tweak.id} tweak={tweak} />
-          ))}
+        <Group title="Choosing and adding blocks">
           {BLOCK_STATES.map(({ label, run }) => (
             <ActionButton key={label} onClick={run}>
               <Play className="size-3.5 shrink-0 text-neutral-500" />

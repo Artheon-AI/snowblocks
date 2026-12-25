@@ -1,8 +1,7 @@
-// PROTOTYPE ONLY. Four questions are open, and the group "decide" has a tweak for each. The shell
-// and its design are decided, so everything else only changes what you look at: the workspace, the
-// connection, the window, the device, and the two choices a person has in Settings, which are the
-// theme and the look. Each is mirrored to the URL. The first option is the default unless
-// defaultValue is set.
+// PROTOTYPE ONLY. The shell and its design are decided, so these only change what you look at: the
+// workspace, the connection, the window, the device, and the two choices a person has in Settings,
+// which are the theme and the look. Each is mirrored to the URL. The first option is the default
+// unless defaultValue is set.
 import { useSyncExternalStore } from "react";
 
 import { store, useProto, type ShellId } from "./state";
@@ -13,7 +12,7 @@ export type TweakOption = {
   /** Where the option comes from or why it is here. Shown while it is selected. */
   hint?: string;
 };
-export type TweakGroup = "decide" | "scenario" | "frame";
+export type TweakGroup = "scenario" | "frame";
 export type TweakDef = {
   id: string;
   label: string;
@@ -47,54 +46,6 @@ export const SHELLS: ShellMeta[] = [
 ];
 
 export const TWEAKS: TweakDef[] = [
-  // ---- To decide ----
-  {
-    id: "logos",
-    label: "Logo size",
-    hint: "In all three windows. A smaller logo makes a smaller window.",
-    group: "decide",
-    options: [
-      { value: "large", label: "Large", hint: "40px, as large as a tile in the rail." },
-      { value: "medium", label: "Medium", hint: "32px, with the same columns closer together." },
-      { value: "small", label: "Small", hint: "24px, with the name beside the logo." },
-    ],
-  },
-  {
-    id: "words",
-    label: "Text under native blocks",
-    hint: "In Choose your blocks, the first step of Get started.",
-    group: "decide",
-    options: [
-      { value: "yes", label: "Yes", hint: "A few words on what each block does." },
-      { value: "no", label: "No", hint: "The icon and the name say it alone." },
-    ],
-  },
-  {
-    id: "sections",
-    label: "Sections in Add a block",
-    hint: "For the Owner and Admins. An Editor and a Viewer add apps only, so they see no sections.",
-    group: "decide",
-    options: [
-      { value: "headings", label: "Headings", hint: "Everything in one scroll." },
-      { value: "tabs", label: "Tabs", hint: "One kind at a time. Search still finds them all." },
-      {
-        value: "beside",
-        label: "Side by side",
-        hint: "Blocks say what they do on the left. Apps are known by their logo, on the right.",
-      },
-    ],
-  },
-  {
-    id: "apps",
-    label: "Amount of apps",
-    hint: "Search and Add your own app cover the rest.",
-    group: "decide",
-    options: [
-      { value: "full", label: "Full, 35", hint: "Two to seven apps for every job." },
-      { value: "medium", label: "Medium, 24", hint: "The well-known ones for every job." },
-    ],
-  },
-
   // ---- Scenario ----
   {
     id: "look",

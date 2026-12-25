@@ -51,6 +51,10 @@ export function Logo({ app }: { app: App }) {
   );
 }
 
+/** The app whose logo a block has. Missing once somebody picked another picture for it. */
+export const logoAppOf = (block: Block): App | undefined =>
+  block.glyph === undefined ? appOf(block.app) : undefined;
+
 /** A small plate needs less air around its logo. */
 const SMALL_PLATE = "[--plate-zoom:1.24]";
 /** Tokens of the look, in section 6b of theme.css. "shelf" is a tile in the windows that add. */
@@ -103,7 +107,7 @@ export function BlockIcon({
   size?: keyof typeof BOX;
   className?: string;
 }) {
-  const app = appOf(block.app);
+  const app = logoAppOf(block);
   const Icon = block.icon;
   const letter = Array.from(block.name)[0]?.toUpperCase();
 

@@ -46,7 +46,6 @@ import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 
-import { appOf } from "../apps";
 import type { Block } from "../data";
 import {
   everyoneHas,
@@ -74,7 +73,7 @@ import {
   TextField,
 } from "../shared/form-window";
 import { PAINTS } from "../shared/glyphs";
-import { Logo, OpensOutside, paletteColor, paletteProps } from "../shared/identity";
+import { Logo, logoAppOf, OpensOutside, paletteColor, paletteProps } from "../shared/identity";
 import { useProto, type RailEntry } from "../state";
 import {
   ContextMenu,
@@ -114,7 +113,7 @@ import {
 
 /** The logo of the app it opens, a block's icon, or the first letter of its name. */
 function Glyph({ block, small = false }: { block: Block; small?: boolean }) {
-  const app = appOf(block.app);
+  const app = logoAppOf(block);
   if (app) return <Logo app={app} />;
   const Icon = block.icon;
   if (!Icon) {
@@ -394,7 +393,7 @@ function BlockTile({ block, nested = false }: { block: Block; nested?: boolean }
   const hint = [
     block.name,
     external ? block.external?.host : null,
-    personal ? "only you see it" : null,
+    personal ? "personal" : null,
     needsYou > 0 ? `${String(needsYou)} ${needsYou === 1 ? "needs" : "need"} you` : null,
   ]
     .filter(Boolean)
@@ -478,7 +477,7 @@ function BlockTile({ block, nested = false }: { block: Block; nested?: boolean }
         type="button"
         aria-label={
           external
-            ? `${block.name}, opens ${block.external?.host ?? ""} outside Snowblocks${personal ? ", only you see it" : ""}`
+            ? `${block.name}, opens ${block.external?.host ?? ""} outside Snowblocks${personal ? ", personal" : ""}`
             : hint
         }
         aria-current={active ? "page" : undefined}
@@ -490,7 +489,7 @@ function BlockTile({ block, nested = false }: { block: Block; nested?: boolean }
         }
         {...drag}
         {...paletteProps(block.hue)}
-        className={cn(TILE, "tile-rail", block.app ? "plate" : "tile")}
+        className={cn(TILE, "tile-rail", logoAppOf(block) ? "plate" : "tile")}
       >
         <Glyph block={block} />
         {/* One small mark, never two: whoever put it there knows that it opens outside. */}
@@ -637,7 +636,7 @@ function FolderRows({
                 aria-hidden
                 className={cn(
                   "rail-mini grid size-full place-items-center rounded-(--r-xs) [--plate-zoom:1.35]",
-                  block.app ? "plate" : "tile",
+                  logoAppOf(block) ? "plate" : "tile",
                 )}
                 {...paletteProps(block.hue)}
               >

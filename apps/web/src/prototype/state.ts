@@ -42,9 +42,11 @@ export type BlockDetails = {
   /** The whole address, such as "https://crm.example.com". */
   address: string;
   hue: number;
-  /** An icon by name, or null for the first letter. See shared/glyphs.ts. */
+  /** An icon by name, LOGO for that of a known app, or null for the first letter. */
   glyph: string | null;
 };
+/** Picks the app's own logo instead of an icon from shared/glyphs.ts. */
+export const LOGO = "logo";
 
 /** A block that was added here. A native one needs no more than its id. */
 export type AddedBlock = {
@@ -53,6 +55,8 @@ export type AddedBlock = {
   app?: string;
   /** What an external block is called and where it opens. */
   details?: BlockDetails;
+  /** The repository a custom block was added from. */
+  repository?: string;
   /** Added by this member for themselves. */
   personal?: true;
 };

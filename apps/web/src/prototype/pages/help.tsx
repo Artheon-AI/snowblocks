@@ -36,8 +36,8 @@ function GettingAround() {
       </p>
       <p>
         {manages
-          ? "The plus below the blocks adds one for everyone, or an app that only you see. It also brings back what you removed from your rail."
-          : "The plus below the blocks adds an app that only you see, and brings back what you removed from your rail. The Owner and Admins add blocks for everyone."}
+          ? "The plus below the blocks adds one for everyone, or an app just for you. It also brings back what you removed from your rail."
+          : "The plus below the blocks adds an app just for you, and brings back what you removed from your rail. The Owner and Admins add blocks for everyone."}
       </p>
       <p>
         Search finds blocks, records, pages, settings, and other workspaces, while Home shows what

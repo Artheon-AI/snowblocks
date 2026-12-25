@@ -142,7 +142,7 @@ function useEntries(): Entry[] {
         kind: "block",
         title: block.name,
         ...(external && block.external
-          ? { note: block.personal ? `${block.external.host}, only you` : block.external.host }
+          ? { note: block.personal ? `${block.external.host}, personal` : block.external.host }
           : {}),
         label: "Block",
         about: `${block.about} ${appOf(block.app)?.also ?? ""}`.trim(),
@@ -250,7 +250,9 @@ function useEntries(): Entry[] {
       });
     command(
       manages ? "Add a block" : "Add to your rail",
-      manages ? "For everyone here, or an app just for you" : "Apps that only you see",
+      manages
+        ? "From Snowblocks, an app you use or a custom one"
+        : "Apps you use, and what is off your rail",
       Plus,
       () => openOverlay("add"),
     );

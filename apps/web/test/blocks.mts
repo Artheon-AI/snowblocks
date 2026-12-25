@@ -36,7 +36,7 @@ export const crm = {
 };
 
 /** The layout of someone who never arranged anything. */
-export const unarranged = { version: 0, entries: [], changed: {} };
+export const unarranged = { version: 0, entries: [], off: [], changed: {} };
 
 /** Read a list, and prove that it holds exactly the changes its position says. */
 export function reader(database: Postgres) {

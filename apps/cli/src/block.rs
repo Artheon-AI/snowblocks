@@ -24,7 +24,8 @@ pub(crate) const GROUP: Group = Group {
         Entry {
             name: "list",
             about: "Lists the blocks in the order of your rail.",
-            help: "In JSON, position is where NAME block watch --after can go on from.",
+            help: "Those that you took off your rail are listed apart, in JSON under off_rail. \
+                   There,  position is where NAME block watch --after can go on from.",
             operations: &["listBlocks"],
             who: MEMBERS,
             look: None,
@@ -131,11 +132,14 @@ pub(crate) const GROUP: Group = Group {
         },
         Entry {
             name: "arrange",
-            about: "Moves blocks and folders in your own rail.",
-            help: "Nobody else's rail changes. Several move together, in the order you give.\n\n\
+            about: "Moves blocks in your own rail, takes them off it or brings them back.",
+            help: "Nobody else's rail changes. Several move together, in the order you give. A \
+                   block that you take off stays off on all your devices, also after someone \
+                   changes it.\n\n\
                    Examples:\n  \
                    NAME block arrange Slack Gmail --first\n  \
-                   NAME block arrange HubSpot Apollo --folder Sales",
+                   NAME block arrange HubSpot Apollo --folder Sales\n  \
+                   NAME block arrange Stripe --off",
             operations: &["arrangeBlocks"],
             who: "Only members of a workspace have a rail in it.",
             look: Some("block list"),
@@ -253,7 +257,9 @@ fn look_options() -> [Arg; 2] {
 }
 
 fn arrange_options() -> Vec<Arg> {
-    const PLACES: [&str; 6] = ["first", "last", "before", "after", "folder", "reset"];
+    const PLACES: [&str; 8] = [
+        "first", "last", "before", "after", "folder", "off", "back", "reset",
+    ];
     let place = |id: &'static str, help| {
         let others = PLACES.into_iter().filter(move |other| *other != id);
         Arg::new(id).long(id).help(help).conflicts_with_all(others)
@@ -269,9 +275,11 @@ fn arrange_options() -> Vec<Arg> {
         place("before", "In front of this block or folder").value_name("BLOCK"),
         place("after", "Behind this block or folder").value_name("BLOCK"),
         place("folder", "Into this folder, which is made if there is none").value_name("NAME"),
+        flag("off", "Off your rail, until you bring it back"),
+        flag("back", "Back to the end of your rail, if it is off"),
         flag(
             "reset",
-            "Without folders, in the order the blocks were added",
+            "All blocks, without folders, in the order they were added",
         ),
     ]
 }
@@ -293,6 +301,7 @@ fn answer(place: &Place, rail: &Rail, blocks: &Value) -> Value {
         "workspace": place.shown,
         "position": blocks["position"],
         "blocks": rail.blocks(blocks),
+        "off_rail": rail.off(blocks),
     })
 }
 
@@ -540,14 +549,15 @@ async fn remove(work: &mut Work<'_>) -> Result<Value, Outcome> {
 
 async fn arrange(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let typed = work.typed;
-    let goes = ["first", "last", "reset"]
+    let goes = ["first", "last", "off", "back", "reset"]
         .iter()
         .any(|id| typed.get_flag(id))
         || ["before", "after", "folder"]
             .iter()
             .any(|id| typed.contains_id(id));
     if !goes {
-        let next = "Add --first, --last, --before BLOCK, --after BLOCK or --folder NAME.";
+        let next = "Add --first, --last, --before BLOCK, --after BLOCK, --folder NAME, \
+                    --off or --back.";
         return Err(Problem::new("usage", "It is not clear where to.", next).into());
     }
     let place = work.workspace().await?;
@@ -604,6 +614,21 @@ fn moved(rail: Rail, blocks: &Value, typed: &ArgMatches) -> Result<(Rail, Vec<St
             things.push(thing);
         }
     }
+    let wrong = |message| {
+        let next = "Name another place, or other blocks.";
+        Problem::new("wrong_place", message, next)
+    };
+    // What is so already was not changed by this.
+    if typed.get_flag("off") {
+        let touched = things.iter().filter(|id| !rail.is_off(id)).cloned();
+        let touched = touched.collect();
+        return Ok((rail.take_off(&things).map_err(wrong)?, touched));
+    }
+    if typed.get_flag("back") {
+        let touched = things.iter().filter(|id| rail.is_off(id)).cloned();
+        let touched = touched.collect();
+        return Ok((rail.bring_back(&things).map_err(wrong)?, touched));
+    }
     let mut touched = things.clone();
     let beside = text("before").or(text("after")).map(find).transpose()?;
     let beside = beside.unwrap_or_default();
@@ -629,10 +654,7 @@ fn moved(rail: Rail, blocks: &Value, typed: &ArgMatches) -> Result<(Rail, Vec<St
     } else {
         To::Last
     };
-    let rail = rail.place(&things, &to).map_err(|message| {
-        let next = "Name another place, or other blocks.";
-        Problem::new("wrong_place", message, next)
-    })?;
+    let rail = rail.place(&things, &to).map_err(wrong)?;
     Ok((rail, touched))
 }
 
@@ -663,17 +685,31 @@ fn address(typed: &str) -> String {
 fn listed(answer: &Value, here: &Here) -> Text {
     let workspace = &answer["workspace"];
     let blocks = answer["blocks"].as_array().map_or(&[][..], Vec::as_slice);
-    let count = match blocks.len() {
-        0 => "no blocks yet".to_owned(),
-        many => counted(many, "block"),
+    let off = answer["off_rail"].as_array().map_or(0, Vec::len);
+    let count = match (blocks.len() + off, off) {
+        (0, _) => "no blocks yet".to_owned(),
+        (many, 0) => counted(many, "block"),
+        (many, off) => format!("{}, {off} off your rail", counted(many, "block")),
     };
-    let list = Text::title(text(&workspace["name"]), &count).rows(&rows(blocks));
+    let list = rail(Text::title(text(&workspace["name"]), &count), answer);
     if ["owner", "admin"].contains(&text(&workspace["role"])) {
         list.next(&here.command("block add NAME"))
-    } else if blocks.is_empty() {
+    } else if blocks.is_empty() && off == 0 {
         list
+    } else if blocks.is_empty() {
+        list.next(&here.command("block arrange BLOCK --back"))
     } else {
         list.next(&here.command("block arrange BLOCK --first"))
+    }
+}
+
+/// Below a title, what is on the rail and then what is off it.
+fn rail(title: Text, answer: &Value) -> Text {
+    let of = |field: &str| answer[field].as_array().map_or(&[][..], Vec::as_slice);
+    let text = title.rows(&rows(of("blocks")));
+    match of("off_rail") {
+        [] => text,
+        off => text.line("Off your rail:").rows(&rows(off)),
     }
 }
 
@@ -761,8 +797,10 @@ fn removed(answer: &Value, here: &Here) -> Text {
 /// The new rail is the answer, so nothing is left to look at.
 fn arranged(answer: &Value, _: &Here) -> Text {
     let workspace = text(&answer["workspace"]["name"]);
-    let blocks = answer["blocks"].as_array().map_or(&[][..], Vec::as_slice);
-    Text::done(&format!("Arranged your own rail in {workspace}")).rows(&rows(blocks))
+    rail(
+        Text::done(&format!("Arranged your own rail in {workspace}")),
+        answer,
+    )
 }
 
 #[cfg(test)]
@@ -823,6 +861,25 @@ mod tests {
 
 "
         );
+        // What someone took off stands apart.
+        answer["off_rail"] = json!([block("Shop", &Value::Null)]);
+        answer["blocks"] = json!([block("CRM", &Value::Null)]);
+        assert_eq!(
+            shown(listed, &answer),
+            "
+  North Sea  2 blocks, 1 off your rail
+
+  CRM  https://one.example/
+
+  Off your rail:
+
+  Shop  https://one.example/
+
+  Next: snowblocks block add NAME -w 'North Sea'
+
+"
+        );
+        answer["off_rail"] = json!([]);
         // Who may not add a block is not told to.
         answer["workspace"]["role"] = "viewer".into();
         answer["blocks"] = json!([]);

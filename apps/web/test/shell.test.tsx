@@ -110,7 +110,7 @@ const instance: typeof fetch = async (input) => {
     if (path === `${at}/blocks`) {
       const list = {
         ...{ position: 1, mark: "first", restored: false, blocks },
-        layout: { version: 0, entries: [], changed: {} },
+        layout: { version: 0, entries: [], off: [], changed: {} },
         workspace: { name: workspace.name, version: 0 },
       };
       await listing;

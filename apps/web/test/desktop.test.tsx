@@ -134,7 +134,7 @@ beforeEach(() => {
       return reply({
         ...{ position: 1, mark: "first", restored: false },
         blocks: [crm],
-        layout: { version: 0, entries: [], changed: {} },
+        layout: { version: 0, entries: [], off: [], changed: {} },
         workspace: { name: north.name, version: 0 },
       });
     if (args.path === "/api/sessions")

@@ -133,6 +133,8 @@ pub struct Layout {
     /// The position of the change that saved it. 0 if none did.
     pub version: i64,
     pub entries: Vec<LayoutEntry>,
+    /// The IDs of the blocks that the member took off their rail.
+    pub off: Vec<String>,
     pub changed: BTreeMap<String, String>,
 }
 

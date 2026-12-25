@@ -249,8 +249,20 @@ async fn inside(
 
 /// Every place in a layout that holds a block and has a name instead of an ID.
 fn names_of_blocks(layout: &mut Value) -> Vec<&mut Value> {
-    let entries = layout["entries"].as_array_mut().into_iter().flatten();
-    entries
+    let Some(layout) = layout.as_object_mut() else {
+        return Vec::new();
+    };
+    let (mut entries, mut off) = (None, None);
+    for (part, value) in layout {
+        match part.as_str() {
+            "entries" => entries = value.as_array_mut(),
+            "off" => off = value.as_array_mut(),
+            _ => {}
+        }
+    }
+    let on = entries
+        .into_iter()
+        .flatten()
         .filter_map(Value::as_object_mut)
         .flat_map(|entry| {
             let (mut alone, mut together) = (None, None);
@@ -262,7 +274,8 @@ fn names_of_blocks(layout: &mut Value) -> Vec<&mut Value> {
                 }
             }
             alone.into_iter().chain(together.into_iter().flatten())
-        })
+        });
+    on.chain(off.into_iter().flatten())
         .filter(|value| value.as_str().is_some_and(|value| !is_id(value)))
         .collect()
 }

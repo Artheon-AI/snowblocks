@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT version, entries AS \"entries: Json<Vec<LayoutEntry>>\",\n            changed AS \"changed: Json<BTreeMap<String, String>>\", mark_at($1, version) AS \"mark!\"\n        FROM layouts WHERE membership_id = $2",
+  "query": "SELECT version, entries AS \"entries: Json<Vec<LayoutEntry>>\",\n            off AS \"off: Json<Vec<String>>\",\n            changed AS \"changed: Json<BTreeMap<String, String>>\", mark_at($1, version) AS \"mark!\"\n        FROM layouts WHERE membership_id = $2",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,17 @@
       },
       {
         "ordinal": 2,
+        "name": "off: Json<Vec<String>>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "layouts",
+            "name": "off"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "changed: Json<BTreeMap<String, String>>",
         "type_info": "Jsonb",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "mark!",
         "type_info": "Text",
         "origin": "Expression"
@@ -53,8 +64,9 @@
       false,
       false,
       false,
+      false,
       null
     ]
   },
-  "hash": "74688735842107a53edddd7f94c37846d68f03f30947c4eb2f0489b9564fea06"
+  "hash": "039eb1699d166a27676684449997b178940cd391b3195795de395535a89af038"
 }

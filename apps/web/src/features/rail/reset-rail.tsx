@@ -6,7 +6,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 
-/** Asks before all of a person's folders and their order go. */
+/** Asks before all that a person did to their rail goes. */
 export function ResetRail({
   reset,
   finalFocus,
@@ -18,8 +18,8 @@ export function ResetRail({
     <AlertDialogContent finalFocus={finalFocus}>
       <AlertDialogTitle>Reset your rail?</AlertDialogTitle>
       <AlertDialogDescription>
-        Your folders go, and the blocks return to the order they were added in. This only changes
-        your own rail, on all your devices.
+        Blocks you took off come back, your folders go, and all blocks return to the order they were
+        added in. This only changes your own rail, on all your devices.
       </AlertDialogDescription>
       <div className="mt-2 flex justify-end gap-2">
         <AlertDialogCancel

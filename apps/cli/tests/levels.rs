@@ -80,7 +80,7 @@ async fn answer(State((level, seen)): State<(u32, Seen)>, request: Request) -> J
             { "workspace_id": ID, "membership_id": ID, "name": "North", "role": "owner" },
         ] }),
         "blocks" => json!({ "position": 1, "mark": "first", "restored": false, "blocks": [block],
-            "layout": { "version": 0, "entries": [], "changed": {} },
+            "layout": { "version": 0, "entries": [], "off": [], "changed": {} },
             "workspace": { "name": "North", "version": 0 } }),
         _ => json!({ "position": 2, "block": block }),
     })

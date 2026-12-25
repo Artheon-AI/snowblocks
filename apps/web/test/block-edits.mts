@@ -475,13 +475,13 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
 
   // Removing asks first. A change made since then is shown before it goes.
   const confirm = page.getByRole("alertdialog");
-  await button("Remove").press("Enter");
+  await button("Remove from workspace").press("Enter");
   await confirm.getByRole("heading", { name: "Remove Newer from North?" }).waitFor();
   await inTheMiddle(page);
   await page.keyboard.press("Escape");
   await confirm.waitFor({ state: "hidden" });
-  await focused(button("Remove"));
-  await button("Remove").press("Enter");
+  await focused(button("Remove from workspace"));
+  await button("Remove from workspace").press("Enter");
   await unseen({ name: "Payroll" }, async () => {
     await confirm.getByRole("button", { name: "Remove" }).press("Enter");
     await confirm.getByText(/This block changed since you opened this/).waitFor();
@@ -491,8 +491,8 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   // The same goes for a change that arrives while the question is open.
   await page.keyboard.press("Escape");
   await confirm.waitFor({ state: "hidden" });
-  await focused(button("Remove"));
-  await button("Remove").press("Enter");
+  await focused(button("Remove from workspace"));
+  await button("Remove from workspace").press("Enter");
   await confirm.getByRole("heading", { name: "Remove Payroll from North?" }).waitFor();
   assert.equal(await confirm.getByText(/This block changed/).count(), 0);
   await elsewhere({ name: "Wages" });
@@ -511,7 +511,7 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   await alex.heading("Payroll");
   assert.equal(await page.getByRole("tab").count(), 2);
   // An older read is still on its way when the removal commits, and so is its reply.
-  await button("Remove").press("Enter");
+  await button("Remove from workspace").press("Enter");
   const oldList = await nextRequest(page, "**/blocks").holdsReply();
   await page.route(/\/changes$/, (route) => route.fulfill(startOver), { times: 1 });
   await alex.recheck();
@@ -567,7 +567,7 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
       await name.fill("Handbook");
       await name.press("Enter");
     } else {
-      await button("Remove").press("Enter");
+      await button("Remove from workspace").press("Enter");
       await confirm.getByRole("button", { name: "Remove" }).press("Enter");
     }
     await late.done;
@@ -673,7 +673,7 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
     "removal, interrupted": async () => {
       const block = await create("Asked");
       const dev = await start(block);
-      await dev.button("Remove").press("Enter");
+      await dev.button("Remove from workspace").press("Enter");
       await dev.page.route("**/api/**", (route) => route.abort());
       await dev.confirm.getByRole("button", { name: "Remove" }).press("Enter");
       await dev.says(/Could not confirm that Asked was removed/);
@@ -695,7 +695,7 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
     "removal, already gone": async () => {
       const block = await create("Beaten");
       const dev = await start(block);
-      await dev.button("Remove").press("Enter");
+      await dev.button("Remove from workspace").press("Enter");
       await cutOff(dev.page);
       await removed(await remove(north, block));
       await dev.confirm.getByRole("button", { name: "Remove" }).press("Enter");
@@ -725,7 +725,7 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
         await route.fulfill({ json: old });
       });
       await create("Missed by removal");
-      await dev.button("Remove").press("Enter");
+      await dev.button("Remove from workspace").press("Enter");
       await dev.confirm.getByRole("button", { name: "Remove" }).press("Enter");
       await dev.heading("Welcome back, dev");
       await dev.button("Could not check blocks. Retry").waitFor();
@@ -778,7 +778,7 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
     "access ended": async () => {
       const block = await create("Private");
       const dev = await start(block);
-      await dev.button("Remove").press("Enter");
+      await dev.button("Remove from workspace").press("Enter");
       await removed(await remove(north, block));
       await dev.recheck();
       await dev.confirm.waitFor({ state: "hidden" });

@@ -511,6 +511,161 @@ export async function browserArrange(database: Postgres, browser: Browser) {
       await bea.shows("A B C D");
       return bea;
     },
+    // Bea is a Viewer. What she does not use leaves her rail on both her devices, and nobody
+    // else notices.
+    "off the rail": async () => {
+      const w = await world("Off", "A", "B", "C", "D");
+      const bea = await start(w, { username: "bea" });
+      const phone = await start(w, {
+        username: "bea",
+        viewport: { width: 430, height: 800 },
+      });
+      const alex = await start(w, { username: "alex" });
+      const { page, item } = bea;
+      const heard: Promise<string>[] = [];
+      alex.page.on("response", (r) => heard.push(r.text().catch(() => "")));
+      const alexSaw = await watch(alex.page);
+      await phone.menu();
+      const put = page.getByRole("button", { name: "Put back on my rail" });
+      const undo = (device: Device) => device.page.getByRole("button", { name: "Undo" });
+      const says = (words: string) =>
+        page.locator('[aria-live="polite"]').filter({ hasText: words }).waitFor({
+          state: "attached",
+        });
+
+      // Only the first of the two removals is there for her.
+      await bea.tile("C").focus();
+      await bea.tile("C").press("Shift+F10");
+      await item("Remove from my rail").waitFor();
+      assert.equal(await page.getByRole("menuitem", { name: /workspace/ }).count(), 0);
+      await delay(100);
+      await item("Remove from my rail").press("Enter");
+      await bea.shows("A B D");
+      await says("C is off your rail");
+      // The keyboard goes on beside it.
+      await bea.focused(bea.tile("D"));
+      await phone.shows("A B D");
+      w.here["C"] = (await w.rename("C", "Chat")).block;
+      await alex.shows("A B Chat D");
+      await page.getByText("Chat is off your rail").first().waitFor();
+      for (const device of [bea, phone]) await device.shows("A B D");
+      // Undo puts it where it was, and gives the keyboard to it.
+      await undo(bea).press("Enter");
+      for (const device of [bea, phone]) await device.shows("A B Chat D");
+      await bea.focused(bea.tile("Chat"));
+      await undo(bea).waitFor({ state: "detached" });
+
+      // Search still finds it, and its page puts it back at the end.
+      await bea.choose(bea.tile("Chat"), "Remove from my rail");
+      await phone.shows("A B D");
+      // The keyboard goes back to the rail a moment after the menu closes.
+      await delay(100);
+      await page.keyboard.press("Control+k");
+      await page.getByRole("combobox").fill("Chat");
+      await page.getByRole("combobox").press("Enter");
+      await put.press("Enter");
+      for (const device of [bea, phone]) await device.shows("A B D Chat");
+      await says("Chat is 4 of 4 in your rail");
+      await put.waitFor({ state: "detached" });
+      // So does its link.
+      await bea.choose(bea.tile("Chat"), "Remove from my rail");
+      await phone.shows("A B D");
+      await page.goto(`${w.address}?page=block-${w.here["C"]!.block_id}`);
+      await bea.heading("Chat");
+      await put.waitFor();
+      await bea.shows("A B D");
+
+      // The last one in a folder takes the folder with it, and Undo brings both back.
+      await bea.choose(bea.tile("B"), "Move to", "Create a folder");
+      await bea.shows("A [New folder: B] D");
+      await bea.choose(bea.tile("B"), "Remove from my rail");
+      await bea.shows("A D");
+      await phone.shows("A D");
+      await undo(bea).press("Enter");
+      await bea.shows("A [New folder: B] D");
+      await phone.shows("A [New folder+1] D");
+      await bea.choose(bea.tile("B"), "Remove from my rail");
+      await phone.shows("A D");
+
+      // On a phone it is said in front of the menu that it was done in.
+      await phone.choose(phone.tile("D"), "Remove from my rail");
+      await phone.shows("A");
+      await undo(phone).tap();
+      for (const device of [bea, phone]) await device.shows("A D");
+
+      // Added again it is another block, and new for everyone.
+      await w.remove("C");
+      await w.create("Chat");
+      await bea.shows("A D Chat");
+      // A reset brings the others back.
+      await bea.choose(bea.tile("A"), "Reset your rail…");
+      const question = page.getByRole("alertdialog", { name: "Reset your rail?" });
+      await question.getByRole("button", { name: "Reset" }).press("Enter");
+      for (const device of [bea, phone]) await device.shows("A B D Chat");
+
+      // Alex's rail never lacked a block, and all he was told is his own.
+      const own = ["A B C D", "A B Chat D", "A B D", "A B D Chat"];
+      for (const rail of await alexSaw()) assert(own.includes(rail), `Alex saw ${rail}`);
+      const traffic = (await Promise.all(heard)).join("\n");
+      assert(traffic.includes("Chat"), "Nothing was recorded");
+      assert.doesNotMatch(traffic, /"off":\["/);
+      assert(!traffic.includes("New folder"));
+
+      // The Owner has both, and the one for everyone asks first.
+      await alex.tile("D").focus();
+      await alex.tile("D").press("Shift+F10");
+      await alex.item("Remove from my rail").waitFor();
+      await delay(100);
+      await alex.item("Remove from workspace…").press("Enter");
+      const sure = alex.page.getByRole("alertdialog", { name: "Remove D from Off?" });
+      await sure.getByText("It disappears for everyone in Off.").waitFor();
+      await alex.page.keyboard.press("Escape");
+      await sure.waitFor({ state: "hidden" });
+      await alex.focused(alex.tile("D"));
+      await bea.shows("A B D Chat");
+      await alex.context.close();
+      await phone.context.close();
+      return bea;
+    },
+    "off the rail on one device while the other moves it": async () => {
+      const w = await world("Both", "A", "B", "C", "D");
+      const [one, two] = [await start(w), await start(w)];
+      const hold = () => [one, two].forEach((device) => device.net.hold("layout"));
+      // Out of a folder, while the other puts something beside it. Both are kept.
+      await one.choose(one.tile("B"), "Move to", "Create a folder");
+      await one.choose(one.tile("C"), "Move to", "New folder");
+      await one.shows("A [New folder: B C] D");
+      await two.folder("New folder").press("Enter");
+      await two.shows("A [New folder: B C] D");
+      hold();
+      await one.choose(one.tile("B"), "Remove from my rail");
+      await two.choose(two.tile("D"), "Move to", "New folder");
+      const [off, into] = [
+        await one.net.edit(false, "layout"),
+        await two.net.edit(false, "layout"),
+      ];
+      assert.equal(await off.answer(), 200);
+      assert.equal(await into.answer(), 409);
+      for (const device of [one, two]) await device.net.open("layout");
+      for (const device of [one, two]) await device.shows("A [New folder: C D]");
+      // The same block: what is saved first stays, and the other device says so.
+      hold();
+      await one.choose(one.tile("A"), "Remove from my rail");
+      await one.shows("[New folder: C D]");
+      await two.choose(two.tile("A"), "Move to", "Move to the bottom");
+      await two.shows("[New folder: C D] A");
+      const [late, first] = [
+        await one.net.edit(false, "layout"),
+        await two.net.edit(false, "layout"),
+      ];
+      assert.equal(await first.answer(), 200);
+      assert.equal(await late.answer(), 409);
+      for (const device of [one, two]) await device.net.open("layout");
+      for (const device of [one, two]) await device.shows("[New folder: C D] A");
+      await one.notice.getByText("You changed the same thing on another device").waitFor();
+      await two.context.close();
+      return one;
+    },
     "by finger": async () => {
       const w = await world("Touch", "CRM", "Tasks", "Docs", "Mail", "Chat", "Wiki");
       const cam = await start(w, { viewport: { width: 320, height: 568 } });

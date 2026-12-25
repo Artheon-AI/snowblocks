@@ -69,7 +69,11 @@ A **custom block** that its author has published as a **plugin** for other peopl
 A collection of **blocks** a member groups together in their **personal layout**. A folder changes where that member finds a block and has no effect on access.
 
 **Personal layout**:
-One member's arrangement of the **blocks** installed in a **workspace**. The order and **folders** follow that member across **clients** and leave other members' layouts unchanged.
+One member's arrangement of the **blocks** installed in a **workspace**. It has two parts: the order and **folders** of the blocks on their rail, and the blocks that are **off the rail**. It follows that member across **clients** and leaves other members' layouts unchanged.
+
+**Off the rail**:
+A **block** that one member took off their own rail stays off it until they put it back. It stays in the **workspace**, and search, links and access to it are as before. A block that the **personal layout** does not mention is new, and stands at the end of the rail.
+_Avoid_: Hidden, removed
 
 **Plugin**:
 An installable package that can add one or more **blocks** or extend what an existing **block** can do.

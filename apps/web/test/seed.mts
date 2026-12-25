@@ -151,9 +151,9 @@ export async function checkSeed(a: Postgres, b: Postgres) {
       const { workspaces } = await done<Directory>(["api", "listWorkspaces", "--as", name]);
       for (const workspace of workspaces) {
         const within = ["--as", name, "--workspace", workspace.name];
-        const { blocks, layout } = await done<Snapshot & { layout: { entries: Entry[] } }>([
-          ...["api", "listBlocks", ...within],
-        ]);
+        const { blocks, layout } = await done<
+          Snapshot & { layout: { entries: Entry[]; off: string[] } }
+        >([...["api", "listBlocks", ...within]]);
         const nameOf = (id: string) => blocks.find((block) => block.block_id === id)!.name;
         all.push({
           name,
@@ -167,6 +167,7 @@ export async function checkSeed(a: Postgres, b: Postgres) {
               ? nameOf(entry.block)
               : [entry.folder.name, entry.folder.paint, entry.folder.blocks.map(nameOf)],
           ),
+          off: layout.off.map(nameOf),
         });
       }
     }
@@ -176,6 +177,7 @@ export async function checkSeed(a: Postgres, b: Postgres) {
       role: string;
       blocks: unknown[];
       layout: unknown[];
+      off: string[];
     }[];
   }
 
@@ -198,6 +200,10 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   for (const { blocks } of first) assert(blocks.length >= 5, "A company has few blocks");
   const folders = first[0]!.layout.filter((entry) => Array.isArray(entry));
   assert(folders.length >= 2, "Adam has no folders");
+  assert(
+    first.some(({ off }) => off.length),
+    "Nobody has a block off their rail",
+  );
   const { people: listed } = await done<{
     people: { name: string; workspaces: { name: string; role: string }[] }[];
   }>(["dev", "people"]);

@@ -77,6 +77,12 @@ async fn a_package_is_checked_and_unpacked_under_its_version() {
     let running = "0.1.0".parse().unwrap();
     let newest = place.releases.newest(&running).await.unwrap();
     assert_eq!(newest.version, "0.2.0".parse().unwrap());
+    // Text as it is. The first releases have none.
+    let notes = [
+        "Accounts have <b>names</b> and photos.",
+        "Snowblocks updates itself with one command.",
+    ];
+    assert_eq!(newest.notes, notes);
     let versions = place.path("versions");
     let unpacked = place
         .releases

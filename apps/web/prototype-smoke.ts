@@ -91,10 +91,15 @@ for (const overlay of [
   "add:Ledgerly",
   "choose-blocks",
   "choose-apps",
-  "add-app",
-  "add-app:n8n",
-  "add-app:jira",
-  "add-app:make",
+  "choose-apps/own",
+  "choose-apps/app:jira",
+  "add/own",
+  "add/app:n8n",
+  "add/app:jira",
+  "add/app:make",
+  "add/app:confluence",
+  "add/app:notion",
+  "add/repository",
   "edit-block:linear",
   "remove-block:linear",
   "remove-block:crm",
@@ -107,25 +112,25 @@ for (const overlay of [
   cases.push(`o=${overlay}`);
   cases.push(`o=${overlay}&device=phone&theme=dark`);
 }
-// The three windows in which blocks are picked, in every way they can be laid out.
-const SETUP = "at=start&scenario=first";
-for (const logos of ["large", "medium", "small"]) {
-  for (const words of ["yes", "no"]) {
-    const how = `${SETUP}&o=choose-blocks&logos=${logos}&words=${words}`;
-    cases.push(how, `${how}&look=compact&theme=dark`);
-    cases.push(`${how}&device=tablet`, `${how}&device=phone`);
-  }
-  for (const apps of ["full", "medium"]) {
-    const how = `${SETUP}&o=choose-apps&logos=${logos}&apps=${apps}`;
-    cases.push(how, `${how}&look=compact&theme=dark`);
-    cases.push(`${how}&device=tablet`, `${how}&device=phone`);
-    for (const sections of ["headings", "tabs", "beside"]) {
-      const plus = `o=add&rail=off&logos=${logos}&apps=${apps}&sections=${sections}`;
-      cases.push(`${plus}&role=admin`, `${plus}&role=editor&look=compact&theme=dark`);
-      cases.push(`${plus}&device=tablet`, `${plus}&role=viewer&device=phone`);
-    }
-  }
+// The three windows in which blocks are picked: every tab, for every role, in both looks.
+const SETUP = "at=start&scenario=first&o=choose";
+for (const window of [
+  `${SETUP}-blocks`,
+  `${SETUP}-apps`,
+  "o=add/native&rail=off",
+  "o=add/external",
+  "o=add/custom",
+  "o=add&rail=off&role=editor",
+  "o=add&rail=off&role=viewer",
+]) {
+  cases.push(window, `${window}&look=compact&theme=dark`);
+  cases.push(`${window}&device=tablet`, `${window}&device=phone`);
 }
+// Whatever opens over Settings takes its place.
+for (const overlay of ["add", "edit-block:linear", "remove-block:crm"])
+  cases.push(`set=workspace/blocks&o=${overlay}`);
+cases.push("at=b/crm/companies&peek=company:halden&pm=c&o=add");
+cases.push("at=b/crm/companies&peek=company:halden&pm=c&set=you/preferences");
 for (const device of ["desktop", "tablet", "phone"]) {
   cases.push(`at=start&scenario=first&device=${device}`);
   for (const rail of ["both", "twice"]) cases.push(`at=home&rail=${rail}&device=${device}`);
@@ -193,6 +198,15 @@ for (const ws of ["advisory", "sandbox"]) cases.push(`ws=${ws}`);
 const failures: string[] = [];
 let done = 0;
 
+/** How many columns a window lists its blocks in, or none for a case that opens none. */
+function columnsOf(query: string): number | undefined {
+  const phone = query.includes("device=phone");
+  if (query.includes("o=add/custom")) return phone ? 1 : 2;
+  if (/o=(choose-blocks|add\/native)/.test(query)) return phone ? 3 : 6;
+  if (/o=(choose-apps|add\/external)(&|$)/.test(query)) return phone ? 4 : 6;
+  return undefined;
+}
+
 async function check(page: Page, query: string) {
   const errors: string[] = [];
   const onError = (error: Error) => errors.push(error.message);
@@ -213,12 +227,32 @@ async function check(page: Page, query: string) {
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
+  const { windows, columns, cut } = await page.evaluate(() => {
+    const seen = (each: Element) => each.checkVisibility({ visibilityProperty: true });
+    const tiles = [...document.querySelectorAll<HTMLElement>("[data-tile], [data-here]")].filter(
+      (tile) => !tile.closest("section[aria-label='Off your rail']"),
+    );
+    return {
+      windows: [...document.querySelectorAll("[role=dialog], [role=alertdialog]")].filter(seen)
+        .length,
+      columns: new Set(tiles.map((tile) => Math.round(tile.getBoundingClientRect().left))).size,
+      cut: tiles
+        .map((tile) => tile.querySelector<HTMLElement>(".truncate.font-medium"))
+        .filter((name) => name && name.scrollWidth > name.clientWidth)
+        .map((name) => name?.textContent),
+    };
+  });
   page.off("pageerror", onError);
+  const wide = columnsOf(query);
   const failed = FAILED.find((phrase) => text.includes(phrase));
   if (failed) failures.push(`${query}\n    drew "${failed}"`);
   else if (errors.length > 0) failures.push(`${query}\n    ${errors[0]}`);
   else if (text.trim().length < 20) failures.push(`${query}\n    drew an empty page`);
   else if (overflow > 1) failures.push(`${query}\n    scrolls sideways by ${overflow}px`);
+  else if (windows > 1) failures.push(`${query}\n    shows ${String(windows)} windows at once`);
+  else if (wide && columns !== wide)
+    failures.push(`${query}\n    stands in ${String(columns)} columns instead of ${String(wide)}`);
+  else if (cut.length > 0) failures.push(`${query}\n    cuts the name of ${cut.join(", ")}`);
   done += 1;
 }
 
@@ -345,16 +379,29 @@ const expectRail =
       throw new Error(`The rail holds ${found.join(", ")}`);
   };
 const PLUS = 'nav [data-rail="add"]';
+const tab = (name: "Snowblocks" | "External" | "Custom") =>
+  click(`nav[aria-label="Kinds of blocks"] button:has-text("${name}")`);
+const BACK = "[role=dialog] button[aria-label='Back']";
+/** What the focus has to be on, so that the keyboard goes on from there. */
+const expectFocus =
+  (selector: string): Step =>
+  async (page) => {
+    await page.waitForFunction((value) => document.activeElement?.matches(value), selector, {
+      timeout: 4000,
+    });
+  };
+const scrollTop = (page: Page) =>
+  page.evaluate(() => document.querySelector("[data-scroll]")?.scrollTop ?? 0);
 const NATIVE = [
   "Leads",
   "Outreach",
   "CRM",
   "Booking",
-  "Automations",
   "Advertising",
   "Content",
   "Knowledge",
   "Projects",
+  "Automations",
 ];
 const listWidth = (page: Page) =>
   page.evaluate(
@@ -504,7 +551,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       click("[role=dialog] [role=checkbox][aria-label='Advertising']"),
       click("[role=dialog] button:text-is('Add 7 blocks')"),
       expectVisible("[aria-label='Choose your blocks, done']"),
-      expectRail(["leads", "outreach", "crm", "booking", "automations", "knowledge", "projects"]),
+      expectRail(["leads", "outreach", "crm", "booking", "knowledge", "projects", "automations"]),
       click("button:has-text('Skip setup')"),
       click("[role=alertdialog] button:has-text('Skip setup')"),
       expectUrl("at=home"),
@@ -553,10 +600,14 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       click("[data-pick=gmail]"),
       click("[data-pick=gmail]"),
       expectVisible("[role=dialog] button:text-is('Add 1 app')"),
-      // Backing out of the address leaves the app unticked.
+      // Going back from the address leaves the app unticked, and the rest as it was.
       click("[data-pick=jira]"),
-      press("Escape"),
+      expectFocus("[role=dialog] input"),
+      expectGone("[data-pick=gmail]"),
+      click(BACK),
       expectVisible("[data-pick=jira][aria-checked=false]"),
+      expectVisible("[data-pick=attio][aria-checked=true]"),
+      expectFocus("[data-pick=jira]"),
       click("[data-pick=jira]"),
       type("tidewater"),
       expectText("https://tidewater.atlassian.net"),
@@ -568,6 +619,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       type("https://ledgerly.example.com"),
       press("Enter"),
       expectVisible("[data-pick=own][aria-checked=true]"),
+      expectFocus("[data-pick=own]"),
       click("[role=dialog] button:text-is('Add 3 apps')"),
       expectGone("[role=dialog]"),
       expectRail(["attio", "jira", "own"]),
@@ -579,6 +631,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     query: "at=home",
     steps: [
       click(PLUS),
+      tab("External"),
       click("button:has-text('Add your own app')"),
       type("Ledger"),
       press("Tab"),
@@ -621,9 +674,104 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
         const name = await page.getByLabel("Name", { exact: true }).inputValue();
         if (name !== "Ledgerly") throw new Error(`The name is filled in as "${name}"`);
       },
-      // Escape closes the form and leaves the window behind it.
-      press("Escape"),
+      // Back leads to the search, and Escape closes the window with the form in it.
+      click(BACK),
       expectText("No app called “Ledgerly” here"),
+      async (page) => {
+        const typed = await page.locator("[role=dialog] input").inputValue();
+        if (typed !== "Ledgerly") throw new Error(`The search holds "${typed}"`);
+      },
+      click("button:has-text('Add Ledgerly')"),
+      press("Escape"),
+      expectGone("[role=dialog]"),
+    ],
+  },
+  {
+    name: "Back from a form finds the list where it was left",
+    query: "at=home",
+    steps: [
+      click(PLUS),
+      tab("External"),
+      async (page) => {
+        await page.locator("[data-scroll]").evaluate((list) => {
+          list.scrollTop = 60;
+        });
+        const before = await scrollTop(page);
+        if (before === 0) throw new Error("The list does not scroll, so this checks nothing");
+        await page.locator('[data-offer="n8n"]').click();
+        await page.locator(BACK).click();
+        await page.locator('[data-offer="n8n"]').waitFor();
+        const after = await scrollTop(page);
+        if (Math.abs(after - before) > 1)
+          throw new Error(`The list went from ${String(before)} to ${String(after)}`);
+      },
+      expectFocus('[data-offer="n8n"]'),
+      expectVisible('nav[aria-label="Kinds of blocks"] [aria-current=true]:text-is("External")'),
+      // On the page of a form, too, the close button closes the window.
+      click("button:has-text('Add your own app')"),
+      click("[role=dialog] button[aria-label='Close']"),
+      expectGone("[role=dialog]"),
+    ],
+  },
+  {
+    name: "add an app twice, under a name of its own, and give it another picture",
+    query: "at=home",
+    steps: [
+      click(PLUS),
+      tab("External"),
+      expectVisible('button[data-offer="notion"][aria-label*="Add another"]'),
+      click('[data-offer="notion"]'),
+      expectText("Add another Notion"),
+      async (page) => {
+        const name = page.getByLabel("Name", { exact: true });
+        if ((await name.inputValue()) !== "Notion 2") throw new Error("The name is not filled in");
+        const address = await page.getByLabel("Web address").inputValue();
+        if (!address.startsWith("https://")) throw new Error("The address is not filled in");
+      },
+      expectVisible("[role=dialog] label:has(input[aria-label='Notion logo']:checked)"),
+      expectGone("[role=dialog] :text-is('Colour')"),
+      type("Notion"),
+      press("Enter"),
+      expectText("You already have “Notion”. Use another name."),
+      press("Meta+a"),
+      type("Team wiki"),
+      press("Enter"),
+      expectText("Team wiki is on everyone’s rail"),
+      press("Escape"),
+      // The logo stays under another name. Another picture asks for a colour, and the logo returns.
+      expectVisible('nav [data-block].plate[aria-label^="Team wiki"]'),
+      click('nav [data-block][aria-label^="Team wiki"]'),
+      click("main [aria-label^='Edit']"),
+      click("[role=dialog] label:has(input[aria-label='First letter'])"),
+      expectVisible("[role=dialog] :text-is('Colour')"),
+      click("[role=dialog] button:has-text('Save')"),
+      expectGone('nav [data-block].plate[aria-label^="Team wiki"]'),
+      click("main [aria-label^='Edit']"),
+      click("[role=dialog] label:has(input[aria-label='Notion logo'])"),
+      expectGone("[role=dialog] :text-is('Colour')"),
+      click("[role=dialog] button:has-text('Save')"),
+      expectVisible('nav [data-block].plate[aria-label^="Team wiki"]'),
+    ],
+  },
+  {
+    name: "add a custom block from the link of its repository",
+    query: "at=home",
+    steps: [
+      click(PLUS),
+      tab("Custom"),
+      expectGone("[role=dialog] :text-is('Everyone')"),
+      click("button:has-text('Add from a repository')"),
+      type("deal room"),
+      press("Enter"),
+      expectText("Use a link such as"),
+      press("Meta+a"),
+      type("https://github.com/acme/deal-room"),
+      press("Enter"),
+      expectText("Deal room is on everyone’s rail"),
+      expectVisible('nav [data-block][aria-label^="Deal room"]'),
+      press("Escape"),
+      click('nav [data-block][aria-label^="Deal room"]'),
+      expectVisible("main"),
     ],
   },
   {
@@ -662,16 +810,17 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     query: "at=home",
     steps: [
       click(PLUS),
+      tab("External"),
       click(
         "[role=dialog] [role=radio]:has-text('Just me'), [role=dialog] label:has-text('Just me')",
       ),
       click('[data-offer="slack"]'),
       press("Escape"),
       click('[data-block="my-slack"]'),
-      expectText("Only you see this block"),
+      expectVisible("main :text-is('Personal')"),
       click("main button:has-text('Share with everyone')"),
       click("[role=alertdialog] button:has-text('Share')"),
-      expectGone("text=Only you see this block"),
+      expectGone("main :text-is('Personal')"),
       rightClick('[data-block$="slack"]'),
       expectVisible("[role=menuitem]:has-text('Remove from workspace')"),
       expectGone("[role=menuitem]:has-text('Share')"),
@@ -682,12 +831,15 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     query: "at=home&rail=own",
     steps: [
       click(PLUS),
+      tab("External"),
       click('[data-offer="gmail"]'),
+      expectText("Add another Gmail"),
+      press("Enter"),
       press("Escape"),
-      expectVisible('nav [data-block="gmail"]'),
+      expectVisible('nav [data-block][aria-label^="Gmail 2"]'),
       expectVisible('nav [data-block="my-gmail"]'),
       click('nav [data-block="my-gmail"]'),
-      expectText("Only you see this block"),
+      expectVisible("main :text-is('Personal')"),
       expectGone("main button:has-text('Share')"),
     ],
   },
@@ -711,12 +863,17 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
   },
   {
     name: "tabs list one kind each, search looks through all, and a custom block is added",
-    query: "at=home&sections=tabs",
+    query: "at=home",
     steps: [
       click(PLUS),
-      expectVisible('[role=dialog] :text("Find and qualify prospects")'),
+      // Native blocks that are here are ticked and do nothing. One is missing.
+      expectVisible('div[data-here]:has-text("CRM")'),
+      click('[data-offer="advertising"]'),
+      expectVisible('nav [data-block="advertising"]'),
+      expectVisible('div[data-here]:has-text("Advertising")'),
+      expectGone("[role=dialog] :text-is('Everyone')"),
       expectGone('[data-offer="partner-desk"]'),
-      click('nav[aria-label="Kinds of blocks"] button:has-text("Custom")'),
+      tab("Custom"),
       expectText("From the community"),
       click('[data-offer="partner-desk"]'),
       expectVisible('nav [data-block="partner-desk"]'),
@@ -726,20 +883,45 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       press("Meta+a"),
       type("hubspot"),
       expectVisible('[data-offer="hubspot"]'),
-      click('nav[aria-label="Kinds of blocks"] button:has-text("External")'),
+      tab("External"),
       expectVisible('[data-offer="attio"]'),
+      expectVisible("[role=dialog] :text-is('Everyone')"),
     ],
   },
   {
-    name: "add an app with one click and undo it in the window",
+    name: "what is off the rail stands above the tabs and comes back with a press",
+    query: "at=home&rail=off",
+    steps: [
+      click(PLUS),
+      tab("Custom"),
+      click('section[aria-label="Off your rail"] button:has-text("Content")'),
+      expectVisible('nav [data-block="content"]'),
+      expectText("Content is on your rail"),
+      click("[data-notice] button:has-text('Undo')"),
+      expectGone('nav [data-block="content"]'),
+      tab("Snowblocks"),
+      click('[role=dialog] [data-scroll] [data-offer="content"]'),
+      expectVisible('nav [data-block="content"]'),
+    ],
+  },
+  {
+    name: "add an app with one press, and take it back in the notice and not on its tile",
     query: "at=home",
     steps: [
       click(PLUS),
+      tab("External"),
       click('[data-offer="apollo"]'),
       expectVisible('nav [data-block="apollo"]'),
       expectVisible("[role=dialog]"),
       click('[data-offer="apollo"]'),
+      expectText("Add another Apollo"),
+      expectVisible('nav [data-block="apollo"]'),
+      click(BACK),
+      expectText("Apollo is on everyone’s rail"),
+      click("[data-notice] button:has-text('Undo')"),
       expectGone('nav [data-block="apollo"]'),
+      expectGone("[data-notice]"),
+      expectFocus('[data-offer="apollo"]'),
     ],
   },
   {
@@ -770,8 +952,14 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       expectGone("[role=dialog] button[aria-label='Remove Outreach']"),
       expectGone('nav [data-block="outreach"]'),
       click("[role=dialog] button:has-text('Add a block')"),
+      // One window at a time: Settings steps aside and is there again afterwards.
+      expectGone('nav[aria-label="Settings scope"]'),
       click('[data-offer="outreach"]'),
       expectVisible('nav [data-block="outreach"]'),
+      press("Escape"),
+      expectVisible("[role=dialog] button[aria-label='Remove Outreach']"),
+      press("Escape"),
+      expectGone("[role=dialog]"),
     ],
   },
   {
@@ -814,7 +1002,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       press("Escape"),
       click('[data-block="my-n8n"]'),
       expectText("https://tidewater.app.n8n.cloud"),
-      expectText("Only you see this block"),
+      expectVisible("main :text-is('Personal')"),
       expectGone("main button:has-text('Share')"),
       click("main [aria-label^='Remove']"),
       click("[role=alertdialog] button:has-text('Remove')"),
@@ -1246,6 +1434,32 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       click("[role=dialog] button:has-text('Deals')"),
       expectUrl("at=b/crm/deals"),
       expectGone("[role=dialog]"),
+    ],
+  },
+  {
+    name: "on a phone, a form takes the place of the list in the same sheet",
+    query: "at=home&device=phone",
+    phone: true,
+    steps: [
+      click('[aria-label="Open navigation"]'),
+      click('[role=dialog] [data-rail="add"]'),
+      expectVisible('nav[aria-label="Kinds of blocks"]'),
+      expectGone('nav[aria-label="Workspace navigation"]'),
+      tab("External"),
+      async (page) => {
+        const height = async () => (await page.locator("[role=dialog]").boundingBox())?.height;
+        await page.waitForTimeout(300);
+        const before = await height();
+        await page.locator('[data-offer="n8n"]').click();
+        await page.locator("text=Instance name").waitFor({ timeout: 4000 });
+        const after = await height();
+        if (before !== after)
+          throw new Error(`The sheet went from ${String(before)} to ${String(after)}`);
+        if ((await page.locator("[role=dialog]").count()) !== 1) throw new Error("A second sheet");
+      },
+      click(BACK),
+      expectFocus('[data-offer="n8n"]'),
+      expectVisible('[data-offer="attio"]'),
     ],
   },
   {

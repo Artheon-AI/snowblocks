@@ -2,9 +2,10 @@
 use clap::builder::PossibleValuesParser;
 use clap::{Arg, ArgAction, ArgMatches};
 use serde_json::{Map, Value, json};
+use snowblocks_local::catalog::{App, Ask, Catalog};
 
 use crate::ask::text;
-use crate::lookup::one;
+use crate::lookup::{choices, one};
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
 use crate::rail::{Rail, To};
@@ -32,21 +33,65 @@ pub(crate) const GROUP: Group = Group {
             text: listed,
         },
         Entry {
+            name: "apps",
+            about: "Lists the ready-made apps that you can add by name.",
+            help: "Examples:\n  NAME block apps\n  NAME block apps CRM",
+            // The list is part of this program.
+            operations: &[],
+            who: MEMBERS,
+            look: None,
+            options: || {
+                vec![
+                    value(
+                        "words",
+                        "WORDS",
+                        "Only those with these words in their names, job or description",
+                    )
+                    .num_args(0..),
+                ]
+            },
+            run: |work| Box::pin(apps(work)),
+            text: offered,
+        },
+        Entry {
             name: "add",
             about: "Adds a block for everyone in the workspace.",
-            help: "Example:\n  NAME block add Notion notion.so --icon book",
+            help: "A ready-made app needs only its name and gets its logo. NAME block apps lists \
+                   them. Any other app needs its address too.\n\n\
+                   Examples:\n  \
+                   NAME block add Notion\n  \
+                   NAME block add Notion --name \"Client wiki\"\n  \
+                   NAME block add Salesforce --part acme\n  \
+                   NAME block add Timesheets time.example.com --icon tasks",
             operations: &["addBlock"],
             who: MANAGERS,
             look: Some("block list"),
             options: || {
                 let mut all = vec![
-                    value("name", "NAME", "What everyone calls it").required(true),
+                    value(
+                        "app",
+                        "NAME",
+                        "A ready-made app by its name or ID, or what everyone calls yours",
+                    )
+                    .required(true),
                     value(
                         "address",
                         "ADDRESS",
-                        "Where the app is, such as crm.example.com",
+                        "Where your own app is, such as crm.example.com",
                     )
-                    .required(true),
+                    .conflicts_with_all(["name", "part"]),
+                    value(
+                        "name",
+                        "NAME",
+                        "What everyone calls a ready-made app, if not by its own name",
+                    )
+                    .long("name"),
+                    value(
+                        "part",
+                        "PART",
+                        "Your part of its address, such as acme in acme.atlassian.net",
+                    )
+                    .long("part"),
                 ];
                 all.extend(look_options());
                 all
@@ -121,6 +166,16 @@ pub(crate) const GROUP: Group = Group {
                    password.",
         },
         Refusal {
+            reason: "app_unavailable",
+            message: "This instance does not offer this app.",
+            next: "Add it with its name and its address.",
+        },
+        Refusal {
+            reason: "no_logo",
+            message: "This block stands for no ready-made app, so it has no logo.",
+            next: "Choose another icon, or none for its first letter.",
+        },
+        Refusal {
             reason: "block_changed",
             message: "Someone else changed this block meanwhile, so nothing was saved.",
             next: "Look at it again, then decide.",
@@ -147,7 +202,8 @@ pub(crate) const GROUP: Group = Group {
 const COLOURS: [&str; 9] = [
     "blue", "teal", "green", "amber", "orange", "red", "pink", "violet", "slate",
 ];
-const ICONS: [&str; 17] = [
+const ICONS: [&str; 18] = [
+    LOGO,
     "contacts",
     "building",
     "mail",
@@ -166,6 +222,8 @@ const ICONS: [&str; 17] = [
     "support",
     "globe",
 ];
+/// The logo of the ready-made app that a block stands for.
+const LOGO: &str = "logo";
 /// The first letter of the name in place of an icon.
 const NO_ICON: &str = "none";
 
@@ -187,7 +245,7 @@ fn look_options() -> [Arg; 2] {
         value(
             "icon",
             "ICON",
-            "The picture on its tile, or none for its first letter",
+            "The picture on its tile, with logo for that of its app and none for its first letter",
         )
         .long("icon")
         .value_parser(PossibleValuesParser::new(icons)),
@@ -238,8 +296,150 @@ fn answer(place: &Place, rail: &Rail, blocks: &Value) -> Value {
     })
 }
 
+async fn apps(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    // Only so that the next command names it. Nobody has to choose one to look around.
+    let place = work.workspace().await;
+    if work.text("workspace").is_some() {
+        place?;
+    }
+    let words = work.typed.get_many::<String>("words");
+    let words = words.into_iter().flatten().cloned().collect::<Vec<_>>();
+    let words = words.join(" ");
+    let catalog = Catalog::today();
+    let found = catalog.search(&words);
+    let apps: Vec<_> = found
+        .into_iter()
+        .map(|app| described(catalog, app))
+        .collect();
+    Ok(json!({ "searched": words, "apps": apps }))
+}
+
+fn described(catalog: &Catalog, app: &App) -> Value {
+    let ask = app.ask.as_ref().map(|ask| {
+        json!({
+            "part": ask.label,
+            "example": ask.placeholder,
+            "after": ask.after,
+            "hint": ask.hint,
+            "hosted": ask.hosted,
+        })
+    });
+    json!({
+        "id": app.id,
+        "name": app.name,
+        "job": catalog.job(app),
+        "about": app.about,
+        "also": app.also,
+        "address": app.address,
+        "ask": ask,
+        "logo": app.logo,
+    })
+}
+
+/// The ready-made app with this name or ID.
+fn ready_made(wanted: &str) -> Result<&'static App, Problem> {
+    let catalog = Catalog::today();
+    let named = |app: &&App| {
+        let names = [Some(&app.id), Some(&app.name), app.short.as_ref()];
+        let mut names = names.into_iter().flatten();
+        names.any(|name| name.eq_ignore_ascii_case(wanted.trim()))
+    };
+    if let Some(app) = catalog.offered().find(named) {
+        return Ok(app);
+    }
+    let what = "ready-made app";
+    let all = |apps: Vec<&App>| -> Vec<_> {
+        let apps = apps.into_iter();
+        apps.map(|app| described(catalog, app)).collect()
+    };
+    // By another name, or else by one that looks like it.
+    let close = all(catalog.search(wanted));
+    let mut problem = if (1..=5).contains(&close.len()) {
+        let close: Vec<_> = close.iter().collect();
+        let message = format!("There is no {what} {wanted}.");
+        Problem::new("unknown_name", message, "Did you mean this?")
+            .with("choices", choices(&close, "id", "name"))
+    } else {
+        match one(
+            what,
+            wanted,
+            &all(catalog.offered().collect()),
+            "id",
+            "name",
+        ) {
+            Err(problem) => problem,
+            Ok(_) => Problem::new("unknown_name", "Nothing has this name.", "Check the name."),
+        }
+    };
+    problem.next += " Any other app needs its ADDRESS after its name.";
+    Err(problem)
+}
+
+/// The address of an app that has another one for each customer. Asks for their part of it.
+fn own_address(work: &Work<'_>, app: &App, ask: &Ask) -> Result<String, Outcome> {
+    let Ask {
+        label,
+        placeholder,
+        after,
+        hint,
+        hosted,
+    } = ask;
+    let example = format!("such as {placeholder} in {placeholder}{after}");
+    let hosted = hosted.then_some(" For a server of your own, give its whole address.");
+    let hosted = hosted.unwrap_or_default();
+    let next = format!("{hint} Give it with --part, {example}.{hosted}");
+    let name = &app.name;
+    let typed = work.text("part").map(str::to_owned).or_else(|| {
+        let question = Text::default()
+            .line(&format!("{hint}{hosted}"))
+            .waiting(&format!(
+                "Type your {} for {name}, {example}.",
+                label.to_lowercase()
+            ));
+        work.missing(&question)
+            .filter(|typed| !typed.trim().is_empty())
+    });
+    let Some(typed) = typed else {
+        let message = format!("{name} has another address for each customer. Nothing was added.");
+        return Err(Problem::new("part_missing", message, next).into());
+    };
+    let whole = !hosted.is_empty() && typed.contains(['.', ':']);
+    let found = ask
+        .address(&typed)
+        .or_else(|| whole.then(|| address(&typed)));
+    found.ok_or_else(|| {
+        let message = format!(
+            "This is no {} for {name}. Nothing was added.",
+            label.to_lowercase()
+        );
+        Problem::new("wrong_part", message, next).into()
+    })
+}
+
 async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    let wanted = work.text("app").unwrap_or_default();
+    let own = work.text("address").map(address);
+    let app = own.is_none().then(|| ready_made(wanted)).transpose()?;
     let place = work.workspace().await?;
+    let destination = match app {
+        None => own.unwrap_or_default(),
+        Some(app) => {
+            let asked = work.text("part").is_some();
+            match (&app.address, &app.ask) {
+                (_, Some(ask)) => {
+                    if !asked {
+                        work.only(&["owner", "admin"], &place, MANAGERS)?;
+                    }
+                    own_address(work, app, ask)?
+                }
+                (Some(address), None) if !asked => address.clone(),
+                _ => {
+                    let message = format!("{} has the same address for everyone.", app.name);
+                    return Err(Problem::new("usage", message, "Leave out --part.").into());
+                }
+            }
+        }
+    };
     let blocks = work.blocks(&place).await?;
     let used = |colour: &&str| {
         let all = blocks["blocks"].as_array();
@@ -250,16 +450,18 @@ async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
         let free = COLOURS.iter().find(|colour| !used(colour));
         free.unwrap_or(&COLOURS[0])
     });
+    let icon = work.text("icon").or(app.map(|_| LOGO));
     let saved = work
         .call(
             "addBlock",
             json!({
                 "workspace": place.context,
                 "seen": seen(&blocks),
-                "name": work.text("name"),
-                "destination": work.text("address").map(address),
+                "name": work.text("name").or(app.map(|app| &*app.name)).unwrap_or(wanted),
+                "destination": destination,
+                "app": app.map(|app| &app.id),
                 "paint": colour,
-                "glyph": work.text("icon").filter(|icon| *icon != NO_ICON),
+                "glyph": icon.filter(|icon| *icon != NO_ICON),
             }),
         )
         .await?;
@@ -467,12 +669,39 @@ fn listed(answer: &Value, here: &Here) -> Text {
     };
     let list = Text::title(text(&workspace["name"]), &count).rows(&rows(blocks));
     if ["owner", "admin"].contains(&text(&workspace["role"])) {
-        list.next(&here.command("block add NAME ADDRESS"))
+        list.next(&here.command("block add NAME"))
     } else if blocks.is_empty() {
         list
     } else {
         list.next(&here.command("block arrange BLOCK --first"))
     }
+}
+
+fn offered(answer: &Value, here: &Here) -> Text {
+    let apps = answer["apps"].as_array().map_or(&[][..], Vec::as_slice);
+    let searched = text(&answer["searched"]);
+    if apps.is_empty() {
+        return Text::title("Ready-made apps", &format!("none for {searched}"))
+            .line("You can add any app by its name and address.")
+            .next(&here.command("block add NAME ADDRESS"));
+    }
+    let mut rows = Vec::new();
+    let mut last = "";
+    for app in apps {
+        let job = text(&app["job"]);
+        if job != last {
+            rows.push(Row::new(job, ""));
+        }
+        last = job;
+        rows.push(Row::new(text(&app["name"]), text(&app["about"])).inside(true));
+    }
+    let count = match searched {
+        "" => apps.len().to_string(),
+        _ => format!("{} for {searched}", apps.len()),
+    };
+    Text::title("Ready-made apps", &count)
+        .rows(&rows)
+        .next(&here.command("block add NAME"))
 }
 
 /// In the order of the rail, the blocks of a folder below its name.
@@ -590,7 +819,7 @@ mod tests {
     Old    https://one.example/
   Mail     https://one.example/
 
-  Next: snowblocks block add NAME ADDRESS -w 'North Sea'
+  Next: snowblocks block add NAME -w 'North Sea'
 
 "
         );

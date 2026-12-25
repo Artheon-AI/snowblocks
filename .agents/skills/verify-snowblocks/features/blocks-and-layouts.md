@@ -5,6 +5,7 @@ A workspace has blocks that lead to the apps a team uses. Everyone sees the same
 ## Sub-features
 
 - **Add, edit, remove**, for the Owner and Admins.
+- **Ready-made apps:** a block made from one has its logo, or a letter or symbol instead. Adding one by name works only in the command line so far.
 - **Open:** a block's page shows the address, and its link opens the app.
 - **Live changes:** open pages of others follow without a reload.
 - **Conflicts:** a second change to the same field is never saved over the first.
@@ -21,14 +22,28 @@ A workspace has blocks that lead to the apps a team uses. Everyone sees the same
 
 ```sh
 AT=$(just snowblocks block list -w Tidewell --as mia | jq .position)
-just snowblocks block add Notion notion.so --colour slate --icon book -w Tidewell --as adam
-just snowblocks block edit Notion --name "Team notes" -w Tidewell --as nora
+just snowblocks block add Notes notes.example --colour slate --icon book -w Tidewell --as adam
+just snowblocks block edit Notes --name "Team notes" -w Tidewell --as nora
 just snowblocks block watch --after $AT --changes 2 -w Tidewell --as mia
 just snowblocks block remove "Team notes" -w Tidewell --as nora
 just snowblocks block list -w Tidewell --as mia
 ```
 
 Mia is told of both changes in order, one line for each, and then `"ended": "changes"`. The last list has no Team notes.
+
+```sh
+just snowblocks block apps CRM --as nora
+just snowblocks block apps GoHighLevel --as nora
+just snowblocks block add Notion --name "Board notes" -w Tidewell --as nora
+just snowblocks block add Salesforce --part acme -w Tidewell --as nora
+just snowblocks block edit Salesforce --icon none --name Accounts -w Tidewell --as nora
+just snowblocks block edit Accounts --icon logo -w Tidewell --as nora
+just snowblocks block add n8n -w Tidewell --as nora
+```
+
+The first two list six CRMs and HighLevel. Board notes has `"app": "notion"` and `"glyph": "logo"`, and Accounts opens `acme.my.salesforce.com` with its logo again in the end. The last is refused with `part_missing`, because every customer of n8n has another address. In a terminal a person is asked for their part. The seed has two blocks for Notion, **Wiki** and **Client wiki** in Adam's folder **Knowledge**, and n8n with an address of Tidewell's own. **Handbook**, **Analytics** and **Xero** are apps of their own with a symbol.
+
+In a browser, open **Client wiki** and **Edit**. **Icon** starts with **Notion logo** and **First letter**. **Colour** appears once another icon than the logo is chosen.
 
 ```sh
 just snowblocks block edit Linear --name Taken -w Tidewell --as felix

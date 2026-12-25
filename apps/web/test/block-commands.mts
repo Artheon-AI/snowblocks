@@ -13,6 +13,7 @@ type Listed = {
   position: number;
   blocks: (Block & { folder: { name: string } | null })[];
 };
+type Offered = { apps: { id: string; name: string; job: string; logo: string }[] };
 type Changed = { position: number; block: Block };
 type Told = { change: string; block?: Block; was?: { name: string }; workspace?: { name: string } };
 /** Every character that shows nothing by itself, other than the end of a line. */
@@ -51,6 +52,90 @@ export async function checkBlockCommands(database: Postgres) {
   async function rail(username: string, workspace = "North") {
     const { blocks } = await done<Listed>(as(username, ["list"], workspace));
     return blocks.map(({ name, folder }) => (folder ? `${folder.name}/${name}` : name));
+  }
+  /** Apps that are ready-made, by their names alone. */
+  async function addApps() {
+    const added = async (...args: string[]) =>
+      (await done<Changed>(as("alex", ["add", ...args]))).block;
+    const notion = { app: "notion", glyph: "logo", destination: "https://app.notion.com/" };
+    const blocks = [await added("Notion"), await added("notion", "--name", "Client wiki")];
+    assert.partialDeepStrictEqual(blocks, [
+      { name: "Notion", ...notion },
+      { name: "Client wiki", ...notion },
+    ]);
+    // Each customer of Salesforce has another address, and only their part of it is asked for.
+    const salesforce = {
+      ...{ name: "Salesforce", app: "salesforce", glyph: "logo" },
+      destination: "https://acme.my.salesforce.com/",
+    };
+    blocks.push(await added("Salesforce", "--part", "acme"));
+    assert.partialDeepStrictEqual(blocks[2]!, salesforce);
+    const typed = await inTerminal(as("alex", ["add", "Salesforce"]), {
+      types: [["such as acme in", "acme"]],
+    });
+    assert.equal(typed.code, 0, typed.text);
+    assert.match(typed.text, /such as acme in acme\.my\.salesforce\.com/);
+    // People run this one on servers of their own too.
+    const own = await added("n8n", "--part", "https://n8n.acme.example/home");
+    assert.partialDeepStrictEqual(own, {
+      app: "n8n",
+      destination: "https://n8n.acme.example/home",
+    });
+
+    // The logo is a choice like any other, for as long as the block stands for the app.
+    const edited = async (...args: string[]) =>
+      (await done<Changed>(as("alex", ["edit", "Client wiki", ...args]))).block;
+    for (const [icon, glyph] of [
+      ["none", null],
+      ["book", "book"],
+      ["logo", "logo"],
+    ] as const)
+      assert.partialDeepStrictEqual(await edited("--icon", icon), { app: "notion", glyph });
+    const no = { outcome: "refused", error: "no_logo", status: 422 } as const;
+    await fails(1, no, as("alex", ["edit", "CRM", "--icon", "logo"]));
+
+    // Nothing is added as long as something is missing or wrong.
+    const before = await rail("alex");
+    const stopped = async (error: string, ...args: string[]) =>
+      fails(2, { outcome: "not_run", error }, as("alex", ["add", ...args]));
+    const missing = await stopped("part_missing", "Salesforce");
+    assert.match(missing.next, /--part[^]*acme\.my\.salesforce\.com/);
+    await stopped("wrong_part", "Salesforce", "--part", "https://acme.example");
+    await stopped("usage", "Notion", "--part", "acme");
+    const other = await stopped("unknown_name", "GoHighLevel");
+    assert.deepEqual(
+      other.choices?.map(({ id }) => id),
+      ["highlevel"],
+    );
+    assert.match((await stopped("unknown_name", "Timesheets")).next, /ADDRESS/);
+    assert.deepEqual(await rail("alex"), before);
+
+    // The list needs no workspace, and finds an app by its other names and its job.
+    const found = async (...words: string[]) =>
+      (await done<Offered>(as("cam", ["apps", ...words], null))).apps;
+    const [highlevel, ...rest] = await found("GoHighLevel");
+    assert.partialDeepStrictEqual(highlevel, { id: "highlevel", logo: "highlevel.png" });
+    assert.equal(rest.length, 0);
+    const crms = await found("CRM");
+    assert.deepEqual(crms.map(({ id }) => id).sort(), [
+      ...["attio", "highlevel", "hubspot", "pipedrive", "salesforce", "twenty"],
+    ]);
+    assert((await found()).length > crms.length);
+    assert.deepEqual(await found("nothing", "like", "this"), []);
+
+    for (const [args, text] of [
+      [["apps", "CRM"], /Ready-made apps {2}6 for CRM\n\n {2}CRM\n[^]* HighLevel +Agency suite/],
+      [["apps", "zzz"], /none for zzz[^]*block add NAME ADDRESS/],
+      [["add", "Notion"], /✓ Added Notion for everyone in North/],
+      [["add", "GoHighLevel"], /✗[^]*Did you mean this\?[^]*HighLevel/],
+    ] as const) {
+      const shown = await inTerminal(as("alex", [...args]));
+      assert.match(shown.text, text);
+      for (const line of shown.text.split("\n")) assert(line.length <= 80, line);
+    }
+    // Two of the same name cannot be told apart by it.
+    for (const { app, block_id } of (await done<Listed>(as("alex", ["list"]))).blocks)
+      if (app) await done(as("alex", ["remove", block_id]));
   }
   for (const username of ["alex", "bea", "cam", "guest"])
     assert.equal((await signIn(username)).code, 0);
@@ -181,6 +266,8 @@ export async function checkBlockCommands(database: Postgres) {
   // An agent in a terminal can ask for JSON.
   const asked = await inTerminal([...list, "--json"]);
   assert.deepEqual(JSON.parse(asked.text), await done(list));
+
+  await addApps();
 
   // A name that fits two blocks or two workspaces stops the command, and both are listed.
   const twin = await done<Changed>(as("alex", ["add", "CRM", "other.example"]));

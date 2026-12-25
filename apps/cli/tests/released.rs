@@ -69,7 +69,8 @@ fn it_contains_nothing_of_ours() {
         ("snowblocks_cli_dev", "our program"),
         (password, "the password of the seed"),
         ("tidewell", "the seed"),
-        ("--as", "advice to use --as"),
+        // With the space, because the linker may put "--" right before a text that starts with "as".
+        ("--as ", "advice to use --as"),
         ("just snowblocks", "advice to use just"),
         ("record.jsonl", "the record of calls"),
     ] {

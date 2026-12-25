@@ -77,12 +77,21 @@ pub(crate) enum Failure {
     PictureChanged,
     /// No such picture, or none that whoever asks may see.
     PictureUnavailable,
+    /// Nothing here can update this instance: its image comes from Docker Compose, or somebody
+    /// built it.
+    NoUpdater,
+    /// Nothing answered where the releases are.
+    NoReleases,
+    /// What answered there is not a list of versions that we signed.
+    ReleaseRefused,
     /// Too many attempts at this in the last minute.
     RateLimited,
     /// Too many attempts at this in the last day.
     TooManyToday,
     /// Too many others wait for the same work. It says nothing about whoever asks.
     Busy,
+    /// The instance is being updated, so it did not even look at the request.
+    Updating,
     Unavailable,
 }
 
@@ -130,6 +139,9 @@ impl IntoResponse for Failure {
             | Self::DomainNeedsIp
             | Self::DomainChanged
             | Self::PictureChanged
+            | Self::NoUpdater
+            | Self::NoReleases
+            | Self::ReleaseRefused
             | Self::InvitationLimit => StatusCode::CONFLICT,
             Self::BlockUnavailable
             | Self::PictureUnavailable
@@ -146,7 +158,7 @@ impl IntoResponse for Failure {
             | Self::SignInUsed
             | Self::SignInRefused
             | Self::SignInExpired => StatusCode::GONE,
-            Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Updating | Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
         };
         (status, Json(self)).into_response()
     }

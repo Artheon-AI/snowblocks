@@ -88,7 +88,11 @@ type Half = {
   /** What was done by then. */
   then: string;
   ends: "failed" | "returned" | "updated";
+  /** The power goes, and then the database takes a while. The server of the version that leads
+   * waits for it and must not start in between, or it changes the data that was just put back. */
+  slow?: true;
 };
+const slow = "/etc/systemd/system/snowblocks-database.service.d";
 const stopped = "systemctl stop snowblocks snowblocks-database";
 const copied = 'cp -a $d/postgres "$c"';
 /** The new version changed the database, and is stopped again. */
@@ -114,7 +118,7 @@ const halves: Half[] = [
     then: `${stopped}; ${copied}`,
   },
   {
-    ...{ what: "the new one changed something", stage: "starting", ends: "returned" },
+    ...{ what: "the new one changed something", stage: "starting", ends: "returned", slow: true },
     then: `${stopped}; ${copied}; ${led}; ${changed}`,
   },
   {
@@ -181,12 +185,15 @@ export async function finishesHalves(used: Used) {
       ...{ began: 1, closed_at: 2, opened_at: null, problem: null, reachable: false },
       copy: half.stage === "looking" || half.stage === "downloading" ? null : copy,
     };
-    const cut = at % 2 === 0;
+    const cut = half.slow ?? at % 2 === 0;
     const started = await pids(used);
     await used.rule(`set -e; p=/opt/snowblocks; d=/var/lib/snowblocks; new=${versions.new}
       n=$p/versions/$new; c=$d/${copy}; echo '${JSON.stringify(journal)}' >/etc/snowblocks/update.json
       ${late ? "ln -sfn versions/" + versions.old + " $p/updater" : "cp -a /root/new/opt/versions/$new $n"}
       ${half.then}; sync`);
+    if (half.slow)
+      await used.rule(`date +%s >/root/cut; sleep 1; mkdir ${slow}; printf '[Service]\\nExecStartPre=/bin/sleep 1\\n' >${slow}/slow.conf
+        systemctl daemon-reload`);
     const what = `${half.stage}: ${half.what}${cut ? ", and the power went" : ""}`;
     try {
       if (cut) await machine.cutPower();
@@ -205,6 +212,11 @@ export async function finishesHalves(used: Used) {
         "It is the database of the new version",
       );
       assert.deepEqual(await everything(used), old);
+      if (half.slow) {
+        const starts = "journalctl --unit snowblocks --since @$(cat /root/cut) --output cat";
+        assert.equal(await used.rule(`${starts} | grep -c '^Started '`), "1", "Another one ran");
+        await used.rule(`rm -r ${slow}; systemctl daemon-reload`);
+      }
     } catch (error) {
       throw new Error(`Stopped while ${what}`, { cause: error });
     }

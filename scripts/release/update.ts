@@ -99,7 +99,7 @@ export async function updates(used: Used) {
   assert.match(text, /"status":"updating"/);
   const refused = await asks(used, "blocks/add", block(used, "Lost"));
   assert.equal(refused.status, 503, refused.text);
-  assert.equal(refused.json()["error"], "unavailable");
+  assert.equal(refused.json()["error"], "updating");
   assert.match((await visit(machine, "/")).text, /<div id="root">/);
   const status = await server(place, "status", { code: 1 });
   assert.equal(status.error, "updating", status.said);

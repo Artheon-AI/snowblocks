@@ -62,6 +62,7 @@ mod store;
 mod table;
 mod text;
 mod update;
+mod version;
 mod watch;
 mod work;
 mod workspace;

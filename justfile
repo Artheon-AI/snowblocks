@@ -195,6 +195,7 @@ test-snowblocks: build-rust
     node apps/web/test/instance.mts --only=account-commands
     node apps/web/test/instance.mts --only=picture-commands
     node apps/web/test/instance.mts --only=address-commands
+    node apps/web/test/instance.mts --only=version-commands
     node apps/web/test/instance.mts --only=levels
     node apps/web/test/instance.mts --only=waiting-commands
     node apps/web/test/instance.mts --only=seed
@@ -317,7 +318,7 @@ test-desktop: build-rust web-build build-desktop-host
     node apps/web/test/desktop.mts
 
 # Let the desktop app set up a server on this machine, in a folder of its own, and remove it (macOS with Apple silicon).
-test-machine-desktop: build-rust web-build build-desktop-host release-files-here
+test-machine-desktop: build-rust web-build build-desktop-host release-files-newer
     node apps/web/test/desktop.mts --machine
 
 # Open the real desktop app on synthetic data in its own profile. Ctrl-C removes everything it created.

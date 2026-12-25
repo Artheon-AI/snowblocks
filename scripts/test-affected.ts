@@ -205,7 +205,6 @@ try {
     "build-rust",
     "web-build",
     "build-database-tests",
-    "release-files-here",
     "release-files-newer",
   ];
   writeFileSync(

@@ -8,8 +8,8 @@ use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 use serde_json::{Value, json};
 use snowblocks_setup::{
     Administrator as Person, Connect, Part, Plan, State, Status, System, Trouble, UPDATER, Version,
-    WayOut, Who, administrators, has_data, let_start, link, recover, set_up, start,
-    starts_by_itself, status, stop, uninstall,
+    WayOut, Who, administrators, has_data, last_update, let_start, link, recover, set_up, start,
+    starts_by_itself, status, stop, this_system, uninstall,
 };
 
 use crate::administrator::Administrator;
@@ -218,6 +218,17 @@ pub(crate) async fn run(
         "uninstall" => remove(system, Some(&server.plan), typed, call, asks),
         _ => Err(Problem::new("usage", "This command does nothing.", "")),
     }
+}
+
+/// Whether the server at this address belongs to this machine and is being updated. Everybody may
+/// read that, also while the server does not answer.
+pub(crate) fn is_updating(origin: &str) -> bool {
+    let known = this_system().ok().and_then(|system| {
+        let plan = set_up(&*system).ok()??;
+        let update = last_update(&*system).ok()??;
+        Some(update.closed && plan.own_address() == origin)
+    });
+    known.unwrap_or_default()
 }
 
 fn not_set_up(system: &dyn System, here: &Here) -> Problem {

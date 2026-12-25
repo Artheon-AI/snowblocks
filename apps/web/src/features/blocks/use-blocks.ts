@@ -5,6 +5,7 @@ import { useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type RefObj
 import { peopleChanged } from "@/features/team/queries";
 import { privateRequest } from "@/lib/api";
 import { knownRefusal } from "@/lib/refusal";
+import { useAfterUpdate } from "@/lib/updating";
 import { useWhileShown } from "@/lib/while-shown";
 import { relied, saved, savedLayout, savedName, shown } from "@/sync/edits";
 import { blocksIn, shownLayout } from "@/sync/layout";
@@ -212,6 +213,8 @@ export function useBlocks({
       ),
     reread,
   });
+  // What was sent while it was updated was not looked at.
+  useAfterUpdate(client, () => queue.askAgain());
   const { data } = list;
   const now = useMemo(() => data && saved(data, work), [data, work]);
   const blocks = useMemo(() => now && shown(now, work.edits), [now, work.edits]);

@@ -205,15 +205,16 @@ export async function checkLevels(database: Postgres) {
       async "something else at the address"() {
         const seen: string[] = [];
         const other = await stand((request, response) => {
-          seen.push(request.url!);
-          response.writeHead(502).end("<!doctype html>");
+          // First like a proxy whose server is away. A command waits for that, and still sends
+          // nothing before it knows who answers.
+          response.writeHead(seen.push(request.url!) < 3 ? 502 : 404).end("<!doctype html>");
         });
         const { code, output } = await run(["api", "listWorkspaces", "--as", "alex"], {
           url: other.url,
         });
         assert.equal(code, 2, output);
         assert.equal((JSON.parse(output) as Problem).error, "not_ready");
-        assert.deepEqual(seen, ["/api/health"]);
+        assert.deepEqual(seen, Array(3).fill("/api/health"));
         await other.close();
       },
     },

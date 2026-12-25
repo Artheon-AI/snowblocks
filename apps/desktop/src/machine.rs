@@ -57,6 +57,8 @@ pub enum Condition {
     /// Setup was interrupted, or somebody removed a part of it.
     Unfinished,
     Starting,
+    /// It is away for a moment, and comes back with this version or another.
+    Updating,
     Running,
     Stopped,
     /// It does not work, and does not get better by itself.
@@ -311,6 +313,7 @@ async fn look(mac: &Mac) -> Result<Machine, Trouble> {
     let condition = match &status.trouble {
         None => Condition::Running,
         Some(trouble) => match (trouble.problem.error, trouble.way_out) {
+            ("updating", _) => Condition::Updating,
             // It runs already, and answers in a moment.
             ("no_answer", _) | (_, WayOut::Wait) => Condition::Starting,
             (_, WayOut::Start) => Condition::Stopped,

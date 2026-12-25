@@ -56,6 +56,8 @@ just test-release debian-13 debian-12 ubuntu-26.04 mac
 
 The one that the desktop app sets up for a person is looked after in [the app](this-machine.md).
 
+- `debian-12` also updates from the app, as an administrator does it over the internet. See [Versions and updates](updates.md).
+
 ## Gotchas
 
 - `update` ends with 1 also when the old version is back and well. In JSON `result` says which it was, `reason` why, and `version` what runs now.

@@ -27,6 +27,7 @@ import { resume } from "@/features/tabs/storage";
 import { Ownership } from "@/features/team/ownership";
 import type { Departed, Departing } from "@/features/team/ownership-parts";
 import { TeamSettings } from "@/features/team/team-settings";
+import { VersionSettings } from "@/features/version/version-settings";
 import { AccessEnded, type Departure } from "@/features/workspace/access-ended";
 import { CreateWorkspace } from "@/features/workspace/create-workspace";
 import { useAccess } from "@/features/workspace/queries";
@@ -368,6 +369,7 @@ export function WorkspaceGate({
             instance={
               <>
                 <AddressSettings {...helping} admin={can_create} recheck={people.recheck} />
+                {can_create && <VersionSettings {...helping} recheck={people.recheck} />}
                 {can_create && <Accounts {...helping} recheck={people.recheck} />}
                 {can_create && <MachineSettings />}
               </>

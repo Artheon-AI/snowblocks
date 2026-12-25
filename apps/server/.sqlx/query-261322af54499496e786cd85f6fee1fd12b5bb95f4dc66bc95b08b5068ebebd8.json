@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE installation SET claimed = true, looked_at = now() - $1 * interval '1 hour'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "261322af54499496e786cd85f6fee1fd12b5bb95f4dc66bc95b08b5068ebebd8"
+}

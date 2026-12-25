@@ -82,6 +82,7 @@ async fn find_out(
         }
         app => app?,
     };
+    app.hurry();
     let outcome = look(program, &app, typed, call).await;
     let place = app.place();
     call.here = call.here.at(place.clone());

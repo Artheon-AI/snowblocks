@@ -97,7 +97,14 @@ export const issueLink = (database: Postgres, env: Record<string, string> = {}) 
 
 /** How an instance is set up. What a check leaves out is off, whatever this checkout has. */
 export type Hosting = Partial<Record<(typeof hostingKeys)[number], string>>;
-const hostingKeys = ["SNOWBLOCKS_PUBLIC_ORIGIN", "SNOWBLOCKS_WEB_DIR"] as const;
+const hostingKeys = [
+  "SNOWBLOCKS_PUBLIC_ORIGIN",
+  "SNOWBLOCKS_WEB_DIR",
+  "SNOWBLOCKS_RUNS_IN",
+  "SNOWBLOCKS_UPDATE",
+  "SNOWBLOCKS_ASK_FOR_UPDATE",
+  "SNOWBLOCKS_RELEASES",
+] as const;
 
 export const servers = new Set<ReturnType<typeof spawn>>();
 export async function launch(

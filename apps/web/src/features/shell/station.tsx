@@ -29,6 +29,7 @@ import { useArranging } from "@/features/rail/use-arranging";
 import { useNavigation } from "@/features/tabs/use-navigation";
 import { Invite } from "@/features/team/invite";
 import type { TeamProps } from "@/features/team/types";
+import { VersionNotice } from "@/features/version/version-notice";
 import { useRenaming, WorkspaceDetails } from "@/features/workspace/workspace-details";
 import type { Switcher } from "@/features/workspace/workspace-switcher";
 import { useLook, useTheme } from "@/lib/appearance";
@@ -37,6 +38,7 @@ import { focusClicked, useHeldFocus } from "@/lib/focus";
 import { useNarrow } from "@/lib/narrow";
 import { blockIn } from "@/lib/place";
 import { addTitle, managesBlock, managesTeam, sharesBlock } from "@/lib/roles";
+import { useUpdating } from "@/lib/updating";
 import { cn } from "@/lib/utils";
 import { inForm } from "@/sync/edits";
 import { foldersIn } from "@/sync/layout";
@@ -282,7 +284,9 @@ export default function Station({
     home: () => pick("home"),
   });
   const missing = nav.unavailable || (starting && !manages);
-  const stale = unchecked || list.outdated || (list.failed && !!list.blocks);
+  // Being updated is said over everything, and ends by itself.
+  const updating = useUpdating(client);
+  const stale = !updating && (unchecked || list.outdated || (list.failed && !!list.blocks));
   return (
     // Windows lie over everything in here, whatever layer it has.
     <main className="isolate flex h-dvh flex-col bg-frame" onClickCapture={focusClicked}>
@@ -385,6 +389,9 @@ export default function Station({
         </div>
         <UnsavedEdits {...{ list, review, reviewed }} workspace={current}>
           {!inDrawer && takenOff}
+          {switcher.canCreate && !visible && (
+            <VersionNotice {...people} open={() => settings("Snowblocks instance")} />
+          )}
         </UnsavedEdits>
       </div>
       <Dialog.Root

@@ -106,14 +106,19 @@ export async function blocks(used: Used) {
 /** Accounts, blocks, layouts and all that belongs to them: as people see it, and as it is saved. */
 export async function everything(used: Used) {
   const tables = "accounts workspaces memberships invitations blocks layouts changes".split(" ");
-  const dump = await used.rule(
+  const said = await used.rule(
     `cd /; ${used.asDatabase} ${used.programs}/current/postgres/bin/pg_dump -h ${socket(used)} \\
       -U postgres --data-only --inserts \\
-      ${tables.map((table) => `-t ${table}`).join(" ")} snowblocks | grep '^INSERT' | sort`,
+      ${tables.map((table) => `-t ${table}`).join(" ")} snowblocks | sort`,
   );
+  // Its warnings come at any place between them.
+  const dump = said
+    .split("\n")
+    .filter((line) => line.startsWith("INSERT"))
+    .join("\n");
   const rows = (table: string) => dump.match(new RegExp(`INTO public\\.${table} `, "g"))?.length;
-  assert.deepEqual([rows("accounts"), rows("layouts")], [3, 1], dump);
-  assert(rows("blocks")! >= 3, dump);
+  assert.deepEqual([rows("accounts"), rows("layouts")], [3, 1], said);
+  assert(rows("blocks")! >= 3, said);
   return { dump, seen: JSON.stringify(await blocks(used)) };
 }
 export const socket = ({ data, asDatabase }: Used) =>

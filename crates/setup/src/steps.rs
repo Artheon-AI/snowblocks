@@ -339,7 +339,13 @@ fn environment(system: &dyn System, plan: &Plan) -> Vec<(&'static str, String)> 
         ("SNOWBLOCKS_WEB_DIR", path(&layout.program("web"))),
         ("SNOWBLOCKS_PORT", plan.port.to_string()),
         ("SNOWBLOCKS_UPDATE", path(&layout.setting(UPDATE))),
+        // The folder that belongs to the server. The other one is for administrators.
+        ("SNOWBLOCKS_ASK_FOR_UPDATE", path(&layout.requests()[0])),
     ];
+    // It looks for newer versions where the service that updates gets them.
+    if let Ok(releases) = std::env::var("SNOWBLOCKS_RELEASES") {
+        all.push(("SNOWBLOCKS_RELEASES", releases));
+    }
     if let Some(address) = plan.public_address() {
         all.push(("SNOWBLOCKS_PUBLIC_ORIGIN", address));
     }

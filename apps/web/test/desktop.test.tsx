@@ -46,6 +46,8 @@ let replaced: boolean;
 let misfit: "client_too_old" | "server_too_old" | undefined;
 /** What an older instance does not know, by the end of its path. The host does not ask for it. */
 let lacking: string | undefined;
+/** What the host says about the server that it set up on this machine. */
+let machine: object | null;
 
 beforeEach(() => {
   calls = [];
@@ -61,6 +63,7 @@ beforeEach(() => {
   replaced = false;
   misfit = undefined;
   lacking = undefined;
+  machine = null;
   localStorage.clear();
   sessionStorage.clear();
   holdOnly();
@@ -99,6 +102,7 @@ beforeEach(() => {
       return { ended: true };
     }
     if (command === "open_page") return launching?.();
+    if (command === "look_at_machine") return machine;
     if (command !== "request") return null;
     const reply = (body: unknown, status = 200) => ({
       status,
@@ -110,7 +114,11 @@ beforeEach(() => {
     // oxlint-disable-next-line prefer-promise-reject-errors
     if (lacking && args.path!.endsWith(lacking)) return Promise.reject("needs_newer_server");
     if (args.path === "/api/health") return reply({ status: "ok" });
-    if (args.path === "/api/readiness") return reply(readiness);
+    // While it is being updated, an instance says so to everything.
+    if (readiness.status === "updating" && args.path !== "/api/readiness")
+      return reply({ error: "updating" }, 503);
+    if (args.path === "/api/readiness")
+      return reply(readiness, readiness.status === "updating" ? 503 : 200);
     // oxlint-disable-next-line prefer-promise-reject-errors
     if (replaced) return Promise.reject("replaced");
     // oxlint-disable-next-line prefer-promise-reject-errors
@@ -758,6 +766,56 @@ it("keeps an open form when the instance does not accept this app any more", asy
   await new Promise((resolve) => setTimeout(resolve, 300));
   expect(made("request")).toHaveLength(asked);
 }, 25_000);
+
+it("keeps an open form while the instance is being updated", async () => {
+  // The page hears of it from the feed, which one window at a time asks.
+  giveLocks();
+  answers[`/api/workspaces/${north.workspace_id}/blocks/changes`] = "unreachable";
+  const own = "http://127.0.0.1:7669";
+  known = [{ id: "own", address: own, instance: instance_id }];
+  current = "own";
+  listed = true;
+  signedIn();
+  const state = { address: own, done: 0, starts_at_login: true, trouble: null };
+  machine = { ...state, condition: "running" };
+  const user = userEvent.setup();
+  render(<SnowblocksApp />);
+  await user.click(await button(/^CRM, opens/));
+  await user.click(await button("Edit"));
+  const field = await screen.findByLabelText<HTMLInputElement>("Name");
+  await user.clear(field);
+  await user.type(field, "Typed for ten minutes");
+  readiness = { status: "updating", database: "ready" };
+  machine = { ...state, condition: "updating" };
+  await screen.findByText("Snowblocks is being updated", {}, { timeout: 10_000 });
+  // While the new version starts nobody answers, and the app looks at this machine.
+  failure.request = "unreachable";
+  const looks = made("look_at_machine").length;
+  await waitFor(() => expect(made("look_at_machine").length).toBeGreaterThan(looks + 1), {
+    timeout: 5000,
+  });
+  expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("Typed for ten minutes");
+  delete failure.request;
+  signedIn();
+  machine = { ...state, condition: "running" };
+  await screen.findByText("Snowblocks is back", {}, { timeout: 5000 });
+  expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("Typed for ten minutes");
+}, 25_000);
+
+it("says that this machine is being updated when it opens, and goes on by itself", async () => {
+  const own = "http://127.0.0.1:7669";
+  known = [{ id: "own", address: own, instance: instance_id }];
+  current = "own";
+  listed = true;
+  signedIn();
+  const state = { address: own, done: 0, starts_at_login: true, trouble: null };
+  machine = { ...state, condition: "updating" };
+  render(<SnowblocksApp />);
+  await screen.findByRole("heading", { name: "Snowblocks is being updated" });
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  machine = { ...state, condition: "running" };
+  await screen.findByRole("button", { name: /^North.*Switch workspace$/ }, { timeout: 4000 });
+});
 
 it("says that one thing needs a newer server, and the rest goes on", async () => {
   listed = true;

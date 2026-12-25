@@ -1,5 +1,5 @@
 import { createClientWith, type SnowblocksApiClient } from "@snowblocks/api-client";
-import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
   createRouter,
@@ -10,8 +10,10 @@ import {
 import { useState } from "react";
 
 import { DesktopApp } from "@/features/connections/desktop-app";
-import { desktopPlatform } from "@/lib/desktop";
+import { BeingUpdated } from "@/features/instance/being-updated";
+import { desktopPlatform, type Session } from "@/lib/desktop";
 import { newCache } from "@/lib/query-cache";
+import { watchUpdates } from "@/lib/updating";
 import { routeTree } from "@/routeTree.gen";
 
 export type SnowblocksAppProps = {
@@ -39,22 +41,25 @@ declare module "@tanstack/react-router" {
   }
 }
 
-const show = (router: AnyRouter, cache: QueryClient) => (
+const show = (router: AnyRouter, { client, cache }: Session) => (
   <QueryClientProvider client={cache}>
     <RouterProvider router={router} />
+    <BeingUpdated client={client} />
   </QueryClientProvider>
 );
 
 function InstanceApp({ apiBaseUrl, apiClient, initialPath }: SnowblocksAppProps) {
-  const [{ router, cache }] = useState(() => {
+  const [{ router, session }] = useState(() => {
     const address = apiBaseUrl ?? window.location.origin;
     // The page already came from this address, so no other check applies.
-    const client = apiClient ?? createClientWith(address, (request) => fetch(request));
+    const client = watchUpdates(
+      apiClient ?? createClientWith(address, (request) => fetch(request)),
+    );
     const history =
       initialPath === undefined
         ? undefined
         : createMemoryHistory({ initialEntries: [initialPath] });
-    return { cache: newCache(), router: start(address, client, history) };
+    return { session: { client, cache: newCache() }, router: start(address, client, history) };
   });
-  return show(router, cache);
+  return show(router, session);
 }

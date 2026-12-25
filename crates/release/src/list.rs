@@ -14,6 +14,9 @@ const FORMAT: u32 = 1;
 #[derive(Debug, Clone, Deserialize)]
 pub struct Release {
     pub version: Version,
+    /// What is new for the people who use it, a sentence for each.
+    #[serde(default)]
+    pub notes: Vec<String>,
     pub files: Vec<File>,
 }
 

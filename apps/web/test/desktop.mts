@@ -1078,7 +1078,7 @@ try {
 }
 if (machine)
   console.log(
-    "Desktop checks passed: setting up this machine, also without a network, without room and after an interruption, closing the app, starting at login, stop, start and removal.",
+    "Desktop checks passed: setting up this machine, also without a network, without room and after an interruption, closing the app, starting at login, stop, start, an update that fails, one that works and removal.",
   );
 else if (process.argv.includes("--entering"))
   console.log("Desktop checks passed: the first account, joining, signing in and a new password.");

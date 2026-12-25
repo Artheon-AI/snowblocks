@@ -40,6 +40,31 @@ pub(crate) fn sign_in_map(system: &dyn System) -> String {
     )
 }
 
+/// What a browser shows while nothing runs behind Caddy, which comes with every update. It tries
+/// again by itself. The same is in `scripts/release/compose.yaml`.
+const AWAY: &str = r#"(away) {
+	handle_errors 502 {
+		@page header Accept *text/html*
+		header @page Content-Type "text/html; charset=utf-8"
+		header @page Cache-Control no-store
+		respond @page <<HTML
+			<!doctype html>
+			<html lang="en">
+			<meta charset="utf-8">
+			<meta name="viewport" content="width=device-width">
+			<meta name="color-scheme" content="light dark">
+			<meta http-equiv="refresh" content="3">
+			<title>Snowblocks</title>
+			<body style="font: 16px system-ui; display: grid; place-content: center; min-height: 90vh; margin: 0 16px">
+			<h1 style="font-size: 20px; margin: 0">Snowblocks doesn’t answer</h1>
+			<p>It may be starting or being updated. This page tries again by itself.</p>
+			</body>
+			</html>
+			HTML 502
+	}
+}
+"#;
+
 /// As in the README, and with nobody else on the machine who could change it while it runs.
 pub(crate) fn caddyfile(plan: &Plan) -> Option<String> {
     let Connect::Direct { address } = &plan.connect else {
@@ -60,6 +85,7 @@ pub(crate) fn caddyfile(plan: &Plan) -> Option<String> {
 	}}
 }}
 
+{AWAY}
 {address} {{
 	tls {{
 		issuer acme {{
@@ -67,6 +93,7 @@ pub(crate) fn caddyfile(plan: &Plan) -> Option<String> {
 		}}
 	}}
 	reverse_proxy 127.0.0.1:{port}
+	import away
 }}
 
 # A domain that an administrator adds in the app.
@@ -75,6 +102,7 @@ https:// {{
 		on_demand
 	}}
 	reverse_proxy 127.0.0.1:{port}
+	import away
 }}
 "
     ))

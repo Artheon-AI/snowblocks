@@ -56,8 +56,9 @@ pub(crate) fn command() -> Command {
             "It gets the new one from GitHub, checks that it is ours and starts, and only then \
              puts it in place of this one. If something fails, this one stays. Where you are \
              signed in stays too.\n\n\
-             It updates only this program. snowblocks server update is for a server on this \
-             machine. If Homebrew installed the program, brew upgrade snowblocks updates it.\n\n\
+             It updates only this program. snowblocks version update updates the instance that you \
+             work in, and snowblocks server update a server on this machine. If Homebrew installed \
+             the program, brew upgrade snowblocks updates it.\n\n\
              In a terminal, other commands say once a day that there is a newer version, for \
              which they ask GitHub. SNOWBLOCKS_UPDATES=off turns that off.",
         )

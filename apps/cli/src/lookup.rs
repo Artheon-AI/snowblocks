@@ -421,9 +421,12 @@ pub(crate) fn choices(known: &[&Value], id: &str, name: &str) -> Value {
     let one = |entry: &&Value| {
         let about = ["destination", "role", "about"].map(|field| &entry[field]);
         let about = about.into_iter().find_map(Value::as_str);
-        let about = about.map(|about| match entry["personal"] == true {
-            true => format!("{about}, personal"),
-            false => about.to_owned(),
+        let about = about.map(|about| {
+            if entry["personal"] == true {
+                format!("{about}, personal")
+            } else {
+                about.to_owned()
+            }
         });
         json!({ "id": entry[id], "name": entry[name], "about": about })
     };

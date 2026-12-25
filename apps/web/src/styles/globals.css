@@ -129,6 +129,9 @@ html {
   --sh-raise: 0 1px 2px oklch(0% 0 0 / 0.05), 0 10px 28px -14px oklch(0% 0 0 / 0.14);
   --sh-toast: 0 1px 2px oklch(0% 0 0 / 0.06), 0 8px 24px oklch(0% 0 0 / 0.12);
   --knob: #ffffff;
+  /* Under the logo of an app, in both themes. */
+  --plate: #ffffff;
+  --plate-line: oklch(0% 0 0 / 0.1);
   --knob-sh: 0 1px 2px oklch(0% 0 0 / 0.2), 0 0 0 0.5px oklch(0% 0 0 / 0.06);
   color-scheme: light;
 }
@@ -686,7 +689,8 @@ html[data-desktop="macos"]:not([data-fullscreen]) .title-bar {
   }
 }
 /* Not known to be saved. Drawn outside the tile, so nothing moves. The rail has a badge. */
-.tile[data-progress]:not(.tile-rail) {
+.tile[data-progress]:not(.tile-rail),
+.plate[data-progress]:not(.tile-rail) {
   position: relative;
   &::after {
     content: "";
@@ -710,6 +714,48 @@ button:hover > .tile-rail {
   box-shadow:
     inset 0 1px 0 oklch(100% 0 0 / 0.16),
     inset 0 -1px 0 oklch(0% 0 0 / 0.1),
+    0 0 0 var(--rail-ring-gap) var(--frame),
+    0 0 0 calc(var(--rail-ring-gap) + 1.5px) var(--foreground);
+}
+/* The logo of an app stands on a white plate, which every logo is drawn for, in both themes.
+ * --fit is the share of the plate it takes, so that all look one size. A small plate gives them
+ * more of it. */
+.plate {
+  position: relative;
+  background: var(--plate);
+  color-scheme: light;
+  /* Drawn over the logo, because some come on a white ground of their own. */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--plate-line);
+    pointer-events: none;
+  }
+  & > img {
+    width: calc(100% * min(1, var(--fit) * var(--plate-zoom, 1)));
+    aspect-ratio: 1;
+    object-fit: contain;
+    user-select: none;
+  }
+  /* One that fills the plate with its own ground takes the corners of the plate. */
+  & > img[data-full] {
+    border-radius: inherit;
+  }
+  /* A square with a ground of its own gets the corners it has on a phone. */
+  & > img[data-square] {
+    border-radius: 14%;
+  }
+  &.tile-rail {
+    box-shadow: var(--sh-card);
+  }
+}
+button:hover > .plate.tile-rail {
+  filter: brightness(0.96);
+}
+[aria-current="page"] > .plate.tile-rail {
+  box-shadow:
     0 0 0 var(--rail-ring-gap) var(--frame),
     0 0 0 calc(var(--rail-ring-gap) + 1.5px) var(--foreground);
 }
@@ -820,6 +866,9 @@ button > .rail-open[data-c] {
   .rail-ghost > * {
     transition: none !important;
   }
+}
+[data-c="slate"] {
+  --c: var(--p-slate);
 }
 [data-c="red"] {
   --c: var(--p-red);

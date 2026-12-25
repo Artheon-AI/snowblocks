@@ -59,6 +59,7 @@ export default defineConfig(({ mode, command }) => {
     resolve: {
       alias: {
         "@": path.resolve(currentDir, "src"),
+        "@catalog": path.resolve(repoRoot, "catalog"),
       },
     },
     server: {
@@ -73,6 +74,8 @@ export default defineConfig(({ mode, command }) => {
       port: webPort,
       strictPort: true,
     },
+    // The desktop app shows only pictures that are files of their own.
+    build: { assetsInlineLimit: 0 },
     clearScreen: false,
   };
 });

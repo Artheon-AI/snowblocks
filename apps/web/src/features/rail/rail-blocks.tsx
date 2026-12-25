@@ -172,7 +172,11 @@ export function RailBlocks({
       >
         <BlockMark
           block={{ ...block, ...(progress && { progress }) }}
-          className={cn("tile-rail text-(length:--rail-letter) leading-[1.45]", mark, glyphSize)}
+          className={cn(
+            "tile-rail text-(length:--rail-letter) leading-[1.45] [--plate-zoom:1]",
+            mark,
+            glyphSize,
+          )}
         />
         <span className={cn(badge, "top-[calc(-1*var(--rail-badge-out))] text-icon")}>
           <OpensOutside />
@@ -235,11 +239,11 @@ export function RailBlocks({
               )}
             >
               {inside.slice(0, 4).map((one) => {
-                const { name, paint, glyph } = byId.get(one)!;
+                const { name, app, paint, glyph } = byId.get(one)!;
                 return (
                   <BlockMark
                     key={one}
-                    block={{ name, paint, glyph: glyph ?? null }}
+                    block={{ name, app: app ?? null, paint, glyph: glyph ?? null }}
                     className="size-full text-(length:--rail-mini-letter) [&_svg]:size-[1.25em]"
                   />
                 );

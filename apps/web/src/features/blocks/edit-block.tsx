@@ -39,7 +39,8 @@ export function EditBlock({
   const value: Record<Field, ReactNode> = {
     name: saved.name,
     destination: saved.destination,
-    glyph: saved.glyph ? glyphs[saved.glyph].label : "First letter",
+    glyph:
+      saved.glyph === "logo" ? "Logo" : saved.glyph ? glyphs[saved.glyph].label : "First letter",
     paint: paints[saved.paint],
   };
   return (
@@ -63,6 +64,7 @@ export function EditBlock({
       >
         <BlockFields
           details={form.details}
+          app={saved.app}
           change={form.change}
           readOnly={form.readOnly}
           invalid={form.problem}

@@ -27,6 +27,7 @@ import { checkPace } from "./pace.mts";
 import { checkApart } from "./apart.mts";
 import { checkLayout } from "./layout.mts";
 import { checkLevels } from "./levels.mts";
+import { browserLogos } from "./logos.mts";
 import { checkAddressCommands } from "./address-commands.mts";
 import { checkLogin } from "./login.mts";
 import { browserLive, checkLive } from "./live.mts";
@@ -1827,6 +1828,7 @@ const browserJourneys: Record<string, Journey> = {
     await browserSessions(a, browser);
   },
   "terminals-browser": async (a, _, open) => browserTerminals(a, await open()),
+  "logos-browser": async (a, _, open) => browserLogos(a, await open()),
   "block-edits-browser": async (a, _, open) => browserBlockEdits(a, await open()),
   "workspace-name-browser": async (a, _, open) => browserWorkspaceName(a, await open()),
 };

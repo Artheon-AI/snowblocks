@@ -2,9 +2,10 @@ import { Input } from "@base-ui/react/input";
 import type { ReactNode } from "react";
 
 import { Choices, field, option } from "@/components/form-window";
-import type { Details, Problem } from "@/sync/types";
-import { BlockMark } from "./block-mark";
-import { glyphs, paints, type Glyph, type Paint } from "./catalog";
+import type { Block, Details, Problem } from "@/sync/types";
+import { appOf } from "./apps";
+import { BlockMark, Logo } from "./block-mark";
+import { glyphs, paints, type Paint, type Symbol } from "./catalog";
 
 /**
  * People type "crm.example". Anything that names a scheme goes to the server as
@@ -28,24 +29,28 @@ export function focusField(form: HTMLFormElement, field: string) {
 
 export function BlockFields({
   details: { name, destination, paint, glyph = null },
+  app: id = null,
   change,
   readOnly,
   invalid,
   conflicts,
 }: {
   details: Details;
+  /** The app the block stands for, whose logo is the first picture to choose. */
+  app?: Block["app"];
   change: <Field extends keyof Details>(field: Field, value: Details[Field]) => void;
   readOnly: boolean;
   invalid?: Problem | undefined;
   /** Shown under the field each belongs to. */
   conflicts?: Partial<Record<keyof Details, ReactNode>>;
 }) {
+  const app = appOf(id);
   return (
     <>
       <div className="flex items-end gap-3">
         <BlockMark
-          block={{ name: name.trim() || "A", paint, glyph }}
-          className="size-11 rounded-panel text-base sm:size-10 [&_svg]:size-[1.125rem]"
+          block={{ name: name.trim() || "A", app: id, paint, glyph }}
+          className="size-11 rounded-panel text-base sm:size-10 [--plate-zoom:1] [&_svg]:size-[1.125rem]"
         />
         <label className="flex min-w-0 flex-1 flex-col gap-(--space-1-5) font-medium">
           Name
@@ -96,6 +101,25 @@ export function BlockFields({
       </p>
       {conflicts?.destination}
       <Choices legend="Icon" readOnly={readOnly}>
+        {app && (
+          <label className={option} title={`${app.name} logo`}>
+            <input
+              type="radio"
+              name="glyph"
+              className="sr-only"
+              aria-label={`${app.name} logo`}
+              checked={glyph === "logo"}
+              disabled={readOnly && glyph !== "logo"}
+              onChange={() => change("glyph", "logo")}
+            />
+            <span
+              aria-hidden
+              className="plate grid size-5 place-items-center rounded-md [--plate-zoom:1.24]"
+            >
+              <Logo app={app} />
+            </span>
+          </label>
+        )}
         <label className={option} title="First letter">
           <input
             type="radio"
@@ -110,7 +134,7 @@ export function BlockFields({
             {Array.from(name.trim())[0] ?? "A"}
           </span>
         </label>
-        {(Object.keys(glyphs) as Glyph[]).map((value) => {
+        {(Object.keys(glyphs) as Symbol[]).map((value) => {
           const { label, icon: Icon } = glyphs[value];
           return (
             <label key={value} className={option} title={label}>
@@ -129,26 +153,29 @@ export function BlockFields({
         })}
       </Choices>
       {conflicts?.glyph}
-      <Choices legend="Colour" readOnly={readOnly}>
-        {(Object.keys(paints) as Paint[]).map((value) => (
-          <label key={value} className={option} title={paints[value]}>
-            <input
-              type="radio"
-              name="paint"
-              className="peer sr-only"
-              aria-label={paints[value]}
-              checked={paint === value}
-              disabled={readOnly && paint !== value}
-              onChange={() => change("paint", value)}
-            />
-            <span
-              aria-hidden
-              data-c={value}
-              className="tile size-5 rounded-md peer-checked:outline-2 peer-checked:outline-offset-2 peer-checked:outline-foreground"
-            />
-          </label>
-        ))}
-      </Choices>
+      {/* A logo has colours of its own. */}
+      {(glyph !== "logo" || conflicts?.paint) && (
+        <Choices legend="Colour" readOnly={readOnly}>
+          {(Object.keys(paints) as Paint[]).map((value) => (
+            <label key={value} className={option} title={paints[value]}>
+              <input
+                type="radio"
+                name="paint"
+                className="peer sr-only"
+                aria-label={paints[value]}
+                checked={paint === value}
+                disabled={readOnly && paint !== value}
+                onChange={() => change("paint", value)}
+              />
+              <span
+                aria-hidden
+                data-c={value}
+                className="tile size-5 rounded-md peer-checked:outline-2 peer-checked:outline-offset-2 peer-checked:outline-foreground"
+              />
+            </label>
+          ))}
+        </Choices>
+      )}
       {conflicts?.paint}
     </>
   );

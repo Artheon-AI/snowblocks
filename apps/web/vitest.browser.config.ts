@@ -13,6 +13,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(currentDir, "src"),
+      "@catalog": path.resolve(currentDir, "../../catalog"),
     },
   },
   test: {

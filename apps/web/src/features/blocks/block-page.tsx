@@ -90,7 +90,10 @@ export function BlockPage({
     <Centred>
       <div className={card}>
         <div className="flex items-center gap-3">
-          <BlockMark block={block} className="size-11 rounded-xl text-lg [&_svg]:size-5" />
+          <BlockMark
+            block={block}
+            className="size-11 rounded-xl text-lg [--plate-zoom:1] [&_svg]:size-5"
+          />
           <div className="relative min-w-0 flex-1">
             <Name className="type-title text-base wrap-anywhere">{block.name}</Name>
             <p className="font-mono text-xs text-text-2 wrap-anywhere">{block.destination}</p>

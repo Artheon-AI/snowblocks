@@ -70,12 +70,12 @@ const features: Rule[] = [
   {
     name: "Blocks",
     paths: [`${web}/blocks/**`],
-    run: ["blocks-browser", "block-edits-browser", "block-recovery-browser", "pending-browser", "live-browser", "rename", "restarts-browser", "restore-browser", "reconnect-browser", "reopen-browser", "reopen-restored", "departure-browser", "founder-browser", "arrange-browser", "find-browser", ...everywhere],
+    run: ["logos-browser", "blocks-browser", "block-edits-browser", "block-recovery-browser", "pending-browser", "live-browser", "rename", "restarts-browser", "restore-browser", "reconnect-browser", "reopen-browser", "reopen-restored", "departure-browser", "founder-browser", "arrange-browser", "find-browser", ...everywhere],
   },
   {
     name: "Rail",
     paths: [`${web}/rail/**`, "apps/web/test/arrange.mts"],
-    run: ["arrange-browser", "find-browser", "blocks-browser", "block-edits-browser", "reopen-browser", "founder-browser", "teammate-browser", "workspaces-browser", ...everywhere],
+    run: ["logos-browser", "arrange-browser", "find-browser", "blocks-browser", "block-edits-browser", "reopen-browser", "founder-browser", "teammate-browser", "workspaces-browser", ...everywhere],
   },
 ];
 // prettier-ignore
@@ -88,6 +88,7 @@ export const rules: Rule[] = [
   },
   { name: "Desktop app", paths: ["apps/desktop/**", "scripts/desktop*.sh"], run: ["desktop-check", "test-desktop"] },
   { name: "snowblocks, the command line", paths: ["apps/cli/**", "apps/cli-dev/**", "apps/web/test/{snowblocks,shell,seed,levels,*-commands}.mts"], run: ["test-snowblocks", "test-launcher"] },
+  { name: "Ready-made apps", paths: ["catalog/*.json", "catalog/logos/**", "crates/local/src/catalog.rs", "apps/web/test/logos.mts"], run: ["logos-browser", "blocks", "block-edits", "test-snowblocks", "test-launcher", "desktop-check"] },
   { name: "Local instance", paths: ["scripts/{dev,local,test-postgres}.ts"], run: ["test-launcher", "test-snowblocks"] },
 
   // Checks that nothing else uses.

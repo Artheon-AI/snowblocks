@@ -12,7 +12,7 @@ Until now a server was a checkout with a compiler, a PostgreSQL that somebody in
 
 | Alternative | Why not |
 | --- | --- |
-| Docker as the only way | It needs 200 MB and an administrator of its own before anything runs, opens ports past the firewall of the machine, and a person who has never used it has two things to repair |
+| Docker as the only way | Somebody has to install it first, it [opens ports past the firewall](https://docs.docker.com/engine/network/packet-filtering-firewalls/) of the machine, and on a Mac it starts only once somebody signs in. A person who has never used it has two things to repair |
 | Packages for apt | Each system has another PostgreSQL. We would have to run a repository with a key of its own, and could not offer the same on a Mac |
 | The PostgreSQL of the system | Its version changes with the system, also in the middle of our update. Somebody else may use it already |
 | Ask for a domain, an email address and a password | Nobody has the domain on the first day, and what is typed into a terminal ends up in the history |

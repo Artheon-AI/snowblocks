@@ -1,0 +1,55 @@
+# 11. The command line installs a server from our own packages, and each version sets up itself
+
+Date: 2026-12-25. Status: accepted.
+
+## Context
+
+Until now a server was a checkout with a compiler, a PostgreSQL that somebody installed and a proxy that somebody configured. The people we build for rent a machine and want to open an address. Many of them ask an agent to do it. A mistake on the way can cost them their data or open it to strangers.
+
+## Decision
+
+**`snowblocks setup` installs Snowblocks, a PostgreSQL and a Caddy as services of the system, from one package that we build, sign and test together.** It asks how people will connect, and nothing else. A [container](https://docs.docker.com/compose/) stays possible for whoever wants one, but it is not what we recommend first.
+
+| Alternative | Why not |
+| --- | --- |
+| Docker as the only way | Somebody has to install it first, it [opens ports past the firewall](https://docs.docker.com/engine/network/packet-filtering-firewalls/) of the machine, and on a Mac it starts only once somebody signs in. A person who has never used it has two things to repair |
+| Packages for apt | Each system has another PostgreSQL. We would have to run a repository with a key of its own, and could not offer the same on a Mac |
+| The PostgreSQL of the system | Its version changes with the system, also in the middle of our update. Somebody else may use it already |
+| Ask for a domain, an email address and a password | Nobody has the domain on the first day, and what is typed into a terminal ends up in the history |
+
+### It looks first, and every step can be repeated
+
+Everything that can stop setup is found before the first change: the age of the system, memory, space, ports, and something with our name that we did not make. Then it saves what was decided, and does one step after the other. Each looks whether it is done. So there is one command for the first time, for going on after it was stopped and for repairs, and nobody has to know which of them they need.
+
+A database is made beside its place and moved there when all of it is done. What is at its place is therefore whole, and is never made again. If PostgreSQL there has another major version, setup stops.
+
+### Three accounts, and no password between them
+
+Each program has an account of its own. PostgreSQL has no port, only a socket in a folder that Snowblocks can enter, and asks the system who connects. So there is no secret that could be read from a file, a backup or a list of processes. Snowblocks listens only on the machine itself, and Caddy is the only one that others reach. Snowblocks owns its database, and is no administrator of PostgreSQL.
+
+### A person becomes administrator once, after they agreed
+
+The program runs as whoever typed it, looks, asks and says what it will do. Only then it starts itself again with `sudo` and with every answer as an option. So a person sees all of it before the password, and what runs as administrator asks nothing.
+
+### Each version sets up itself, and setup never updates
+
+What belongs to a version, such as its services and settings, is in the program of that version. If another version is installed, `setup` hands over to the program of that one. An older program that finds a newer release says so and installs nothing. Whoever repairs a server at night does not want a new version with it.
+
+An update is a command of its own. It gets the next version beside the one that runs, lets the new program write the services and settings, and changes the link `current` as its last step. The version before stays there, so that there is a way back.
+
+### The link for the first account
+
+The one who set it up gets a link instead of a page that is open to whoever finds it first. It has a secret behind the `#`, which a browser sends to nobody. The server knows only a digest of it. It ends after 30 minutes, when there is a newer one, or with the first account. Opening it does not use it up, because chats and mail programs open links to show a preview.
+
+### The systems are apart from the steps
+
+The steps are the same everywhere: programs, database, server, web server, link. What differs is behind one interface, `System`: folders, accounts, services and logs. Linux with systemd is the first. [crates/setup](../../crates/setup/src/lib.rs) explains it.
+
+## Consequences
+
+- We have to release whenever PostgreSQL or Caddy closes a hole, because nobody else updates them on these machines.
+- We name the oldest systems: Debian 12 and Ubuntu 24.04. An older one is refused.
+- The program that runs as administrator lies in the home folder of whoever installed it. Somebody who can change it there can already do whatever that person can, also their `sudo`.
+- A machine that does not know its public address asks one service of a third party. Setup says so before, and `--ip` avoids it.
+- Let's Encrypt has to reach the machine. Setup waits 90 seconds for it, and a firewall in between is the most likely reason for a failure at the end. Everything before stays done.
+- Setup writes its files again each time. Whoever wants another setting uses the way of systemd to add to a service.

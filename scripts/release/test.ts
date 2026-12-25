@@ -6,10 +6,12 @@ import path from "node:path";
 
 import { takeTurn } from "../queue.ts";
 import { type List, output } from "./finish.ts";
-import { type Machine, machines, open, reachable, say } from "./machine.ts";
+import { type Machine, machines, open, reachable, say, tooOld } from "./machine.ts";
+import { done, installed, line, type Place } from "./on-machine.ts";
 import { type SystemName, systemNames } from "./pins.ts";
 import { problems } from "./publishable.ts";
 import { serve } from "./serve.ts";
+import { refusesOldSystem, setsUp, survivesInterruptions, takesAProxy } from "./setup.ts";
 import { testKey } from "./sign.ts";
 
 // The released package on a clean machine: what people do with a release, with its real files and
@@ -37,24 +39,9 @@ const fileFor = (system: SystemName, part: "cli" | "server") => {
   return file;
 };
 
-type Place = { machine: Machine; from: (place: string) => string };
-
 /** Every file and link in the home folder, with what is in it. */
 const home = `cd "$HOME" && find . \\( -type f -o -type l \\) | sort | while read -r file; do
   echo "$file $(readlink "$file") $(cksum <"$file" 2>/dev/null)"; done; find . -type d | sort`;
-const installed = '"$HOME/.local/bin/snowblocks"';
-
-/** The line that people copy, from one of the places. */
-const line = (from: Place["from"], place: string) => {
-  const address = `${from(place)}/latest/download/install.sh`;
-  return `get() { if command -v curl >/dev/null; then curl -fsSL "$1"; else wget -qO- "$1"; fi; }
-    export SNOWBLOCKS_RELEASES=${from(place)}; get ${address} | sh`;
-};
-async function done(machine: Machine, script: string) {
-  const { status, output: said } = await machine.run(script);
-  assert.equal(status, 0, `${machine.name}: ${script}\n${said}`);
-  return said.trim();
-}
 /** It says no, says why, and leaves everything as it was. */
 async function refused({ machine }: Place, script: string, why: RegExp) {
   const before = await done(machine, home);
@@ -90,7 +77,9 @@ async function installs(place: Place) {
   const said = await done(machine, line(from, "good"));
   assert.match(said, new RegExp(`Installed snowblocks ${version}`), machine.name);
   assert.match(said, /export PATH="\$HOME\/\.local\/bin:\$PATH"/, "It has to say how to find it");
-  assert.match(said, /\.local\/bin\/snowblocks (setup|--help)$/, "It has to say what comes next");
+  // A server runs on Linux.
+  const next = machine.name === "mac" ? "--help" : "setup";
+  assert.match(said, new RegExp(`\\.local/bin/snowblocks ${next}$`), "It has to say what is next");
   assert.equal(await done(machine, `${installed} --version`), `snowblocks ${version}`);
   await done(machine, `${installed} --help`);
   const after = await done(machine, home);
@@ -104,7 +93,7 @@ async function installs(place: Place) {
   // Again, now that the shell finds it.
   const again = await done(machine, `PATH="$HOME/.local/bin:$PATH"; ${line(from, "good")}`);
   assert.doesNotMatch(again, /export PATH/);
-  assert.match(again, /\n {4}snowblocks (setup|--help)$/);
+  assert.match(again, new RegExp(`\\n {4}snowblocks ${next}$`));
   assert.equal(
     await done(machine, home),
     after,
@@ -133,6 +122,7 @@ async function installs(place: Place) {
 
 /** Setup starts by itself for a person, and never for a script. */
 async function continuesWithSetup({ machine, from }: Place) {
+  if (machine.name === "mac") return;
   await done(machine, "rm -rf ~/.local");
   const quiet = await done(machine, line(from, "with-setup"));
   assert.match(quiet, /set up a server on this machine:\n {4}\S+\/snowblocks setup$/, machine.name);
@@ -271,16 +261,29 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
     process.exit(1);
   });
 
-async function onMachine(name: string) {
+type Check = (place: Place) => Promise<void>;
+async function on(name: string, what: string, checks: Check[]) {
   const started = performance.now();
   const machine = await open(name, systems[0]);
   opened.push(machine);
   const from = (place: string) => `http://${machine.host}:${String(files.port)}/${place}`;
-  for (const check of [nothingForThisSystem, installs, continuesWithSetup, serverRuns])
-    await check({ machine, from });
+  for (const check of checks) await check({ machine, from });
   opened.splice(opened.indexOf(machine), 1);
   machine.close();
-  console.log(`  ${name}: ${String(Math.round((performance.now() - started) / 1000))}s`);
+  const seconds = Math.round((performance.now() - started) / 1000);
+  console.log(`  ${name}, ${what}: ${String(seconds)}s`);
+}
+/** Each on a clean machine of its own, side by side. */
+function onMachine(name: string) {
+  const files = on(name, "files", [nothingForThisSystem, installs, continuesWithSetup, serverRuns]);
+  if (name === "mac") return [files];
+  // The two systems that have nothing but wget are also those where somebody types.
+  const how = ["debian-13", "ubuntu-26.04"].includes(name) ? "talks" : "asks nobody";
+  const all = [files, on(name, `setup ${how}`, [(place) => setsUp(place, how)])];
+  if (name === "debian-12")
+    all.push(on(name, "setup interrupted", [survivesInterruptions, takesAProxy]));
+  if (name === "ubuntu-24.04") all.push(on(tooOld, "setup", [refusesOldSystem]));
+  return all;
 }
 
 try {
@@ -288,7 +291,7 @@ try {
   notForPublishing();
   await programsRefuse(`http://${bind}:${String(files.port)}`);
   const chosen = machines.filter((name) => !names.length || names.includes(name));
-  const results = await Promise.allSettled(chosen.map(onMachine));
+  const results = await Promise.allSettled(chosen.flatMap(onMachine));
   const wrong = results.flatMap((result) =>
     result.status === "rejected" ? [result.reason as Error] : [],
   );
@@ -297,7 +300,7 @@ try {
       ? wrong[0]!
       : new AggregateError(wrong, wrong.map(String).join("\n\n"));
   console.log(
-    `Release checks passed on ${chosen.join(", ")}. The script, its refusals, the packages and their licenses verified.`,
+    `Release checks passed on ${chosen.join(", ")}. The script, its refusals, the packages, their licenses and setting up a server verified.`,
   );
 } finally {
   cleanUp();

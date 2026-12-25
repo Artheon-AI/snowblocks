@@ -10,7 +10,7 @@ use crate::app::{Call, quoted};
 use crate::outcome::PLACE;
 use crate::program::Caller;
 use crate::text::{Row, Text, escaped};
-use crate::{browser, choice, instances, login, logout, status};
+use crate::{browser, choice, instances, login, logout, setup, status};
 
 /// How to run another command in the same place as this one, also in another shell or folder.
 #[derive(Clone, Default)]
@@ -136,6 +136,7 @@ pub fn print(output: &Value, code: u8, call: &Call) -> ExitCode {
         Some(browser::NAME) => Some(browser::opened),
         Some(instances::USE) => Some(instances::chosen),
         Some(logout::NAME) => Some(logout::signed_out),
+        Some(setup::NAME) => Some(setup::is_set_up),
         Some(status::NAME) => Some(status::shown),
         _ => entry.map(|entry| entry.text),
     };
@@ -209,6 +210,29 @@ pub(crate) fn event(value: &Value, text: fn(&Value) -> Text, call: &Call) -> io:
 pub(crate) fn ask(text: &Text) {
     let mut out = io::stderr();
     let _ = write!(out, "{}", text.render(colour(&out)));
+}
+
+/// Say what goes on, until `said` replaces it. Nothing where a line cannot be replaced.
+pub(crate) fn going_on(what: &str) {
+    let mut out = io::stderr();
+    if can_move(&out) {
+        let _ = write!(out, "  … {what}");
+        let _ = out.flush();
+    }
+}
+
+/// Remove what `going_on` said.
+pub(crate) fn went_on() {
+    let mut out = io::stderr();
+    if can_move(&out) {
+        let _ = write!(out, "\r\u{1b}[K");
+        let _ = out.flush();
+    }
+}
+
+/// Whether the place where the next text goes can be chosen in this terminal.
+pub(crate) fn can_move(to: &impl IsTerminal) -> bool {
+    to.is_terminal() && std::env::var_os("TERM").is_some_and(|term| term != "dumb")
 }
 
 pub(crate) fn note_text(text: &Text) {

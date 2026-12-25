@@ -67,3 +67,19 @@ export function ownSystem(): SystemName {
   if (!known) throw new Error(`There is no package for ${name}.`);
   return known;
 }
+
+/** Stands in for Let's Encrypt in the tests. Nobody passes it on. */
+const pebble = (processor: string, sha256: string) => ({
+  url: `https://github.com/letsencrypt/pebble/releases/download/v2.10.3/pebble-linux-${processor}.tar.gz`,
+  sha256,
+});
+export const pebbles: Partial<Record<SystemName, Download>> = {
+  "linux-x86_64": pebble(
+    "amd64",
+    "7e33cf3e426b67e9e647c44e8cc91683caa8ab331f7a99e5e27fcee291c4c7e2",
+  ),
+  "linux-arm64": pebble(
+    "arm64",
+    "1dc8fa9b1dd68529eb62fe685d3a40d5929cea8a17fefbff0940aed0901a1a47",
+  ),
+};

@@ -15,7 +15,7 @@ mod turn;
 pub use administrators::ChangeAdministrator;
 pub use names::ChangeName;
 pub use sessions::SignIn;
-pub use setup::{Claim, Readiness, installed, issue_setup_code, recover_admin};
+pub use setup::{Claim, Readiness, installed, issue_setup_code, recover_admin, setup_link};
 
 pub(crate) use self::http::{claim_routes, credential_routes, open_routes, routes};
 pub(crate) use limits::tidy;

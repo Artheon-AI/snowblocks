@@ -6,6 +6,7 @@ use snowblocks_cli::{
     Values, Words, note, signed_in,
 };
 use snowblocks_server::api::SignIn;
+use snowblocks_setup::System;
 
 use crate::checkout::Checkout;
 use crate::doctor;
@@ -58,6 +59,16 @@ impl Program for Ours {
         let own = self.own_address().ok().flatten()?;
         let here = own.trim_end_matches('/').ends_with(app.authority());
         here.then(doctor::web).flatten()
+    }
+
+    /// The machine of whoever develops is no server, and this program is of no release.
+    fn system(&self) -> Result<Box<dyn System>, Problem> {
+        Err(Problem::new(
+            "only_released",
+            "This program is for development and never sets up a server.",
+            "Try setup on a clean machine with just test-release. People run it as snowblocks \
+             setup, from a release.",
+        ))
     }
 
     fn caller<'a>(&'a self, app: &'a App<'_>) -> Pending<'a, Option<Caller>> {

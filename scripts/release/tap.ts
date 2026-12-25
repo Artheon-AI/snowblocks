@@ -40,7 +40,9 @@ class Snowblocks < Formula
 
   on_macos do
     depends_on arch: :arm64
-${cli("macos-arm64", "    ")}
+    on_arm do
+${cli("macos-arm64", "      ")}
+    end
   end
 
   on_linux do
@@ -81,8 +83,8 @@ cask "snowblocks-app" do
 
   # Only the settings of the app. Its sign-ins are in the Keychain, and Snowblocks itself runs elsewhere.
   zap trash: [
-    "~/Library/Application Support/ai.artheon.snowblocks/connections.json",
     "~/Library/Application Support/ai.artheon.snowblocks/.window-state.json",
+    "~/Library/Application Support/ai.artheon.snowblocks/connections.json",
     "~/Library/Caches/ai.artheon.snowblocks",
     "~/Library/HTTPStorages/ai.artheon.snowblocks",
     "~/Library/WebKit/ai.artheon.snowblocks",

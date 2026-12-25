@@ -11,7 +11,13 @@ import { done, installed, line, type Place } from "./on-machine.ts";
 import { type SystemName, systemNames } from "./pins.ts";
 import { problems } from "./publishable.ts";
 import { serve } from "./serve.ts";
-import { refusesOldSystem, setsUp, survivesInterruptions, takesAProxy } from "./setup.ts";
+import {
+  finishesHalves,
+  refusesOldSystem,
+  setsUp,
+  survivesInterruptions,
+  takesAProxy,
+} from "./setup.ts";
 import { testKey } from "./sign.ts";
 
 // The released package on a clean machine: what people do with a release, with its real files and
@@ -134,14 +140,17 @@ async function continuesWithSetup({ machine, from }: Place) {
   assert.equal(await done(machine, "ls -A .local/share/snowblocks/versions"), version);
 }
 
+const serverPackage = ({ machine, from }: Place) =>
+  `${from("good")}/download/v${version}/${fileFor(machine.system, "server").name}`;
 /** Everything in the package of the server runs, with nothing else on the machine. */
-async function serverRuns({ machine, from }: Place) {
-  const { name, unpacked } = fileFor(machine.system, "server");
+async function serverRuns(place: Place) {
+  const { machine } = place;
+  const { unpacked } = fileFor(machine.system, "server");
   const said = await done(
     machine,
     `set -e; cd ${machine.work}; mkdir server
     if command -v curl >/dev/null; then get="curl -fsSLo"; else get="wget -qO"; fi
-    $get server.tar.gz ${from("good")}/download/v${version}/${name}
+    $get server.tar.gz ${serverPackage(place)}
     tar -xzf server.tar.gz -C server; cd server
     ls LICENSE licenses/README.txt licenses/rust.txt licenses/web.md licenses/caddy.txt licenses/postgres/postgresql.txt
     cat release.json; caddy/caddy version
@@ -279,9 +288,12 @@ function onMachine(name: string) {
   if (name === "mac") return [files];
   // The two systems that have nothing but wget are also those where somebody types.
   const how = ["debian-13", "ubuntu-26.04"].includes(name) ? "talks" : "asks nobody";
-  const all = [files, on(name, `setup ${how}`, [(place) => setsUp(place, how)])];
+  const all = [
+    files,
+    on(name, `setup ${how}`, [(place) => setsUp(place, how, serverPackage(place))]),
+  ];
   if (name === "debian-12")
-    all.push(on(name, "setup interrupted", [survivesInterruptions, takesAProxy]));
+    all.push(on(name, "setup interrupted", [survivesInterruptions, takesAProxy, finishesHalves]));
   if (name === "ubuntu-24.04") all.push(on(tooOld, "setup", [refusesOldSystem]));
   return all;
 }

@@ -222,7 +222,8 @@ export async function checkSnowblocks(database: Postgres) {
   ] as const) {
     const other = await stand((_, response) => response.writeHead(status).end(body));
     // A proxy says 502 when nothing answers behind it, so nothing came to the instance.
-    const said = status === 502 ? { outcome: "not_run", error: "away" } : { outcome: "unknown" };
+    const said: Partial<Problem> =
+      status === 502 ? { outcome: "not_run", error: "away" } : { outcome: "unknown" };
     for (const program of [ours, released]) await fails(2, said, ["getHealth"], other.url, program);
     await other.close();
   }

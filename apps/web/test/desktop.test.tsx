@@ -369,7 +369,7 @@ it("creates an account for whoever was invited, and joins with it", async () => 
   await user.click(await button(/^It already runs somewhere/));
   answers["/api/invitations/preview"] = {
     status: 200,
-    body: { status: "open", workspace_name: "North", invited_by: "alex", role: "editor" },
+    body: { status: "open", workspace_name: "North", invited_by: alex, role: "editor" },
   };
   await type(user, one, invitation(address) + "{Enter}");
   await screen.findByRole("heading", { name: "Join North" });
@@ -405,7 +405,7 @@ it("sets a new password with a link that someone pastes", async () => {
   await type(user, label, link.slice(0, -1) + "{Enter}");
   expect((await screen.findByRole("alert")).textContent).toMatch(/isn’t a whole link/);
   expect(sent(secret.slice(0, 20))).toEqual([]);
-  answers["/api/password/link"] = { status: 200, body: { username: "alex" } };
+  answers["/api/password/link"] = { status: 200, body: { username: "alex", name: "Alex Doe" } };
   answers["/api/password/reset"] = { status: 204 };
   await type(user, label, link + "{Enter}");
   await type(user, "New password", password + "{Enter}");
@@ -423,7 +423,7 @@ it("takes a link for a new password in the field of the first screen, and anothe
   await user.click(await button("Connections"));
   await user.click(await button("Connect another"));
   await user.click(await button(/^It already runs somewhere/));
-  answers["/api/password/link"] = { status: 200, body: { username: "alex" } };
+  answers["/api/password/link"] = { status: 200, body: { username: "alex", name: "Alex Doe" } };
   await type(user, one, `Here: <${address}/reset#${instance_id}.${secret}>.{Enter}`);
   await screen.findByLabelText("New password");
   expect(made("connect")).toEqual([]);

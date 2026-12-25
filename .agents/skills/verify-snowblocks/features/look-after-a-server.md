@@ -15,6 +15,20 @@ Whoever [set up a server](setup-a-server.md) sees whether it runs, starts and st
 
 **Never try it on your own computer or on a rented one.** The containers of the suite are there for that.
 
+## Commands and tools
+
+| Command | Tool |
+| --- | --- |
+| `server status` | None. Only an administrator of the machine does it, and a tool never acts on the machine. |
+| `server start` | None. Only an administrator of the machine does it, and a tool never acts on the machine. |
+| `server stop` | None. Only an administrator of the machine does it, and a tool never acts on the machine. |
+| `server restart` | None. Only an administrator of the machine does it, and a tool never acts on the machine. |
+| `server logs` | None. Only an administrator of the machine does it, and a tool never acts on the machine. |
+| `server autostart` | None. Only an administrator of the machine does it, and a tool never acts on the machine. |
+| `server setup-code` | None. It lets someone create the first account, and only people decide who signs in. |
+| `server recover` | None. It gives a way to sign in, and only people decide who has one. |
+| `server uninstall` | None. Only an administrator of the machine does it, and a tool never acts on the machine. |
+
 ## Driving it
 
 Our own program refuses each of them with `only_released`:

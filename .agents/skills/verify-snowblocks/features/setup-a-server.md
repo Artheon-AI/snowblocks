@@ -23,15 +23,6 @@ Whoever has a machine that is always on installs Snowblocks there with one comma
 | Command | Tool |
 | --- | --- |
 | `setup` | None. It installs a server, and a tool works in one that runs. |
-| `server status` | None. Only an administrator of the machine does it, and a tool never acts on the machine. |
-| `server start` | None. Only an administrator of the machine does it, and a tool never acts on the machine. |
-| `server stop` | None. Only an administrator of the machine does it, and a tool never acts on the machine. |
-| `server restart` | None. Only an administrator of the machine does it, and a tool never acts on the machine. |
-| `server logs` | None. Only an administrator of the machine does it, and a tool never acts on the machine. |
-| `server autostart` | None. Only an administrator of the machine does it, and a tool never acts on the machine. |
-| `server setup-code` | None. It lets someone create the first account, and only people decide who signs in. |
-| `server recover` | None. It gives a way to sign in, and only people decide who has one. |
-| `server uninstall` | None. Only an administrator of the machine does it, and a tool never acts on the machine. |
 
 ## Driving it
 

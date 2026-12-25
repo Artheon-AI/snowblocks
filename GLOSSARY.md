@@ -17,6 +17,13 @@ Where people open an **instance**. Its operator sets one, often the IP address o
 **User account**:
 A person's identity on one **instance**, shared across the **clients** they use to sign in there. The account can belong to several **workspaces** on that instance.
 
+**Username**:
+What a person types to sign in, and what tells their **user account** from every other on the **instance**. It never changes.
+
+**Name** of a person:
+What a person is called, as they chose it themselves. It starts as the **username**, others can have the same one, and it signs nobody in. The username stands beside it wherever the two differ.
+_Avoid_: Display name, full name
+
 **Instance administrator**:
 A person who manages an **instance** and its **user accounts**. An instance can have several, all with the same powers, and always keeps one. Access to a **workspace** still requires **membership**.
 

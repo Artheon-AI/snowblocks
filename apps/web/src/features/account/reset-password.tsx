@@ -7,6 +7,7 @@ import { AnotherInstance } from "@/components/another-instance";
 import { Field, heldUp, passwordHelp, passwordHint, Whose } from "@/components/field";
 import { focusField, Page } from "@/components/landing";
 import { PasteLink } from "@/components/paste-link";
+import { called } from "@/components/person";
 import { Button } from "@/components/ui/button";
 import { privateRequest } from "@/lib/api";
 import { desktopPlatform } from "@/lib/desktop";
@@ -219,7 +220,7 @@ function SetPassword({
       title="Set a new password"
       text={
         <>
-          For <strong className="text-foreground">{username}</strong>
+          For <strong className="text-foreground">{called(data)}</strong>
         </>
       }
     >

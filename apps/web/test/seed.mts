@@ -218,13 +218,14 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   );
   const { people: listed } = await done<{
     people: {
+      username: string;
       name: string;
       instance_administrator: boolean;
       workspaces: { name: string; role: string }[];
     }[];
   }>(["dev", "people"]);
   assert.deepEqual(
-    listed.flatMap(({ name, workspaces }) => workspaces.map((w) => [name, w.name, w.role])),
+    listed.flatMap(({ username, workspaces }) => workspaces.map((w) => [username, w.name, w.role])),
     expected,
   );
 
@@ -235,7 +236,7 @@ export async function checkSeed(a: Postgres, b: Postgres) {
     administrators,
   );
   assert.deepEqual(
-    listed.filter((one) => one.instance_administrator).map(({ name }) => name),
+    listed.filter((one) => one.instance_administrator).map(({ username }) => username),
     administrators,
   );
 

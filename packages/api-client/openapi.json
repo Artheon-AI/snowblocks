@@ -147,6 +147,77 @@
         }
       }
     },
+    "/api/account/name": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Changes what the person is called, for everyone who sees them.",
+        "operationId": "changeName",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Everyone sees the new name. The username is as before."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The name to replace is not in place any more.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "It is empty, longer than 100 characters, or has characters that a name cannot have.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/account/password": {
       "post": {
         "tags": [
@@ -4064,6 +4135,7 @@
         "required": [
           "account_id",
           "username",
+          "name",
           "instance_admin"
         ],
         "properties": {
@@ -4086,6 +4158,9 @@
               "null"
             ],
             "description": "Until when a link works that an administrator made for them."
+          },
+          "name": {
+            "type": "string"
           },
           "username": {
             "type": "string"
@@ -4111,6 +4186,8 @@
       "AccountDetails": {
         "type": "object",
         "required": [
+          "username",
+          "name",
           "email",
           "events"
         ],
@@ -4125,6 +4202,13 @@
               "$ref": "#/components/schemas/AccountEvent"
             },
             "description": "All of the last 30 days and at least the last ten, newest first. What the same person\ndid several times on one day is one of them, so nobody can push out anything."
+          },
+          "name": {
+            "type": "string",
+            "description": "What the person is called, as everyone sees it."
+          },
+          "username": {
+            "type": "string"
           }
         }
       },
@@ -4141,11 +4225,15 @@
             "description": "The last time on that day."
           },
           "by": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The username of the instance administrator who did it, if it was one."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Person",
+                "description": "The instance administrator who did it, if it was one."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "times": {
             "type": "integer",
@@ -4628,6 +4716,28 @@
         },
         "additionalProperties": false
       },
+      "ChangeName": {
+        "type": "object",
+        "required": [
+          "actor",
+          "from",
+          "name"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "from": {
+            "type": "string",
+            "description": "The name that this replaces, as the person saw it."
+          },
+          "name": {
+            "type": "string",
+            "description": "1 to 100 characters. Spaces around it are left out."
+          }
+        },
+        "additionalProperties": false
+      },
       "ChangePassword": {
         "type": "object",
         "required": [
@@ -4937,11 +5047,15 @@
             "required": [
               "instance_id",
               "username",
+              "name",
               "token",
               "status"
             ],
             "properties": {
               "instance_id": {
+                "type": "string"
+              },
+              "name": {
                 "type": "string"
               },
               "status": {
@@ -5013,12 +5127,17 @@
       "Directory": {
         "type": "object",
         "required": [
+          "person",
           "can_create",
           "workspaces"
         ],
         "properties": {
           "can_create": {
             "type": "boolean"
+          },
+          "person": {
+            "$ref": "#/components/schemas/Person",
+            "description": "Whoever asks, as the others see them now."
           },
           "workspaces": {
             "type": "array",
@@ -6015,9 +6134,13 @@
         ],
         "properties": {
           "accepted_by": {
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "created_at": {
@@ -6030,7 +6153,7 @@
             "type": "string"
           },
           "invited_by": {
-            "type": "string"
+            "$ref": "#/components/schemas/Person"
           },
           "manageable": {
             "type": "boolean",
@@ -6060,7 +6183,7 @@
                 "type": "string"
               },
               "invited_by": {
-                "type": "string"
+                "$ref": "#/components/schemas/Person"
               },
               "role": {
                 "$ref": "#/components/schemas/Role"
@@ -6310,6 +6433,7 @@
         "required": [
           "membership_id",
           "username",
+          "name",
           "role",
           "current",
           "assignable_roles"
@@ -6327,6 +6451,9 @@
             "description": "The person asking."
           },
           "membership_id": {
+            "type": "string"
+          },
+          "name": {
             "type": "string"
           },
           "password_reset": {
@@ -6358,11 +6485,15 @@
             "type": "string"
           },
           "by": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The instance administrator who made the link, or nobody if the operator of the host\ndid it there."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Person",
+                "description": "The instance administrator who made the link, or nobody if the operator of the host\ndid it there."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -6413,6 +6544,24 @@
           "pink",
           "slate"
         ]
+      },
+      "Person": {
+        "type": "object",
+        "description": "Somebody that an answer names.",
+        "required": [
+          "username",
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What they are called, which they choose themselves. Others can have the same one, so show\nthe username beside it unless the two are equal."
+          },
+          "username": {
+            "type": "string",
+            "description": "What they type to sign in. Nobody else on the instance has the same one."
+          }
+        }
       },
       "Point": {
         "type": "object",
@@ -6542,6 +6691,7 @@
               "instance_id",
               "account_id",
               "username",
+              "name",
               "status"
             ],
             "properties": {
@@ -6549,6 +6699,9 @@
                 "type": "string"
               },
               "instance_id": {
+                "type": "string"
+              },
+              "name": {
                 "type": "string"
               },
               "status": {
@@ -6568,6 +6721,7 @@
               "instance_id",
               "account_id",
               "username",
+              "name",
               "status"
             ],
             "properties": {
@@ -6575,6 +6729,9 @@
                 "type": "string"
               },
               "instance_id": {
+                "type": "string"
+              },
+              "name": {
                 "type": "string"
               },
               "status": {
@@ -6779,10 +6936,14 @@
         "type": "object",
         "required": [
           "username",
+          "name",
           "expires_at"
         ],
         "properties": {
           "expires_at": {
+            "type": "string"
+          },
+          "name": {
             "type": "string"
           },
           "username": {

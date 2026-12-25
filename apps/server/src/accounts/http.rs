@@ -10,6 +10,7 @@ use super::administrators::{ChangeAdministrator, set_administrator};
 use super::clients::{
     self, ApproveClient, ClientAuthorization, ClientCode, ClientSession, ExchangeClientCode,
 };
+use super::names::{self, ChangeName};
 use super::passwords::{
     self, AccountDetails, Accounts, CancelReset, ChangeEmail, ChangePassword, MadeReset, MakeReset,
     OpenReset, ResetPassword, ResetPreview,
@@ -59,6 +60,7 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
         .routes(routes!(get_account))
         .routes(routes!(change_password))
         .routes(routes!(change_email))
+        .routes(routes!(change_name))
         .routes(routes!(list_accounts))
         .routes(routes!(make_reset_link))
         .routes(routes!(cancel_reset_link))
@@ -610,6 +612,37 @@ async fn change_email(
         let (instance, input) = request(database.id(), &headers, &body)?;
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         passwords::change_email(&database, input, token).await?;
+        Ok::<_, Failure>(StatusCode::NO_CONTENT)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+/// Changes what the person is called, for everyone who sees them.
+#[utoipa::path(
+    post,
+    path = "/api/account/name",
+    operation_id = "changeName",
+    tag = "accounts",
+    request_body = ChangeName,
+    responses(
+        (status = 204, description = "Everyone sees the new name. The username is as before."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 409, description = "The name to replace is not in place any more.", body = Failure),
+        (status = 422, description = "It is empty, longer than 100 characters, or has characters that a name cannot have.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+async fn change_name(
+    State(database): State<Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        names::change_name(&database, &input, token).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
     .await;

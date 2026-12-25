@@ -1,5 +1,6 @@
 import type { components } from "@snowblocks/api-client";
 
+import { called } from "@/components/person";
 import type { Problem } from "@/lib/api";
 import { day } from "@/lib/dates";
 
@@ -54,11 +55,11 @@ export function refusal({ act, problem }: Failed) {
 }
 
 export function describe({ state, accepted_by, invited_by, expires_at }: Latest) {
-  if (state === "accepted") return `Accepted by ${accepted_by ?? "someone"}`;
+  if (state === "accepted") return `Accepted by ${accepted_by ? called(accepted_by) : "someone"}`;
   if (state === "revoked") return "Revoked";
   if (state === "replaced") return "Replaced by a newer invitation";
   if (state === "expired") return "Expired";
   if (state === "suspended")
-    return `Doesn’t work, because ${invited_by} can’t invite this role now`;
+    return `Doesn’t work, because ${called(invited_by)} can’t invite this role now`;
   return `Works until ${day(expires_at)}`;
 }

@@ -15,7 +15,7 @@ use serde_json::Value;
 ///
 /// Until the first release, everything counts as released together. A new operation or field then
 /// stays at this level and needs no entry in `ADDED`.
-pub const API_LEVEL: u32 = 2;
+pub const API_LEVEL: u32 = 3;
 
 /// The oldest client that this server accepts.
 ///
@@ -24,7 +24,7 @@ pub const API_LEVEL: u32 = 2;
 /// open in a browser then asks to be loaded again. Everyone with an older one then has to update
 /// before they can go on, so keep the old way working for a while if you can. It protects honest
 /// people with an old client and stops no attacker. The checks of the server do that.
-pub const OLDEST_CLIENT: u32 = 2;
+pub const OLDEST_CLIENT: u32 = 3;
 
 /// The oldest server that this client works with.
 ///
@@ -32,7 +32,7 @@ pub const OLDEST_CLIENT: u32 = 2;
 /// command or feature needs it, add that to `ADDED` instead, and the rest goes on working. People
 /// cannot update a server that someone else runs. It is never 0, because a server that says no
 /// level counts as 0.
-pub const OLDEST_SERVER: u32 = 2;
+pub const OLDEST_SERVER: u32 = 3;
 
 /// Everything a client can send that came after `OLDEST_SERVER`, with the level that brought it.
 /// The commands and features that use it say that they need a newer server.

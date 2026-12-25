@@ -319,22 +319,23 @@ export function RailBlocks({
         {home && <FolderSubmenu folder={home} arrange={here} />}
         <MenuRule />
         <ContextMenu.Group aria-label="Change">
-          {/* A personal block is on no other rail, so it is removed and not taken off. */}
-          {block.personal ? (
-            <MenuItem onClick={() => edit?.(tileFor(id))}>
+          {edit && (
+            <MenuItem onClick={() => edit(tileFor(id))}>
               <Pencil />
-              Edit
-            </MenuItem>
-          ) : (
-            <MenuItem onClick={() => takeOff(id)}>
-              <CircleMinus />
-              Remove from my rail
+              Edit…
             </MenuItem>
           )}
           {share && (
             <MenuItem onClick={() => share(tileFor(id))}>
               <Share2 />
               Share with everyone…
+            </MenuItem>
+          )}
+          {/* A personal block is on no other rail, so it is removed and not taken off. */}
+          {!block.personal && (
+            <MenuItem onClick={() => takeOff(id)}>
+              <CircleMinus />
+              Remove from my rail
             </MenuItem>
           )}
           {remove && (

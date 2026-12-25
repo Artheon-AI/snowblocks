@@ -426,7 +426,7 @@ it("lets everyone add, edit and remove what is only theirs", async () => {
     await user.keyboard("{Escape}");
     return names.filter((name) => /edit|remove|share/i.test(name));
   };
-  expect(await menuOf(tile)).toEqual(["Edit", "Remove…"]);
+  expect(await menuOf(tile)).toEqual(["Edit…", "Remove…"]);
   expect(await menuOf(await button("CRM, opens crm.example outside Snowblocks"))).toEqual([
     "Remove from my rail",
   ]);
@@ -473,13 +473,13 @@ it("lets the Owner and Admins share a block of theirs, unless everyone has the s
     return names.filter((name) => /edit|remove|share/i.test(name));
   };
   expect(await choices("Mail, opens mail.example outside Snowblocks, personal")).toEqual([
-    ...["Edit", "Share with everyone…", "Remove…"],
+    ...["Edit…", "Share with everyone…", "Remove…"],
   ]);
   expect(await choices("My copy, opens crm.example outside Snowblocks, personal")).toEqual([
-    ...["Edit", "Remove…"],
+    ...["Edit…", "Remove…"],
   ]);
   expect(await choices("CRM, opens crm.example outside Snowblocks")).toEqual([
-    ...["Remove from my rail", "Remove from workspace…"],
+    ...["Edit…", "Remove from my rail", "Remove from workspace…"],
   ]);
   await user.click(await button("Mail, opens mail.example outside Snowblocks, personal"));
   await title("Mail");

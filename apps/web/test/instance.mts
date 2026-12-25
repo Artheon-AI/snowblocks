@@ -70,6 +70,7 @@ import {
   currentActor,
   freePort,
   issueCode,
+  issueLink,
   launch,
   launchChromium,
   launchWebKit,
@@ -190,7 +191,23 @@ async function claimThroughApi(database: Postgres, other: string) {
   const credentials = { instance_id, username: "winter", password: "a long synthetic password" };
   assert.equal((await claim(running.url, { ...credentials, code: expired })).status, 403);
   const replaced = issueCode(database, "old");
-  const code = issueCode(database, "current");
+  const at = (env: Record<string, string>) => issueLink(database, env).stdout.trim();
+  const origin = "https://203.0.113.24";
+  const link = new RegExp(`/setup#${instance_id}\\.([0-9a-f]{32})$`);
+  assert(at({ SNOWBLOCKS_PUBLIC_ORIGIN: origin }).startsWith(`${origin}/setup#`));
+  assert(at({ SNOWBLOCKS_WEB_PORT: "5204" }).startsWith("http://127.0.0.1:5204/setup#"));
+  const hosted = { SNOWBLOCKS_WEB_DIR: "apps/web/dist", SNOWBLOCKS_PORT: "3104" };
+  const current = at(hosted);
+  assert(current.startsWith("http://127.0.0.1:3104/setup#"), current);
+  // Only the newest one counts, for half an hour.
+  const code = link.exec(current)?.[1];
+  assert(code, current);
+  assert.equal(
+    database.sql(
+      "SELECT setup_expires_at - now() BETWEEN interval '29 minutes' AND interval '30 minutes' FROM installation",
+    ),
+    "t",
+  );
   const request = { ...credentials, code };
   const submit = (changes = {}) => claim(running.url, { ...request, ...changes });
   assert.equal((await claim(running.url, request, "https://untrusted.example")).status, 403);
@@ -245,8 +262,11 @@ async function claimThroughApi(database: Postgres, other: string) {
   assert.deepEqual(await replay.json(), { error: "claimed" });
   assert.throws(() => issueCode(database, "again"), /could not issue/);
   assert(!existsSync(path.join(database.socket, "again")));
-  assert.throws(() => issueCode(database, "current"), /could not issue/);
-  assert.equal(readFileSync(path.join(database.socket, "current"), "utf8").trim(), code);
+  assert.throws(() => issueCode(database, "old"), /could not issue/);
+  assert.equal(readFileSync(path.join(database.socket, "old"), "utf8").trim(), replaced);
+  const closed = issueLink(database);
+  assert.equal(closed.stdout, "");
+  assert.match(closed.stderr, /already been claimed/);
   await running.stop();
   database.stop();
   database.start();

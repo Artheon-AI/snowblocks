@@ -38,7 +38,7 @@ pub mod api {
     };
 }
 
-pub use crate::accounts::{Readiness, installed, issue_setup_code, recover_admin};
+pub use crate::accounts::{Readiness, installed, issue_setup_code, recover_admin, setup_link};
 pub use crate::config::{DEFAULT_WEB_PORT, ServerConfig};
 pub use crate::health::{HealthResponse, HealthStatus};
 pub use crate::router::{openapi_document, openapi_json};

@@ -86,6 +86,16 @@ impl ServerConfig {
         self
     }
 
+    /// Where people open the instance, before an administrator adds a domain.
+    pub(crate) fn page(&self) -> String {
+        match (&self.public_origin, &self.web_dir) {
+            (Some(public), _) => format!("https://{}", public.authority()),
+            // A server that includes the web client is where people open it.
+            (None, Some(_)) => format!("http://{}", self.addr),
+            (None, None) => self.web_origin.clone(),
+        }
+    }
+
     #[must_use]
     pub const fn socket_addr(&self) -> SocketAddr {
         self.addr

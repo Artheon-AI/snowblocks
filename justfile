@@ -303,7 +303,7 @@ setup-code:
     dir="$(mktemp -d /tmp/snowblocks-setup.XXXXXXXX)"
     trap 'rm -f "$dir/code"; rmdir "$dir"' ERR
     cargo run --locked --quiet --bin snowblocks-server -- --issue-setup-code "$dir/code"
-    echo "Open $dir/code privately. The code expires in ten minutes. Delete the file after use."
+    echo "Open $dir/code privately. The code expires in 30 minutes. Delete the file after use."
 
 # Reset an existing administrator and end all their sessions on this instance.
 recover-admin:

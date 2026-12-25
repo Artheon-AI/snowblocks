@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 
 import { appName, signApp } from "./app.ts";
@@ -39,13 +42,14 @@ const env: NodeJS.ProcessEnv = {
   HOMEBREW_NO_ENV_HINTS: "1",
   HOMEBREW_CACHE: path.join(temp, "cache"),
   HOMEBREW_LOGS: path.join(temp, "logs"),
-  // Which taps somebody trusts is in there.
+  // Which taps somebody trusts is in there. This adds ours to a copy of it.
   XDG_CONFIG_HOME: path.join(temp, "config"),
 };
 /** Not one that blocks, because this process serves the files. */
 async function brew(...args: string[]) {
   const { status, output: said } = await say("brew", args, env, 5);
-  assert.equal(status, 0, `brew ${args.join(" ")}\n${said}`);
+  // It answers 1 when it finds something outdated.
+  assert.equal(status, args[0] === "outdated" ? 1 : 0, `brew ${args.join(" ")}\n${said}`);
   return said.trim();
 }
 const quiet = (command: string, ...args: string[]) =>
@@ -145,7 +149,9 @@ async function check(before: string) {
       await brew("audit", "--strict", "--formula", formula);
     }
 
-    await brew("uninstall", "--formula", formula);
+    // An update usually removes the version before. That is off here, because now and then it also
+    // tidies up what others installed. So this has to name every version.
+    await brew("uninstall", "--formula", "--force", formula);
     await brew("uninstall", "--cask", cask);
     assert(!existsSync(program()) && !existsSync(path.join(apps, appName)), "Something stayed");
     await brew("untap", tap);
@@ -156,23 +162,45 @@ async function check(before: string) {
   }
 }
 
+const lockFolder = path.join(quiet("brew", "--prefix"), "var/homebrew/locks");
+const locksOfOurs = () =>
+  existsSync(lockFolder)
+    ? readdirSync(lockFolder).filter((name) => /^snowblocks(-app)?\./.test(name))
+    : [];
+
 /** Whatever is left after a failure, and nothing that was there before. */
 function cleanUp() {
   const quietly = (...args: string[]) => spawnSync("brew", args, { env, stdio: "ignore" });
   quietly("uninstall", "--formula", "--force", formula);
   quietly("uninstall", "--cask", "--force", cask);
   quietly("untap", "--force", tap);
+  // Homebrew keeps an empty file for each name that it ever locked.
+  for (const name of locksOfOurs()) if (!locks.includes(name)) rmSync(path.join(lockFolder, name));
   rmSync(temp, { recursive: true, force: true });
 }
 
 if (process.platform !== "darwin") throw new Error("This needs a Mac with Homebrew.");
-const before = everything();
-const running = quiet("lsappinfo", "find", "bundleid=ai.artheon.snowblocks");
-const mine = /^(snowblocks|snowblocks-app) |^snowblocks-rehearsal\//m.exec(before)?.[0];
-try {
+// The other taps of this Mac stay trusted here, or Homebrew would not even list what is from them.
+const settings = process.env["XDG_CONFIG_HOME"]
+  ? path.join(process.env["XDG_CONFIG_HOME"], "homebrew")
+  : path.join(homedir(), ".homebrew");
+mkdirSync(path.join(temp, "config/homebrew"), { recursive: true });
+if (existsSync(path.join(settings, "trust.json")))
+  copyFileSync(path.join(settings, "trust.json"), path.join(temp, "config/homebrew/trust.json"));
+const locks = locksOfOurs();
+/** What somebody has already. It stops if this could touch it. */
+function look() {
+  const there = everything();
+  const mine = /^(snowblocks|snowblocks-app) |^snowblocks-rehearsal\//m.exec(there)?.[0];
   if (mine) throw new Error(`Homebrew has ${mine.trim()} already. This would remove it.`);
   // Removing the app would quit it.
-  if (running) throw new Error("Snowblocks is open. Quit it first.");
+  if (quiet("lsappinfo", "find", "bundleid=ai.artheon.snowblocks"))
+    throw new Error("Snowblocks is open. Quit it first.");
+  return there;
+}
+let before: string;
+try {
+  before = look();
 } catch (error) {
   rmSync(temp, { recursive: true, force: true });
   console.error((error as Error).message);

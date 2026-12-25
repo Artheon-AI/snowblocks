@@ -41,7 +41,10 @@ async function needsSpace(used: Used) {
   await small("300m");
   const answer = await update(used, "update", 2);
   assert.deepEqual([answer.result, answer.reason], ["failed", "too_little_space"], answer.said);
-  assert.match(answer.message!, /needs \d+ MB of space, and \/var\/lib\/snowblocks has \d+ MB left/);
+  assert.match(
+    answer.message!,
+    /needs \d+ MB of space, and \/var\/lib\/snowblocks has \d+ MB left/,
+  );
   assert.equal(await pids(used), running, "It restarted what ran");
   await isWhole(used, versions.old, 0);
 

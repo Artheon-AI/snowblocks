@@ -22,7 +22,7 @@ export function keyFrom(seed: Uint8Array) {
   return {
     key: Buffer.concat([Buffer.from("Ed"), id, raw]).toString("base64"),
     /** The text of a file NAME.minisig beside the file NAME. */
-    sign(data: Uint8Array, comment: string) {
+    sign: (data: Uint8Array, comment: string) => {
       const signature = signBytes(null, prehash(data), secret);
       const whole = signBytes(null, Buffer.concat([signature, Buffer.from(comment)]), secret);
       return [

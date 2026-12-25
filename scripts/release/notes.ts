@@ -95,7 +95,6 @@ function prepare(version: string) {
   const current = /^\[workspace\.package\][^[]*?^version = "(.+?)"/ms.exec(manifest)![1]!;
   if (hasNotes(version) || (version !== current && !isNewer(version, current)))
     throw new Error(`The next version has to be higher than ${current}.`);
-  if (version === current && hasNotes(current)) throw new Error(`${current} is prepared already.`);
   const problems = check();
   if (problems.length) throw new Error(problems.join("\n"));
   const sentences = waiting();

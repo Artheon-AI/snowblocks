@@ -5,6 +5,8 @@ export type WindowName =
   | "menu"
   | "tabs"
   | "add"
+  /** The same window in Get started. */
+  | "apps"
   | "invite"
   | "edit"
   | "remove"

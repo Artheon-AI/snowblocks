@@ -476,6 +476,51 @@ it("asks the Owner and Admins who gets a new block, and suggests everyone", asyn
   expect(screen.getByRole<HTMLInputElement>("radio", { name: "Just me" }).checked).toBe(true);
 });
 
+const inSettings = async (user: UserEvent, ...pages: string[]) => {
+  await user.click(await button("Settings"));
+  const settings = within(await screen.findByRole("dialog", { name: "Settings" }));
+  for (const name of pages) await user.click(await settings.findByRole("button", { name }));
+  return settings;
+};
+
+it("lists the blocks of the workspace in Settings, and nobody's own", async () => {
+  const mail = { ...crm, block_id: crm.block_id.slice(0, -2) + "04", name: "Mail", personal: true };
+  blocks = [crm, mail];
+  role = "admin";
+  const settings = await inSettings(open(), "Workspace", "Blocks");
+  const rows = within(settings.getByRole("list", { name: "Blocks" })).getAllByRole("listitem");
+  expect(rows.map((row) => row.textContent)).toEqual(["CCRMhttps://crm.example/"]);
+  settings.getByRole("button", { name: "Edit CRM" });
+  settings.getByRole("button", { name: "Remove CRM" });
+});
+
+it("says in Settings that the blocks could not be loaded, and loads them again", async () => {
+  blocks = [crm];
+  lost = ["/blocks"];
+  const user = open();
+  const settings = await inSettings(user, "Workspace", "Blocks");
+  await settings.findByText("Could not load the blocks.");
+  expect(settings.queryByText(/no blocks yet/)).toBeNull();
+  lost = [];
+  await user.click(settings.getByRole("button", { name: "Retry" }));
+  await settings.findByText("CRM");
+});
+
+it("keeps the blocks in Settings from Editors and Viewers", async () => {
+  for (role of ["editor", "viewer"]) {
+    const settings = await inSettings(open(), "Workspace");
+    await settings.findByRole("heading", { name: "Workspace details" });
+    expect(settings.queryByRole("button", { name: "Blocks" })).toBeNull();
+    cleanup();
+  }
+});
+
+it("does not count an app that someone added for themselves as the workspace's first", async () => {
+  blocks = [{ ...crm, personal: true }];
+  open("start");
+  await title("Add the apps you use, to do");
+});
+
 it("opens Help from the phone menu with its own list of pages", async () => {
   wide(390);
   const user = open();
@@ -811,13 +856,13 @@ it("takes back that it may be out of date once a question from before the outage
 
 it("keeps a window open until it says what became of a request", async () => {
   const user = open("start");
-  await user.click(await button("Add an app"));
+  await user.click(await button("Add the apps you use"));
   await user.click(await screen.findByRole("checkbox", { name: "Apollo" }));
   let release = hold();
   await user.click(await button("Add 1 app"));
   await user.keyboard("{Escape}");
   await settled();
-  await screen.findByRole("dialog", { name: "Add a block" });
+  await screen.findByRole("dialog", { name: "Add the apps you use" });
   release();
   await screen.findByText(/Only the Owner and Admins can add apps/);
   await user.keyboard("{Escape}");

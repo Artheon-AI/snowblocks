@@ -444,6 +444,9 @@ html {
   --pick-letter: 1em;
   --pick-way: 44px;
 
+  /* The mark of a block in the list of Settings. */
+  --mark-md: 32px;
+
   /* The window that adds apps: a logo with its corner and letter, the width of its cell, the
    * space above and below it, to its name and to the next one, the mark on it with how far that
    * stands out, and the height of the window. */
@@ -524,6 +527,7 @@ html {
     --pick-mark: 24px;
     --pick-letter: 0.75rem;
     --pick-way: 32px;
+    --mark-md: 26px;
     --shelf-logo: 32px;
     --shelf-r: 5px;
     --shelf-letter: 0.875rem;

@@ -6,7 +6,6 @@ import { useState } from "react";
 import { Alert } from "@/components/form-window";
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
-import { addTitle } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import type { Problem } from "@/sync/types";
 import { useAdding, type Adding, type Offer } from "./adding";
@@ -26,6 +25,7 @@ const pick = (id: string) => `[data-scroll] [data-pick="${id}"]`;
 
 /** Where people tick the apps they use, and add all of them with one button. */
 export function AddApps({
+  title,
   workspace,
   list,
   close,
@@ -33,6 +33,8 @@ export function AddApps({
   setPending,
   finalFocus,
 }: {
+  /** What the window is called where it was opened. */
+  title: string;
   workspace: components["schemas"]["Workspace"];
   list: WorkspaceBlocks;
   close: () => void;
@@ -113,7 +115,7 @@ export function AddApps({
       <ShelfPage
         key="list"
         place={place}
-        title={addTitle(workspace.role)}
+        title={title}
         about="Open the apps you already use from here. They open outside Snowblocks."
         top={
           <>

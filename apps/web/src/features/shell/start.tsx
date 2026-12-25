@@ -23,7 +23,9 @@ type Step = {
   text: ReactNode;
   failed?: boolean;
 };
-const steps = { app: "Add an app", domain: "Use your own domain", invite: "Invite a teammate" };
+/** What the first step is called, and the window that it opens. */
+export const startApps = "Add the apps you use";
+const steps = { app: startApps, domain: "Use your own domain", invite: "Invite a teammate" };
 
 /**
  * How far the first two steps are. Always from what the workspace has now, so nothing is

@@ -1,0 +1,305 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { takeTurn } from "../queue.ts";
+import { type List, output } from "./finish.ts";
+import { type Machine, machines, open, reachable, say } from "./machine.ts";
+import { type SystemName, systemNames } from "./pins.ts";
+import { problems } from "./publishable.ts";
+import { serve } from "./serve.ts";
+import { testKey } from "./sign.ts";
+
+// The released package on a clean machine: what people do with a release, with its real files and
+// its real script. It serves the files itself. Run it for some machines with their names, and for
+// another processor with the name of its system.
+
+const words = process.argv.slice(2);
+const systems = words.filter((word): word is SystemName =>
+  (systemNames as string[]).includes(word),
+);
+const names = words.filter((word) => !(systems as string[]).includes(word));
+const unknown = names.filter((name) => !machines.includes(name));
+if (unknown.length || systems.length > 1) {
+  console.error(`Choose from ${machines.join(", ")}, and one of ${systemNames.join(", ")}.`);
+  process.exit(1);
+}
+
+const list = JSON.parse(readFileSync(path.join(output, "versions.json"), "utf8")) as List;
+const [release] = list.versions;
+assert(release, "Run just release-files first");
+const { version } = release;
+const fileFor = (system: SystemName, part: "cli" | "server") => {
+  const file = release.files.find((one) => one.system === system && one.part === part);
+  assert(file, `There is no package for ${system}. Run just release-files ${system}`);
+  return file;
+};
+
+type Place = { machine: Machine; from: (place: string) => string };
+
+/** Every file and link in the home folder, with what is in it. */
+const home = `cd "$HOME" && find . \\( -type f -o -type l \\) | sort | while read -r file; do
+  echo "$file $(readlink "$file") $(cksum <"$file" 2>/dev/null)"; done; find . -type d | sort`;
+const installed = '"$HOME/.local/bin/snowblocks"';
+
+/** The line that people copy, from one of the places. */
+const line = (from: Place["from"], place: string) => {
+  const address = `${from(place)}/latest/download/install.sh`;
+  return `get() { if command -v curl >/dev/null; then curl -fsSL "$1"; else wget -qO- "$1"; fi; }
+    export SNOWBLOCKS_RELEASES=${from(place)}; get ${address} | sh`;
+};
+async function done(machine: Machine, script: string) {
+  const { status, output: said } = await machine.run(script);
+  assert.equal(status, 0, `${machine.name}: ${script}\n${said}`);
+  return said.trim();
+}
+/** It says no, says why, and leaves everything as it was. */
+async function refused({ machine }: Place, script: string, why: RegExp) {
+  const before = await done(machine, home);
+  const { status, output: said } = await machine.run(script);
+  assert.equal(status, 1, `${machine.name} did not refuse: ${said}`);
+  assert.match(said, why, machine.name);
+  assert.equal(await done(machine, home), before, `${machine.name}: something changed`);
+}
+
+async function nothingForThisSystem(place: Place) {
+  const { machine, from } = place;
+  const fake = (kernel: string, processor: string) =>
+    `mkdir -p ${machine.work}/fake && cat >${machine.work}/fake/uname <<'END'
+#!/bin/sh
+case "$1" in -s) echo ${kernel} ;; -m) echo ${processor} ;; esac
+END
+printf '#!/bin/sh\\nexit 1\\n' >${machine.work}/fake/sysctl
+chmod +x ${machine.work}/fake/*; PATH=${machine.work}/fake:$PATH; ${line(from, "good")}`;
+  await refused(place, fake("Linux", "riscv64"), /no Snowblocks for this system \(linux-riscv64\)/);
+  await refused(
+    place,
+    fake("FreeBSD", "amd64"),
+    /no Snowblocks for this system \(FreeBSD-x86_64\)/,
+  );
+  await refused(place, fake("Darwin", "x86_64"), /no Snowblocks for this system \(macos-x86_64\)/);
+}
+
+async function installs(place: Place) {
+  const { machine, from } = place;
+  await refused(place, line(from, "changed"), /not the file that was released/);
+
+  const before = await done(machine, home);
+  const said = await done(machine, line(from, "good"));
+  assert.match(said, new RegExp(`Installed snowblocks ${version}`), machine.name);
+  assert.match(said, /export PATH="\$HOME\/\.local\/bin:\$PATH"/, "It has to say how to find it");
+  assert.match(said, /\.local\/bin\/snowblocks (setup|--help)$/, "It has to say what comes next");
+  assert.equal(await done(machine, `${installed} --version`), `snowblocks ${version}`);
+  await done(machine, `${installed} --help`);
+  const after = await done(machine, home);
+  const others = (text: string) =>
+    text.split("\n").filter((entry) => !entry.startsWith("./.local"));
+  assert.deepEqual(others(after), others(before), `${machine.name}: it changed other files`);
+  const folder = `.local/share/snowblocks/versions/${version}`;
+  const licenses = await done(machine, `ls ${folder} ${folder}/licenses`);
+  assert.match(licenses, /LICENSE[^]*README\.txt[^]*rust\.txt/);
+
+  // Again, now that the shell finds it.
+  const again = await done(machine, `PATH="$HOME/.local/bin:$PATH"; ${line(from, "good")}`);
+  assert.doesNotMatch(again, /export PATH/);
+  assert.match(again, /\n {4}snowblocks (setup|--help)$/);
+  assert.equal(
+    await done(machine, home),
+    after,
+    `${machine.name}: the second run changed something`,
+  );
+
+  // Neither a newer one nor what others put there is replaced.
+  await done(
+    machine,
+    `cd .local/share/snowblocks/versions && cp -R ${version} 99.0.0 && ln -sf "$PWD/99.0.0/snowblocks" ~/.local/bin/`,
+  );
+  await refused(place, line(from, "good"), /99\.0\.0 is installed, which is newer/);
+  await done(machine, "ln -sf /bin/ls ~/.local/bin/snowblocks");
+  await refused(place, line(from, "good"), /leads to \/bin\/ls/);
+  await done(machine, "rm ~/.local/bin/snowblocks && echo mine >~/.local/bin/snowblocks");
+  await refused(place, line(from, "good"), /is not from this script/);
+  await done(machine, "rm ~/.local/bin/snowblocks");
+  // An older one is, and does not stay behind.
+  await done(
+    machine,
+    `cd .local/share/snowblocks/versions && mv 99.0.0 0.0.1 && ln -s "$PWD/0.0.1/snowblocks" ~/.local/bin/`,
+  );
+  await done(machine, line(from, "good"));
+  assert.equal(await done(machine, "ls .local/share/snowblocks/versions"), version);
+}
+
+/** Setup starts by itself for a person, and never for a script. */
+async function continuesWithSetup({ machine, from }: Place) {
+  await done(machine, "rm -rf ~/.local");
+  const quiet = await done(machine, line(from, "with-setup"));
+  assert.match(quiet, /set up a server on this machine:\n {4}\S+\/snowblocks setup$/, machine.name);
+  const { status, output: said } = await machine.terminal(
+    line(from, "with-setup"),
+    "crm.example.test\n",
+  );
+  assert.equal(status, 0, `${machine.name}: ${said}`);
+  assert.match(said, /Which address\? [^]*It will be at crm\.example\.test/, machine.name);
+  assert.equal(await done(machine, "ls -A .local/share/snowblocks/versions"), version);
+}
+
+/** Everything in the package of the server runs, with nothing else on the machine. */
+async function serverRuns({ machine, from }: Place) {
+  const { name, unpacked } = fileFor(machine.system, "server");
+  const said = await done(
+    machine,
+    `set -e; cd ${machine.work}; mkdir server
+    if command -v curl >/dev/null; then get="curl -fsSLo"; else get="wget -qO"; fi
+    $get server.tar.gz ${from("good")}/download/v${version}/${name}
+    tar -xzf server.tar.gz -C server; cd server
+    ls LICENSE licenses/README.txt licenses/rust.txt licenses/web.md licenses/caddy.txt licenses/postgres/postgresql.txt
+    cat release.json; caddy/caddy version
+    pg=$PWD/postgres/bin; data=${path.dirname(machine.work)}/data; sockets=${machine.work}/s; mkdir $sockets
+    [ ${machine.name} = mac ] || data=${machine.work}/data
+    for one in $pg/*; do $one --version; done
+    $pg/initdb -D $data -U snowblocks -E UTF8 --locale=C --auth-local=trust --auth-host=reject >/dev/null
+    $pg/pg_ctl -D $data -l ${machine.work}/log -o "-k $sockets -h ''" -w start >/dev/null
+    server=
+    trap 'kill $server 2>/dev/null; wait; $pg/pg_ctl -D $data -m immediate stop >/dev/null' EXIT
+    $pg/createdb -h $sockets -U snowblocks snowblocks
+    export SNOWBLOCKS_DATABASE_SOCKET=$sockets SNOWBLOCKS_WEB_DIR=$PWD/web SNOWBLOCKS_PORT=${String(port)}
+    bin/snowblocks-server >${machine.work}/server.log 2>&1 & server=$!
+    look() { if command -v curl >/dev/null; then curl -fsS "$1"; else wget -qO- "$1"; fi; }
+    tries=0
+    until look http://127.0.0.1:${String(port)}/api/readiness >/dev/null 2>&1; do
+      tries=$((tries + 1)); [ $tries -lt 100 ] || { cat ${machine.work}/server.log; exit 1; }; sleep 0.2
+    done
+    look http://127.0.0.1:${String(port)}/ | grep -o '<div id="root">'
+    $pg/pg_dump -h $sockets -U snowblocks -Fc snowblocks >copy
+    $pg/createdb -h $sockets -U snowblocks again
+    $pg/pg_restore -h $sockets -U snowblocks -d again --exit-on-error copy
+    echo "copied and restored"`,
+  );
+  assert.match(said, /<div id="root">[^]*copied and restored$/, machine.name);
+  assert.match(said, new RegExp(`"version": "${version}"`));
+  const kilobytes = Number(
+    /^\d+/.exec(
+      await done(machine, `rm ${machine.work}/server/copy; du -sk ${machine.work}/server`),
+    )![0],
+  );
+  // Folders and the way of a disk to count add a little to what the list says.
+  const said2 = `${machine.name}: ${String(kilobytes)} KB, and the list says ${String(unpacked)} bytes`;
+  assert(Math.abs(kilobytes * 1024 - unpacked) < unpacked * 0.1, said2);
+}
+/** Unlikely to be taken on the Mac. A container has all its ports for itself. */
+const port = 20_000 + (process.pid % 20_000);
+
+/** The programs themselves take only what is in a list that we signed. */
+async function programsRefuse(address: string) {
+  const build = [
+    "build",
+    "--locked",
+    "--quiet",
+    "--package",
+    "snowblocks-release",
+    "--example",
+    "get",
+  ];
+  execFileSync("cargo", build, { stdio: "inherit" });
+  const program = path.resolve("target/debug/examples/get");
+  const work = mkdtempSync(path.join(tmpdir(), "snowblocks-get-"));
+  const versions = path.join(work, "versions");
+  // Not one that blocks, because this process serves the files.
+  const get = (place: string, running = version) =>
+    say(program, [running, versions], "", {
+      ...process.env,
+      SNOWBLOCKS_RELEASES: `${address}/${place}`,
+    });
+  try {
+    const refusals: [string, RegExp, string?][] = [
+      ["changed", /not the file that was released/],
+      ["changed-list", /signature of the list of versions is not by Snowblocks/],
+      ["unsigned", /list of versions is not signed/],
+      ["signed-by-another", /signature of the list of versions is not by Snowblocks/],
+      ["signed-for-another", /signature of the list of versions is not by Snowblocks/],
+      ["good", /older than 99\.0\.0, which runs here/, "99.0.0"],
+    ];
+    for (const [place, why, running] of refusals) {
+      const { status, output: said } = await get(place, running);
+      assert.equal(status, 1, `${place} was taken`);
+      assert.match(said, why, place);
+      const left = existsSync(versions) ? readdirSync(versions) : [];
+      assert.deepEqual(left, [], `${place} left something`);
+    }
+    const { status, output: said } = await get("good");
+    assert.equal(status, 0, said);
+    assert(readdirSync(said.trim()).includes("release.json"), said);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+/** Nothing that trusts the key for tests may be published. But for that, these files could be. */
+function notForPublishing() {
+  const trusts = /(is|trusts) the key for tests/;
+  assert(problems(output, testKey).some((one) => trusts.test(one)));
+  const built = new Set(release!.files.map(({ system }) => system));
+  const expected = (one: string) =>
+    trusts.test(one) ||
+    (release!.commit.endsWith("-changed") && /in no commit/.test(one)) ||
+    systemNames.some((system) => !built.has(system) && one.endsWith(` for ${system}.`));
+  assert.deepEqual(
+    problems(output, testKey).filter((one) => !expected(one)),
+    [],
+  );
+  const another = Buffer.from(testKey, "base64");
+  another[another.length - 1]! ^= 1;
+  const said = problems(output, another.toString("base64")).join("\n");
+  assert.match(said, /not signed with the release key/);
+  assert.match(said, /not built for the release key/);
+}
+
+await takeTurn("test-release");
+const scratch = mkdtempSync(path.join(tmpdir(), "snowblocks-release-"));
+const { bind } = reachable();
+const files = await serve(output, scratch, bind);
+const opened: Machine[] = [];
+const cleanUp = () => {
+  for (const machine of opened.splice(0)) machine.close();
+  files.close();
+  rmSync(scratch, { recursive: true, force: true });
+};
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
+  process.on(signal, () => {
+    cleanUp();
+    process.exit(1);
+  });
+
+async function onMachine(name: string) {
+  const started = performance.now();
+  const machine = await open(name, systems[0]);
+  opened.push(machine);
+  const from = (place: string) => `http://${machine.host}:${String(files.port)}/${place}`;
+  for (const check of [nothingForThisSystem, installs, continuesWithSetup, serverRuns])
+    await check({ machine, from });
+  opened.splice(opened.indexOf(machine), 1);
+  machine.close();
+  console.log(`  ${name}: ${String(Math.round((performance.now() - started) / 1000))}s`);
+}
+
+try {
+  console.log(`Snowblocks ${version} at ${release.commit}`);
+  notForPublishing();
+  await programsRefuse(`http://${bind}:${String(files.port)}`);
+  const chosen = machines.filter((name) => !names.length || names.includes(name));
+  const results = await Promise.allSettled(chosen.map(onMachine));
+  const wrong = results.flatMap((result) =>
+    result.status === "rejected" ? [result.reason as Error] : [],
+  );
+  if (wrong.length)
+    throw wrong.length === 1
+      ? wrong[0]!
+      : new AggregateError(wrong, wrong.map(String).join("\n\n"));
+  console.log(
+    `Release checks passed on ${chosen.join(", ")}. The script, its refusals, the packages and their licenses verified.`,
+  );
+} finally {
+  cleanUp();
+}

@@ -201,6 +201,23 @@ test-snowblocks: build-rust
 test-launcher: build-rust
     bun scripts/test-postgres.ts
 
+# Build what a release would publish into target/release-files/out, signed with a key for tests. Publishes nothing. Takes names of systems (needs Docker).
+release-files *systems:
+    exec bun scripts/release/build.ts {{systems}}
+
+# Build only the packages for this computer and its containers, without imitating another processor (needs Docker).
+release-files-here:
+    exec bun scripts/release/build.ts --native
+
+# Say whether the files that were built may be published, and if not, why.
+[no-exit-message]
+check-publishable:
+    @bun scripts/release/publishable.ts
+
+# Install and run the released packages on clean Linux servers in containers, and on a Mac in a folder of its own. Takes names of machines (needs Docker).
+test-release *machines: release-files-here
+    exec bun scripts/release/test.ts {{machines}}
+
 # Prove that checkouts share the PostgreSQL servers of this computer, with stand-ins for the suites.
 test-queue:
     bun run scripts/test-queue.ts

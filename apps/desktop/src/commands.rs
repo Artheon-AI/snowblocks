@@ -12,9 +12,11 @@ use crate::connections::{Connection, Known};
 use crate::host::{Chosen, Forgotten, Host, HostError, Reply};
 use crate::machine::{Machine, OwnServer, Ready, Trouble};
 use crate::sign_in::{Outcome, Started};
+use crate::update::{Update, Updates};
 
 type Shared<'a> = State<'a, Host>;
 type Own<'a> = State<'a, OwnServer>;
+type Newer<'a> = State<'a, Updates>;
 
 #[tauri::command]
 pub(crate) fn connections(host: Shared<'_>) -> Known {
@@ -141,4 +143,15 @@ pub(crate) async fn remove_machine(own: Own<'_>, data: bool) -> Result<(), Troub
 #[tauri::command]
 pub(crate) async fn link_to_machine(own: Own<'_>) -> Result<Option<String>, Trouble> {
     own.link().await
+}
+
+#[tauri::command]
+pub(crate) async fn get_update(updates: Newer<'_>) -> Result<Update, ()> {
+    Ok(updates.get().await)
+}
+
+/// The next start uses the version that waits.
+#[tauri::command]
+pub(crate) fn restart_to_update(app: AppHandle) {
+    app.request_restart();
 }

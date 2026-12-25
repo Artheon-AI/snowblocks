@@ -5,7 +5,7 @@ export const first = ["verify", ...(mac ? ["desktop-check"] : [])];
 export const servers: Record<string, number> = {
   "test-instance-browser": 10,
   "test-instance-webkit": 12,
-  ...(mac && { "test-desktop": 6, "test-machine-desktop": 1 }),
+  ...(mac && { "test-desktop": 6, "test-machine-desktop": 1, "test-app-update": 0 }),
   "test-remote": 2,
   "test-remote-webkit": 2,
   "test-snowblocks": 2,
@@ -34,5 +34,6 @@ export const macOnly = [
   "desktop-check",
   "test-desktop",
   "test-machine-desktop",
+  "test-app-update",
   "test-runner-desktop",
 ];

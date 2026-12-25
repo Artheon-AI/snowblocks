@@ -130,6 +130,11 @@ impl DesktopConfig {
         self.own_server.clone()
     }
 
+    /// A test only looks for versions where it says so, and never where ours are.
+    pub(crate) fn may_ask_for_updates(&self) -> bool {
+        !self.has_profile() || env("SNOWBLOCKS_RELEASES").is_some()
+    }
+
     pub(crate) const fn has_profile(&self) -> bool {
         self.profile.is_some()
     }

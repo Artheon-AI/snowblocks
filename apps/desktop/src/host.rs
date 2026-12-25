@@ -172,7 +172,7 @@ fn client(local: bool) -> reqwest::Result<Client> {
 
 /// The vault entry names both the installation and its address. A familiar
 /// address or a copied public ID alone never selects a credential.
-fn entry_name(address: &Address, instance: &str) -> String {
+pub(crate) fn entry_name(address: &Address, instance: &str) -> String {
     format!("{instance}@{address}")
 }
 

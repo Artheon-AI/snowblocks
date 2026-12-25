@@ -206,7 +206,107 @@ export async function checkBlockCommands(database: Postgres) {
       for (const line of shown.text.split("\n")) assert(line.length <= 80, line);
     }
   }
-  for (const username of ["alex", "bea", "cam", "guest"])
+  /** Someone gives everyone a block of theirs, which stays where it is on their own rail. */
+  async function shareOwn() {
+    // Dev is an Admin and has two of their own, one in the middle and one in a folder.
+    const add = async (name: string, app = "Gmail") =>
+      (await done<Changed>(as("dev", ["add", app, "--name", name, "--personal"]))).block;
+    const [mail, wiki] = [await add("Dev draft"), await add("Handbook", "Notion")];
+    await done(as("dev", ["edit", "Dev draft", "--name", "Team mail"]));
+    await done(as("dev", ["arrange", "Handbook", "Docs", "--folder", "Reading"]));
+    const before = await rail("dev");
+    assert.equal(before.at(-1), "Reading/Docs");
+    const [others, camsRail] = [await rail("alex"), await rail("cam")];
+    const own = async (username: string) =>
+      (await done<Listed>(as(username, ["list"]))).blocks
+        .filter(({ personal }) => personal)
+        .map(({ name }) => name);
+
+    // Nobody shares by accident. The command that goes ahead names the block, the instance and the
+    // workspace, and works in any other shell.
+    const share = (name: string, ...more: string[]) => as("dev", ["share", name, ...more]);
+    const stop = await fails(2, { outcome: "not_run", error: "not_confirmed" }, share("Team mail"));
+    assert.match(stop.next, /gets Team mail at the end of their rail[^]*cannot make it personal/);
+    assert.match(stop.next_command!, /block share 'Team mail' [^]*--confirm 'Team mail'/);
+    await fails(2, { error: "not_confirmed" }, share("Team mail", "--confirm", "Mail"));
+    assert.deepEqual(await own("dev"), ["Team mail", "Handbook"]);
+
+    // Everyone watching hears of it as a new block with the name it has now.
+    let ready = () => {};
+    const started = new Promise<void>((resolve) => (ready = resolve));
+    const watching = ["cam", "dev"].map((username) => {
+      let notes = 0;
+      return run(as(username, ["watch", "--changes", "1", "--seconds", "30"]), {
+        onNote: () => {
+          if (!notes++ && username === "dev") ready();
+        },
+      });
+    });
+    await started;
+    const shared = await paste(stop.next_command!);
+    assert.equal(shared.code, 0, shared.output);
+    const answer = JSON.parse(shared.output) as Changed;
+    const now = { block_id: mail.block_id, name: "Team mail", personal: false };
+    assert.partialDeepStrictEqual(answer, {
+      block: { ...now, version: answer.position },
+      workspace: { name: "North" },
+    });
+    const [cams, devs] = (await Promise.all(watching)).map(
+      ({ output }) => JSON.parse(output.split("\n")[0]!) as Told,
+    );
+    assert.partialDeepStrictEqual(cams, { change: "added", block: now });
+    assert(!JSON.stringify(cams).includes("draft"));
+    assert.partialDeepStrictEqual(devs, { change: "shared", block: now });
+
+    // In a terminal it asks for the name. What is in a folder stays there.
+    const typed = await inTerminal(share("Handbook"), {
+      types: [["Type Handbook to go ahead.", "Handbook"]],
+    });
+    assert.equal(typed.code, 0, typed.text);
+    assert.match(typed.text, /Everyone in North gets Handbook at the end of their rail/);
+    assert.match(typed.text, /✓ Shared Handbook with everyone in North/);
+    for (const line of typed.text.split("\n")) assert(line.length <= 80, line);
+    assert.deepEqual(await rail("dev"), before);
+    assert.deepEqual(await rail("alex"), [...others, "Team mail", "Handbook"]);
+
+    // There is no way back, and nothing to share twice.
+    const twice = await fails(
+      2,
+      { error: "not_personal" },
+      share("Handbook", "--confirm", "Handbook"),
+    );
+    assert.match(twice.message, /Everyone in North has Handbook already/);
+    // As an operation it asks for the name too, and nobody else's can be shared.
+    const letters = (
+      await done<Changed>(as("cam", ["add", "Gmail", "--name", "Letters", "--personal"]))
+    ).block;
+    const operation = (username: string) => [
+      ...["api", "shareBlock", "--as", username, "--workspace", "North"],
+      ...["--block-id", letters.block_id, "--version", String(letters.version)],
+    ];
+    await fails(2, { error: "not_confirmed" }, operation("cam"));
+    const refused = { outcome: "refused", error: "forbidden", status: 403 } as const;
+    await fails(1, refused, [...operation("cam"), "--confirm", "Letters"]);
+    await fails(1, { error: "block_unavailable", status: 404 }, operation("alex"));
+
+    // An Editor is told who may, with or without the name.
+    await fails(1, refused, as("cam", ["share", "Letters", "--confirm", "Letters"]));
+    const editor = await fails(2, { error: "forbidden" }, as("cam", ["share", "Letters"]));
+    assert.match(editor.message, /Only the Owner and Admins[^]*share/);
+    assert.match(editor.next, /You are an Editor in North/);
+    const shown = await inTerminal(as("cam", ["share", "Letters"]));
+    assert.match(shown.text, /✗ Only the Owner and Admins[^]*You are an Editor in North/);
+    assert.deepEqual(await own("cam"), ["Letters"]);
+    await done(as("cam", ["remove", "Letters"]));
+
+    // From here on it is like any other. Dev can take it off, and Alex can remove it for everyone.
+    await done(as("dev", ["arrange", "Team mail", "--off"]));
+    assert.deepEqual(await rail("alex"), [...others, "Team mail", "Handbook"]);
+    await done(as("alex", ["remove", "Team mail"]));
+    await done(as("alex", ["remove", wiki.block_id]));
+    assert.deepEqual(await rail("cam"), camsRail);
+  }
+  for (const username of ["alex", "bea", "cam", "dev", "guest"])
     assert.equal((await signIn(username)).code, 0);
 
   // Whoever has one workspace does not have to name it.
@@ -367,6 +467,7 @@ export async function checkBlockCommands(database: Postgres) {
 
   await addApps();
   await addOwn();
+  await shareOwn();
 
   // A name that fits two blocks or two workspaces stops the command, and both are listed.
   const twin = await done<Changed>(as("alex", ["add", "CRM", "other.example"]));

@@ -5,7 +5,8 @@ use clap::{Arg, ArgAction, ArgMatches};
 use serde_json::{Map, Value, json};
 use snowblocks_local::catalog::{App, Ask, Catalog};
 
-use crate::ask::text;
+use crate::app::quoted;
+use crate::ask::{Risk, text};
 use crate::lookup::{choices, one};
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
@@ -19,6 +20,8 @@ const MANAGERS: &str = "Only the Owner and Admins of a workspace can change the 
                         in it has.";
 const ADDERS: &str = "Only the Owner and Admins of a workspace can add a block for everyone in it. \
                       Everyone can add one for themselves with --personal.";
+const SHARERS: &str = "Only the Owner and Admins of a workspace can share a block of theirs with \
+                       everyone in it.";
 pub(crate) const MEMBERS: &str = "Only members of a workspace can see its blocks.";
 
 pub(crate) const GROUP: Group = Group {
@@ -123,6 +126,22 @@ pub(crate) const GROUP: Group = Group {
             },
             run: |work| Box::pin(edit(work)),
             text: edited,
+        },
+        Entry {
+            name: "share",
+            about: "Gives everyone in the workspace a block that is only yours.",
+            help: "It belongs to the workspace from then on, and nobody can make it personal \
+                   again. The others get it at the end of their rail. It stays where it is on \
+                   yours. Nobody is told what it was called before.\n\n\
+                   In a terminal it asks for the name of the block. Elsewhere, give the name with \
+                   --confirm:\n  \
+                   NAME block share \"Team mail\" --confirm \"Team mail\"",
+            operations: &["shareBlock"],
+            who: SHARERS,
+            look: Some("block list"),
+            options: || vec![which()],
+            run: |work| Box::pin(share(work)),
+            text: shared,
         },
         Entry {
             name: "remove",
@@ -538,6 +557,59 @@ async fn edit(work: &mut Work<'_>) -> Result<Value, Outcome> {
     Ok(answer)
 }
 
+async fn share(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    let place = work.workspace().await?;
+    let blocks = work.blocks(&place).await?;
+    let wanted = work.text("block").unwrap_or_default();
+    let block = block(&blocks, wanted)?;
+    let (name, workspace) = (text(&block["name"]), text(&place.shown["name"]));
+    if block["personal"] != true {
+        let message = format!("Everyone in {workspace} has {name} already.");
+        let next = "Name a personal block, as block list shows them.";
+        return Err(Problem::new("not_personal", message, next).into());
+    }
+    let managers = ["owner", "admin"];
+    if !work.confirms(name) {
+        work.only(&managers, &place, SHARERS)?;
+        work.ask(&Risk {
+            happens: format!(
+                "Everyone in {workspace} gets {name} at the end of their rail, and it belongs to \
+                 the workspace from then on. You cannot make it personal again."
+            ),
+            name,
+            command: format!("block share {}", quoted(wanted)),
+        })?;
+    }
+    // Nobody's layout names a new block, and then it stands at the end. So this person's has to
+    // say where it is first. Whoever may not share leaves nothing behind.
+    let id = text(&block["block_id"]).to_owned();
+    if managers.contains(&text(&place.shown["role"])) && !Rail::names(&blocks, &id) {
+        let operation = meaning::once()?;
+        let before = &blocks["layout"];
+        let layout = Rail::of(&blocks).layout(before, &[id], &operation);
+        let values = json!({
+            "workspace": place.context,
+            "seen": seen(&blocks),
+            "version": before["version"],
+            "operation_id": operation,
+            "layout": layout,
+        });
+        work.look("arrangeBlocks", values).await?;
+    }
+    let saved = work
+        .call(
+            "shareBlock",
+            json!({
+                "workspace": place.context,
+                "seen": seen(&blocks),
+                "block_id": block["block_id"],
+                "version": block["version"],
+            }),
+        )
+        .await?;
+    Ok(changed(&place, &saved))
+}
+
 async fn remove(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
     let blocks = work.blocks(&place).await?;
@@ -841,6 +913,16 @@ fn edited(answer: &Value, here: &Here) -> Text {
         .collect();
     Text::done(&format!("Changed {before} {}", whom(block, answer)))
         .rows(&rows)
+        .next(&here.command("block list"))
+}
+
+fn shared(answer: &Value, here: &Here) -> Text {
+    let block = &answer["block"];
+    if block.is_null() {
+        return gone_since(answer, here);
+    }
+    let (name, workspace) = (text(&block["name"]), text(&answer["workspace"]["name"]));
+    Text::done(&format!("Shared {name} with everyone in {workspace}"))
         .next(&here.command("block list"))
 }
 

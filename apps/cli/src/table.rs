@@ -28,8 +28,9 @@ const GROUPS: &[&Group] = &[
     &address::GROUP,
 ];
 
-/// Whoever does this has to confirm the name of what is lost, in its command and by its operation.
-const CANNOT_BE_UNDONE: [&str; 4] = [
+/// Whoever does this has to confirm the name of what they lose or give away, in its command and by its operation.
+const CANNOT_BE_UNDONE: [&str; 5] = [
+    "shareBlock",
     "deleteWorkspace",
     "leaveWorkspace",
     "transferOwnership",

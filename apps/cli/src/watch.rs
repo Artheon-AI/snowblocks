@@ -127,8 +127,12 @@ fn id(block: &Value) -> String {
 
 /// One change as an answer shows it. `whole` says that everything from before is known. Of a
 /// personal block the instance tells only how it is now, once for each change, and that is shown
-/// once.
+/// once. If everyone has it by now, a later change says so.
 fn told(change: &Value, known: &mut Map<String, Value>, whole: bool) -> Option<Value> {
+    let version = change["block"]["version"].as_i64();
+    if change["block"]["personal"] == false && version > change["position"].as_i64() {
+        return None;
+    }
     let again = |id: &str, now: &Value| known.get(id).is_some_and(|known| known == now);
     if again(&id(&change["block"]), &change["block"])
         || change["removed"]
@@ -142,6 +146,7 @@ fn told(change: &Value, known: &mut Map<String, Value>, whole: bool) -> Option<V
         let block = &change["block"];
         let before = known.insert(id(block), block.clone());
         told["change"] = match &before {
+            Some(before) if before["personal"] == true && block["personal"] != true => "shared",
             Some(Value::Object(_)) => "edited",
             _ if whole => "added",
             // Nobody can tell whether it was there.
@@ -176,6 +181,7 @@ fn event(change: &Value) -> Text {
     match change["change"].as_str().unwrap_or_default() {
         "added" => Text::event("+", &format!("Added {name}")),
         "removed" => Text::event("-", &format!("Removed {name}")),
+        "shared" => Text::event("+", &format!("Shared {name} with everyone")),
         "arranged" => Text::event("~", "Arranged your own rail"),
         "renamed" => {
             let name = change["workspace"]["name"].as_str().unwrap_or_default();
@@ -216,6 +222,18 @@ mod tests {
         let gone = |position| json!({ "position": position, "removed": "A" });
         assert_eq!(told(gone(4), true).unwrap(), "  - Removed Mail, personal\n");
         assert_eq!(told(gone(5), true), None);
+        // Shared at 8 and renamed at 9. A device that was away hears first how it is by then.
+        let own = json!({ "block_id": "C", "version": 6, "name": "Post", "personal": true });
+        assert!(told(json!({ "position": 6, "block": own }), true).is_some());
+        let block = |version, name| json!({ "block_id": "C", "version": version, "name": name, "personal": false });
+        assert_eq!(
+            told(json!({ "position": 7, "block": block(9, "Team") }), true),
+            None
+        );
+        let shared = told(json!({ "position": 8, "block": block(8, "Post") }), true);
+        assert_eq!(shared.unwrap(), "  + Shared Post with everyone\n");
+        let edited = told(json!({ "position": 9, "block": block(9, "Team") }), true);
+        assert_eq!(edited.unwrap(), "  ~ Changed Post, now Team\n");
         // Nothing is known of one that was gone before.
         let earlier = |position| json!({ "position": position, "removed": "B" });
         assert_eq!(told(earlier(1), false).unwrap(), "  - Removed B\n");

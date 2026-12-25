@@ -81,6 +81,13 @@ impl Rail {
         Self { entries, off }.without_empty()
     }
 
+    /// Whether the layout in such an answer says itself where this block is.
+    pub(crate) fn names(answer: &Value, id: &str) -> bool {
+        items(&answer["layout"]["entries"]).any(|entry| {
+            entry["block"] == id || items(&entry["folder"]["blocks"]).any(|inside| inside == id)
+        })
+    }
+
     /// Every folder, as the instance describes it.
     pub(crate) fn folders(&self) -> Vec<Value> {
         let folder = |entry: &Entry| match entry {

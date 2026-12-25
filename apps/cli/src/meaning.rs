@@ -108,8 +108,8 @@ pub(crate) async fn fill(
     Ok(())
 }
 
-/// The name of the member or else the workspace that an operation takes away, once `values` are
-/// filled in. None if the person has no such thing to lose, because they left the workspace or
+/// The name of the block, the member or else the workspace that an operation takes away from
+/// someone, once `values` are filled in. None if the person has no such thing to lose, because they left the workspace or
 /// someone else is its Owner. Then the instance refuses it, or says that they did it before.
 pub(crate) async fn lost(
     app: &App<'_>,
@@ -124,6 +124,13 @@ pub(crate) async fn lost(
     let found = lookup.own(&workspace).await?;
     if let Some(found) = &found {
         app.settle(found, &Because::Option);
+    }
+    if operation.id == "shareBlock" {
+        return match lookup.block(&workspace, &id("block_id")).await {
+            Ok(block) => Ok(Some(plain(&block["name"]))),
+            Err(problem) if problem.error == "unknown_name" => Ok(None),
+            Err(problem) => Err(problem),
+        };
     }
     if operation.id == "removeMember" {
         let member = lookup.member(&workspace, &id("membership_id")).await?;

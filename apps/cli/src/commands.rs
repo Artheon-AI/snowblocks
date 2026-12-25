@@ -90,8 +90,14 @@ pub async fn run(
             return status::run(program, operations, chosen(typed).1, call).await;
         }
         Some(instances::NAME) => return instances::run(program, chosen(typed).1),
-        Some(setup::NAME) => return setup::run(program, chosen(typed).1, call).await,
-        Some(server::NAME) => return server::run(program, chosen(typed), call).await,
+        Some(setup::NAME) => {
+            about_this_machine(typed)?;
+            return setup::run(program, chosen(typed).1, call).await;
+        }
+        Some(server::NAME) => {
+            about_this_machine(typed)?;
+            return server::run(program, chosen(typed), call).await;
+        }
         _ => {}
     }
     let app = App::connect(program, operations, typed, call)?;
@@ -187,6 +193,18 @@ pub fn chosen(typed: &ArgMatches) -> (String, &ArgMatches) {
     (names.join(" "), inner)
 }
 
+/// Refuse `--on` where it means nothing: setup and the commands of the server change the machine they run on, whatever `--on` says.
+fn about_this_machine(typed: &ArgMatches) -> Result<(), Problem> {
+    let Some(address) = chosen(typed).1.get_one::<String>("on") else {
+        return Ok(());
+    };
+    Err(Problem::new(
+        "usage",
+        format!("This command is about the machine it runs on, and not about {address}."),
+        "Leave out --on to go on here. For another machine, run it there.",
+    ))
+}
+
 fn given(error: &clap::Error, kind: ContextKind) -> Option<&str> {
     match error.get(kind) {
         Some(ContextValue::String(one)) => Some(one),
@@ -262,6 +280,27 @@ pub(crate) fn mistyped(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_about_this_machine_takes_no_other_snowblocks() {
+        let words = crate::Program::words(&crate::Released);
+        let refused = |line: &[&str]| {
+            let line = std::iter::once("snowblocks").chain(line.iter().copied());
+            let typed = crate::command(words, &[]).try_get_matches_from(line);
+            about_this_machine(&typed.unwrap()).err()
+        };
+        let elsewhere = "https://crm.example.com";
+        for line in [
+            &["setup", "--on", elsewhere][..],
+            &["--on", elsewhere, "server", "uninstall", "--yes"],
+            &["server", "status", "--on", elsewhere],
+        ] {
+            let problem = refused(line).unwrap_or_else(|| panic!("{line:?} was accepted"));
+            assert_eq!(problem.error, "usage");
+            assert!(problem.message.contains(elsewhere), "{}", problem.message);
+        }
+        assert!(refused(&["server", "status"]).is_none());
+    }
 
     #[test]
     fn a_group_lists_its_commands_and_guesses_none() {

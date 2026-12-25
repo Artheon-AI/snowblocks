@@ -7,6 +7,7 @@ export type WindowName =
   | "add"
   | "invite"
   | "edit"
+  | "share"
   | "remove"
   | "folder"
   | "reset"

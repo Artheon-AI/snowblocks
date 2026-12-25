@@ -1,4 +1,4 @@
-import { CirclePlus, Pencil, Trash2 } from "lucide-react";
+import { CirclePlus, Pencil, Share2, Trash2 } from "lucide-react";
 import { useId } from "react";
 
 import { Centred } from "@/components/centred";
@@ -25,6 +25,7 @@ export function BlockPage({
   home,
   back,
   edit,
+  share,
   remove,
 }: {
   id: string;
@@ -34,6 +35,8 @@ export function BlockPage({
   back: () => void;
   /** Missing for people who cannot change this block. */
   edit: (() => void) | undefined;
+  /** Missing unless it is theirs and they may give it to everyone. */
+  share: (() => void) | undefined;
   remove: (() => void) | undefined;
 }) {
   const desktop = useDesktop();
@@ -157,6 +160,12 @@ export function BlockPage({
             <Button variant="ghost" className="text-text-2 max-sm:h-11" onClick={back}>
               <CirclePlus aria-hidden />
               Put back on my rail
+            </Button>
+          )}
+          {share && (
+            <Button variant="ghost" className="text-text-2 max-sm:h-11" onClick={() => share()}>
+              <Share2 aria-hidden />
+              Share with everyone
             </Button>
           )}
         </div>

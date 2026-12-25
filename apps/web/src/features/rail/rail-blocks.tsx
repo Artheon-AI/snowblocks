@@ -7,6 +7,7 @@ import {
   Pencil,
   Plus,
   RotateCw,
+  Share2,
   Trash2,
   TriangleAlert,
   UserRound,
@@ -295,6 +296,7 @@ export function RailBlocks({
   if (block) {
     const id = block.block_id;
     const edit = arrange.change("edit", id);
+    const share = arrange.change("share", id);
     const remove = arrange.change("remove", id);
     items = (
       <>
@@ -325,6 +327,12 @@ export function RailBlocks({
             <MenuItem onClick={() => takeOff(id)}>
               <CircleMinus />
               Remove from my rail
+            </MenuItem>
+          )}
+          {share && (
+            <MenuItem onClick={() => share(tileFor(id))}>
+              <Share2 />
+              Share with everyone…
             </MenuItem>
           )}
           {remove && (

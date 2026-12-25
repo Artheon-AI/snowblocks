@@ -34,7 +34,7 @@ import { saveId } from "@/lib/browser-id";
 import { focusClicked, useHeldFocus } from "@/lib/focus";
 import { useNarrow } from "@/lib/narrow";
 import { blockIn, blockPlace } from "@/lib/place";
-import { managesBlock, managesTeam } from "@/lib/roles";
+import { managesBlock, managesTeam, sharesBlock } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { inForm } from "@/sync/edits";
 import { foldersIn } from "@/sync/layout";
@@ -130,7 +130,7 @@ export default function Station({
   const state = useLocation({ select: (next) => next.state });
   const [arrived] = useState(!!state.arrived);
   const [sending, setSending] = useState(false);
-  /** The block being edited or removed, as it was when the person asked. */
+  /** The block being edited, shared or removed, as it was when the person asked. */
   const [target, setTarget] = useState<Block>();
   /** The edit in the form. It is gone from the list once it is saved. */
   const [editing, setEditing] = useState<string>();
@@ -203,8 +203,9 @@ export default function Station({
   const takenOff = notice && <TakenOffNotice taken={notice} />;
   /** Open the form or the question about a block, if they may change it. */
   const change: Arrange["change"] = (what, id) => {
-    const found = (what === "remove" ? list.saved : list.blocks)?.find((b) => b.block_id === id);
+    const found = (what === "edit" ? list.blocks : list.saved)?.find((b) => b.block_id === id);
     if (!found || !managesBlock(current.role, found)) return undefined;
+    if (what === "share" && !sharesBlock(current.role, found, list.saved!)) return undefined;
     return (opener = document.activeElement) => {
       openedBy(opener);
       setTarget(found);
@@ -234,8 +235,9 @@ export default function Station({
   const asking = visible && isQuestion(windowName) && windowName;
   // Nobody removes a name or an address that may not exist.
   const live = list.saved?.find((b) => b.block_id === target?.block_id);
-  // Once the block is gone, by whoever, nothing is left to ask. This is for good.
-  if (asking === "remove" && !sending && list.blocks && !live) setVisible(false);
+  // Once the block is gone or everyone's, by whoever, nothing is left to ask. This is for good.
+  const isDone = (asking === "remove" && !live) || (asking === "share" && !live?.personal);
+  if (isDone && !sending && list.blocks) setVisible(false);
   const inDrawer = visible && windowName === "menu";
   const form = !!asking || (visible && ["add", "invite", "edit", "folder"].includes(windowName));
   useOpenForm(form || (visible && windowName === "settings"));
@@ -373,6 +375,7 @@ export default function Station({
                 home={() => pick("home")}
                 back={() => arrange.back(block)}
                 edit={change("edit", block)}
+                share={change("share", block)}
                 remove={change("remove", block)}
               />
             ) : home ? (

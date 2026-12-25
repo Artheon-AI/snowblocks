@@ -66,6 +66,8 @@ export type Act =
   | { takeOff: string }
   /** Bring a block back, to the end or to where it was. */
   | { back: string; to?: Spot }
+  /** Save where a block is as they see it, before everyone gets it and it is new to the others. */
+  | { keep: string }
   | { reset: true };
 
 /** Where a block was on the rail. */
@@ -100,6 +102,7 @@ function touched(act: Act, entries: Entry[]): string[] {
   if ("dress" in act) return [lookOf(act.dress)];
   if ("takeOff" in act) return [act.takeOff];
   if ("back" in act) return [act.back];
+  if ("keep" in act) return [act.keep];
   if ("reset" in act) return ["reset"];
   const folder = entries.find((e) => idOf(e) === act.ungroup);
   return folder ? idsIn([folder]) : [];
@@ -142,6 +145,7 @@ export function perform(rail: Places, act: Act, blocks: Installed[]): Places {
   let { off } = rail;
   const known = new Set(idsIn(entries));
   let next = entries;
+  if ("keep" in act) return rail;
   if ("reset" in act) ({ entries: next, off } = unarranged(blocks));
   else if ("takeOff" in act) {
     if (!known.has(act.takeOff)) return rail;
@@ -313,7 +317,9 @@ export function canDo(act: Act, { entries, off }: Places) {
         ? [act.group, act.onto]
         : "dress" in act
           ? [act.dress]
-          : [];
+          : "keep" in act
+            ? [act.keep]
+            : [];
   return needs.every((one) => one === undefined || there.has(one));
 }
 
@@ -327,6 +333,7 @@ export function arranged(
   const now = fitted(layout, blocks);
   const { act, id } = arranging;
   const isLate = (one: string) => isNews(one, layout, arranging, made);
+  if ("keep" in act && blocksIn(layout.entries).includes(act.keep)) return "settled";
   // Off the rail is off, whoever took it off.
   if (("takeOff" in act || "back" in act) && canDo(act, now) && perform(now, act, blocks) === now)
     return "settled";
@@ -342,7 +349,7 @@ export function arranged(
       ? { ...act, after: act.after.filter((one) => !isLate(one)) }
       : act;
   const places = perform(now, next, blocks);
-  if (places === now) return "settled";
+  if (places === now && !("keep" in act)) return "settled";
   const { entries, off } = places;
   const ids = new Set(["reset", ...idsIn(entries), ...off]);
   for (const { folder_id } of foldersIn(entries)) ids.add(lookOf(folder_id));

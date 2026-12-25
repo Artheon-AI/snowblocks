@@ -360,7 +360,7 @@ async function play(seed: number) {
       if (!now()[id] || !holds(instance, work.seen)) return;
       const change = save(id, `r${String(drawn)}`, undefined);
       hear(change);
-      queue.heard(change, [], true);
+      queue.heard(change, [], "added");
       queue.removed(id);
       typed = typed.filter((t) => t.block_id !== id);
     },

@@ -54,7 +54,10 @@ export type Arrange = {
   settings: (folder: string, opener?: Element | null) => void;
   reset: ((opener?: Element | null) => void) | undefined;
   /** Open the form or the question about a block. Nothing for people who cannot change it. */
-  change: (what: "edit" | "remove", id: string) => ((opener?: Element | null) => void) | undefined;
+  change: (
+    what: "edit" | "share" | "remove",
+    id: string,
+  ) => ((opener?: Element | null) => void) | undefined;
 };
 /** Where a block or a folder is, in words for whoever cannot see it. */
 export function whereabouts({ entries: rail, off }: Places, blocks: Block[], id: string) {

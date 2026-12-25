@@ -2,12 +2,13 @@ import type { components } from "@snowblocks/api-client";
 
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { RemoveBlock } from "@/features/blocks/remove-block";
+import { ShareBlock } from "@/features/blocks/share-block";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import { ResetRail } from "@/features/rail/reset-rail";
 import type { Block } from "@/sync/types";
 import { EndSetup } from "./start";
 
-const questions = ["remove", "reset", "skip", "finish"] as const;
+const questions = ["share", "remove", "reset", "skip", "finish"] as const;
 type Question = (typeof questions)[number];
 export const isQuestion = (name: string): name is Question =>
   questions.some((question) => question === name);
@@ -29,7 +30,7 @@ export function Questions({
   asking: Question | false;
   list: WorkspaceBlocks;
   workspace: components["schemas"]["Workspace"];
-  /** The block to remove. */
+  /** The block to share or to remove. */
   target: Block | undefined;
   pending: boolean;
   setPending: (pending: boolean) => void;
@@ -52,6 +53,9 @@ export function Questions({
         <EndSetup how={asking} {...{ finalFocus, end }} />
       )}
       {asking === "reset" && <ResetRail {...{ finalFocus, reset }} />}
+      {asking === "share" && target && (
+        <ShareBlock {...{ list, workspace, finalFocus, pending, setPending }} block={target} />
+      )}
       {asking === "remove" && target && (
         <RemoveBlock
           {...{ list, workspace, removed, finalFocus, pending, setPending }}

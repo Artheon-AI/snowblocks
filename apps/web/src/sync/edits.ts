@@ -2,6 +2,7 @@ import { newer, type Layout } from "./layout";
 import type { Point, Snapshot } from "./live";
 import { first } from "./queue";
 import {
+  isShared,
   WORKSPACE,
   type Block,
   type Change,
@@ -29,12 +30,12 @@ export type Shown<R extends Editable = Block> = R & {
  */
 export function saved({ position, blocks }: Snapshot, { confirmed }: Work): Block[] {
   const newer = Object.values(confirmed).flatMap((b) => (b && b.version > position ? [b] : []));
-  return [
-    ...blocks
-      .filter((b) => confirmed[b.block_id] !== null)
-      .map((b) => newer.find((n) => n.block_id === b.block_id) ?? b),
-    ...newer.filter((n) => !blocks.some((b) => b.block_id === n.block_id)),
-  ];
+  const stays = (b: Block) => {
+    const now = newer.find((n) => n.block_id === b.block_id) ?? b;
+    return isShared(b, now) ? [] : [now];
+  };
+  const kept = blocks.filter((b) => confirmed[b.block_id] !== null).flatMap(stays);
+  return [...kept, ...newer.filter((n) => !kept.includes(n))];
 }
 
 /** This member's layout as it is saved, by the same two sources. Its version says which is newer. */

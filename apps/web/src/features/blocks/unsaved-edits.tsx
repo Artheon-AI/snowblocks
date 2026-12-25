@@ -48,7 +48,9 @@ export function UnsavedEdits({
     .filter((e) => e !== reviewed);
   // All that a person does to their rail waits for the first of these.
   const move = list.arranging.find(
-    (a) => a.state === "refused" || a.state === "unknown" || a.retried,
+    (a) =>
+      // That is part of a question, which says what became of it.
+      !("keep" in a.act) && (a.state === "refused" || a.state === "unknown" || a.retried),
   );
   const slow = list.arranging.find((a) => a.slow && a.state === "sending" && !a.retried);
   // About no tile in particular, so none of them shows it.
@@ -81,7 +83,9 @@ export function UnsavedEdits({
                   <p key={block_id} className="wrap-anywhere text-text-2">
                     {was === "added"
                       ? `${name}, which you added, is not there any more.`
-                      : `${name}, which you removed, is back.`}
+                      : was === "shared"
+                        ? `${name}, which you shared with everyone, is only yours again.`
+                        : `${name}, which you removed, is back.`}
                   </p>
                 ))}
               </div>

@@ -424,7 +424,7 @@ it("lets everyone add, edit and remove what is only theirs", async () => {
     await item("Open");
     const names = screen.getAllByRole("menuitem").map((one) => one.textContent);
     await user.keyboard("{Escape}");
-    return names.filter((name) => /edit|remove/i.test(name));
+    return names.filter((name) => /edit|remove|share/i.test(name));
   };
   expect(await menuOf(tile)).toEqual(["Edit", "Remove…"]);
   expect(await menuOf(await button("CRM, opens crm.example outside Snowblocks"))).toEqual([
@@ -433,6 +433,7 @@ it("lets everyone add, edit and remove what is only theirs", async () => {
   await user.click(tile);
   await title("Mail");
   screen.getByText("Personal");
+  expect(screen.queryByRole("button", { name: "Share with everyone" })).toBeNull();
   await user.click(await button("Remove"));
   const sure = within(await screen.findByRole("alertdialog", { name: "Remove Mail?" }));
   // It says nothing about anyone else.
@@ -450,6 +451,47 @@ it("lets everyone add, edit and remove what is only theirs", async () => {
   const dialog = within(await screen.findByRole("dialog", { name: "Add a block" }));
   dialog.getByText("You sign in there as usual.");
   expect(dialog.queryByRole("group", { name: "Add for" })).toBeNull();
+});
+
+it("lets the Owner and Admins share a block of theirs, unless everyone has the same", async () => {
+  const of = (end: string, more: object) => ({
+    ...{ ...crm, block_id: crm.block_id.slice(0, -2) + end, app: "gmail", personal: true },
+    ...more,
+  });
+  const mail = of("04", { name: "Mail", destination: "https://mail.example/" });
+  const own = of("05", { name: "My copy" });
+  blocks = [{ ...crm, app: "gmail" }, mail, own];
+  role = "admin";
+  const user = open();
+  const choices = async (name: string) => {
+    const target = await button(name);
+    await user.pointer({ keys: "[MouseRight]", target });
+    await item("Open");
+    const names = screen.getAllByRole("menuitem").map((one) => one.textContent);
+    await user.keyboard("{Escape}");
+    return names.filter((name) => /edit|remove|share/i.test(name));
+  };
+  expect(await choices("Mail, opens mail.example outside Snowblocks, personal")).toEqual([
+    ...["Edit", "Share with everyone…", "Remove…"],
+  ]);
+  expect(await choices("My copy, opens crm.example outside Snowblocks, personal")).toEqual([
+    ...["Edit", "Remove…"],
+  ]);
+  expect(await choices("CRM, opens crm.example outside Snowblocks")).toEqual([
+    ...["Remove from my rail", "Remove from workspace…"],
+  ]);
+  await user.click(await button("Mail, opens mail.example outside Snowblocks, personal"));
+  await title("Mail");
+  await user.click(await button("Share with everyone"));
+  const sure = within(
+    await screen.findByRole("alertdialog", { name: "Share Mail with everyone?" }),
+  );
+  sure.getByText(
+    /^It joins the end of every rail in .+ and belongs to the workspace from then on\. You cannot make it personal again\.$/,
+  );
+  sure.getByRole("button", { name: "Share" });
+  await user.click(sure.getByRole("button", { name: "Cancel" }));
+  await title("Mail");
 });
 
 it("asks the Owner and Admins who gets a new block, and suggests everyone", async () => {

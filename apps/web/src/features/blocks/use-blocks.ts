@@ -7,7 +7,7 @@ import { privateRequest } from "@/lib/api";
 import { knownRefusal } from "@/lib/refusal";
 import { useWhileShown } from "@/lib/while-shown";
 import { relied, saved, savedLayout, savedName, shown } from "@/sync/edits";
-import { shownLayout } from "@/sync/layout";
+import { blocksIn, shownLayout } from "@/sync/layout";
 import { newest, Struggling, useLive, type Point, type Snapshot } from "@/sync/live";
 import { useKeeping, type Reopened } from "@/sync/reopen";
 import { WORKSPACE, type Change, type Problem } from "@/sync/types";
@@ -227,13 +227,53 @@ export function useBlocks({
     body: Body,
     request: (body: Body) => Promise<Reply>,
     block_id?: string,
+    was?: "shared",
   ) {
-    const outcome = await queue.ask(body.operation_id, body.seen, (seen) =>
-      send(() => request({ ...body, seen })),
+    const outcome = await queue.ask(
+      body.operation_id,
+      body.seen,
+      (seen) => send(() => request({ ...body, seen })),
+      was,
     );
     if (outcome === "block_unavailable" && block_id) queue.gone(block_id);
     if (outcome === "block_changed" || outcome === "restored") await reread();
     return outcome;
+  }
+  /**
+   * Save where a block of theirs is on their rail, unless their layout says it already. Once
+   * everyone has it, one that no layout names stands at the end, here as well. Says whether to
+   * go on.
+   */
+  async function keepPlace(id: string) {
+    const acts = () => cache.getQueryData<Work>(ownKey)?.rail.acts ?? [];
+    function isKept() {
+      const [data, work] = [
+        cache.getQueryData<Snapshot>(queryKey),
+        cache.getQueryData<Work>(ownKey),
+      ];
+      if (!data || !work) return false;
+      // Nothing to keep of one that is gone. The instance says so.
+      const isGone = !saved(data, work).some((b) => b.block_id === id);
+      return isGone || blocksIn(savedLayout(data, work).entries).includes(id);
+    }
+    if (isKept()) return true;
+    const act = queue.layouts.act({ keep: id });
+    await new Promise<void>((done) => {
+      const isOpen = () =>
+        acts().some((a) => a.id === act) && acts().every((a) => a.state !== "unknown");
+      function look() {
+        if (isOpen()) return;
+        end();
+        clearTimeout(late);
+        done();
+      }
+      const end = cache.getQueryCache().subscribe(look);
+      const late = setTimeout(() => (end(), done()), 15000);
+      look();
+    });
+    // Trying again asks for it anew. If it was saved after all, that does no harm.
+    queue.layouts.discard(act);
+    return isKept();
   }
   const seen = useMemo(() => relied(work), [work]);
   // A page without a list keeps saying so while it tries again.
@@ -290,6 +330,18 @@ export function useBlocks({
     retry: queue.retry,
     /** Give up an edit that was refused, or stop asking about one. */
     discard: queue.discard,
+    /** Give everyone a block of one's own. It stays where it is on this person's rail. */
+    share: async (asked: components["schemas"]["ShareBlock"]) => {
+      const { block_id } = asked;
+      if (!(await keepPlace(block_id))) return "unknown" as const;
+      return simple(
+        asked,
+        (body) =>
+          client.POST("/api/workspaces/{workspace_id}/blocks/share", { ...options(), body }),
+        block_id,
+        "shared",
+      );
+    },
     remove: async (asked: components["schemas"]["RemoveBlock"]) => {
       const { block_id } = asked;
       const outcome = await simple(

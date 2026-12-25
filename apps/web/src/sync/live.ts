@@ -2,6 +2,8 @@ import type { components } from "@snowblocks/api-client";
 import { replaceEqualDeep, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 
+import { isShared } from "./types";
+
 /** Everything at one position. Its mark tells this history from any other, see `Point`. */
 export type Snapshot = Omit<components["schemas"]["Blocks"], "people">;
 /** A position in one history, see `003_blocks.sql`. Another history has another mark there. */
@@ -29,8 +31,16 @@ export function advance(known: Snapshot, batch: Batch): Snapshot | undefined {
     else if ("removed" in change) blocks = blocks.filter((b) => b.block_id !== change.removed);
     else {
       const { block } = change;
+      // From when it was this member's own. It has its place among everyone's blocks from the
+      // later change that gave it to them.
+      if (!block.personal && block.version > at) continue;
       const found = blocks.findIndex((b) => b.block_id === block.block_id);
-      blocks = found < 0 ? [...blocks, block] : blocks.with(found, block);
+      blocks =
+        found < 0
+          ? [...blocks, block]
+          : isShared(blocks[found]!, block)
+            ? [...blocks.toSpliced(found, 1), block]
+            : blocks.with(found, block);
     }
   }
   const { position, mark } = batch;

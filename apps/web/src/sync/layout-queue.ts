@@ -90,6 +90,8 @@ export function layoutQueue({ rail, update, saved, send, reread }: Page) {
       }
       if (
         problem === "settled" ||
+        // Nobody did this on their rail. What it was for says what became of it.
+        "keep" in act.act ||
         ((problem === "restored" || problem === "operation_reused") && isSo(act))
       )
         return acts.filter((a) => a !== act);
@@ -107,7 +109,11 @@ export function layoutQueue({ rail, update, saved, send, reread }: Page) {
       const arranging: Arranging = { id, state: "waiting", act, saw, version: 0, seen: [] };
       update((now) => ({ ...now, made: [...now.made, id] }));
       // A newer act makes up for one that was refused.
-      queue.add(arranging, (acts) => [...acts.filter((a) => a.state !== "refused"), arranging]);
+      queue.add(arranging, (acts) => [
+        ...acts.filter((a) => a.state !== "refused" || "keep" in act),
+        arranging,
+      ]);
+      return id;
     },
     look: queue.look,
     retry: queue.retry,

@@ -172,7 +172,9 @@ export async function checkPersonalBlocks(database: Postgres) {
     tap(url, cam, camNorth, before.position),
   ];
   const [adding, renaming, sharing] = Array.from({ length: 3 }, () => crypto.randomUUID()) as [
-    string, string, string,
+    string,
+    string,
+    string,
   ];
   const draft = { ...secret, name: "Kept as a draft", destination: "https://draft.example/dev" };
   const drafted = await added(await add(devNorth, draft, adding));

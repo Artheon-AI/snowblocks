@@ -13,6 +13,8 @@ export type WorkspaceName = components["schemas"]["WorkspaceName"];
 export const WORKSPACE = "workspace";
 /** What an edit is about: a block, or the workspace with nothing but its name. */
 export type Editable = Pick<Block, "block_id" | "version" | "name"> & Partial<Block>;
+/** Whether everyone got a block that one member had for themselves. They get it as a new one. */
+export const isShared = (before: Block, now: Block) => before.personal && !now.personal;
 /** What a person can choose for a block. */
 export type Details = Pick<Block, "name" | "destination" | "paint" | "glyph">;
 export type Field = keyof Details;

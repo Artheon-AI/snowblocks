@@ -111,4 +111,4 @@ In a browser, the page **Set up Snowblocks** asks for **Setup code**, **Username
 - `doctor` says `not_seeded` on an empty instance and on one you set up by hand. That is right here.
 - A password needs 15 characters, also in tests.
 - The page takes the secret out of the address of a link at once, so a reload shows the page without a link.
-- Nobody makes a link for themselves. When no other administrator is left to ask, `just recover-admin` sets a new password. It asks for it at the terminal.
+- Nobody makes a link for themselves. When no other administrator is left to ask, `just recover-admin` sets a new password, and `snowblocks server recover` does on a server. Both ask for it at the terminal.

@@ -1,8 +1,9 @@
 //! Linux with systemd: three units, each with a user of its own.
 use std::fmt::Write as _;
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{MetadataExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::time::{Duration, SystemTime};
 use std::{fs, io};
 
 use snowblocks_release::Needs;
@@ -10,14 +11,15 @@ use snowblocks_release::Needs;
 use crate::Problem;
 use crate::files::write;
 use crate::look::amount;
-use crate::steps::finish;
-use crate::system::{Layout, Service, System, Who};
+use crate::steps::{finish, log};
+use crate::system::{Layout, Service, State, System, Who};
 
 /// It runs in half of this. The smallest servers that providers sell have 512 MB, of which the
 /// kernel keeps a part for itself.
 const LEAST_MEMORY: u64 = 400_000_000;
 const UNITS: &str = "/etc/systemd/system";
-const ALL: [Who; 3] = [Who::Database, Who::Server, Who::Web];
+/// What is in here starts with the machine.
+const WANTED: &str = "/etc/systemd/system/multi-user.target.wants";
 
 pub struct Linux {
     layout: Layout,
@@ -53,6 +55,11 @@ fn unit_file(who: Who) -> PathBuf {
     Path::new(UNITS).join(unit(who))
 }
 
+/// The link that starts it with the machine.
+fn wanted(who: Who) -> PathBuf {
+    Path::new(WANTED).join(unit(who))
+}
+
 fn done(what: &str, output: io::Result<Output>) -> Result<(), Problem> {
     finish(what, output).map(|_| ())
 }
@@ -69,28 +76,172 @@ fn systemctl(arguments: &[&str]) -> Result<(), Problem> {
     done(&what, tool("systemctl").args(arguments).output())
 }
 
-/// The numbers of a user and its group, and whether it is one of a person.
-fn user(name: &str) -> Option<(u32, u32, bool)> {
-    let output = tool("getent").args(["passwd", name]).output().ok()?;
+/// How often it failed. Mostly it did not, and then systemd may not know it.
+fn forget_failures(who: Who) {
+    let mut forgets = tool("systemctl");
+    let _ = forgets.args(["reset-failed", &unit(who)]).output();
+}
+
+/// What the system has under this name or number, in `passwd` or `group`.
+fn entry(kind: &str, key: &str) -> Option<Vec<String>> {
+    let output = tool("getent").args([kind, key]).output().ok()?;
     let line = String::from_utf8(output.stdout).ok()?;
-    let mut fields = line.trim().split(':').skip(2);
-    let mut number = || fields.next()?.parse::<u32>().ok();
-    let (user, group) = (number()?, number()?);
-    Some((user, group, user >= 1000))
+    let fields: Vec<_> = line.trim().split(':').map(ToOwned::to_owned).collect();
+    (fields.len() > 2).then_some(fields)
+}
+
+/// What the log says about why a service ended just now, if it says anything.
+fn why(who: Who) -> Option<String> {
+    let mut asks = tool("journalctl");
+    asks.args([
+        "--no-pager",
+        "--quiet",
+        "--output",
+        "cat",
+        "--lines",
+        "20",
+        "--unit",
+    ]);
+    let said = asks.arg(unit(who)).output().ok()?.stdout;
+    reason(&String::from_utf8_lossy(&said))
+}
+
+/// The last thing in a log that is more than that a service ended.
+fn reason(log: &str) -> Option<String> {
+    let says_nothing = |line: &str| {
+        ["Start", "Stop", "Failed to start "]
+            .iter()
+            .any(|start| line.starts_with(start))
+            || [
+                "Failed with result",
+                "Scheduled restart job",
+                "Deactivated successfully",
+            ]
+            .iter()
+            .any(|words| line.contains(words))
+    };
+    let mut lines = log
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !says_nothing(line));
+    let last = lines.next_back()?;
+    // Systemd says how it ended, and right before that the program itself may have said why.
+    let before = lines.next_back().filter(|_| last.contains("status=1/"));
+    Some(before.map_or_else(|| last.to_owned(), |before| format!("{before} {last}")))
+}
+
+fn does_not_start(who: Who, why: &str) -> Problem {
+    let mut problem = Problem::failed(&format!("Starting {}", unit(who)), why);
+    problem.next = format!("{} says more. {}", log(who), problem.next);
+    problem
+}
+
+/// The numbers of a user and its group. There may be no group with that number.
+fn user(name: &str) -> Option<(u32, u32)> {
+    let fields = entry("passwd", name)?;
+    let number = |at: usize| fields.get(at)?.parse().ok();
+    Some((number(2)?, number(3)?))
+}
+
+fn group(name: &str) -> Option<u32> {
+    entry("group", name)?.get(2)?.parse().ok()
+}
+
+/// Whether an account and its group are there and belong together. Whatever makes them can be
+/// stopped after the one and before the other.
+fn is_whole(name: &str) -> bool {
+    let own = user(name).map(|(_, group)| group);
+    own.is_some() && own == group(name)
+}
+
+/// Make whatever an account of ours lacks. What is there keeps its number, if nobody else got it.
+fn complete(name: &str) -> Result<(), Problem> {
+    let account = user(name);
+    if group(name).is_none() {
+        let mut groupadd = tool("groupadd");
+        groupadd.arg("--system");
+        if let Some((_, number)) = account.map(|(user, group)| (user, group.to_string()))
+            && entry("group", &number).is_none()
+        {
+            groupadd.args(["--gid", &number]);
+        }
+        done(
+            &format!("Making the group {name}"),
+            groupadd.arg(name).output(),
+        )?;
+    }
+    if account.is_none() {
+        let mut useradd = tool("useradd");
+        useradd.args(["--system", "--gid", name, "--no-create-home"]);
+        useradd.args(["--home-dir", "/nonexistent"]);
+        useradd.args(["--shell", "/usr/sbin/nologin", name]);
+        done(&format!("Making the account {name}"), useradd.output())?;
+    }
+    if !is_whole(name) {
+        let output = tool("usermod").args(["--gid", name, name]).output();
+        done(&format!("Giving {name} its group"), output)?;
+    }
+    Ok(())
+}
+
+/// What systemd says about this service.
+fn shown(who: Who, properties: &str) -> String {
+    let mut asks = tool("systemctl");
+    asks.args(["show", &unit(who), "--property", properties]);
+    let said = asks.output().map(|output| output.stdout);
+    String::from_utf8(said.unwrap_or_default()).unwrap_or_default()
+}
+
+/// The value of one property in what `systemctl show` said.
+fn value<'a>(said: &'a str, name: &str) -> &'a str {
+    let mut lines = said.lines().filter_map(|line| line.split_once('='));
+    let found = lines.find_map(|(known, value)| (known == name).then_some(value));
+    found.unwrap_or_default()
+}
+
+/// For how long the machine runs, by the clock that systemd uses too.
+fn uptime() -> Duration {
+    let now = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
+    Duration::try_from(now).unwrap_or_default()
+}
+
+/// Whether it runs since before one of these files was written. Then whoever wrote that was stopped
+/// before the service could read it.
+fn is_behind(who: Who, files: &[PathBuf]) -> bool {
+    let said = shown(who, "ExecMainStartTimestampMonotonic");
+    let started = value(&said, "ExecMainStartTimestampMonotonic").parse();
+    let started = Duration::from_micros(started.unwrap_or_default());
+    let Some(started) = SystemTime::now().checked_sub(uptime().saturating_sub(started)) else {
+        return false;
+    };
+    let written = |file: &PathBuf| file.symlink_metadata()?.modified();
+    let mut written = files.iter().filter_map(|file| written(file).ok());
+    written.any(|written| written > started)
 }
 
 impl Linux {
+    /// Somebody decided that our services do not start with the machine, so a new one does not
+    /// either.
+    fn is_turned_off(&self, who: Who) -> bool {
+        let others = Who::ALL.into_iter().filter(|other| *other != who);
+        let mut others = others.filter(|other| unit_file(*other).exists()).peekable();
+        others.peek().is_some() && others.all(|other| !self.starts_by_itself(other))
+    }
+
     /// What others put where this would. Only without a record of an earlier setup.
     fn strangers(&self) -> Vec<String> {
-        let files = ALL
+        let files = Who::ALL
             .into_iter()
             .map(unit_file)
             .chain([self.layout.programs.clone()]);
         let files = files.filter(|file| file.symlink_metadata().is_ok());
         let mut found: Vec<_> = files.map(|file| file.display().to_string()).collect();
-        let people = ALL.into_iter().map(name);
-        let people = people.filter(|name| user(name).is_some_and(|(.., person)| person));
-        found.extend(people.map(|name| format!("the account {name}")));
+        // Also one that belongs to a system, because setup writes its record before it makes any.
+        for (kind, called) in [("passwd", "account"), ("group", "group")] {
+            let names = Who::ALL.into_iter().map(name);
+            let names = names.filter(|name| entry(kind, name).is_some());
+            found.extend(names.map(|name| format!("the {called} {name}")));
+        }
         found
     }
 }
@@ -179,15 +330,12 @@ impl System for Linux {
     }
 
     fn prepare(&self) -> Result<(), Problem> {
-        for who in ALL {
-            let name = name(who);
-            if user(name).is_none() {
-                let mut useradd = tool("useradd");
-                useradd.args(["--system", "--user-group", "--no-create-home"]);
-                useradd.args(["--home-dir", "/nonexistent"]);
-                useradd.args(["--shell", "/usr/sbin/nologin", name]);
-                done(&format!("Making the account {name}"), useradd.output())?;
+        if !Who::ALL.map(name).into_iter().all(is_whole) {
+            // What runs keeps the numbers it had when it started, and these can change now.
+            for who in Who::ALL.into_iter().rev() {
+                self.stop(who)?;
             }
+            Who::ALL.map(name).into_iter().try_for_each(complete)?;
         }
         // The socket of PostgreSQL is only for its own group, and for Snowblocks in it.
         let mut usermod = tool("usermod");
@@ -224,7 +372,7 @@ impl System for Linux {
     fn hand_over(&self, folder: &Path, who: Who) -> io::Result<()> {
         use std::os::unix::fs::PermissionsExt;
         let missing = || io::Error::other(format!("there is no account {}", name(who)));
-        let (user, group, _) = user(name(who)).ok_or_else(missing)?;
+        let (user, group) = user(name(who)).ok_or_else(missing)?;
         let found = fs::metadata(folder)?;
         if (found.uid(), found.gid()) != (user, group) {
             let output = tool("chown")
@@ -241,40 +389,157 @@ impl System for Linux {
     fn serve(&self, service: &Service, anew: bool) -> Result<(), Problem> {
         let who = service.who;
         let file = unit_file(who);
-        let is_new = !file.exists();
+        if !file.exists() && !self.is_turned_off(who) {
+            // Before the unit, so that a setup that is stopped here leaves none that does not
+            // start with the machine. Only once, because somebody may have turned it off since.
+            let what = "Letting the service start with the machine";
+            let failed = |error| Problem::failed(what, error);
+            fs::create_dir_all(WANTED).map_err(failed)?;
+            match symlink(&file, wanted(who)) {
+                Err(error) if error.kind() != io::ErrorKind::AlreadyExists => {
+                    return Err(failed(error));
+                }
+                _ => {}
+            }
+        }
         let text = unit_text(&self.layout, service);
         let changed = write(&file, &text);
         let changed = changed.map_err(|e| Problem::failed("Writing the service", e))?;
-        if changed {
+        // A setup that was stopped may have written it and not come to this.
+        let unread = value(&shown(who, "NeedDaemonReload"), "NeedDaemonReload") == "yes";
+        if changed || unread {
             systemctl(&["daemon-reload"])?;
         }
-        let unit = unit(who);
-        // Only once, because somebody may have turned it off since.
-        if is_new {
-            systemctl(&["enable", "--quiet", &unit])?;
-        }
-        let action = if anew || changed { "restart" } else { "start" };
-        systemctl(&[action, &unit])
+        let mut files = vec![file, self.layout.current()];
+        files.extend(service.reads.iter().cloned());
+        let anew = anew || changed || unread || is_behind(who, &files);
+        self.start(who, anew)
     }
 
     fn end(&self, who: Who) -> Result<(), Problem> {
+        // Also one whose file somebody removed while it ran.
+        self.stop(who)?;
         let file = unit_file(who);
-        if !file.exists() {
+        if file.exists() {
+            systemctl(&["disable", "--quiet", &unit(who)])?;
+        }
+        let failed = |error| Problem::failed("Removing the service", error);
+        gone(fs::remove_file(wanted(who))).map_err(failed)?;
+        let was_there = gone(fs::remove_file(&file)).map_err(failed)?;
+        // Systemd can still know one that is gone, if whoever removed it was stopped.
+        if was_there || value(&shown(who, "LoadState"), "LoadState") != "not-found" {
+            systemctl(&["daemon-reload"])?;
+        }
+        // Otherwise one that failed is listed until the next start.
+        forget_failures(who);
+        Ok(())
+    }
+
+    fn state(&self, who: Who) -> State {
+        let said = shown(
+            who,
+            "LoadState,ActiveState,SubState,NRestarts,ActiveEnterTimestampMonotonic",
+        );
+        match state(&said, uptime().as_secs()) {
+            // Systemd remembers it for as long as something wants it.
+            State::Stopped if !unit_file(who).exists() => State::Missing,
+            state => state,
+        }
+    }
+
+    fn start(&self, who: Who, anew: bool) -> Result<(), Problem> {
+        // Whoever starts it has mostly just corrected why it failed. `state` counts from here.
+        forget_failures(who);
+        let started = systemctl(&[if anew { "restart" } else { "start" }, &unit(who)]);
+        // What systemctl says is only where to look.
+        started.map_err(|problem| why(who).map_or(problem, |why| does_not_start(who, &why)))
+    }
+
+    fn stop(&self, who: Who) -> Result<(), Problem> {
+        // One that is ending counts as running, because it still writes its files. Systemd waits.
+        if ["inactive", "failed"].contains(&value(&shown(who, "ActiveState"), "ActiveState")) {
             return Ok(());
         }
-        systemctl(&["disable", "--now", "--quiet", &unit(who)])?;
-        fs::remove_file(&file).map_err(|e| Problem::failed("Removing the service", e))?;
-        systemctl(&["daemon-reload"])
+        systemctl(&["stop", &unit(who)])
     }
 
-    fn runs(&self, who: Who) -> bool {
+    fn starts_by_itself(&self, who: Who) -> bool {
         let mut asks = tool("systemctl");
-        asks.args(["is-active", "--quiet", &unit(who)]);
-        asks.status().is_ok_and(|status| status.success())
+        asks.args(["is-enabled", "--quiet", &unit(who)]);
+        // It complains about one that is gone.
+        asks.output().is_ok_and(|output| output.status.success())
     }
 
-    fn log(&self, who: Who) -> String {
-        format!("sudo journalctl -u {} -n 50", name(who))
+    fn let_start(&self, who: Who, by_itself: bool) -> Result<(), Problem> {
+        let action = if by_itself { "enable" } else { "disable" };
+        systemctl(&[action, "--quiet", &unit(who)])
+    }
+
+    fn log(&self, who: Who, lines: u32, follow: bool) -> Command {
+        let mut command = tool("journalctl");
+        command.args(["--no-pager", "--quiet", "--output", "short-iso"]);
+        command.args(["--unit", &unit(who), "--lines", &lines.to_string()]);
+        if follow {
+            command.arg("--follow");
+        }
+        command
+    }
+
+    fn forget(&self) -> Result<(), Problem> {
+        for folder in [self.layout.database(), self.layout.web()] {
+            // The numbers of our accounts can go to somebody else from now on. The folder keeps
+            // everybody out of all that is in it, and `hand_over` sees that it has to go through.
+            let kept = gone(std::os::unix::fs::chown(&folder, Some(0), Some(0)));
+            kept.map_err(|error| Problem::failed("Keeping the data", error))?;
+        }
+        // Snowblocks is in the group of the database, so that one goes last.
+        for who in [Who::Server, Who::Web, Who::Database] {
+            let name = name(who);
+            if entry("passwd", name).is_some() {
+                let output = tool("userdel").arg(name).output();
+                done(&format!("Removing the account {name}"), output)?;
+            }
+            // It stays behind if somebody else was put into it.
+            if entry("group", name).is_some() {
+                let output = tool("groupdel").arg(name).output();
+                done(&format!("Removing the group {name}"), output)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn additions(&self) -> Vec<PathBuf> {
+        let folders = Who::ALL.map(|who| Path::new(UNITS).join(format!("{}.d", unit(who))));
+        folders.into_iter().filter(|one| one.exists()).collect()
+    }
+}
+
+/// From what `systemctl show` says. `now` is in seconds, by the clock that systemd uses too.
+fn state(said: &str, now: u64) -> State {
+    let value = |name| value(said, name);
+    let number = |name| value(name).parse::<u64>().unwrap_or_default();
+    match (value("ActiveState"), value("SubState")) {
+        // It also counts as active in the moment before it ends once more.
+        ("active", _)
+            if number("NRestarts") > 0
+                && now.saturating_sub(number("ActiveEnterTimestampMonotonic") / 1_000_000) < 3 =>
+        {
+            State::Fails
+        }
+        ("active" | "reloading", _) => State::Runs,
+        ("failed", _) | ("activating", "auto-restart" | "auto-restart-queued") => State::Fails,
+        ("activating", _) => State::Starts,
+        _ if value("LoadState") != "loaded" => State::Missing,
+        _ => State::Stopped,
+    }
+}
+
+/// Whether something was there. It is no failure if not.
+fn gone(removed: io::Result<()>) -> io::Result<bool> {
+    match removed {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
     }
 }
 
@@ -433,6 +698,58 @@ mod tests {
         assert_eq!(listener(four, 443), None);
         assert_eq!(listener(six, 80).as_deref(), Some("4713"));
         assert_eq!(listener(six, 443), None);
+    }
+
+    #[test]
+    fn a_service_that_ends_each_time_does_not_run() {
+        let shown = |load, active, sub, restarts, since| {
+            let text = format!(
+                "LoadState={load}\nActiveState={active}\nSubState={sub}\nNRestarts={restarts}\n\
+                 ActiveEnterTimestampMonotonic={since}000000\n"
+            );
+            state(&text, 1000)
+        };
+        assert_eq!(shown("loaded", "active", "running", 0, 999), State::Runs);
+        // It ended an hour ago and has been fine since.
+        assert_eq!(shown("loaded", "active", "running", 4, 900), State::Runs);
+        assert_eq!(shown("loaded", "active", "running", 4, 999), State::Fails);
+        let between = shown("loaded", "activating", "auto-restart", 4, 0);
+        assert_eq!(between, State::Fails);
+        assert_eq!(shown("loaded", "failed", "failed", 0, 0), State::Fails);
+        assert_eq!(shown("loaded", "activating", "start", 0, 0), State::Starts);
+        assert_eq!(shown("loaded", "inactive", "dead", 0, 0), State::Stopped);
+        assert_eq!(shown("not-found", "inactive", "dead", 0, 0), State::Missing);
+        // Its file is gone, and it still runs.
+        assert_eq!(shown("not-found", "active", "running", 0, 1), State::Runs);
+        assert_eq!(state("", 1000), State::Missing);
+    }
+
+    #[test]
+    fn a_log_says_why_a_service_ended() {
+        let refused = "\
+Starting snowblocks.service - Snowblocks...
+snowblocks.service: Main process exited, code=exited, status=216/GROUP
+snowblocks.service: Failed with result 'exit-code'.
+Failed to start snowblocks.service - Snowblocks.
+";
+        assert_eq!(
+            reason(refused).as_deref(),
+            Some("snowblocks.service: Main process exited, code=exited, status=216/GROUP")
+        );
+        let ended = "\
+Error: adapting config using caddyfile: unrecognized directive: nonsense
+snowblocks-web.service: Main process exited, code=exited, status=1/FAILURE
+snowblocks-web.service: Failed with result 'exit-code'.
+Failed to start snowblocks-web.service - Snowblocks, its Caddy.
+snowblocks-web.service: Scheduled restart job, restart counter is at 1.
+Stopped snowblocks-web.service - Snowblocks, its Caddy.
+";
+        let said = reason(ended).unwrap();
+        assert!(said.starts_with("Error: adapting config"), "{said}");
+        assert_eq!(
+            reason("Starting snowblocks.service - Snowblocks...\n"),
+            None
+        );
     }
 
     #[test]

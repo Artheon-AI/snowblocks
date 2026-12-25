@@ -31,7 +31,7 @@ fn it_offers_nothing_for_development() {
             .any(|line| line.split_whitespace().next() == Some(name))
     };
     for command in [
-        "login", "logout", "status", "open", "instance", "setup", "api", "help",
+        "login", "logout", "status", "open", "instance", "setup", "server", "api", "help",
     ] {
         assert!(offers(command), "{command}: {help}");
     }

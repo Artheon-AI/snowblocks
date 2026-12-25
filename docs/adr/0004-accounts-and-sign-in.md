@@ -48,7 +48,7 @@ The small copies are in PostgreSQL. A backup then has them, access is one query,
 
 - **Change it** in **Settings → You** or in a terminal, with the current password. Every other session ends, in browsers, desktop apps and terminals. The one that was used stays, because the person is there and may have unfinished work.
 - **Forgot it.** An instance administrator makes a link that works once, for a day, and hands it over. Opening it spends nothing, because chat apps open links to show a preview. They confirm that with their own password. They never see or choose anyone's password.
-- **An administrator who forgot theirs** gets a link from another one. Whoever is the only one uses `just recover-admin` on the host.
+- **An administrator who forgot theirs** gets a link from another one. Whoever is the only one uses `snowblocks server recover` on the host, or `just recover-admin` in a checkout.
 
 A reset ends every session and signs nobody in.
 
@@ -63,7 +63,7 @@ An instance with one administrator depends on one person, and on the host when t
 - **Links end with the powers of whoever made them.** Otherwise a removed administrator could still use a link that they made for a colleague, and be that colleague.
 - **Nobody makes a link for themselves.** They know their password and change it in Settings, which keeps this device signed in.
 
-The cost is that any administrator can remove all the others. It is written down for each of them, and the operator of the host can still set the password of whoever is left with `just recover-admin`.
+The cost is that any administrator can remove all the others. It is written down for each of them, and the operator of the host can still set the password of whoever is left, with the same commands.
 
 ### An administrator is seen, not stopped
 

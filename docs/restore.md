@@ -29,7 +29,7 @@ A copied data directory only starts with the same major version of PostgreSQL th
    UPDATE accounts SET password_hash = '' WHERE username = 'THEIR_USERNAME';
    ```
 
-   Then no password opens the account. Start Snowblocks, make a link for its owner under **Settings → Snowblocks instance** and hand it over. If nobody else is an instance administrator, replace the password of the one there is with `just recover-admin`, also before you start Snowblocks. It needs only the database.
+   Then no password opens the account. Start Snowblocks, make a link for its owner under **Settings → Snowblocks instance** and hand it over. If nobody else is an instance administrator, replace the password of the one there is with `snowblocks server recover`, or `just recover-admin` in a checkout, also before you start Snowblocks. It needs only the database.
 
    The first line also removes the codes that desktop apps were about to exchange (`client_grants`). The last one ends the links of terminals that wait to be signed in. An older copy has none and answers that the table does not exist. That is fine. Everyone signs in again. Invite again whoever has not joined yet. A link made after the copy is unknown to it and does not work either.
 

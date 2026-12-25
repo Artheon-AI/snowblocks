@@ -9,8 +9,8 @@ use serde_json::Value;
 use crate::app::{Call, quoted};
 use crate::outcome::PLACE;
 use crate::program::Caller;
-use crate::text::{Row, Text, escaped};
-use crate::{browser, choice, instances, login, logout, setup, status};
+use crate::text::{Row, Text, clean, escaped};
+use crate::{browser, choice, instances, login, logout, server, setup, status};
 
 /// How to run another command in the same place as this one, also in another shell or folder.
 #[derive(Clone, Default)]
@@ -138,7 +138,8 @@ pub fn print(output: &Value, code: u8, call: &Call) -> ExitCode {
         Some(logout::NAME) => Some(logout::signed_out),
         Some(setup::NAME) => Some(setup::is_set_up),
         Some(status::NAME) => Some(status::shown),
-        _ => entry.map(|entry| entry.text),
+        Some(name) => server::text(name).or_else(|| entry.map(|entry| entry.text)),
+        None => None,
     };
     let written = if call.json || (done && text.is_none()) {
         let json = if call.lines {
@@ -235,6 +236,16 @@ pub(crate) fn can_move(to: &impl IsTerminal) -> bool {
     to.is_terminal() && std::env::var_os("TERM").is_some_and(|term| term != "dumb")
 }
 
+/// One line of a log as it comes.
+pub(crate) fn log_line(line: &str, call: &Call) -> io::Result<()> {
+    if call.json {
+        let line = serde_json::json!({ "line": line }).to_string();
+        writeln!(io::stdout(), "{}", escaped(&line))
+    } else {
+        writeln!(io::stdout(), "{}", clean(line))
+    }
+}
+
 pub(crate) fn note_text(text: &Text) {
     let mut out = io::stderr();
     let _ = write!(out, "{}", text.render_event(colour(&out)));
@@ -259,6 +270,10 @@ fn failure(output: &Value, by_name: bool) -> Text {
     } else {
         Text::failed(message)
     };
+    // What is right and what is wrong, before what to do about it.
+    if let Some(services) = output["services"].as_array() {
+        text = text.rows(&server::rows(services));
+    }
     let look = said("next_command");
     let next = said("next").unwrap_or_default();
     // The command to look with stands right below.

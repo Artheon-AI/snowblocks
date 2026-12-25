@@ -97,8 +97,8 @@ pub(crate) async fn begin(
                 ORDER BY expires_at LIMIT 64 FOR UPDATE SKIP LOCKED
             )
         )
-        INSERT INTO sessions (account_id, token_hash, expires_at, device)
-        SELECT id, $3, clock_timestamp() + interval '30 days', $4 FROM accounts
+        INSERT INTO sessions (account_id, token_hash, expires_at, device, kind)
+        SELECT id, $3, clock_timestamp() + interval '30 days', $4, 'browser' FROM accounts
         WHERE id = $1 AND password_hash = $2 AND NOT EXISTS (
             SELECT FROM sessions WHERE token_hash = $5 AND expires_at > clock_timestamp()
         ) FOR NO KEY UPDATE",

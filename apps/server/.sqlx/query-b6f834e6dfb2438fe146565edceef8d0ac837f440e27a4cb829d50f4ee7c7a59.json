@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO sessions (account_id, token_hash, expires_at, kind)\n        VALUES ($1, $2, now() + interval '1 day', 'browser') ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b6f834e6dfb2438fe146565edceef8d0ac837f440e27a4cb829d50f4ee7c7a59"
+}

@@ -109,12 +109,11 @@ async fn cut_off(place: &Place, pool: &PgPool, version: i64) {
     };
     let (problem, ()) = tokio::join!(refused(place), cutting);
     assert_eq!(problem, LOST);
-    let last = ask(
-        pool,
-        "SELECT coalesce(max(version), 0)::text FROM _sqlx_migrations",
-    )
-    .await;
-    assert_eq!(last, (version - 1).to_string());
+    let saved = ask(pool, "SELECT count(*)::text FROM _sqlx_migrations").await;
+    // Numbers can be left out.
+    let mut files = place.migrations.iter();
+    let before = files.position(|file| file.version == version).unwrap();
+    assert_eq!(saved, before.to_string());
     run(pool, "DROP FUNCTION pause CASCADE").await;
 }
 
@@ -145,7 +144,7 @@ async fn servers_that_start_together_share_one_installation() {
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn a_first_start_that_was_cut_off_is_finished_by_the_next() {
-    for version in 1..=i64::try_from(MIGRATOR.iter().count()).unwrap() {
+    for version in MIGRATOR.iter().map(|migration| migration.version) {
         let (place, pool) = empty(&MIGRATOR).await;
         // As SQLx makes it, so that the pause can be there before the first file.
         run(

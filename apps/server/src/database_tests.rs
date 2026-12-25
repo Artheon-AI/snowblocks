@@ -167,8 +167,8 @@ fn context(
 /// Give this account a session with this token, unless it still has it.
 async fn sign_in(db: &Database, account: Uuid, token: &str) {
     sqlx::query!(
-        "INSERT INTO sessions (account_id, token_hash, expires_at)
-        VALUES ($1, $2, now() + interval '1 day') ON CONFLICT DO NOTHING",
+        "INSERT INTO sessions (account_id, token_hash, expires_at, kind)
+        VALUES ($1, $2, now() + interval '1 day', 'browser') ON CONFLICT DO NOTHING",
         account,
         digest(token),
     )

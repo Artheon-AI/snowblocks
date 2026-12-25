@@ -210,7 +210,7 @@ pub(crate) async fn answer(
     let (mut turn, _) = AccountTurn::take(db, &input.actor, token).await?;
     let session = turn.session();
     let browser = sqlx::query_scalar!(
-        r#"SELECT client_proof IS NULL AS "browser!" FROM sessions WHERE id = $1"#,
+        r#"SELECT kind = 'browser' AS "browser!" FROM sessions WHERE id = $1"#,
         session,
     )
     .fetch_optional(turn.db())
@@ -350,8 +350,8 @@ pub(crate) async fn collect(
         });
     };
     sqlx::query!(
-        "INSERT INTO sessions (account_id, token_hash, expires_at, device, client_proof)
-        VALUES ($1, $2, clock_timestamp() + interval '30 days', $3, $4)",
+        "INSERT INTO sessions (account_id, token_hash, expires_at, device, kind, client_proof)
+        VALUES ($1, $2, clock_timestamp() + interval '30 days', $3, 'terminal', $4)",
         person.id,
         digest(&token),
         format!("CLI on {name}"),

@@ -18,6 +18,7 @@ pub const EVERYWHERE: &str = "Options for every command";
 pub fn command(words: &Words, operations: &[Operation]) -> Command {
     Command::new("snowblocks")
         .bin_name(words.name)
+        .version(env!("CARGO_PKG_VERSION"))
         .about("Does in a running Snowblocks what a person can do there.")
         .after_help(format!(
             "{} COMMAND --help shows what one takes.\n\n\

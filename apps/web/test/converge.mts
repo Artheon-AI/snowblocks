@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import type { Browser, BrowserContext, Page, Request, Route } from "playwright";
 
-import { add, added, crm, visit, type Block, type Place } from "./blocks.mts";
+import { add, added, addOwn, crm, visit, type Block, type Place } from "./blocks.mts";
 import { deviceOf, type Device } from "./device.mts";
 import { invitee, inviter } from "./invitations.mts";
 import type { Layout } from "./layout.mts";
@@ -94,7 +94,7 @@ type Look = {
   /** Its name in the switcher. A phone has that only on Home. */
   workspace: string | undefined;
   rail: { id: string; name: string; inside?: string[]; count?: number }[];
-  blocks: Record<string, { name: string; host: string }>;
+  blocks: Record<string, { name: string; host: string; personal: boolean }>;
   tabs: string[];
   page: { name: string; destination: string } | undefined;
 };
@@ -121,8 +121,9 @@ export function look(): Look {
       );
       continue;
     }
-    const [, name, host] = /^(.*), opens (.*) outside/.exec(tile.getAttribute("aria-label")!)!;
-    blocks[id] = { name: name!, host: host! };
+    const label = /^(.*), opens (.*) outside Snowblocks(, personal)?$/;
+    const [, name, host, personal] = label.exec(tile.getAttribute("aria-label")!)!;
+    blocks[id] = { name: name!, host: host!, personal: !!personal };
     const folder = tile.closest<HTMLElement>("[data-folder]")?.dataset["folder"];
     const tray = folder && rail.find((one) => one.id === folder);
     if (tray) tray.inside!.push(id);
@@ -140,7 +141,11 @@ export function look(): Look {
       tab.getAttribute("title")!,
     ),
     page: address
-      ? { name: address.previousElementSibling!.textContent!, destination: address.textContent! }
+      ? {
+          // Beside it stands whether it is personal.
+          name: address.previousElementSibling!.firstElementChild!.textContent!,
+          destination: address.textContent!,
+        }
       : undefined,
   };
 }
@@ -200,7 +205,15 @@ function tidy() {
   };
   const asking = document.querySelector('[role="alertdialog"]');
   if (asking) {
-    press(asking, "Try changes again", "Try again", "Remove anyway", "Cancel", "Close");
+    press(
+      asking,
+      "Try changes again",
+      "Try again",
+      "Remove anyway",
+      "Share anyway",
+      "Cancel",
+      "Close",
+    );
     return "a question";
   }
   const form = document.querySelector('[role="dialog"] form');
@@ -320,7 +333,7 @@ async function network(
     heard.push({ operation: operation_id, mark: (JSON.parse(text) as { mark: string }).mark });
   }
   await page.route(
-    /\/blocks(\/changes|\/add|\/edit|\/remove)?$|\/(layout|rename)$/,
+    /\/blocks(\/changes|\/add|\/edit|\/share|\/remove)?$|\/(layout|rename)$/,
     async (route) => {
       const { pathname } = new URL(route.request().url());
       const kind = pathname.endsWith("/changes")
@@ -336,7 +349,9 @@ async function network(
   const open = new Set<Request>();
   page.on("request", (request) => {
     if (
-      /\/blocks(\/add|\/edit|\/remove)?$|\/(layout|rename)$/.test(new URL(request.url()).pathname)
+      /\/blocks(\/add|\/edit|\/share|\/remove)?$|\/(layout|rename)$/.test(
+        new URL(request.url()).pathname,
+      )
     )
       open.add(request);
   });
@@ -368,7 +383,7 @@ export function expectedRail({
   layout,
 }: {
   blocks: Block[];
-  layout: Pick<Layout, "entries">;
+  layout: Pick<Layout, "entries" | "off">;
 }) {
   type Entry =
     | { block: string }
@@ -389,6 +404,7 @@ export function expectedRail({
       const inside = all.filter(take);
       if (inside.length) rail.push({ id, name, inside });
     }
+  layout.off.forEach(take);
   rail.push(...left.map((id) => ({ id, name: nameOf(id) })));
   return rail;
 }
@@ -408,6 +424,20 @@ export async function converging(database: Postgres, browser: Browser) {
     dev: await signIn(url, instance_id, "dev"),
     cam: await signIn(url, instance_id, "cam"),
   };
+  // The instance never says in its history what a personal block was. This does, from beside it.
+  database.sql(`CREATE TABLE own_history (workspace_id uuid, position bigint, member uuid, block jsonb);
+    CREATE FUNCTION keep_own() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+      INSERT INTO own_history
+        VALUES (NEW.workspace_id, NEW.version, NEW.membership_id, block_record(NEW));
+      RETURN NULL; END $$;
+    CREATE TRIGGER keep_own AFTER INSERT OR UPDATE ON blocks FOR EACH ROW
+      WHEN (NEW.membership_id IS NOT NULL) EXECUTE FUNCTION keep_own()`);
+  /** Every change, those to personal blocks with what they said. */
+  const everyChange = (changes = "changes", own = "own_history") =>
+    `(SELECT workspace_id, position, c.mark, c.personal AS member, c.named,
+        coalesce(c.removed, CASE WHEN c.request ? 'remove' THEN c.personal_block END) AS removed,
+        coalesce(c.block, o.block) AS block
+      FROM ${changes} c LEFT JOIN ${own} o USING (workspace_id, position)) c`;
   const contexts = {} as Record<Who, BrowserContext>;
   const devices = {} as Record<Who, Device>;
   for (const who of everyone) {
@@ -427,6 +457,9 @@ export async function converging(database: Postgres, browser: Browser) {
       SELECT w.id, a.id, r.role FROM w, accounts a JOIN (VALUES ${roles}) AS r(person, role)
         ON r.person = a.username`);
   }
+
+  /** What personal blocks were called once they were shared. A browser keeps that of earlier runs. */
+  const forEveryone = new Set<string>();
 
   async function run(
     seed: number,
@@ -528,10 +561,12 @@ export async function converging(database: Postgres, browser: Browser) {
           await button("Open navigation").tap();
       };
       const tile = (id: string) => page.locator(`nav [data-drag="${id}"]:visible`);
-      const anyBlock = async () => {
+      const anyBlock = async (fits: (block: Look["blocks"][string]) => boolean = () => true) => {
         await drawer();
         const { blocks } = await now();
-        const ids = Object.keys(blocks).toSorted();
+        const ids = Object.keys(blocks)
+          .filter((id) => fits(blocks[id]!))
+          .toSorted();
         return ids.length ? mine.pick(ids) : undefined;
       };
       async function show(id: string) {
@@ -556,7 +591,11 @@ export async function converging(database: Postgres, browser: Browser) {
           await button("Edit").press("Enter");
         }
         await form.waitFor();
-        const next = id === WORKSPACE ? `${here} W${String(++made)}` : `N${String(++made)}`;
+        const personal = (await now()).blocks[id]?.personal;
+        const next =
+          id === WORKSPACE
+            ? `${here} W${String(++made)}`
+            : `N${String(++made)}${personal ? of : ""}`;
         // An earlier change to the block may still have no answer. Nobody can type here until
         // there is one, and if that says it is saved the form goes away. On its way out it
         // can be typed in again, but no longer by a person. In one go, because the field
@@ -582,6 +621,7 @@ export async function converging(database: Postgres, browser: Browser) {
           // A notice about an earlier one goes with this, and says nothing about it.
           wish.at = await page.evaluate(() => Date.now());
           count(tally, id === WORKSPACE ? "workspace names saved" : "names saved");
+          if (personal) count(tally, "personal names saved");
         };
       }
       async function choose(id: string, ...items: string[]) {
@@ -592,15 +632,30 @@ export async function converging(database: Postgres, browser: Browser) {
           await page.getByRole("menuitem", { name: one, exact: true }).last().press("Enter");
         }
       }
-      const manages = () => who !== "cam";
+      const manages = who !== "cam";
+      const mayChange = ({ personal }: { personal: boolean }) => manages || personal;
+      /** What only one person may read is named after them, and after this run. */
+      const of = ` of ${people[who].username} in ${String(seed)}`;
+      async function addOne(personal: boolean) {
+        await drawer();
+        const title = manages ? "Add a block" : "Add to your rail";
+        await button(title).press("Enter");
+        const added = page.getByRole("dialog", { name: title });
+        await added.waitFor();
+        const next = `A${String(++made)}${personal ? of : ""}`;
+        if (manages && personal) await added.getByText("Just me", { exact: true }).click();
+        await addOwn(page, next, `https://${next.toLowerCase().replaceAll(" ", "-")}.example/`);
+        count(tally, personal ? "personal blocks added" : "blocks added");
+        return added;
+      }
       const acts: Record<string, () => Promise<void>> = {
         rename: async () => {
-          const id = await anyBlock();
+          const id = await anyBlock(mayChange);
           if (id) await (await rename(id))();
         },
         "rename the workspace": async () => (await rename(WORKSPACE))(),
         "rename twice": async () => {
-          const id = await anyBlock();
+          const id = await anyBlock(mayChange);
           if (!id) return;
           await (
             await rename(id)
@@ -613,18 +668,26 @@ export async function converging(database: Postgres, browser: Browser) {
           )();
         },
         add: async () => {
-          await drawer();
-          await button("Add a block").press("Enter");
-          const added = page.getByRole("dialog", { name: "Add a block" });
-          await added.waitFor();
-          const next = `A${String(++made)}`;
-          await added.getByLabel("Name", { exact: true }).fill(next);
-          await added.getByLabel("Address").fill(`https://${next.toLowerCase()}.example/`);
-          await added.getByRole("button", { name: "Add block" }).press("Enter");
-          count(tally, "blocks added");
+          await addOne(!manages || mine.upTo(3) === 0);
+        },
+        share: async () => {
+          const ofMine = () => anyBlock(({ personal }) => personal);
+          let id = await ofMine();
+          if (!id) {
+            const added = await addOne(true);
+            // It closes once all is saved.
+            await added.waitFor({ state: "hidden" });
+            id = await ofMine();
+          }
+          if (!id) return;
+          await show(id);
+          await button("Share with everyone").press("Enter");
+          const asks = page.getByRole("alertdialog");
+          await asks.getByRole("button", { name: "Share" }).press("Enter");
+          count(tally, "blocks shared");
         },
         remove: async () => {
-          const id = await anyBlock();
+          const id = await anyBlock(mayChange);
           if (!id) return;
           await show(id);
           await remove(id);
@@ -633,6 +696,35 @@ export async function converging(database: Postgres, browser: Browser) {
           const id = await anyBlock();
           if (id) await choose(id, "Move to", mine.pick(["Move to the top", "Move to the bottom"]));
           count(tally, "blocks moved");
+        },
+        "take off": async () => {
+          const id = await anyBlock(({ personal }) => !personal);
+          if (!id) return;
+          await choose(id, "Remove from my rail");
+          count(tally, "blocks taken off");
+          if (mine.upTo(2)) return;
+          await button("Undo").press("Enter");
+          count(tally, "blocks put back");
+        },
+        "put back": async () => {
+          // Like someone who finds it with search, because the rail does not have it.
+          await page.keyboard.press("Control+k");
+          await page.getByRole("combobox").waitFor();
+          const all = page.locator('[role="option"][id^="result-block-"]');
+          const shown = Object.keys((await now()).blocks);
+          const found: string[] = await all.evaluateAll((some) =>
+            some.map((o) => o.id.replace("result-block-", "")),
+          );
+          const ids = found.filter((id) => !shown.includes(id));
+          if (!ids.length) return page.keyboard.press("Escape");
+          const id = mine.pick<string>(ids.toSorted());
+          await page.locator(`[id="result-block-${id}"]`).click();
+          const back = button("Put back on my rail");
+          // It may only be in a folder that is closed.
+          await delay(100);
+          if (!(await back.isVisible())) return;
+          await back.press("Enter");
+          count(tally, "blocks put back");
         },
         group: async () => {
           const id = await anyBlock();
@@ -654,7 +746,7 @@ export async function converging(database: Postgres, browser: Browser) {
       const dropped = new Map<string, number>();
       async function remove(id: string) {
         dropped.set(id, Date.now());
-        await button("Remove").press("Enter");
+        await button(/^Remove( from workspace)?$/).press("Enter");
         const asks = page.getByRole("alertdialog");
         await asks.getByRole("button", { name: "Remove" }).press("Enter");
         count(tally, "blocks removed");
@@ -687,9 +779,24 @@ export async function converging(database: Postgres, browser: Browser) {
               ? ["rename", "rename twice", "add", "rename the workspace"]
               : [
                   ...["rename", "rename", "rename twice", "rename the workspace"],
-                  ...["add", "remove", "move", "move", "group"],
+                  ...[
+                    "add",
+                    "share",
+                    "share",
+                    "remove",
+                    "move",
+                    "move",
+                    "group",
+                    "take off",
+                    "put back",
+                  ],
                 ];
-          const what = manages() ? mine.pick(usual) : mine.pick(["move", "move", "group"]);
+          const what = manages
+            ? mine.pick(usual)
+            : mine.pick([
+                ...["move", "group", "take off", "take off", "put back", "put back"],
+                ...["add", "add", "rename", "rename twice", "remove"],
+              ]);
           try {
             await acts[what]!();
           } catch (error) {
@@ -810,6 +917,9 @@ export async function converging(database: Postgres, browser: Browser) {
         database.sql(`SET session_replication_role=replica; BEGIN;
           SELECT FROM workspaces WHERE id='${workspace_id}' FOR UPDATE;
           CREATE TABLE ${table}_lost AS SELECT * FROM changes WHERE workspace_id='${workspace_id}';
+          CREATE TABLE ${table}_lost_own AS SELECT * FROM own_history WHERE workspace_id='${workspace_id}';
+          DELETE FROM own_history WHERE workspace_id='${workspace_id}'
+            AND position > (SELECT sync_position FROM ${table}_at);
           DELETE FROM blocks WHERE workspace_id='${workspace_id}';
           DELETE FROM changes WHERE workspace_id='${workspace_id}';
           DELETE FROM layouts WHERE membership_id IN (SELECT id FROM memberships WHERE workspace_id='${workspace_id}');
@@ -891,7 +1001,7 @@ export async function converging(database: Postgres, browser: Browser) {
         await Promise.all([dev.reload(false), cam.reload(false)]);
       },
       "removed twice": async () => {
-        const id = (await readAll(owner)).blocks[0]?.block_id;
+        const id = (await readAll(owner)).blocks.find((b) => !b.personal)?.block_id;
         if (!id) return;
         const save = dev.rename(id);
         const shown = [desk, phone].map((c) => c.show(id));
@@ -936,7 +1046,7 @@ export async function converging(database: Postgres, browser: Browser) {
       ]);
       // In the new history too, where some still have the old one on screen.
       if (what === "restored history") {
-        const block = (await readAll(owner)).blocks[2];
+        const block = (await readAll(owner)).blocks.filter((b) => !b.personal)[2];
         if (block) await contest(desk, dev, block.block_id);
         await contest(desk, dev, WORKSPACE);
       }
@@ -1041,10 +1151,12 @@ export async function converging(database: Postgres, browser: Browser) {
         const changes = JSON.parse(
           database.sql(`SELECT coalesce(json_agg(json_strip_nulls(json_build_object('position', position,
               'mark', mark, 'removed', removed, 'block', block, 'named', named)) ORDER BY position), '[]')
-            FROM changes WHERE workspace_id='${workspace_id}' AND position <= ${String(kept.position)}`),
+            FROM ${everyChange()} WHERE workspace_id='${workspace_id}' AND position <= ${String(kept.position)}
+              AND (member IS NULL OR member = '${place.context.membership_id}')`),
         ) as { position: number; mark: string; removed?: string; block?: Block; named?: string }[];
         let called = { name: here, version: 0 };
-        // What someone did to their own rail takes a position too, and changes no block.
+        // What someone did to their own rail, or to a personal block of theirs, takes a position
+        // too, and changes nothing here.
         let then: Block[] = [];
         for (const change of changes)
           if (change.removed) then = then.filter((b) => b.block_id !== change.removed);
@@ -1052,11 +1164,16 @@ export async function converging(database: Postgres, browser: Browser) {
           else if (change.block) {
             const { block } = change;
             const at = then.findIndex((b) => b.block_id === block.block_id);
-            then = at < 0 ? [...then, block] : then.with(at, block);
+            // One that everyone got just now is new, also in the place of its former owner.
+            const shared = then[at]?.personal && !block.personal;
+            if (shared) then = then.toSpliced(at, 1);
+            then = at < 0 || shared ? [...then, block] : then.with(at, block);
           }
         const plain = (blocks: Block[]) =>
           JSON.stringify(blocks.map((b) => [b.block_id, b.version, b.name, b.destination]));
-        return changes.at(-1)?.mark === kept.mark &&
+        const mark = database.sql(`SELECT mark FROM changes
+          WHERE workspace_id='${workspace_id}' AND position = ${String(kept.position)}`);
+        return mark === kept.mark &&
           plain(then) === plain(kept.blocks) &&
           isDeepStrictEqual(called, kept.workspace) &&
           (layout.version > kept.position || isDeepStrictEqual(layout, kept.layout))
@@ -1089,12 +1206,12 @@ export async function converging(database: Postgres, browser: Browser) {
     type Named = { position: number; id: string; name: string };
     /** Every name that each block and the workspace had, in order. */
     type Names = Record<string, string[]>;
-    function namesIn(changes: string): Names {
+    function namesIn(changes?: string, own?: string): Names {
       const history = JSON.parse(
         database.sql(`SELECT coalesce(json_agg(json_build_object('position', position,
             'id', coalesce(block->>'block_id', '${WORKSPACE}'), 'name', coalesce(block->>'name', named))
             ORDER BY position), '[]')
-          FROM ${changes} c WHERE workspace_id='${workspace_id}'
+          FROM ${everyChange(changes, own)} WHERE workspace_id='${workspace_id}'
             AND (block IS NOT NULL OR named IS NOT NULL)`),
       ) as Named[];
       const names: Names = { [WORKSPACE]: [here] };
@@ -1117,9 +1234,9 @@ export async function converging(database: Postgres, browser: Browser) {
       }
       return names;
     }
-    const names = namesIn("changes");
+    const names = namesIn();
     /** What there was until the restore. Nothing else of it is left. */
-    const lost = restored ? namesIn(`${table}_lost`) : {};
+    const lost = restored ? namesIn(`${table}_lost`, `${table}_lost_own`) : {};
     if (restored) {
       const after = `position > ${String(restored.position)}`;
       const again = new Set(
@@ -1138,6 +1255,14 @@ export async function converging(database: Postgres, browser: Browser) {
             problems.push(`What ${who} did in ${operation} came back by itself`);
         }
     }
+
+    // Everyone was told what a personal block is from when it was shared, and nothing it was before.
+    const shared = ["changes", ...(restored ? [`${table}_lost`] : [])].map((changes) =>
+      database.sql(`SELECT coalesce(json_agg(json_build_array(block->>'name', block->>'destination')), '[]')
+        FROM ${changes} WHERE workspace_id='${workspace_id}' AND block IS NOT NULL`),
+    );
+    for (const [name, at] of shared.flatMap((text) => JSON.parse(text) as [string, string][]))
+      forEveryone.add(name).add(new URL(at).host);
 
     for (const c of Object.values(clients)) {
       const all = [...c.past, await c.watched()];
@@ -1201,6 +1326,18 @@ export async function converging(database: Postgres, browser: Browser) {
         if (people[who].username !== account && text.includes(name))
           problems.push(`${c.who} was told of a folder of ${who}`);
       if (account === "cam" && text.includes(secret)) problems.push(`Cam was told of ${other}`);
+      // Nor does anyone hear of what somebody else has only for themselves, or keep it.
+      const kept = await devices[c.who].everything();
+      for (const username of new Set(Object.values(people).map((p) => p.username)))
+        if (username !== account)
+          for (const [what] of (text + kept).matchAll(
+            new RegExp(
+              `\\w+(?: of ${username}(?: in \\d+)?|-of-${username}[-\\w]*\\.example)`,
+              "g",
+            ),
+          ))
+            if (forEveryone.has(what)) count(tally, "shared blocks told");
+            else problems.push(`${c.who} was told of ${what}, which was never for everyone`);
     }
     problems.push(...crashes);
     for (const { page } of Object.values(clients)) await page.close();
@@ -1250,6 +1387,11 @@ export async function browserConverge(databases: Postgres[], browser: Browser, p
   await Promise.all(databases.map((database, i) => next(database, i === 0 && proves && !chosen)));
   assert(!failed.length, `Failed: ${String(failed.length)}`);
   if (!chosen)
-    for (const what of [...events, ...faults, "workspace names saved"])
+    for (const what of [
+      ...events,
+      ...faults,
+      ...["workspace names saved", "blocks taken off", "blocks put back"],
+      ...["personal blocks added", "personal names saved", "blocks shared", "shared blocks told"],
+    ])
       assert(total[what], `There was never ${what}`);
 }

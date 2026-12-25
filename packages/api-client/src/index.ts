@@ -8,10 +8,18 @@ export type SnowblocksClientOptions = ClientOptions;
 export type HealthStatus = components["schemas"]["HealthStatus"];
 /**
  * What a page checks. The server also names its code, which only developers compare, and its
- * levels. The desktop app compares those before a page hears of them, and a browser gets its page
- * from the server.
+ * levels. The desktop app compares those before a page hears of them. A page in a browser says its
+ * own instead, see `LEVEL`.
  */
 export type HealthResponse = Pick<components["schemas"]["HealthResponse"], "status">;
+
+/** `API_LEVEL` in `crates/local/src/levels.rs`, where a test compares the two. */
+export const API_LEVEL = 2;
+/**
+ * A page that is open while the server is updated may not understand it any more. With this header
+ * the server can tell, and refuses to say what is in a workspace.
+ */
+export const LEVEL = { "snowblocks-level": String(API_LEVEL) };
 
 export const DEFAULT_API_HOST = "127.0.0.1";
 export const DEFAULT_API_PORT = 3001;

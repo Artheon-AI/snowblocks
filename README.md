@@ -90,7 +90,7 @@ This first account is the administrator, and the next page asks for the name of 
 
 Someone who is not signed in can sign in at the instance address, or choose **Join or create a workspace**. Only the instance administrator can create another workspace, there or with **New workspace** in the workspace menu. `/join` and `/create` lead to both directly, and stay in place through sign-in.
 
-Whoever creates a workspace lands on **Get started**, with two steps: add an app and invite a teammate. The administrator of an instance at an IP address also finds one that is optional: [use your own domain](#use-your-own-domain). Each says what it gives your team, and opens the ordinary form. What is done follows from the workspace itself: a saved block, and another member or an invitation that still works. So nothing is asked for twice after an interruption, and what someone undoes is open again.
+Whoever creates a workspace lands on **Get started**, with two steps: add the apps you use and invite a teammate. The administrator of an instance at an IP address also finds one that is optional: [use your own domain](#use-your-own-domain). Each says what it gives your team, and opens the ordinary form. What is done follows from the workspace itself: a block that everyone has, and another member or an invitation that still works. So nothing is asked for twice after an interruption, and what someone undoes is open again.
 
 The Owner has Get started at the top of the rail until they choose **Skip setup** or, once both steps are done, **Finish setup**. The browser or app remembers that for one person in one workspace, so another device may offer it once more. The Owner and Admins bring the page back with **Show Get started** in **Help**, or find it in search.
 
@@ -114,11 +114,17 @@ A link uses the domain of the instance, or else its address. If that is a loopba
 
 The secret is in the part of the link that a browser does not send, so it reaches no proxy, log or link preview by being opened. The instance stores only a digest of it. [invitations.rs](apps/server/src/workspaces/invitations.rs) records what happens when several things happen to one invitation at once.
 
-### Add a block
+### Add your apps
 
-The Owner and Admins can add a block to a workspace: a name, a colour, an icon or first letter, and the HTTP or HTTPS address of an app the team already uses. Everyone in the workspace sees the block and its full address. Choosing a block shows where it leads. Only its **Open** button goes there, in a new tab or, from the desktop app, in your browser. A block grants no access to the app it opens.
+The plus at the end of the rail lists the apps that Snowblocks knows. Tick those you use, and one button adds all of them. An app that is not in the list needs a name and an HTTP or HTTPS address, and gets an icon or first letter and a colour.
 
-Adding is safe to repeat. If the reply is lost, **Try again** repeats the same operation and finds the block already saved. [003_blocks.sql](apps/server/migrations/003_blocks.sql) records how changes are ordered.
+The Owner and Admins can add blocks for the whole workspace. Everyone in the workspace sees the block and its full address. Choosing a block shows where it leads. Only its **Open** button goes there, in a new tab or, from the desktop app, in your browser. A block grants no access to the app it opens.
+
+Every member can add blocks only for themselves, whatever their role. Nobody else in the workspace is told of a personal block, also not the Owner, and only its member can edit or remove it. It is not secret from whoever runs the instance: [an operator with access to the database can read it](docs/adr/0009-personal-blocks.md).
+
+The Owner and Admins can later **share** a personal block of theirs with everyone. It then belongs to the workspace for good. It stays where it is on their own rail and joins the end of every other one. Nobody learns what it was called before.
+
+Adding is safe to repeat. If a reply is lost, the window stays open and **Try again** repeats the same operation, which finds the block already saved. [003_blocks.sql](apps/server/migrations/003_blocks.sql) records how changes are ordered.
 
 ### Transfer, leave or delete a workspace
 
@@ -126,7 +132,7 @@ Everyone finds this at the end of **Settings → Workspace**. A workspace always
 
 The Owner can **transfer ownership** to any other member. In one step that member becomes the Owner and the former Owner an Admin. Only the new Owner can give it back. They are told so on each device they already used for this workspace, until they confirm it. Open invitations for Admins from the former Owner stop working until the new Owner replaces them.
 
-Everyone but the Owner can **leave**. They lose access at once, their own rail is deleted, and coming back takes a new invitation. Blocks they added stay. The Owner transfers ownership first, or deletes the workspace.
+Everyone but the Owner can **leave**. They lose access at once, their own rail and personal blocks are deleted, and coming back takes a new invitation. Blocks they added for everyone stay. The Owner transfers ownership first, or deletes the workspace.
 
 The Owner can **delete** the workspace after typing its name. Its blocks, everyone's rails, memberships and invitations are deleted for good. Accounts, other workspaces and the apps that blocks open stay as they are. Old links behave as if the workspace had never existed. A [copy of the database](docs/restore.md) made earlier still has the workspace.
 
@@ -134,7 +140,7 @@ Repeating any of the three after a lost reply does nothing twice, even for someo
 
 ### Edit or remove a block
 
-The Owner and Admins find **Edit** and **Remove** on the block's page. A block keeps its link and its place when it is renamed. If two people change different fields, both changes are saved. If they change the same field, the second person sees the saved value beside their own and chooses which to keep. What they typed also stays when the block is removed, their role changes or the connection drops while the form is open. A change whose answer never arrived is shown as unconfirmed until the instance settles it, and trying again never makes it twice. Later changes to that block wait behind it and are saved once it is settled, and so does removing the block.
+The Owner and Admins find **Edit** and **Remove** on the page of each block of the workspace, and any member on those of their personal ones. The Owner and Admins also find all blocks of the workspace in **Settings → Workspace → Blocks**, where they add, edit and remove them. A block keeps its link and its place when it is renamed. If two people change different fields, both changes are saved. If they change the same field, the second person sees the saved value beside their own and chooses which to keep. What they typed also stays when the block is removed, their role changes or the connection drops while the form is open. A change whose answer never arrived is shown as unconfirmed until the instance settles it, and trying again never makes it twice. Later changes to that block wait behind it and are saved once it is settled, and so does removing the block.
 
 The Owner and Admins rename the workspace in **Settings → Workspace**. Everyone sees the new name at once, and a rename that fails or competes with another one is handled like that of a block.
 
@@ -290,13 +296,14 @@ The commands for people are in [one table](apps/cli/src/table.rs), written by ha
 
 ### When the app or the command line does not fit the server
 
-The server, the desktop app and the command line can be updated at different times. So a server says in `GET /api/health` its `api_level` and the `oldest_client_level` that it accepts. A server that says neither counts as level 0. The app and the command line compare that with their own level before they send anything about a person, also while they are connected. A browser gets its page from the server, so it always fits.
+The server, the desktop app and the command line can be updated at different times. So a server says in `GET /api/health` its `api_level` and the `oldest_client_level` that it accepts. A server that says neither counts as level 0. The app and the command line compare that with their own level before they send anything about a person, also while they are connected. A browser gets its page from the server. A page that stays open while the server is updated says its own level with every private request.
 
 | Situation | What happens |
 | --- | --- |
 | Both fit | It works, and nothing is said. |
 | The server does not know one thing yet | Only that says that it needs a newer server. |
 | The app or the command line is too old | It stops and says to update it on this machine. |
+| A page in a browser is too old | The server tells it nothing more about the workspace. The page asks for a reload, and what is on it stays until then. A page from before pages said a level only shows that it is out of date. |
 | The server is too old | It stops and says that an administrator has to update it. |
 
 The numbers and rules are in `crates/local/src/levels.rs`, one set for all of them. Its comments say when to raise which number. After the first release, a new operation or field that a client sends goes into the list `ADDED` there, with the level it came with.

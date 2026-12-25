@@ -26,7 +26,7 @@ function random(seed: number) {
   return { below, pick: <T>(all: readonly T[]) => all[below(all.length)] };
 }
 /** Nobody arranges anything here, see `layout.test.ts`. */
-const layout = { version: 0, entries: [], changed: {} };
+const layout = { version: 0, entries: [], off: [], changed: {} };
 const workspace = { name: "North", version: 0 };
 /** The blocks, and the workspace with its name beside them. */
 type State = Record<string, Editable>;
@@ -78,6 +78,7 @@ async function play(seed: number) {
     name: "One",
     destination: "https://one.example/",
     glyph: null,
+    personal: false,
     paint: "blue",
     version: 0,
   });
@@ -359,7 +360,7 @@ async function play(seed: number) {
       if (!now()[id] || !holds(instance, work.seen)) return;
       const change = save(id, `r${String(drawn)}`, undefined);
       hear(change);
-      queue.heard(change, [], true);
+      queue.heard(change, [], "added");
       queue.removed(id);
       typed = typed.filter((t) => t.block_id !== id);
     },
@@ -559,7 +560,7 @@ test("an edit is always saved, on its way or up to the person who made it", asyn
 test("what was unfinished when the instance was restored is up to the person", async () => {
   const block = (block_id: string, name: string, version: number): Block => ({
     ...{ block_id, name, version },
-    ...{ destination: "https://one.example/", glyph: null, paint: "blue" },
+    ...{ destination: "https://one.example/", glyph: null, personal: false, paint: "blue" },
   });
   const [a, b] = [block("a", "One", 1), block("b", "One", 2)];
   let snapshot: Snapshot = {
@@ -619,7 +620,7 @@ test("what was unfinished when the instance was restored is up to the person", a
 test("a refusal because of a restore is judged by the list from after it", async () => {
   const block = (name: string, version: number): Block => ({
     ...{ block_id: "a", name, version },
-    ...{ destination: "https://one.example/", glyph: null, paint: "blue" },
+    ...{ destination: "https://one.example/", glyph: null, personal: false, paint: "blue" },
   });
   const list = (position: number, name: string, restored = false): Snapshot => ({
     ...{ position, mark: `${name} ${String(position)}`, restored, layout, workspace },

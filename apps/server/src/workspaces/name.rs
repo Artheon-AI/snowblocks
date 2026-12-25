@@ -51,6 +51,7 @@ pub(crate) async fn rename(
     let operation = Operation {
         id: &id,
         request: &json!({ "rename": { "version": version, "name": name } }),
+        outline: None,
         seen: &points(&input.seen),
         version,
     };

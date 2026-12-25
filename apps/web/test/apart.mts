@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { Browser, Page } from "playwright";
 
-import { edit } from "./block-edits.mts";
+import { edit, remove } from "./block-edits.mts";
 import { add, added, crm, visit, type Block, type Place } from "./blocks.mts";
 import { expectedRail, look, readAll as read } from "./converge.mts";
 import { deviceOf } from "./device.mts";
@@ -27,6 +27,8 @@ const steps = [
   "rename",
   "new name",
   "own rail",
+  "own blocks",
+  "shared block",
   "switch",
   "revoke",
   "rejoin",
@@ -183,6 +185,9 @@ export async function apart(
         if (shown !== wanted) await delay(25);
       }
       const names = fresh.blocks.map((b) => b.name).toSorted();
+      const personal = fresh.blocks.filter((b) => b.personal).length;
+      const marks = await c.page.locator('nav [aria-label$=", personal"]:visible').count();
+      assert.equal(marks, personal, `${c.who} sees ${String(marks)} personal blocks`);
       const { page: open, tabs } = await c.page.evaluate(look);
       const block = open && fresh.blocks.find((b) => b.destination === open.destination);
       if (open) assert.equal(open.name, block?.name, `${c.who} has another page open`);
@@ -339,6 +344,54 @@ export async function apart(
     for (const c of [desk, phone, bea, away]) c.never.push("Quiet corner", "New folder");
     await verify();
 
+    // Cam and Alex each add one just for themselves, at the same app. Alex has it on both devices,
+    // changes it on one of them, and nobody else learns of any of it.
+    await enter("own blocks");
+    const mail = "https://mail.example";
+    const own = async (c: Client, name: string, path: string) => {
+      const place = await c.account.enter("Harbour");
+      const block = { ...crm, name, destination: `${mail}/${path}`, personal: true };
+      return { place, ...(await added(await add(place, block))) };
+    };
+    const camsOwn = await own(cam, "Cam’s letters", "for-cam");
+    const alexsOwn = await own(desk, "Alex’s letters", "for-alex");
+    await phone.drawer();
+    await phone.tileOf(alexsOwn.block.block_id).waitFor();
+    await added(await edit(alexsOwn.place, alexsOwn.block, { name: "Alex’s post" }));
+    const [camsNever, alexsNever] = [
+      ["Alex’s letters", "Alex’s post", "for-alex", alexsOwn.block.block_id],
+      ["Cam’s letters", "for-cam", camsOwn.block.block_id],
+    ];
+    cam.never.push(...camsNever);
+    for (const c of [desk, phone]) c.never.push(...alexsNever);
+    for (const c of [bea, away]) c.never.push(...camsNever, ...alexsNever);
+    // Whoever knows its ID hears the same as about one that never was.
+    const never = { ...camsOwn.block, block_id: crypto.randomUUID() };
+    for (const block of [camsOwn.block, never]) {
+      const unknown = { error: "block_unavailable" };
+      await expect(await edit(alexsOwn.place, block, { name: "Taken" }), 404, unknown);
+      await expect(await remove(alexsOwn.place, block), 404, unknown);
+    }
+    await verify();
+
+    // Alex gives everyone in the workspace theirs. Cam has it from then on, and hears nothing of
+    // what it was called before. The other businesses still do not know that there is one.
+    await enter("shared block");
+    const { block_id } = alexsOwn.block;
+    const open = sides.here.blocks["North"]![0]!.block_id;
+    await desk.open(block_id);
+    await desk.button("Share with everyone").press("Enter");
+    const question = desk.page.getByRole("alertdialog", {
+      name: "Share Alex’s post with everyone?",
+    });
+    await question.getByRole("button", { name: "Share", exact: true }).press("Enter");
+    await question.waitFor({ state: "detached" });
+    cam.never = cam.never.filter((one) => !["Alex’s post", "for-alex", block_id].includes(one));
+    assert(cam.never.includes("Alex’s letters"));
+    await cam.tileOf(block_id).waitFor();
+    await desk.open(open);
+    await verify();
+
     // Alex goes to South and back while South changes. Bea learns of that, and Cam does not.
     await enter("switch");
     await desk.enter("South");
@@ -361,7 +414,8 @@ export async function apart(
     await cam.heading("Your access to this workspace ended");
     ended.add(cam);
     const left = await cam.page.content();
-    for (const gone of ["Pipeline", "Quiet corner", hostOf("here", "North"), ">North<", "Harbour"])
+    const shown = ["Pipeline", "Quiet corner", "Cam’s letters", "for-cam", ">North<", "Harbour"];
+    for (const gone of [...shown, hostOf("here", "North")])
       assert(!left.includes(gone), `Cam's page still has ${gone}`);
     for (const { key } of await cam.device.found())
       assert.notEqual(key[2], north.context.workspace_id, "Cam's device kept the workspace");
@@ -394,6 +448,7 @@ export async function apart(
     assert.equal(await visited.getByRole("listitem").count(), 0, "The old places came back");
     await verify();
     assert.equal(await cam.button(/^Quiet corner/).count(), 0, "The old rail came back");
+    assert.equal(await cam.button(/, personal$/).count(), 0, "Their own block came back");
     await expect(await old.send("blocks", { workspace: old.context }), 403);
 
     // Bea signs out and Cam signs in, in the same browser.
@@ -473,8 +528,9 @@ export async function apart(
 }
 
 /**
- * The journey passes, and notices an instance that forgets to look whether someone is
- * still a member, and one that lets everyone who is signed in read a business.
+ * The journey passes, and notices an instance that forgets to look whether someone is still a
+ * member, one that lets everyone who is signed in read a business, and one that forgets whose a
+ * personal block is.
  */
 export async function checkApart(here: Postgres, there: Postgres, browser: Browser) {
   there.start();
@@ -491,13 +547,18 @@ export async function checkApart(here: Postgres, there: Postgres, browser: Brows
         FROM active_session(token, intended_instance, intended_account) actor
         LEFT JOIN ${members} AND m.workspace_id::text = intended_workspace
           AND m.id::text = intended_membership $$`);
-  for (const [step, members, reason] of [
-    ["revoke", "earlier_members m ON m.account_id = actor.account_id", /Cam/],
-    ["start", "memberships m ON true", /which is not theirs/],
+  const forgetful = (db: Postgres) =>
+    db.sql(`CREATE FUNCTION forget() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+        NEW.membership_id := NULL; RETURN NEW; END $$;
+      CREATE TRIGGER forget BEFORE INSERT ON blocks FOR EACH ROW EXECUTE FUNCTION forget()`);
+  for (const [step, sabotage, reason] of [
+    ["revoke", authority("earlier_members m ON m.account_id = actor.account_id"), /Cam/],
+    ["start", authority("memberships m ON true"), /which is not theirs/],
+    ["own blocks", forgetful, /200 !== 404/],
   ] as const) {
     here.reset();
     there.reset();
-    const report = await apart(here, there, browser, { [step]: authority(members) });
+    const report = await apart(here, there, browser, { [step]: sabotage });
     console.log(JSON.stringify(report));
     assert.deepEqual([report.outcome, report.step], ["failed", step], "The journey missed it");
     assert.match(report.reason!, reason);

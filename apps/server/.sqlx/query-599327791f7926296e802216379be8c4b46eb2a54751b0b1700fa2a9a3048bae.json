@@ -1,0 +1,87 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT b.id AS \"block?\", b.version AS \"version?\",\n                mark_at(w.id, b.version) AS \"mark?\", l.version AS \"layout?\",\n                mark_at(w.id, l.version) AS \"layout_mark?\", w.named_at AS \"named_at!\",\n                mark_at(w.id, w.named_at) AS \"name_mark?\"\n            FROM workspaces w\n            LEFT JOIN LATERAL (SELECT * FROM blocks o WHERE o.workspace_id = w.id\n                AND CASE WHEN $3 THEN o.membership_id = $2 ELSE o.membership_id IS NULL END\n                ORDER BY o.added_at LIMIT 1) b ON true\n            LEFT JOIN layouts l ON l.membership_id = $2\n            WHERE w.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "block?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "blocks",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "version?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "blocks",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "mark?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "layout?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "layouts",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "layout_mark?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "named_at!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "workspaces",
+            "name": "named_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "name_mark?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      null,
+      true,
+      null,
+      false,
+      null
+    ]
+  },
+  "hash": "599327791f7926296e802216379be8c4b46eb2a54751b0b1700fa2a9a3048bae"
+}

@@ -27,7 +27,7 @@ import {
   type Problem,
   type Seen,
 } from "./types";
-import { noWork, type Edit, type Replied, type Work } from "./work";
+import { noWork, type Edit, type Replied, type Undone, type Work } from "./work";
 
 /** What the queues need from the page around them. */
 export type Page = {
@@ -64,11 +64,12 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
    */
   const isOld = (history: number | undefined) =>
     work() !== undefined && work()?.history !== history;
-  /** Add or remove a block. It is not queued, so whoever asked waits for the answer. */
+  /** Add, share or remove a block. It is not queued, so whoever asked waits for the answer. */
   async function ask(
     id: string,
     seen: Point[],
     request: (seen: Point[]) => Promise<Change | Problem>,
+    was: "added" | "shared" = "added",
   ): Promise<Change | Problem> {
     const history = work()?.history;
     // Trying again repeats the operation, and there may have been a restore in between.
@@ -76,12 +77,12 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
     update((all) => ({ ...all, asked: { ...all.asked, [id]: now } }));
     let outcome = await request(now);
     if (isOld(history)) {
-      outcome = await ask(id, seen, request);
+      outcome = await ask(id, seen, request, was);
       // Checked before anything else, so it does not say what became of the change.
       if (outcome === "unauthorized" || outcome === "forbidden") outcome = "unknown";
     }
     if (outcome !== "unknown") update((all) => ({ ...all, asked: without(all.asked, [id]) }));
-    if (typeof outcome !== "string") heard(outcome, now, true);
+    if (typeof outcome !== "string") heard(outcome, now, was);
     return outcome;
   }
   /** Ask for a queued change and take in the reply. Says why, unless it is saved. */
@@ -149,7 +150,8 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
       const blocks = saved(list, known());
       const here = new Set([...blocks.map((b) => b.block_id), ...Object.keys(confirmed)]);
       const whole =
-        layout.version <= list.position || blocksIn(layout.entries).every((id) => here.has(id));
+        layout.version <= list.position ||
+        [...blocksIn(layout.entries), ...layout.off].every((id) => here.has(id));
       return { layout, blocks, whole, seen: relied(known()) };
     },
     send: (arranging) => settle(arranging, () => arrange(arranging)),
@@ -169,10 +171,10 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
    * it from here on, even if its list is past that position. That may be in another
    * history, where it never happened. Until a list or the changes tell of it too, the page
    * remembers what it was, so that it can ask about it again. That is an edit, an act on
-   * their rail or, if `whole`, a block that they added or removed. The reply to an edit that
+   * their rail or, with `was`, a block that they added, shared or removed. The reply to an edit that
    * the page has stopped asking about looks just like one to an addition.
    */
-  function heard(change: Change, asked: Point[] = [], whole = false) {
+  function heard(change: Change, asked: Point[] = [], was?: "added" | "shared") {
     update((all) => {
       const { operation_id: id, mark: by } = change;
       const next = proven(all, asked, change, true);
@@ -183,13 +185,13 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
         ? { edit }
         : arranging
           ? { arranging }
-          : whole && "removed" in change
+          : was && "removed" in change
             ? {
                 ...{ block_id: change.removed, was: "removed" as const },
                 name: list && saved(list, all).find((b) => b.block_id === change.removed)?.name,
               }
-            : whole && "block" in change
-              ? { block_id: change.block.block_id, name: change.block.name, was: "added" as const }
+            : was && "block" in change
+              ? { block_id: change.block.block_id, name: change.block.name, was }
               : undefined;
       if (!told || ("name" in told && !told.name)) return next;
       return { ...next, replied: [...next.replied, { by, ...told } as Replied] };
@@ -282,11 +284,15 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
             },
             undone: [
               ...undone,
-              ...replied.flatMap((r) =>
-                "was" in r && there(r.block_id) === (r.was === "removed")
-                  ? [{ block_id: r.block_id, name: r.name, was: r.was }]
-                  : [],
-              ),
+              ...replied.flatMap((r): Undone[] => {
+                if (!("was" in r)) return [];
+                const { block_id, name, was } = r;
+                const block = blocks.find((b) => b.block_id === block_id);
+                if (was === "removed") return block ? [{ block_id, name, was }] : [];
+                // One from after the copy that they shared is not there at all.
+                if (!block) return [{ block_id, name, was: "added" as const }];
+                return was === "shared" && block.personal ? [{ block_id, name, was }] : [];
+              }),
             ],
           };
         });

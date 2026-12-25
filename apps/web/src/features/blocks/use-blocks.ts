@@ -1,13 +1,13 @@
 import type { components, SnowblocksApiClient } from "@snowblocks/api-client";
 import { notifyManager, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffectEvent, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
+import { useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 
 import { peopleChanged } from "@/features/team/queries";
 import { privateRequest } from "@/lib/api";
 import { knownRefusal } from "@/lib/refusal";
 import { useWhileShown } from "@/lib/while-shown";
 import { relied, saved, savedLayout, savedName, shown } from "@/sync/edits";
-import { shownLayout } from "@/sync/layout";
+import { blocksIn, shownLayout } from "@/sync/layout";
 import { newest, Struggling, useLive, type Point, type Snapshot } from "@/sync/live";
 import { useKeeping, type Reopened } from "@/sync/reopen";
 import { WORKSPACE, type Change, type Problem } from "@/sync/types";
@@ -43,7 +43,14 @@ export function useBlocks({
   const signedOut = () => whileShown(access.signedOut);
   const recheck = () => whileShown(access.recheck);
   const denied = () => whileShown(access.denied);
-  const reached = () => whileShown(access.reached);
+  /** The instance was updated, and tells this page nothing more until it is loaded again. */
+  const [outdated, setOutdated] = useState(false);
+  const tooOld = () => whileShown(() => setOutdated(true));
+  const reached = () =>
+    whileShown(() => {
+      setOutdated(false);
+      access.reached();
+    });
   const { workspace_id, membership_id, role } = workspace;
   const context = { actor, workspace_id, membership_id };
   const cache = useQueryClient();
@@ -88,6 +95,7 @@ export function useBlocks({
       if (response.status === 401) signedOut();
       // Every role may read the list. Only the instance gives a reason.
       if (error?.error === "forbidden") denied();
+      if (error?.error === "client_too_old") tooOld();
       if (!data) throw new Struggling();
       reached();
       const { people: here, ...read } = data;
@@ -128,6 +136,7 @@ export function useBlocks({
       if (leaving.aborted) throw leaving.reason;
       if (response.status === 401) signedOut();
       if (error?.error === "forbidden") denied();
+      if (error?.error === "client_too_old") tooOld();
       // It is about a history that this page has left since.
       if (queue.history() !== before) return "again";
       if (error?.error === "history_unavailable") return "refused";
@@ -227,13 +236,53 @@ export function useBlocks({
     body: Body,
     request: (body: Body) => Promise<Reply>,
     block_id?: string,
+    was?: "shared",
   ) {
-    const outcome = await queue.ask(body.operation_id, body.seen, (seen) =>
-      send(() => request({ ...body, seen })),
+    const outcome = await queue.ask(
+      body.operation_id,
+      body.seen,
+      (seen) => send(() => request({ ...body, seen })),
+      was,
     );
     if (outcome === "block_unavailable" && block_id) queue.gone(block_id);
     if (outcome === "block_changed" || outcome === "restored") await reread();
     return outcome;
+  }
+  /**
+   * Save where a block of theirs is on their rail, unless their layout says it already. Once
+   * everyone has it, one that no layout names stands at the end, here as well. Says whether to
+   * go on.
+   */
+  async function keepPlace(id: string) {
+    const acts = () => cache.getQueryData<Work>(ownKey)?.rail.acts ?? [];
+    function isKept() {
+      const [data, work] = [
+        cache.getQueryData<Snapshot>(queryKey),
+        cache.getQueryData<Work>(ownKey),
+      ];
+      if (!data || !work) return false;
+      // Nothing to keep of one that is gone. The instance says so.
+      const isGone = !saved(data, work).some((b) => b.block_id === id);
+      return isGone || blocksIn(savedLayout(data, work).entries).includes(id);
+    }
+    if (isKept()) return true;
+    const act = queue.layouts.act({ keep: id });
+    await new Promise<void>((done) => {
+      const isOpen = () =>
+        acts().some((a) => a.id === act) && acts().every((a) => a.state !== "unknown");
+      function look() {
+        if (isOpen()) return;
+        end();
+        clearTimeout(late);
+        done();
+      }
+      const end = cache.getQueryCache().subscribe(look);
+      const late = setTimeout(() => (end(), done()), 15000);
+      look();
+    });
+    // Trying again asks for it anew. If it was saved after all, that does no harm.
+    queue.layouts.discard(act);
+    return isKept();
   }
   const seen = useMemo(() => relied(work), [work]);
   // A page without a list keeps saying so while it tries again.
@@ -256,7 +305,10 @@ export function useBlocks({
      * place in the history, so where there is one it says this and not `workspace`.
      */
     name,
-    /** How this person arranged them, with what they did last. Every block is there once. */
+    /**
+     * How this person arranged them, with what they did last. Every block is there once, on
+     * the rail or off it.
+     */
     rail,
     /** What they did to it that is not known to be saved, oldest first. */
     arranging: work.rail.acts,
@@ -271,6 +323,7 @@ export function useBlocks({
     /** Whether someone removed it, which is certain and for good. */
     removed: (id: string) => work.confirmed[id] === null,
     failed,
+    outdated,
     checking: list.isFetching,
     /** Try again now. */
     refresh: retryNow,
@@ -287,6 +340,18 @@ export function useBlocks({
     retry: queue.retry,
     /** Give up an edit that was refused, or stop asking about one. */
     discard: queue.discard,
+    /** Give everyone a block of one's own. It stays where it is on this person's rail. */
+    share: async (asked: components["schemas"]["ShareBlock"]) => {
+      const { block_id } = asked;
+      if (!(await keepPlace(block_id))) return "unknown" as const;
+      return simple(
+        asked,
+        (body) =>
+          client.POST("/api/workspaces/{workspace_id}/blocks/share", { ...options(), body }),
+        block_id,
+        "shared",
+      );
+    },
     remove: async (asked: components["schemas"]["RemoveBlock"]) => {
       const { block_id } = asked;
       const outcome = await simple(

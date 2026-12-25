@@ -21,6 +21,7 @@ import {
 
 import { Keys } from "@/components/keys";
 import { Button } from "@/components/ui/button";
+import { Close, Window } from "@/components/window";
 import { BlockMark } from "@/features/blocks/block-mark";
 import { hostOf, progressNames } from "@/features/blocks/catalog";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
@@ -29,12 +30,11 @@ import type { Navigation } from "@/features/tabs/use-navigation";
 import type { Switcher } from "@/features/workspace/workspace-switcher";
 import { useDesktop, useInstanceHost } from "@/lib/desktop";
 import { blockPlace, type Place } from "@/lib/place";
-import { managesTeam } from "@/lib/roles";
+import { addTitle, managesTeam } from "@/lib/roles";
 import type { Shown } from "@/sync/edits";
 import { placeLook } from "./place-look";
 import { help, places } from "./places";
 import { scopes, type Scope } from "./settings-window";
-import { Close, frame } from "./window-frame";
 
 type Result = {
   id: string;
@@ -63,7 +63,7 @@ export function SearchWindow({
   settings: (scope: Scope) => void;
   pick: Navigation["go"];
   /** Missing for people who cannot add blocks. */
-  add: (() => void) | undefined;
+  add: () => void;
   finalFocus: () => HTMLElement | false | null;
 }) {
   const [preview, setPreview] = useState(true);
@@ -93,7 +93,7 @@ export function SearchWindow({
     ...(list.blocks ?? []).map((block) => ({
       ...go(blockPlace(block.block_id)),
       title: block.name,
-      note: hostOf(block),
+      note: hostOf(block) + (block.personal ? ", personal" : ""),
       kind: block.progress ? progressNames[block.progress] : "Block",
       description: <BlockPreview block={block} />,
       icon: <BlockMark block={block} />,
@@ -142,9 +142,7 @@ export function SearchWindow({
             },
           ],
     ),
-    ...(add && list.blocks
-      ? [command("Add a block", "Put an app on the rail for everyone", Plus, add)]
-      : []),
+    ...(list.blocks ? [command(addTitle(current.role), "Put apps on the rail", Plus, add)] : []),
     ...(["You", "Workspace", "Snowblocks instance"] as const).map((scope) =>
       command(
         scope === "You" ? "Personal settings" : scope + " settings",
@@ -220,14 +218,13 @@ export function SearchWindow({
     if (getSelection()?.isCollapsed !== false) input.current?.focus();
   }
   return (
-    <Dialog.Popup
+    <Window
       onKeyDown={keydown}
       onClick={clicked}
       initialFocus={input}
       finalFocus={finalFocus}
-      className={
-        frame + " top-0 sm:top-[14%] sm:max-h-[80dvh] sm:w-[calc(100vw-3rem)] sm:max-w-4xl"
-      }
+      // On a phone it is as high as its list and stays at the top, clear of the keyboard.
+      className="[--window-h:29.375rem] max-sm:mt-0 max-sm:h-fit max-sm:max-h-dvh sm:w-[calc(100vw-3rem)] sm:max-w-4xl"
     >
       <Dialog.Title className="sr-only">Search</Dialog.Title>
       <div className="flex h-(--find-h) shrink-0 items-center gap-3 border-b border-hair pr-(--space-2) pl-(--space-4)">
@@ -262,7 +259,7 @@ export function SearchWindow({
           <Close label="Close search" />
         </div>
       </div>
-      <div className="flex h-[min(56dvh,24rem)] min-h-0">
+      <div className="flex min-h-0 max-sm:h-[min(56dvh,24rem)] sm:flex-1">
         <div className="min-w-0 flex-1 overflow-y-auto p-(--space-2)">
           <div role="listbox" aria-label="Places and commands" id="places" ref={options}>
             {groups.map(
@@ -366,7 +363,7 @@ export function SearchWindow({
           </span>
         )}
       </div>
-    </Dialog.Popup>
+    </Window>
   );
 }
 /** Where a block leads, without going there. */

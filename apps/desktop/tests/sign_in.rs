@@ -37,7 +37,7 @@ struct Instance {
     redeemed: Mutex<HashMap<String, String>>,
     /// How many exchanges get lost on their way there or back.
     lost: Mutex<(usize, usize)>,
-    /// What it says of its levels, if that is not 1 and 1.
+    /// What it says of its levels, if that is not the level of today.
     levels: Mutex<Option<Value>>,
     /// Its database does not answer, so it cannot say who it is.
     stalled: Mutex<bool>,
@@ -50,7 +50,7 @@ struct Instance {
 impl Instance {
     fn health(&self) -> Value {
         let levels = self.levels.lock().expect("levels").clone();
-        levels.unwrap_or(json!({"status":"ok","api_level":1,"oldest_client_level":1}))
+        levels.unwrap_or(json!({"status":"ok","api_level":API_LEVEL,"oldest_client_level":1}))
     }
     fn credentials_sent(&self) -> usize {
         let seen = self.seen.lock().expect("requests");
@@ -1010,18 +1010,18 @@ async fn an_unused_session_is_not_shown_to_a_replacement_at_its_address() {
 
 /// An app of tomorrow, one level above the server of today.
 const TOMORROW: Client = Client {
-    level: 2,
-    oldest_server: 1,
+    level: API_LEVEL + 1,
+    oldest_server: API_LEVEL,
     added: &[
         Added {
             path: "/api/workspaces/{workspace_id}/leave",
             field: None,
-            level: 2,
+            level: API_LEVEL + 1,
         },
         Added {
             path: "/api/workspaces/{workspace_id}/blocks/edit",
             field: Some("glyph"),
-            level: 2,
+            level: API_LEVEL + 1,
         },
     ],
 };
@@ -1033,7 +1033,7 @@ async fn a_newer_and_an_older_server_inside_the_range_work_as_before() {
     desk.instance.update(9, 1);
     assert_eq!(desk.statuses().await, ["signed_in", "signed_in"]);
     let tomorrow = desk.host().for_client(&TOMORROW);
-    desk.instance.update(1, 1);
+    desk.instance.update(API_LEVEL, 1);
     assert_eq!(status_of(&tomorrow, &desk.connection).await, "signed_in");
 }
 
@@ -1084,7 +1084,7 @@ async fn a_server_that_is_updated_while_the_app_is_connected_gets_nothing_more()
         assert_eq!(desk.instance.credentials_sent(), before);
     }
     // Nobody signed out, so whoever updates goes on where they were.
-    desk.instance.update(2, 1);
+    desk.instance.update(API_LEVEL + 1, 1);
     assert_eq!(desk.statuses().await, ["signed_in", "signed_in"]);
 }
 
@@ -1100,7 +1100,7 @@ async fn an_update_in_the_middle_of_a_sign_in_or_a_farewell_sends_no_secret() {
     let asked = desk.instance.paths();
     assert!(!asked.iter().any(|path| path.ends_with("/exchange")));
 
-    desk.instance.update(1, 1);
+    desk.instance.update(API_LEVEL, 1);
     desk.signed_in().await;
     desk.instance.update(9, BEYOND);
     let before = desk.instance.credentials_sent();
@@ -1133,7 +1133,7 @@ async fn on_an_older_server_only_what_it_lacks_stops() {
     );
     assert_eq!(ask("blocks", "{}").await, Ok(200));
 
-    desk.instance.update(2, 1);
+    desk.instance.update(API_LEVEL + 1, 1);
     assert_eq!(ask("leave", "{}").await, Ok(200));
     assert_eq!(
         ask("blocks/edit", r#"{"set":{"glyph":"book"}}"#).await,

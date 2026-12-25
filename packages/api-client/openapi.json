@@ -2268,6 +2268,16 @@
               }
             }
           },
+          "409": {
+            "description": "The page is from an earlier version of the server. Load it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -2285,7 +2295,7 @@
         "tags": [
           "blocks"
         ],
-        "summary": "Adds a block for everyone in a workspace.",
+        "summary": "Adds a block for everyone in a workspace, or only for the person who asks.",
         "operationId": "addBlock",
         "parameters": [
           {
@@ -2356,7 +2366,7 @@
             }
           },
           "422": {
-            "description": "Check the name and the destination.",
+            "description": "Check the name, the destination, the app and the picture.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2444,7 +2454,7 @@
             }
           },
           "409": {
-            "description": "The changes after this position cannot all be told, because they are too many or `seen` is not in this history. Read the blocks again.",
+            "description": "The changes after this position cannot all be told, because they are too many or `seen` is not in this history. Read the blocks again. Or the page is from an earlier version of the server.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2470,7 +2480,7 @@
         "tags": [
           "blocks"
         ],
-        "summary": "Changes the name, address or look of a block for everyone in a workspace.",
+        "summary": "Changes the name, address or look of a block, for everyone who has it.",
         "operationId": "editBlock",
         "parameters": [
           {
@@ -2551,7 +2561,7 @@
             }
           },
           "422": {
-            "description": "Check the name and the destination.",
+            "description": "Check the name, the destination, the app and the picture.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2578,7 +2588,7 @@
         "tags": [
           "blocks"
         ],
-        "summary": "Removes a block for everyone in a workspace.",
+        "summary": "Removes a block, for everyone who has it.",
         "operationId": "removeBlock",
         "parameters": [
           {
@@ -2650,6 +2660,104 @@
           },
           "409": {
             "description": "The block changed since this version, the operation ID already stands for something else, or `seen` is not in this history. Read the blocks again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The outcome is unknown. Repeat the same operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/blocks/share": {
+      "post": {
+        "tags": [
+          "blocks"
+        ],
+        "summary": "Gives everyone in a workspace a personal block of the person who asks. It cannot be taken back.",
+        "operationId": "shareBlock",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareBlock"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What this operation did, also when it is repeated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This workspace has no such block.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The block changed since this version or everyone has it already, the operation ID already stands for something else, or `seen` is not in this history. Read the blocks again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3087,7 +3195,7 @@
         "tags": [
           "blocks"
         ],
-        "summary": "Saves the person's own order and folders of blocks.",
+        "summary": "Saves the person's own rail: the order and folders of the blocks, and which are off it.",
         "operationId": "arrangeBlocks",
         "parameters": [
           {
@@ -3902,6 +4010,13 @@
           "paint"
         ],
         "properties": {
+          "app": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ready-made app the block stands for, by its ID in `catalog/apps.json`. None for any\nother app. The name and the address are free all the same."
+          },
           "destination": {
             "type": "string"
           },
@@ -3924,6 +4039,10 @@
           },
           "paint": {
             "$ref": "#/components/schemas/Paint"
+          },
+          "personal": {
+            "type": "boolean",
+            "description": "Whether only the person who adds it gets it. Any member may do that, and nobody else is\ntold. Otherwise everyone gets it, and only the Owner and Admins may."
           },
           "seen": {
             "type": "array",
@@ -4041,9 +4160,10 @@
       },
       "Arrangement": {
         "type": "object",
-        "description": "One member's arrangement, as they ask for it. It may name blocks that\nwere removed since, and lack others that were added. Leave out the first and\nshow the others at the end, in the order they were added.",
+        "description": "One member's arrangement, as they ask for it. It may name blocks that\nwere removed since, and lack others that were added. Leave out the first and\nshow the others at the end, in the order they were added. A block in `off` is not on the\nrail, and stays that way until the member brings it back.",
         "required": [
           "entries",
+          "off",
           "changed"
         ],
         "properties": {
@@ -4063,6 +4183,13 @@
               "$ref": "#/components/schemas/LayoutEntry"
             },
             "description": "None means that every block is in the order it was added."
+          },
+          "off": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The IDs of the blocks that the member took off their rail. None of them is in `entries`.\nIt has to be there, so that a client that knows nothing of it cannot empty it unnoticed."
           }
         },
         "additionalProperties": false
@@ -4074,9 +4201,17 @@
           "version",
           "name",
           "destination",
-          "paint"
+          "paint",
+          "personal"
         ],
         "properties": {
+          "app": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ready-made app it stands for, by its ID in `catalog/apps.json`. It never changes, also\nnot with the name or the address, and the app may no longer be offered."
+          },
           "block_id": {
             "type": "string"
           },
@@ -4099,6 +4234,10 @@
           },
           "paint": {
             "$ref": "#/components/schemas/Paint"
+          },
+          "personal": {
+            "type": "boolean",
+            "description": "Whether the reader added it only for themselves. Nobody else is told that there is such a\nblock. Otherwise it is the workspace's, and everyone has it."
           },
           "version": {
             "type": "integer",
@@ -4134,7 +4273,7 @@
             }
           }
         ],
-        "description": "What one operation did. A retry returns the original, so a client that has\nalready covered this position must keep what it has. Only of a layout it returns the\nnewest one, with the position and the mark of the change that saved that."
+        "description": "What one operation did. A retry returns the original, so a client that has\nalready covered this position must keep what it has. Only of a layout and of a personal\nblock it returns the newest one, with the position and the mark of the change that saved that."
       },
       "BlockChanges": {
         "type": "object",
@@ -4206,7 +4345,7 @@
       },
       "Blocks": {
         "type": "object",
-        "description": "Every block in one workspace at one moment, in the order they were added, and\nhow the member who asks arranged them.",
+        "description": "Every block in one workspace at one moment, with those that the member who asks added only for\nthemselves, in the order they were added, and how that member arranged them.",
         "required": [
           "position",
           "mark",
@@ -4788,7 +4927,7 @@
             }
           }
         ],
-        "description": "The block as the change left it, the ID of the one it removed, the new name of the\nworkspace, or the reader's own layout. Of that they always get the newest, which may be from a later change. In\nan answer with several, only the last one has it and the others are null."
+        "description": "The block as the change left it, the ID of the one it removed, the new name of the\nworkspace, or the reader's own layout. Of that they always get the newest, which may be from a\nlater change. In an answer with several, only the last one has it and the others are null.\nOf a personal block they also get the newest, or that it was removed, with each change to it."
       },
       "EndWorkspace": {
         "type": "object",
@@ -4874,6 +5013,34 @@
                 "type": "string",
                 "enum": [
                   "invalid_destination"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "app_unavailable"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "no_logo"
                 ]
               }
             }
@@ -5028,6 +5195,20 @@
                 "type": "string",
                 "enum": [
                   "history_unavailable"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "client_too_old"
                 ]
               }
             }
@@ -5527,8 +5708,9 @@
       },
       "Glyph": {
         "type": "string",
-        "description": "The picture on a block's tile. Without one it shows the name's first letter.",
+        "description": "The picture on a block's tile. Without one it shows the name's first letter. A client does the\nsame for a picture or an app that it does not know.",
         "enum": [
+          "logo",
           "contacts",
           "building",
           "mail",
@@ -5795,6 +5977,7 @@
         "required": [
           "version",
           "entries",
+          "off",
           "changed"
         ],
         "properties": {
@@ -5812,6 +5995,13 @@
             "items": {
               "$ref": "#/components/schemas/LayoutEntry"
             }
+          },
+          "off": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The IDs of the blocks that the member took off their rail."
           },
           "version": {
             "type": "integer",
@@ -6452,6 +6642,42 @@
           "proof": {
             "type": "string",
             "description": "What `proveDomain` said at that domain."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ShareBlock": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "operation_id",
+          "seen",
+          "block_id",
+          "version"
+        ],
+        "properties": {
+          "block_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string",
+            "description": "Chosen by the client for this one change and repeated on every retry."
+          },
+          "seen": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "description": "Every point that what the person saw relies on.",
+            "maxItems": 50
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The version the person agreed to give everyone."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
           }
         },
         "additionalProperties": false

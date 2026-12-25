@@ -26,13 +26,9 @@ export type Edit = Queued & {
   joined?: string[];
 };
 /** What only the reply to it said was saved. `by` is the mark of the point that stands for it. */
-export type Replied = { by: string } & (
-  | { edit: Edit }
-  | { arranging: Arranging }
-  | { block_id: string; name: string; was: "added" | "removed" }
-);
+export type Replied = { by: string } & ({ edit: Edit } | { arranging: Arranging } | Undone);
 /** Something a restore undid that was finished here, so nothing on screen would say so. */
-export type Undone = { block_id: string; name: string; was: "added" | "removed" };
+export type Undone = { block_id: string; name: string; was: "added" | "shared" | "removed" };
 /** What this page did, as far as the list does not say it yet. */
 export type Work = {
   /** Answers that may be ahead of the list: a block, or null once anyone removed it. */
@@ -59,7 +55,7 @@ export type Work = {
    */
   replied: Replied[];
   /**
-   * What each addition and removal relies on, by operation, until the instance answers it.
+   * What each addition, removal and sharing relies on, by operation, until the instance answers it.
    * They wait in a window of their own and not among the edits.
    */
   asked: Record<string, Point[]>;

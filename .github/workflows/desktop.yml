@@ -8,6 +8,7 @@ on:
     paths:
       - apps/desktop/**
       - crates/local/**
+      - catalog/apps.json
       - packages/api-client/openapi.json
       - Cargo.toml
       - Cargo.lock

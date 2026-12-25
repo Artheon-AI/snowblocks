@@ -108,8 +108,8 @@ pub(crate) async fn fill(
     Ok(())
 }
 
-/// The name of the member or else the workspace that an operation takes away, once `values` are
-/// filled in. None if the person has no such thing to lose, because they left the workspace or
+/// The name of the block, the member or else the workspace that an operation takes away from
+/// someone, once `values` are filled in. None if the person has no such thing to lose, because they left the workspace or
 /// someone else is its Owner. Then the instance refuses it, or says that they did it before.
 pub(crate) async fn lost(
     app: &App<'_>,
@@ -124,6 +124,13 @@ pub(crate) async fn lost(
     let found = lookup.own(&workspace).await?;
     if let Some(found) = &found {
         app.settle(found, &Because::Option);
+    }
+    if operation.id == "shareBlock" {
+        return match lookup.block(&workspace, &id("block_id")).await {
+            Ok(block) => Ok(Some(plain(&block["name"]))),
+            Err(problem) if problem.error == "unknown_name" => Ok(None),
+            Err(problem) => Err(problem),
+        };
     }
     if operation.id == "removeMember" {
         let member = lookup.member(&workspace, &id("membership_id")).await?;
@@ -249,8 +256,20 @@ async fn inside(
 
 /// Every place in a layout that holds a block and has a name instead of an ID.
 fn names_of_blocks(layout: &mut Value) -> Vec<&mut Value> {
-    let entries = layout["entries"].as_array_mut().into_iter().flatten();
-    entries
+    let Some(layout) = layout.as_object_mut() else {
+        return Vec::new();
+    };
+    let (mut entries, mut off) = (None, None);
+    for (part, value) in layout {
+        match part.as_str() {
+            "entries" => entries = value.as_array_mut(),
+            "off" => off = value.as_array_mut(),
+            _ => {}
+        }
+    }
+    let on = entries
+        .into_iter()
+        .flatten()
         .filter_map(Value::as_object_mut)
         .flat_map(|entry| {
             let (mut alone, mut together) = (None, None);
@@ -262,7 +281,8 @@ fn names_of_blocks(layout: &mut Value) -> Vec<&mut Value> {
                 }
             }
             alone.into_iter().chain(together.into_iter().flatten())
-        })
+        });
+    on.chain(off.into_iter().flatten())
         .filter(|value| value.as_str().is_some_and(|value| !is_id(value)))
         .collect()
 }

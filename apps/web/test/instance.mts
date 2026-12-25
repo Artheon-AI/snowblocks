@@ -21,12 +21,14 @@ import {
   checkLivePeople,
 } from "./invitations.mts";
 import { checkAddresses } from "./addresses.mts";
+import { browserAdding } from "./adding.mts";
 import { browserArrange } from "./arrange.mts";
 import { browserConverge } from "./converge.mts";
 import { checkPace } from "./pace.mts";
 import { checkApart } from "./apart.mts";
 import { checkLayout } from "./layout.mts";
 import { checkLevels } from "./levels.mts";
+import { browserLogos } from "./logos.mts";
 import { checkAddressCommands } from "./address-commands.mts";
 import { checkLogin } from "./login.mts";
 import { browserLive, checkLive } from "./live.mts";
@@ -40,6 +42,7 @@ import {
   checkOwnership,
 } from "./ownership.mts";
 import { browserHelper, browserPasswords, browserReset } from "./passwords-browser.mts";
+import { browserPersonal, checkPersonalBlocks } from "./personal.mts";
 import { checkAttempts, checkFlood, checkTidying } from "./password-limits.mts";
 import { checkInterruptedPasswords, checkPasswords, checkRestoredPasswords } from "./passwords.mts";
 import { checkRename } from "./rename.mts";
@@ -50,6 +53,7 @@ import { checkSeed } from "./seed.mts";
 import { checkBlockCommands } from "./block-commands.mts";
 import { browserDomain } from "./domain.mts";
 import { checkInstanceCommands } from "./instance-commands.mts";
+import { browserShare } from "./share.mts";
 import { checkSnowblocks } from "./snowblocks.mts";
 import { checkTeamCommands } from "./team-commands.mts";
 import { desktopStation, phoneStation } from "./station.mts";
@@ -1800,6 +1804,7 @@ const browserJourneys: Record<string, Journey> = {
   "stores-browser": async (a, _, open) => browserStores(a, await open()),
   "workspaces-browser": async (a, _, open) => browserWorkspaces(a, await open()),
   "restarts-browser": async (a, _, open) => browserRestarts(a, await open()),
+  "adding-browser": async (a, _, open) => browserAdding(a, await open()),
   "arrange-browser": async (a, _, open) => browserArrange(a, await open()),
   "find-browser": async (a, _, open) => browserFind(a, await open()),
   "team-browser": async (a, _, open) => browserTeam(a, await open()),
@@ -1826,7 +1831,10 @@ const browserJourneys: Record<string, Journey> = {
     a.reset();
     await browserSessions(a, browser);
   },
+  "personal-browser": async (a, _, open) => browserPersonal(a, await open()),
+  "share-browser": async (a, _, open) => browserShare(a, await open()),
   "terminals-browser": async (a, _, open) => browserTerminals(a, await open()),
+  "logos-browser": async (a, _, open) => browserLogos(a, await open()),
   "block-edits-browser": async (a, _, open) => browserBlockEdits(a, await open()),
   "workspace-name-browser": async (a, _, open) => browserWorkspaceName(a, await open()),
 };
@@ -1896,6 +1904,7 @@ const apiJourneys: Record<string, Journey> = {
   "block-edits": (a) => checkBlockEdits(a),
   live: (a) => checkLive(a),
   layout: (a) => checkLayout(a),
+  "personal-blocks": (a) => checkPersonalBlocks(a),
   "workspace-name": (a) => checkWorkspaceName(a),
   histories: (a, b) => checkHistories(a, b),
 };

@@ -26,11 +26,11 @@ function GettingAround({ role }: { role: Role }) {
         browser.
       </p>
       <p>
-        Drag blocks to arrange them, or drop one on another to make a folder. Nobody else sees your
-        layout.{" "}
+        Drag blocks to arrange them, or drop one on another to make a folder. Right-click a block
+        you never use to remove it from your rail. Nobody else sees any of this.{" "}
         {adds
-          ? "The plus button below the blocks adds one for everyone."
-          : "Only the Owner and Admins can add blocks for everyone."}
+          ? "The plus button below the blocks adds one for everyone, or just for you."
+          : "The plus button below the blocks adds one just for you."}
       </p>
       <p>
         Search finds blocks, pages, settings, and other workspaces, while Home shows what you opened

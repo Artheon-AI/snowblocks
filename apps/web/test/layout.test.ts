@@ -1,17 +1,21 @@
 import { expect, test } from "vitest";
 
 import {
+  arranged,
+  broughtBack,
   blocksIn,
   dropped,
   fitted,
   idOf,
   moved,
   perform,
+  putBack,
   shownLayout,
   type Act,
   type Arranging,
   type Entry,
   type Layout,
+  type Places,
 } from "../src/sync/layout";
 import { advance, newest, type Point, type Snapshot } from "../src/sync/live";
 import { workQueue } from "../src/sync/work-queue";
@@ -24,6 +28,7 @@ const block = (block_id: string): Block => ({
   name: block_id,
   destination: "https://one.example/",
   glyph: null,
+  personal: false,
   paint: "blue",
   version: 0,
 });
@@ -38,22 +43,31 @@ const say = (entries: Entry[]) =>
   entries
     .map((e) => ("block" in e ? e.block : `[${e.folder.folder_id}: ${e.folder.blocks.join(" ")}]`))
     .join(" ");
+/** The same with what is off the rail behind a line, as in "a b | c d". */
+const places = (text: string): Places => {
+  const [on, off] = text.split("|");
+  return { entries: read(on!), off: off?.trim().split(" ").filter(Boolean) ?? [] };
+};
+const told = ({ entries, off }: Places) => say(entries) + (off.length ? ` | ${off.join(" ")}` : "");
 const all = (names: string) => names.split(" ").map(block);
 
 test("a layout is fitted to the installed blocks", () => {
-  const fit = (layout: string, blocks: string) => say(fitted(read(layout), all(blocks)));
+  const fit = (layout: string, blocks: string) => told(fitted(places(layout), all(blocks)));
   expect(fit("", "a b c")).toBe("a b c");
   // New ones come last, in the order they were added. Removed ones are left out.
   expect(fit("c [f: b x] a", "a b c d e")).toBe("c [f: b] a d e");
   expect(fit("a [f: x y] b", "a b")).toBe("a b");
   // Nothing twice, whatever a layout says.
   expect(fit("a [f: a b] b", "a b")).toBe("a [f: b]");
+  // What someone took off is not new. Once removed it is not off the rail either.
+  expect(fit("b | c x", "a b c d")).toBe("b a d | c");
 });
 
 test("every way to arrange the rail does what it says", () => {
-  const rail = read("a b [f: c d e] g");
+  const { entries: rail, ...rest } = places("a b [f: c d e] g");
+  const whole = { entries: rail, ...rest };
   const blocks = all("a b c d e g");
-  const after = (act: Act) => say(perform(rail, act, blocks)).replace(/[\w-]{36}/, "new");
+  const after = (act: Act) => told(perform(whole, act, blocks)).replace(/[\w-]{36}/, "new");
   expect(after(moved(rail, "b", "up"))).toBe("b a [f: c d e] g");
   expect(after(moved(rail, "b", "down"))).toBe("a [f: c d e] b g");
   expect(after(moved(rail, "f", "up"))).toBe("a [f: c d e] b g");
@@ -68,8 +82,8 @@ test("every way to arrange the rail does what it says", () => {
   expect(after({ ungroup: "f" })).toBe("a b c d e g");
   expect(after({ reset: true })).toBe("a b c d e g");
   // At either end nothing is left to do.
-  expect(perform(rail, moved(rail, "a", "up"), blocks)).toBe(rail);
-  expect(perform(rail, moved(rail, "g", "down"), blocks)).toBe(rail);
+  expect(perform(whole, moved(rail, "a", "up"), blocks)).toBe(whole);
+  expect(perform(whole, moved(rail, "g", "down"), blocks)).toBe(whole);
 
   const drop = (id: string, target: string, zone: "before" | "after" | "into") =>
     after(dropped(rail, id, { target, zone }));
@@ -79,14 +93,87 @@ test("every way to arrange the rail does what it says", () => {
   expect(drop("g", "d", "before")).toBe("a b [f: c g d e]");
   expect(drop("d", "b", "after")).toBe("a b d [f: c e] g");
   expect(drop("f", "a", "before")).toBe("[f: c d e] a b g");
-  const last = read("a [f: b]");
-  expect(say(perform(last, moved(last, "b", "out"), all("a b")))).toBe("a b");
+  const last = places("a [f: b]");
+  expect(told(perform(last, moved(last.entries, "b", "out"), all("a b")))).toBe("a b");
+});
+
+test("a reset puts what is only this member's last", () => {
+  const blocks = all("a b c d").map((b) => ({ ...b, personal: "ac".includes(b.block_id) }));
+  const rail = places("c [f: d a] | b");
+  expect(told(perform(rail, { reset: true }, blocks))).toBe("b d a c");
+  // Until then a new one stands where it was added.
+  expect(told(fitted(places(""), blocks))).toBe("a b c d");
+});
+
+test("a block goes off the rail and comes back", () => {
+  const blocks = all("a b c d e");
+  const rail = places("a [f: b c] d | e");
+  const on = (from: Places, act: Act) => perform(from, act, blocks);
+  expect(told(on(rail, { takeOff: "b" }))).toBe("a [f: c] d | e b");
+  // Brought back it stands at the end. A reset brings all of them.
+  expect(told(on(rail, { back: "e" }))).toBe("a [f: b c] d e");
+  expect(told(on(rail, { reset: true }))).toBe("a b c d e");
+  // Done already, or gone from the workspace, it is the very same rail.
+  expect(on(rail, { takeOff: "e" })).toBe(rail);
+  expect(on(rail, { takeOff: "gone" })).toBe(rail);
+  expect(on(rail, { back: "a" })).toBe(rail);
+  // Undo puts it where it was, whatever else moved. Nothing else comes back with it.
+  for (const id of ["a", "b", "c", "d"])
+    expect(told(on(on(rail, { takeOff: id }), putBack(rail.entries, id))), id).toBe(told(rail));
+  const undo = putBack(rail.entries, "c");
+  expect(told(on(places("[f: d b] a | e c"), undo))).toBe("[f: d b c] a | e");
+  expect(told(on(places("a b d | e c"), undo))).toBe("a c b d | e");
+  // A folder that went with its last block returns with it.
+  const alone = places("a [f: b] c d e");
+  const without = on(alone, { takeOff: "b" });
+  expect(told(without)).toBe("a c d e | b");
+  expect(told(on(without, putBack(alone.entries, "b")))).toBe("a [f: b] c d e");
+});
+
+test("several blocks brought back stand in their order, before one that was added meanwhile", () => {
+  const rail = places("a [f: b] | c d");
+  const on = (from: Places, act: Act) => perform(from, act, all("a b c d new"));
+  const acts = broughtBack(rail.entries, ["d", "c"]);
+  expect(told(acts.reduce((now, act) => on(now, act), rail))).toBe("a [f: b] d c");
+  // The first is saved, and then something new arrives at the end.
+  expect(told(on(places("a [f: b] d new | c"), acts[1]!))).toBe("a [f: b] d c new");
+  expect(told(on(places("a [f: b] new | d c"), acts[0]!))).toBe("a [f: b] d new | c");
+  // An empty rail gets them back too.
+  expect(told(on(places("| c"), broughtBack([], ["c"])[0]!))).toBe("c");
+});
+
+test("a block taken off on one device while another does something with it", () => {
+  const saved = (entries: string, changed = {}) => ({ version: 1, ...places(entries), changed });
+  const doing = (act: Act): Arranging => ({
+    ...{ id: "mine", state: "waiting", act, saw: {}, version: 0, seen: [] },
+  });
+  const shown = (layout: Layout, act: Act) => {
+    const rail = { acts: [doing(act)], made: ["mine"] };
+    return told(shownLayout(layout, rail, all("a b c")));
+  };
+  // What the other device saved first stays, as with a move.
+  expect(shown(saved("c a b", { c: "theirs" }), { takeOff: "c" })).toBe("c a b");
+  expect(shown(saved("a b | c", { c: "theirs" }), moved(read("a b c"), "c", "first"))).toBe(
+    "a b | c",
+  );
+  // Anything else goes on top of it, and leaves it off.
+  expect(shown(saved("a b | c", { c: "theirs" }), moved(read("a b c"), "b", "first"))).toBe(
+    "b a | c",
+  );
+  expect(shown(saved("b a c", { b: "theirs" }), { takeOff: "c" })).toBe("b a | c");
+  // Both took it off, so nothing is left to do or to say.
+  const both = saved("a b | c", { c: "theirs" });
+  expect(arranged(both, doing({ takeOff: "c" }), [], all("a b c"))).toBe("settled");
+  expect(arranged(both, doing({ back: "gone" }), [], all("a b c"))).toBe("target_gone");
+  // The place is noted for the other device, also when nobody sees the block.
+  const next = arranged(saved("a b c"), doing({ takeOff: "c" }), [], all("a b c"));
+  expect(next).toEqual({ ...places("a b | c"), changed: { c: "mine" } });
 });
 
 test("an act keeps its meaning on a rail that changed since", () => {
   const act = moved(read("a b c d"), "d", "up");
   const on = (rail: string, blocks: string, one: Act = act) =>
-    say(perform(read(rail), one, all(blocks)));
+    told(perform(places(rail), one, all(blocks)));
   // In front of c, which is behind b, or behind a once b is gone.
   expect(on("a b c d x", "a b c d x")).toBe("a b d c x");
   expect(on("a c d", "a c d")).toBe("a d c");
@@ -106,7 +193,7 @@ test("an act whose answer was lost is not done twice", async () => {
   let snapshot: Snapshot = {
     ...{ position: 0, mark: "0", restored: false },
     blocks,
-    layout: { version: 0, entries: [], changed: {} },
+    layout: { version: 0, entries: [], off: [], changed: {} },
     workspace,
   };
   const sent: Arranging[] = [];
@@ -120,7 +207,7 @@ test("an act whose answer was lost is not done twice", async () => {
     // Read again, the list says the same.
     reread: () => Promise.resolve(queue.asking().answered({ ...snapshot, restored: false })),
   });
-  const shown = () => say(shownLayout(savedLayout(snapshot, work), work.rail, blocks));
+  const shown = () => told(shownLayout(savedLayout(snapshot, work), work.rail, blocks));
   queue.layouts.act(moved(read("a b c d"), "d", "up"));
   expect(shown()).toBe("a b d c");
   await expect.poll(() => work.rail.acts[0]!.state).toBe("unknown");
@@ -131,7 +218,7 @@ test("an act whose answer was lost is not done twice", async () => {
     ...snapshot,
     position: 2,
     blocks,
-    layout: { version: 2, entries: read("a d c b"), changed },
+    layout: { version: 2, ...places("a d c b"), changed },
   };
   queue.look();
   expect(work.rail.acts, id).toEqual([]);
@@ -167,10 +254,36 @@ test("an act whose answer was lost is not done twice", async () => {
   expect(work.rail.acts).toHaveLength(1);
 });
 
+test("a rail waits for the list when an answer names a block off it that is yet to come", async () => {
+  let work = noWork;
+  let snapshot: Snapshot = {
+    ...{ position: 1, mark: "1", restored: false, blocks: all("a b"), workspace },
+    layout: { version: 0, entries: [], off: [], changed: {} },
+  };
+  const sent: Arranging[] = [];
+  const queue = workQueue({
+    work: () => work,
+    update: (change) => void (work = change(work)),
+    snapshot: () => snapshot,
+    send: () => Promise.reject(new Error("nobody edits a block here")),
+    arrange: (act) => (sent.push(act), new Promise(() => {})),
+    reread: () => Promise.resolve(),
+  });
+  // Another device took off a block that was added since. The answer to an earlier request says so.
+  const theirs = { version: 3, ...places("a b | c"), changed: { c: "other" } };
+  queue.heard({ position: 3, mark: "3", operation_id: "other", layout: theirs });
+  queue.layouts.act(moved(read("a b"), "b", "first"));
+  expect(sent).toEqual([]);
+  snapshot = { ...snapshot, position: 3, mark: "3", blocks: all("a b c"), layout: theirs };
+  queue.look();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(told(sent[0]!.layout!)).toBe("b a | c");
+});
+
 test("a block finds its place although another device moved the one in front of it", () => {
   const layout = (entries: string, changed = {}) => ({
     version: 1,
-    entries: read(entries),
+    ...places(entries),
     changed,
   });
   const last: Arranging = {
@@ -182,12 +295,12 @@ test("a block finds its place although another device moved the one in front of 
     ...{ saw: {}, version: 0, seen: [] },
   };
   const rail = (changed = {}) =>
-    say(shownLayout(layout("d a b c", changed), { acts: [last], made: ["mine"] }, all("a b c d")));
+    told(shownLayout(layout("d a b c", changed), { acts: [last], made: ["mine"] }, all("a b c d")));
   expect(rail({ d: "theirs" })).toBe("d b c a");
   // Nor does it matter to a move to the bottom.
-  expect(say(perform(read("d a b c"), moved(read("a b c d"), "a", "last"), all("a b c d")))).toBe(
-    "d b c a",
-  );
+  expect(
+    told(perform(places("d a b c"), moved(read("a b c d"), "a", "last"), all("a b c d"))),
+  ).toBe("d b c a");
   // The other device moved this very block, so its change stays.
   expect(rail({ a: "theirs" })).toBe("d a b c");
 });
@@ -223,9 +336,13 @@ const aboutOf = (act: Act) =>
     ? [`look:${act.dress}`]
     : "place" in act
       ? [act.place]
-      : "group" in act
-        ? [act.group, act.folder, act.onto]
-        : [];
+      : "takeOff" in act
+        ? [act.takeOff]
+        : "back" in act
+          ? [act.back]
+          : "group" in act
+            ? [act.group, act.folder, act.onto]
+            : [];
 
 /**
  * One person on two devices with the product's own queue, and a teammate who adds and
@@ -236,13 +353,15 @@ async function play(seed: number) {
   const { below, pick } = random(seed);
   let drawn = 0;
   let instance: History = {
-    states: [{ blocks: all("a b c d"), layout: { version: 0, entries: [], changed: {} } }],
+    states: [{ blocks: all("a b c d"), layout: { version: 0, entries: [], off: [], changed: {} } }],
     ...{ marks: ["start"], log: [], ops: [] },
   };
   /** All of them, also those that a restore undid. */
   const every: Saved[] = [];
   let added = 0;
   let restores = 0;
+  /** How often a block was taken off the rail, or brought back. */
+  let off = 0;
   const now = () => instance.states.at(-1)!;
   function record(state: State, change: object) {
     const { states, marks, log } = instance;
@@ -277,9 +396,10 @@ async function play(seed: number) {
         const last = ops.find((o) => o.id === old.changed[one]);
         if (last && last.by !== by) expect(Object.values(saw), why).toContain(last.id);
       }
-    const placed = blocksIn(next.entries);
-    for (const one of blocksIn(old.entries))
+    const placed = [...blocksIn(next.entries), ...next.off];
+    for (const one of [...blocksIn(old.entries), ...old.off])
       if (blocks.some((b) => b.block_id === one)) expect(placed, why).toContain(one);
+    if (next.off.length !== old.off.length) off++;
     const op = { id, by, position, ids, body };
     ops.push(op);
     every.push(op);
@@ -295,6 +415,8 @@ async function play(seed: number) {
     });
     let snapshot = listed(instance);
     type Request = { act: Arranging; outcome?: Outcome; answer: (outcome: Outcome) => void };
+    /** Brings the last block that was taken off back to its place. */
+    let undo: Act | undefined;
     let requests: Request[] = [];
     let ghosts: Arranging[] = [];
     let reading: { waiting: (() => void)[]; arrive: () => void } | undefined;
@@ -349,24 +471,38 @@ async function play(seed: number) {
     const shown = () => shownLayout(savedLayout(snapshot, work), work.rail, known());
     const steps: Record<string, () => void> = {
       act() {
-        const rail = shown();
+        const { entries: rail, off } = shown();
         const tops = rail.map((e) => ("block" in e ? e.block : e.folder.folder_id));
         const inside = rail.flatMap((e) => ("folder" in e ? e.folder.blocks : []));
         const folders = rail.flatMap((e) => ("folder" in e ? [e.folder.folder_id] : []));
         const id = pick([...tops, ...inside]);
         if (!id) return;
+        const isBlock = (one: string) => !folders.includes(one);
         const target = pick([...tops, ...inside])!;
         const flat = !folders.includes(id);
         const zone = pick(["before", "after", "into"] as const)!;
         const into = pick(folders);
-        const kind = below(12);
+        const kind = below(16);
         // A newer act makes up for one that was refused.
         const before = work.rail.acts.filter((a) => a.state === "refused");
         if (kind === 0) queue.layouts.act({ reset: true });
         else if (kind === 1 && into) queue.layouts.act({ ungroup: into });
         else if (kind === 2 && into)
           queue.layouts.act({ dress: into, name: `N${String(below(9))}`, paint: "red" });
-        else if (kind < 7)
+        else if (kind === 12 && inside.length + tops.length > folders.length)
+          queue.layouts.act({ takeOff: pick([...tops, ...inside].filter(isBlock))! });
+        else if (kind > 12) {
+          const one = pick(off);
+          const last = undo;
+          undo = undefined;
+          // Some of them where they were before.
+          if (last && below(2)) queue.layouts.act(last);
+          else if (one) queue.layouts.act({ back: one });
+          else if (isBlock(id)) {
+            undo = putBack(rail, id);
+            queue.layouts.act({ takeOff: id });
+          }
+        } else if (kind < 7)
           queue.layouts.act(moved(rail, id, pick(["first", "up", "down", "last", "out"])!));
         else if (id !== target && (flat || (zone !== "into" && tops.includes(target))))
           queue.layouts.act(dropped(rail, id, { target, zone }));
@@ -455,7 +591,8 @@ async function play(seed: number) {
         holds(instance, [snapshot, ...work.seen]),
       check(why: string) {
         // Every block that this device knows of, and none of them twice.
-        const ids = shown().flatMap((e) => ("block" in e ? [e.block] : e.folder.blocks));
+        const { entries, off } = shown();
+        const ids = [...blocksIn(entries), ...off];
         const blocks = known().map((b) => b.block_id);
         expect(ids.toSorted(), why).toEqual(blocks.toSorted());
         const layout = savedLayout(snapshot, work);
@@ -463,9 +600,11 @@ async function play(seed: number) {
         const refused = work.rail.acts.filter((a) => a.state === "refused");
         // Said once, however many there were.
         expect(refused.length, why).toBeLessThanOrEqual(1);
-        const rail = fitted(layout.entries, known());
-        const there = new Set([...rail.map(idOf), ...blocksIn(rail)]);
+        const rail = fitted(layout, known());
+        const there = new Set([...rail.entries.map(idOf), ...blocksIn(rail.entries)]);
         const canDo = (act: Act) =>
+          "takeOff" in act ||
+          ("back" in act && rail.off.includes(act.back)) ||
           ("place" in act ? [act.place, act.folder] : aboutOf(act))
             .map((one) => one?.replace("look:", ""))
             .every((one) => !one || there.has(one) || ("group" in act && one === act.folder));
@@ -568,9 +707,9 @@ async function play(seed: number) {
   const { layout, blocks } = now();
   for (const each of devices) {
     each.end(`seed ${String(seed)}`);
-    expect(each.shown(), `seed ${String(seed)}`).toEqual(fitted(layout.entries, blocks));
+    expect(each.shown(), `seed ${String(seed)}`).toEqual(fitted(layout, blocks));
   }
-  return { saved: instance.ops.length, said, restores };
+  return { saved: instance.ops.length, said, restores, off };
 }
 
 /** Others once in a while, as `VITE_SEEDS=1000-50000`. */
@@ -578,15 +717,17 @@ const [from, to] = ((import.meta.env.VITE_SEEDS as string | undefined) ?? "0-100
   .split("-")
   .map(Number) as [number, number];
 test("two devices end up with one rail, and nothing done on either is lost unseen", async () => {
-  const total = { saved: 0, said: 0, restores: 0 };
+  const total = { saved: 0, said: 0, restores: 0, off: 0 };
   for (let seed = from; seed < to; seed++) {
     const end = await play(seed);
     total.saved += end.saved;
     total.said += end.said;
     total.restores += end.restores;
+    total.off += end.off;
   }
   // The sequences are of no use unless all of it happens often.
   expect(total.saved).toBeGreaterThan(2000);
   expect(total.said).toBeGreaterThan(200);
   expect(total.restores).toBeGreaterThan(300);
+  expect(total.off).toBeGreaterThan(300);
 }, 600_000);

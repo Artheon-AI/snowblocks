@@ -28,6 +28,7 @@ const crm = {
   destination: "https://crm.example/",
   paint: "blue",
   glyph: null,
+  personal: false,
 };
 
 let signedIn: boolean;
@@ -110,7 +111,7 @@ const instance: typeof fetch = async (input) => {
     if (path === `${at}/blocks`) {
       const list = {
         ...{ position: 1, mark: "first", restored: false, blocks },
-        layout: { version: 0, entries: [], changed: {} },
+        layout: { version: 0, entries: [], off: [], changed: {} },
         workspace: { name: workspace.name, version: 0 },
       };
       await listing;
@@ -410,6 +411,156 @@ it("has everything in one menu on a phone, with Help and the account below the b
   expect(again.queryByRole("navigation", { name: "Help pages" })).toBeNull();
   await user.click(again.getByRole("button", { name: "Add a block" }));
   await screen.findByRole("dialog", { name: "Add a block" });
+});
+
+it("lets everyone add, edit and remove what is only theirs", async () => {
+  const mail = { ...crm, block_id: crm.block_id.slice(0, -2) + "04", name: "Mail", personal: true };
+  blocks = [crm, mail];
+  role = "viewer";
+  const user = open();
+  const tile = await button("Mail, opens crm.example outside Snowblocks, personal");
+  const menuOf = async (target: Element) => {
+    await user.pointer({ keys: "[MouseRight]", target });
+    await item("Open");
+    const names = screen.getAllByRole("menuitem").map((one) => one.textContent);
+    await user.keyboard("{Escape}");
+    return names.filter((name) => /edit|remove|share/i.test(name));
+  };
+  expect(await menuOf(tile)).toEqual(["Edit…", "Remove…"]);
+  expect(await menuOf(await button("CRM, opens crm.example outside Snowblocks"))).toEqual([
+    "Remove from my rail",
+  ]);
+  await user.click(tile);
+  await title("Mail");
+  screen.getByText("Personal");
+  expect(screen.queryByRole("button", { name: "Share with everyone" })).toBeNull();
+  await user.click(await button("Remove"));
+  const sure = within(await screen.findByRole("alertdialog", { name: "Remove Mail?" }));
+  // It says nothing about anyone else.
+  sure.getByText("The app itself stays as it is.");
+  await user.click(sure.getByRole("button", { name: "Cancel" }));
+  await user.click(await button("Edit"));
+  const form = within(await screen.findByRole("dialog", { name: "Edit block" }));
+  expect(form.getByLabelText("Name").getAttribute("readonly")).toBeNull();
+  await user.click(form.getByRole("button", { name: "Cancel" }));
+  await user.click(await button("CRM, opens crm.example outside Snowblocks"));
+  await title("CRM");
+  expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  // Nobody asks them who gets a new one.
+  await user.click(await button("Add to your rail"));
+  const dialog = within(await screen.findByRole("dialog", { name: "Add to your rail" }));
+  expect(dialog.queryByRole("group", { name: "Add apps for" })).toBeNull();
+  await user.click(dialog.getByRole("button", { name: "Add your own app" }));
+  await screen.findByText("You sign in there as usual.");
+});
+
+it("lets the Owner and Admins share a block of theirs, unless everyone has the same", async () => {
+  const of = (end: string, more: object) => ({
+    ...{ ...crm, block_id: crm.block_id.slice(0, -2) + end, app: "gmail", personal: true },
+    ...more,
+  });
+  const mail = of("04", { name: "Mail", destination: "https://mail.example/" });
+  const own = of("05", { name: "My copy" });
+  blocks = [{ ...crm, app: "gmail" }, mail, own];
+  role = "admin";
+  const user = open();
+  const choices = async (name: string) => {
+    const target = await button(name);
+    await user.pointer({ keys: "[MouseRight]", target });
+    await item("Open");
+    const names = screen.getAllByRole("menuitem").map((one) => one.textContent);
+    await user.keyboard("{Escape}");
+    return names.filter((name) => /edit|remove|share/i.test(name));
+  };
+  expect(await choices("Mail, opens mail.example outside Snowblocks, personal")).toEqual([
+    ...["Edit…", "Share with everyone…", "Remove…"],
+  ]);
+  expect(await choices("My copy, opens crm.example outside Snowblocks, personal")).toEqual([
+    ...["Edit…", "Remove…"],
+  ]);
+  expect(await choices("CRM, opens crm.example outside Snowblocks")).toEqual([
+    ...["Edit…", "Remove from my rail", "Remove from workspace…"],
+  ]);
+  await user.click(await button("Mail, opens mail.example outside Snowblocks, personal"));
+  await title("Mail");
+  await user.click(await button("Share with everyone"));
+  const sure = within(
+    await screen.findByRole("alertdialog", { name: "Share Mail with everyone?" }),
+  );
+  sure.getByText(
+    /^It joins the end of every rail in .+ and belongs to the workspace from then on\. You cannot make it personal again\.$/,
+  );
+  sure.getByRole("button", { name: "Share" });
+  await user.click(sure.getByRole("button", { name: "Cancel" }));
+  await title("Mail");
+});
+
+it("asks the Owner and Admins who gets a new block, and suggests everyone", async () => {
+  role = "admin";
+  const user = open();
+  await user.click(await button("Add a block"));
+  const dialog = within(await screen.findByRole("dialog", { name: "Add a block" }));
+  const choices = within(dialog.getByRole("group", { name: "Add apps for" })).getAllByRole("radio");
+  const chosen = () =>
+    choices.map((one) => [one.closest("label")!.textContent, (one as HTMLInputElement).checked]);
+  expect(chosen()).toEqual([
+    ["Everyone", true],
+    ["Just me", false],
+  ]);
+  const ownForm = async (hint: string) => {
+    await user.click(await button("Add your own app"));
+    await screen.findByText(hint);
+    await user.click(await button("Back"));
+  };
+  await ownForm("Everyone signs in there with their own account.");
+  await user.click(screen.getByRole("radio", { name: "Just me" }));
+  await ownForm("You sign in there as usual.");
+  expect(screen.getByRole<HTMLInputElement>("radio", { name: "Just me" }).checked).toBe(true);
+});
+
+const inSettings = async (user: UserEvent, ...pages: string[]) => {
+  await user.click(await button("Settings"));
+  const settings = within(await screen.findByRole("dialog", { name: "Settings" }));
+  for (const name of pages) await user.click(await settings.findByRole("button", { name }));
+  return settings;
+};
+
+it("lists the blocks of the workspace in Settings, and nobody's own", async () => {
+  const mail = { ...crm, block_id: crm.block_id.slice(0, -2) + "04", name: "Mail", personal: true };
+  blocks = [crm, mail];
+  role = "admin";
+  const settings = await inSettings(open(), "Workspace", "Blocks");
+  const rows = within(settings.getByRole("list", { name: "Blocks" })).getAllByRole("listitem");
+  expect(rows.map((row) => row.textContent)).toEqual(["CCRMhttps://crm.example/"]);
+  settings.getByRole("button", { name: "Edit CRM" });
+  settings.getByRole("button", { name: "Remove CRM" });
+});
+
+it("says in Settings that the blocks could not be loaded, and loads them again", async () => {
+  blocks = [crm];
+  lost = ["/blocks"];
+  const user = open();
+  const settings = await inSettings(user, "Workspace", "Blocks");
+  await settings.findByText("Could not load the blocks.");
+  expect(settings.queryByText(/no blocks yet/)).toBeNull();
+  lost = [];
+  await user.click(settings.getByRole("button", { name: "Retry" }));
+  await settings.findByText("CRM");
+});
+
+it("keeps the blocks in Settings from Editors and Viewers", async () => {
+  for (role of ["editor", "viewer"]) {
+    const settings = await inSettings(open(), "Workspace");
+    await settings.findByRole("heading", { name: "Workspace details" });
+    expect(settings.queryByRole("button", { name: "Blocks" })).toBeNull();
+    cleanup();
+  }
+});
+
+it("does not count an app that someone added for themselves as the workspace's first", async () => {
+  blocks = [{ ...crm, personal: true }];
+  open("start");
+  await title("Add the apps you use, to do");
 });
 
 it("opens Help from the phone menu with its own list of pages", async () => {
@@ -747,16 +898,15 @@ it("takes back that it may be out of date once a question from before the outage
 
 it("keeps a window open until it says what became of a request", async () => {
   const user = open("start");
-  await user.click(await button("Add an app"));
-  await user.type(await screen.findByLabelText("Name"), "CRM");
-  await user.type(screen.getByLabelText("Web address"), "crm.example");
+  await user.click(await button("Add the apps you use"));
+  await user.click(await screen.findByRole("checkbox", { name: "Apollo" }));
   let release = hold();
-  await user.click(await button("Add block"));
+  await user.click(await button("Add 1 app"));
   await user.keyboard("{Escape}");
   await settled();
-  await screen.findByRole("dialog", { name: "Add a block" });
+  await screen.findByRole("dialog", { name: "Add the apps you use" });
   release();
-  await screen.findByText(/did not accept this block/);
+  await screen.findByText(/Only the Owner and Admins can add apps/);
   await user.keyboard("{Escape}");
   await closed();
 

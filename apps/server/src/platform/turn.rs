@@ -123,6 +123,9 @@ pub(crate) struct Operation<'a> {
     pub(crate) id: &'a str,
     /// Another request with the same ID is refused.
     pub(crate) request: &'a Value,
+    /// What the history keeps in place of `request` when the change is to a block that only one
+    /// member knows of, see `Change::Personal`. Nothing about that block can be told from it.
+    pub(crate) outline: Option<&'a Value>,
     /// The points the client relies on, and the version its change was made from, for `holds`
     /// in `migrations/003_blocks.sql`.
     pub(crate) seen: &'a Value,
@@ -138,6 +141,9 @@ pub(crate) enum Change<'a> {
     Arranged,
     /// The new name of the workspace.
     Named(&'a str),
+    /// Something about this block, which only the member who took the turn has. Nobody else is
+    /// told, and the history does not say what.
+    Personal(Uuid),
 }
 
 /// Where a change is in the history of its workspace.
@@ -234,8 +240,8 @@ impl Turn {
                 member AS (SELECT m.role FROM memberships m WHERE m.id = $3 FOR SHARE)
             SELECT live.account_id AS "account?", member.role AS "role?: Role",
                 earlier.position AS "position?", earlier.mark AS "mark?",
-                coalesce(earlier.account_id = live.account_id AND earlier.request = $5, false)
-                    AS "same!",
+                coalesce(earlier.account_id = live.account_id AND earlier.request =
+                    CASE WHEN earlier.personal IS NULL THEN $5::jsonb ELSE $8::jsonb END, false) AS "same!",
                 holds($1, $6, $7) AS "holds!"
             FROM (SELECT) one LEFT JOIN live ON true LEFT JOIN member ON true
             LEFT JOIN changes earlier ON earlier.workspace_id = $1 AND earlier.operation_id = $4"#,
@@ -246,6 +252,7 @@ impl Turn {
             operation.map_or(&nothing, |o| o.request),
             operation.map_or(&nowhere, |o| o.seen),
             operation.map_or(0, |o| o.version),
+            operation.and_then(|o| o.outline),
         )
         .fetch_one(write.db())
         .await?;
@@ -298,26 +305,33 @@ impl Turn {
         change: Change<'_>,
     ) -> Result<Recorded, Failure> {
         let (mut block, mut removed, mut arranged, mut named) = (None, None, None, None);
+        let (mut request, mut personal, mut personal_block) = (operation.request, None, None);
         match change {
             Change::Block(record) => block = Some(record),
             Change::Removed(id) => removed = Some(id),
             Change::Arranged => arranged = Some(self.membership),
             Change::Named(name) => named = Some(name),
+            Change::Personal(id) => {
+                (personal, personal_block) = (Some(self.membership), Some(id));
+                request = operation.outline.ok_or(Failure::Unavailable)?;
+            }
         }
         let mark = sqlx::query_scalar!(
             "WITH counted AS (UPDATE workspaces SET sync_position = $2 WHERE id = $1)
             INSERT INTO changes (workspace_id, position, operation_id, account_id, request,
-                block, removed, arranged, named)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING mark",
+                block, removed, arranged, named, personal, personal_block)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING mark",
             self.workspace,
             self.next,
             operation.id,
             self.account,
-            operation.request,
+            request,
             block,
             removed,
             arranged,
             named,
+            personal,
+            personal_block,
         )
         .fetch_one(self.write.db())
         .await?;

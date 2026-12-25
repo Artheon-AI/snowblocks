@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 
 import { AlertDialog, AlertDialogContent } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Scrim } from "@/components/window";
 import { privateRequest } from "@/lib/api";
 import { latest, offers, refusal } from "./invitation-copy";
 import { RevokeQuestion } from "./invitation-question";
@@ -147,7 +148,7 @@ export function Invitations(people: TeamProps) {
         }}
       >
         <Dialog.Portal>
-          <Dialog.Backdrop forceRender className="fixed inset-0 bg-(--scrim)" />
+          <Scrim />
           {inviting && (
             <Invite
               key={inviting.visit}

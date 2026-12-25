@@ -50,7 +50,7 @@ pub fn command(words: &Words, operations: &[Operation]) -> Command {
                 .long("confirm")
                 .value_name("NAME")
                 .global(true)
-                .help("The name of what a command deletes, removes, leaves or hands over"),
+                .help("The name of what a command deletes, removes, leaves, shares or hands over"),
         ])
         .subcommands([
             login::command(),

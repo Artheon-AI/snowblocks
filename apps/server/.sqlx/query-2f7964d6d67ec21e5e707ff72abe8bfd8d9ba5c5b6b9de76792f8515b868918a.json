@@ -1,0 +1,112 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.position, c.operation_id, c.removed, c.arranged, c.named, c.personal,\n            c.personal_block, c.request\n        FROM changes c WHERE c.workspace_id = $1 ORDER BY c.position",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "position",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "changes",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "operation_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "changes",
+            "name": "operation_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "removed",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "changes",
+            "name": "removed"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "arranged",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "changes",
+            "name": "arranged"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "named",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "changes",
+            "name": "named"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "personal",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "changes",
+            "name": "personal"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "personal_block",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "changes",
+            "name": "personal_block"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "request",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "changes",
+            "name": "request"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "2f7964d6d67ec21e5e707ff72abe8bfd8d9ba5c5b6b9de76792f8515b868918a"
+}

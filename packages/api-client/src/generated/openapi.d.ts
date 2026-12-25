@@ -574,7 +574,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Adds a block for everyone in a workspace. */
+        /** Adds a block for everyone in a workspace, or only for the person who asks. */
         post: operations["addBlock"];
         delete?: never;
         options?: never;
@@ -608,7 +608,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Changes the name, address or look of a block for everyone in a workspace. */
+        /** Changes the name, address or look of a block, for everyone who has it. */
         post: operations["editBlock"];
         delete?: never;
         options?: never;
@@ -625,8 +625,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Removes a block for everyone in a workspace. */
+        /** Removes a block, for everyone who has it. */
         post: operations["removeBlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/blocks/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives everyone in a workspace a personal block of the person who asks. It cannot be taken back. */
+        post: operations["shareBlock"];
         delete?: never;
         options?: never;
         head?: never;
@@ -727,7 +744,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Saves the person's own order and folders of blocks. */
+        /** Saves the person's own rail: the order and folders of the blocks, and which are off it. */
         post: operations["arrangeBlocks"];
         delete?: never;
         options?: never;
@@ -903,12 +920,22 @@ export interface components {
             reset_address: string;
         };
         AddBlock: {
+            /**
+             * @description The ready-made app the block stands for, by its ID in `catalog/apps.json`. None for any
+             *     other app. The name and the address are free all the same.
+             */
+            app?: string | null;
             destination: string;
             glyph?: components["schemas"]["Glyph"] | null;
             name: string;
             /** @description Chosen by the client for this one addition and repeated on every retry. */
             operation_id: string;
             paint: components["schemas"]["Paint"];
+            /**
+             * @description Whether only the person who adds it gets it. Any member may do that, and nobody else is
+             *     told. Otherwise everyone gets it, and only the Owner and Admins may.
+             */
+            personal?: boolean;
             /** @description Every point that what the person saw relies on. */
             seen: components["schemas"]["Point"][];
             workspace: components["schemas"]["WorkspaceContext"];
@@ -958,7 +985,8 @@ export interface components {
         /**
          * @description One member's arrangement, as they ask for it. It may name blocks that
          *     were removed since, and lack others that were added. Leave out the first and
-         *     show the others at the end, in the order they were added.
+         *     show the others at the end, in the order they were added. A block in `off` is not on the
+         *     rail, and stays that way until the member brings it back.
          */
         Arrangement: {
             /**
@@ -971,14 +999,29 @@ export interface components {
             };
             /** @description None means that every block is in the order it was added. */
             entries: components["schemas"]["LayoutEntry"][];
+            /**
+             * @description The IDs of the blocks that the member took off their rail. None of them is in `entries`.
+             *     It has to be there, so that a client that knows nothing of it cannot empty it unnoticed.
+             */
+            off: string[];
         };
         Block: {
+            /**
+             * @description The ready-made app it stands for, by its ID in `catalog/apps.json`. It never changes, also
+             *     not with the name or the address, and the app may no longer be offered.
+             */
+            app?: string | null;
             block_id: string;
             /** @description Where the app lives. Saving it grants nobody access there. */
             destination: string;
             glyph?: components["schemas"]["Glyph"] | null;
             name: string;
             paint: components["schemas"]["Paint"];
+            /**
+             * @description Whether the reader added it only for themselves. Nobody else is told that there is such a
+             *     block. Otherwise it is the workspace's, and everyone has it.
+             */
+            personal: boolean;
             /**
              * Format: int64
              * @description The position of the change that last wrote this block.
@@ -987,8 +1030,8 @@ export interface components {
         };
         /**
          * @description What one operation did. A retry returns the original, so a client that has
-         *     already covered this position must keep what it has. Only of a layout it returns the
-         *     newest one, with the position and the mark of the change that saved that.
+         *     already covered this position must keep what it has. Only of a layout and of a personal
+         *     block it returns the newest one, with the position and the mark of the change that saved that.
          */
         BlockChange: components["schemas"]["Effect"] & {
             /** @description Names this position in this history, for `seen`. */
@@ -1028,8 +1071,8 @@ export interface components {
             paint?: components["schemas"]["Paint"];
         };
         /**
-         * @description Every block in one workspace at one moment, in the order they were added, and
-         *     how the member who asks arranged them.
+         * @description Every block in one workspace at one moment, with those that the member who asks added only for
+         *     themselves, in the order they were added, and how that member arranged them.
          */
         Blocks: {
             blocks: components["schemas"]["Block"][];
@@ -1191,8 +1234,9 @@ export interface components {
         };
         /**
          * @description The block as the change left it, the ID of the one it removed, the new name of the
-         *     workspace, or the reader's own layout. Of that they always get the newest, which may be from a later change. In
-         *     an answer with several, only the last one has it and the others are null.
+         *     workspace, or the reader's own layout. Of that they always get the newest, which may be from a
+         *     later change. In an answer with several, only the last one has it and the others are null.
+         *     Of a personal block they also get the newest, or that it was removed, with each change to it.
          */
         Effect: {
             block: components["schemas"]["Block"];
@@ -1227,6 +1271,12 @@ export interface components {
             error: "invalid_destination";
         } | {
             /** @enum {string} */
+            error: "app_unavailable";
+        } | {
+            /** @enum {string} */
+            error: "no_logo";
+        } | {
+            /** @enum {string} */
             error: "forbidden";
         } | {
             /** @enum {string} */
@@ -1258,6 +1308,9 @@ export interface components {
         } | {
             /** @enum {string} */
             error: "history_unavailable";
+        } | {
+            /** @enum {string} */
+            error: "client_too_old";
         } | {
             /** @enum {string} */
             error: "restored";
@@ -1370,10 +1423,11 @@ export interface components {
             workspace: components["schemas"]["WorkspaceContext"];
         };
         /**
-         * @description The picture on a block's tile. Without one it shows the name's first letter.
+         * @description The picture on a block's tile. Without one it shows the name's first letter. A client does the
+         *     same for a picture or an app that it does not know.
          * @enum {string}
          */
-        Glyph: "contacts" | "building" | "mail" | "chat" | "phone" | "calendar" | "megaphone" | "chart" | "money" | "cart" | "document" | "folder" | "book" | "tasks" | "code" | "support" | "globe";
+        Glyph: "logo" | "contacts" | "building" | "mail" | "chat" | "phone" | "calendar" | "megaphone" | "chart" | "money" | "cart" | "document" | "folder" | "book" | "tasks" | "code" | "support" | "globe";
         /**
          * @description What happened to the ways into an account.
          * @enum {string}
@@ -1471,6 +1525,8 @@ export interface components {
                 [key: string]: string;
             };
             entries: components["schemas"]["LayoutEntry"][];
+            /** @description The IDs of the blocks that the member took off their rail. */
+            off: string[];
             /**
              * Format: int64
              * @description The position of the change that saved it. 0 if none did.
@@ -1667,6 +1723,19 @@ export interface components {
             domain: string;
             /** @description What `proveDomain` said at that domain. */
             proof: string;
+        };
+        ShareBlock: {
+            block_id: string;
+            /** @description Chosen by the client for this one change and repeated on every retry. */
+            operation_id: string;
+            /** @description Every point that what the person saw relies on. */
+            seen: components["schemas"]["Point"][];
+            /**
+             * Format: int64
+             * @description The version the person agreed to give everyone.
+             */
+            version: number;
+            workspace: components["schemas"]["WorkspaceContext"];
         };
         SignIn: {
             instance_id: string;
@@ -3707,6 +3776,15 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
+            /** @description The page is from an earlier version of the server. Load it again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -3774,7 +3852,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description Check the name and the destination. */
+            /** @description Check the name, the destination, the app and the picture. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3842,7 +3920,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description The changes after this position cannot all be told, because they are too many or `seen` is not in this history. Read the blocks again. */
+            /** @description The changes after this position cannot all be told, because they are too many or `seen` is not in this history. Read the blocks again. Or the page is from an earlier version of the server. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3927,7 +4005,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description Check the name and the destination. */
+            /** @description Check the name, the destination, the app and the picture. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4005,6 +4083,83 @@ export interface operations {
                 };
             };
             /** @description The block changed since this version, the operation ID already stands for something else, or `seen` is not in this history. Read the blocks again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The outcome is unknown. Repeat the same operation. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    shareBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareBlock"];
+            };
+        };
+        responses: {
+            /** @description What this operation did, also when it is repeated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockChange"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description This workspace has no such block. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The block changed since this version or everyone has it already, the operation ID already stands for something else, or `seen` is not in this history. Read the blocks again. */
             409: {
                 headers: {
                     [name: string]: unknown;

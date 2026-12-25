@@ -15,6 +15,8 @@ import {
   overlap,
   reader,
   site,
+  fillOwn,
+  addOwn,
   visit,
   startOver,
   type Block,
@@ -24,7 +26,7 @@ import {
   type Visitor,
 } from "./blocks.mts";
 import { launch, nextRequest, post, setVisible, webOrigin } from "./support.mts";
-import { expect, seedTeam, seenIn, signIn } from "./team.mts";
+import { expect, inTheMiddle, seedTeam, seenIn, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 const changed = { error: "block_changed" };
@@ -52,6 +54,18 @@ export function remove(
   seen?: object[],
 ) {
   return place.send("blocks/remove", {
+    ...{ workspace: place.context, operation_id, block_id, version },
+    ...(seen && { seen }),
+  });
+}
+/** Give everyone a block of one's own. */
+export function share(
+  place: Place,
+  { block_id, version }: Pick<Block, "block_id" | "version">,
+  operation_id: string = crypto.randomUUID(),
+  seen?: object[],
+) {
+  return place.send("blocks/share", {
     ...{ workspace: place.context, operation_id, block_id, version },
     ...(seen && { seen }),
   });
@@ -281,6 +295,30 @@ export async function checkBlockEdits(database: Postgres) {
     reapplied,
   );
 
+  // A block keeps its app and its logo with another name and address. The logo can go and come
+  // back. Nothing gives a block another app, and one without an app has no logo.
+  const notion = { ...crm, name: "Notion", app: "notion", glyph: "logo" };
+  let app = (await added(await add(north, notion))).block;
+  for (const set of [
+    { name: "Client wiki", destination: "https://wiki.example/" },
+    { glyph: null },
+    { glyph: "book", paint: "red" },
+    { glyph: "logo" },
+  ]) {
+    const { block } = await added(await edit(north, app, set));
+    assert.deepEqual(block, { ...app, ...set, version: block.version });
+    app = block;
+  }
+  assert.equal(app.app, "notion");
+  await expect(await edit(north, app, { app: "slack" }), 400);
+  await expect(await edit(north, wiki.block, { glyph: "logo" }), 422, { error: "no_logo" });
+  // An app that left the list takes nothing from its blocks.
+  database.sql(`UPDATE blocks SET app = 'left-the-list' WHERE id = '${app.block_id}'`);
+  for (const set of [{ name: "Still here" }, { glyph: null }, { glyph: "logo" }])
+    app = (await added(await edit(north, app, set))).block;
+  assert.deepEqual([app.app, app.name, app.glyph], ["left-the-list", "Still here", "logo"]);
+  await removed(await remove(north, app));
+
   // What the person saw is what is saved, so no history is needed to know it.
   database.sql(`CREATE TABLE aside AS SELECT * FROM changes;
     DELETE FROM changes WHERE position = ${String(wiki.position)}`);
@@ -381,6 +419,7 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
 
   // Alex picks an icon while Dev renames. Both are kept, and the form follows the name.
   await open();
+  await inTheMiddle(page);
   await page.getByRole("radio", { name: "Contacts" }).check({ force: true });
   await unseen({ name: "Clients" }, () => save.click());
   await closed();
@@ -450,12 +489,13 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
 
   // Removing asks first. A change made since then is shown before it goes.
   const confirm = page.getByRole("alertdialog");
-  await button("Remove").press("Enter");
+  await button("Remove from workspace").press("Enter");
   await confirm.getByRole("heading", { name: "Remove Newer from North?" }).waitFor();
+  await inTheMiddle(page);
   await page.keyboard.press("Escape");
   await confirm.waitFor({ state: "hidden" });
-  await focused(button("Remove"));
-  await button("Remove").press("Enter");
+  await focused(button("Remove from workspace"));
+  await button("Remove from workspace").press("Enter");
   await unseen({ name: "Payroll" }, async () => {
     await confirm.getByRole("button", { name: "Remove" }).press("Enter");
     await confirm.getByText(/This block changed since you opened this/).waitFor();
@@ -465,8 +505,8 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   // The same goes for a change that arrives while the question is open.
   await page.keyboard.press("Escape");
   await confirm.waitFor({ state: "hidden" });
-  await focused(button("Remove"));
-  await button("Remove").press("Enter");
+  await focused(button("Remove from workspace"));
+  await button("Remove from workspace").press("Enter");
   await confirm.getByRole("heading", { name: "Remove Payroll from North?" }).waitFor();
   assert.equal(await confirm.getByText(/This block changed/).count(), 0);
   await elsewhere({ name: "Wages" });
@@ -485,7 +525,7 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   await alex.heading("Payroll");
   assert.equal(await page.getByRole("tab").count(), 2);
   // An older read is still on its way when the removal commits, and so is its reply.
-  await button("Remove").press("Enter");
+  await button("Remove from workspace").press("Enter");
   const oldList = await nextRequest(page, "**/blocks").holdsReply();
   await page.route(/\/changes$/, (route) => route.fulfill(startOver), { times: 1 });
   await alex.recheck();
@@ -541,7 +581,7 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
       await name.fill("Handbook");
       await name.press("Enter");
     } else {
-      await button("Remove").press("Enter");
+      await button("Remove from workspace").press("Enter");
       await confirm.getByRole("button", { name: "Remove" }).press("Enter");
     }
     await late.done;
@@ -585,7 +625,7 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
     const link = block ? address + "?page=block-" + block.block_id : address;
     const dev = await visit(browser, link, "North", "dev", viewport);
     const { page, button } = dev;
-    await button("Add a block").waitFor();
+    await button(/^Add (a block|to your rail)$/).waitFor();
     if (block) await dev.heading(block.name);
     const operations: string[] = [];
     page.on("request", (request) => {
@@ -619,24 +659,24 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
     "add, refused retry": async () => {
       const dev = await start();
       await dev.button("Add a block").press("Enter");
-      await dev.name.fill("Once");
-      await dev.page.getByLabel("Web address").fill("once.example");
+      await fillOwn(dev.page, "Once", "once.example");
       // The feed would tell the page about the role first.
       await cutOff(dev.page);
       await dev.lose("add", true);
-      await dev.button("Add block").click();
+      await dev.button("Add 1 app").click();
       await dev.says(/Could not confirm that Once was added/);
       // They still believe that they may. A check on its way would tell them.
       await dev.checked();
       role("viewer");
       await dev.button("Try again").click();
-      await dev.says("Only the Owner and Admins can add blocks to North.");
+      await dev.says("Only the Owner and Admins can add apps for everyone in North.");
       await dev.says(/Could not confirm that Once was added/);
       assert.equal(await dev.page.getByText(/was not added/).count(), 0);
+      assert.equal(await dev.button("Try again").isDisabled(), true);
       role("admin");
       await dev.recheck();
       await dev.button("Try again").click();
-      await dev.heading("Once");
+      await dev.tile("Once").waitFor();
       assert.equal(dev.operations.length, 3);
       assert.equal(new Set(dev.operations).size, 1, "Trying again started another operation");
       const names = (await read(north)).blocks.map((b) => b.name);
@@ -647,7 +687,7 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
     "removal, interrupted": async () => {
       const block = await create("Asked");
       const dev = await start(block);
-      await dev.button("Remove").press("Enter");
+      await dev.button("Remove from workspace").press("Enter");
       await dev.page.route("**/api/**", (route) => route.abort());
       await dev.confirm.getByRole("button", { name: "Remove" }).press("Enter");
       await dev.says(/Could not confirm that Asked was removed/);
@@ -669,7 +709,7 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
     "removal, already gone": async () => {
       const block = await create("Beaten");
       const dev = await start(block);
-      await dev.button("Remove").press("Enter");
+      await dev.button("Remove from workspace").press("Enter");
       await cutOff(dev.page);
       await removed(await remove(north, block));
       await dev.confirm.getByRole("button", { name: "Remove" }).press("Enter");
@@ -699,7 +739,7 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
         await route.fulfill({ json: old });
       });
       await create("Missed by removal");
-      await dev.button("Remove").press("Enter");
+      await dev.button("Remove from workspace").press("Enter");
       await dev.confirm.getByRole("button", { name: "Remove" }).press("Enter");
       await dev.heading("Welcome back, dev");
       await dev.button("Could not check blocks. Retry").waitFor();
@@ -732,10 +772,8 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
       await dev.name.press("Enter");
       await dev.heading("After");
       await dev.button("Add a block").press("Enter");
-      await dev.name.fill("Extra");
-      await dev.page.getByLabel("Web address").fill("extra.example");
-      await dev.name.press("Enter");
-      await dev.heading("Extra");
+      await addOwn(dev.page, "Extra", "extra.example");
+      await dev.tile("Extra").waitFor();
       await dev.recheck();
       await dev.page.waitForResponse((r) => r.url().endsWith("/blocks"));
       await delay(100);
@@ -752,7 +790,7 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
     "access ended": async () => {
       const block = await create("Private");
       const dev = await start(block);
-      await dev.button("Remove").press("Enter");
+      await dev.button("Remove from workspace").press("Enter");
       await removed(await remove(north, block));
       await dev.recheck();
       await dev.confirm.waitFor({ state: "hidden" });

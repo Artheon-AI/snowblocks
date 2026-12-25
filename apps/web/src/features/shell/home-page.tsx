@@ -22,8 +22,7 @@ export function HomePage({
   name: string;
   /** Whether they joined or created this workspace just now. */
   arrived: boolean;
-  /** Missing for people who cannot add blocks. */
-  add: (() => void) | undefined;
+  add: () => void;
   search: () => void;
   recent: Navigation["recent"];
   list: WorkspaceBlocks;
@@ -76,12 +75,10 @@ function Recent({
       <p className="text-center text-text-3">No recent places yet.</p>
     ) : (
       <div className="flex flex-col items-center gap-3 text-center text-text-2">
-        <p>No apps yet.{!add && " The Owner and Admins add them."}</p>
-        {add && (
-          <Button variant="outline" className="max-sm:h-11" onClick={add}>
-            Add an app
-          </Button>
-        )}
+        <p>No apps yet.</p>
+        <Button variant="outline" className="max-sm:h-11" onClick={add}>
+          Add an app
+        </Button>
       </div>
     );
   // A block that is not in the list yet is still on its way, or could not be read.

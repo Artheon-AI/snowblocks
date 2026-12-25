@@ -1,5 +1,6 @@
 //! What every handler reads from a request.
 use http::{HeaderMap, header};
+use snowblocks_local::levels::OLDEST_CLIENT;
 
 use super::failure::Failure;
 
@@ -28,6 +29,19 @@ pub(crate) fn session_token<'a>(instance: &str, headers: &'a HeaderMap) -> Optio
         .flat_map(|value| value.split(';'))
         .filter_map(|pair| pair.trim().split_once('='))
         .find_map(|(key, value)| (key == name).then_some(value))
+}
+
+/// Refuses a page that a browser loaded from an earlier version of this server, if it would not
+/// understand the answer. The first pages said no level. Only a browser says where a page is from,
+/// and every other client compares the levels before it asks.
+pub(crate) fn readable(headers: &HeaderMap) -> Result<(), Failure> {
+    let level = headers
+        .get("snowblocks-level")
+        .and_then(|level| level.to_str().ok()?.parse::<u32>().ok());
+    if headers.contains_key(header::ORIGIN) && level.unwrap_or_default() < OLDEST_CLIENT {
+        return Err(Failure::ClientTooOld);
+    }
+    Ok(())
 }
 
 pub(crate) fn json_request(headers: &HeaderMap) -> bool {

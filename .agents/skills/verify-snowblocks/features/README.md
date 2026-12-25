@@ -6,6 +6,7 @@
 | [Sign-in and sessions](sign-in-and-sessions.md) | Signing in and out in a browser, sessions, a person's own email address and password |
 | [Workspaces](workspaces.md) | Create, switch, rename, hand over, leave and delete |
 | [Invitations and members](invitations-and-members.md) | Inviting, joining, roles, removing someone |
+| [Adding apps](adding-apps.md) | The window behind the plus: several apps at once, their own app, what is off the rail |
 | [Blocks and personal layouts](blocks-and-layouts.md) | Adding, opening, editing and removing blocks, folders and order, live changes |
 | [Connecting the desktop app](desktop-connection.md) | Approving the app, its session, several instances |
 | [The command line](command-line.md) | Signing a terminal in, several instances, text and JSON, versions |

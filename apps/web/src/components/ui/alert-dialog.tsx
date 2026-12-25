@@ -1,6 +1,7 @@
 import { AlertDialog as BaseAlertDialog } from "@base-ui/react/alert-dialog";
 import type { ComponentProps } from "react";
 
+import { Scrim } from "@/components/window";
 import { cn } from "@/lib/utils";
 
 export const AlertDialog = BaseAlertDialog.Root;
@@ -13,11 +14,11 @@ export function AlertDialogContent({
 }: ComponentProps<typeof BaseAlertDialog.Popup>) {
   return (
     <BaseAlertDialog.Portal>
-      <BaseAlertDialog.Backdrop forceRender className="fixed inset-0 bg-(--scrim)" />
+      <Scrim />
       <BaseAlertDialog.Popup
         data-slot="alert-dialog-content"
         className={cn(
-          "centred-window surface-pop fixed top-1/2 left-1/2 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 flex-col gap-(--space-2) overflow-y-auto rounded-2xl p-(--space-4) outline-none",
+          "centred-window window-middle surface-pop flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-sm flex-col gap-(--space-2) overflow-y-auto rounded-2xl p-(--space-4) outline-none",
           className,
         )}
         {...props}

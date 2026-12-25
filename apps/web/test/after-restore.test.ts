@@ -11,7 +11,7 @@ type State = { blocks: Block[]; layout: Snapshot["layout"] };
 
 const block = (block_id: string, name = "One"): Block => ({
   ...{ block_id, name, version: 0 },
-  ...{ destination: "https://one.example/", glyph: null, paint: "blue" },
+  ...{ destination: "https://one.example/", glyph: null, personal: false, paint: "blue" },
 });
 
 /**
@@ -22,7 +22,7 @@ function page() {
   let drawn = 0;
   const start: State = {
     blocks: [block("a"), block("b")],
-    layout: { version: 0, entries: [], changed: {} },
+    layout: { version: 0, entries: [], off: [], changed: {} },
   };
   let states = [start];
   let marks = ["start"];

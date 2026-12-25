@@ -191,7 +191,7 @@ export async function checkOwnership(database: Postgres) {
   await expect(
     await place.send("layout", {
       ...{ workspace: place.context, operation_id: operation(), version: 0 },
-      layout: { entries: [], changed: {} },
+      layout: { entries: [], off: [], changed: {} },
     }),
     200,
   );

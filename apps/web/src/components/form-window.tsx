@@ -23,7 +23,7 @@ export function FormWindow({
     <Dialog.Popup
       ref={popup}
       onFocus={onFocus}
-      className="centred-window surface-pop fixed top-1/2 left-1/2 flex max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col gap-(--space-4) overflow-y-auto rounded-2xl p-(--space-4) outline-none"
+      className="centred-window window-middle surface-pop flex max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-md flex-col gap-(--space-4) overflow-y-auto rounded-2xl p-(--space-4) outline-none"
       {...props}
     >
       <div className="flex flex-col gap-1">

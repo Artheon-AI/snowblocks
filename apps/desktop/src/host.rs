@@ -203,7 +203,7 @@ fn is_allowed(method: &Method, path: &str) -> bool {
             "workspaces",
             id,
             "blocks",
-            "changes" | "add" | "edit" | "remove",
+            "changes" | "add" | "edit" | "share" | "remove",
         ]
         | ["workspaces", id, "members", "role" | "remove"]
         | [

@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { Browser } from "playwright";
 
-import { add, crm } from "./blocks.mts";
+import { add, crm, fillOwn } from "./blocks.mts";
 import { inviter, receive, visitors } from "./invitations.mts";
 import { holder } from "./ownership.mts";
 import { freePort, issueCode, launch, webOrigin, workspacePassword } from "./support.mts";
@@ -31,6 +31,16 @@ const tile = ({ page }: Visitor) =>
     .getByRole("navigation", { name: "Workspace navigation" })
     .getByRole("button", { name: "Get started" });
 
+/** A tile has the logo of an app that Snowblocks knows, and leads where that is used. */
+async function opens({ page, button, titled }: Visitor, name: string, to: string, whose = "") {
+  const tile = button(new RegExp(`^${name}, opens .+ outside Snowblocks${whose && `, ${whose}`}$`));
+  assert.equal(await tile.locator("img").count(), name === "CRM" ? 0 : 1, `The logo of ${name}`);
+  await tile.tap();
+  await titled(name);
+  const link = page.locator("#sheet").getByRole("link", { name: /^Open/ });
+  assert.equal(await link.getAttribute("href"), to);
+}
+
 /** Open a page of Help, as someone finds it again. */
 async function reopen({ page, button }: Visitor, phone = false) {
   if (phone) {
@@ -57,7 +67,7 @@ export async function browserFounder(database: Postgres, browser: Browser) {
     instance_id: string;
   };
   const origin = await webOrigin("127.0.0.1", running.url, port);
-  const { open } = receive(browser, running, instance_id, origin);
+  const { open, link } = receive(browser, running, instance_id, origin);
   const count = (table: string) => Number(database.sql(`SELECT count(*) FROM ${table}`));
 
   // Nobody has set it up.
@@ -74,7 +84,7 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   await alex.button("Create workspace").tap();
 
   await alex.titled("Get started");
-  const app = step(alex, "Add an app");
+  const app = step(alex, "Add the apps you use");
   const invite = step(alex, "Invite a teammate");
   await app.is("to do");
   await invite.is("to do");
@@ -85,25 +95,44 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   await alex.says("No apps yet.");
   await tile(alex).tap();
 
-  // The answer is lost after the app was saved. The page is reloaded and knows.
-  await app.button("Add an app").press("Enter");
-  await alex.page.getByRole("dialog", { name: "Add a block" }).waitFor();
-  await alex.page.getByLabel("Name", { exact: true }).fill("CRM");
-  await alex.page.getByLabel("Web address").fill(crm.destination);
-  await alex.page.route(
-    "**/blocks/add",
-    async (route) => {
-      assert.equal((await route.fetch()).status(), 200);
-      await route.abort();
-    },
-    { times: 1 },
-  );
-  await alex.button("Add block").tap();
+  // Their mail is nobody else's business, so it is no step for the workspace.
+  const { page, button } = alex;
+  const apps = page.getByRole("dialog", { name: "Add the apps you use" });
+  const tick = (name: string) => apps.getByRole("checkbox", { name, exact: true }).click();
+  await app.button("Add the apps you use").press("Enter");
+  await tick("Gmail");
+  await page.getByText("Just me", { exact: true }).click();
+  await button("Add 1 app").tap();
+  await apps.waitFor({ state: "hidden" });
+  await opens(alex, "Gmail", "https://mail.google.com/", "personal");
+  await tile(alex).tap();
+  await app.is("to do");
+
+  // Several at once, for everyone. The last answer is lost after all of them were saved. The page
+  // is reloaded and knows.
+  await app.button("Add the apps you use").press("Enter");
+  await tick("HubSpot");
+  await tick("Salesforce");
+  await page.getByLabel("Domain").fill("acme");
+  await button("Continue").tap();
+  await fillOwn(page, "CRM", crm.destination);
+  await page.route("**/blocks/add", async (route) => {
+    const reply = await route.fetch();
+    assert.equal(reply.status(), 200);
+    const { name } = route.request().postDataJSON() as { name: string };
+    return name === "CRM" ? route.abort() : route.fulfill({ response: reply });
+  });
+  await button("Add 3 apps").tap();
   await alex.says(/Could not confirm that CRM was added/);
-  await alex.page.reload();
+  await page.unroute("**/blocks/add");
+  await page.reload();
   await app.is("done");
-  await app.says("CRM is on the rail.");
-  assert.equal(await app.button("Add an app").count(), 0, "It asks for what is done");
+  await app.says("3 apps are on the rail.");
+  assert.equal(await app.button("Add the apps you use").count(), 0, "It asks for what is done");
+  await opens(alex, "HubSpot", "https://app.hubspot.com/");
+  await opens(alex, "Salesforce", "https://acme.my.salesforce.com/");
+  await opens(alex, "CRM", crm.destination);
+  await tile(alex).tap();
   await invite.is("to do");
 
   // Skipping goes Home. Help has it again, and still knows what is done.
@@ -112,7 +141,7 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   await tile(alex).waitFor({ state: "detached" });
   await alex.page.reload();
   await alex.titled("Welcome back, alex");
-  await alex.button("CRM, opens crm.example outside Snowblocks").waitFor();
+  await alex.button(/^CRM, opens/).waitFor();
   assert.equal(await tile(alex).count(), 0, "Skipping was forgotten");
   await reopen(alex);
   await app.is("done");
@@ -147,7 +176,7 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   await alex.says("That’s it.");
   await phoneInvite.is("done");
   assert.equal(count("invitations"), 1);
-  assert.equal(count("blocks"), 1);
+  assert.equal(count("blocks"), 4);
 
   // What is undone elsewhere is not called done here.
   const north = await (await signIn(running.url, instance_id, "alex")).enter("North");
@@ -155,6 +184,23 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   await expect(await manager.revoke((await manager.all()).invitations[0]!), 204);
   await invite.is("to do");
   assert.equal(await alex.page.getByText("That’s it.").count(), 0);
+
+  // Whoever is invited has the apps of the workspace, and nothing of the founder's mail.
+  const sam = await open(1200, 800);
+  await sam.page.goto(link((await manager.link("editor")).secret));
+  await sam.titled("Join North");
+  await sam.page.getByLabel("Username").fill("sam");
+  await sam.page.getByLabel("Email address").fill("sam@example.test");
+  await sam.page.getByLabel("Password", { exact: true }).fill(workspacePassword);
+  await sam.button("Create account and join").tap();
+  await sam.titled("Welcome to North, sam");
+  await sam.button(/^CRM, opens/).waitFor();
+  assert.deepEqual(
+    await sam.page
+      .locator('nav button[aria-label*="outside Snowblocks"]')
+      .evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")!.split(",")[0])),
+    ["HubSpot", "Salesforce", "CRM"],
+  );
 
   // Someone who wants another workspace gets there after signing in.
   const again = await open(430, 800);
@@ -202,12 +248,12 @@ export async function browserTeammate(database: Postgres, browser: Browser) {
   await password.press("Enter");
   await erin.titled("Welcome to North, erin");
   await erin.page.setViewportSize({ width: 320, height: 640 });
-  await erin.says("No apps yet. The Owner and Admins add them.");
+  await erin.says("No apps yet.");
   // An app arrives, and the page is about that now.
   await expect(await add(north, crm), 200);
   await erin.says("No recent places yet.");
   const refused = async (visitor: Visitor) => {
-    for (const name of ["Get started", "Add an app", "Add a block", "Invite a teammate"])
+    for (const name of ["Get started", "Invite a teammate"])
       assert.equal(await visitor.button(name).count(), 0, `A Viewer is offered ${name}`);
   };
   await refused(erin);

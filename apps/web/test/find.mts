@@ -7,7 +7,7 @@ import type { Browser, Locator } from "playwright";
 import { edit, removed, remove } from "./block-edits.mts";
 import { add, added, crm, site, visit, type Block, type Visitor } from "./blocks.mts";
 import { post, webOrigin } from "./support.mts";
-import { expect, seedTeam, signIn } from "./team.mts";
+import { expect, inTheMiddle, seedTeam, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 const desktop = { width: 1200, height: 768 };
@@ -266,6 +266,24 @@ export async function browserFind(database: Postgres, browser: Browser) {
 
     "search by keyboard": async () => {
       const alex = await start("alex");
+      // Nothing moves under someone who types, from every result to none.
+      await alex.searchFor("");
+      await inTheMiddle(alex.page);
+      const many = await alex.options.count();
+      const place = await alex.window.boundingBox();
+      for (const [text, left] of [
+        ["wik", 1],
+        ["nothing like this", 0],
+      ] as const) {
+        await alex.input.fill(text);
+        await alex.page.waitForFunction(
+          (count) => document.querySelectorAll('[role="option"]').length === count,
+          left,
+        );
+        assert(many > left);
+        assert.deepEqual(await alex.window.boundingBox(), place, "The search window moved");
+      }
+      await alex.input.press("Escape");
       await alex.searchFor("wik");
       await alex.preview.getByText(blocks.Wiki!.destination, { exact: true }).waitFor();
       await alex.input.press("Enter");
@@ -303,19 +321,20 @@ export async function browserFind(database: Postgres, browser: Browser) {
     "commands by role": async () => {
       const dev = await start("dev");
       // The role ends while the command is on screen.
-      await dev.searchFor("add");
-      await dev.option("Add a block").waitFor();
+      await dev.searchFor("team");
+      await dev.option("Team settings").waitFor();
       role("dev", "editor");
       await dev.recheck();
-      await dev.option("Add a block").waitFor({ state: "detached" });
-      await dev.input.fill("team");
-      assert.equal(await dev.option("Team settings").count(), 0);
+      await dev.option("Team settings").waitFor({ state: "detached" });
+      // Everyone can add one, if only for themselves.
+      await dev.input.fill("add");
+      await dev.option("Add to your rail").waitFor();
       role("dev", "admin");
       await dev.context.close();
       const cam = await start("cam");
       await cam.searchFor("");
       await cam.option("Wiki").waitFor();
-      for (const name of ["Add a block", "Team settings", "New workspace"])
+      for (const name of ["Team settings", "New workspace"])
         assert.equal(await cam.option(name).count(), 0, `An Editor was offered ${name}`);
       return cam;
     },

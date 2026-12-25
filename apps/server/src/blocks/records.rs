@@ -58,11 +58,14 @@ pub enum Paint {
     Slate,
 }
 
-/// The picture on a block's tile. Without one it shows the name's first letter.
+/// The picture on a block's tile. Without one it shows the name's first letter. A client does the
+/// same for a picture or an app that it does not know.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "lowercase")]
 #[sqlx(type_name = "text", rename_all = "lowercase")]
 pub enum Glyph {
+    /// The logo of the app that the block stands for. Only a block with an app has it.
+    Logo,
     Contacts,
     Building,
     Mail,
@@ -91,8 +94,17 @@ pub struct Block {
     pub name: String,
     /// Where the app lives. Saving it grants nobody access there.
     pub destination: String,
+    /// The ready-made app it stands for, by its ID in `catalog/apps.json`. It never changes, also
+    /// not with the name or the address, and the app may no longer be offered.
+    pub app: Option<String>,
     pub paint: Paint,
     pub glyph: Option<Glyph>,
+    /// Whether the reader added it only for themselves. Nobody else is told that there is such a
+    /// block. Otherwise it is the workspace's, and everyone has it.
+    // The history has blocks from before there were any.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub personal: bool,
 }
 
 /// Read what `block_record` in PostgreSQL says about a block.
@@ -127,6 +139,8 @@ pub struct Layout {
     /// The position of the change that saved it. 0 if none did.
     pub version: i64,
     pub entries: Vec<LayoutEntry>,
+    /// The IDs of the blocks that the member took off their rail.
+    pub off: Vec<String>,
     pub changed: BTreeMap<String, String>,
 }
 
@@ -139,8 +153,8 @@ pub struct WorkspaceName {
 }
 
 /// What one operation did. A retry returns the original, so a client that has
-/// already covered this position must keep what it has. Only of a layout it returns the
-/// newest one, with the position and the mark of the change that saved that.
+/// already covered this position must keep what it has. Only of a layout and of a personal
+/// block it returns the newest one, with the position and the mark of the change that saved that.
 #[derive(Serialize, Deserialize, ToSchema)]
 pub struct BlockChange {
     pub position: i64,
@@ -152,8 +166,9 @@ pub struct BlockChange {
 }
 
 /// The block as the change left it, the ID of the one it removed, the new name of the
-/// workspace, or the reader's own layout. Of that they always get the newest, which may be from a later change. In
-/// an answer with several, only the last one has it and the others are null.
+/// workspace, or the reader's own layout. Of that they always get the newest, which may be from a
+/// later change. In an answer with several, only the last one has it and the others are null.
+/// Of a personal block they also get the newest, or that it was removed, with each change to it.
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Effect {

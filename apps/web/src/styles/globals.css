@@ -24,6 +24,23 @@
     inset 0 1px 0 var(--hl),
     var(--sh-pop);
 }
+/* Every window stands in the middle, whatever it is for: see section 8. */
+@utility window-middle {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+}
+/* What a window dims. The one under a question is as light as the question, so over a window it
+ * takes more. */
+@utility scrim {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  &:has(~ [data-nested]) {
+    background: var(--scrim-over);
+  }
+}
 /* A menu or popover arriving. */
 @utility pop-in {
   animation: sb-pop-in var(--dur-fast) var(--ease-enter) both;
@@ -121,6 +138,7 @@ html {
 
   --field-focus: var(--card);
   --scrim: oklch(0% 0 0 / 0.2);
+  --scrim-over: oklch(0% 0 0 / 0.45);
   --sh-card: 0 1px 2px oklch(0% 0 0 / 0.05);
   --sh-pop:
     0 12px 32px oklch(0% 0 0 / 0.12), 0 3px 8px oklch(0% 0 0 / 0.06), 0 1px 1px oklch(0% 0 0 / 0.04);
@@ -129,6 +147,9 @@ html {
   --sh-raise: 0 1px 2px oklch(0% 0 0 / 0.05), 0 10px 28px -14px oklch(0% 0 0 / 0.14);
   --sh-toast: 0 1px 2px oklch(0% 0 0 / 0.06), 0 8px 24px oklch(0% 0 0 / 0.12);
   --knob: #ffffff;
+  /* Under the logo of an app, in both themes. */
+  --plate: #ffffff;
+  --plate-line: oklch(0% 0 0 / 0.1);
   --knob-sh: 0 1px 2px oklch(0% 0 0 / 0.2), 0 0 0 0.5px oklch(0% 0 0 / 0.06);
   color-scheme: light;
 }
@@ -157,6 +178,7 @@ html.system-dark:not([data-theme]) {
 
   --field-focus: var(--wash-on);
   --scrim: oklch(0% 0 0 / 0.5);
+  --scrim-over: oklch(0% 0 0 / 0.6);
   --sh-card: 0 1px 2px oklch(0% 0 0 / 0.18);
   --sh-pop:
     0 16px 40px oklch(0% 0 0 / 0.38), 0 3px 8px oklch(0% 0 0 / 0.18), 0 1px 1px oklch(0% 0 0 / 0.13);
@@ -380,6 +402,7 @@ html {
   --space-2-5: 10px;
   --space-3: 12px;
   --space-4: 16px;
+  --space-5: 20px;
   --space-6: 24px;
   --space-7: 28px;
   --space-10: 40px;
@@ -420,6 +443,23 @@ html {
   --pick-mark: 32px;
   --pick-letter: 1em;
   --pick-way: 44px;
+
+  /* The mark of a block in the list of Settings. */
+  --mark-md: 32px;
+
+  /* The window that adds apps: a logo with its corner and letter, the width of its cell, the
+   * space above and below it, to its name and to the next one, the mark on it with how far that
+   * stands out, and the height of the window. */
+  --shelf-logo: 40px;
+  --shelf-r: 6px;
+  --shelf-letter: 1rem;
+  --shelf-cell: 104px;
+  --shelf-y: 8px;
+  --shelf-stack: 8px;
+  --shelf-gap: 4px;
+  --shelf-mark: 17px;
+  --shelf-out: 6px;
+  --shelf-tall: 47.5rem;
 }
 /* For a finger, in every look. */
 @media (width < 40rem) {
@@ -451,6 +491,7 @@ html {
     --space-2-5: 6px;
     --space-3: 8px;
     --space-4: 12px;
+    --space-5: 14px;
     --space-6: 16px;
     --space-7: 20px;
     --space-10: 28px;
@@ -486,6 +527,16 @@ html {
     --pick-mark: 24px;
     --pick-letter: 0.75rem;
     --pick-way: 32px;
+    --mark-md: 26px;
+    --shelf-logo: 32px;
+    --shelf-r: 5px;
+    --shelf-letter: 0.875rem;
+    --shelf-cell: 96px;
+    --shelf-y: 6px;
+    --shelf-stack: 5px;
+    --shelf-gap: 2px;
+    --shelf-mark: 15px;
+    --shelf-tall: 40rem;
   }
   /* macOS puts the window's buttons at one height, and that is the middle of the bar in Default.
    * The tabs move down to them. */
@@ -498,6 +549,19 @@ html {
     outline-color: #fff;
     outline-offset: -4px;
   }
+}
+
+/* ================================================================== 8. WINDOWS
+ * Every window stands in the middle of the app, search included, and nothing in it jumps while
+ * someone uses it. One with a list, a search or tabs keeps one height, from many results to none.
+ * A form or a question is as high as it has to be. Each fits a low browser window and scrolls.
+ * A question over a window dims that window clearly, in both themes.
+ * On a phone a large window starts at the top edge and takes the whole width, and a form or a
+ * question stays a small sheet in the middle.
+ * Use Window, FormWindow or AlertDialogContent with Scrim, which do all of this by themselves. */
+html {
+  /* A large window, where the browser window has room for it. A window with less in it sets its own. */
+  --window-h: 52rem;
 }
 
 @keyframes sb-pop-in {
@@ -686,7 +750,8 @@ html[data-desktop="macos"]:not([data-fullscreen]) .title-bar {
   }
 }
 /* Not known to be saved. Drawn outside the tile, so nothing moves. The rail has a badge. */
-.tile[data-progress]:not(.tile-rail) {
+.tile[data-progress]:not(.tile-rail),
+.plate[data-progress]:not(.tile-rail) {
   position: relative;
   &::after {
     content: "";
@@ -710,6 +775,48 @@ button:hover > .tile-rail {
   box-shadow:
     inset 0 1px 0 oklch(100% 0 0 / 0.16),
     inset 0 -1px 0 oklch(0% 0 0 / 0.1),
+    0 0 0 var(--rail-ring-gap) var(--frame),
+    0 0 0 calc(var(--rail-ring-gap) + 1.5px) var(--foreground);
+}
+/* The logo of an app stands on a white plate, which every logo is drawn for, in both themes.
+ * --fit is the share of the plate it takes, so that all look one size. A small plate gives them
+ * more of it. */
+.plate {
+  position: relative;
+  background: var(--plate);
+  color-scheme: light;
+  /* Drawn over the logo, because some come on a white ground of their own. */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--plate-line);
+    pointer-events: none;
+  }
+  & > img {
+    width: calc(100% * min(1, var(--fit) * var(--plate-zoom, 1)));
+    aspect-ratio: 1;
+    object-fit: contain;
+    user-select: none;
+  }
+  /* One that fills the plate with its own ground takes the corners of the plate. */
+  & > img[data-full] {
+    border-radius: inherit;
+  }
+  /* A square with a ground of its own gets the corners it has on a phone. */
+  & > img[data-square] {
+    border-radius: 14%;
+  }
+  &.tile-rail {
+    box-shadow: var(--sh-card);
+  }
+}
+button:hover > .plate.tile-rail {
+  filter: brightness(0.96);
+}
+[aria-current="page"] > .plate.tile-rail {
+  box-shadow:
     0 0 0 var(--rail-ring-gap) var(--frame),
     0 0 0 calc(var(--rail-ring-gap) + 1.5px) var(--foreground);
 }
@@ -820,6 +927,9 @@ button > .rail-open[data-c] {
   .rail-ghost > * {
     transition: none !important;
   }
+}
+[data-c="slate"] {
+  --c: var(--p-slate);
 }
 [data-c="red"] {
   --c: var(--p-red);

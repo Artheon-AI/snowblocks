@@ -215,7 +215,8 @@ async fn leave(work: &mut Work<'_>) -> Result<Value, Outcome> {
         work.ask(&Risk {
             happens: format!(
                 "You lose access to {name} at once, and need a new invitation to come back. Your \
-                 own rail is deleted, and blocks that you added stay for the others.{invitations}"
+                 rail and your personal blocks are deleted. Blocks that you added for everyone \
+                 stay.{invitations}"
             ),
             name,
             command: "workspace leave".to_owned(),

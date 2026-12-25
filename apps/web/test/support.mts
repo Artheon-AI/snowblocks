@@ -8,6 +8,7 @@ import { connect, createServer } from "node:net";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { LEVEL } from "@snowblocks/api-client";
 import { chromium, webkit, type Browser, type Page, type Route } from "playwright";
 import { preview, type PreviewServer } from "vite";
 
@@ -159,10 +160,18 @@ export function claim(
   });
 }
 
-export function post(url: string, operation: string, body: unknown, cookie = "", origin = url) {
+/** As a page of this version sends it. `from` says otherwise. */
+export function post(
+  url: string,
+  operation: string,
+  body: unknown,
+  cookie = "",
+  origin = url,
+  from: Record<string, string> = LEVEL,
+) {
   return fetch(url + "/api/" + operation, {
     method: "POST",
-    headers: { "content-type": "application/json", origin, cookie },
+    headers: { "content-type": "application/json", origin, cookie, ...from },
     body: JSON.stringify(body),
   });
 }

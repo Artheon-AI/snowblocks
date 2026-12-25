@@ -107,6 +107,15 @@ impl Work<'_> {
         }
     }
 
+    /// Something that is no secret and that a command lacks. None if nobody can be asked.
+    pub(crate) fn missing(&self, question: &Text) -> Option<String> {
+        if !self.someone_answers() {
+            return None;
+        }
+        output::ask(question);
+        answer().ok().flatten()
+    }
+
     /// A secret, which is typed unseen or comes from standard input.
     pub(crate) fn secret(&self, wanted: &Wanted<'_>) -> Result<String, Problem> {
         match self.given(wanted)? {

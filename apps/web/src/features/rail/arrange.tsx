@@ -25,11 +25,12 @@ import {
   moved,
   perform,
   standing,
+  unarranged,
   type Act,
   type Drop,
-  type Entry,
   type Folder,
   type Move,
+  type Places,
 } from "@/sync/layout";
 import type { Block } from "@/sync/types";
 
@@ -38,24 +39,33 @@ export const countOf = ({ blocks: { length } }: Folder) =>
 
 /** What a person can do to their own rail. A folder that something goes into opens here. */
 export type Arrange = {
-  rail: Entry[];
+  rail: Places;
   act: (act: Act) => void;
   move: (id: string, to: Move) => void;
   drop: (id: string, to: Drop) => void;
   /** The folder of its own that a block goes into, by ID. */
   group: (id: string) => void;
+  /** Take a block off this rail, or bring it back to the end or as `act` says. */
+  takeOff: (id: string) => void;
+  back: (id: string, act?: Act) => void;
   isOpen: (folder: string) => boolean;
   show: (folders: string[], open: boolean) => void;
   /** Open the window about a folder, or ask about a reset. Both return to `opener`. */
   settings: (folder: string, opener?: Element | null) => void;
   reset: ((opener?: Element | null) => void) | undefined;
+  /** Open the form or the question about a block. Nothing for people who cannot change it. */
+  change: (
+    what: "edit" | "share" | "remove",
+    id: string,
+  ) => ((opener?: Element | null) => void) | undefined;
 };
 /** Where a block or a folder is, in words for whoever cannot see it. */
-export function whereabouts(rail: Entry[], blocks: Block[], id: string) {
+export function whereabouts({ entries: rail, off }: Places, blocks: Block[], id: string) {
   const { at, of, folder } = standing(rail, id);
   const name =
     blocks.find((b) => b.block_id === id)?.name ??
     foldersIn(rail).find((f) => f.folder_id === id)?.name;
+  if (name && off.includes(id)) return `${name} is off your rail`;
   if (!at || !name) return undefined;
   return `${name} is ${String(at)} of ${String(of)} in ${folder?.name ?? "your rail"}`;
 }
@@ -64,8 +74,9 @@ export function arrangeWith(
   nav: Navigation,
   /** Something has a new place, which `whereabouts` puts in words. */
   placed: (id: string, words: string | undefined) => void,
-): Omit<Arrange, "settings" | "reset"> & { isFlat: boolean } {
-  const rail = list.rail ?? [];
+): Omit<Arrange, "settings" | "reset" | "change"> & { isFlat: boolean } {
+  const rail = list.rail ?? { entries: [], off: [] };
+  const { entries } = rail;
   function act(act: Act) {
     list.arrange.act(act);
     if ("group" in act) nav.showFolders([act.folder], true);
@@ -77,22 +88,29 @@ export function arrangeWith(
     act(what);
   }
   const into = (id: string) => {
-    if (foldersIn(rail).some((f) => f.folder_id === id)) nav.showFolders([id], true);
+    if (foldersIn(entries).some((f) => f.folder_id === id)) nav.showFolders([id], true);
   };
-  // In the order they were added, and without a folder, there is nothing to reset.
-  const isFlat = rail.every((e, i) => idOf(e) === list.saved?.[i]?.block_id);
+  // Where it would put them already, there is nothing to reset.
+  const reset = unarranged(list.saved ?? []).entries.map(idOf);
+  const isFlat = !rail.off.length && entries.every((e, i) => idOf(e) === reset[i]);
   return {
     rail,
     act,
     move(id, to) {
-      put(id, moved(rail, id, to));
+      put(id, moved(entries, id, to));
       if (typeof to === "object") into(to.into);
     },
     drop(id, to) {
-      put(id, dropped(rail, id, to));
+      put(id, dropped(entries, id, to));
       if (to.zone === "into") into(to.target);
     },
     group: (id) => put(id, { group: id, onto: undefined, folder: crypto.randomUUID() }),
+    takeOff: (id) => put(id, { takeOff: id }),
+    back(id, act = { back: id }) {
+      put(id, act);
+      // Its folder may have gone with it, and comes back closed.
+      if ("back" in act && act.to?.folder) nav.showFolders([act.to.folder.folder_id], true);
+    },
     isOpen: (folder) => nav.folders.includes(folder),
     show: nav.showFolders,
     isFlat,
@@ -102,7 +120,8 @@ const disabledItem = "data-disabled:opacity-45";
 
 /** Every move that a drag can make, for a keyboard and a finger too. */
 export function MoveItems({ id, arrange }: { id: string; arrange: Arrange }) {
-  const { rail, move, group } = arrange;
+  const { move, group } = arrange;
+  const { entries: rail } = arrange.rail;
   const { at, of, folder: home } = standing(rail, id);
   const folders = foldersIn(rail);
   const isFolder = folders.some((f) => f.folder_id === id);
@@ -193,7 +212,7 @@ export function FolderItems({ folder, arrange }: { folder: Folder; arrange: Arra
         <MenuItem
           onClick={() =>
             show(
-              foldersIn(rail).map((f) => f.folder_id),
+              foldersIn(rail.entries).map((f) => f.folder_id),
               false,
             )
           }

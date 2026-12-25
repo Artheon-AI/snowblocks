@@ -12,15 +12,19 @@ import {
 
 import { Centred } from "@/components/centred";
 import { Button } from "@/components/ui/button";
+import { Scrim } from "@/components/window";
 import { useAddresses } from "@/features/address/queries";
-import { AddBlock } from "@/features/blocks/add-block";
+import { AddApps } from "@/features/blocks/add-apps";
 import { BlockPage } from "@/features/blocks/block-page";
+import { BlockSettings } from "@/features/blocks/block-settings";
 import { EditBlock } from "@/features/blocks/edit-block";
 import { UnsavedEdits } from "@/features/blocks/unsaved-edits";
 import { useBlocks } from "@/features/blocks/use-blocks";
-import { arrangeWith, whereabouts, type Arrange } from "@/features/rail/arrange";
+import type { Arrange } from "@/features/rail/arrange";
 import { FolderSettings } from "@/features/rail/folder-settings";
 import { Rail } from "@/features/rail/rail";
+import { TakenOffNotice } from "@/features/rail/taken-off";
+import { useArranging } from "@/features/rail/use-arranging";
 import { useNavigation } from "@/features/tabs/use-navigation";
 import { Invite } from "@/features/team/invite";
 import type { TeamProps } from "@/features/team/types";
@@ -30,8 +34,8 @@ import { useLook, useTheme } from "@/lib/appearance";
 import { saveId } from "@/lib/browser-id";
 import { focusClicked, useHeldFocus } from "@/lib/focus";
 import { useNarrow } from "@/lib/narrow";
-import { blockIn, blockPlace } from "@/lib/place";
-import { managesTeam } from "@/lib/roles";
+import { blockIn } from "@/lib/place";
+import { addTitle, managesBlock, managesTeam, sharesBlock } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { inForm } from "@/sync/edits";
 import { foldersIn } from "@/sync/layout";
@@ -50,13 +54,13 @@ import { PhoneTabs } from "./phone-tabs";
 import { help, sectionOf } from "./places";
 import { isQuestion, Questions } from "./questions";
 import { SearchWindow } from "./search-window";
-import { SettingsWindow, type Scope } from "./settings-window";
+import { SettingsWindow, type SettingsPage } from "./settings-window";
 import { StaleNotice } from "./stale-notice";
-import { FirstOffer, StartPage, StartTile, useOffer } from "./start";
+import { FirstOffer, startApps, StartPage, StartTile, useOffer } from "./start";
 import { TitleBar } from "./title-bar";
 import { TopBar } from "./top-bar";
 import { useShortcuts } from "./use-shortcuts";
-import type { WindowName } from "./window-frame";
+import { useWindows } from "./use-windows";
 
 type Props = Switcher & {
   client: SnowblocksApiClient;
@@ -112,7 +116,7 @@ export default function Station({
     current,
     workspaces: access.workspaces.map((w) => (w.workspace_id === workspace_id ? current : w)),
     enter(workspace) {
-      setVisible(false);
+      hide();
       access.enter(workspace);
     },
   };
@@ -127,26 +131,22 @@ export default function Station({
   const state = useLocation({ select: (next) => next.state });
   const [arrived] = useState(!!state.arrived);
   const [sending, setSending] = useState(false);
-  /** The block being edited or removed, as it was when the person asked. */
+  /** The block being edited, shared or removed, as it was when the person asked. */
   const [target, setTarget] = useState<Block>();
   /** The edit in the form. It is gone from the list once it is saved. */
   const [editing, setEditing] = useState<string>();
-  const [windowName, setWindow] = useState<WindowName>("menu");
-  const [visible, setVisible] = useState(false);
-  function open(name: typeof windowName) {
-    setWindow(name);
-    setVisible(true);
-  }
+  const sheet = useRef<HTMLDivElement>(null);
+  const windows = useWindows(sheet);
+  const { menu, windowName, visible, open, hide, openedBy, finalFocus } = windows;
   /** Whether the menu of a phone also has the pages of the section. */
   const [listed, setListed] = useState(false);
   const narrow = useNarrow();
   // A wider window shows both itself.
-  if (visible && !narrow && (windowName === "menu" || windowName === "tabs")) setVisible(false);
-  if (visible && windowName === "tabs" && nav.tabs.length === 1) setVisible(false);
-  const [scope, setScope] = useState<Scope>("You");
-  const menu = useRef<HTMLButtonElement>(null);
+  if (visible && !narrow && (windowName === "menu" || windowName === "tabs")) hide();
+  if (visible && windowName === "tabs" && nav.tabs.length === 1) hide();
+  const [settingsPage, setSettingsPage] = useState<SettingsPage>("You");
   const pick: typeof nav.go = (place, separate) => {
-    setVisible(false);
+    hide();
     // The menu of a phone opens everything in the same tab.
     nav.go(place, separate && !(visible && windowName === "menu"));
   };
@@ -160,21 +160,15 @@ export default function Station({
   const reviewed =
     renaming.edit ?? (visible && windowName === "edit" ? inForm(list.edits, editing) : undefined);
   function close() {
-    setVisible(false);
+    hide();
     // Whoever closes the form after reading that it was refused gives it up. An
     // edit that is still on its way goes on.
     if (reviewed?.state === "refused") list.discard(reviewed.id);
     renaming.leave();
   }
-  /** Note what to return to. A window opened from another one replaces it. */
-  function openedBy(control: Element | null) {
-    if (!visible) opener.current = control;
-    // On a phone the button is in the menu, which goes away.
-    else if (windowName === "menu") opener.current = menu.current;
-  }
-  function settings(next: Scope = "You", control = document.activeElement) {
+  function settings(next: SettingsPage = "You", control = document.activeElement) {
     openedBy(control);
-    setScope(next);
+    setSettingsPage(next);
     open("settings");
     // The role shown there and the controls it allows may have changed.
     switcher.refresh();
@@ -191,19 +185,29 @@ export default function Station({
   /** Whether the account menu is open. */
   const [inMenu, setInMenu] = useState(false);
   const offered = useOffer(nav, manages);
-  if (visible && windowName === "invite" && !manages) setVisible(false);
+  if (visible && windowName === "invite" && !manages) hide();
   /** Whose settings are open. */
   const [folderId, setFolderId] = useState<string>();
-  const folder = foldersIn(list.rail ?? []).find((f) => f.folder_id === folderId);
-  if (visible && windowName === "folder" && !folder) setVisible(false);
-  /** Where this person put something last. It is only said while that is so. */
-  const [placed, setPlaced] = useState<{
-    id: string;
-    words: string | undefined;
-  }>();
-  const { isFlat, ...arranging } = arrangeWith(list, nav, (id, words) => setPlaced({ id, words }));
-  const isThere =
-    placed && whereabouts(arranging.rail, list.blocks ?? [], placed.id) === placed.words;
+  const folder = foldersIn(list.rail?.entries ?? []).find((f) => f.folder_id === folderId);
+  if (visible && windowName === "folder" && !folder) hide();
+  const { isFlat, said, notice, ...arranging } = useArranging(list, nav);
+  const takenOff = notice && <TakenOffNotice taken={notice} />;
+  /** Open the form or the question about a block, if they may change it. */
+  const change: Arrange["change"] = (what, id) => {
+    const found = (what === "edit" ? list.blocks : list.saved)?.find((b) => b.block_id === id);
+    if (!found || !managesBlock(current.role, found)) return undefined;
+    if (what === "share" && !sharesBlock(current.role, found, list.saved!)) return undefined;
+    return (opener = document.activeElement) => {
+      openedBy(opener);
+      setTarget(found);
+      // One that needs a decision comes first.
+      const unfinished = list.edits.find(
+        (e) => e.block_id === id && (e.state === "refused" || e.state === "unknown"),
+      );
+      setEditing(unfinished?.id);
+      open(what);
+    };
+  };
   const arrange: Arrange = {
     ...arranging,
     settings(id, opener = document.activeElement) {
@@ -217,64 +221,36 @@ export default function Station({
           openedBy(opener);
           open("reset");
         },
+    change,
   };
   const asking = visible && isQuestion(windowName) && windowName;
   // Nobody removes a name or an address that may not exist.
   const live = list.saved?.find((b) => b.block_id === target?.block_id);
-  // Once the block is gone, by whoever, nothing is left to ask. This is for good.
-  if (asking === "remove" && !sending && list.blocks && !live) setVisible(false);
-  const form = !!asking || (visible && ["add", "invite", "edit", "folder"].includes(windowName));
+  // Once the block is gone or everyone's, by whoever, nothing is left to ask. This is for good.
+  const isDone = (asking === "remove" && !live) || (asking === "share" && !live?.personal);
+  if (isDone && !sending && list.blocks) hide();
+  const inDrawer = visible && windowName === "menu";
+  const form =
+    !!asking || (visible && ["add", "apps", "invite", "edit", "folder"].includes(windowName));
   useOpenForm(form || (visible && windowName === "settings"));
   // By the time a removal is confirmed they may be on another page.
   const leave = useRef<(id: string) => void>(undefined);
   useLayoutEffect(() => {
     leave.current = (id) => {
-      if (id === block) pick("home");
+      if (id === block) nav.go("home");
     };
   });
-  const sheet = useRef<HTMLDivElement>(null);
   const onFocus = useHeldFocus(sheet);
-  const opener = useRef<Element>(null);
-  /**
-   * Return to the button that opened a window, or to the page once that is gone.
-   * Someone quick may already be using another control, which then keeps the keyboard.
-   */
-  const finalFocus = () => {
-    const now = document.activeElement;
-    if (now && now !== document.body && !now.closest('[role="dialog"], [role="alertdialog"]'))
-      return false;
-    const from = opener.current;
-    return from instanceof HTMLElement && from.isConnected && from !== document.body
-      ? from
-      : sheet.current;
-  };
-  const add = manages
-    ? () => {
-        openedBy(document.activeElement);
-        open("add");
-      }
-    : undefined;
-  const manage = (name: "edit" | "remove") => {
-    const blocks = name === "remove" ? list.saved : list.blocks;
-    const found = manages && blocks?.find((b) => b.block_id === block);
-    if (!found) return undefined;
-    return () => {
-      opener.current = document.activeElement;
-      setTarget(found);
-      // One that needs a decision comes first.
-      const unfinished = list.edits.find(
-        (e) => e.block_id === block && (e.state === "refused" || e.state === "unknown"),
-      );
-      setEditing(unfinished?.id);
-      open(name);
-    };
-  };
+  function add(window: "add" | "apps" = "add") {
+    openedBy(document.activeElement);
+    open(window);
+  }
   function review(edit: Edit) {
     if (edit.block_id === WORKSPACE) {
       settings("Workspace");
       return renaming.start();
     }
-    opener.current = document.activeElement;
+    openedBy(document.activeElement);
     setTarget(list.blocks?.find((b) => b.block_id === edit.block_id) ?? (edit.before as Block));
     setEditing(edit.id);
     open("edit");
@@ -285,7 +261,8 @@ export default function Station({
     settings: (from: Element | null) => settings("You", from),
     list,
     arrange,
-    add,
+    add: () => add(),
+    addTitle: addTitle(current.role),
     start: offered && <StartTile {...{ nav, pick }} />,
     account: (
       <AccountMenu {...{ username, switcher, theme, pick, logOut, addresses }} shown={setInMenu} />
@@ -304,7 +281,7 @@ export default function Station({
     home: () => pick("home"),
   });
   const missing = nav.unavailable || (starting && !manages);
-  const stale = unchecked || (list.failed && !!list.blocks);
+  const stale = unchecked || list.outdated || (list.failed && !!list.blocks);
   return (
     // Windows lie over everything in here, whatever layer it has.
     <main className="isolate flex h-dvh flex-col bg-frame" onClickCapture={focusClicked}>
@@ -315,7 +292,7 @@ export default function Station({
       {/* Said from here, because the menu that did it may be gone. One that is still open
           hides everything from a screen reader except what has this attribute. */}
       <p role="status" aria-live="polite" className="sr-only">
-        {isThere && placed.words}
+        {said}
       </p>
       <div className="flex min-h-0 flex-1" onFocus={onFocus}>
         <div className="hidden sm:flex">
@@ -354,6 +331,7 @@ export default function Station({
             <LogOutNotice {...{ logOut, inMenu }} />
             {stale && (
               <StaleNotice
+                outdated={list.outdated}
                 retry={() => {
                   list.refresh();
                   recheck();
@@ -374,20 +352,22 @@ export default function Station({
                 id={block}
                 list={list}
                 home={() => pick("home")}
-                edit={manage("edit")}
-                remove={manage("remove")}
+                back={() => arrange.back(block)}
+                edit={change("edit", block)}
+                share={change("share", block)}
+                remove={change("remove", block)}
               />
             ) : home ? (
               <HomePage
-                {...{ username, search, list, pick }}
-                {...{ arrived, add }}
+                {...{ username, search, list, pick, arrived }}
+                add={rail.add}
                 name={current.name}
                 recent={nav.recent}
               />
             ) : starting ? (
               <StartPage
                 {...{ people, list, addresses, manageAddress }}
-                add={() => add?.()}
+                add={() => add("apps")}
                 invite={() => {
                   openedBy(document.activeElement);
                   open("invite");
@@ -402,7 +382,9 @@ export default function Station({
             )}
           </div>
         </div>
-        <UnsavedEdits list={list} workspace={current} review={review} reviewed={reviewed} />
+        <UnsavedEdits {...{ list, review, reviewed }} workspace={current}>
+          {!inDrawer && takenOff}
+        </UnsavedEdits>
       </div>
       <Dialog.Root
         open={visible && !asking}
@@ -413,12 +395,7 @@ export default function Station({
         }}
       >
         <Dialog.Portal>
-          <Dialog.Backdrop
-            className={cn(
-              "fixed inset-0 bg-(--scrim)",
-              windowName === "menu" && "backdrop-blur-xs",
-            )}
-          />
+          <Scrim className={cn(windowName === "menu" && "backdrop-blur-xs")} />
           {windowName === "menu" ? (
             <PhoneMenu
               rail={rail}
@@ -426,16 +403,16 @@ export default function Station({
               shown={listed}
               show={setListed}
               pages={pageList}
+              notice={takenOff}
               finalFocus={() => menu.current ?? sheet.current}
             />
           ) : windowName === "tabs" ? (
             <PhoneTabs {...{ nav, close, finalFocus }} blocks={list.blocks} />
-          ) : windowName === "add" ? (
-            <AddBlock
+          ) : windowName === "add" || windowName === "apps" ? (
+            <AddApps
               {...{ list, close, finalFocus }}
+              title={windowName === "apps" ? startApps : addTitle(current.role)}
               workspace={current}
-              // Whoever is getting started has another step there.
-              added={(id) => (starting ? close() : pick(blockPlace(id)))}
               pending={sending}
               setPending={setSending}
             />
@@ -451,25 +428,33 @@ export default function Station({
             />
           ) : windowName === "folder" && folder ? (
             <FolderSettings key={folderId} {...{ folder, close, finalFocus }} act={arrange.act} />
-          ) : windowName === "settings" ? (
+          ) : windowName === "settings" || (asking && windows.fromSettings) ? (
+            // Settings are still closing while a question takes their place.
             <SettingsWindow
+              page={settingsPage}
+              setPage={setSettingsPage}
+              initialFocus={windows.settingsFocus}
               {...{
-                scope,
-                setScope,
                 username,
                 sessions,
                 instance,
                 theme,
                 look,
                 switcher,
-                finalFocus,
               }}
+              finalFocus={asking ? false : finalFocus}
               team={team(current)}
               details={<WorkspaceDetails {...{ list, renaming }} workspace={current} />}
+              blocks={
+                manages && (
+                  <BlockSettings {...{ list, change }} workspace={current} add={rail.add} />
+                )
+              }
             />
           ) : (
             <SearchWindow
-              {...{ list, switcher, settings, pick, add, finalFocus }}
+              {...{ list, switcher, settings, pick, finalFocus }}
+              add={rail.add}
               recent={nav.recent}
             />
           )}

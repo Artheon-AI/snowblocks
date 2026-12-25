@@ -20,5 +20,5 @@ pub(crate) use live::Live;
 pub(crate) use migrate::{
     BEHIND, EARLIER, FOREIGN, INTERRUPTED, MIGRATOR, NEWER, OTHER_SCRIPTS, Problem,
 };
-pub(crate) use request::{json_request, request, session_name, session_token};
+pub(crate) use request::{json_request, readable, request, session_name, session_token};
 pub(crate) use turn::{Change, Operation, Recorded, Taken, Turn, Write};

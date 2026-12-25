@@ -1,0 +1,84 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.block, c.removed, c.personal_block, now.version AS \"version?\",\n            CASE WHEN now.id IS NOT NULL THEN block_record(now) END AS \"now?\",\n            at.mark AS \"mark?\"\n        FROM changes c LEFT JOIN blocks now ON now.id = c.personal_block\n        LEFT JOIN changes at ON at.workspace_id = c.workspace_id AND at.position = now.version\n        WHERE c.workspace_id = $1 AND c.position = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "block",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "changes",
+            "name": "block"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "removed",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "changes",
+            "name": "removed"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "personal_block",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "changes",
+            "name": "personal_block"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "version?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "blocks",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "now?",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "mark?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "changes",
+            "name": "mark"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      null,
+      true
+    ]
+  },
+  "hash": "8fd5b2ee3cf7ed65fb2aec35eb7a9994a30484ba472932b2189218204bd10969"
+}

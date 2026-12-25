@@ -1,11 +1,16 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import {
   ArrowRight,
+  CircleMinus,
   Ellipsis,
   Folder as FolderIcon,
+  Pencil,
   Plus,
   RotateCw,
+  Share2,
+  Trash2,
   TriangleAlert,
+  UserRound,
 } from "lucide-react";
 import {
   useId,
@@ -27,7 +32,7 @@ import type { Navigation } from "@/features/tabs/use-navigation";
 import { blockIn, blockPlace } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { Shown } from "@/sync/edits";
-import { dropped, folderOf, foldersIn, idOf, perform, type Folder } from "@/sync/layout";
+import { blocksIn, dropped, folderOf, foldersIn, idOf, perform, type Folder } from "@/sync/layout";
 import {
   countOf,
   FolderItems,
@@ -74,6 +79,7 @@ export function RailBlocks({
   list,
   arrange,
   add,
+  addTitle,
   scroller,
 }: {
   nav: Navigation;
@@ -82,11 +88,13 @@ export function RailBlocks({
   oneTab: boolean;
   list: WorkspaceBlocks;
   arrange: Arrange;
-  add: (() => void) | undefined;
+  add: () => void;
+  addTitle: string;
   scroller: RefObject<HTMLElement | null>;
 }) {
   const { blocks, failed, checking, refresh, arranging } = list;
-  const { rail, isOpen, show } = arrange;
+  const { isOpen, show } = arrange;
+  const { entries: rail } = arrange.rail;
   const progressId = useId();
   const place = blockIn(nav.tab.place);
   const byId = new Map(blocks?.map((b) => [b.block_id, b]));
@@ -95,7 +103,8 @@ export function RailBlocks({
     scroller,
     rail: list.rail,
     open: folders.filter((f) => isOpen(f.folder_id)).map((f) => f.folder_id),
-    moves: (id, to) => !!blocks && perform(rail, dropped(rail, id, to), blocks) !== rail,
+    moves: (id, to) =>
+      !!blocks && perform(arrange.rail, dropped(rail, id, to), blocks) !== arrange.rail,
     drop: arrange.drop,
   });
 
@@ -106,10 +115,19 @@ export function RailBlocks({
     tileIn(scroller.current, id) ??
     tileIn(scroller.current, folderOf(rail, id)?.folder_id ?? id) ??
     null;
+  /** The blocks beside one that was just taken off, nearest first. They get its keyboard. */
+  const beside = useRef<string[]>([]);
+  const nextTo = () => beside.current.map(tileFor).find(Boolean) ?? null;
   useLayoutEffect(() => {
     if (used.current?.element.isConnected === false && document.activeElement === document.body)
-      tileFor(used.current.id)?.focus();
+      (tileFor(used.current.id) ?? nextTo())?.focus();
   });
+  function takeOff(id: string) {
+    const all = blocksIn(rail);
+    const at = all.indexOf(id);
+    beside.current = [...all.slice(at + 1), ...all.slice(0, at).toReversed()];
+    arrange.takeOff(id);
+  }
 
   // One menu for all tiles, so that it stays while what it is about changes place.
   const [menu, setMenu] = useState<{ id: string | undefined; open: boolean }>({
@@ -134,7 +152,8 @@ export function RailBlocks({
       ({ act }) =>
         ("place" in act && act.place === id) ||
         ("group" in act && [act.group, act.folder].includes(id)) ||
-        ("dress" in act && act.dress === id),
+        ("dress" in act && act.dress === id) ||
+        ("back" in act && act.back === id),
     );
     if (own.some((a) => a.state === "unknown")) return "unconfirmed";
     return own.some((a) => a.slow && a.state === "sending") ? "saving" : undefined;
@@ -161,10 +180,15 @@ export function RailBlocks({
         key={id}
         type="button"
         {...dragging(id)}
-        title={[block.name, hostOf(block), progress && progressNames[progress]]
+        title={[
+          block.name,
+          hostOf(block),
+          block.personal && "personal",
+          progress && progressNames[progress],
+        ]
           .filter(Boolean)
           .join(", ")}
-        aria-label={`${block.name}, opens ${hostOf(block)} outside Snowblocks`}
+        aria-label={`${block.name}, opens ${hostOf(block)} outside Snowblocks${block.personal ? ", personal" : ""}`}
         aria-describedby={progress && progressId + id}
         aria-current={place === id ? "page" : undefined}
         onClick={(event) => pick(blockPlace(id), event.metaKey || event.ctrlKey)}
@@ -172,10 +196,15 @@ export function RailBlocks({
       >
         <BlockMark
           block={{ ...block, ...(progress && { progress }) }}
-          className={cn("tile-rail text-(length:--rail-letter) leading-[1.45]", mark, glyphSize)}
+          className={cn(
+            "tile-rail text-(length:--rail-letter) leading-[1.45] [--plate-zoom:1]",
+            mark,
+            glyphSize,
+          )}
         />
         <span className={cn(badge, "top-[calc(-1*var(--rail-badge-out))] text-icon")}>
-          <OpensOutside />
+          {/* One mark, never two. Whoever added it knows that it opens outside. */}
+          {block.personal ? <UserRound className="[--icon-stroke:2]" /> : <OpensOutside />}
         </span>
         <ProgressBadge progress={progress} id={progressId + id} />
       </button>
@@ -235,11 +264,11 @@ export function RailBlocks({
               )}
             >
               {inside.slice(0, 4).map((one) => {
-                const { name, paint, glyph } = byId.get(one)!;
+                const { name, app, paint, glyph } = byId.get(one)!;
                 return (
                   <BlockMark
                     key={one}
-                    block={{ name, paint, glyph: glyph ?? null }}
+                    block={{ name, app: app ?? null, paint, glyph: glyph ?? null }}
                     className="size-full text-(length:--rail-mini-letter) [&_svg]:size-[1.25em]"
                   />
                 );
@@ -263,11 +292,14 @@ export function RailBlocks({
   function finalFocus() {
     const now = document.activeElement;
     if (now && now !== document.body && !now.closest('[role="menu"]')) return false;
-    return (menu.id && tileFor(menu.id)) || true;
+    return (menu.id && tileFor(menu.id)) || nextTo() || true;
   }
   let items: ReactNode = null;
   if (block) {
     const id = block.block_id;
+    const edit = arrange.change("edit", id);
+    const share = arrange.change("share", id);
+    const remove = arrange.change("remove", id);
     items = (
       <>
         <ContextMenu.Group aria-label={block.name}>
@@ -285,6 +317,34 @@ export function RailBlocks({
         <MenuRule />
         <MoveSubmenu id={id} arrange={here} />
         {home && <FolderSubmenu folder={home} arrange={here} />}
+        <MenuRule />
+        <ContextMenu.Group aria-label="Change">
+          {edit && (
+            <MenuItem onClick={() => edit(tileFor(id))}>
+              <Pencil />
+              Edit…
+            </MenuItem>
+          )}
+          {share && (
+            <MenuItem onClick={() => share(tileFor(id))}>
+              <Share2 />
+              Share with everyone…
+            </MenuItem>
+          )}
+          {/* A personal block is on no other rail, so it is removed and not taken off. */}
+          {!block.personal && (
+            <MenuItem onClick={() => takeOff(id)}>
+              <CircleMinus />
+              Remove from my rail
+            </MenuItem>
+          )}
+          {remove && (
+            <MenuItem onClick={() => remove(tileFor(id))}>
+              <Trash2 />
+              {block.personal ? "Remove…" : "Remove from workspace…"}
+            </MenuItem>
+          )}
+        </ContextMenu.Group>
         <MenuRule />
       </>
     );
@@ -377,11 +437,11 @@ export function RailBlocks({
           <RotateCw />
         </button>
       )}
-      {add && blocks && (
+      {blocks && (
         <button
           type="button"
-          title="Add a block"
-          aria-label="Add a block"
+          title={addTitle}
+          aria-label={addTitle}
           onClick={add}
           className={cn(
             tile,

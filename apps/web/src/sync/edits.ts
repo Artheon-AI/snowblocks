@@ -2,6 +2,7 @@ import { newer, type Layout } from "./layout";
 import type { Point, Snapshot } from "./live";
 import { first } from "./queue";
 import {
+  isShared,
   WORKSPACE,
   type Block,
   type Change,
@@ -29,12 +30,12 @@ export type Shown<R extends Editable = Block> = R & {
  */
 export function saved({ position, blocks }: Snapshot, { confirmed }: Work): Block[] {
   const newer = Object.values(confirmed).flatMap((b) => (b && b.version > position ? [b] : []));
-  return [
-    ...blocks
-      .filter((b) => confirmed[b.block_id] !== null)
-      .map((b) => newer.find((n) => n.block_id === b.block_id) ?? b),
-    ...newer.filter((n) => !blocks.some((b) => b.block_id === n.block_id)),
-  ];
+  const stays = (b: Block) => {
+    const now = newer.find((n) => n.block_id === b.block_id) ?? b;
+    return isShared(b, now) ? [] : [now];
+  };
+  const kept = blocks.filter((b) => confirmed[b.block_id] !== null).flatMap(stays);
+  return [...kept, ...newer.filter((n) => !kept.includes(n))];
 }
 
 /** This member's layout as it is saved, by the same two sources. Its version says which is newer. */
@@ -54,8 +55,12 @@ export const fieldsOf = (edit: { set: Partial<Details> }) => Object.keys(edit.se
 /** Whether a value saved in a field is one the person has not seen there. */
 export const isNews = (field: Field, block: Partial<Details>, saw: Seen) =>
   !(saw[field] as readonly unknown[] | undefined)?.includes(block[field]);
-/** Whether nobody saved anything else where this edit goes. The instance checks the same. */
-export const fits = (edit: Edit, block: Partial<Details>) =>
+/**
+ * Whether nobody saved anything else where this edit goes, and it is still for whom it was made.
+ * The instance checks the same.
+ */
+export const fits = (edit: Edit, block: Partial<Block>) =>
+  !isShared(edit.before, block) &&
   fieldsOf(edit).every((f) => block[f] === edit.set[f] || !isNews(f, block, edit.saw));
 /** Whether an instance could accept these values. It decides, but nothing it refuses shows. */
 function plausible({ name, destination }: Partial<Details>) {
@@ -223,6 +228,8 @@ export function refuse(edits: Edit[], id: string, problem: Problem): Edit[] {
   const refused: Edit = {
     ...edit,
     ...{ state: "refused", problem, set },
+    // Some of it may still be from when the block was only theirs.
+    ...(older && "before" in older && older.before.personal && { before: older.before }),
     saw: { ...older?.saw, ...newest.saw },
     ...(before && { joined: [...(before.joined ?? []), before.id] }),
   };

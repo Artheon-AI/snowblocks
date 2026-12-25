@@ -5,7 +5,7 @@ use clap::{Arg, value_parser};
 use serde_json::{Map, Value, json};
 use tokio::time::{Instant, sleep, timeout_at};
 
-use crate::block::seen;
+use crate::block::{marked, seen};
 use crate::operations::Values;
 use crate::outcome::Outcome;
 use crate::output::{Here, note_text};
@@ -97,8 +97,12 @@ pub(crate) async fn run(work: &mut Work<'_>) -> Result<Value, Outcome> {
             Ok(json!({ "ended": why, "changes": changes, "position": position }))
         };
         if let Value::Array(changes) = answer["changes"].take() {
-            for change in changes {
-                work.print(&told(&change, &mut known, after.is_none()), event)?;
+            for (at, change) in changes.iter().enumerate() {
+                let later = &changes[at + 1..];
+                let Some(told) = told(change, later, &mut known, after.is_none()) else {
+                    continue;
+                };
+                work.print(&told, event)?;
                 count += 1;
                 // Another one in the same answer comes after this position, for the next time.
                 if most.is_some_and(|most| count >= most) {
@@ -122,17 +126,31 @@ fn id(block: &Value) -> String {
     block["block_id"].as_str().unwrap_or_default().to_owned()
 }
 
-/// One change as an answer shows it. `whole` says that everything from before is known.
-fn told(change: &Value, known: &mut Map<String, Value>, whole: bool) -> Value {
+/// One change as an answer shows it, which goes on with `later`. `whole` says that everything from
+/// before is known. Of a personal block the instance tells only how it is now, once for each change
+/// to it. That is shown with the last of them, so whoever goes on from there does not hear it again.
+fn told(
+    change: &Value,
+    later: &[Value],
+    known: &mut Map<String, Value>,
+    whole: bool,
+) -> Option<Value> {
+    let removed = &change["removed"];
+    if change["block"]["version"].as_i64() > change["position"].as_i64()
+        || (removed.is_string() && later.iter().any(|change| change["removed"] == *removed))
+    {
+        return None;
+    }
     let mut told = json!({ "position": change["position"] });
     if change["block"].is_object() {
         let block = &change["block"];
         let before = known.insert(id(block), block.clone());
         told["change"] = match &before {
-            Some(_) => "edited",
-            None if whole => "added",
+            Some(before) if before["personal"] == true && block["personal"] != true => "shared",
+            Some(Value::Object(_)) => "edited",
+            _ if whole => "added",
             // Nobody can tell whether it was there.
-            None => "saved",
+            _ => "saved",
         }
         .into();
         told["block"] = block.clone();
@@ -141,7 +159,7 @@ fn told(change: &Value, known: &mut Map<String, Value>, whole: bool) -> Value {
         }
     } else if let Some(id) = change["removed"].as_str() {
         told["change"] = "removed".into();
-        let block = known.remove(id);
+        let block = known.insert(id.to_owned(), Value::Null);
         told["block"] = block.unwrap_or_else(|| json!({ "block_id": id }));
     } else if change["workspace"].is_object() {
         told["change"] = "renamed".into();
@@ -149,17 +167,21 @@ fn told(change: &Value, known: &mut Map<String, Value>, whole: bool) -> Value {
     } else {
         told["change"] = "arranged".into();
     }
-    told
+    Some(told)
 }
 
 fn event(change: &Value) -> Text {
     let block = &change["block"];
     let id = block["block_id"].as_str().unwrap_or_default();
-    let name = block["name"].as_str().unwrap_or(id);
+    let name = match block["name"].as_str() {
+        Some(_) => &marked(block),
+        None => id,
+    };
     let was = change["was"]["name"].as_str();
     match change["change"].as_str().unwrap_or_default() {
         "added" => Text::event("+", &format!("Added {name}")),
         "removed" => Text::event("-", &format!("Removed {name}")),
+        "shared" => Text::event("+", &format!("Shared {name} with everyone")),
         "arranged" => Text::event("~", "Arranged your own rail"),
         "renamed" => {
             let name = change["workspace"]["name"].as_str().unwrap_or_default();
@@ -179,4 +201,49 @@ pub(crate) fn ended(answer: &Value, here: &Here) -> Text {
     };
     let after = format!("block watch --after {}", answer["position"]);
     Text::default().line(&count).next(&here.command(&after))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Added at 1 and edited at 3, and someone missed both. Whoever goes on from any position of
+    /// theirs hears of each state once.
+    #[test]
+    fn a_personal_block_is_told_once_as_it_is_now() {
+        let now = json!({ "block_id": "A", "version": 3, "name": "Mail", "personal": true });
+        let mut known = Map::new();
+        let mut told = |change: Value, whole| {
+            let told = told(&change, &[], &mut known, whole);
+            told.map(|told| event(&told).render_event(false))
+        };
+        assert_eq!(told(json!({ "position": 1, "block": now }), true), None);
+        let last = told(json!({ "position": 3, "block": now }), true);
+        assert_eq!(last.unwrap(), "  + Added Mail, personal\n");
+        let gone = |position| json!({ "position": position, "removed": "A" });
+        assert_eq!(told(gone(4), true).unwrap(), "  - Removed Mail, personal\n");
+        // Shared at 8 and renamed at 9. A device that was away hears first how it is by then.
+        let own = json!({ "block_id": "C", "version": 6, "name": "Post", "personal": true });
+        assert!(told(json!({ "position": 6, "block": own }), true).is_some());
+        let block = |version, name| json!({ "block_id": "C", "version": version, "name": name, "personal": false });
+        assert_eq!(
+            told(json!({ "position": 7, "block": block(9, "Team") }), true),
+            None
+        );
+        let shared = told(json!({ "position": 8, "block": block(8, "Post") }), true);
+        assert_eq!(shared.unwrap(), "  + Shared Post with everyone\n");
+        let edited = told(json!({ "position": 9, "block": block(9, "Team") }), true);
+        assert_eq!(edited.unwrap(), "  ~ Changed Post, now Team\n");
+    }
+
+    /// Added, edited and removed while nobody watched. All of it says that it is gone.
+    #[test]
+    fn a_personal_block_that_is_gone_is_told_once() {
+        let gone = |id| json!({ "position": 1, "removed": id });
+        let mut known = Map::new();
+        let mut told = |later: &[Value]| told(&gone("B"), later, &mut known, false);
+        assert_eq!(told(&[gone("A"), gone("B")]), None);
+        let last = told(&[gone("A")]).unwrap();
+        assert_eq!(event(&last).render_event(false), "  - Removed B\n");
+    }
 }

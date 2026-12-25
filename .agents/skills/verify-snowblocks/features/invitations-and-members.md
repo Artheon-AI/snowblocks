@@ -60,7 +60,7 @@ just snowblocks workspace list --as lena
 
 Lena has an account, is signed in and is a Viewer. She stays until the next `just fresh`. The commands for people leave joining as a new person to the browser and the app, so this uses `api`.
 
-In a browser as `adam`, **Invite a teammate** has **Role for the invitation** and **Create link**. Open the address in **Link for an Editor** in a session where nobody is signed in. **Join Tidewell** names Adam and the role. Fill **Username**, **Email address** and **Password** and choose **Create account and join**. The new member lands in Tidewell, and Adam's open settings show them under **Team** and **Accepted by** under **Invitations** without a reload. Change **Role of** that member to Admin, and **Add a block** appears in their rail. After **Remove**, their page says **Your access to this workspace ended**.
+In a browser as `adam`, **Invite a teammate** has **Role for the invitation** and **Create link**. Open the address in **Link for an Editor** in a session where nobody is signed in. **Join Tidewell** names Adam and the role. Fill **Username**, **Email address** and **Password** and choose **Create account and join**. The new member lands in Tidewell, and Adam's open settings show them under **Team** and **Accepted by** under **Invitations** without a reload. Change **Role of** that member to Admin, and **Edit** appears on the page of every block. After **Remove**, their page says **Your access to this workspace ended**.
 
 ## Gotchas
 

@@ -9,8 +9,10 @@ import { networkInterfaces, tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { LEVEL } from "@snowblocks/api-client";
 import { chromium, webkit, type BrowserContext, type Page, type Request } from "playwright";
 
+import { addOwn } from "./blocks.mts";
 import {
   claim,
   currentActor,
@@ -231,9 +233,10 @@ async function inviteNewcomer(page: Page, host: Hosted) {
 async function findBlock(page: Page, home: string) {
   await page.getByRole("button", { name: "Open navigation" }).tap();
   await page.getByRole("button", { name: "Add a block" }).tap();
-  await page.getByLabel("Name", { exact: true }).fill("CRM");
-  await page.getByLabel("Web address").fill("crm.example");
-  await page.getByRole("button", { name: "Add block", exact: true }).tap();
+  await addOwn(page, "CRM", "crm.example");
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Open navigation" }).tap();
+  await page.getByRole("button", { name: /^CRM, opens/ }).tap();
   await heading(page, "CRM").waitFor();
   const link = page.url();
   await page.goto(home);
@@ -258,7 +261,7 @@ async function followLive(page: Page, host: Hosted, link: string, kept: boolean)
   const listed = await page
     .context()
     .request.post(`${host.origin}/api/workspaces/${workspace.workspace_id}/blocks`, {
-      headers: { origin: host.origin },
+      headers: { origin: host.origin, ...LEVEL },
       data: { workspace, seen: [] },
     });
   type Block = { block_id: string; version: number; name: string };
@@ -275,7 +278,7 @@ async function followLive(page: Page, host: Hosted, link: string, kept: boolean)
     const reply = await page
       .context()
       .request.post(`${host.origin}/api/workspaces/${workspace.workspace_id}/blocks/edit`, {
-        headers: { origin: host.origin },
+        headers: { origin: host.origin, ...LEVEL },
         data: {
           ...{ workspace, operation_id: crypto.randomUUID(), block_id: block.block_id },
           ...{ version: block.version, set: { name } },

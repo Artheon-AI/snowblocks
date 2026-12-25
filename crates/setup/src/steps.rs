@@ -1,6 +1,7 @@
 //! What setup does, in this order. Each step looks whether it is done already.
 use std::fs;
 use std::io::{self, Write};
+use std::net::Ipv4Addr;
 use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
@@ -11,7 +12,7 @@ use snowblocks_release::{Part, Release, Releases, Version};
 use tokio::time::{Instant, sleep};
 
 use crate::Problem;
-use crate::files::{caddyfile, sign_in_map, sign_in_rules, write};
+use crate::files::{CADDY, MAP, RULES, caddyfile, sign_in_map, sign_in_rules, write};
 use crate::look::refused;
 use crate::plan::{Connect, Plan};
 use crate::reach::{has_certificate, readiness};
@@ -21,10 +22,10 @@ use crate::system::{SERVER, Service, System, Who};
 pub const LINK_WORKS_FOR: Duration = Duration::from_mins(30);
 
 /// How long a program may take until it answers.
-const STARTING: Duration = Duration::from_secs(120);
+pub(crate) const STARTING: Duration = Duration::from_secs(120);
 /// How long the first certificate may take. It is mostly there within seconds.
 const CERTIFYING: Duration = Duration::from_secs(90);
-const PAUSE: Duration = Duration::from_millis(250);
+pub(crate) const PAUSE: Duration = Duration::from_millis(250);
 
 /// What just got done, for whoever watches.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,13 +95,13 @@ pub async fn install(
 }
 
 /// Two at once would undo each other. The system ends this with the program, however that ends.
-fn only_one(file: &Path) -> Result<fs::File, Problem> {
+pub(crate) fn only_one(file: &Path) -> Result<fs::File, Problem> {
     let lock = fs::File::create(file).map_err(|e| Problem::failed("Making a file", e))?;
     match rustix::fs::flock(&lock, FlockOperation::NonBlockingLockExclusive) {
         Ok(()) => Ok(lock),
         Err(rustix::io::Errno::WOULDBLOCK) => Err(Problem::new(
             "setup_runs",
-            "Another setup runs on this machine.",
+            "Setup or another command changes the server on this machine right now.",
             "Wait until it is done, then run this again.",
         )),
         Err(error) => Err(Problem::failed("Waiting for another setup", error)),
@@ -144,8 +145,7 @@ async fn database(system: &dyn System, new: bool) -> Result<(), Problem> {
     } else {
         create(system, &data)?;
     }
-    let [rules, map] =
-        ["postgres-access.conf", "postgres-accounts.conf"].map(|n| layout.setting(n));
+    let [rules, map] = [RULES, MAP].map(|name| layout.setting(name));
     let changed = [
         save(&rules, &sign_in_rules())?,
         save(&map, &sign_in_map(system))?,
@@ -168,6 +168,7 @@ async fn database(system: &dyn System, new: bool) -> Result<(), Problem> {
         ]
         .concat(),
         environment: Vec::new(),
+        reads: vec![rules, map],
     };
     system.serve(&service, new || changed.contains(&true))?;
     let end = Instant::now() + STARTING;
@@ -178,7 +179,7 @@ async fn database(system: &dyn System, new: bool) -> Result<(), Problem> {
             return Ok(());
         }
         if Instant::now() > end {
-            return Err(does_not_answer(system, Who::Database, "The database"));
+            return Err(does_not_answer(Who::Database, "The database"));
         }
         sleep(PAUSE).await;
     }
@@ -303,6 +304,7 @@ async fn server(system: &dyn System, plan: &Plan, new: bool) -> Result<(), Probl
         program: system.layout().program(SERVER),
         arguments: Vec::new(),
         environment: environment(system, plan),
+        reads: Vec::new(),
     };
     system.serve(&service, new)?;
     let end = Instant::now() + STARTING;
@@ -310,18 +312,11 @@ async fn server(system: &dyn System, plan: &Plan, new: bool) -> Result<(), Probl
         let answer = readiness(&plan.own_address()).await;
         match answer.as_ref().map(|answer| answer.status.as_str()) {
             Some("needs_attention") => {
-                return Err(Problem::new(
-                    "needs_attention",
-                    "Snowblocks cannot use its database. Waiting does not help.",
-                    format!(
-                        "Its log says why and what to do: {}. Then run setup again.",
-                        system.log(Who::Server)
-                    ),
-                ));
+                return Err(needs_attention());
             }
             Some(status) if status != "starting" => return Ok(()),
             _ if Instant::now() > end => {
-                return Err(does_not_answer(system, Who::Server, "Snowblocks"));
+                return Err(does_not_answer(Who::Server, "Snowblocks"));
             }
             _ => sleep(PAUSE).await,
         }
@@ -340,7 +335,7 @@ async fn web(system: &dyn System, plan: &Plan, new: bool) -> Result<bool, Proble
             None => true,
         });
     };
-    let file = layout.setting("Caddyfile");
+    let file = layout.setting(CADDY);
     let changed = save(&file, &settings)?;
     let folder = layout.web().display().to_string();
     let service = Service {
@@ -356,6 +351,7 @@ async fn web(system: &dyn System, plan: &Plan, new: bool) -> Result<bool, Proble
             ("XDG_CONFIG_HOME", folder.clone()),
             ("XDG_DATA_HOME", folder),
         ],
+        reads: vec![file],
     };
     let ran = system.runs(Who::Web);
     system.serve(&service, new || changed)?;
@@ -367,33 +363,59 @@ async fn web(system: &dyn System, plan: &Plan, new: bool) -> Result<bool, Proble
     let end = Instant::now() + CERTIFYING;
     while !has_certificate(*address) {
         if Instant::now() > end {
-            return Err(Problem::new(
-                "not_reachable",
-                format!("Snowblocks runs, but nobody can open https://{address} yet."),
-                format!(
-                    "Let's Encrypt has to reach this server at the ports 80 and 443 to confirm its \
-                     address. Open both in the firewall of your provider and of this server, and \
-                     check that {address} is its public address. If it is another one, name it with \
-                     --ip. Then run setup again. What went \
-                     wrong is in the log: {}",
-                    system.log(Who::Web)
-                ),
-            ));
+            return Err(not_reachable(*address));
         }
         sleep(PAUSE).await;
     }
     Ok(true)
 }
 
-fn does_not_answer(system: &dyn System, who: Who, name: &str) -> Problem {
+/// The command that shows what one of them says.
+pub(crate) fn log(who: Who) -> String {
+    match who {
+        Who::Server => "snowblocks server logs".to_owned(),
+        _ => format!("snowblocks server logs {}", who.name()),
+    }
+}
+
+pub(crate) fn needs_attention() -> Problem {
+    Problem::new(
+        "needs_attention",
+        "Snowblocks cannot use its database. Waiting does not help.",
+        format!(
+            "Its log says why and what to do: {}. Then run setup again.",
+            log(Who::Server)
+        ),
+    )
+}
+
+pub(crate) fn not_reachable(address: Ipv4Addr) -> Problem {
+    Problem::new(
+        "not_reachable",
+        format!("Snowblocks runs, but nobody can open https://{address} yet."),
+        format!(
+            "Let's Encrypt has to reach this server at the ports 80 and 443 to confirm its \
+             address. Open both in the firewall of your provider and of this server, and check \
+             that {address} is its public address. If it is another one, name it with --ip. Then \
+             run setup again. What went wrong is in the log: {}",
+            log(Who::Web)
+        ),
+    )
+}
+
+fn does_not_answer(who: Who, name: &str) -> Problem {
     Problem::new(
         "no_answer",
         format!("{name} was started and does not answer."),
-        format!(
-            "Its log says why: {}. Then run setup again.",
-            system.log(who)
-        ),
+        format!("Its log says why: {}. Then run setup again.", log(who)),
     )
+}
+
+/// The server program for one task, as the account and with the settings that it runs with.
+pub(crate) fn as_server(system: &dyn System, plan: &Plan) -> Command {
+    let mut command = system.run_as(Who::Server, &system.layout().program(SERVER));
+    command.envs(environment(system, plan));
+    command
 }
 
 /// A new link that makes the first account, which ends every earlier one. None once somebody has
@@ -403,11 +425,11 @@ fn does_not_answer(system: &dyn System, who: Who, name: &str) -> Problem {
 /// Says why the server could not make one.
 pub async fn link(system: &dyn System, plan: &Plan) -> Result<Option<String>, Problem> {
     let answer = readiness(&plan.own_address()).await;
-    let answer = answer.ok_or_else(|| does_not_answer(system, Who::Server, "Snowblocks"))?;
+    let answer = answer.ok_or_else(|| does_not_answer(Who::Server, "Snowblocks"))?;
     if answer.status != "setup_required" {
         return Ok(None);
     }
-    let mut asks = system.run_as(Who::Server, &system.layout().program(SERVER));
-    asks.arg("--setup-link").envs(environment(system, plan));
+    let mut asks = as_server(system, plan);
+    asks.arg("--setup-link");
     finish("Making the link", asks.output()).map(Some)
 }

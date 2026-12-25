@@ -158,7 +158,7 @@ A page also notices when the instance went back to an earlier copy of its databa
 
 ### Set up a server
 
-`snowblocks setup` makes a machine with Debian 12, Ubuntu 24.04 or newer a server that others open over the internet, without a domain. It installs Snowblocks, a PostgreSQL and a Caddy as services and ends with a link for the first account. [Set up a server](docs/server.md) explains it, also for whoever has a proxy already. Whoever uses Docker can [run Snowblocks with Docker Compose](docs/compose.md) beside their other services. There is no release to download yet, so today both run only in the containers of `just test-release`. What follows is for an instance from a checkout.
+`snowblocks setup` makes a machine with Debian 12, Ubuntu 24.04 or newer a server that others open over the internet, without a domain. It installs Snowblocks, a PostgreSQL and a Caddy as services and ends with a link for the first account. `snowblocks server` looks after it later: whether it runs, its logs, a lost password, and removing it. [Set up a server](docs/server.md) explains all of it, also for whoever has a proxy already. Whoever uses Docker can [run Snowblocks with Docker Compose](docs/compose.md) beside their other services. There is no release to download yet, so today both run only in the containers of `just test-release`. What follows is for an instance from a checkout.
 
 ### Open an instance from a phone
 
@@ -257,6 +257,8 @@ On the phone:
 ### Recover administrator access
 
 If there is another administrator, they can [make a link for a new password](docs/accounts.md#someone-forgot-their-password), and you need nothing here.
+
+On a server that `snowblocks setup` made, run [`snowblocks server recover`](docs/server.md#an-administrator-lost-the-password). What follows is for an instance from a checkout.
 
 With the instance running, use `just recover-admin` on its host in the same checkout. Check the target first if you set `SNOWBLOCKS_DATABASE_SOCKET`. Access to that private PostgreSQL socket gives operator authority. Enter the username or email address of the administrator and a new password twice at the hidden password prompts. Use 15–256 characters, and no common password, repeated pattern or the name you entered.
 
@@ -562,7 +564,7 @@ Snowblocks uses a virtual Cargo workspace ([Cargo.toml](Cargo.toml), Rust 2024, 
 - `packages/api-client` — OpenAPI contract and shared typed TypeScript client (`@snowblocks/api-client`).
 - `crates/local` — shared Rust listener settings, loopback validation and tracing configuration.
 - `crates/release` — gets the files of a release and refuses what we did not sign.
-- `crates/setup` — sets up a server: what to look at first, the steps, and what differs between systems.
+- `crates/setup` — sets up a server, looks after it and removes it: what to look at first, the steps, and what differs between systems.
 - `blocks/<name>/core` and `blocks/<name>/web` *(added with each native block)* — each future native block keeps its Rust crate (`core`) and React/TypeScript package (`web`) together as sibling packages, independent of sibling block implementations. Add Cargo and Bun workspace members when the first matching package is created.
 
 ## Research

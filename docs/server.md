@@ -28,7 +28,7 @@ If you have a proxy already, see [Behind your own proxy](#behind-your-own-proxy)
 
 Before it changes anything it says what it will do and asks whether to go on. Only then it needs your password, for `sudo`.
 
-At the end there is a link. Whoever opens it first and creates an account looks after this Snowblocks, so give it to nobody. It works once, for 30 minutes. Opening it does not use it up. You can also paste it into the desktop app. When it has expired, run setup again for a new one. Once there is an account, setup gives no more links.
+At the end there is a link. Whoever opens it first and creates an account looks after this Snowblocks, so give it to nobody. It works once, for 30 minutes. Opening it does not use it up. You can also paste it into the desktop app. When it has expired, `snowblocks server setup-code` gives a new one. Once there is an account, setup gives no more links.
 
 ### Without a question
 
@@ -64,7 +64,7 @@ To change how people connect, give the new answer, such as `snowblocks setup --p
 | `snowblocks-database` | PostgreSQL, only for Snowblocks | `snowblocks-database` | A socket in `/run/snowblocks` |
 | `snowblocks-web` | Caddy, only with `--connect direct` | `snowblocks-web` | The ports 80 and 443 |
 
-They start with the machine. `sudo journalctl -u snowblocks` shows what one of them says.
+They start with the machine. [Look after it](#look-after-it) shows how to stop them, read what they say and more.
 
 | Folder | What is in it |
 | --- | --- |
@@ -75,6 +75,55 @@ They start with the machine. `sudo journalctl -u snowblocks` shows what one of t
 Nobody else on the machine can read the database, connect to it or read the certificates. There is no password for the database: PostgreSQL asks the system who connects. A PostgreSQL that you have already is neither used nor disturbed.
 
 Setup writes these files again whenever it runs. To change a service, use `sudo systemctl edit snowblocks`, which has a file of its own.
+
+## Look after it
+
+These commands work on the machine itself, without signing in to Snowblocks. All but `status` and a plain `autostart` need the administrator of the machine, and use `sudo`.
+
+| Command | What it does |
+| --- | --- |
+| `snowblocks server status` | Says whether Snowblocks and each of its services run. If not, it names the first thing that is wrong and the command that helps. The exit code is 1 then |
+| `snowblocks server start` | Starts what does not run, and waits until Snowblocks answers |
+| `snowblocks server stop` | Stops all of it. It starts again with the machine |
+| `snowblocks server restart` | Starts all of it anew |
+| `snowblocks server logs` | Shows the last 50 lines of Snowblocks. `logs database` and `logs web` show the others, `--lines 200` shows more, and `--follow` goes on |
+| `snowblocks server autostart off` | From now on it does not start with the machine. `on` changes it back, and without a word it says how it is |
+| `snowblocks server setup-code` | Gives a new link for the first account, as long as nobody has one |
+| `snowblocks server recover` | Sets a new password for an administrator who cannot sign in any more |
+
+Each of them answers in JSON with `--json`, and wherever there is no terminal.
+
+No log holds a password, a link or a session. The system keeps the logs, also of a Snowblocks that was removed, for as long as it is set to.
+
+### An administrator lost the password
+
+If there is another administrator, they can [make a link](accounts.md#someone-forgot-their-password), and nobody needs the machine for it. Otherwise run this on the machine:
+
+```sh
+snowblocks server recover
+```
+
+It asks for the new password twice and shows nothing of it. With several administrators it asks which one. All sessions of that person end, and nobody else is changed. A script names the person and writes the password to standard input: `snowblocks server recover ines - < FILE`.
+
+It needs only the database. To let somebody in again before the others can connect, stop Snowblocks and start the database alone with `sudo systemctl start snowblocks-database`.
+
+## Remove it
+
+```sh
+snowblocks server uninstall
+```
+
+This removes the services, their accounts, the programs and the settings. The data stays in `/var/lib/snowblocks`, where only root can read it, and `snowblocks setup` uses it again.
+
+```sh
+snowblocks server uninstall --delete-data
+```
+
+This also deletes the database and the certificates, with every account, workspace and block. Nobody can undo it, so it asks for the address of this Snowblocks. A script gives it with `--confirm crm.example.com`.
+
+Whatever is not from Snowblocks stays, also a file that you put into one of its folders. The command names such files. If it is interrupted, run it again.
+
+The command `snowblocks` stays, because it also works with a Snowblocks elsewhere. To remove it too, delete `~/.local/bin/snowblocks` and `~/.local/share/snowblocks`.
 
 ## Behind your own proxy
 
@@ -125,5 +174,7 @@ server {
 | Nobody can open the address yet | Open the ports 80 and 443 in the firewall of your provider, then run setup again. Everything else is done already |
 | Something else that is called Snowblocks is on this machine | Setup touches nothing that it did not make. Move it away first |
 | Snowblocks was started and does not answer | The log that it names says why |
+
+Later, `snowblocks server status` says what is wrong.
 
 [ADR 12](adr/0012-installing-and-updating.md) says why it works like this.

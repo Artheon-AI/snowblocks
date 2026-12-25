@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE installation SET looked_at = clock_timestamp()\n        WHERE claimed AND looks_daily AND looked_at < clock_timestamp() - interval '1 day'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "0b4cd58382a8b8f5953bc808fe2edcbfc7961eb59fd3cf4cb340497ca46b2c9d"
+}

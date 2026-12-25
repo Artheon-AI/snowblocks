@@ -21,6 +21,9 @@ const OPEN: [&str; 3] = [
     "/api/address/certificate",
 ];
 
+/// The end of the path of `followBlocks`.
+const NEWS: &str = "/blocks/changes";
+
 #[derive(Clone)]
 pub(crate) struct Door(Option<Arc<PathBuf>>);
 
@@ -50,13 +53,25 @@ impl Door {
     }
 }
 
-/// A client that sent something hears that nobody knows what became of it. It sends the same again
-/// once the door is open, as after any time without an answer.
+/// Nothing became of what a client sends meanwhile, and it can send the same again once the door is
+/// open. The status is still that of a server error, because an earlier try may have been saved.
 pub(crate) async fn keep_out(State(door): State<Door>, request: Request, next: Next) -> Response {
     let path = request.uri().path();
     // The page itself still comes. It is what tells people that they have to wait.
-    if path.starts_with("/api/") && !OPEN.contains(&path) && door.is_closed() {
-        return ([(header::CACHE_CONTROL, "no-store")], Failure::Unavailable).into_response();
+    let is_behind = path.starts_with("/api/") && !OPEN.contains(&path);
+    // It only reads, and waits for news. The server stops right after the door closes and sends
+    // everyone home. So this is how those who have Snowblocks open hear why it goes away.
+    let waits = path.ends_with(NEWS);
+    if is_behind && door.is_closed() {
+        return updating();
     }
-    next.run(request).await
+    let answer = next.run(request).await;
+    if waits && door.is_closed() {
+        return updating();
+    }
+    answer
+}
+
+fn updating() -> Response {
+    ([(header::CACHE_CONTROL, "no-store")], Failure::Updating).into_response()
 }

@@ -17,6 +17,7 @@ use crate::config::ServerConfig;
 use crate::door::{self, Door};
 use crate::origin::{self, Origins};
 use crate::platform::{Database, Failure};
+use crate::versions::{self, Versions};
 use crate::{address, blocks, health, pictures, web, workspaces};
 
 async fn trace_request(request: Request, next: Next) -> Response {
@@ -76,6 +77,7 @@ fn api() -> OpenApiRouter<Database> {
         }))
         .merge(accounts::routes())
         .merge(address::routes())
+        .merge(versions::routes())
         .merge(workspaces::routes())
         .merge(blocks::routes())
         .merge(pictures::routes())
@@ -91,7 +93,12 @@ fn api() -> OpenApiRouter<Database> {
 }
 
 /// Builds the Axum router with structured request tracing and explicit origin policy.
-pub(crate) fn router(config: &ServerConfig, origins: Origins, instance: Database) -> Router {
+pub(crate) fn router(
+    config: &ServerConfig,
+    origins: Origins,
+    versions: Versions,
+    instance: Database,
+) -> Router {
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list(config.allowed_origins.clone()))
         .allow_methods([Method::GET, Method::OPTIONS])
@@ -103,6 +110,7 @@ pub(crate) fn router(config: &ServerConfig, origins: Origins, instance: Database
         .layer(middleware::from_fn_with_state(origins, origin::known_host))
         .layer(cors)
         .layer(Extension(door.clone()))
+        .layer(Extension(versions))
         .layer(middleware::from_fn_with_state(door, door::keep_out));
 
     let (router, _) = api().split_for_parts();

@@ -2541,6 +2541,353 @@
         }
       }
     },
+    "/api/version": {
+      "post": {
+        "tags": [
+          "version"
+        ],
+        "summary": "Shows an instance administrator which version runs, a newer one, and how the last update went.",
+        "operationId": "getVersion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AboutVersion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionState"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for an instance administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/version/check": {
+      "post": {
+        "tags": [
+          "version"
+        ],
+        "summary": "Looks for a newer version now, for an instance administrator, also when the daily look is off.",
+        "operationId": "checkVersion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AboutVersion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionState"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for an instance administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing answered where the releases are, or it was not signed by us, or this server has no releases.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The server is looking already.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/version/daily": {
+      "post": {
+        "tags": [
+          "version"
+        ],
+        "summary": "Turns the daily look for a newer version on or off, for an instance administrator.",
+        "operationId": "setDailyCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDailyCheck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The server looks once a day, or not."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for an instance administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/version/dismiss": {
+      "post": {
+        "tags": [
+          "version"
+        ],
+        "summary": "Dismisses a notice about a version for an instance administrator, on all their devices.",
+        "operationId": "dismissVersionNotice",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissVersionNotice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "It does not come back. If there is another one by now, that stays."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for an instance administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/version/update": {
+      "post": {
+        "tags": [
+          "version"
+        ],
+        "summary": "Asks the service on the machine to update to the newest version, for an instance administrator.",
+        "operationId": "startUpdate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AboutVersion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The service was asked. `getVersion` says how it goes. Nobody can use the instance for about a minute, and `getReadiness` says `updating` meanwhile."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for an instance administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No service updates this instance. With Docker Compose its owner does.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces": {
       "post": {
         "tags": [
@@ -4536,6 +4883,18 @@
   },
   "components": {
     "schemas": {
+      "AboutVersion": {
+        "type": "object",
+        "required": [
+          "actor"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          }
+        },
+        "additionalProperties": false
+      },
       "AcceptInvitation": {
         "type": "object",
         "required": [
@@ -5584,6 +5943,23 @@
           }
         }
       },
+      "DismissVersionNotice": {
+        "type": "object",
+        "required": [
+          "actor",
+          "notice"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "notice": {
+            "type": "string",
+            "description": "The one that they saw. Another one stays."
+          }
+        },
+        "additionalProperties": false
+      },
       "DomainProof": {
         "type": "object",
         "required": [
@@ -6418,6 +6794,48 @@
               "error": {
                 "type": "string",
                 "enum": [
+                  "no_updater"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "no_releases"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "release_refused"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
                   "rate_limited"
                 ]
               }
@@ -6447,6 +6865,20 @@
                 "type": "string",
                 "enum": [
                   "busy"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "updating"
                 ]
               }
             }
@@ -6830,6 +7262,46 @@
           }
         }
       },
+      "LastUpdate": {
+        "type": "object",
+        "description": "How an update went that is over.",
+        "required": [
+          "ended",
+          "from",
+          "began"
+        ],
+        "properties": {
+          "began": {
+            "type": "integer",
+            "format": "int64",
+            "description": "In seconds since 1970.",
+            "minimum": 0
+          },
+          "ended": {
+            "type": "string",
+            "description": "`updated`, or `current` if there was no newer version. After `returned` the version from\nbefore runs again with all data, and after `failed` it ran all the time."
+          },
+          "from": {
+            "type": "string"
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UpdateProblem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "Layout": {
         "type": "object",
         "description": "An arrangement as it is saved.",
@@ -7025,6 +7497,31 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "NewerVersion": {
+        "type": "object",
+        "description": "A version that somebody could update to. All of it is from a list that we signed.",
+        "required": [
+          "version",
+          "notes",
+          "page"
+        ],
+        "properties": {
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What is new, a sentence of plain text for each thing."
+          },
+          "page": {
+            "type": "string",
+            "description": "Where we say more about it."
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -7599,6 +8096,22 @@
           }
         }
       },
+      "SetDailyCheck": {
+        "type": "object",
+        "required": [
+          "actor",
+          "daily"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "daily": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "SetDomain": {
         "type": "object",
         "required": [
@@ -7840,6 +8353,92 @@
           "starting",
           "needs_attention"
         ]
+      },
+      "UpdateProblem": {
+        "type": "object",
+        "description": "Why an update did not work, in the words of the program that updates.",
+        "required": [
+          "error",
+          "message",
+          "next"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "A word for programs."
+          },
+          "message": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string",
+            "description": "What helps, for whoever looks after the machine."
+          }
+        }
+      },
+      "UpdatedBy": {
+        "type": "string",
+        "description": "Who replaces this instance with a newer version.",
+        "enum": [
+          "service",
+          "compose",
+          "nobody"
+        ]
+      },
+      "VersionState": {
+        "type": "object",
+        "required": [
+          "running",
+          "updated_by",
+          "daily",
+          "updating"
+        ],
+        "properties": {
+          "daily": {
+            "type": "boolean",
+            "description": "Whether the server looks for a newer version once a day."
+          },
+          "last": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LastUpdate",
+                "description": "How the last update ended. Missing if there was none."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "newest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NewerVersion",
+                "description": "Missing if the server knows of none that is newer than the one that runs."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notice": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to tell this administrator, once: `available` and the version, or `failed` and when that\nupdate began. Missing once they dismissed it."
+          },
+          "running": {
+            "type": "string",
+            "description": "The version that runs, such as `0.1.0`."
+          },
+          "updated_by": {
+            "$ref": "#/components/schemas/UpdatedBy"
+          },
+          "updating": {
+            "type": "boolean",
+            "description": "Whether someone asked for an update that is not over."
+          }
+        }
       },
       "Workspace": {
         "type": "object",

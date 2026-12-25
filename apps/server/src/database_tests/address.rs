@@ -14,6 +14,7 @@ use crate::config::ServerConfig;
 use crate::origin::Origins;
 use crate::platform::{Database, Failure};
 use crate::router::router;
+use crate::versions::Versions;
 
 const IP: &str = "203.0.113.24";
 const DOMAIN: &str = "crm.example.com";
@@ -30,7 +31,8 @@ async fn serve(db: &Database, address: Option<&str>) -> (Origins, SocketAddr) {
     tokio::spawn(follow(db.clone(), origins.clone()));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let router = router(&config, origins.clone(), db.clone());
+    let versions = Versions::new(&config);
+    let router = router(&config, origins.clone(), versions, db.clone());
     tokio::spawn(async move { axum::serve(listener, router).await });
     (origins, addr)
 }

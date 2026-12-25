@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE installation SET looked_at = now() - interval '3 days'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "9bce6ffe1858e109bbc1f81a531bcf421097bbc45f17bc16f62ce181bf2bb63e"
+}

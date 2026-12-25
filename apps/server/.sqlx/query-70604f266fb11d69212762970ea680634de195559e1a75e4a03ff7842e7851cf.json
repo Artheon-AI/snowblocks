@@ -1,0 +1,66 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT looks_daily, newest_version, newest_notes,\n            (SELECT about FROM dismissed_notices WHERE account_id = $1 AND kind = 'available')\n                AS available,\n            (SELECT about FROM dismissed_notices WHERE account_id = $1 AND kind = 'failed')\n                AS failed\n        FROM installation",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "looks_daily",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "installation",
+            "name": "looks_daily"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "newest_version",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "installation",
+            "name": "newest_version"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "newest_notes",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "installation",
+            "name": "newest_notes"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "available",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "failed",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "70604f266fb11d69212762970ea680634de195559e1a75e4a03ff7842e7851cf"
+}

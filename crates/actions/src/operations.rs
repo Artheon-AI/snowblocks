@@ -2,12 +2,20 @@
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
+use url::Url;
 
-use crate::instance::Request;
 use crate::meaning::ONCE;
 
 /// The values of one command, each under the name of its field.
 pub type Values = Map<String, Value>;
+
+/// The values of one operation, each where it expects it.
+#[derive(Debug, Default, PartialEq)]
+pub struct Request {
+    pub path: Vec<(String, String)>,
+    pub query: Vec<(String, String)>,
+    pub body: Option<Value>,
+}
 
 /// One operation of the API, and the command with its name.
 pub struct Operation {
@@ -15,31 +23,31 @@ pub struct Operation {
     /// What it does for a person, in one line.
     pub summary: String,
     /// The part of the app it belongs to.
-    pub(crate) tag: String,
-    pub(crate) method: String,
+    pub tag: String,
+    pub method: String,
     /// With names in braces, as in `/api/workspaces/{workspace_id}/open`.
-    pub(crate) path: String,
+    pub path: String,
     pub fields: Vec<Field>,
-    pub(crate) answers: BTreeMap<u16, Answer>,
+    pub answers: BTreeMap<u16, Answer>,
 }
 
-pub(crate) struct Answer {
-    pub(crate) description: String,
-    pub(crate) has_body: bool,
+pub struct Answer {
+    pub description: String,
+    pub has_body: bool,
 }
 
 /// One value the operation takes, and the option with its name.
 pub struct Field {
     pub name: String,
     /// More than one for the ID of a workspace, which some bodies repeat from the address.
-    pub(crate) places: Vec<Place>,
-    pub(crate) kind: Kind,
+    pub places: Vec<Place>,
+    pub kind: Kind,
     pub required: bool,
-    pub(crate) about: String,
+    pub about: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Place {
+pub enum Place {
     Path,
     Query,
     Body,
@@ -48,7 +56,7 @@ pub(crate) enum Place {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Kind {
+pub enum Kind {
     Text,
     Choice(Vec<String>),
     Number,
@@ -63,7 +71,7 @@ impl Operation {
     }
 
     /// The values where the operation expects them. Others are ignored.
-    pub(crate) fn request(&self, values: &Values) -> Request {
+    pub fn request(&self, values: &Values) -> Request {
         let mut request = Request::default();
         let mut body = Map::new();
         for field in &self.fields {
@@ -89,23 +97,42 @@ impl Operation {
         request
     }
 
+    /// Where a request goes at an instance that has this address.
+    pub fn address(&self, instance: &Url, request: &Request) -> Url {
+        let mut url = instance.clone();
+        if let Ok(mut path) = url.path_segments_mut() {
+            path.clear();
+            for part in self.path.split('/').skip(1) {
+                let value = request
+                    .path
+                    .iter()
+                    .find(|(name, _)| part == format!("{{{name}}}"));
+                path.push(value.map_or(part, |(_, value)| value));
+            }
+        }
+        if !request.query.is_empty() {
+            url.query_pairs_mut().extend_pairs(&request.query);
+        }
+        url
+    }
+
     /// Whether the client names this one change, so that sending it again never does it twice.
-    pub(crate) fn repeatable(&self) -> bool {
+    pub fn repeatable(&self) -> bool {
         ONCE.iter().any(|name| self.has(name))
     }
 
-    pub(crate) fn reads(&self) -> bool {
+    pub fn reads(&self) -> bool {
         self.method == "GET"
     }
 }
 
 /// The option for a field, as in `--operation-id`.
-pub(crate) fn option(name: &str) -> String {
+pub fn option(name: &str) -> String {
     format!("--{}", name.replace('_', "-"))
 }
 
 /// A value as someone types it: text without quotes, and anything else as JSON.
-pub(crate) fn plain(value: &Value) -> String {
+pub fn plain(value: &Value) -> String {
     value
         .as_str()
         .map_or_else(|| value.to_string(), str::to_owned)

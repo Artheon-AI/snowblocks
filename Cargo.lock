@@ -3440,6 +3440,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "snowblocks-actions"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "serde_json",
+ "snowblocks-local",
+ "strsim",
+ "url",
+]
+
+[[package]]
 name = "snowblocks-cli"
 version = "0.1.0"
 dependencies = [
@@ -3447,7 +3458,6 @@ dependencies = [
  "axum",
  "clap",
  "dbus-secret-service-keyring-store",
- "getrandom 0.4.4",
  "keyring-core",
  "native-tls",
  "open",
@@ -3457,8 +3467,8 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "signal-hook",
+ "snowblocks-actions",
  "snowblocks-local",
- "strsim",
  "tokio",
  "unicode-width",
 ]

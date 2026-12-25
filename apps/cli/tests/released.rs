@@ -98,7 +98,7 @@ fn it_depends_on_nothing_of_ours() {
     own.dedup();
     assert_eq!(
         own,
-        ["snowblocks-cli", "snowblocks-local"],
+        ["snowblocks-actions", "snowblocks-cli", "snowblocks-local"],
         "The released program may use these crates of ours and no others."
     );
 }

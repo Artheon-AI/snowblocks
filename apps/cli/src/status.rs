@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::app::{App, Call, NOT_SIGNED_IN};
 use crate::choice::{self, NO_ADDRESS, UNCLEAR_INSTANCE, said};
+use crate::client::Person;
 use crate::keychain;
 use crate::login;
 use crate::lookup::Lookup;
@@ -171,7 +172,8 @@ async fn look(
         "instances": instances(program)?,
     });
     caller.kept_in.describe(&mut answer);
-    let mut lookup = Lookup::new(app, Some(&caller));
+    let person = Person::new(app, Some(&caller));
+    let mut lookup = Lookup::new(&person);
     let named = typed.get_one::<String>("workspace").map(String::as_str);
     match lookup.workspace(named).await {
         Ok(found) => {

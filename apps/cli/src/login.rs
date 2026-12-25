@@ -23,7 +23,7 @@ use crate::operations::{Operation, Values};
 use crate::outcome::{Outcome, PLACE, Problem};
 use crate::output::{self, Here, note_text};
 use crate::program::Program;
-use crate::session::{self, Ended, Session, same_instance};
+use crate::session::{self, Ended, Session, ends_waiting, same_instance};
 use crate::store::{New, Store, Waiting};
 use crate::text::{Row, Text, counted};
 use crate::{address, keychain, logout, status};
@@ -460,7 +460,7 @@ async fn wait(
             Outcome::Refused { reason, status, .. } => {
                 return Ok(refusal(app, reason, status));
             }
-            Outcome::NotRun(problem) if problem.ends_waiting() => return Err(problem),
+            Outcome::NotRun(problem) if ends_waiting(&problem) => return Err(problem),
             // The answer may come the next time. If this one held the session, that ends it, and
             // the instance says so.
             Outcome::NotRun(_) | Outcome::Unknown(_) | Outcome::Wrong(_) => {}

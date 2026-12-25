@@ -2,7 +2,7 @@
 use serde_json::{Map, Value, json};
 
 /// Where a command acted and why, in every answer.
-pub(crate) const PLACE: &str = "where";
+pub const PLACE: &str = "where";
 
 #[derive(Debug)]
 pub enum Outcome {
@@ -86,7 +86,7 @@ impl Outcome {
 
     /// Say where it acted, except in an answer that is no object, such as those of `api`.
     #[must_use]
-    pub(crate) fn at(self, place: Value) -> Self {
+    pub fn at(self, place: Value) -> Self {
         match self {
             Self::Done(Value::Object(mut answer)) => {
                 answer.insert(PLACE.to_owned(), place);

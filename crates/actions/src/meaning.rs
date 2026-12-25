@@ -2,20 +2,17 @@
 //! fields gets the same help, so this is the only place that knows them.
 use serde_json::{Map, Value, json};
 
-use crate::app::App;
-use crate::choice::Because;
+use crate::client::Client;
 use crate::lookup::{Lookup, is_id};
-use crate::member::ROLES;
 use crate::operations::{Field, Operation, Values, plain};
 use crate::outcome::Problem;
-use crate::program::Caller;
 
 /// Never written down. The names are those of requests and of answers.
 const SECRETS: [&str; 8] = [
     "password", "current", "secret", "form", "code", "verifier", "token", "link",
 ];
 /// Names one change, so that sending it again never does it twice.
-pub(crate) const ONCE: [&str; 3] = ["operation_id", "creation_id", "form"];
+pub const ONCE: [&str; 3] = ["operation_id", "creation_id", "form"];
 
 pub fn is_secret(name: &str) -> bool {
     SECRETS.contains(&name)
@@ -23,12 +20,12 @@ pub fn is_secret(name: &str) -> bool {
 
 /// Whether a command that is printed to be run again lacks it, so that it cannot run without it.
 /// What only names this change is in it, because nobody else knows it.
-pub(crate) fn left_out(name: &str) -> bool {
+pub fn left_out(name: &str) -> bool {
     is_secret(name) && !ONCE.contains(&name)
 }
 
 /// Whether `fill` finds this value if nobody gives it.
-pub(crate) fn fills(operation: &Operation, field: &Field) -> bool {
+pub fn fills(operation: &Operation, field: &Field) -> bool {
     let has = |name| operation.has(name);
     match field.name.as_str() {
         "instance_id" | "actor" | "workspace" | "workspace_id" | "seen" => true,
@@ -43,7 +40,7 @@ pub(crate) fn fills(operation: &Operation, field: &Field) -> bool {
 }
 
 /// The shorter option of an ID that can be given as a name.
-pub(crate) fn named(operation: &Operation, field: &Field) -> Option<&'static str> {
+pub fn named(operation: &Operation, field: &Field) -> Option<&'static str> {
     match field.name.as_str() {
         "block_id" => Some("block"),
         "membership_id" if operation.has("workspace") => Some("member"),
@@ -53,7 +50,7 @@ pub(crate) fn named(operation: &Operation, field: &Field) -> Option<&'static str
 }
 
 /// What help says about a field beside its description in the API.
-pub(crate) fn about(operation: &Operation, field: &Field) -> &'static str {
+pub fn about(operation: &Operation, field: &Field) -> &'static str {
     match field.name.as_str() {
         "workspace" => "The workspace, by its name or ID. Or parts of its context as JSON:",
         "layout" => "Blocks can be given by name.",
@@ -64,13 +61,15 @@ pub(crate) fn about(operation: &Operation, field: &Field) -> &'static str {
 
 /// Turn names into IDs and add what a client normally knows. What was given stays as it is, and
 /// what is complete asks the instance nothing, so that a request can be repeated exactly.
-pub(crate) async fn fill(
-    app: &App<'_>,
+///
+/// # Errors
+/// Says that nothing was sent, and why.
+pub async fn fill(
+    client: &dyn Client,
     operation: &Operation,
-    caller: Option<&Caller>,
     values: &mut Values,
 ) -> Result<(), Problem> {
-    let mut lookup = Lookup::new(app, caller);
+    let mut lookup = Lookup::new(client);
     let lacks = |values: &Values, name| operation.has(name) && !values.contains_key(name);
 
     if lacks(values, "instance_id") {
@@ -79,7 +78,7 @@ pub(crate) async fn fill(
     if operation.has("actor") {
         let optional = |field: &Field| field.name == "actor" && !field.required;
         // Such as an invitation, which someone without an account can read too.
-        let nobody = caller.is_none() && operation.fields.iter().any(optional);
+        let nobody = !client.signed_in() && operation.fields.iter().any(optional);
         if values.contains_key("actor") || !nobody {
             let actor = lookup.actor(values.remove("actor")).await?;
             values.insert("actor".to_owned(), actor);
@@ -106,45 +105,6 @@ pub(crate) async fn fill(
         }
     }
     Ok(())
-}
-
-/// The name of the block, the member or else the workspace that an operation takes away from
-/// someone, once `values` are filled in. None if the person has no such thing to lose, because they left the workspace or
-/// someone else is its Owner. Then the instance refuses it, or says that they did it before.
-pub(crate) async fn lost(
-    app: &App<'_>,
-    operation: &Operation,
-    caller: Option<&Caller>,
-    values: &mut Values,
-) -> Result<Option<String>, Problem> {
-    fill(app, operation, caller, values).await?;
-    let mut lookup = Lookup::new(app, caller);
-    let id = |field: &str| values.get(field).map_or_default(plain);
-    let workspace = id("workspace_id");
-    let found = lookup.own(&workspace).await?;
-    if let Some(found) = &found {
-        app.settle(found, &Because::Option);
-    }
-    if operation.id == "shareBlock" {
-        return match lookup.block(&workspace, &id("block_id")).await {
-            Ok(block) => Ok(Some(plain(&block["name"]))),
-            Err(problem) if problem.error == "unknown_name" => Ok(None),
-            Err(problem) => Err(problem),
-        };
-    }
-    if operation.id == "removeMember" {
-        let member = lookup.member(&workspace, &id("membership_id")).await?;
-        return Ok(Some(plain(&member["username"])));
-    }
-    let Some(found) = found else {
-        return Ok(None);
-    };
-    // A member can leave, and only the Owner can do the rest.
-    let owns = found["role"]
-        .as_str()
-        .is_none_or(|role| !ROLES.contains(&role));
-    let loses = owns || operation.id == "leaveWorkspace";
-    Ok(loses.then(|| plain(&found["name"])))
 }
 
 /// Say who acts in which workspace. Answers with its ID.
@@ -352,7 +312,8 @@ mod tests {
     #[test]
     fn a_field_that_sounds_secret_is_never_written_down() {
         let mut found = Vec::new();
-        let document = crate::document().unwrap();
+        let document = include_str!("../../../packages/api-client/openapi.json");
+        let document = serde_json::from_str(document).unwrap();
         texts(&document, &mut found);
         assert!(found.iter().any(|name| name == "password"), "{found:?}");
         for name in found {

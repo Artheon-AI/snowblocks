@@ -217,14 +217,7 @@ async function claimThroughApi(database: Postgres, other: string) {
     results.map((r) => r.status).sort((a, b) => a - b),
     [204, 409],
   );
-  const cookie = results.find((r) => r.ok)?.headers.get("set-cookie");
-  assert(
-    cookie &&
-      cookie.includes("HttpOnly") &&
-      cookie.includes("Secure") &&
-      cookie.includes("SameSite=Strict"),
-  );
-  const headers = { cookie: cookie.split(";")[0]! };
+  const headers = { cookie: sessionCookie(results.find((r) => r.ok)!) };
   const replay = await submit();
   assert.equal(replay.status, 409);
   assert(!replay.headers.has("set-cookie"));
@@ -1227,7 +1220,7 @@ async function browserSessions(database: Postgres, browser: Browser) {
   );
   const [a, b] = [profiles[0]!, profiles[1]!];
   const oldCookie = (await b.context.cookies(origin))[0]!;
-  assert(oldCookie.httpOnly && oldCookie.secure);
+  assert(oldCookie.httpOnly && oldCookie.sameSite === "Strict");
   const oldActor = (await (await b.context.request.get(origin + "/api/readiness")).json()) as {
     account_id: string;
   };

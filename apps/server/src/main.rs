@@ -23,6 +23,7 @@ async fn main() -> Result<()> {
                 .context("Specify a new private file for the setup code")?;
             return snowblocks_server::issue_setup_code(&config, path.as_ref()).await;
         }
+        Some(flag) if flag == "--ready" => return snowblocks_server::ready(&config).await,
         Some(flag) if flag == "--setup-link" => {
             let link = snowblocks_server::setup_link(&config).await?;
             return writeln!(std::io::stdout(), "{link}").context("Nobody reads the link");
@@ -47,7 +48,7 @@ async fn main() -> Result<()> {
         Some(flag) if flag == "--ephemeral" => config.with_ephemeral_port(),
         Some(_) => {
             anyhow::bail!(
-                "usage: snowblocks-server [--ephemeral | --issue-setup-code FILE | --setup-link | --recover-admin NAME]"
+                "usage: snowblocks-server [--ephemeral | --issue-setup-code FILE | --setup-link | --ready | --recover-admin NAME]"
             )
         }
         None => config,

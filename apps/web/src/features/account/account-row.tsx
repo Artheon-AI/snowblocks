@@ -3,6 +3,7 @@ import { MoreHorizontal } from "lucide-react";
 import { useRef } from "react";
 
 import { MenuItem, menuSurface } from "@/components/menu";
+import { called, PersonName } from "@/components/person";
 import { day } from "@/lib/dates";
 import { useHandOn } from "@/lib/focus";
 import type { Account } from "./make-link";
@@ -31,7 +32,7 @@ export function AccountRow({
   busy: boolean;
   leave: () => void;
 }) {
-  const { username, instance_admin, link_until } = account;
+  const { instance_admin, link_until } = account;
   const note = [
     instance_admin && "Administrator",
     link_until && `Link works until ${day(link_until)}`,
@@ -39,8 +40,9 @@ export function AccountRow({
   return (
     <li className="flex min-h-(--item-h) items-center gap-x-3 py-(--space-2-5)">
       <div className="min-w-0 flex-1">
-        <p className="font-medium wrap-anywhere">
-          {username} {own && <span className="ml-1 font-normal text-text-2">You</span>}
+        <p className="flex items-baseline gap-(--space-2)">
+          <PersonName person={account} className="font-medium" />{" "}
+          {own && <span className="shrink-0 text-text-2">You</span>}
         </p>
         {!!note.length && <p className="text-xs text-pretty text-text-2">{note.join(", ")}</p>}
       </div>
@@ -53,7 +55,7 @@ export function AccountRow({
 
 /** Can go away while it has the keyboard, so it hands that on. */
 function Actions({
-  account: { username, instance_admin, link_until },
+  account,
   own,
   only,
   busy,
@@ -62,6 +64,7 @@ function Actions({
   cancel,
   setAdministrator,
 }: Parameters<typeof AccountRow>[0]) {
+  const { instance_admin, link_until } = account;
   const part = useRef<HTMLSpanElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   useHandOn(part, leave);
@@ -70,7 +73,7 @@ function Actions({
       <Menu.Root>
         <Menu.Trigger
           ref={trigger}
-          aria-label={`More for ${username}`}
+          aria-label={`More for ${called(account)}`}
           className="press grid size-(--ctl-sm) shrink-0 place-items-center rounded-lg text-icon hover:bg-(--wash-on) hover:text-foreground max-sm:size-11 [&_svg]:size-4"
         >
           <MoreHorizontal />

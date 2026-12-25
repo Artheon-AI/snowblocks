@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.id, a.username, a.email, a.password_hash, a.instance_admin\n        FROM active_session($1,$2,$3) actor JOIN accounts a ON a.id = actor.account_id",
+  "query": "SELECT a.id, a.username, a.name, a.email, a.password_hash, a.instance_admin\n        FROM active_session($1,$2,$3) actor JOIN accounts a ON a.id = actor.account_id",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,17 @@
       },
       {
         "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "email",
         "type_info": "Text",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "password_hash",
         "type_info": "Text",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "instance_admin",
         "type_info": "Bool",
         "origin": {
@@ -71,8 +82,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "8de88f36ca7571a3c98b753dbd94efc13e82e9d87219c231d7f2a705070caabb"
+  "hash": "69d5c409c06e1e69ffbed0db0b3dc3ca41433e2ada591f1757111896fa8117a6"
 }

@@ -16,8 +16,8 @@ type Account = {
   link_until: string | null;
   current: boolean;
 };
-type Happened = { what: string; times: number; by: string | null };
-type Details = { username: string; email: string; events: Happened[] };
+type Happened = { what: string; times: number; by: { username: string } | null };
+type Details = { username: string; name: string; email: string; events: Happened[] };
 type Link = { account: { username: string }; link: string; replaced: boolean };
 type Sessions = { username: string; sessions: Session[] };
 type Where = { where?: { instance: { address: string } } };
@@ -160,6 +160,32 @@ export async function checkAccountCommands(database: Postgres) {
   await browser("dev@new.test");
   const { events } = await done<Details>(as("dev", "account", "show"));
   assert.partialDeepStrictEqual(events, [{ what: "email_changed", times: 1 }]);
+
+  // The name needs no password, and the instance keeps it without the spaces around it.
+  const name = (to: string) => as("dev", "account", "name", to);
+  assert.deepEqual(await done(name("  Nora Berg ")), {
+    ...{ username: "dev", name: "Nora Berg", was: { name: "dev" } },
+  });
+  assert.partialDeepStrictEqual(await done(as("dev", "account", "show")), {
+    ...{ username: "dev", name: "Nora Berg" },
+  });
+  for (const no of [" ", "n".repeat(101), "Nora\nBerg", "\u202egreB aroN", "\u200b"]) {
+    const { message, next } = await fails(1, "invalid_name", name(no));
+    assert.match(`${message} ${next}`, /nothing was changed.*1 to 100 characters/);
+  }
+  // Another device changes it between the look and the change, so the later one stays.
+  const mine = await browser("dev");
+  const busy = await between(url, async (address, text) => {
+    if (!address.endsWith("/api/account") || !text.includes('"Nora Berg"')) return text;
+    const body = { actor: mine.actor, from: "Nora Berg", name: "Nora" };
+    await expect(await post(url, "account/name", body, mine.cookie), 204);
+    return text;
+  });
+  await signIn("dev", busy.url);
+  const overtaken = await fails(1, "name_changed", name("Dev"), { url: busy.url });
+  await busy.close();
+  assert.match(overtaken.next, /Look at your account again/);
+  assert.equal((await done<Details>(as("dev", "account", "show"))).name, "Nora");
 
   // In a terminal it asks, shows nothing of what is typed, and wants the new one twice.
   const asks = ["the current password", "at least 15 characters", "once more"] as const;
@@ -355,7 +381,7 @@ export async function checkAccountCommands(database: Postgres) {
   const by_guest = as("guest", "admin", "link", "alex", "-");
   await done<Link>(by_guest, lines(passwords.third));
   const { events: told } = await done<Details>(as("alex", "account", "show"));
-  assert.partialDeepStrictEqual(told, [{ what: "link_made", by: "guest" }]);
+  assert.partialDeepStrictEqual(told, [{ what: "link_made", by: { username: "guest" } }]);
   // It ends with the powers of whoever made it.
   await done(administer("alex", "remove", "guest"), right);
   assert.equal(account(await people(), "alex")!.link_until, null);
@@ -364,6 +390,13 @@ export async function checkAccountCommands(database: Postgres) {
 
   // The same commands answer a person with text.
   const screens: [0 | 1 | 2, string[], RegExp][] = [
+    [0, as("dev", "account", "show"), / {2}dev\n\n {2}Name +Nora\n/],
+    [
+      0,
+      as("dev", "account", "name", "Nora Berg"),
+      /✓ Your name is Nora Berg now\n[^]*still sign in as dev/,
+    ],
+    [0, as("alex", "admin", "list"), /dev +Nora Berg/],
     [0, as("dev", "account", "show"), /Email address {2}dev@new\.test\n[^]*You changed your pass/],
     [
       0,

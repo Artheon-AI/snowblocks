@@ -202,6 +202,8 @@ export function native(url: string, operation: string, body: unknown, token = ""
   });
 }
 
+/** Somebody who never chose a name, as the instance names them. */
+export const unnamed = (username: string) => ({ username, name: username });
 export const workspacePassword = "synthetic workspace passphrase";
 
 /** The address of everyone in the fixtures, and of whoever a test signs up. */

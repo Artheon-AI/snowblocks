@@ -1,6 +1,7 @@
 import { Search } from "lucide-react";
 
 import { Keys } from "@/components/keys";
+import { type Person } from "@/components/person";
 import { Button } from "@/components/ui/button";
 import { hostOf, progressNames } from "@/features/blocks/catalog";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
@@ -9,7 +10,7 @@ import { blockIn } from "@/lib/place";
 import { placeLook } from "./place-look";
 
 export function HomePage({
-  username,
+  person,
   name,
   arrived,
   add,
@@ -18,7 +19,7 @@ export function HomePage({
   list,
   pick,
 }: {
-  username: string;
+  person: Person;
   name: string;
   /** Whether they joined or created this workspace just now. */
   arrived: boolean;
@@ -34,7 +35,7 @@ export function HomePage({
         <div className="mx-auto my-auto flex w-full max-w-[36rem] flex-col gap-10 pt-10 pb-[max(12vh,2.5rem)]">
           <div className="flex flex-col items-center gap-8">
             <h2 className="max-w-full text-center text-[calc(var(--fs-display)*0.82)] leading-[1.1] font-(--fw-display) tracking-(--track-display) text-balance wrap-anywhere @xl:text-[length:var(--fs-display)]">
-              {arrived ? `Welcome to ${name}, ${username}` : `Welcome back, ${username}`}
+              {arrived ? `Welcome to ${name}, ${person.name}` : `Welcome back, ${person.name}`}
             </h2>
             <button
               type="button"

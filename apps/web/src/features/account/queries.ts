@@ -28,10 +28,11 @@ export function useSessions(client: SnowblocksApiClient, actor: Actor, refresh: 
   });
 }
 
+export const ownAccount = ["account"];
 /** What the instance has of someone's own account. */
 export function useAccount(client: SnowblocksApiClient, actor: Actor, signedOut: () => void) {
   return useQuery<Details>({
-    queryKey: ["account", actor],
+    queryKey: [...ownAccount, actor],
     gcTime: 0,
     networkMode: "always",
     refetchOnWindowFocus: true,
@@ -49,7 +50,8 @@ export function useAccount(client: SnowblocksApiClient, actor: Actor, signedOut:
   });
 }
 
-export const accountsKey = (actor: Actor) => ["accounts", actor];
+export const accounts = ["accounts"];
+export const accountsKey = (actor: Actor) => [...accounts, actor];
 /** All accounts of the instance, for whoever may help people who are locked out. */
 export function useAccounts(
   client: SnowblocksApiClient,

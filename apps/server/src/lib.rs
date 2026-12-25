@@ -31,7 +31,7 @@ use crate::platform::{Database, Live};
 /// Requests and answers of the API, for a client in this repository. Whoever builds a request from
 /// these no longer compiles once the operation takes something else.
 pub mod api {
-    pub use crate::accounts::{ChangeAdministrator, Claim, Readiness, SignIn};
+    pub use crate::accounts::{ChangeAdministrator, ChangeName, Claim, Readiness, SignIn};
     pub use crate::blocks::{
         AddBlock, ArrangeBlocks, Arrangement, Block, BlockChange, Effect, Folder, Glyph, Layout,
         LayoutEntry, Paint, Point, WorkspaceName,

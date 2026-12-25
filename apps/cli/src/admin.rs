@@ -12,6 +12,7 @@ use crate::lookup::one;
 use crate::meaning::once;
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
+use crate::person::{about, called};
 use crate::table::{Entry, Group, Refusal};
 use crate::text::{Row, Text, counted, time};
 use crate::work::Work;
@@ -146,7 +147,9 @@ fn own_password(work: &mut Work<'_>, command: &str, person: &Value) -> Result<St
 
 /// Someone as an answer shows them.
 fn shown(person: &Value) -> Value {
-    json!({ "account_id": person["account_id"], "username": person["username"] })
+    json!({
+        "account_id": person["account_id"], "username": person["username"], "name": person["name"],
+    })
 }
 
 async fn link(work: &mut Work<'_>) -> Result<Value, Outcome> {
@@ -210,13 +213,13 @@ fn listed(answer: &Value, here: &Here) -> Text {
         .iter()
         .map(|one| {
             let link = one["link_until"].as_str();
-            let about = [
+            let more = [
                 (one["instance_admin"] == true).then(|| "instance administrator".to_owned()),
                 (one["current"] == true).then(|| "you".to_owned()),
                 link.map(|until| format!("link works until {}", time(until))),
             ];
-            let about: Vec<_> = about.into_iter().flatten().collect();
-            Row::new(text(&one["username"]), &about.join(", "))
+            let more: Vec<_> = more.into_iter().flatten().collect();
+            Row::new(text(&one["username"]), &about(one, &more.join(", ")))
         })
         .collect();
     Text::title("This instance", &counted(all.len(), "account"))
@@ -225,7 +228,7 @@ fn listed(answer: &Value, here: &Here) -> Text {
 }
 
 fn linked(answer: &Value, here: &Here) -> Text {
-    let name = text(&answer["account"]["username"]);
+    let name = called(&answer["account"]);
     let link = text(&answer["link"]);
     let before = if answer["replaced"] == true {
         ". The earlier link stopped working"
@@ -242,7 +245,7 @@ fn linked(answer: &Value, here: &Here) -> Text {
 }
 
 fn unlinked(answer: &Value, here: &Here) -> Text {
-    let name = text(&answer["account"]["username"]);
+    let name = called(&answer["account"]);
     let done = if answer["stopped"] == true {
         format!("The link for {name} does not work any more")
     } else {
@@ -260,7 +263,7 @@ fn changed(answer: &Value, here: &Here) -> Text {
             )
             .next(&here.command("account show"));
     }
-    let name = text(&answer["account"]["username"]);
+    let name = called(&answer["account"]);
     let (is, about) = if answer["administrator"] == true {
         (
             "is an instance administrator",
@@ -289,19 +292,19 @@ mod tests {
     #[test]
     fn a_link_is_alone_on_its_line() {
         let answer = json!({
-            "account": { "username": "mia" }, "replaced": true,
+            "account": { "username": "mia", "name": "Mia Lind" }, "replaced": true,
             "link": "https://blocks.example.com/reset#0b9d7c1e-1111-4222-8333-444455556666.\
                      abababababababababababababababab",
         });
         assert_eq!(
             linked(&answer, &Here::default()).render(false),
             "
-  ✓ Made a link for mia. The earlier link stopped working
+  ✓ Made a link for Mia Lind (mia). The earlier link stopped working
 
   https://blocks.example.com/reset#0b9d7c1e-1111-4222-8333-444455556666.abababababababababababababababab
 
-  Whoever has it can set a new password for mia, so send it to nobody else. It
-  works once, for 24 hours, and signs mia out everywhere.
+  Whoever has it can set a new password for Mia Lind (mia), so send it to nobody
+  else. It works once, for 24 hours, and signs Mia Lind (mia) out everywhere.
 
   Next:  admin list
 

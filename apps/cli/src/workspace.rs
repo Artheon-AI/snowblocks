@@ -8,6 +8,7 @@ use crate::lookup::one;
 use crate::member::{self, others};
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
+use crate::person::{self, called};
 use crate::table::{Entry, Group, Refusal};
 use crate::text::{Row, Text};
 use crate::work::{Work, role_name};
@@ -177,7 +178,7 @@ async fn transfer(work: &mut Work<'_>) -> Result<Value, Outcome> {
         let next = "Name another member, as member list shows them.";
         return Err(Problem::new("usage", "You cannot hand it over to yourself.", next).into());
     }
-    let (name, person) = (text(&place.shown["name"]), text(&to["username"]));
+    let (name, person) = (text(&place.shown["name"]), called(&to));
     if !work.confirms(name) {
         work.only(&["owner"], &place, OWNER)?;
         work.ask(&Risk {
@@ -187,7 +188,7 @@ async fn transfer(work: &mut Work<'_>) -> Result<Value, Outcome> {
                  {person} renews them."
             ),
             name,
-            command: format!("workspace transfer {person}"),
+            command: format!("workspace transfer {}", text(&to["username"])),
         })?;
     }
     let values = json!({
@@ -196,7 +197,7 @@ async fn transfer(work: &mut Work<'_>) -> Result<Value, Outcome> {
     work.call("transferOwnership", values).await?;
     let mut workspace = place.shown.clone();
     workspace["role"] = "admin".into();
-    Ok(json!({ "workspace": workspace, "owner": to["username"] }))
+    Ok(json!({ "workspace": workspace, "owner": person::shown(&to) }))
 }
 
 async fn leave(work: &mut Work<'_>) -> Result<Value, Outcome> {
@@ -296,7 +297,7 @@ fn renamed(answer: &Value, here: &Here) -> Text {
 }
 
 fn transferred(answer: &Value, here: &Here) -> Text {
-    let (owner, name) = (text(&answer["owner"]), text(&answer["workspace"]["name"]));
+    let (owner, name) = (called(&answer["owner"]), text(&answer["workspace"]["name"]));
     Text::done(&format!(
         "{owner} is the Owner of {name} now, and you are an Admin"
     ))

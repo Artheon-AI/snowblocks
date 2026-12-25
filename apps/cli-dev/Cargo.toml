@@ -18,6 +18,7 @@ serde_json.workspace = true
 snowblocks-cli.workspace = true
 snowblocks-local.workspace = true
 snowblocks-server.workspace = true
+snowblocks-setup.workspace = true
 tokio.workspace = true
 tracing-subscriber.workspace = true
 

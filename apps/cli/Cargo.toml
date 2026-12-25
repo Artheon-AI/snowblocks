@@ -26,6 +26,7 @@ sha2.workspace = true
 signal-hook.workspace = true
 snowblocks-actions.workspace = true
 snowblocks-local.workspace = true
+snowblocks-setup.workspace = true
 tokio.workspace = true
 unicode-width.workspace = true
 

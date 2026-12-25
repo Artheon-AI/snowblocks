@@ -12,6 +12,11 @@ import { ownSystem, type SystemName, systems } from "./pins.ts";
 export type Said = { status: number | null; output: string };
 /** The end of a question, and what is typed then. */
 export type Answer = [string, string];
+/**
+ * A person may do nothing to the system. The owner may with a password, which is `owner`, and a
+ * script without one. A Mac has only a person.
+ */
+export type User = "person" | "owner" | "script";
 export type Machine = {
   /** Such as debian-12, or mac. */
   name: string;
@@ -20,25 +25,33 @@ export type Machine = {
   host: string;
   /** A folder to work in, away from the home folder. */
   work: string;
-  /** Run a shell script as an ordinary user, without a terminal. */
-  run: (script: string) => Promise<Said>;
+  /** Run a shell script as an ordinary user, or as another one, without a terminal. */
+  run: (script: string, user?: User) => Promise<Said>;
   /** The same in a terminal, where each question gets its answer. */
-  terminal: (script: string, answers?: Answer[]) => Promise<Said>;
+  terminal: (script: string, answers?: Answer[], user?: User) => Promise<Said>;
   /** The same as the administrator. A Mac refuses, because this one belongs to somebody. */
   root: (script: string) => Promise<Said>;
+  /** Copy a file of this computer there, for the administrator. */
+  put: (file: string, place: string) => void;
   /** Turn it off and on again. */
   restart: () => Promise<void>;
   close: () => void;
 };
 
+/** Nobody promises that Snowblocks runs here. */
+export const tooOld = "ubuntu-22.04";
 const linuxes = [
   { name: "debian-12", image: "debian:12-slim", gets: "curl" },
   { name: "debian-13", image: "debian:13-slim", gets: "wget" },
   { name: "ubuntu-24.04", image: "ubuntu:24.04", gets: "curl" },
   { name: "ubuntu-26.04", image: "ubuntu:26.04", gets: "wget" },
+  { name: tooOld, image: "ubuntu:22.04", gets: "curl" },
 ];
 const mac = process.platform === "darwin";
-export const machines = [...linuxes.map(({ name }) => name), ...(mac ? ["mac"] : [])];
+export const machines = [
+  ...linuxes.map(({ name }) => name).filter((name) => name !== tooOld),
+  ...(mac ? ["mac"] : []),
+];
 
 /** Whatever it says, in the order it says it. It gets a minute, or as long as it is given. */
 export function say(command: string, args: string[], env = process.env, minutes = 1) {
@@ -62,7 +75,7 @@ async function talk(command: string[], answers: Answer[], env = process.env): Pr
   let seen = 0;
   const child = Bun.spawn(command, {
     env,
-    timeout: 60_000,
+    timeout: 180_000,
     terminal: {
       cols: 120,
       rows: 40,
@@ -157,10 +170,12 @@ async function container(name: string, system: SystemName): Promise<Machine> {
     system,
     host: reachable().host,
     work: "/var/tmp/work",
-    run: (script) => say("docker", as("person", "sh", "-c", script)),
-    root: (script) => say("docker", as("root", "sh", "-c", script)),
-    terminal: (script, answers = []) => {
-      const [first = "", ...rest] = as("person", "sh", "-c", script);
+    // Setting up a server downloads it and waits for a certificate.
+    run: (script, user = "person") => say("docker", as(user, "sh", "-c", script), process.env, 3),
+    root: (script) => say("docker", as("root", "sh", "-c", script), process.env, 3),
+    put: (file, place) => void docker("cp", "--quiet", file, `${id}:${place}`),
+    terminal: (script, answers = [], user = "person") => {
+      const [first = "", ...rest] = as(user, "sh", "-c", script);
       // Without the advertisement that Docker adds in a terminal.
       const env = { ...process.env, DOCKER_CLI_HINTS: "false" };
       return talk(["docker", first, "--interactive", "--tty", ...rest], answers, env);
@@ -208,6 +223,9 @@ function folder(): Machine {
     run: (script) => say("/bin/sh", at(script), env),
     terminal: (script, answers = []) => talk(["/bin/sh", ...at(script)], answers, env),
     root: () => Promise.reject(new Error("No test changes this Mac.")),
+    put: () => {
+      throw new Error("No test changes this Mac.");
+    },
     restart: () => Promise.reject(new Error("No test restarts this Mac.")),
     close: () => rmSync(top, { recursive: true, force: true }),
   };

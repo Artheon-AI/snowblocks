@@ -1,10 +1,10 @@
 [workspace]
 resolver = "3"
-members = ["crates/actions", "crates/local", "crates/release", "apps/server", "apps/cli", "apps/cli-dev", "apps/desktop"]
+members = ["crates/actions", "crates/local", "crates/release", "crates/setup", "apps/server", "apps/cli", "apps/cli-dev", "apps/desktop"]
 # Keep portable workspace commands (clippy, nextest, doctests, build) scoped to
 # platform-independent members so non-default native targets (such as the Tauri
 # desktop host) do not require desktop SDKs during `just verify`.
-default-members = ["crates/actions", "crates/local", "crates/release", "apps/server", "apps/cli", "apps/cli-dev"]
+default-members = ["crates/actions", "crates/local", "crates/release", "crates/setup", "apps/server", "apps/cli", "apps/cli-dev"]
 
 [workspace.package]
 edition = "2024"
@@ -17,6 +17,8 @@ version = "0.1.0"
 snowblocks-actions = { path = "crates/actions", version = "0.1.0" }
 snowblocks-cli = { path = "apps/cli", version = "0.1.0" }
 snowblocks-local = { path = "crates/local", version = "0.1.0" }
+snowblocks-release = { path = "crates/release", version = "0.1.0" }
+snowblocks-setup = { path = "crates/setup", version = "0.1.0" }
 snowblocks-server = { path = "apps/server", version = "0.1.0" }
 anyhow = "1.0.105"
 argon2 = "0.6.0"

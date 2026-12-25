@@ -59,6 +59,7 @@ import { checkTeamCommands } from "./team-commands.mts";
 import { desktopStation, phoneStation } from "./station.mts";
 import { browserTeam, checkTeam, fits } from "./team.mts";
 import { browserTerminals, checkTerminals } from "./terminals.mts";
+import { checkLateDatabase } from "./waiting.mts";
 import {
   binary,
   claim,
@@ -1875,6 +1876,7 @@ const apiJourneys: Record<string, Journey> = {
   },
   recovery: async (a, b, open) => recovery(a, b, mode === "browser" ? await open() : undefined),
   "stops-while-starting": (a) => stopsWhileStarting(a),
+  "late-database": (a) => checkLateDatabase(a),
   memberships: async (a, b) => {
     b.start();
     const businesses = await setupBusinesses(a);

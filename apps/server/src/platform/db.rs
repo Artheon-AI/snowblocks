@@ -9,12 +9,12 @@ use sqlx::migrate::Migrator;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions, PgSslMode};
 use sqlx::{ConnectOptions, Connection, PgPool};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
-use tokio::time::timeout;
+use tokio::time::{sleep, timeout};
 
 use super::failure::Failure;
 use super::live::Live;
 use super::migrate::{
-    MIGRATOR, Problem, TIMED_OUT, UNREACHABLE, check, inspect, installation, migrate,
+    INTERRUPTED, MIGRATOR, Problem, TIMED_OUT, UNREACHABLE, check, inspect, installation, migrate,
 };
 
 /// How many operations go on at once, each with a connection of its own.
@@ -36,6 +36,9 @@ const LINES: usize = 64;
 const ANSWER: Duration = Duration::from_secs(15);
 /// How long the migrations may take together. Later ones can go through a large table.
 const MIGRATING: Duration = Duration::from_secs(600);
+/// How long the server waits before it tries the database again. PostgreSQL is often only a
+/// moment later, as after a restart of the machine.
+const PAUSE: Duration = Duration::from_millis(500);
 
 /// Where the database is, and what it should look like.
 #[derive(Clone)]
@@ -76,6 +79,28 @@ impl Pool {
             id,
         })
     }
+
+    /// The same, for as long as it takes. Nothing only for a reason that no waiting ends.
+    async fn wait_for(place: &Place) -> Option<Self> {
+        let mut said = None;
+        loop {
+            match Self::open(place).await {
+                Ok(pool) => return Some(pool),
+                Err(problem) if problem.passes() => {
+                    if said.as_ref() != Some(&problem) {
+                        let Problem(reason) = problem;
+                        tracing::warn!(reason, "Waiting for the PostgreSQL database.");
+                        said = Some(problem);
+                    }
+                    sleep(PAUSE).await;
+                }
+                Err(problem) => {
+                    report(problem);
+                    return None;
+                }
+            }
+        }
+    }
 }
 
 impl Database {
@@ -100,7 +125,7 @@ impl Database {
         let state = database.clone();
         tokio::spawn(async move {
             let place = Place::from(&*socket);
-            let pool = Pool::open(&place).await.map_err(report).ok();
+            let pool = Pool::wait_for(&place).await;
             // A listener keeps its connection for good, so it has one that nobody else counts on.
             let announcements = pool.as_ref().map(|pool| checked_pool(&place, &pool.id, 1));
             if let Some(pool) = &pool {
@@ -196,7 +221,7 @@ async fn initialize(place: &Place) -> Result<String, Problem> {
         installation(&mut db).await
     })
     .await
-    .map_err(|_| TIMED_OUT)??;
+    .map_err(|_| INTERRUPTED)??;
     // Nothing depends on how it closes.
     let _ = db.close().await;
     Ok(id)

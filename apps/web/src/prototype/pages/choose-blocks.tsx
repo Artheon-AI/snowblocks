@@ -4,7 +4,7 @@
 import { Plus } from "lucide-react";
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 
-import { appMatches, appOf, APPS, jobOf } from "../apps";
+import { appMatches, appOf, APPS } from "../apps";
 import { BRIEF, type Block } from "../data";
 import {
   addApp,
@@ -281,7 +281,6 @@ export function ChooseApps({ at }: { at: string }) {
               const tile = {
                 name: app.short ?? app.name,
                 title: app.name,
-                second: jobOf(app.job).name,
                 icon: <AppIcon app={app} size="shelf" />,
               };
               const on = app.id in ticked;
@@ -307,7 +306,6 @@ export function ChooseApps({ at }: { at: string }) {
                 key={block.id}
                 name={block.name}
                 title={addressOf(block)}
-                second="Your own"
                 icon={<BlockIcon block={block} variant="tile" size="shelf" />}
                 mark="here"
               />
@@ -316,7 +314,6 @@ export function ChooseApps({ at }: { at: string }) {
               <TickTile
                 key={app.id}
                 name={app.details.name}
-                second="Your own"
                 icon={ownIcon(app)}
                 ticked={app.id in ticked}
                 data-pick="own"

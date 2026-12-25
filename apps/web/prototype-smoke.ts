@@ -693,6 +693,8 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       click(PLUS),
       tab("External"),
       async (page) => {
+        // Low enough that the list has to scroll.
+        await page.setViewportSize({ width: 1280, height: 660 });
         await page.locator("[data-scroll]").evaluate((list) => {
           list.scrollTop = 60;
         });

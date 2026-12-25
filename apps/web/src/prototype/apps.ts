@@ -39,7 +39,10 @@ export type App = {
   short?: string;
   job: JobId;
   about: string;
-  /** Where it opens. Missing when it `ask`s for a part of the address. */
+  /**
+   * Where it opens: the app for someone signed in, and never a landing page for them. Missing when
+   * it `ask`s for a part of the address.
+   */
   url?: string;
   ask?: Ask;
   /** Other names people search for. */
@@ -136,7 +139,12 @@ export const APPS: App[] = [
     name: "Salesforce",
     job: "crm",
     about: "The large, configurable enterprise CRM",
-    url: "https://login.salesforce.com",
+    ask: {
+      label: "Domain",
+      placeholder: "acme",
+      after: ".my.salesforce.com",
+      hint: "The first part of the address you use for Salesforce.",
+    },
     also: "SFDC",
     logo: "salesforce.svg",
     fit: 0.78,
@@ -165,13 +173,7 @@ export const APPS: App[] = [
     name: "Twenty",
     job: "crm",
     about: "Open-source CRM, cloud or self-hosted",
-    ask: {
-      label: "Workspace",
-      placeholder: "acme",
-      after: ".twenty.com",
-      hint: "The first part of the address you use for Twenty.",
-      hosted: true,
-    },
+    url: "https://app.twenty.com",
     logo: "twenty.svg",
     fit: SQUARE,
   },
@@ -242,7 +244,7 @@ export const APPS: App[] = [
     name: "Canva",
     job: "content",
     about: "Design tool for graphics and video",
-    url: "https://www.canva.com",
+    url: "https://www.canva.com/projects",
     logo: "canva.png",
     fit: ROUND,
   },
@@ -286,7 +288,7 @@ export const APPS: App[] = [
     name: "Linear",
     job: "projects",
     about: "Fast issue and project tracker",
-    url: "https://linear.app",
+    url: "https://linear.app/login",
     logo: "linear.svg",
     fit: ROUND,
   },
@@ -380,7 +382,7 @@ export const APPS: App[] = [
     short: "Calendar",
     job: "everyday",
     about: "Calendar from Google",
-    url: "https://calendar.google.com",
+    url: "https://calendar.google.com/calendar/r",
     also: "gcal",
     logo: "google-calendar.svg",
     fit: 0.82,
@@ -390,7 +392,7 @@ export const APPS: App[] = [
     name: "Google Drive",
     job: "everyday",
     about: "Shared files and documents",
-    url: "https://drive.google.com",
+    url: "https://drive.google.com/drive/my-drive",
     also: "Google Docs Sheets",
     logo: "google-drive.svg",
     fit: 0.8,
@@ -410,7 +412,7 @@ export const APPS: App[] = [
     name: "Slack",
     job: "everyday",
     about: "Team chat in channels",
-    url: "https://app.slack.com",
+    url: "https://app.slack.com/client",
     logo: "slack.svg",
     fit: 0.66,
   },
@@ -428,7 +430,7 @@ export const APPS: App[] = [
     name: "GitHub",
     job: "everyday",
     about: "Code hosting and review",
-    url: "https://github.com",
+    url: "https://github.com/dashboard",
     logo: "github.svg",
     fit: ROUND,
   },

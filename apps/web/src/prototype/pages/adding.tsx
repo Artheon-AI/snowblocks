@@ -196,19 +196,22 @@ export function OfferTile({
     <Tile
       data-offer={id}
       name={row ? name : short}
-      title={kind === "Snowblocks" ? `${name}: ${about}` : name}
+      title={
+        state === "again"
+          ? `Add another ${name}`
+          : kind === "Snowblocks"
+            ? `${name}: ${about}`
+            : name
+      }
       icon={icon}
       mark={state === "add" && loud ? "offer" : state}
-      row={row}
-      second={
+      words={
         row ? (
           <>
             {about}
             <span className="block text-text-3">{kind}</span>
           </>
-        ) : loud ? undefined : (
-          kind
-        )
+        ) : undefined
       }
       aria-label={state === "again" ? `Add another ${name}` : `Add ${name}. ${about}`}
       onClick={press}

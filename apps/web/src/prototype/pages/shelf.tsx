@@ -79,16 +79,15 @@ function CornerMark({ mark }: { mark: Mark }) {
 
 type TileProps = {
   name: string;
-  /** The line under the name. */
-  second?: ReactNode;
   icon: ReactNode;
   mark: Mark;
-  /** The name stands beside the logo, over a few words on what it does. */
-  row?: boolean;
+  /** A few words on what it does. The name then stands over them, beside the logo. */
+  words?: ReactNode;
 } & Omit<ComponentProps<"button">, "name">;
 
 /** One thing to pick. What is there already is not a button any more, unless it can be again. */
-export function Tile({ name, second, icon, mark, row = false, className, ...button }: TileProps) {
+export function Tile({ name, icon, mark, words, className, ...button }: TileProps) {
+  const row = words !== undefined;
   const look = cn(
     "group/tile relative flex w-full min-w-0 rounded-xl py-(--shelf-y) outline-none",
     row
@@ -104,22 +103,7 @@ export function Tile({ name, second, icon, mark, row = false, className, ...butt
       </span>
       <span className={cn("flex min-w-0 flex-col", row ? "flex-1" : "max-w-full")}>
         <span className={cn("truncate font-medium", mark === "here" && "text-text-2")}>{name}</span>
-        {second !== undefined && (
-          <span className={cn("text-xs text-text-2", row ? "text-pretty" : "truncate")}>
-            {mark === "again" ? (
-              <>
-                <span className="group-hover/tile:hidden group-focus-visible/tile:hidden">
-                  {second}
-                </span>
-                <span className="hidden group-hover/tile:inline group-focus-visible/tile:inline">
-                  Add another
-                </span>
-              </>
-            ) : (
-              second
-            )}
-          </span>
-        )}
+        {row && <span className="text-xs text-pretty text-text-2">{words}</span>}
       </span>
     </>
   );

@@ -42,18 +42,24 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  away = false,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean;
+  /** Another window has its place for now. Everything in it stays as it was. */
+  away?: boolean;
 }) {
   return (
     <DialogPortal>
-      <DialogOverlay />
+      <DialogOverlay className={away ? "invisible" : undefined} />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
           DIALOG_SURFACE,
           "fixed top-1/2 left-1/2 z-50 max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 sm:max-w-sm data-open:window-in data-closed:fade-out",
+          // One window at a time: it makes way for one that is opened from it.
+          "data-nested-dialog-open:invisible",
+          away && "invisible",
           className,
         )}
         {...props}

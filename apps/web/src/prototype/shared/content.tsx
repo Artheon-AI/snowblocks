@@ -325,6 +325,8 @@ function Peek() {
   const ref = useProto((s) => s.peek);
   const ws = useProto((s) => s.ws);
   const recordMode = useProto((s) => s.peekMode);
+  // In a window of its own it makes way for any other, and is there again after it.
+  const away = useProto((s) => s.overlay !== null || s.settings !== null);
   const device = useDevice();
   if (!ref) return null;
   const record = findRecord(ws, ref);
@@ -349,9 +351,10 @@ function Peek() {
   }
   if (recordMode === "modal") {
     return (
-      <Dialog open onOpenChange={(open) => !open && closePeek()}>
+      <Dialog open onOpenChange={(open) => !open && !away && closePeek()}>
         <DialogContent
           showCloseButton={false}
+          away={away}
           className="flex h-[min(80dvh,46rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl"
         >
           <DialogTitle className="sr-only">{record?.title ?? "Record"}</DialogTitle>

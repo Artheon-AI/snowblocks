@@ -161,10 +161,13 @@ export default function SettingsWindow() {
       ?.querySelector('[aria-current="true"]')
       ?.scrollIntoView({ inline: "nearest", block: "nearest" });
   }, [scope.id]);
+  // A window opened from here takes its place, and closing that one leads back.
+  const away = useProto((s) => s.overlay !== null);
   return (
-    <Dialog open onOpenChange={(next) => !next && closeSettings()}>
+    <Dialog open onOpenChange={(next) => !next && !away && closeSettings()}>
       <DialogContent
         showCloseButton={false}
+        away={away}
         className="flex h-dvh max-w-full flex-col gap-0 overflow-hidden p-0 max-sm:rounded-none max-sm:border-0 sm:h-[min(88dvh,52rem)] sm:max-w-[min(72rem,calc(100vw-5rem))]"
       >
         <header className="flex h-(--head-h) shrink-0 items-center justify-between px-(--space-4)">

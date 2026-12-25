@@ -25,6 +25,7 @@ serde_json.workspace = true
 sha2.workspace = true
 signal-hook.workspace = true
 snowblocks-local.workspace = true
+snowblocks-setup.workspace = true
 strsim.workspace = true
 tokio.workspace = true
 unicode-width.workspace = true

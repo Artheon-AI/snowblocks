@@ -156,6 +156,10 @@ A page reads the list of blocks with its position, and then asks for the changes
 
 A page also notices when the instance went back to an earlier copy of its database, even if other changes were made since. It drops what is gone, says that the workspace was restored and leaves unsaved work to the person. [Go back to a copy of the database](docs/restore.md) says what has to be reset by hand. [Shared data](docs/shared-data.md) says what a new block has to do for all of this.
 
+### Set up a server
+
+`snowblocks setup` makes a machine with Debian 12, Ubuntu 24.04 or newer a server that others open over the internet, without a domain. It installs Snowblocks, a PostgreSQL and a Caddy as services and ends with a link for the first account. [Set up a server](docs/server.md) explains it, also for whoever has a proxy already. There is no release to download yet, so today it runs only in the containers of `just test-release`. What follows is for an instance from a checkout.
+
 ### Open an instance from a phone
 
 By default an instance answers only on the machine that runs it. A loopback address, including any `localhost` name, cannot be shared with a phone or a teammate. To reach it from elsewhere, put your own HTTPS reverse proxy in front. Snowblocks keeps listening on loopback, opens no other port and announces itself nowhere.
@@ -511,7 +515,7 @@ This builds what a release would publish into `target/release-files/out`, for Li
 
 [pins.ts](scripts/release/pins.ts) fixes the versions of PostgreSQL and Caddy by checksum. The build stops when something in a package has no license text, needs a newer system or names a folder of your computer.
 
-Without `SNOWBLOCKS_RELEASE_KEY`, programs trust a [key for tests](scripts/release/sign.ts) that everybody has, so these files must never be published. `just check-publishable` says so. `just test-release` installs and runs the packages on clean Debian and Ubuntu servers in containers, and on a Mac in a folder of its own. Name a machine to try only that one, such as `just test-release debian-12`.
+Without `SNOWBLOCKS_RELEASE_KEY`, programs trust a [key for tests](scripts/release/sign.ts) that everybody has, so these files must never be published. `just check-publishable` says so. `just test-release` installs and runs the packages on clean Debian and Ubuntu servers in containers, sets up a server there and restarts it, and installs the command line on a Mac in a folder of its own. Name a machine to try only that one, such as `just test-release debian-12`.
 
 ### Continuous integration (GitHub Actions)
 
@@ -556,6 +560,8 @@ Snowblocks uses a virtual Cargo workspace ([Cargo.toml](Cargo.toml), Rust 2024, 
 - `apps/desktop` — thin Tauri desktop host (`snowblocks-desktop`) bundling `apps/web/dist`. Portable checks verify its manifest and lockfile without compiling the native target.
 - `packages/api-client` — OpenAPI contract and shared typed TypeScript client (`@snowblocks/api-client`).
 - `crates/local` — shared Rust listener settings, loopback validation and tracing configuration.
+- `crates/release` — gets the files of a release and refuses what we did not sign.
+- `crates/setup` — sets up a server: what to look at first, the steps, and what differs between systems.
 - `blocks/<name>/core` and `blocks/<name>/web` *(added with each native block)* — each future native block keeps its Rust crate (`core`) and React/TypeScript package (`web`) together as sibling packages, independent of sibling block implementations. Add Cargo and Bun workspace members when the first matching package is created.
 
 ## Research

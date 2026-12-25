@@ -2,6 +2,7 @@
 
 | Feature | Covers |
 | --- | --- |
+| [Set up a server](setup-a-server.md) | Installing Snowblocks on a machine for others, repairs, an own proxy |
 | [Setup and accounts](setup-and-accounts.md) | The first account, everyone's accounts, links for a new password, the address and the domain |
 | [Administrators](administrators.md) | Several people who look after the instance and help each other back in |
 | [Sign-in and sessions](sign-in-and-sessions.md) | Signing in and out in a browser, sessions, a person's own name, email address and password |

@@ -124,6 +124,23 @@ impl Text {
         self.paragraph(lines.into_iter().map(|line| plain(INDENT, line)))
     }
 
+    /// One more sentence in the last paragraph, on a line of its own.
+    pub(crate) fn and(mut self, sentence: &str) -> Self {
+        let lines = wrapped(&clean(sentence), WIDTH - INDENT);
+        let lines = lines.into_iter().map(|line| plain(INDENT, line));
+        match self.paragraphs.last_mut() {
+            Some(last) => last.extend(lines),
+            None => return self.paragraph(lines),
+        }
+        self
+    }
+
+    /// All of it in one line, for a field of JSON.
+    pub(crate) fn words(&self) -> String {
+        let text = self.render_event(false);
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
     /// The program goes on once someone did something.
     pub(crate) fn waiting(self, sentence: &str) -> Self {
         let lines = wrapped(&clean(sentence), WIDTH - INDENT).into_iter();

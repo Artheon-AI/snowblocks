@@ -3474,6 +3474,7 @@ dependencies = [
  "sha2 0.11.3",
  "signal-hook",
  "snowblocks-local",
+ "snowblocks-setup",
  "strsim",
  "tokio",
  "unicode-width",
@@ -3489,6 +3490,7 @@ dependencies = [
  "snowblocks-cli",
  "snowblocks-local",
  "snowblocks-server",
+ "snowblocks-setup",
  "tokio",
  "tracing-subscriber",
 ]
@@ -3571,6 +3573,19 @@ dependencies = [
  "utoipa",
  "utoipa-axum",
  "uuid",
+]
+
+[[package]]
+name = "snowblocks-setup"
+version = "0.1.0"
+dependencies = [
+ "native-tls",
+ "reqwest",
+ "rustix",
+ "serde",
+ "serde_json",
+ "snowblocks-release",
+ "tokio",
 ]
 
 [[package]]

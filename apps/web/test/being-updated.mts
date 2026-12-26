@@ -81,13 +81,16 @@ export async function browserUpdating(database: Postgres, browser: Browser) {
   await show(alex.page, "question");
   await question.getByRole("button", { name: "Update" }).tap();
   await service.noticed();
+  // The service downloads first, so the page hears of the update before nobody answers.
+  const going = `Updating to ${versions.new}. Snowblocks is away for about a minute.`;
+  await alex.says(going);
   const away = "Snowblocks is being updated";
   const save = cam.button("Add 1 app");
   const next = await service.update(place.running, {
     webPort,
     async meanwhile() {
       await Promise.all([cam, alex, phone].map((one) => one.says(away)));
-      await alex.says(`Updating to ${versions.new}. Snowblocks is away for about a minute.`);
+      await alex.says(going);
       await save.press("Enter");
       await cam.page.getByRole("dialog").getByRole("alert").first().waitFor();
       await orchard.press("Shift+F10");

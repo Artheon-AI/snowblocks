@@ -51,9 +51,8 @@ const lanes: Record<Lane, number> = {
   other: Math.max(2, Math.min(10, Math.floor(cores * 0.7))),
 };
 
-const [first, ...rest] = process.argv.slice(2);
-const checking = first === "--check";
-const named = checking ? rest : process.argv.slice(2);
+const checking = process.argv[2] === "--check";
+const named = process.argv.slice(checking ? 3 : 2);
 const beginningWith = (start: string) =>
   [...journeys.keys()].filter((name) => name.startsWith(start));
 const parts = new Map<string, Part>();
@@ -304,12 +303,10 @@ if (stopping) {
 if (failed.length) {
   console.error(`Failed: ${failed.length} of ${parts.size}`);
   for (const { name, log } of failed) console.error(`  ${name}: ${log}\n    ${say(name)}`);
-  if (skipped.size) {
-    const causes = [...new Set(skipped.values())];
-    for (const cause of causes) {
-      const names = [...skipped].filter(([, other]) => other === cause).map(([name]) => name);
-      console.error(`Did not run, because ${cause} failed: ${names.join(", ")}`);
-    }
+  for (const cause of new Set(skipped.values())) {
+    const names = [...skipped].filter(([, other]) => other === cause).map(([name]) => name);
+    const what = names.length > 20 ? `${names.length} others` : names.join(", ");
+    console.error(`Did not run, because ${cause} failed: ${what}`);
   }
   console.error(`Tested ${at} in ${seconds}s`);
   process.exit(1);

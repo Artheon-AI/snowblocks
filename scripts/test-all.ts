@@ -29,7 +29,7 @@ const state = () => git("rev-parse", "HEAD") + (git("status", "--porcelain") && 
 const tested = state();
 
 type Lane = "browser" | "other";
-type Part = Suite & { command: string[]; lane?: Lane };
+type Part = Suite & { command: string[]; after: string[]; lane?: Lane };
 const listed = JSON.parse(
   execFileSync("node", ["apps/web/test/instance.mts", "--list"], { encoding: "utf8" }),
 ) as { name: string; browser: boolean; servers: number }[];
@@ -48,7 +48,7 @@ const journeys = new Map<string, Part>(
 const cores = availableParallelism();
 const lanes: Record<Lane, number> = {
   browser: Math.max(2, Math.min(12, Math.floor(cores * 0.8))),
-  other: Math.max(2, Math.min(8, Math.floor(cores * 0.5))),
+  other: Math.max(2, Math.min(10, Math.floor(cores * 0.7))),
 };
 
 const [first, ...rest] = process.argv.slice(2);
@@ -57,11 +57,14 @@ const named = checking ? rest : process.argv.slice(2);
 const beginningWith = (start: string) =>
   [...journeys.keys()].filter((name) => name.startsWith(start));
 const parts = new Map<string, Part>();
+/** With everything it needs. */
 function add(name: string) {
   const suite = suites[name];
-  if (!suite) return void parts.set(name, journeys.get(name)!);
-  for (const other of suite.after ?? []) add(other);
-  parts.set(name, { ...suite, command: [name] });
+  const part = suite ? { ...suite, command: [name] } : journeys.get(name);
+  if (!part) throw new Error(`Nothing is called ${name}.`);
+  const needs = name === "check-locked" ? [] : ["check-locked", ...(part.after ?? [])];
+  needs.forEach(add);
+  parts.set(name, { ...part, after: needs });
 }
 const unknown: string[] = [];
 if (checking) for (const name of [...always, ...beginningWith("sign-in")]) add(name);
@@ -82,9 +85,6 @@ if (unknown.length) {
   );
   process.exit(1);
 }
-for (const [name, part] of parts)
-  if (parts.has("build-rust") && name !== "check-locked")
-    part.after = ["check-locked", ...(part.after ?? [])].filter((other) => parts.has(other));
 
 const logs = path.resolve("target/test-all");
 /** A copy, because Cargo takes a program away for a moment when it builds. */
@@ -211,7 +211,7 @@ function start(name: string, place?: number) {
 }
 function startReady() {
   for (const [name, part] of waiting) {
-    const lost = part.after?.find(
+    const lost = part.after.find(
       (other) => skipped.has(other) || failed.some((f) => f.name === other),
     );
     if (lost) {
@@ -219,7 +219,7 @@ function startReady() {
       waiting.delete(name);
       continue;
     }
-    if (!part.after?.every((other) => passed.has(other)) && part.after) continue;
+    if (!part.after.every((other) => passed.has(other))) continue;
     if (part.lane && busy[part.lane] >= lanes[part.lane]) continue;
     if (part.lane) busy[part.lane]++;
     waiting.delete(name);
@@ -242,6 +242,7 @@ while (waiting.size || places.size || active.size) {
   // A suite of this run that ends makes room at once. Look now and then for those of others.
   if (active.size || places.size)
     await Promise.race([...active, ...(places.size ? [delay(1000)] : [])]);
+  else if (waiting.size) throw new Error(`Nothing can start: ${[...waiting.keys()].join(", ")}`);
 }
 
 /** The files that changed since the last commit of any other branch, or since main. */
@@ -267,7 +268,7 @@ if (!stopping && (checking || !named.length)) {
   const files = [...changed()];
   for (const [what, where, names] of more)
     if (files.some((file) => where.test(file)))
-      console.log(`You changed ${what}. Run this as well: just test-all ${names}`);
+      console.log(`${what} changed. Run this as well: just test-all ${names}`);
 }
 if (!checking && !named.length) {
   const slowest = [...passed].toSorted(([, a], [, b]) => b - a).slice(0, 3);

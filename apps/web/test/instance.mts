@@ -1831,38 +1831,22 @@ const withTwo = (two: WithTwo["two"]): WithTwo => ({ two });
 
 /** In Chromium. */
 const inBrowser: Record<string, Journey | WithTwo> = {
-  "pending-browser": async (a, open) => browserPending(a, await open()),
-  "live-browser": async (a, open) => browserLive(a, await open()),
-  "apart-browser": withTwo(async (a, b, open) => checkApart(a, b, await open())),
   "converge-browser": withTwo(async (a, b, open) => {
     b.start();
     await browserConverge([a, b], await open());
   }),
-  "reopen-browser": async (a, open) => browserReopen(a, await open()),
-  "stores-browser": async (a, open) => browserStores(a, await open()),
-  "workspaces-browser": async (a, open) => browserWorkspaces(a, await open()),
+  "apart-browser": withTwo(async (a, b, open) => checkApart(a, b, await open())),
   "restarts-browser": async (a, open) => browserRestarts(a, await open()),
-  "adding-browser": async (a, open) => browserAdding(a, await open()),
+  recovery: withTwo(async (a, b, open) => recovery(a, b, await open())),
+  "pending-browser": async (a, open) => browserPending(a, await open()),
+  "reopen-browser": async (a, open) => browserReopen(a, await open()),
   "arrange-browser": async (a, open) => browserArrange(a, await open()),
-  "find-browser": async (a, open) => browserFind(a, await open()),
-  "team-browser": async (a, open) => browserTeam(a, await open()),
-  "names-browser": async (a, open) => browserNames(a, await open()),
-  "invitations-browser": async (a, open) => browserInvitations(a, await open()),
-  "joining-browser": async (a, open) => browserJoining(a, await open()),
-  "transfer-browser": async (a, open) => browserTransfer(a, await open()),
-  "departure-browser": async (a, open) => browserDeparture(a, await open()),
-  "passwords-browser": async (a, open) => browserPasswords(a, await open()),
-  "reset-browser": async (a, open) => browserReset(a, await open()),
-  "administrators-browser": async (a, open) => browserAdministrators(a, await open()),
-  "helper-browser": async (a, open) => browserHelper(a, await open()),
-  "founder-browser": async (a, open) => browserFounder(a, await open()),
-  "domain-browser": async (a, open) => browserDomain(a, await open()),
-  "teammate-browser": async (a, open) => browserTeammate(a, await open()),
-  "block-recovery-browser": async (a, open) => browserBlockRecovery(a, await open()),
-  "blocks-browser": async (a, open) => browserBlocks(a, await open()),
+  "workspace-name-browser": async (a, open) => browserWorkspaceName(a, await open()),
   "restore-browser": async (a, open) => browserRestore(a, await open()),
+  "live-browser": async (a, open) => browserLive(a, await open()),
   "reopen-restored": async (a, open) => browserReopenRestored(a, await open()),
-  "reconnect-browser": async (a, open) => browserReconnect(a, await open()),
+  "names-browser": async (a, open) => browserNames(a, await open()),
+  "departure-browser": async (a, open) => browserDeparture(a, await open()),
   "sign-in-browser": async (a, open) => {
     const browser = await open();
     await checkBrowserApproval(a, browser);
@@ -1871,41 +1855,74 @@ const inBrowser: Record<string, Journey | WithTwo> = {
     a.reset();
     await browserSessions(a, browser);
   },
-  "personal-browser": async (a, open) => browserPersonal(a, await open()),
+  "find-browser": async (a, open) => browserFind(a, await open()),
+  "domain-browser": async (a, open) => browserDomain(a, await open()),
+  "teammate-browser": async (a, open) => browserTeammate(a, await open()),
+  "reconnect-browser": async (a, open) => browserReconnect(a, await open()),
+  "adding-browser": async (a, open) => browserAdding(a, await open()),
+  "passwords-browser": async (a, open) => browserPasswords(a, await open()),
+  "workspaces-browser": async (a, open) => browserWorkspaces(a, await open()),
+  "founder-browser": async (a, open) => browserFounder(a, await open()),
+  "block-recovery-browser": async (a, open) => browserBlockRecovery(a, await open()),
+  "blocks-browser": async (a, open) => browserBlocks(a, await open()),
   "share-browser": async (a, open) => browserShare(a, await open()),
-  "agents-browser": async (a, open) => browserAgents(a, await open()),
-  "your-agents-browser": async (a, open) => browserYourAgents(a, await open()),
-  "terminals-browser": async (a, open) => browserTerminals(a, await open()),
-  rename: async (a, open) => checkRename(a, await open()),
-  "logos-browser": async (a, open) => browserLogos(a, await open()),
-  "block-edits-browser": async (a, open) => browserBlockEdits(a, await open()),
   "updating-browser": async (a, open) => browserUpdating(a, await open()),
-  "workspace-name-browser": async (a, open) => browserWorkspaceName(a, await open()),
-  recovery: withTwo(async (a, b, open) => recovery(a, b, await open())),
+  "administrators-browser": async (a, open) => browserAdministrators(a, await open()),
+  "stores-browser": async (a, open) => browserStores(a, await open()),
+  "team-browser": async (a, open) => browserTeam(a, await open()),
+  "invitations-browser": async (a, open) => browserInvitations(a, await open()),
+  "transfer-browser": async (a, open) => browserTransfer(a, await open()),
+  "reset-browser": async (a, open) => browserReset(a, await open()),
+  "block-edits-browser": async (a, open) => browserBlockEdits(a, await open()),
+  "joining-browser": async (a, open) => browserJoining(a, await open()),
+  "personal-browser": async (a, open) => browserPersonal(a, await open()),
+  "agents-browser": async (a, open) => browserAgents(a, await open()),
+  "logos-browser": async (a, open) => browserLogos(a, await open()),
   cookies: async (a, open) => checkBrowserCookies(a, await open()),
+  "helper-browser": async (a, open) => browserHelper(a, await open()),
+  "your-agents-browser": async (a, open) => browserYourAgents(a, await open()),
+  rename: async (a, open) => checkRename(a, await open()),
+  "terminals-browser": async (a, open) => browserTerminals(a, await open()),
 };
 /** In WebKit, those about coming back, where each browser has its own ways to sleep and to store. */
 const inWebKit: Record<string, Journey | WithTwo> = {
-  "reopen-webkit": async (a, open) => browserReopen(a, await open()),
   "restore-webkit": async (a, open) => browserRestore(a, await open()),
+  "reopen-webkit": async (a, open) => browserReopen(a, await open()),
   "reconnect-webkit": async (a, open) => browserReconnect(a, await open()),
   "cookies-webkit": async (a, open) => checkBrowserCookies(a, await open()),
 };
 /** With the command line, or with the API alone. */
 const withoutBrowser: Record<string, Journey | WithTwo> = {
-  snowblocks: (a) => checkSnowblocks(a),
   "block-commands": (a) => checkBlockCommands(a),
-  login: (a) => checkLogin(a),
-  "team-commands": (a) => checkTeamCommands(a),
-  "instance-commands": withTwo((a, b) => checkInstanceCommands(a, b)),
   "address-commands": (a) => checkAddressCommands(a),
+  ownership: (a) => checkOwnership(a),
+  "live-people": (a) => checkLivePeople(a),
+  "live-endings": (a) => checkLiveEndings(a),
+  "password-flood": (a) => checkFlood(a),
+  live: (a) => checkLive(a),
+  login: (a) => checkLogin(a),
   "account-commands": (a) => checkAccountCommands(a),
-  "agent-commands": (a) => checkAgentCommands(a),
-  "agent-tools": (a) => checkAgentTools(a),
-  "picture-commands": (a) => checkPictures(a),
-  "version-commands": (a) => checkVersionCommands(a),
   levels: (a) => checkLevels(a),
-  "waiting-commands": (a) => checkCommandsWithoutDatabase(a),
+  invitations: (a) => checkInvitations(a),
+  blocks: (a) => checkBlocks(a),
+  "instance-commands": withTwo((a, b) => checkInstanceCommands(a, b)),
+  memberships: withTwo(async (a, b) => {
+    b.start();
+    const businesses = await setupBusinesses(a);
+    a.sql(readFileSync("apps/server/tests/fixtures/team.sql", "utf8"));
+    const other = await launch(b);
+    await checkIndependentBusiness(b, other.url, businesses);
+    await other.stop();
+    await checkMemberships(a, businesses);
+    await businesses.server.stop();
+  }),
+  "version-commands": (a) => checkVersionCommands(a),
+  "ownership-interrupted": (a) => checkInterruptedOwnership(a),
+  addresses: (a) => checkAddresses(a),
+  histories: withTwo((a, b) => checkHistories(a, b)),
+  "block-edits": (a) => checkBlockEdits(a),
+  "team-commands": (a) => checkTeamCommands(a),
+  "agent-commands": (a) => checkAgentCommands(a),
   seed: withTwo((a, b) => checkSeed(a, b)),
   "sign-in": withTwo(async (a, b) => {
     b.start();
@@ -1918,41 +1935,24 @@ const withoutBrowser: Record<string, Journey | WithTwo> = {
     await checkGuards(a);
     await other.stop();
   }),
-  "stops-while-starting": (a) => stopsWhileStarting(a),
   "late-database": (a) => checkLateDatabase(a),
-  memberships: withTwo(async (a, b) => {
-    b.start();
-    const businesses = await setupBusinesses(a);
-    a.sql(readFileSync("apps/server/tests/fixtures/team.sql", "utf8"));
-    const other = await launch(b);
-    await checkIndependentBusiness(b, other.url, businesses);
-    await other.stop();
-    await checkMemberships(a, businesses);
-    await businesses.server.stop();
-  }),
-  terminals: (a) => checkTerminals(a),
-  "app-sign-in": (a) => checkAppSignIn(a),
-  team: (a) => checkTeam(a),
-  invitations: (a) => checkInvitations(a),
-  "invitations-interrupted": (a) => checkInterruptedInvitations(a),
-  "live-people": (a) => checkLivePeople(a),
-  ownership: (a) => checkOwnership(a),
-  "ownership-interrupted": (a) => checkInterruptedOwnership(a),
-  "live-endings": (a) => checkLiveEndings(a),
-  addresses: (a) => checkAddresses(a),
-  passwords: (a) => checkPasswords(a),
-  "passwords-interrupted": (a) => checkInterruptedPasswords(a),
-  "password-flood": (a) => checkFlood(a),
-  "password-attempts": (a) => checkAttempts(a),
-  "password-tidying": (a) => checkTidying(a),
-  "passwords-restored": (a) => checkRestoredPasswords(a),
-  blocks: (a) => checkBlocks(a),
-  "block-edits": (a) => checkBlockEdits(a),
-  live: (a) => checkLive(a),
   layout: (a) => checkLayout(a),
+  terminals: (a) => checkTerminals(a),
+  "invitations-interrupted": (a) => checkInterruptedInvitations(a),
+  "picture-commands": (a) => checkPictures(a),
+  "passwords-interrupted": (a) => checkInterruptedPasswords(a),
+  snowblocks: (a) => checkSnowblocks(a),
+  "agent-tools": (a) => checkAgentTools(a),
+  "app-sign-in": (a) => checkAppSignIn(a),
+  passwords: (a) => checkPasswords(a),
+  "password-attempts": (a) => checkAttempts(a),
+  "waiting-commands": (a) => checkCommandsWithoutDatabase(a),
+  team: (a) => checkTeam(a),
+  "passwords-restored": (a) => checkRestoredPasswords(a),
   "personal-blocks": (a) => checkPersonalBlocks(a),
   "workspace-name": (a) => checkWorkspaceName(a),
-  histories: withTwo((a, b) => checkHistories(a, b)),
+  "password-tidying": (a) => checkTidying(a),
+  "stops-while-starting": (a) => stopsWhileStarting(a),
 };
 const journeys = { ...inBrowser, ...inWebKit, ...withoutBrowser };
 

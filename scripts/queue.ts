@@ -89,13 +89,15 @@ function tell(text: string) {
   told = performance.now();
   console.log(text);
 }
-const holders = (places: Place[], local: string[]) =>
-  [
-    ...places
-      .filter((place) => place.running)
-      .map(({ name, servers, checkout }) => `${name} (${String(servers)}) in ${checkout}`),
-    ...local.map((checkout) => `local instance (1) in ${checkout}`),
+function holders(places: Place[], local: string[]) {
+  const held = new Map<string, number>();
+  for (const { running, servers, checkout } of places)
+    if (running) held.set(checkout, (held.get(checkout) ?? 0) + servers);
+  return [
+    ...[...held].map(([checkout, servers]) => `${String(servers)} for checks in ${checkout}`),
+    ...local.map((checkout) => `1 for the instance in ${checkout}`),
   ].join(", ");
+}
 
 /** Read the records first. A process that starts in between is then missing there, not in ps. */
 function look() {
@@ -134,11 +136,13 @@ export function begin(mine: number[]) {
       queue.prepare("UPDATE places SET running = 1 WHERE id = ?").run(id);
       return true;
     });
-    if (refused.length) {
+    // Nobody has to know that a run waits for itself.
+    const others = places.some((place) => place.running && place.run !== refused[0]?.run);
+    if (refused.length && (ahead || others)) {
       const names = refused.map(({ name, servers }) => `${name} (${String(servers)})`).join(", ");
       const behind = ahead ? `, behind ${ahead.name} in ${ahead.checkout}` : "";
       tell(
-        `Waiting for PostgreSQL servers: ${names}${behind}. ${String(held)} of ${String(most)} are taken by ${holders(places, local)}`,
+        `Waiting for PostgreSQL servers: ${names}${behind}. ${String(held)} of ${String(most)} are taken: ${holders(places, local)}`,
       );
     }
     return started;
@@ -163,7 +167,7 @@ export async function waitForInstance(signal: AbortSignal) {
     const held = places.reduce((sum, place) => sum + place.running * place.servers, local.length);
     if (held < allowed) return;
     tell(
-      `Waiting for a PostgreSQL server. All ${String(allowed)} are taken by ${holders(places, local)}`,
+      `Waiting for a PostgreSQL server. All ${String(allowed)} are taken: ${holders(places, local)}`,
     );
     await delay(1000, undefined, { signal });
   }

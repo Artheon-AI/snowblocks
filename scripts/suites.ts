@@ -71,27 +71,32 @@ export const long = ["converge-browser"];
 /** Places that need more than `just check` and `just test-all`, and what to run for them. */
 export const more: [what: string, where: RegExp, run: string][] = [
   [
-    "the desktop app",
+    "The desktop app",
     /^apps\/desktop\/|^apps\/web\/test\/desktop\.mts|^apps\/web\/src\/features\/connections\//,
     "desktop-check test-desktop",
   ],
   [
-    "setting up from the desktop app",
+    "Setting up from the desktop app",
     /^apps\/web\/src\/features\/machine\//,
     "test-machine-desktop",
   ],
   [
-    "how data is kept in sync",
+    "How data is kept in sync",
     /^apps\/web\/src\/sync\/|^apps\/server\/src\/platform\/(turn|live)|^apps\/web\/test\/converge\.mts/,
     "converge-browser",
   ],
   [
-    "how a checkout starts",
+    "How a checkout starts",
     /^scripts\/(dev|local|local-settings|ports|postgres|test-postgres)\.ts|^scripts\/operator-socket\.sh/,
     "test-launcher",
   ],
-  ["setup or releases", /^crates\/(setup|release)\/|^scripts\/release\//, "test-release"],
-  ["how the command line updates itself", /^apps\/cli\/src\/update/, "test-updates"],
+  [
+    "How the desktop app updates itself",
+    /^apps\/desktop\/src\/update|^scripts\/release\/.*app/,
+    "test-app-update",
+  ],
+  ["Setup or releases", /^crates\/(setup|release)\/|^scripts\/release\//, "test-release"],
+  ["How the command line updates itself", /^apps\/cli\/src\/update/, "test-updates"],
 ];
 
 /** How many servers a suite takes when someone starts it by itself, with those that only a person starts. */

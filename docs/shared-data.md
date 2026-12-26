@@ -157,7 +157,7 @@ just test-database
 It races turns against a real PostgreSQL: many writers repeat operations and get cut off while people lose their role or their session. Nothing may be saved twice or after access ended, nothing may replace what its writer did not see, and the list has to be what its history makes. Add the writes of a new block to [race.rs](../apps/server/src/database_tests/race.rs), and what it refuses beside [turn.rs](../apps/server/src/database_tests/turn.rs). [overlap.rs](../apps/server/src/database_tests/overlap.rs) changes teams in two workspaces from many devices at once. A write that takes its locks in another order fails there, so add one that locks more than its workspace.
 
 ```sh
-just test-shared-data
+just test-all apart converge
 ```
 
 It runs two journeys through the real page against two instances with the same workspace names:
@@ -165,6 +165,6 @@ It runs two journeys through the real page against two instances with the same w
 - [apart.mts](../apps/web/test/apart.mts) follows four clients through edits, switches, a removal, a sign-out and an instance that stops. After each step it checks the rail, Home, search, tabs, the open page, direct requests, every answer and what the browser kept.
 - [converge.mts](../apps/web/test/converge.mts) lets several clients edit at random while requests are lost, late or repeated, and something larger goes wrong in the middle. In the end each client has to equal a fresh read, and every edit has to be saved, or refused where its author can see it.
 
-Both also break the instance on purpose, and pass only if they notice. `SNOWBLOCKS_SEEDS=100-200 just test-converge` runs other sequences, each from its own seed. A run with a restore judges what was seen before it and after it separately, so nothing is excused because the database went back. A failure prints its seed. Chance also lies in how fast the browsers are, so repeat a seed a few times before you call it fixed.
+Both also break the instance on purpose, and pass only if they notice. `SNOWBLOCKS_SEEDS=100-200 just journey converge-browser` runs other sequences, each from its own seed. A run with a restore judges what was seen before it and after it separately, so nothing is excused because the database went back. A failure prints its seed. Chance also lies in how fast the browsers are, so repeat a seed a few times before you call it fixed.
 
 For a new block, add its records to what `converge.mts` edits and compares, to `follow` in [blocks.mts](../apps/web/test/blocks.mts), and to the places where `apart.mts` looks. Then break its rule for conflicts and its check of access once, and see both fail. `just test-desktop` covers what happens at one instance while another is on screen.

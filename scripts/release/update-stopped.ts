@@ -301,7 +301,11 @@ export async function survivesInterruptions(used: Used) {
   const seconds = (within: number) => (Math.random() * within).toFixed(2);
   let takes = 0;
   const end = performance.now() + 50_000;
-  for (let time = 0; time < 6 || performance.now() < end; time++) {
+  // By chance each of them can come too late to stop anything, so it goes on until one did.
+  const wasStopped = () => !!(results["returned"] ?? results["failed"]);
+  const goesOn = (time: number) =>
+    time < 6 || performance.now() < end || (!wasStopped() && time < 24);
+  for (let time = 0; goesOn(time); time++) {
     const cut = time % 3 === 2;
     await rule("rm -f /root/taken /run/refused; touch /run/writes /root/taken /run/refused");
     const writes = machine.root(writer(used));
@@ -351,7 +355,7 @@ export async function survivesInterruptions(used: Used) {
   }
   assert.deepEqual(await everything(used), old);
   console.log(`    It went on after each: ${JSON.stringify(results)}`);
-  assert(results["returned"] ?? results["failed"], "It was never stopped");
+  assert(wasStopped(), "It was never stopped");
 }
 
 /**

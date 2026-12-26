@@ -24,6 +24,7 @@ import {
   label,
   starts,
   isIdle,
+  isOver,
 } from "./updating.ts";
 import {
   meetsAnOlderServer,
@@ -88,7 +89,9 @@ export async function returnsToTheOldVersion(used: Used) {
 export async function updates(used: Used) {
   const { place, rule, data } = used;
   const { machine } = place;
-  await lets(used, { seconds: 4 });
+  // Long enough for everything that is tried meanwhile, also on a slow machine.
+  const held = 15;
+  await lets(used, { seconds: held });
   const before = await everything(used);
   // One of them is a person who looks at it.
   const looks = used.asDatabase
@@ -118,7 +121,7 @@ export async function updates(used: Used) {
   const { updated, from, to, version, away_seconds, copy_days } = first;
   assert.deepEqual([updated, from, to], [true, versions.old, versions.new]);
   assert.deepEqual([version, copy_days], [versions.new, 14]);
-  assert(away_seconds! >= 4 && away_seconds! < 60, String(away_seconds));
+  assert(away_seconds! >= held && away_seconds! < 60, String(away_seconds));
   assert.deepEqual({ ...first, said: "" }, { ...second, said: "" });
   assert.equal(person.status, 0, person.output);
   assert.equal(
@@ -186,7 +189,7 @@ ${script}
 END
       chmod 644 /run/ask; nsenter --mount --target "$(systemctl show -P MainPID snowblocks)" -- \
         runuser -u snowblocks -- sh -c 'cd /var/lib/snowblocks/requests && . /run/ask'
-      ${until(`{ ! grep -q '"began": ${String(began)}' ${file} && [ -z "$(ls -A /var/lib/snowblocks/requests)" ]; }`)}`,
+      ${until(`{ ! grep -q '"began": ${String(began)}' ${file} && [ -z "$(ls -A /var/lib/snowblocks/requests)" ] && ${isOver(used)}; }`)}`,
     );
     const { stage, to, from } = await read(used);
     assert.deepEqual([stage, from, to], ["current", versions.old, null], what);

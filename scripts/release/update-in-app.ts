@@ -114,7 +114,7 @@ export async function updatesInTheApp(place: Place) {
   await isWhole(used, versions.old, 0);
   assert.deepEqual(await everything(used), before);
 
-  await lets(used, { fails: "no", seconds: 4 });
+  await lets(used, { fails: "no", seconds: 10 });
   const pages = opens(used);
   pages.catch(() => {});
   await waitsFor(used, async () => {

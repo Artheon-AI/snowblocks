@@ -1,8 +1,8 @@
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 
+import { Back } from "@/components/back";
 import { StatusPanel } from "@/components/status-panel";
-import { Button } from "@/components/ui/button";
 import { continueHere } from "@/lib/focus";
 import { Address, ways, type ConnectProps, type Way } from "./address";
 
@@ -74,11 +74,7 @@ export function Connect({
           </button>
         ))}
       </div>
-      {back && (
-        <Button variant="ghost" className="self-start max-sm:h-11" onClick={back}>
-          Back
-        </Button>
-      )}
+      {back && <Back className="self-start" onClick={back} />}
     </StatusPanel>
   );
 }

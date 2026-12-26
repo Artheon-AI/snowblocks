@@ -1,6 +1,7 @@
 import { Input } from "@base-ui/react/input";
 import { useRef, useState, type SubmitEvent } from "react";
 
+import { Back } from "@/components/back";
 import { OutsideLink } from "@/components/outside";
 import { StatusPanel } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
@@ -172,9 +173,7 @@ export function Address({
         >
           <span className="truncate">{pending ? "Connecting…" : `Use ${now} from now on`}</span>
         </Button>
-        <Button variant="ghost" className="max-sm:h-11" disabled={pending} onClick={back}>
-          Back
-        </Button>
+        <Back disabled={pending} onClick={back} />
       </StatusPanel>
     );
   }
@@ -222,15 +221,7 @@ export function Address({
         {outdated && <Losing cache={connections.map((one) => app.sessionOf(one).cache)} />}
         {outdated && <UpdateApp />}
         <div className="flex gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            className="max-sm:h-11"
-            disabled={pending}
-            onClick={back}
-          >
-            Back
-          </Button>
+          <Back disabled={pending} onClick={back} />
           <Button
             type="submit"
             variant={outdated ? "outline" : "default"}

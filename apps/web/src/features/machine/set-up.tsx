@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { Check, LoaderCircle } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { Back } from "@/components/back";
 import { StatusPanel } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
 import { UpdateApp } from "@/components/update-app";
@@ -108,11 +109,7 @@ export function SetUp({
           </>
         )}
         <div className="flex gap-2">
-          {back && (
-            <Button variant="ghost" className="max-sm:h-11" onClick={back}>
-              Back
-            </Button>
-          )}
+          {back && <Back onClick={back} />}
           <Button
             variant={trouble?.error === "newer_version" ? "outline" : "default"}
             className="flex-1 max-sm:h-11"
@@ -156,11 +153,7 @@ export function SetUp({
           </li>
         ))}
       </ol>
-      {back && (
-        <Button variant="ghost" className="self-start max-sm:h-11" onClick={back}>
-          Back
-        </Button>
-      )}
+      {back && <Back className="self-start" onClick={back} />}
     </StatusPanel>
   );
 }

@@ -1,6 +1,7 @@
 import { ChevronRight, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 
+import { Back } from "@/components/back";
 import { StatusPanel } from "@/components/status-panel";
 import {
   AlertDialog,
@@ -139,11 +140,7 @@ export function Connections({
         })}
       </ul>
       <div className="flex gap-2">
-        {back && (
-          <Button variant="ghost" className="max-sm:h-11" onClick={back}>
-            Back
-          </Button>
-        )}
+        {back && <Back onClick={back} />}
         <Button className="flex-1 max-sm:h-11" onClick={add}>
           <Plus data-icon="inline-start" />
           Connect another

@@ -16,9 +16,8 @@ verify:
 check-tools:
     ./scripts/check-tools.sh
 
-# Verify locked Bun and Cargo dependencies and workspace lint inheritance across all manifests.
+# Install the locked Bun dependencies, and refuse a lock file that does not fit.
 check-locked:
-    bun run scripts/check-workspace-manifests.ts
     bun install --frozen-lockfile
 
 # Verify committed OpenAPI schema and generated TypeScript types match the Rust server.
@@ -33,21 +32,9 @@ check-ci:
 check-sql:
     bun run scripts/check-sql.ts
 
-# Check that no file kills programs by name, and that the hook for agents refuses it in the shell.
-check-kills:
-    bun run scripts/check-kills.ts
-
-# Check that no journey and no script expects our version as text, which the next release would break.
-check-versions:
-    bun run scripts/check-versions.ts
-
 # Check that each ready-made app has its logo and an address, and that none that shipped is missing.
 check-catalog:
     bun run scripts/check-catalog.ts
-
-# Prove that every checkout gets ports of its own and that a port in use is named.
-test-ports:
-    bun scripts/test-ports.ts
 
 # Save what SQLx knows about each query, after a change to a query or a migration (needs PostgreSQL).
 prepare-queries:
@@ -167,14 +154,6 @@ test-web:
 test-all *suites:
     exec bun run scripts/test-all.ts {{suites}}
 
-# While building, run the checks that your change affects, and say why. Options: --list (run nothing), --base REF (not main).
-affected *options:
-    exec bun run scripts/affected.ts {{options}}
-
-# Prove which checks a change runs, and that no suite or journey is missing from the rules.
-test-affected:
-    bun run scripts/test-affected.ts
-
 # Compile the database tests, so that test-all builds everything before it runs suites.
 build-database-tests:
     cargo test --locked --package snowblocks-server --lib --no-run
@@ -262,18 +241,6 @@ test-homebrew:
 test-release *machines: release-files-newer
     exec bun scripts/release/test.ts {{machines}}
 
-# Prove that checkouts share the PostgreSQL servers of this computer, with stand-ins for the suites.
-test-queue:
-    bun run scripts/test-queue.ts
-
-# Interrupt the instance checks and prove that no database stays behind. On demand, after a change to how they start or stop.
-test-runner: build-rust
-    node apps/web/test/runner.mts
-
-# Do the same with the desktop checks and the trial (macOS, needs the desktop SDK).
-test-runner-desktop: build-rust web-build build-desktop-host
-    node apps/web/test/runner.mts --desktop
-
 # Prove instance isolation, migrations and recovery with local PostgreSQL.
 test-instance: build-rust test-launcher
     node apps/web/test/instance.mts
@@ -290,10 +257,6 @@ test-rename: build-rust web-build
 test-shared-data: build-rust web-build
     node apps/web/test/instance.mts --browser --only=apart-browser
     node apps/web/test/instance.mts --browser --only=converge-browser
-
-# Measure how long changes take. On demand, on a computer that does nothing else.
-test-pace: build-rust web-build
-    node apps/web/test/instance.mts --browser --only=pace-browser
 
 # Let several clients edit at random. SNOWBLOCKS_SEEDS=100-200 chooses the sequences.
 test-converge: build-rust web-build

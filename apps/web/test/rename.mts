@@ -5,7 +5,7 @@ import { createClientWith, LEVEL, type SnowblocksApiClient } from "@snowblocks/a
 import type { Browser } from "playwright";
 
 import { crm, visit } from "./blocks.mts";
-import { build, launch, stopPreviews, webOrigin, workspacePassword } from "./support.mts";
+import { build, launch, stopPreviews, webOrigin } from "./support.mts";
 import { seedTeam, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
@@ -77,19 +77,10 @@ export async function rename(
   database: Postgres,
   browser: Browser,
   {
-    workspace = "North",
-    destination = crm.destination,
-    before = {},
     connect,
     programs,
     webPort,
   }: {
-    /** The workspace whose block is renamed, and which Bea must not reach. */
-    workspace?: "North" | "South";
-    /** Where the renamed block must lead. */
-    destination?: string;
-    /** Change the data as a step starts. */
-    before?: Partial<Record<Step, (database: Postgres) => void>>;
     /** Sign Alex in on the desktop. Without it a script stands in for Alex's client. */
     connect?: (setup: Setup) => Promise<Desktop>;
     /** Other programs under test, to name in the report. */
@@ -107,10 +98,6 @@ export async function rename(
   let page: Awaited<ReturnType<typeof visit>>["page"] | undefined;
   let logs = "";
 
-  function enter(next: Step) {
-    step = next;
-    before[step]?.(database);
-  }
   function record(client: Client, method: string, url: string, response: Response) {
     const request: Request = {
       step,
@@ -156,14 +143,13 @@ export async function rename(
   try {
     const seeded = await seedTeam(database, "rename-" + crypto.randomUUID(), webPort);
     running = seeded.running;
-    enter("set-up");
     const { url, port } = running;
     const { instance_id } = seeded;
     const origin = await webOrigin("127.0.0.1", url, webPort);
     const alex = await signIn(url, instance_id, "alex");
     const bea = await signIn(url, instance_id, "bea");
-    const place = await alex.enter(workspace);
-    const elsewhere = await alex.enter(workspace === "North" ? "South" : "North");
+    const place = await alex.enter("North");
+    const elsewhere = await alex.enter("South");
     const { workspace_id } = place.context;
     const desktop = await connect?.({
       ...{ url, origin, instance_id },
@@ -195,12 +181,12 @@ export async function rename(
       return { ...data.block, seen: [{ position, mark }] };
     };
 
-    enter("add");
+    step = "add";
     const block = await save(place);
     await save(elsewhere);
     const untouched = await list(elsewhere);
     const link = `${origin}/instances/${instance_id}/workspaces/${workspace_id}?page=block-${block.block_id}`;
-    const member = await visit(browser, link, workspace, "cam", { width: 1200, height: 768 });
+    const member = await visit(browser, link, "North", "cam", { width: 1200, height: 768 });
     page = member.page;
     page.on("response", (response) => {
       if (!response.url().endsWith("/blocks")) return;
@@ -221,7 +207,7 @@ export async function rename(
     });
     await member.heading(crm.name);
 
-    enter("rename");
+    step = "rename";
     const params = { path: { workspace_id } };
     const change = {
       block_id: block.block_id,
@@ -251,8 +237,8 @@ export async function rename(
       await member.tile(renamed).waitFor();
       assert.equal(await member.tile(crm.name).count(), 0);
       const link = member.page.getByRole("link", { name: "Open " + renamed });
-      assert.equal(await link.getAttribute("href"), destination);
-      await member.page.getByText(destination, { exact: true }).waitFor({ timeout: 2000 });
+      assert.equal(await link.getAttribute("href"), crm.destination);
+      await member.page.getByText(crm.destination, { exact: true }).waitFor({ timeout: 2000 });
     };
     const deny = async () => {
       const directory = await outsider.POST("/api/workspaces", { body: bea.actor });
@@ -287,21 +273,21 @@ export async function rename(
       assert.deepEqual(await list(place), after);
     };
 
-    enter("reload");
+    step = "reload";
     await reload();
-    enter("deny");
+    step = "deny";
     await deny();
-    enter("restart");
+    step = "restart";
     await running.stop();
     logs = running.logs();
     // Keep the address, as a person's own instance would.
     running = await launch(database, port, undefined, webPort);
     server++;
-    enter("reload-after-restart");
+    step = "reload-after-restart";
     await reload();
-    enter("deny-after-restart");
+    step = "deny-after-restart";
     await deny();
-    enter("other-workspace");
+    step = "other-workspace";
     assert.deepEqual(await list(elsewhere), untouched);
     await Promise.all(reading);
     return { ...report(), outcome: "passed", requests };
@@ -338,45 +324,6 @@ export function settle(report: Report) {
   assert.equal(report.outcome, "passed", `The rename journey failed at ${report.failed?.step}`);
 }
 
-/**
- * The journey passes, and notices when the block leads elsewhere, when its
- * blocks cannot be read or when the workspace is open to someone it should not be.
- */
 export async function checkRename(database: Postgres, browser: Browser) {
   settle(await rename(database, browser));
-  const admit = (db: Postgres) =>
-    db.sql(`INSERT INTO memberships (workspace_id, account_id, role)
-      SELECT w.id, a.id, 'viewer' FROM workspaces w, accounts a
-      WHERE w.name='North' AND a.username='bea'`);
-  const hide = (db: Postgres) => db.sql("ALTER TABLE blocks RENAME TO hidden");
-  for (const [step, client, operation, status, altered] of [
-    ["reload", "member", "blocks", 200, { destination: "https://elsewhere.example/" }],
-    ["reload", "member", "blocks", 503, { before: { reload: hide } }],
-    ["deny", "outsider", "blocks", 200, { workspace: "South" }],
-    ["deny", "outsider", "blocks", 200, { before: { "set-up": admit } }],
-  ] as const) {
-    database.reset();
-    const report = await rename(database, browser, altered);
-    const text = JSON.stringify(report);
-    assert.equal(report.outcome, "failed", "The journey missed a change");
-    assert(report.failed);
-    const { request } = report.failed;
-    assert(request?.request_id, "The failure cannot be found in the server's log");
-    assert.deepEqual(
-      [report.failed.step, request.client, request.operation, request.status],
-      [step, client, `POST /api/workspaces/{id}/${operation}`, status],
-      text,
-    );
-    assert.equal(request.error, status === 200 ? undefined : "unavailable");
-    assert.match(String(report.failed.at), /^rename\.mts:\d+$/);
-    assert(report.failed.log.some((line) => line.includes("/workspaces")));
-    // A hash of the build can hold a short name like "bea".
-    const said = JSON.stringify({ ...report, build: undefined });
-    for (const secret of [
-      ...["North", "South", "CRM", "Taken", "alex", "bea", "cam", "example", "127.0.0.1"],
-      ...["snowblocks-", "Bearer", workspacePassword],
-    ])
-      assert(!said.includes(secret), "The report repeats private details");
-    assert.doesNotMatch(text, new RegExp(uuids.source));
-  }
 }

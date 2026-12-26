@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 
-type Step = { uses?: string; with?: Record<string, unknown>; env?: Record<string, string> };
+type Step = {
+  uses?: string;
+  with?: Record<string, unknown>;
+  env?: Record<string, string>;
+  run?: string;
+};
 type Job = {
   if?: string;
   needs?: string | string[];
@@ -125,6 +130,22 @@ for (const [file, on] of Object.entries(triggers)) {
     }
   }
   if (!release) continue;
+  for (const [name, { steps = [] }] of Object.entries(jobs)) {
+    const got = steps.findIndex(({ uses }) => uses?.startsWith("actions/download-artifact@"));
+    if (got < 0) continue;
+    // Any job of the run could have replaced the files.
+    const next = steps[got + 1]!;
+    assert.match(
+      next.run ?? "",
+      /sums\.ts check|sha256sum --check/,
+      `${file} / ${name}: check first`,
+    );
+    assert.match(
+      Object.values(next.env ?? {}).join(),
+      /needs\.(build|join)\.outputs\./,
+      `${file} / ${name}: compare with what the job before said`,
+    );
+  }
   const others = Object.keys(jobs).filter((name) => name !== "publish");
   assert.deepEqual(
     needsOf(jobs["publish"]!).toSorted(),

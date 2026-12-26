@@ -512,10 +512,12 @@ export async function looksAfter(
 ) {
   await isWell(place);
   const text = await place.machine.terminal(command("status"), [], "person");
+  const about = await ruled(place.machine, "cat /opt/snowblocks/current/release.json");
+  const { version } = JSON.parse(about) as { version: string };
   assert.equal(
     shown(text.output).trimEnd(),
     `
-  ✓ Snowblocks 0.1.0 runs at https://${address}
+  ✓ Snowblocks ${version} runs at https://${address}
 
   database    runs
   snowblocks  runs

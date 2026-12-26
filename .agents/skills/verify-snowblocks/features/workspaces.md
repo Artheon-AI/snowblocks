@@ -1,20 +1,21 @@
 # Workspaces
 
-People work in one or more separate workspaces. The instance administrator creates them, and each has exactly one Owner.
+People work in one or more separate workspaces. An instance administrator creates them, and each has exactly one Owner.
 
 ## Sub-features
 
 - **Switch** between the workspaces a person belongs to.
 - **Choose** one for the commands of a terminal.
-- **Create**, only for the instance administrator.
+- **Create**, only for an instance administrator.
 - **Rename**, for the Owner and Admins. Everyone sees it at once.
+- **Picture**, for the Owner and Admins to set. Without one there is the first letter of the name.
 - **Transfer ownership**, **leave** and **delete**.
 
 ## How to get to it
 
 - Switch: **Tidewell, Switch workspace** in the heading, or **Switch workspace** in the account menu, or search.
 - Create: **New workspace** in the same menu, in search, or in **Settings** under **Snowblocks instance**. Signed out, **Join or create a workspace**.
-- Everything else: **Settings**, then **Workspace**. **Rename** is at the top, the rest at the end.
+- Everything else: **Settings**, then **Workspace**. **Rename** and **Picture** are at the top, the rest at the end.
 
 ## Driving it
 
@@ -52,6 +53,15 @@ just snowblocks block list -w "Oatfield Bakery" --as nora
 ```
 
 Run it after a `just fresh`, while Nora has both. The first list has the blocks of Tidewell, and `where` says `default`. The second has those of the bakery, with `option`. The choice is only Nora's. Without a choice she gets `unclear_workspace` and the names of both.
+
+```sh
+just snowblocks workspace picture --remove -w Tidewell --as mia
+just snowblocks workspace picture --remove -w Tidewell --as nora
+just snowblocks workspace picture apps/cli-dev/src/seed/pictures/tidewell.png -w Tidewell --as nora
+just snowblocks workspace list --as mia
+```
+
+Tidewell starts with a picture and the bakery without one. Mia is refused with `forbidden`. After each of Nora's commands an open page of Mia shows the letter or the picture in **Switch workspace**, without a reload.
 
 In browsers, sign in as `mia`, and as `adam` in another session. As Adam choose **Rename**, fill **Workspace name** and **Save**. Mia's heading changes without a reload. As Mia, **Settings** then **Workspace** has no **Rename**, and **Leave…** at the end. As Adam it has **Transfer…** and **Delete…**, which asks for the name of the workspace. Rename it back.
 

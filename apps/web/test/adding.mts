@@ -6,6 +6,7 @@ import type { Browser } from "playwright";
 
 import { add, added, crm, fillOwn, visit, type Block, type Visitor } from "./blocks.mts";
 import { remove } from "./block-edits.mts";
+import type { Layout } from "./layout.mts";
 import { inLanes, nextRequest, webOrigin } from "./support.mts";
 import { expect, inTheMiddle, seedTeam, signIn, touchable } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
@@ -39,9 +40,12 @@ export async function browserAdding(database: Postgres, browser: Browser) {
       owner: () => enter("alex"),
       /** What someone sees there, in the order it was added. */
       async blocks(person = "alex") {
+        return (await this.list(person)).blocks;
+      },
+      async list(person = "alex") {
         const place = person === "alex" ? owner : await enter(person);
         const text = await expect(await place.send("blocks", { workspace: place.context }), 200);
-        return (JSON.parse(text) as { blocks: Block[] }).blocks;
+        return JSON.parse(text) as { blocks: Block[]; layout: Layout };
       },
       role: (person: string, role: string) =>
         database.sql(`UPDATE memberships SET role = '${role}' WHERE workspace_id = '${workspace_id}'
@@ -555,6 +559,11 @@ export async function browserAdding(database: Postgres, browser: Browser) {
       await button("Add 3 blocks").click();
       await cam.closed();
       assert.deepEqual(await rail(), ["Notion", "Wiki", "Clay"]);
+      // The window closes before the rail is saved, and a reload then loses what was not.
+      for (let i = 0; (await place.list("cam")).layout.off.length > 1; i++) {
+        assert(i < 100, "The rail was never saved");
+        await delay(50);
+      }
       await page.reload();
       await button(/^Clay, opens/).waitFor();
       assert.deepEqual(await rail(), ["Notion", "Wiki", "Clay"]);

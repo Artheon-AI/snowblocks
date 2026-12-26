@@ -1,0 +1,106 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.username AS \"username!\", a.name AS \"called!\",\n            a.instance_admin AS \"instance_admin!\", w.id::text AS \"id?\",\n            m.id::text AS \"membership?\", w.name AS \"name?\", m.role AS \"role?: Role\",\n            mine.id::text AS \"photo?\", p.id::text AS \"picture?\"\n        FROM active_session($1,$2,$3) actor\n        JOIN accounts a ON a.id = actor.account_id\n        LEFT JOIN memberships m ON m.account_id = a.id\n        LEFT JOIN workspaces w ON w.id = m.workspace_id\n        LEFT JOIN pictures mine ON mine.account_id = a.id\n        LEFT JOIN pictures p ON p.workspace_id = w.id\n        ORDER BY w.created_at, w.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "username!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "called!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "instance_admin!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "instance_admin"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "id?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "membership?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workspaces",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "role?: Role",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "memberships",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "photo?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "picture?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "c015ee90a8a4a9de49269f43669b871d99a17f3058f56463fd99ee223be1e4b7"
+}

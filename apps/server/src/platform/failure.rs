@@ -20,6 +20,8 @@ pub(crate) enum Failure {
     AccessChanged,
     /// The Owner cannot leave before someone else is the Owner.
     OwnerMustTransfer,
+    /// The instance keeps at least one administrator.
+    LastAdministrator,
     OperationReused,
     BlockChanged,
     BlockUnavailable,
@@ -65,6 +67,16 @@ pub(crate) enum Failure {
     DomainNeedsIp,
     /// Someone set another domain meanwhile.
     DomainChanged,
+    /// Not a still PNG, JPEG or WebP image, or a damaged one.
+    InvalidPicture,
+    /// The file has more bytes than a picture may have.
+    PictureTooLarge,
+    /// The image has more pixels than the server would unpack, however small the file is.
+    PictureTooManyPixels,
+    /// Someone chose another picture meanwhile, or removed it.
+    PictureChanged,
+    /// No such picture, or none that whoever asks may see.
+    PictureUnavailable,
     /// Too many attempts at this in the last minute.
     RateLimited,
     /// Too many attempts at this in the last day.
@@ -96,11 +108,15 @@ impl IntoResponse for Failure {
             | Self::InvalidEmail
             | Self::InvalidPassword
             | Self::InvalidDomain
+            | Self::InvalidPicture
+            | Self::PictureTooManyPixels
             | Self::WrongPassword => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::PictureTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::Forbidden => StatusCode::FORBIDDEN,
             Self::RateLimited | Self::TooManyToday | Self::Busy => StatusCode::TOO_MANY_REQUESTS,
             Self::AccessChanged
             | Self::OwnerMustTransfer
+            | Self::LastAdministrator
             | Self::OperationReused
             | Self::BlockChanged
             | Self::NameChanged
@@ -113,8 +129,10 @@ impl IntoResponse for Failure {
             | Self::DomainUnproven
             | Self::DomainNeedsIp
             | Self::DomainChanged
+            | Self::PictureChanged
             | Self::InvitationLimit => StatusCode::CONFLICT,
             Self::BlockUnavailable
+            | Self::PictureUnavailable
             | Self::InvitationUnknown
             | Self::ResetUnknown
             | Self::SignInUnknown => StatusCode::NOT_FOUND,

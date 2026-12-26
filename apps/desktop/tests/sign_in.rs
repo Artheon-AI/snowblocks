@@ -264,9 +264,9 @@ async fn answer(State(instance): State<Arc<Instance>>, request: Request) -> Resp
             )
                 .into_response();
         }
-        "/api/readiness" if live => {
-            Json(json!({"status":"signed_in","instance_id":id,"account_id":OTHER,"username":"a"}))
-        }
+        "/api/readiness" if live => Json(
+            json!({"status":"signed_in","instance_id":id,"account_id":OTHER,"username":"a","name":"A"}),
+        ),
         "/api/readiness" if had_proof => Json(json!({"status":"session_ended","instance_id":id})),
         "/api/readiness" => Json(json!({"status":"claimed","instance_id":id})),
         "/api/client-authorization" => {
@@ -764,16 +764,12 @@ async fn only_the_chosen_instance_and_its_own_browser_address_are_used() {
         "client-authorization",
         "client-authorization/approve",
         "client-authorization/exchange",
-        "sign-in",
-        "claim",
-        "invitations/join",
+        "terminal-sign-in/answer",
         "account/email",
         "account/password",
         "accounts",
         "accounts/reset",
         "accounts/reset/cancel",
-        "password/link",
-        "password/reset",
     ];
     for path in secret.iter().flat_map(|name| {
         let encoded = name.replacen('-', "%2d", 1).replacen('l', "%6c", 1);
@@ -810,6 +806,15 @@ async fn only_the_chosen_instance_and_its_own_browser_address_are_used() {
         "/api/workspaces/../open",
         "/api/workspaces/north/open",
         "/api/unknown",
+        // The app forwards these, spelled in one way only.
+        "/api/Sign-in",
+        "/api/sign-in/",
+        "/api//sign-in",
+        "/api/%73ign-in",
+        "/api/x/../sign-in",
+        "/api/password",
+        "/api/password/link/",
+        "/api/claim?password=synthetic",
     ] {
         desk.refuses(path).await;
     }
@@ -829,10 +834,12 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
     desk.signed_in().await;
     let described = include_str!("../../../packages/api-client/openapi.json");
     let described: Value = serde_json::from_str(described).expect("JSON");
-    let mut kept = Vec::new();
+    let (mut forwarded, mut kept) = (Vec::new(), Vec::new());
     for (path, operations) in described["paths"].as_object().expect("paths") {
         for method in operations.as_object().expect("operations").keys() {
-            let at = path.replace("{workspace_id}", ID);
+            let at = path
+                .replace("{workspace_id}", ID)
+                .replace("{picture_id}", ID);
             let method = method.to_uppercase();
             let reply = desk
                 .host
@@ -840,12 +847,62 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
                 .await;
             match reply {
                 // Revoking a session on the way signs this device out.
-                Ok(_) | Err(HostError::Unavailable) => {}
+                Ok(_) | Err(HostError::Unavailable) => forwarded.push(path.clone()),
                 Err(HostError::Blocked) => kept.push(path.clone()),
                 Err(error) => panic!("{path}: {error}"),
             }
         }
     }
+    forwarded.sort();
+    // Whoever adds one says here what a page can do with it.
+    assert_eq!(
+        forwarded,
+        [
+            "/api/account",
+            "/api/account/name",
+            "/api/account/photo",
+            "/api/account/photo/remove",
+            "/api/address",
+            // The native side takes the session out of the answer to these.
+            "/api/claim",
+            "/api/health",
+            "/api/invitations/accept",
+            "/api/invitations/join",
+            "/api/invitations/preview",
+            // These give out no session.
+            "/api/password/link",
+            "/api/password/reset",
+            // Only an image that the instance made, and only for those who may see it.
+            "/api/pictures/{picture_id}",
+            "/api/readiness",
+            "/api/sessions",
+            "/api/sessions/revoke",
+            "/api/sign-in",
+            "/api/workspaces",
+            "/api/workspaces/create",
+            "/api/workspaces/{workspace_id}/blocks",
+            "/api/workspaces/{workspace_id}/blocks/add",
+            "/api/workspaces/{workspace_id}/blocks/changes",
+            "/api/workspaces/{workspace_id}/blocks/edit",
+            "/api/workspaces/{workspace_id}/blocks/remove",
+            "/api/workspaces/{workspace_id}/blocks/share",
+            "/api/workspaces/{workspace_id}/delete",
+            "/api/workspaces/{workspace_id}/invitations",
+            "/api/workspaces/{workspace_id}/invitations/create",
+            "/api/workspaces/{workspace_id}/invitations/replace",
+            "/api/workspaces/{workspace_id}/invitations/revoke",
+            "/api/workspaces/{workspace_id}/layout",
+            "/api/workspaces/{workspace_id}/leave",
+            "/api/workspaces/{workspace_id}/members",
+            "/api/workspaces/{workspace_id}/members/remove",
+            "/api/workspaces/{workspace_id}/members/role",
+            "/api/workspaces/{workspace_id}/open",
+            "/api/workspaces/{workspace_id}/picture",
+            "/api/workspaces/{workspace_id}/picture/remove",
+            "/api/workspaces/{workspace_id}/rename",
+            "/api/workspaces/{workspace_id}/transfer",
+        ]
+    );
     kept.sort();
     assert_eq!(
         kept,
@@ -853,6 +910,8 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
             "/api/account/email",
             "/api/account/password",
             "/api/accounts",
+            "/api/accounts/administrators",
+            "/api/accounts/administrators/remove",
             "/api/accounts/reset",
             "/api/accounts/reset/cancel",
             "/api/address/certificate",
@@ -860,14 +919,9 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
             "/api/address/domain",
             "/api/address/domain/remove",
             "/api/address/proof",
-            "/api/claim",
             "/api/client-authorization",
             "/api/client-authorization/approve",
             "/api/client-authorization/exchange",
-            "/api/invitations/join",
-            "/api/password/link",
-            "/api/password/reset",
-            "/api/sign-in",
             "/api/terminal-sign-in/answer",
             "/api/terminal-sign-in/collect",
             "/api/terminal-sign-in/preview",

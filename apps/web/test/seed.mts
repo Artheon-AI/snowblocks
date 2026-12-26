@@ -30,6 +30,8 @@ const people = {
   oscar: { "Oatfield Bakery": "owner" },
 };
 const names = Object.keys(people);
+/** Felix only helps with accounts, so he sees no more workspaces than before. */
+const administrators = ["adam", "felix"];
 
 /** A folder that our program takes for a checkout, with this database. */
 export function checkout(database: Postgres) {
@@ -215,11 +217,43 @@ export async function checkSeed(a: Postgres, b: Postgres) {
     "Two people have blocks of their own, and only they see them",
   );
   const { people: listed } = await done<{
-    people: { name: string; workspaces: { name: string; role: string }[] }[];
+    people: {
+      username: string;
+      name: string;
+      instance_administrator: boolean;
+      workspaces: { name: string; role: string }[];
+    }[];
   }>(["dev", "people"]);
   assert.deepEqual(
-    listed.flatMap(({ name, workspaces }) => workspaces.map((w) => [name, w.name, w.role])),
+    listed.flatMap(({ username, workspaces }) => workspaces.map((w) => [username, w.name, w.role])),
     expected,
+  );
+
+  type Accounts = { accounts: { username: string; instance_admin: boolean }[] };
+  const { accounts } = await done<Accounts>(["admin", "list", "--as", "felix"]);
+  assert.deepEqual(
+    accounts.filter((one) => one.instance_admin).map((one) => one.username),
+    administrators,
+  );
+  assert.deepEqual(
+    listed.filter((one) => one.instance_administrator).map(({ username }) => username),
+    administrators,
+  );
+
+  // Some have a photo and some have none, and so do the workspaces, to show both.
+  type Pictured = { username: string; photo: string | null }[];
+  const nora = ["--as", "nora"];
+  const { members } = await done<{ members: Pictured }>([
+    ...["member", "list", "-w", "Tidewell", ...nora],
+  ]);
+  const pictured = members.filter(({ photo }) => photo).map(({ username }) => username);
+  assert.deepEqual(pictured.sort(), ["felix", "mia", "nora"]);
+  const { workspaces: places } = await done<{
+    workspaces: { name: string; picture: string | null }[];
+  }>(["workspace", "list", ...nora]);
+  assert.deepEqual(
+    places.filter(({ picture }) => picture).map(({ name }) => name),
+    ["Tidewell"],
   );
 
   // Adam signs in with both of his names, as in a browser.

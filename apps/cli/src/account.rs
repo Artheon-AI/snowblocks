@@ -8,6 +8,8 @@ use crate::logout;
 use crate::lookup::{one, short};
 use crate::outcome::{Outcome, Problem};
 use crate::output::{self, Here};
+use crate::person::{self, called};
+use crate::picture;
 use crate::table::{Entry, Group, Refusal};
 use crate::text::{Row, Text, counted, time};
 use crate::work::Work;
@@ -26,7 +28,7 @@ pub(crate) const GROUP: Group = Group {
     commands: &[
         Entry {
             name: "show",
-            about: "Shows your email address and the recent changes to your account.",
+            about: "Shows your name, your email address and the recent changes to your account.",
             help: "",
             operations: &["getAccount"],
             who: WHO,
@@ -34,6 +36,35 @@ pub(crate) const GROUP: Group = Group {
             options: Vec::new,
             run: |work| Box::pin(show(work)),
             text: shown,
+        },
+        Entry {
+            name: "name",
+            about: "Changes your name, which everyone in your workspaces sees.",
+            help: "It has 1 to 100 characters. You still sign in with your username, and that \
+                   stays as it is.\n\n\
+                   Example:\n  NAME account name \"Nora Berg\"",
+            operations: &["changeName"],
+            who: WHO,
+            look: Some("account show"),
+            options: || {
+                let name = Arg::new("name").value_name("NAME").required(true);
+                vec![name.help("Your new name")]
+            },
+            run: |work| Box::pin(change_name(work)),
+            text: name_changed,
+        },
+        Entry {
+            name: "photo",
+            about: "Sets or removes your photo.",
+            help: "Whoever sees your name sees it too. Snowblocks keeps only a small square from \
+                   the middle, without what the file says about where it was taken.\n\n\
+                   Examples:\n  NAME account photo portrait.jpg\n  NAME account photo --remove",
+            operations: &["setPhoto", "removePhoto"],
+            who: WHO,
+            look: Some("account show"),
+            options: picture::options,
+            run: |work| Box::pin(change_photo(work)),
+            text: photo_changed,
         },
         Entry {
             name: "email",
@@ -94,6 +125,21 @@ pub(crate) const GROUP: Group = Group {
     ],
     refusals: &[
         WRONG_PASSWORD,
+        picture::CHANGED,
+        picture::INVALID,
+        picture::TOO_LARGE,
+        picture::TOO_MANY_PIXELS,
+        Refusal {
+            reason: "invalid_name",
+            message: "This cannot be your name, so nothing was changed.",
+            next: "Use 1 to 100 characters that people can see, on one line and without \
+                   characters that turn text around.",
+        },
+        Refusal {
+            reason: "name_changed",
+            message: "Your name was changed meanwhile, so nothing was changed.",
+            next: "Look at your account again, then decide.",
+        },
         Refusal {
             reason: "invalid_password",
             message: "The new password is too easy to guess, or not of the right length.",
@@ -131,9 +177,42 @@ async fn own(work: &mut Work<'_>) -> Result<Value, Outcome> {
 }
 
 async fn show(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let mut account = own(work).await?;
-    account["username"] = work.caller().name.as_str().into();
-    Ok(account)
+    own(work).await
+}
+
+async fn change_name(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    let account = own(work).await?;
+    let values = json!({ "from": account["name"], "name": work.text("name") });
+    work.call("changeName", values).await?;
+    // As the instance keeps it, which leaves out the spaces around it.
+    let saved = own(work).await.ok();
+    let name = saved.map_or_else(|| work.text("name").into(), |saved| saved["name"].clone());
+    Ok(json!({
+        "username": account["username"], "name": name, "was": { "name": account["name"] },
+    }))
+}
+
+async fn change_photo(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    let image = picture::given(work)?;
+    let account = own(work).await?;
+    let from = &account["photo"];
+    let photo = if let Some(image) = image {
+        let values = json!({ "from": from, "image": image });
+        work.call("setPhoto", values).await?;
+        // The instance names the new one.
+        own(work)
+            .await
+            .map_or(Value::Null, |mut saved| saved["photo"].take())
+    } else {
+        if !from.is_null() {
+            work.call("removePhoto", json!({ "from": from })).await?;
+        }
+        Value::Null
+    };
+    Ok(json!({
+        "username": account["username"], "name": account["name"], "photo": photo,
+        "removed": work.text("file").is_none(), "was": { "photo": from },
+    }))
 }
 
 async fn change_email(work: &mut Work<'_>) -> Result<Value, Outcome> {
@@ -271,10 +350,21 @@ fn about(session: &Value) -> String {
 fn shown(answer: &Value, here: &Here) -> Text {
     let events = answer["events"].as_array().into_iter().flatten();
     let events: Vec<_> = events
-        .map(|event| Row::new(&time(text(&event["at"])), &happened(event)))
+        .map(|event| {
+            Row::new(
+                &time(text(&event["at"])),
+                &happened(event, text(&answer["username"])),
+            )
+        })
         .collect();
-    let account = Text::title(text(&answer["username"]), "")
-        .rows(&[Row::new("Email address", text(&answer["email"]))]);
+    let mut about = vec![
+        Row::new("Name", text(&answer["name"])),
+        Row::new("Email address", text(&answer["email"])),
+    ];
+    if !answer["photo"].is_null() {
+        about.push(Row::new("Photo", "Set"));
+    }
+    let account = Text::title(text(&answer["username"]), "").rows(&about);
     if events.is_empty() {
         return account.next(&here.command("account sessions"));
     }
@@ -285,8 +375,14 @@ fn shown(answer: &Value, here: &Here) -> Text {
 }
 
 /// As the app says it.
-fn happened(event: &Value) -> String {
-    let by = |nobody: &'static str| event["by"].as_str().unwrap_or(nobody);
+fn happened(event: &Value, username: &str) -> String {
+    let by = |nobody: &str| {
+        if event["by"].is_null() {
+            nobody.to_owned()
+        } else {
+            called(&event["by"])
+        }
+    };
     let what = match text(&event["what"]) {
         "password_changed" => "You changed your password".to_owned(),
         "password_reset" => format!(
@@ -302,12 +398,42 @@ fn happened(event: &Value) -> String {
             "{} stopped a link for a new password",
             by("An administrator")
         ),
+        "administrator_made" => {
+            format!("{} made you an administrator", by("An administrator"))
+        }
+        "administrator_removed" if event["by"]["username"] == username => {
+            "You stopped being an administrator".to_owned()
+        }
+        "administrator_removed" => {
+            format!("{} removed you as an administrator", by("An administrator"))
+        }
         other => other.replace('_', " "),
     };
     match event["times"].as_i64() {
         Some(times) if times > 1 => format!("{what}, {times} times that day"),
         _ => what,
     }
+}
+
+fn name_changed(answer: &Value, here: &Here) -> Text {
+    let name = text(&answer["name"]);
+    let done = Text::done(&format!("Your name is {name} now"));
+    let done = if person::name(answer).is_some() {
+        let username = text(&answer["username"]);
+        done.line(&format!("You still sign in as {username}."))
+    } else {
+        done
+    };
+    done.next(&here.command("account show"))
+}
+
+fn photo_changed(answer: &Value, here: &Here) -> Text {
+    let done = match (&answer["removed"], &answer["was"]["photo"]) {
+        (Value::Bool(true), Value::Null) => "You have no photo",
+        (Value::Bool(true), _) => "Your photo is removed",
+        _ => "Your photo is saved",
+    };
+    Text::done(done).next(&here.command("account show"))
 }
 
 fn email_changed(answer: &Value, here: &Here) -> Text {
@@ -417,12 +543,17 @@ mod tests {
 
     #[test]
     fn an_account_says_what_happened_to_it() {
-        let event = |what, by: Option<&str>, times| json!({ "what": what, "by": by, "times": times, "at": "2030-01-31T09:30:00.000Z" });
+        let event = |what, by, times| json!({ "what": what, "by": by, "times": times, "at": "2030-01-31T09:30:00.000Z" });
+        let adam = json!({ "username": "adam", "name": "Adam West" });
+        let nora = json!({ "username": "nora", "name": "Nora Berg" });
         let mut answer = json!({
-            "username": "nora", "email": "nora@example.com",
+            "username": "nora", "name": "Nora Berg", "email": "nora@example.com",
             "events": [
-                event("password_reset", Some("adam"), 1),
-                event("link_made", Some("adam"), 2),
+                event("password_reset", &adam, 1),
+                event("link_made", &adam, 2),
+                event("administrator_made", &adam, 1),
+                event("administrator_removed", &nora, 1),
+                event("administrator_removed", &adam, 1),
             ],
         });
         assert_eq!(
@@ -430,10 +561,15 @@ mod tests {
             "
   nora
 
+  Name           Nora Berg
   Email address  nora@example.com
 
-  2030-01-31 09:30 UTC  A new password was set with a link from adam
-  2030-01-31 09:30 UTC  adam made a link for a new password, 2 times that day
+  2030-01-31 09:30 UTC  A new password was set with a link from Adam West (adam)
+  2030-01-31 09:30 UTC  Adam West (adam) made a link for a new password, 2 times
+                        that day
+  2030-01-31 09:30 UTC  Adam West (adam) made you an administrator
+  2030-01-31 09:30 UTC  You stopped being an administrator
+  2030-01-31 09:30 UTC  Adam West (adam) removed you as an administrator
 
   If one of these was not you, change your password.
 

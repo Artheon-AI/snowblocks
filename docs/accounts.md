@@ -6,7 +6,13 @@ Every Snowblocks instance has its own accounts. Someone with an account at two i
 
 There is nothing to set up. Snowblocks sends no messages, so people hand over links in a way they already use with each other. Set `SNOWBLOCKS_PUBLIC_ORIGIN` if others should open them, because [links lead there](../README.md#open-an-instance-from-a-phone).
 
-If you are the only administrator, make sure you can reach the machine that runs Snowblocks. Only that gets you back in when you forget your own password.
+Make a second person an administrator as soon as there is one whom you trust with it. Then you can help each other when one of you forgets their password. While you are the only one, make sure you can reach the machine that runs Snowblocks, because only that gets you back in.
+
+## Have several administrators
+
+Under **Settings → Snowblocks instance**, in a browser, the menu beside a name has **Make administrator** and **Remove as administrator**. In a terminal it is `snowblocks admin add PERSON` and `snowblocks admin remove PERSON`. Both ask for your own password.
+
+All administrators have the same powers, also over each other, and any of them can remove you. It gives nobody access to a workspace. You can stop being one yourself, but the last one has to stay. When someone stops or is removed, every link that they made and that nobody used yet stops working.
 
 ## After an update from an earlier version
 
@@ -14,11 +20,17 @@ Everyone stays signed in, and every password, invitation, session and copied lin
 
 A database from before the first release cannot be carried over. Snowblocks changes nothing in it, says so in its log, and shows that the instance needs attention. Start again with an empty database. In a checkout, stop Snowblocks and run `just reset-db`, which deletes every account and workspace.
 
-## Two names for one account
+## What signs you in, and what others see
 
 Everyone has a username and an email address, and signs in with either. Upper and lower case make no difference. No two accounts of an instance have the same one.
 
 Nobody confirms an address and nothing is sent to it, so it proves nothing about a person. Do not give someone access because of the address they entered. They change it under **Settings → You** with their password, or with `snowblocks account email ADDRESS`. The new one signs in at once, and the old one no longer does.
+
+Everyone also has a **name**, which starts as the username. The people of their workspaces see it, and whoever looks after the accounts. It signs nobody in. They change it under **Settings → You** without a password, or with `snowblocks account name NAME`, and everyone who sees it has the new one at once. The username never changes.
+
+They can also set a **photo** there, or with `snowblocks account photo FILE`. The Owner and Admins of their workspaces see it beside the name. The Owner and Admins set the **picture** of a workspace under **Settings → Workspace**, or with `snowblocks workspace picture FILE`, and every member sees it. A PNG, JPEG or WebP image of up to 5 MB and 25 million pixels works. Snowblocks cuts a square from the middle, keeps only a small copy of that in its database, and drops everything else in the file, such as where a photo was taken.
+
+Two people can choose the same name, and someone can choose the name of somebody else. So a name never stands alone where it matters who it is: the username is always beside it. Look at the username before you give somebody a role, make them a link or hand over a workspace. Commands take the username and not the name.
 
 ## Sign in from a terminal
 
@@ -97,10 +109,10 @@ When the keychain does not let go of an old entry, `login` and `logout` say so, 
 
 | Who | What to do |
 | --- | --- |
-| Anyone but an instance administrator | An instance administrator selects **Make link** beside their name under **Settings → Snowblocks instance**, in a browser, or runs `snowblocks admin link PERSON`, and gives them the link. It works once, for 24 hours. An administrator without a workspace finds the same under **Account** at the bottom of the page |
-| An instance administrator | [Recover it](../README.md#recover-administrator-access) on the machine that runs Snowblocks |
+| Anyone, also an instance administrator | Another instance administrator chooses **Make a password link** in the menu beside their name under **Settings → Snowblocks instance**, in a browser, or runs `snowblocks admin link PERSON`, and gives them the link. It works once, for 24 hours. An administrator without a workspace finds the same under **Account** at the bottom of the page |
+| The only instance administrator | [Recover it](../README.md#recover-administrator-access) on the machine that runs Snowblocks |
 
-Send a link only to the person it is for, in a way you already use with them. Call them if you are not sure that they asked: whoever has the link can set the password. A newer link that you make ends the one before, and **Cancel link** or `snowblocks admin unlink PERSON` ends it at once.
+Send a link only to the person it is for, in a way you already use with them. Call them if you are not sure that they asked: whoever has the link can set the password. A newer link that you make ends the one before, and **Cancel the link** or `snowblocks admin unlink PERSON` ends it at once.
 
 **Forgot your password?** on the sign-in page says whom to ask. It says the same to everyone and asks for no username, so nobody learns from it who has an account.
 
@@ -115,14 +127,16 @@ Send a link only to the person it is for, in a way you already use with them. Ca
 | A terminal's session is collected a second time | That session |
 | Someone changes their email address | Nothing |
 | An administrator makes or cancels a link | Nothing |
+| Someone becomes an instance administrator | Nothing |
+| Someone stops being one, or is removed | No session. Every open link for a new password that they made |
 
 A page that is open hears of it at once, and says that the session ended. A change that was not saved there yet is lost.
 
 ## What an administrator can and cannot do
 
-An instance administrator can make and cancel a link for anyone who is not an administrator. They need their own password for making one. They cannot see or choose a password, see an address, or do any of this to another administrator.
+An instance administrator can make and cancel a link for anyone else, and make and remove administrators. They need their own password for all of it, except to cancel a link. They also create workspaces and set the domain. They cannot see or choose a password, see an email address, or open a workspace that they are not a member of.
 
-They could use a link they made. Nothing can prevent that, so it is never hidden. The person finds it for 30 days under **Recent changes** in their settings. What happened several times in a day is one line with a count, so nothing can push it out of the list. The Owner and Admins of their workspaces see beside their name for 30 days that a new password was set with a link, and from whom, or that it was replaced on the machine that runs Snowblocks.
+They could use a link they made. Nothing can prevent that, so it is never hidden. The person finds it for 30 days under **Recent changes** in their settings, and also who made them an administrator or ended that. What happened several times in a day is one line with a count, so nothing can push it out of the list. The Owner and Admins of their workspaces see beside their name for 30 days that a new password was set with a link, and from whom, or that it was replaced on the machine that runs Snowblocks.
 
 The Owner and Admins of a workspace cannot do anything to an account. They can remove someone from the workspace.
 
@@ -130,7 +144,7 @@ The Owner and Admins of a workspace cannot do anything to an account. They can r
 
 **One account.** Its owner changes the password under **Settings → You**, or with `snowblocks account password`. If they cannot sign in, make them a link. Either signs out whoever else is there. Then they look at **Recent changes**. Check in each workspace whether invitations are open that nobody knows, and revoke them.
 
-**An administrator's account.** Do the same, with `just recover-admin` if necessary. Then cancel every link under **Accounts** that you did not make, and look at what was done with the account:
+**An administrator's account.** Another administrator removes them as administrator first, which also ends the links they made, and then makes them a link. If there is no other one, use `just recover-admin`. Then look under **Accounts** for administrators and links that nobody of you made, remove them, and look at what was done with the account:
 
 ```sql
 SELECT e.at, a.username, e.what, b.username AS by

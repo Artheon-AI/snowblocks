@@ -8,15 +8,15 @@ import { expect, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 type Visitors = Awaited<ReturnType<typeof visitors>>;
-type Visitor = Awaited<ReturnType<Visitors["open"]>>;
-const type = async (page: Page, label: string, text: string) => {
+export type Visitor = Awaited<ReturnType<Visitors["open"]>>;
+export const type = async (page: Page, label: string, text: string) => {
   const field = page.getByLabel(label, { exact: true });
   await field.fill("");
   await field.pressSequentially(text, { delay: 5 });
   return field;
 };
 /** The instance does what is asked, and nobody hears of it. */
-const loseReply = (page: Page, operation: string, status = 204) =>
+export const loseReply = (page: Page, operation: string, status = 204) =>
   page.route(
     `**/api/${operation}`,
     async (route) => {
@@ -25,11 +25,17 @@ const loseReply = (page: Page, operation: string, status = 204) =>
     },
     { times: 1 },
   );
-const focused = (page: Page, role: "button" | "heading" | "textbox", name: string) =>
+export const focused = (page: Page, role: "button" | "heading" | "textbox", name: string) =>
   page.getByRole(role, { name, exact: true }).and(page.locator(":focus")).waitFor();
 
+/** What an administrator does about an account is in the menu of its row. */
+export async function choose({ page, button }: Visitor, person: string, item: string) {
+  await button(`More for ${person}`).press("Enter");
+  await page.getByRole("menuitem", { name: item, exact: true }).press("Enter");
+}
+
 /** People of one team who are signed in, or come back to be. */
-async function crowd(place: Visitors) {
+export async function crowd(place: Visitors) {
   const { running, instance_id, origin, open } = place;
   const north = await (await signIn(running.url, instance_id, "alex")).enter("North");
   const address = `${origin}/instances/${instance_id}/workspaces/${north.context.workspace_id}`;
@@ -88,6 +94,8 @@ export async function browserPasswords(database: Postgres, browser: Browser) {
   await cam.says("Your password is changed. You’re logged out everywhere else.");
   await cam.says("You changed your password");
   assert.equal(await cam.page.getByText("You changed your password").count(), 1);
+  // The question stays until the list of sessions is new, and hides what is behind it.
+  await dialog.waitFor({ state: "hidden" });
   assert.equal(await cam.button(/^Log out/).count(), 1, "A session that ended is still listed");
   assert(await ask.works(bea), "Someone else was signed out");
 
@@ -111,16 +119,14 @@ export async function browserPasswords(database: Postgres, browser: Browser) {
   await phone.page.getByRole("link", { name: "Forgot your password?" }).tap();
   await phone.titled("Forgot your password?");
   // It says the same to everyone, because nobody can enter a name.
-  await phone.says("Ask your administrator for a link to set a new one.");
+  await phone.says("Ask an administrator for a link to set a new one.");
   await phone.says("just recover-admin");
   assert.equal(await phone.page.getByRole("textbox").count(), 0);
 
   // An administrator makes a link, with their own password. The first reply is lost.
   await settings(alex, "Snowblocks instance");
-  await alex.button("Make link for cam").waitFor();
-  assert.equal(await alex.button(/link for (alex|operator)/).count(), 0);
-  await alex.button("Make link for cam").press("Enter");
-  const making = alex.page.getByRole("alertdialog", { name: "Make a link for cam?" });
+  await choose(alex, "cam", "Make a password link");
+  const making = alex.page.getByRole("alertdialog", { name: "Make a password link for cam?" });
   await loseReply(alex.page, "accounts/reset", 200);
   await (await type(alex.page, "Your own password", workspacePassword)).press("Enter");
   await making.getByText("Could not confirm the link. Try again.").waitFor();
@@ -131,7 +137,7 @@ export async function browserPasswords(database: Postgres, browser: Browser) {
   assert(link.startsWith(`${origin}/reset#${instance_id}.`), link);
   await alex.button("Done").press("Enter");
   // Another one, so that the first is over.
-  await alex.button("New link for cam").press("Enter");
+  await choose(alex, "cam", "New password link");
   await alex.page.getByText("The earlier link stops working at once.").waitFor();
   await (await type(alex.page, "Your own password", workspacePassword)).press("Enter");
   await focused(alex.page, "button", "Copy link");
@@ -253,7 +259,7 @@ export async function browserHelper(database: Postgres, browser: Browser) {
     await visitor.button("Account").tap();
     await visitor.button("Change password").waitFor();
   }
-  await operator.button("Make link for cam").waitFor();
+  await operator.button("More for cam").waitFor();
   assert.equal(await accounts(operator).count(), 1);
   assert.equal(await accounts(guest).count(), 0);
   await running.stop();

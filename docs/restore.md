@@ -29,13 +29,14 @@ A copied data directory only starts with the same major version of PostgreSQL th
    UPDATE accounts SET password_hash = '' WHERE username = 'THEIR_USERNAME';
    ```
 
-   Then no password opens the account. Start Snowblocks, make a link for its owner under **Settings → Snowblocks instance** and hand it over. Nobody can make a link for an instance administrator. Replace their password with `just recover-admin`, also before you start Snowblocks. It needs only the database.
+   Then no password opens the account. Start Snowblocks, make a link for its owner under **Settings → Snowblocks instance** and hand it over. If nobody else is an instance administrator, replace the password of the one there is with `just recover-admin`, also before you start Snowblocks. It needs only the database.
 
    The first line also removes the codes that desktop apps were about to exchange (`client_grants`). The last one ends the links of terminals that wait to be signed in. An older copy has none and answers that the table does not exist. That is fine. Everyone signs in again. Invite again whoever has not joined yet. A link made after the copy is unknown to it and does not work either.
 
 4. **Start Snowblocks and check who has access.** The copy also brings back what these were when it was made:
    - passwords, including one that was replaced since because someone else knew it
    - memberships that were ended and roles that were lowered since. Whoever joined after the copy was made is gone, with the account they created to join
+   - who was an instance administrator then. Whoever was removed since is one again, and whoever became one since is not
    - ownership that was transferred since. The former Owner is the Owner again, with every right that goes with it, and the member who took over has their earlier role
    - workspaces that were deleted since, with their blocks, rails and members. Nobody is told that one is back
    - the domain of the instance. If you open the copy at an IP address, new links lead to that domain, so look at it under **Settings → Snowblocks instance**. Otherwise it does not count

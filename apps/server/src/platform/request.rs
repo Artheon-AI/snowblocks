@@ -1,12 +1,48 @@
 //! What every handler reads from a request.
-use http::{HeaderMap, header};
+use http::{HeaderMap, HeaderValue, header};
 use snowblocks_local::levels::OLDEST_CLIENT;
 
 use super::failure::Failure;
 
+/// Stands in a request that came to this machine itself, without a certificate. Only the first
+/// guard knows, because a proxy on this machine can have a certificate for the same name.
+const PLAIN: &str = "x-snowblocks-plain";
+
+/// Say it for all that reads or sets the session. What the request says about it does not count.
+pub(crate) fn set_plain(headers: &mut HeaderMap, is_plain: bool) {
+    headers.remove(PLAIN);
+    if is_plain {
+        headers.insert(PLAIN, HeaderValue::from_static("1"));
+    }
+}
+
+fn is_plain(headers: &HeaderMap) -> bool {
+    headers.contains_key(PLAIN)
+}
+
 /// `instance` is the ID of the installation, here and below.
-pub(crate) fn session_name(instance: &str) -> String {
-    format!("__Host-snowblocks-{instance}")
+///
+/// The prefix lets nobody but this very host set the cookie, and only over HTTPS. Safari keeps
+/// none with it, and an older one none that is `Secure`, on a page that came without a
+/// certificate. So on this machine the name has no prefix. At any other address only the name with
+/// the prefix counts.
+fn session_name(instance: &str, headers: &HeaderMap) -> String {
+    let prefix = if is_plain(headers) { "" } else { "__Host-" };
+    format!("{prefix}snowblocks-{instance}")
+}
+
+/// What lets a browser keep this session, or forget it once `seconds` is zero.
+pub(crate) fn session_cookie(
+    instance: &str,
+    headers: &HeaderMap,
+    token: &str,
+    seconds: u32,
+) -> String {
+    let secure = if is_plain(headers) { "" } else { " Secure;" };
+    format!(
+        "{}={token}; Path=/; HttpOnly;{secure} SameSite=Strict; Max-Age={seconds}",
+        session_name(instance, headers)
+    )
 }
 
 pub(crate) fn session_token<'a>(instance: &str, headers: &'a HeaderMap) -> Option<&'a str> {
@@ -21,7 +57,7 @@ pub(crate) fn session_token<'a>(instance: &str, headers: &'a HeaderMap) -> Optio
                 .unwrap_or_default(),
         );
     }
-    let name = session_name(instance);
+    let name = session_name(instance, headers);
     headers
         .get_all(header::COOKIE)
         .iter()
@@ -64,4 +100,39 @@ pub(crate) fn request<'a, T: serde::de::DeserializeOwned>(
         instance.ok_or(Failure::Unavailable)?,
         serde_json::from_slice(body).map_err(|_| Failure::InvalidRequest)?,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn headers(is_plain: bool, cookie: &str) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        set_plain(&mut headers, is_plain);
+        headers.insert(header::COOKIE, cookie.parse().unwrap());
+        headers
+    }
+
+    #[test]
+    fn a_browser_keeps_a_session_that_only_its_own_address_can_have_set() {
+        assert_eq!(
+            session_cookie("one", &headers(false, ""), "secret", 60),
+            "__Host-snowblocks-one=secret; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=60"
+        );
+        // A page at another name of the same domain could have set the first.
+        let both = headers(false, "snowblocks-one=planted; __Host-snowblocks-one=own");
+        assert_eq!(session_token("one", &both), Some("own"));
+        let planted = headers(false, "snowblocks-one=planted");
+        assert_eq!(session_token("one", &planted), None);
+    }
+
+    #[test]
+    fn on_this_machine_every_browser_keeps_it_without_a_certificate() {
+        assert_eq!(
+            session_cookie("one", &headers(true, ""), "", 0),
+            "snowblocks-one=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"
+        );
+        let own = headers(true, "snowblocks-two=other; snowblocks-one=own");
+        assert_eq!(session_token("one", &own), Some("own"));
+    }
 }

@@ -12,7 +12,7 @@ The Owner and Admins invite people with a link, give them roles and remove them.
 ## How to get to it
 
 - Invite: **Settings**, then **Workspace**, then **Invite a teammate**. Or the same button in **Get started**.
-- Join: open the link. Or paste it at `/join`, which is **Join a workspace** in the workspace menu and in search.
+- Join: open the link. Or paste it at `/join`, which is **Join a workspace** in the workspace menu and in search. In [the desktop app](desktop-connection.md) also on the first screen.
 - Roles and removal: the list under **Team** in the same settings. Editors and Viewers do not see it.
 
 ## Driving it
@@ -26,7 +26,7 @@ echo "$LINK" | just snowblocks invite accept - --as oscar
 just snowblocks block list -w Tidewell --as oscar
 ```
 
-Felix may not invite, and Nora may not invite an Admin. The preview names Tidewell, nora and the role without using the link up. Oscar has `joined` and reads the blocks.
+Felix may not invite, and Nora may not invite an Admin. The preview names Tidewell, Nora with name and username, and the role without using the link up. Oscar has `joined` and reads the blocks.
 
 ```sh
 just snowblocks member list -w Tidewell --as nora
@@ -37,7 +37,7 @@ just snowblocks member remove oscar -w Tidewell --confirm oscar --as nora
 just snowblocks block list -w Tidewell --as oscar
 ```
 
-Nobody can change the Owner. Without `--confirm` the removal changes nothing. Oscar is refused after it.
+The list has `username` and `name` of each member. Nobody can change the Owner. Without `--confirm` the removal changes nothing. Oscar is refused after it.
 
 ```sh
 FIRST=$(just snowblocks invite create viewer -w Tidewell --as nora)
@@ -60,7 +60,7 @@ just snowblocks workspace list --as lena
 
 Lena has an account, is signed in and is a Viewer. She stays until the next `just fresh`. The commands for people leave joining as a new person to the browser and the app, so this uses `api`.
 
-In a browser as `adam`, **Invite a teammate** has **Role for the invitation** and **Create link**. Open the address in **Link for an Editor** in a session where nobody is signed in. **Join Tidewell** names Adam and the role. Fill **Username**, **Email address** and **Password** and choose **Create account and join**. The new member lands in Tidewell, and Adam's open settings show them under **Team** and **Accepted by** under **Invitations** without a reload. Change **Role of** that member to Admin, and **Edit** appears on the page of every block. After **Remove**, their page says **Your access to this workspace ended**.
+In a browser as `adam`, **Invite a teammate** has **Role for the invitation** and **Create link**. Open the address in **Link for an Editor** in a session where nobody is signed in. **Join Tidewell** names Adam and the role. Fill **Username**, **Email address** and **Password** and choose **Create account and join**. The new member lands in Tidewell, and Adam's open settings show them under **Team** and **Accepted by** under **Invitations** without a reload. They are named by their username until they choose a name, as [sign-in and sessions](sign-in-and-sessions.md) shows. Change **Role of** that member to Admin, and **Edit** appears on the page of every block. After **Remove**, their page says **Your access to this workspace ended**.
 
 ## Gotchas
 

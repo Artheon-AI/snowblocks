@@ -3,27 +3,33 @@ import { useState, type SubmitEvent } from "react";
 
 import { heldUp } from "@/components/field";
 import { Button } from "@/components/ui/button";
-import { AccountFields, fields } from "@/features/account/account-fields";
-import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
+import { accountFields, AccountFields, fields } from "@/features/account/account-fields";
+import { acceptsCookies, cookieHelp } from "@/lib/session-cookie";
 
 type Failure = components["schemas"]["ClaimError"]["error"];
 
 export function ClaimForm({
   client,
   instanceId,
+  code,
   refresh,
 }: {
   client: SnowblocksApiClient;
   instanceId: string;
+  /** From the setup link that brought them here. */
+  code?: string | undefined;
   refresh: (issued: boolean) => void;
 }) {
   const [failure, setFailure] = useState<Failure | "cookies" | "rate_limited">();
   const [pending, setPending] = useState(false);
+  /** The code of a link that does not work, so they need another one. */
+  const [spent, setSpent] = useState<string>();
+  const linked = code !== spent && code;
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
-    if (!acceptsSecureCookies()) {
+    if (!acceptsCookies()) {
       setFailure("cookies");
       return;
     }
@@ -43,7 +49,7 @@ export function ClaimForm({
         signal: AbortSignal.timeout(15000),
         body: {
           instance_id: instanceId,
-          code: value("code"),
+          code: linked || value("code"),
           username: value("username"),
           email: value("email"),
           password: value("password"),
@@ -52,6 +58,11 @@ export function ClaimForm({
       if (response.status === 204 || response.status === 409) {
         form.reset();
         refresh(response.status === 204);
+        return;
+      }
+      if (linked && error?.error === "invalid_code") {
+        setSpent(linked);
+        setFailure(error.error);
         return;
       }
       const invalid = fields.find((field) => error?.error === `invalid_${field.name}`);
@@ -64,7 +75,9 @@ export function ClaimForm({
         const why: string | undefined = error?.error;
         setFailure(why === "busy" || why === "rate_limited" ? why : "unavailable");
       }
-    } catch {
+    } catch (error) {
+      // The account is there. Whoever typed the password can sign in with it.
+      if (error === "storage") return refresh(true);
       setFailure("unavailable");
     } finally {
       setPending(false);
@@ -78,7 +91,7 @@ export function ClaimForm({
       onSubmit={(event) => void submit(event)}
       className="surface-card flex flex-col gap-4 rounded-xl p-4"
     >
-      <AccountFields {...{ fields, failure, pending }} />
+      <AccountFields {...{ fields: linked ? accountFields : fields, failure, pending }} />
       {failure === "cookies" && (
         <p role="alert" className="text-destructive">
           Your setup code wasn’t sent. {cookieHelp}

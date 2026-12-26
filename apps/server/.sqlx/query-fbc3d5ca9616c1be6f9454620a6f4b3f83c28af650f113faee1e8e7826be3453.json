@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT w.id::text AS \"id?\", actor.membership_id::text AS \"membership?\",\n            w.name AS \"name?\", actor.role AS \"role?: Role\", p.id::text AS \"picture?\"\n        FROM active_membership($1,$2,$3,$4,$5) actor\n        LEFT JOIN workspaces w ON w.id = actor.workspace_id\n        LEFT JOIN pictures p ON p.workspace_id = w.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "membership?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workspaces",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "role?: Role",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "picture?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "fbc3d5ca9616c1be6f9454620a6f4b3f83c28af650f113faee1e8e7826be3453"
+}

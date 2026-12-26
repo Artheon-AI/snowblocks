@@ -29,7 +29,7 @@ use uuid::Uuid;
 
 use super::directory::Workspace;
 use crate::accounts::{
-    self, KNOWN, NAMES_FOR_AN_INVITATION, valid_email, valid_password, valid_username,
+    self, KNOWN, NAMES_FOR_AN_INVITATION, Named, valid_email, valid_password, valid_username,
 };
 use crate::platform::{
     AccountContext, Database, Failure, Role, Turn, WorkspaceContext, Write, digest, id, is_secret,
@@ -98,11 +98,11 @@ pub(crate) struct Invitation {
     #[serde(rename = "invitation_id")]
     id: String,
     role: Role,
-    invited_by: String,
+    invited_by: Named,
     created_at: String,
     expires_at: String,
     state: InvitationState,
-    accepted_by: Option<String>,
+    accepted_by: Option<Named>,
     /// Whether the person asking may revoke or replace it now.
     manageable: bool,
 }
@@ -133,12 +133,13 @@ pub(crate) async fn list(
                 WHERE r.workspace_id = actor.workspace_id AND r.ended = 'replaced'
                     AND r.ended_at > now() - interval '7 days') AS "replaced!: Vec<String>",
             i.id::text AS "id?", i.role AS "role?: Role", maker.username AS "invited_by?",
+            maker.name AS "inviter_name?",
             to_char(i.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
                 AS "created_at?",
             to_char(i.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
                 AS "expires_at?",
             CASE WHEN i.id IS NOT NULL THEN invitation_state(i) END AS "state?: State",
-            joined.username AS "accepted_by?",
+            joined.username AS "accepted_by?", joined.name AS "accepter_name?",
             i.role = ANY (assignable_roles(actor.role, i.role)) AND i.ended IS NULL
                 AS "manageable?"
         FROM active_membership($1,$2,$3,$4,$5) actor
@@ -181,11 +182,11 @@ pub(crate) async fn list(
                 Some(Invitation {
                     id: row.id?,
                     role: row.role?,
-                    invited_by: row.invited_by?,
+                    invited_by: Named::found(row.invited_by, row.inviter_name)?,
                     created_at: row.created_at?,
                     expires_at: row.expires_at?,
                     state: row.state?.into(),
-                    accepted_by: row.accepted_by,
+                    accepted_by: Named::found(row.accepted_by, row.accepter_name),
                     manageable: row.manageable?,
                 })
             })
@@ -367,15 +368,23 @@ async fn make(
         // Another workspace took the same secret at the same moment.
         .ok_or(Failure::OperationReused)?
     };
+    let invitation = as_seen(&mut turn, made).await?;
+    turn.commit().await?;
+    Ok(invitation)
+}
+
+/// The one with this ID, for the manager whose turn it is.
+async fn as_seen(turn: &mut Turn, made: Uuid) -> Result<Invitation, Failure> {
     let role = turn.role;
-    let invitation = sqlx::query_as!(
-        Invitation,
+    let row = sqlx::query!(
         r#"SELECT i.id::text AS "id!", i.role AS "role!: Role", maker.username AS "invited_by!",
+            maker.name AS "inviter_name!",
             to_char(i.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
                 AS "created_at!",
             to_char(i.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
                 AS "expires_at!",
             invitation_state(i) AS "state!: State", joined.username AS "accepted_by?",
+            joined.name AS "accepter_name?",
             i.role = ANY (assignable_roles($2, i.role)) AND i.ended IS NULL AS "manageable!"
         FROM invitations i JOIN accounts maker ON maker.id = i.invited_by
         LEFT JOIN accounts joined ON joined.id = i.accepted_by
@@ -385,8 +394,19 @@ async fn make(
     )
     .fetch_one(turn.db())
     .await?;
-    turn.commit().await?;
-    Ok(invitation)
+    Ok(Invitation {
+        id: row.id,
+        role: row.role,
+        invited_by: Named {
+            username: row.invited_by,
+            name: row.inviter_name,
+        },
+        created_at: row.created_at,
+        expires_at: row.expires_at,
+        state: row.state.into(),
+        accepted_by: Named::found(row.accepted_by, row.accepter_name),
+        manageable: row.manageable,
+    })
 }
 
 pub(crate) async fn create(
@@ -456,7 +476,7 @@ pub(crate) enum InvitationPreview {
     Open {
         workspace_name: String,
         role: Role,
-        invited_by: String,
+        invited_by: Named,
         expires_at: String,
     },
     /// The person asking belongs to the workspace, with or without this invitation.
@@ -475,13 +495,14 @@ pub(crate) async fn preview(
     let actor = input.actor.as_ref();
     let found = sqlx::query!(
         r#"SELECT invitation_state(i) AS "state!: State", i.role AS "invited!: Role",
-            maker.username AS "invited_by!",
+            maker.username AS "invited_by!", maker.name AS "inviter_name!",
             to_char(i.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
                 AS "expires_at!",
             actor.id IS NOT NULL AS "signed_in!", w.id::text AS "workspace!", w.name AS "name!",
-            m.id::text AS "membership?", m.role AS "role?: Role"
+            m.id::text AS "membership?", m.role AS "role?: Role", p.id::text AS "picture?"
         FROM invitations i
         JOIN workspaces w ON w.id = i.workspace_id
+        LEFT JOIN pictures p ON p.workspace_id = w.id
         JOIN accounts maker ON maker.id = i.invited_by
         LEFT JOIN active_session($2,$3,$4) actor ON true
         LEFT JOIN memberships m ON m.workspace_id = w.id AND m.account_id = actor.account_id
@@ -506,6 +527,7 @@ pub(crate) async fn preview(
                 membership_id,
                 name: found.name,
                 role,
+                picture: found.picture,
             },
         });
     }
@@ -513,7 +535,10 @@ pub(crate) async fn preview(
     Ok(InvitationPreview::Open {
         workspace_name: found.name,
         role: found.invited,
-        invited_by: found.invited_by,
+        invited_by: Named {
+            username: found.invited_by,
+            name: found.inviter_name,
+        },
         expires_at: found.expires_at,
     })
 }
@@ -560,6 +585,8 @@ struct Held {
     /// The stay of whoever asks, and their role.
     membership: Option<Uuid>,
     has: Option<Role>,
+    /// The ID of the picture of the workspace.
+    picture: Option<String>,
 }
 
 /// Look at it, and at whether `person` is a member.
@@ -568,8 +595,9 @@ async fn held(write: &mut Write, secret: &[u8], person: Option<Uuid>) -> Result<
         Held,
         r#"SELECT i.id AS "id!", i.role AS "role!: Role", invitation_state(i) AS "state!: State",
             i.membership_id AS "began?", w.id AS "workspace!", w.name AS "name!",
-            m.id AS "membership?", m.role AS "has?: Role"
+            m.id AS "membership?", m.role AS "has?: Role", p.id::text AS "picture?"
         FROM invitations i JOIN workspaces w ON w.id = i.workspace_id
+        LEFT JOIN pictures p ON p.workspace_id = w.id
         LEFT JOIN memberships m ON m.workspace_id = w.id AND m.account_id = $2
         WHERE i.secret_hash = $1 FOR UPDATE OF i"#,
         secret,
@@ -613,6 +641,7 @@ impl Held {
                 membership_id: membership.to_string(),
                 name: self.name,
                 role,
+                picture: self.picture,
             },
             joined,
         }
@@ -666,6 +695,9 @@ pub struct JoinWithInvitation {
     /// As in `Claim`.
     pub email: String,
     pub password: String,
+    /// As in `SignIn`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_proof: Option<String>,
 }
 
 /// What a sign-up leaves: the session for the browser and the workspace to open.
@@ -691,6 +723,7 @@ pub(crate) async fn join(
     if !is_secret(&input.form) {
         return Err(Failure::InvalidRequest);
     }
+    let app = accounts::app(input.app_proof.as_deref())?;
     let found = sqlx::query!(
         r#"SELECT i.id::text AS "id!", invitation_state(i) AS "state!: State" FROM invitations i
         WHERE i.secret_hash = $1"#,
@@ -750,7 +783,7 @@ pub(crate) async fn join(
     }
     let names = (&*input.username, &*input.email);
     let newcomer = accounts::create_account(write.db(), names.0, names.1, &password_hash).await?;
-    let token = accounts::begin(write.db(), newcomer, &password_hash, current, device).await?;
+    let token = accounts::begin(write.db(), newcomer, &password_hash, current, device, app).await?;
     let form = Some(digest(&input.form));
     let joined = held.spend(&mut write, newcomer, form).await?;
     write.commit().await?;
@@ -782,13 +815,14 @@ async fn repeated(
     .fetch_optional(db.pool()?)
     .await?
     .ok_or(Failure::InvitationUsed)?;
+    let app = accounts::app(input.app_proof.as_deref())?;
     let place = KNOWN.enter()?;
     let attempt = accounts::reserve(db, NAMES_FOR_AN_INVITATION, &made.id).await?;
     let hash = made.password_hash;
     let checked = place.matches(Some(hash.clone()), input.password).await;
     drop(place);
     attempt.settle(db, checked, Failure::InvitationUsed).await?;
-    let token = accounts::begin(db.pool()?, made.account, &hash, current, device).await?;
+    let token = accounts::begin(db.pool()?, made.account, &hash, current, device, app).await?;
     let actor = AccountContext {
         instance_id: input.instance_id,
         account_id: made.account.to_string(),

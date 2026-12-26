@@ -7,9 +7,10 @@ import { availableParallelism } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { webkit, chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { webkit, type Browser, type BrowserContext, type Page } from "playwright";
 
 import { checkAccountCommands } from "./account-commands.mts";
+import { browserAdministrators } from "./administrators-browser.mts";
 import { browserBlockEdits, browserBlockRecovery, checkBlockEdits } from "./block-edits.mts";
 import { browserBlocks, checkBlocks } from "./blocks.mts";
 import { browserFind } from "./find.mts";
@@ -22,6 +23,7 @@ import {
 } from "./invitations.mts";
 import { checkAddresses } from "./addresses.mts";
 import { browserAdding } from "./adding.mts";
+import { checkAppSignIn } from "./app-sign-in.mts";
 import { browserArrange } from "./arrange.mts";
 import { browserConverge } from "./converge.mts";
 import { checkPace } from "./pace.mts";
@@ -47,6 +49,8 @@ import { checkAttempts, checkFlood, checkTidying } from "./password-limits.mts";
 import { checkInterruptedPasswords, checkPasswords, checkRestoredPasswords } from "./passwords.mts";
 import { checkRename } from "./rename.mts";
 import { browserReopen, browserReopenRestored, browserStores } from "./reopen.mts";
+import { browserNames } from "./names.mts";
+import { checkPictures } from "./picture-commands.mts";
 import { browserWorkspaceName, checkWorkspaceName } from "./workspace-name.mts";
 import { browserFounder, browserTeammate } from "./start.mts";
 import { checkSeed } from "./seed.mts";
@@ -67,11 +71,11 @@ import {
   issueCode,
   launch,
   launchChromium,
-  launchWebKit,
   native,
   post,
   servers,
   sessionCookie,
+  unnamed,
   stop,
   stopPreviews,
   webOrigin,
@@ -213,14 +217,7 @@ async function claimThroughApi(database: Postgres, other: string) {
     results.map((r) => r.status).sort((a, b) => a - b),
     [204, 409],
   );
-  const cookie = results.find((r) => r.ok)?.headers.get("set-cookie");
-  assert(
-    cookie &&
-      cookie.includes("HttpOnly") &&
-      cookie.includes("Secure") &&
-      cookie.includes("SameSite=Strict"),
-  );
-  const headers = { cookie: cookie.split(";")[0]! };
+  const headers = { cookie: sessionCookie(results.find((r) => r.ok)!) };
   const replay = await submit();
   assert.equal(replay.status, 409);
   assert(!replay.headers.has("set-cookie"));
@@ -244,7 +241,7 @@ async function claimThroughApi(database: Postgres, other: string) {
     status: "resume_setup",
     instance_id,
     account_id: result.account_id,
-    username: "winter",
+    ...unnamed("winter"),
   });
   assert.deepEqual(await (await fetch(endpoint)).json(), { status: "claimed", instance_id });
   assert.deepEqual(await (await fetch(other + "/api/readiness", { headers })).json(), {
@@ -263,7 +260,12 @@ async function claimThroughApi(database: Postgres, other: string) {
     headers.cookie,
   );
   assert.equal(empty.status, 200);
-  assert.deepEqual(await empty.json(), { can_create: true, workspaces: [] });
+  assert.deepEqual(await empty.json(), {
+    person: unnamed("winter"),
+    photo: null,
+    can_create: true,
+    workspaces: [],
+  });
   await checkSessions(
     restarted.url,
     { instance_id, account_id: result.account_id },
@@ -490,7 +492,7 @@ async function checkGuards(database: Postgres) {
     401,
   );
   database.sql(
-    "INSERT INTO accounts(username,email,password_hash) SELECT 'cedar','cedar@example.test',password_hash FROM accounts WHERE instance_admin",
+    "INSERT INTO accounts(username,name,email,password_hash) SELECT 'cedar','cedar','cedar@example.test',password_hash FROM accounts WHERE instance_admin",
   );
   assert.notEqual(recover(database.socket, "cedar", "a different synthetic password"), 0);
   const member = { ...credentials, username: "cedar" };
@@ -689,7 +691,7 @@ async function checkClientAuthorization(database: Postgres, other: string) {
       assert.equal(refused.headers.get("cache-control"), "no-store");
       assert(!refused.headers.has("set-cookie"));
     }
-  assert.equal((await approve({}, `__Host-snowblocks-${instance_id}=${token}`)).status, 401);
+  assert.equal((await approve({}, `snowblocks-${instance_id}=${token}`)).status, 401);
   assert.equal((await exchange(spare, { port: 49322 })).status, 403);
 
   // The native session reads the same account and is revoked on its own.
@@ -780,6 +782,8 @@ async function setupBusinesses(database: Postgres) {
   database.sql("ALTER TABLE memberships ADD CONSTRAINT interrupt_owner CHECK(false)");
   assert.equal((await create()).status, 503);
   assert.deepEqual(await (await post(running.url, "workspaces", actor, cookie)).json(), {
+    person: unnamed("alex"),
+    photo: null,
     can_create: true,
     workspaces: [],
   });
@@ -800,6 +804,7 @@ async function setupBusinesses(database: Postgres) {
     workspace_id: north.workspace_id,
     membership_id: owned("North"),
     name: "North",
+    picture: null,
     role: "owner",
   });
   assert.deepEqual(await retry.json(), north);
@@ -812,6 +817,7 @@ async function setupBusinesses(database: Postgres) {
     workspace_id: south.workspace_id,
     membership_id: owned("South"),
     name: "South",
+    picture: null,
     role: "owner",
   });
   await running.stop();
@@ -823,6 +829,8 @@ async function setupBusinesses(database: Postgres) {
     north,
   );
   assert.deepEqual(await (await post(server.url, "workspaces", actor, cookie)).json(), {
+    person: unnamed("alex"),
+    photo: null,
     can_create: true,
     workspaces: [north, south],
   });
@@ -832,6 +840,8 @@ async function setupBusinesses(database: Postgres) {
   );
   const signedBackIn = sessionCookie(await post(server.url, "sign-in", login));
   assert.deepEqual(await (await post(server.url, "workspaces", actor, signedBackIn)).json(), {
+    person: unnamed("alex"),
+    photo: null,
     can_create: true,
     workspaces: [north, south],
   });
@@ -893,6 +903,8 @@ async function checkMemberships(
     const actor = await currentActor(url, cookie);
     const list = () => post(url, "workspaces", actor, cookie);
     assert.deepEqual(await (await list()).json(), {
+      person: unnamed(username),
+      photo: null,
       can_create: username === "operator",
       workspaces: expected,
     });
@@ -918,6 +930,8 @@ async function checkMemberships(
         await post(url, "sign-in", { instance_id, username, password }),
       );
       assert.deepEqual(await (await post(url, "workspaces", actor, renewed)).json(), {
+        person: unnamed(username),
+        photo: null,
         can_create: true,
         workspaces: [],
       });
@@ -945,7 +959,9 @@ async function checkMemberships(
         "DELETE FROM memberships WHERE account_id=(SELECT id FROM accounts WHERE username='cam')",
       );
       assert.equal((await open(cookie, actor, place)).status, 403);
-      assert.deepEqual(await (await list()).json(), { can_create: false, workspaces: [] });
+      assert.deepEqual(await (await list()).json(), {
+        ...{ person: unnamed("cam"), photo: null, can_create: false, workspaces: [] },
+      });
     }
   }
   // Transfer ownership in the fixture. Even an original creator with
@@ -1172,11 +1188,11 @@ async function browserSessions(database: Postgres, browser: Browser) {
   );
   // Start without any live sessions. The second account has no administrator rights.
   database.sql(
-    "DELETE FROM sessions; INSERT INTO accounts(username,email,password_hash) SELECT 'lake','lake@example.test',password_hash FROM accounts WHERE instance_admin",
+    "DELETE FROM sessions; INSERT INTO accounts(username,name,email,password_hash) SELECT 'lake','lake','lake@example.test',password_hash FROM accounts WHERE instance_admin",
   );
   // Someone else has a workspace, so nobody here is asked to name the first one.
-  database.sql(`WITH pond AS (INSERT INTO accounts(username,email,password_hash)
-      SELECT 'pond','pond@example.test',password_hash FROM accounts WHERE instance_admin
+  database.sql(`WITH pond AS (INSERT INTO accounts(username,name,email,password_hash)
+      SELECT 'pond','pond','pond@example.test',password_hash FROM accounts WHERE instance_admin
       RETURNING id),
     east AS (INSERT INTO workspaces (name, created_by, creation_id, first_setup)
       SELECT 'East', id, gen_random_uuid(), false FROM pond RETURNING id)
@@ -1204,7 +1220,7 @@ async function browserSessions(database: Postgres, browser: Browser) {
   );
   const [a, b] = [profiles[0]!, profiles[1]!];
   const oldCookie = (await b.context.cookies(origin))[0]!;
-  assert(oldCookie.httpOnly && oldCookie.secure);
+  assert(oldCookie.httpOnly && oldCookie.sameSite === "Strict");
   const oldActor = (await (await b.context.request.get(origin + "/api/readiness")).json()) as {
     account_id: string;
   };
@@ -1524,6 +1540,7 @@ async function browserWorkspaces(database: Postgres, browser: Browser) {
   await running.stop();
 }
 
+/** At an address without a certificate, as on someone's own machine. */
 async function checkBrowserCookies(database: Postgres, browser: Browser) {
   const running = await launch(database);
   const instance_id = await identity(running.url);
@@ -1536,16 +1553,13 @@ async function checkBrowserCookies(database: Postgres, browser: Browser) {
     viewport: { width: 320, height: 540 },
   });
   page.setDefaultTimeout(5000);
-  const chromiumTest = browser.browserType() === chromium;
-  if (chromiumTest) {
-    await page.addInitScript(() =>
-      Object.defineProperty(document, "cookie", {
-        get: () => "",
-        set: () => {},
-        configurable: true,
-      }),
-    );
-  }
+  await page.addInitScript(() =>
+    Object.defineProperty(document, "cookie", {
+      get: () => "",
+      set: () => {},
+      configurable: true,
+    }),
+  );
   await page.goto(origin);
   async function submitClaim() {
     await page.getByLabel("Setup code").fill(code);
@@ -1558,49 +1572,51 @@ async function checkBrowserCookies(database: Postgres, browser: Browser) {
   const guidance = page.getByText(/Allow cookies/);
   await guidance.waitFor();
   assert.equal(await identity(running.url), instance_id);
-  if (chromiumTest) {
-    await page.evaluate(() => Reflect.deleteProperty(document, "cookie"));
-    // The browser may accept a probe but drop Set-Cookie on the actual response.
-    await page.route("**/api/claim", async (route) => {
-      const response = await claim(running.url, route.request().postDataJSON());
-      assert.equal(response.status, 204);
-      await route.fulfill({ status: 204 });
-    });
-    await submitClaim();
-    await page.getByText(/Your account is ready/).waitFor();
-    await guidance.waitFor();
-  } else {
-    sessionCookie(await claim(running.url, { ...credentials, code }));
-  }
+  await page.evaluate(() => Reflect.deleteProperty(document, "cookie"));
+  // The browser may accept a probe but drop Set-Cookie on the actual response.
+  await page.route("**/api/claim", async (route) => {
+    const response = await claim(running.url, route.request().postDataJSON());
+    assert.equal(response.status, 204);
+    await route.fulfill({ status: 204 });
+  });
+  await submitClaim();
+  await page.getByText(/Your account is ready/).waitFor();
+  await guidance.waitFor();
   await page.close();
   for (const hostname of ["localhost", "127.0.0.1"]) {
     const login = await browser.newPage();
     login.setDefaultTimeout(6000);
     await login.goto(await webOrigin(hostname, running.url));
-    async function signInWithoutCookie() {
+    async function signIn() {
       const button = login.getByRole("button", { name: "Sign in" });
       await login.getByLabel("Username").fill(credentials.username);
       await login.getByLabel("Password").fill(credentials.password);
       await button.click();
     }
-    if (chromiumTest) {
-      await login.route(
-        "**/api/sign-in",
-        async (route) => route.fulfill({ status: 409, json: { error: "access_changed" } }),
-        { times: 1 },
-      );
-      await signInWithoutCookie();
-      await login.getByText(/Something changed meanwhile/).waitFor();
-      await login.route("**/api/sign-in", async (route) => {
-        const response = await post(running.url, "sign-in", route.request().postDataJSON());
-        assert.equal(response.status, 204);
-        await route.fulfill({ status: 204 });
-      });
-    }
-    await signInWithoutCookie();
+    await login.route(
+      "**/api/sign-in",
+      async (route) => route.fulfill({ status: 409, json: { error: "access_changed" } }),
+      { times: 1 },
+    );
+    await signIn();
+    await login.getByText(/Something changed meanwhile/).waitFor();
+    await login.route("**/api/sign-in", async (route) => {
+      const response = await post(running.url, "sign-in", route.request().postDataJSON());
+      assert.equal(response.status, 204);
+      await route.fulfill({ status: 204 });
+    });
+    await signIn();
     await login.getByText(/Allow cookies/).waitFor();
     assert(!(await login.innerText("main")).includes(credentials.username));
     assert.equal(await login.getByText("This device").count(), 0);
+    await login.unroute("**/api/sign-in");
+    await signIn();
+    // The browser kept the cookie, also for a page that comes later.
+    for (const again of [false, true]) {
+      if (again) await login.reload();
+      await login.getByText("Signed in as").waitFor();
+      assert.equal(await login.getByLabel("Password").count(), 0);
+    }
     await login.close();
   }
   await running.stop();
@@ -1808,12 +1824,14 @@ const browserJourneys: Record<string, Journey> = {
   "arrange-browser": async (a, _, open) => browserArrange(a, await open()),
   "find-browser": async (a, _, open) => browserFind(a, await open()),
   "team-browser": async (a, _, open) => browserTeam(a, await open()),
+  "names-browser": async (a, _, open) => browserNames(a, await open()),
   "invitations-browser": async (a, _, open) => browserInvitations(a, await open()),
   "joining-browser": async (a, _, open) => browserJoining(a, await open()),
   "transfer-browser": async (a, _, open) => browserTransfer(a, await open()),
   "departure-browser": async (a, _, open) => browserDeparture(a, await open()),
   "passwords-browser": async (a, _, open) => browserPasswords(a, await open()),
   "reset-browser": async (a, _, open) => browserReset(a, await open()),
+  "administrators-browser": async (a, _, open) => browserAdministrators(a, await open()),
   "helper-browser": async (a, _, open) => browserHelper(a, await open()),
   "founder-browser": async (a, _, open) => browserFounder(a, await open()),
   "domain-browser": async (a, _, open) => browserDomain(a, await open()),
@@ -1854,6 +1872,7 @@ const onDemand: Record<string, Journey> = {
   "instance-commands": (a, b) => checkInstanceCommands(a, b),
   "address-commands": (a) => checkAddressCommands(a),
   "account-commands": (a) => checkAccountCommands(a),
+  "picture-commands": (a) => checkPictures(a),
   levels: (a) => checkLevels(a),
   seed: (a, b) => checkSeed(a, b),
   // Measured on a computer that does nothing else.
@@ -1886,6 +1905,7 @@ const apiJourneys: Record<string, Journey> = {
     await businesses.server.stop();
   },
   terminals: (a) => checkTerminals(a),
+  "app-sign-in": (a) => checkAppSignIn(a),
   team: (a) => checkTeam(a),
   invitations: (a) => checkInvitations(a),
   "invitations-interrupted": (a) => checkInterruptedInvitations(a),
@@ -1946,11 +1966,7 @@ async function runJourney(name: string) {
     assert.throws(() => local.reset(), /persistent/);
     a.start();
     await journey(a, b, async () => {
-      return (browser ??= await (name in webkitJourneys && mode === "webkit"
-        ? launchWebKit()
-        : mode === "webkit"
-          ? webkit.launch()
-          : launchChromium()));
+      return (browser ??= await (mode === "webkit" ? webkit.launch() : launchChromium()));
     });
   } finally {
     await Promise.all([...servers].map(stop));
@@ -2010,7 +2026,7 @@ await takeTurn(
   only
     ? [
         ...["snowblocks", "block-commands", "login", "team-commands", "instance-commands"],
-        ...["account-commands", "address-commands", "levels", "seed"],
+        ...["account-commands", "picture-commands", "address-commands", "levels", "seed"],
       ].includes(only)
       ? "test-snowblocks"
       : "one instance journey"

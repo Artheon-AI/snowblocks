@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT w.id::text AS \"id!\", m.id::text AS \"membership_id!\", w.name AS \"name!\",\n            m.role AS \"role!: Role\", p.id::text AS \"picture?\"\n        FROM workspaces w JOIN memberships m ON m.workspace_id = w.id\n        LEFT JOIN pictures p ON p.workspace_id = w.id\n        WHERE w.creation_id = $2 AND w.created_by = $1 AND w.first_setup = $4\n            AND (w.name = $3 OR w.named_at > 0)\n            AND m.account_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "membership_id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workspaces",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "role!: Role",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "memberships",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "picture?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "47b82d0341ce50cd77425a825742baac82d9bdc13bbae16f51e1f273f72a6033"
+}

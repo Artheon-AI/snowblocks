@@ -16,7 +16,8 @@ type Account = {
   link_until: string | null;
   current: boolean;
 };
-type Details = { username: string; email: string; events: { what: string; times: number }[] };
+type Happened = { what: string; times: number; by: { username: string } | null };
+type Details = { username: string; name: string; email: string; events: Happened[] };
 type Link = { account: { username: string }; link: string; replaced: boolean };
 type Sessions = { username: string; sessions: Session[] };
 type Where = { where?: { instance: { address: string } } };
@@ -159,6 +160,32 @@ export async function checkAccountCommands(database: Postgres) {
   await browser("dev@new.test");
   const { events } = await done<Details>(as("dev", "account", "show"));
   assert.partialDeepStrictEqual(events, [{ what: "email_changed", times: 1 }]);
+
+  // The name needs no password, and the instance keeps it without the spaces around it.
+  const name = (to: string) => as("dev", "account", "name", to);
+  assert.deepEqual(await done(name("  Nora Berg ")), {
+    ...{ username: "dev", name: "Nora Berg", was: { name: "dev" } },
+  });
+  assert.partialDeepStrictEqual(await done(as("dev", "account", "show")), {
+    ...{ username: "dev", name: "Nora Berg" },
+  });
+  for (const no of [" ", "n".repeat(101), "Nora\nBerg", "\u202egreB aroN", "\u200b"]) {
+    const { message, next } = await fails(1, "invalid_name", name(no));
+    assert.match(`${message} ${next}`, /nothing was changed.*1 to 100 characters/);
+  }
+  // Another device changes it between the look and the change, so the later one stays.
+  const mine = await browser("dev");
+  const busy = await between(url, async (address, text) => {
+    if (!address.endsWith("/api/account") || !text.includes('"Nora Berg"')) return text;
+    const body = { actor: mine.actor, from: "Nora Berg", name: "Nora" };
+    await expect(await post(url, "account/name", body, mine.cookie), 204);
+    return text;
+  });
+  await signIn("dev", busy.url);
+  const overtaken = await fails(1, "name_changed", name("Dev"), { url: busy.url });
+  await busy.close();
+  assert.match(overtaken.next, /Look at your account again/);
+  assert.equal((await done<Details>(as("dev", "account", "show"))).name, "Nora");
 
   // In a terminal it asks, shows nothing of what is typed, and wants the new one twice.
   const asks = ["the current password", "at least 15 characters", "once more"] as const;
@@ -308,15 +335,68 @@ export async function checkAccountCommands(database: Postgres) {
     ["admin", "link", "guest", "-"],
     ["admin", "link", "guest"],
     ["admin", "unlink", "guest"],
+    ["admin", "add", "cam", "-"],
+    ["admin", "add", "cam"],
+    ["admin", "remove", "alex", "-"],
   ]) {
     const { message } = await fails(1, "forbidden", as("cam", ...args), right);
     assert.match(message, /^Only an instance administrator/);
   }
-  const colleague = await fails(2, "forbidden", link("operator"), right);
-  assert.match(colleague.message, /operator is an instance administrator/);
+
+  // Several administrators have the same powers, also over each other. Alex goes on alone.
+  const administer = (by: string, what: "add" | "remove", person: string) =>
+    as(by, "admin", what, person, "-");
+  const people = async () =>
+    (await done<{ accounts: Account[] }>(as("alex", "admin", "list"))).accounts;
+  await done(administer("alex", "remove", "operator"), right);
+  const alone_here = await fails(
+    1,
+    "last_administrator",
+    administer("alex", "remove", "alex"),
+    right,
+  );
+  assert.match(
+    `${alone_here.message} ${alone_here.next}`,
+    /only instance administrator.*Make someone else/,
+  );
+  await fails(1, "wrong_password", administer("alex", "add", "guest"), lines(passwords.first));
+  assert.equal(account(await people(), "guest")!.instance_admin, false);
+  const made = { account: { username: "guest" }, administrator: true };
+  assert.partialDeepStrictEqual(await done(administer("alex", "add", "guest"), right), {
+    ...{ ...made, changed: true },
+  });
+  // Nobody types a password for what is so already.
+  assert.partialDeepStrictEqual(await done(as("alex", "admin", "add", "guest")), {
+    ...{ ...made, changed: false },
+  });
+  // The other one sees all accounts at once, and no workspace that they do not belong to.
+  assert.equal(account(await people(), "guest")!.instance_admin, true);
+  await done(as("guest", "admin", "list"));
+  const theirs_now = await done<{ workspaces: unknown[] }>(as("guest", "workspace", "list"));
+  assert.deepEqual(theirs_now.workspaces, []);
+  // Each makes a link for the other, but not for themselves.
+  const own_link = await fails(2, "forbidden", link("alex"), right);
+  assert.match(own_link.next_command!, /account password/);
+  await done<Link>(link("guest"), right);
+  const by_guest = as("guest", "admin", "link", "alex", "-");
+  await done<Link>(by_guest, lines(passwords.third));
+  const { events: told } = await done<Details>(as("alex", "account", "show"));
+  assert.partialDeepStrictEqual(told, [{ what: "link_made", by: { username: "guest" } }]);
+  // It ends with the powers of whoever made it.
+  await done(administer("alex", "remove", "guest"), right);
+  assert.equal(account(await people(), "alex")!.link_until, null);
+  await fails(1, "forbidden", as("guest", "admin", "list"));
+  await done(as("alex", "admin", "unlink", "guest"));
 
   // The same commands answer a person with text.
   const screens: [0 | 1 | 2, string[], RegExp][] = [
+    [0, as("dev", "account", "show"), / {2}dev\n\n {2}Name +Nora\n/],
+    [
+      0,
+      as("dev", "account", "name", "Nora Berg"),
+      /✓ Your name is Nora Berg now\n[^]*still sign in as dev/,
+    ],
+    [0, as("alex", "admin", "list"), /dev +Nora Berg/],
     [0, as("dev", "account", "show"), /Email address {2}dev@new\.test\n[^]*You changed your pass/],
     [
       0,
@@ -325,6 +405,12 @@ export async function checkAccountCommands(database: Postgres) {
     ],
     [0, as("alex", "admin", "list"), /alex +instance administrator, you\n/],
     [0, as("alex", "admin", "unlink", "guest"), /✓ There was no link for guest/],
+    [0, as("alex", "admin", "remove", "guest"), /✓ guest is no instance administrator, as before/],
+    [
+      0,
+      as("guest", "account", "show"),
+      /alex removed you as an administrator\n[^]*alex made you an/,
+    ],
     [
       2,
       as("dev", "account", "end", "Browser"),
@@ -346,6 +432,22 @@ export async function checkAccountCommands(database: Postgres) {
   const [, last] =
     /✓ Made a link for guest\n\n {2}http\S+\/reset#\S+\.([0-9a-f]{32})\n/.exec(shown.text) ??
     assert.fail(shown.text);
+
+  const typing: { types: [string, string][] } = {
+    types: [["your own account", workspacePassword]],
+  };
+  for (const [what, text] of [
+    ["add", /✓ guest is an instance administrator now\n[^]*No workspace opens/],
+    [
+      "remove",
+      /✓ guest is no instance administrator any more\n[^]*Their account and workspaces stay/,
+    ],
+  ] as const) {
+    const answer = await inTerminal(as("alex", "admin", what, "guest"), typing);
+    assert.equal(answer.code, 0, answer.text);
+    assert.match(answer.text, text);
+    for (const line of answer.text.split("\n")) assert(line.length <= 80, line);
+  }
 
   const record = readFileSync(path.join(own, ".data/snowblocks/record.jsonl"), "utf8");
   assert(record.includes('"command":"account password"') && record.includes('"admin link"'));

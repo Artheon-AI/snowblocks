@@ -2,6 +2,8 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Building2, Plus, Server, Settings, UserRound } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
+import { PersonPicture, type Pictured } from "@/components/person";
+import { WorkspacePicture } from "@/components/picture";
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { Close, Window } from "@/components/window";
@@ -20,7 +22,7 @@ export type SettingsPage = Scope | "Blocks";
 export function SettingsWindow({
   page,
   setPage,
-  username,
+  person,
   details,
   sessions,
   team,
@@ -33,7 +35,7 @@ export function SettingsWindow({
 }: {
   page: SettingsPage;
   setPage: (page: SettingsPage) => void;
-  username: string;
+  person: Pictured;
   /** What the workspace is called and who this person is in it. */
   details: ReactNode;
   sessions: ReactNode;
@@ -75,17 +77,16 @@ export function SettingsWindow({
           >
             {name === "Snowblocks instance" ? (
               <Icon aria-hidden className="size-4 max-sm:hidden" />
+            ) : name === "You" ? (
+              <PersonPicture
+                person={person}
+                className="size-4 text-[9px] font-semibold max-sm:hidden"
+              />
             ) : (
-              <span
-                aria-hidden
-                className={
-                  name === "You"
-                    ? "grid size-4 place-items-center rounded-full bg-(--wash-press) text-[9px] font-semibold uppercase max-sm:hidden"
-                    : "grid size-4 place-items-center rounded-sm bg-(--p-slate) text-[9px] font-semibold text-white max-sm:hidden"
-                }
-              >
-                {Array.from(name === "You" ? username : current.name)[0]}
-              </span>
+              <WorkspacePicture
+                workspace={current}
+                className="size-4 rounded-sm text-[9px] font-semibold max-sm:hidden"
+              />
             )}
             {name}
           </button>
@@ -126,7 +127,7 @@ export function SettingsWindow({
                 </section>
                 <div className="flex flex-col gap-(--space-2)">
                   <p className="wrap-anywhere text-text-2">
-                    Signed in as <strong>{username}</strong>
+                    Signed in as <strong>{person.username}</strong>
                   </p>
                   {sessions}
                 </div>
@@ -146,7 +147,7 @@ export function SettingsWindow({
                     <div>
                       <p className="font-medium wrap-anywhere">{instanceHost}</p>
                       <p className="text-text-2">
-                        {canCreate ? "You’re the administrator" : "You have an account here"}
+                        {canCreate ? "You’re an administrator" : "You have an account here"}
                       </p>
                     </div>
                     {canCreate && (

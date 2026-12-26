@@ -6,14 +6,20 @@ use sqlx::PgExecutor;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::administrators::hold_target;
 use super::credentials::{valid_email, valid_password};
 use super::hashing::KNOWN;
 use super::limits::{self, ADDRESSES_OF_A_PERSON, PASSWORDS_OF_A_PERSON, PASSWORDS_WITH_A_LINK};
+use super::names::Named;
 use super::turn::{AccountTurn, Person, person};
-use crate::platform::{AccountContext, Database, Failure, digest, id, is_secret};
+use crate::platform::{AccountContext, Database, Failure, digest, is_secret};
 
 /// Whoever sits at an open session has to know the password as well.
-async fn confirm(db: &Database, person: &Person, password: String) -> Result<(), Failure> {
+pub(super) async fn confirm(
+    db: &Database,
+    person: &Person,
+    password: String,
+) -> Result<(), Failure> {
     let place = KNOWN.enter()?;
     let attempt = limits::reserve(db, PASSWORDS_OF_A_PERSON, &person.id.to_string()).await?;
     let hash = Some(person.password_hash.clone());
@@ -166,6 +172,7 @@ pub(crate) struct OpenReset {
 #[derive(Serialize, ToSchema)]
 pub(crate) struct ResetPreview {
     username: String,
+    name: String,
     expires_at: String,
 }
 
@@ -183,6 +190,7 @@ fn refusal(state: &str) -> Failure {
 struct Found {
     state: String,
     username: String,
+    name: String,
     email: String,
     expires_at: String,
     form: Option<Vec<u8>>,
@@ -192,7 +200,7 @@ async fn find(db: &Database, intended: &str, secret: &str) -> Result<Found, Fail
     let found = if Some(intended) == db.id() && is_secret(secret) {
         sqlx::query_as!(
             Found,
-            r#"SELECT reset_state(r) AS "state!", a.username, a.email,
+            r#"SELECT reset_state(r) AS "state!", a.username, a.name, a.email,
                 to_char(r.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
                     AS "expires_at!",
                 r.form_hash AS form
@@ -218,6 +226,7 @@ pub(crate) async fn preview(db: &Database, input: &OpenReset) -> Result<ResetPre
     if found.state == "open" {
         Ok(ResetPreview {
             username: found.username,
+            name: found.name,
             expires_at: found.expires_at,
         })
     } else {
@@ -307,13 +316,17 @@ pub(crate) enum Happened {
     EmailChanged,
     LinkMade,
     LinkCancelled,
+    /// They administer the instance from then on. `by` is who made them an administrator.
+    AdministratorMade,
+    /// `by` is the person themselves if they stopped.
+    AdministratorRemoved,
 }
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct AccountEvent {
     what: Happened,
-    /// The username of the instance administrator who did it, if it was one.
-    by: Option<String>,
+    /// The instance administrator who did it, if it was one.
+    by: Option<Named>,
     /// The last time on that day.
     at: String,
     /// How often it happened on that day.
@@ -322,6 +335,11 @@ pub(crate) struct AccountEvent {
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct AccountDetails {
+    username: String,
+    /// What the person is called, as everyone sees it.
+    name: String,
+    /// The ID of their photo, or nothing while they have none.
+    photo: Option<String>,
     /// Another name to sign in with. Nobody confirmed that it is theirs.
     email: String,
     /// All of the last 30 days and at least the last ten, newest first. What the same person
@@ -336,10 +354,13 @@ pub(crate) async fn details(
     token: &str,
 ) -> Result<AccountDetails, Failure> {
     let rows = sqlx::query!(
-        r#"SELECT a.email AS "email!", v.what AS "what?: Happened", maker.username AS "by?",
+        r#"SELECT a.username AS "username!", a.name AS "name!", a.email AS "email!",
+            p.id::text AS "photo?", v.what AS "what?: Happened", maker.username AS "by?",
+            maker.name AS "by_name?",
             to_char(v.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "at?",
             v.times AS "times?"
         FROM active_session($1,$2,$3) actor JOIN accounts a ON a.id = actor.account_id
+        LEFT JOIN pictures p ON p.account_id = a.id
         LEFT JOIN LATERAL (SELECT o.what, o.by, max(o.at) AS at, max(o.id) AS last,
                 count(*) AS times, row_number() OVER (ORDER BY max(o.id) DESC) AS place
             FROM account_events o WHERE o.account_id = a.id
@@ -353,17 +374,22 @@ pub(crate) async fn details(
     )
     .fetch_all(db.pool()?)
     .await?;
-    let email = rows.first().ok_or(Failure::Unauthorized)?.email.clone();
+    let first = rows.first().ok_or(Failure::Unauthorized)?;
+    let (username, name) = (first.username.clone(), first.name.clone());
+    let (photo, email) = (first.photo.clone(), first.email.clone());
     // One row without an event is an account to which nothing happened.
     let events = rows.into_iter().filter_map(|row| {
         Some(AccountEvent {
             what: row.what?,
-            by: row.by,
+            by: Named::found(row.by, row.by_name),
             at: row.at?,
             times: row.times?,
         })
     });
     Ok(AccountDetails {
+        username,
+        name,
+        photo,
         email,
         events: events.collect(),
     })
@@ -375,6 +401,7 @@ pub(crate) struct Account {
     #[serde(rename = "account_id")]
     id: String,
     username: String,
+    name: String,
     instance_admin: bool,
     /// Until when a link works that an administrator made for them.
     link_until: Option<String>,
@@ -395,12 +422,9 @@ pub(crate) async fn list(
     token: &str,
     reset_address: String,
 ) -> Result<Accounts, Failure> {
-    if !person(db, actor, token).await?.instance_admin {
-        return Err(Failure::Forbidden);
-    }
     let accounts = sqlx::query_as!(
         Account,
-        r#"SELECT a.id::text AS "id!", a.username AS "username!",
+        r#"SELECT a.id::text AS "id!", a.username AS "username!", a.name AS "name!",
             a.instance_admin AS "instance_admin!",
             to_char(r.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
                 AS "link_until?",
@@ -416,9 +440,10 @@ pub(crate) async fn list(
     )
     .fetch_all(db.pool()?)
     .await?;
-    // Whoever asks has an account too, so without any the session ended in between.
+    // An administrator has an account too, so without any they are none, or the session ended.
     if accounts.is_empty() {
-        return Err(Failure::Unauthorized);
+        person(db, actor, token).await?;
+        return Err(Failure::Forbidden);
     }
     Ok(Accounts {
         reset_address,
@@ -452,33 +477,6 @@ pub(crate) struct MadeReset {
     link_id: String,
 }
 
-/// Hold the account of an instance administrator and then the one they do something about.
-/// Administrators do that neither to each other nor to themselves, so no two of them wait for
-/// each other. `checked` is the hash that their password was right for, if they entered it.
-async fn hold_target(
-    db: &Database,
-    actor: &AccountContext,
-    token: &str,
-    target: &str,
-    checked: Option<&str>,
-) -> Result<(AccountTurn, Uuid), Failure> {
-    let (mut turn, now) = AccountTurn::take(db, actor, token).await?;
-    if !now.instance_admin {
-        return Err(Failure::Forbidden);
-    }
-    if checked.is_some_and(|hash| hash != now.password_hash) {
-        return Err(Failure::AccessChanged);
-    }
-    let target = sqlx::query_scalar!(
-        "SELECT id FROM accounts WHERE id = $1 AND NOT instance_admin FOR NO KEY UPDATE",
-        id(target),
-    )
-    .fetch_optional(turn.db())
-    .await?
-    .ok_or(Failure::Forbidden)?;
-    Ok((turn, target))
-}
-
 pub(crate) async fn make_link(
     db: &Database,
     input: MakeReset,
@@ -496,7 +494,11 @@ pub(crate) async fn make_link(
     let checked = Some(&*seen.password_hash);
     let (mut turn, target) =
         hold_target(db, &input.actor, token, &input.account_id, checked).await?;
-    let administrator = turn.account;
+    let (administrator, target) = (turn.account, target.id);
+    if target == administrator {
+        // They know their password, and change it under their own account.
+        return Err(Failure::Forbidden);
+    }
     let secret = digest(&input.secret);
     // A retry after a lost reply finds the link it made, whatever became of it since.
     let made = sqlx::query!(
@@ -540,11 +542,20 @@ pub(crate) async fn cancel_link(
     input: &CancelReset,
     token: &str,
 ) -> Result<(), Failure> {
+    // Whoever is no administrator must not hold someone else's account, however short.
+    if !person(db, &input.actor, token).await?.instance_admin {
+        return Err(Failure::Forbidden);
+    }
     let (mut turn, target) = hold_target(db, &input.actor, token, &input.account_id, None).await?;
-    if turn.end_link(target, "cancelled").await? {
+    if turn.end_link(target.id, "cancelled").await? {
         let administrator = turn.account;
-        turn.note(target, Happened::LinkCancelled, Some(administrator), None)
-            .await?;
+        turn.note(
+            target.id,
+            Happened::LinkCancelled,
+            Some(administrator),
+            None,
+        )
+        .await?;
     }
     turn.commit().await
 }

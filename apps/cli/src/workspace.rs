@@ -8,9 +8,11 @@ use crate::lookup::one;
 use crate::member::{self, others};
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
+use crate::person::{self, called};
+use crate::picture;
 use crate::table::{Entry, Group, Refusal};
 use crate::text::{Row, Text};
-use crate::work::{Work, role_name};
+use crate::work::{Place, Work, role_name};
 
 const OWNER: &str = "Only the Owner of a workspace can hand it over or delete it.";
 const STAYS: &str = "The Owner cannot leave, because a workspace needs one.";
@@ -70,6 +72,20 @@ pub(crate) const GROUP: Group = Group {
             text: renamed,
         },
         Entry {
+            name: "picture",
+            about: "Sets or removes the picture of a workspace, for everyone in it.",
+            help: "Snowblocks keeps only a small square from the middle, and nothing else that the \
+                   file says.\n\n\
+                   Examples:\n  NAME workspace picture logo.png -w North\n  \
+                   NAME workspace picture --remove -w North",
+            operations: &["setWorkspacePicture", "removeWorkspacePicture"],
+            who: "Only the Owner and Admins of a workspace can change its picture.",
+            look: Some("workspace list"),
+            options: picture::options,
+            run: |work| Box::pin(change_picture(work)),
+            text: picture_changed,
+        },
+        Entry {
             name: "transfer",
             about: "Hands a workspace over to another member.",
             help: "They become the Owner and you become an Admin. Only they can give it back.\n\n\
@@ -117,6 +133,10 @@ pub(crate) const GROUP: Group = Group {
             next: "Look at its name again, then decide.",
         },
         member::CHANGED,
+        picture::CHANGED,
+        picture::INVALID,
+        picture::TOO_LARGE,
+        picture::TOO_MANY_PIXELS,
         Refusal {
             reason: "owner_must_transfer",
             message: STAYS,
@@ -169,6 +189,36 @@ async fn rename(work: &mut Work<'_>) -> Result<Value, Outcome> {
     Ok(json!({ "workspace": workspace, "was": { "name": place.shown["name"] } }))
 }
 
+async fn change_picture(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    let image = picture::given(work)?;
+    let place = work.workspace().await?;
+    let from = picture_of(work, &place).await?;
+    let picture = if let Some(image) = image {
+        let values = json!({ "workspace": place.context, "from": from, "image": image });
+        work.call("setWorkspacePicture", values).await?;
+        // The instance names the new one.
+        picture_of(work, &place).await.unwrap_or_default()
+    } else {
+        // Without one the instance still says whether they may do it.
+        let from = from.as_str().unwrap_or_default();
+        let values = json!({ "workspace": place.context, "from": from });
+        work.call("removeWorkspacePicture", values).await?;
+        Value::Null
+    };
+    let mut workspace = place.shown.clone();
+    workspace["picture"] = picture;
+    Ok(json!({
+        "workspace": workspace, "removed": work.text("file").is_none(),
+        "was": { "picture": from },
+    }))
+}
+
+/// The ID of the picture that a workspace has now.
+async fn picture_of(work: &mut Work<'_>, place: &Place) -> Result<Value, Outcome> {
+    let mut found = work.find("openWorkspace", place).await?;
+    Ok(found["picture"].take())
+}
+
 async fn transfer(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
     let team = work.find("listMembers", &place).await?;
@@ -177,7 +227,7 @@ async fn transfer(work: &mut Work<'_>) -> Result<Value, Outcome> {
         let next = "Name another member, as member list shows them.";
         return Err(Problem::new("usage", "You cannot hand it over to yourself.", next).into());
     }
-    let (name, person) = (text(&place.shown["name"]), text(&to["username"]));
+    let (name, person) = (text(&place.shown["name"]), called(&to));
     if !work.confirms(name) {
         work.only(&["owner"], &place, OWNER)?;
         work.ask(&Risk {
@@ -187,7 +237,7 @@ async fn transfer(work: &mut Work<'_>) -> Result<Value, Outcome> {
                  {person} renews them."
             ),
             name,
-            command: format!("workspace transfer {person}"),
+            command: format!("workspace transfer {}", text(&to["username"])),
         })?;
     }
     let values = json!({
@@ -196,7 +246,7 @@ async fn transfer(work: &mut Work<'_>) -> Result<Value, Outcome> {
     work.call("transferOwnership", values).await?;
     let mut workspace = place.shown.clone();
     workspace["role"] = "admin".into();
-    Ok(json!({ "workspace": workspace, "owner": to["username"] }))
+    Ok(json!({ "workspace": workspace, "owner": person::shown(&to) }))
 }
 
 async fn leave(work: &mut Work<'_>) -> Result<Value, Outcome> {
@@ -261,7 +311,15 @@ fn listed(answer: &Value, here: &Here) -> Text {
         0 => "none yet".to_owned(),
         many => many.to_string(),
     };
-    let row = |one: &Value| Row::new(text(&one["name"]), role_name(text(&one["role"])));
+    let row = |one: &Value| {
+        let role = role_name(text(&one["role"]));
+        let picture = if one["picture"].is_null() {
+            ""
+        } else {
+            ", with a picture"
+        };
+        Row::new(text(&one["name"]), &format!("{role}{picture}"))
+    };
     let rows: Vec<_> = all.iter().map(row).collect();
     let list = Text::title("Your workspaces", &count).rows(&rows);
     match all.first() {
@@ -295,8 +353,18 @@ fn renamed(answer: &Value, here: &Here) -> Text {
     .next(&here.command("workspace list"))
 }
 
+fn picture_changed(answer: &Value, here: &Here) -> Text {
+    let name = text(&answer["workspace"]["name"]);
+    let done = match (&answer["removed"], &answer["was"]["picture"]) {
+        (Value::Bool(true), Value::Null) => format!("{name} has no picture"),
+        (Value::Bool(true), _) => format!("Removed the picture of {name} for everyone in it"),
+        _ => format!("Saved the picture of {name} for everyone in it"),
+    };
+    Text::done(&done).next(&here.command("workspace list"))
+}
+
 fn transferred(answer: &Value, here: &Here) -> Text {
-    let (owner, name) = (text(&answer["owner"]), text(&answer["workspace"]["name"]));
+    let (owner, name) = (called(&answer["owner"]), text(&answer["workspace"]["name"]));
     Text::done(&format!(
         "{owner} is the Owner of {name} now, and you are an Admin"
     ))

@@ -2,6 +2,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::accounts::Named;
 use crate::platform::{Database, Failure, Role, Turn, WorkspaceContext, digest, id};
 
 /// Someone else had a hand in the password of a member. Those who answer for the workspace
@@ -10,7 +11,7 @@ use crate::platform::{Database, Failure, Role, Turn, WorkspaceContext, digest, i
 pub(crate) struct MemberReset {
     /// The instance administrator who made the link, or nobody if the operator of the host
     /// did it there.
-    by: Option<String>,
+    by: Option<Named>,
     at: String,
 }
 
@@ -18,6 +19,9 @@ pub(crate) struct MemberReset {
 pub(crate) struct Member {
     membership_id: String,
     username: String,
+    name: String,
+    /// The ID of their photo, or nothing while they have none.
+    photo: Option<String>,
     role: Role,
     /// The person asking.
     current: bool,
@@ -33,15 +37,17 @@ pub(crate) async fn list(
     token: &str,
 ) -> Result<Vec<Member>, Failure> {
     let rows = sqlx::query!(
-        r#"SELECT m.id::text AS "id?", a.username AS "username?", m.role AS "role?: Role",
+        r#"SELECT m.id::text AS "id?", a.username AS "username?", a.name AS "name?",
+            p.id::text AS "photo?", m.role AS "role?: Role",
             m.id = actor.membership_id AS "current?",
             assignable_roles(actor.role, m.role) AS "assignable?: Vec<Role>",
-            maker.username AS "by?",
+            maker.username AS "by?", maker.name AS "by_name?",
             to_char(v.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "at?"
         FROM active_membership($1,$2,$3,$4,$5) actor
         LEFT JOIN memberships m ON m.workspace_id = actor.workspace_id
             AND actor.role IN ('owner', 'admin')
         LEFT JOIN accounts a ON a.id = m.account_id
+        LEFT JOIN pictures p ON p.account_id = a.id
         LEFT JOIN LATERAL (SELECT o.by, o.at FROM account_events o
             WHERE o.account_id = a.id AND o.at > now() - interval '30 days'
                 AND (o.what = 'password_recovered'
@@ -66,10 +72,15 @@ pub(crate) async fn list(
             Some(Member {
                 membership_id: row.id?,
                 username: row.username?,
+                name: row.name?,
+                photo: row.photo,
                 role: row.role?,
                 current: row.current?,
                 assignable_roles: row.assignable?,
-                password_reset: row.at.map(|at| MemberReset { by: row.by, at }),
+                password_reset: row.at.map(|at| MemberReset {
+                    by: Named::found(row.by, row.by_name),
+                    at,
+                }),
             })
         })
         // Whoever may not see the team has one row that names nobody.

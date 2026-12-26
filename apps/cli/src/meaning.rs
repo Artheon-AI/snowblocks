@@ -10,9 +10,10 @@ use crate::operations::{Field, Operation, Values, plain};
 use crate::outcome::Problem;
 use crate::program::Caller;
 
-/// Never written down. The names are those of requests and of answers.
-const SECRETS: [&str; 8] = [
-    "password", "current", "secret", "form", "code", "verifier", "token", "link",
+/// Never written down. The names are those of requests and of answers. An image is no secret, but it
+/// is somebody's face and far too long to read.
+const SECRETS: [&str; 9] = [
+    "password", "current", "secret", "form", "code", "verifier", "token", "link", "image",
 ];
 /// Names one change, so that sending it again never does it twice.
 pub(crate) const ONCE: [&str; 3] = ["operation_id", "creation_id", "form"];
@@ -37,9 +38,14 @@ pub(crate) fn fills(operation: &Operation, field: &Field) -> bool {
         "membership_id" => !has("workspace"),
         "after" => has("seen"),
         "version" => has("seen") && (has("block_id") || has("layout") || has("name")),
-        "from" => (has("workspace") && has("membership_id")) || has("email"),
+        "from" => (has("workspace") && has("membership_id")) || has("email") || own_name(operation),
         name => ONCE.contains(&name),
     }
+}
+
+/// Whether it changes what the person is called, and not the name of something they share.
+fn own_name(operation: &Operation) -> bool {
+    operation.has("name") && operation.has("from") && !operation.has("workspace")
 }
 
 /// The shorter option of an ID that can be given as a name.
@@ -96,9 +102,14 @@ pub(crate) async fn fill(
         let workspace = context(operation, &mut lookup, values).await?;
         inside(operation, &mut lookup, &workspace, values).await?;
     }
-    if lacks(values, "from") && operation.has("email") {
+    let of_mine = match () {
+        () if operation.has("email") => Some("email"),
+        () if own_name(operation) => Some("name"),
+        () => None,
+    };
+    if let Some(field) = of_mine.filter(|_| lacks(values, "from")) {
         let mut account = lookup.own_account().await?;
-        values.insert("from".to_owned(), account["email"].take());
+        values.insert("from".to_owned(), account[field].take());
     }
     for name in ONCE {
         if lacks(values, name) {

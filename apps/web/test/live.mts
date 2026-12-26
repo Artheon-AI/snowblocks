@@ -655,11 +655,21 @@ export async function browserLive(database: Postgres, browser: Browser) {
       const field = page.getByLabel("Name", { exact: true });
       await field.fill("Typed before");
       const feeds = (url: URL) => /\/blocks(\/changes)?$/.test(url.pathname);
-      await page.route(feeds, (route) =>
-        route.continue({ headers: { ...route.request().headers(), "snowblocks-level": "1" } }),
-      );
+      // The page is of today until it has heard of the first change. Other changes in the workspace
+      // can end the question that waits, so only that answer decides.
+      let old = false;
+      await page.route(feeds, async (route) => {
+        const headers = route.request().headers();
+        if (old) return route.continue({ headers: { ...headers, "snowblocks-level": "1" } });
+        const response = await route.fetch();
+        old = (await response.text()).includes("Early bird");
+        await route.fulfill({ response });
+      });
       const refused = page.waitForResponse((r) => isFeed(r) && r.status() === 409);
-      // The question that waits already is still answered.
+      const asked = cam.following();
+      await cam.look();
+      await asked;
+      await create("Somebody else’s");
       await rename(block.block_id, "Early bird");
       await refused;
       await rename(block.block_id, "Of a newer version");

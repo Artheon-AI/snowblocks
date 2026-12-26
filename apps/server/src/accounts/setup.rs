@@ -9,6 +9,7 @@ use utoipa::ToSchema;
 use super::credentials::{valid_email, valid_password, valid_username};
 use super::hashing::KNOWN;
 use super::passwords::Happened;
+use super::sessions::app;
 use super::turn::AccountTurn;
 use crate::config::ServerConfig;
 use crate::platform::{Database, Failure, Write, digest, installation_at, operator, secret};
@@ -86,6 +87,9 @@ pub struct Claim {
     /// Together with the username one of two names for the account. Nobody confirms it.
     pub email: String,
     pub password: String,
+    /// As in `SignIn`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_proof: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -112,6 +116,7 @@ impl From<Failure> for ClaimError {
     fn from(failure: Failure) -> Self {
         match failure {
             Failure::Busy => Self::Busy,
+            Failure::InvalidRequest => Self::InvalidRequest,
             _ => Self::Unavailable,
         }
     }
@@ -133,11 +138,13 @@ pub enum Readiness {
         instance_id: String,
         account_id: String,
         username: String,
+        name: String,
     },
     ResumeSetup {
         instance_id: String,
         account_id: String,
         username: String,
+        name: String,
     },
     Starting,
     NeedsAttention,
@@ -147,6 +154,7 @@ pub(crate) async fn readiness(db: &Database, token: Option<&str>) -> Result<Read
     let instance_id = db.id().ok_or(Failure::Unavailable)?.to_owned();
     let found = sqlx::query!(
         r#"SELECT i.claimed AS "claimed!", a.id::text AS "account?", a.username AS "username?",
+            a.name AS "name?",
             a.instance_admin AND NOT EXISTS (SELECT FROM workspaces) AS "resumes?"
         FROM installation i
         LEFT JOIN sessions s ON s.token_hash = $1 AND s.expires_at > now()
@@ -160,18 +168,20 @@ pub(crate) async fn readiness(db: &Database, token: Option<&str>) -> Result<Read
     if !found.claimed {
         return Ok(Readiness::SetupRequired { instance_id });
     }
-    Ok(match (found.account, found.username) {
-        (Some(account_id), Some(username)) if found.resumes == Some(true) => {
+    Ok(match (found.account, found.username, found.name) {
+        (Some(account_id), Some(username), Some(name)) if found.resumes == Some(true) => {
             Readiness::ResumeSetup {
                 instance_id,
                 account_id,
                 username,
+                name,
             }
         }
-        (Some(account_id), Some(username)) => Readiness::SignedIn {
+        (Some(account_id), Some(username), Some(name)) => Readiness::SignedIn {
             instance_id,
             account_id,
             username,
+            name,
         },
         _ if token.is_some() => Readiness::SessionEnded { instance_id },
         _ => Readiness::Claimed { instance_id },
@@ -213,6 +223,7 @@ pub(crate) async fn claim(db: &Database, input: Claim, device: &str) -> Result<S
         return Err(InvalidCode);
     }
     input.validate()?;
+    let app = app(input.app_proof.as_deref())?;
     let place = KNOWN.enter()?;
     let password_hash = place.hash(input.password).await?;
     drop(place);
@@ -228,6 +239,7 @@ pub(crate) async fn claim(db: &Database, input: Claim, device: &str) -> Result<S
         input.email,
         digest(&token),
         device,
+        app,
     )
     .execute(db.pool()?)
     .await?;

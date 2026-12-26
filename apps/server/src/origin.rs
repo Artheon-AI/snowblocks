@@ -13,6 +13,8 @@ use axum::response::{IntoResponse, Response};
 use http::{HeaderMap, StatusCode, header};
 use snowblocks_local::{ConfigError, is_local_authority, port};
 
+use crate::platform::set_plain;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PublicOrigin(String);
 
@@ -241,7 +243,10 @@ pub(crate) async fn known_host(
     mut request: Request,
     next: Next,
 ) -> Response {
-    if let Some(site) = origins.site(request.headers()) {
+    let site = origins.site(request.headers());
+    let is_plain = site.as_ref().is_some_and(Site::is_this_machine);
+    set_plain(request.headers_mut(), is_plain);
+    if let Some(site) = site {
         request.extensions_mut().insert(site);
     } else if request.uri().path() != PROOF || origins.proof_at(request.headers()).is_none() {
         return (
@@ -288,5 +293,45 @@ pub(crate) async fn no_native_credential(
         ([(header::CACHE_CONTROL, "no-store")], refusal).into_response()
     } else {
         next.run(request).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::body::Body;
+    use axum::routing::get;
+    use axum::{Router, middleware};
+    use tower::ServiceExt as _;
+
+    use super::*;
+    use crate::platform::session_cookie;
+
+    /// The cookie that a session gets at this address, whatever the browser says about it.
+    async fn cookie(public: Option<&str>, host: &str) -> String {
+        let public = public.map(|public| PublicOrigin::parse(public).unwrap());
+        let sets = |headers: HeaderMap| async move { session_cookie("one", &headers, "own", 60) };
+        let guard = middleware::from_fn_with_state(Origins::new(public, None), known_host);
+        let router = Router::new().route("/", get(sets)).layer(guard);
+        let request = Request::get("/")
+            .header(header::HOST, host)
+            .header("x-snowblocks-plain", "1");
+        let answer = router.oneshot(request.body(Body::empty()).unwrap());
+        let body = answer.await.unwrap().into_body();
+        let body = axum::body::to_bytes(body, 1000).await.unwrap();
+        String::from_utf8(body.to_vec()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_cookie_is_as_safe_as_the_address_it_is_for() {
+        let safe =
+            "__Host-snowblocks-one=own; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=60";
+        let plain = "snowblocks-one=own; Path=/; HttpOnly; SameSite=Strict; Max-Age=60";
+        // Somebody can have a proxy with a certificate on their own machine.
+        let own = Some("https://localhost:8443");
+        assert_eq!(cookie(own, "localhost:8443").await, safe);
+        assert_eq!(cookie(own, "localhost:3001").await, plain);
+        assert_eq!(cookie(None, "127.0.0.1:3001").await, plain);
+        let public = Some("https://crm.example.com");
+        assert_eq!(cookie(public, "crm.example.com").await, safe);
     }
 }

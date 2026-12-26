@@ -3,6 +3,7 @@ import type { components } from "@snowblocks/api-client";
 import { ArrowLeftRight, Check, ChevronDown, Link2, Plus, Server } from "lucide-react";
 
 import { Submenu } from "@/components/menu";
+import { PictureSource, WorkspacePicture } from "@/components/picture";
 import {
   describeState,
   goElsewhere,
@@ -62,12 +63,7 @@ export default function WorkspaceSwitcher(switcher: Switcher) {
         aria-label={current.name + (place ? ` at ${place}` : "") + ", Switch workspace"}
         className="press flex h-11 min-w-0 max-w-full items-center gap-2 rounded-lg px-(--space-2) text-base font-semibold tracking-tight hover:bg-(--wash-on) aria-expanded:bg-(--wash-on) sm:h-(--ctl)"
       >
-        <span
-          aria-hidden
-          className="grid size-5 shrink-0 place-items-center rounded-md bg-(--p-slate) text-xs text-white"
-        >
-          {Array.from(current.name)[0]}
-        </span>
+        <WorkspacePicture workspace={current} className="size-5 rounded-md text-xs" />
         {/* On a phone the name comes first and the address goes under it. */}
         <span className="flex min-w-0 max-sm:flex-col sm:items-center sm:gap-2">
           <span className="truncate text-left max-sm:leading-tight">{current.name}</span>
@@ -114,7 +110,7 @@ function WorkspaceItems(switcher: Switcher) {
   const own = workspaces.map((workspace) => (
     <Row
       key={workspace.workspace_id}
-      name={workspace.name}
+      workspace={workspace}
       notes={[roleNames[workspace.role], alike(workspace.name) && host]}
       current={workspace.workspace_id === current.workspace_id}
       open={() => enter(workspace)}
@@ -127,15 +123,15 @@ function WorkspaceItems(switcher: Switcher) {
       return (
         <Row
           key={connection.id}
-          name={one.host}
+          workspace={{ name: one.host }}
           notes={[describeState(one), unsaved(unfinished)]}
           open={() => desktop!.open(connection)}
         />
       );
-    return known.workspaces.map((workspace) => (
+    const rows = known.workspaces.map((workspace) => (
       <Row
         key={connection.id + workspace.workspace_id}
-        name={workspace.name}
+        workspace={workspace}
         notes={[
           roleNames[workspace.role],
           alike(workspace.name) && one.host,
@@ -145,6 +141,13 @@ function WorkspaceItems(switcher: Switcher) {
         open={() => goElsewhere(desktop!, connection, known.actor, workspace)}
       />
     ));
+    // Their pictures are at that instance, for the account that this person has there.
+    const source = { ...desktop!.sessionOf(connection), actor: known.actor };
+    return (
+      <PictureSource key={connection.id} value={source}>
+        {rows}
+      </PictureSource>
+    );
   };
   return (
     <>
@@ -177,12 +180,12 @@ function WorkspaceItems(switcher: Switcher) {
 }
 
 function Row({
-  name,
+  workspace,
   notes,
   current = false,
   open,
 }: {
-  name: string;
+  workspace: { name: string; picture?: string | null };
   notes: (string | false | undefined)[];
   current?: boolean;
   open: () => void;
@@ -192,14 +195,12 @@ function Row({
       onClick={open}
       className="flex min-h-(--pick-row) cursor-pointer items-center gap-2.5 rounded-lg px-2 py-(--pick-y) outline-none data-highlighted:bg-muted"
     >
-      <span
-        aria-hidden
-        className="grid size-(--pick-mark) shrink-0 place-items-center rounded-lg bg-(--p-slate) text-(length:--pick-letter) font-semibold text-white"
-      >
-        {Array.from(name)[0]}
-      </span>
+      <WorkspacePicture
+        workspace={workspace}
+        className="size-(--pick-mark) rounded-lg text-(length:--pick-letter) font-semibold"
+      />
       <span className="flex min-w-0 flex-col">
-        <span className="truncate font-medium">{name}</span>
+        <span className="truncate font-medium">{workspace.name}</span>
         <span className="text-xs wrap-anywhere text-text-2">
           {notes.filter(Boolean).join(" · ")}
         </span>

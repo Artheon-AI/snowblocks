@@ -95,11 +95,28 @@ The name of the workspace is the smallest example. [name.rs](../apps/server/src/
 3. `advance` in [live.ts](../apps/web/src/sync/live.ts) puts a change into the list. `savedAt` and `confirm` in [edits.ts](../apps/web/src/sync/edits.ts) find the record an edit is about.
 4. What a device keeps, in [kept.ts](../apps/web/src/sync/kept.ts). Raise `FORMAT`, so that a copy without the record is not read.
 5. The form. `useEditForm` in [edit-form.tsx](../apps/web/src/features/blocks/edit-form.tsx) handles the conflict, the lost answer and the end of access for any record with a name.
-6. `is_allowed` in [host.rs](../apps/desktop/src/host.rs), for each new request that the page sends. The desktop app refuses any other, and the page then takes it for a lost answer. One that the page does not send goes into the list in [sign_in.rs](../apps/desktop/tests/sign_in.rs). `cargo test -p snowblocks-desktop` notices one that is in neither. `just verify` does not run it.
+6. `way` in [host.rs](../apps/desktop/src/host.rs), for each new request that the page sends. The desktop app refuses any other, and the page then takes it for a lost answer. One that the page does not send goes into the list in [sign_in.rs](../apps/desktop/tests/sign_in.rs). `cargo test -p snowblocks-desktop` notices one that is in neither. `just verify` does not run it.
 
 A page follows the history of the workspace it has open and no other. What people see of their other workspaces, as names and roles, is in `people_mark` in the migrations. When that changes for someone, their page reads its list of workspaces again. It needs a trigger that wakes them too, such as `announce_name`.
 
+### Name a person
+
+The name of a person belongs to their account and not to a workspace, so it is in no history. `people_mark` has it for whoever may see it: the person themselves, and the Owner and Admins, who also see who made and accepted an invitation. `announce_person` wakes the workspaces of that person. Their pages then read the lists of people again. Editors and Viewers hear nothing, because they see no one else.
+
+- An answer names a person with `Person`, which has `username` and `name`. A list with a person in each row has both fields there. Never send one without the other, and send no name to someone who may not see the person. [names.rs](../apps/server/src/accounts/names.rs) has the type and the rules for a name.
+- Compare and look up by the username or an ID. Two people can have the same name, and it can change at any time.
+- A page shows a person with [person.tsx](../apps/web/src/components/person.tsx): `PersonName` on a line of its own, `called` in a sentence and in the name of a control, and `PersonPicture` where there is little room. The command line has [person.rs](../apps/cli/src/person.rs). Both put the username beside the name.
+- A list that names people is read again in `peopleChanged`, in [queries.ts](../apps/web/src/features/team/queries.ts). If a new kind of record names its author, add who may see that to `people_mark`.
+
 One value can then arrive in two ways, here in the list of blocks and in the list of workspaces. Show it from one of them. Otherwise a late answer puts the earlier value back for a moment.
+
+### Show a picture
+
+The photo of a person goes where their name goes, as an ID in `photo`, and the picture of a workspace as an ID in `picture`. Both are in `people_mark`, and `announce_picture` wakes whoever sees them. A picture never changes: a new one has a new ID. So a page keeps what it loaded, until the session ends.
+
+- `loadPicture` decides again for each person who asks. Someone who may not see it hears the same as for a picture that never was. A new place that shows one needs no address of its own.
+- A page shows them with `PersonPicture` and `WorkspacePicture`, inside a `PictureSource` that says who asks and where.
+- Whatever takes in a file goes through [receiving.rs](../apps/server/src/pictures/receiving.rs) and [reading.rs](../apps/server/src/pictures/reading.rs). They have the limits and the reason for each.
 
 ## Recover
 

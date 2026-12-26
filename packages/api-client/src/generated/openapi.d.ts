@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/account/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Changes what the person is called, for everyone who sees them. */
+        post: operations["changeName"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/account/password": {
         parameters: {
             query?: never;
@@ -55,6 +72,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/account/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sets the photo of the person who asks. */
+        post: operations["setPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account/photo/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Removes the photo of the person who asks. */
+        post: operations["removePhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/accounts": {
         parameters: {
             query?: never;
@@ -66,6 +117,40 @@ export interface paths {
         put?: never;
         /** Lists every account of the instance, for an instance administrator. */
         post: operations["listAccounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/accounts/administrators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Makes someone an instance administrator, who then has the same powers as the others. */
+        post: operations["makeAdministrator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/accounts/administrators/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ends that someone administers the instance, also the person who asks. */
+        post: operations["removeAdministrator"];
         delete?: never;
         options?: never;
         head?: never;
@@ -372,6 +457,27 @@ export interface paths {
         put?: never;
         /** Sets a new password with a link and signs that person out everywhere. */
         post: operations["resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pictures/{picture_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Loads a picture that the person may see.
+         * @description That is their own photo, the picture of a workspace they belong to, and as Owner or Admin the
+         *     photos of its members.
+         */
+        post: operations["loadPicture"];
         delete?: never;
         options?: never;
         head?: never;
@@ -837,6 +943,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sets the picture of a workspace, for its Owner and Admins. */
+        post: operations["setWorkspacePicture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/picture/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Removes the picture of a workspace, for its Owner and Admins. */
+        post: operations["removeWorkspacePicture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/rename": {
         parameters: {
             query?: never;
@@ -887,6 +1027,7 @@ export interface components {
             link_id?: string | null;
             /** @description Until when a link works that an administrator made for them. */
             link_until?: string | null;
+            name: string;
             username: string;
         };
         AccountContext: {
@@ -901,12 +1042,16 @@ export interface components {
              *     did several times on one day is one of them, so nobody can push out anything.
              */
             events: components["schemas"]["AccountEvent"][];
+            /** @description What the person is called, as everyone sees it. */
+            name: string;
+            /** @description The ID of their photo, or nothing while they have none. */
+            photo?: string | null;
+            username: string;
         };
         AccountEvent: {
             /** @description The last time on that day. */
             at: string;
-            /** @description The username of the instance administrator who did it, if it was one. */
-            by?: string | null;
+            by?: components["schemas"]["Person"] | null;
             /**
              * Format: int64
              * @description How often it happened on that day.
@@ -1097,6 +1242,13 @@ export interface components {
             account_id: string;
             actor: components["schemas"]["AccountContext"];
         };
+        ChangeAdministrator: {
+            /** @description Who becomes an administrator or stops being one. */
+            account_id: string;
+            actor: components["schemas"]["AccountContext"];
+            /** @description The administrator's own password. */
+            password: string;
+        };
         ChangeEmail: {
             actor: components["schemas"]["AccountContext"];
             email: string;
@@ -1104,6 +1256,13 @@ export interface components {
             from: string;
             /** @description The current password. */
             password: string;
+        };
+        ChangeName: {
+            actor: components["schemas"]["AccountContext"];
+            /** @description The name that this replaces, as the person saw it. */
+            from: string;
+            /** @description 1 to 100 characters. Spaces around it are left out. */
+            name: string;
         };
         ChangePassword: {
             actor: components["schemas"]["AccountContext"];
@@ -1129,6 +1288,8 @@ export interface components {
             domain: string;
         };
         Claim: {
+            /** @description As in `SignIn`. */
+            app_proof?: string | null;
             code: string;
             /** @description Together with the username one of two names for the account. Nobody confirms it. */
             email: string;
@@ -1188,6 +1349,7 @@ export interface components {
             status: "waiting";
         } | {
             instance_id: string;
+            name: string;
             /** @enum {string} */
             status: "allowed";
             token: string;
@@ -1212,6 +1374,10 @@ export interface components {
         };
         Directory: {
             can_create: boolean;
+            /** @description Whoever asks, as the others see them now. */
+            person: components["schemas"]["Person"];
+            /** @description The ID of their photo, or nothing while they have none. */
+            photo?: string | null;
             workspaces: components["schemas"]["Workspace"][];
         };
         DomainProof: {
@@ -1290,6 +1456,9 @@ export interface components {
         } | {
             /** @enum {string} */
             error: "owner_must_transfer";
+        } | {
+            /** @enum {string} */
+            error: "last_administrator";
         } | {
             /** @enum {string} */
             error: "operation_reused";
@@ -1388,6 +1557,21 @@ export interface components {
             error: "domain_changed";
         } | {
             /** @enum {string} */
+            error: "invalid_picture";
+        } | {
+            /** @enum {string} */
+            error: "picture_too_large";
+        } | {
+            /** @enum {string} */
+            error: "picture_too_many_pixels";
+        } | {
+            /** @enum {string} */
+            error: "picture_changed";
+        } | {
+            /** @enum {string} */
+            error: "picture_unavailable";
+        } | {
+            /** @enum {string} */
             error: "rate_limited";
         } | {
             /** @enum {string} */
@@ -1432,7 +1616,7 @@ export interface components {
          * @description What happened to the ways into an account.
          * @enum {string}
          */
-        Happened: "password_changed" | "password_reset" | "password_recovered" | "email_changed" | "link_made" | "link_cancelled";
+        Happened: "password_changed" | "password_reset" | "password_recovered" | "email_changed" | "link_made" | "link_cancelled" | "administrator_made" | "administrator_removed";
         /** @description JSON payload returned by `GET /api/health`. */
         HealthResponse: {
             /**
@@ -1461,11 +1645,11 @@ export interface components {
         HealthStatus: "ok";
         /** @description An invitation as managers see it. Its link was only ever shown to whoever made it. */
         Invitation: {
-            accepted_by?: string | null;
+            accepted_by?: components["schemas"]["Person"] | null;
             created_at: string;
             expires_at: string;
             invitation_id: string;
-            invited_by: string;
+            invited_by: components["schemas"]["Person"];
             /** @description Whether the person asking may revoke or replace it now. */
             manageable: boolean;
             role: components["schemas"]["Role"];
@@ -1473,7 +1657,7 @@ export interface components {
         };
         InvitationPreview: {
             expires_at: string;
-            invited_by: string;
+            invited_by: components["schemas"]["Person"];
             role: components["schemas"]["Role"];
             /** @enum {string} */
             status: "open";
@@ -1499,6 +1683,8 @@ export interface components {
             roles: components["schemas"]["Role"][];
         };
         JoinWithInvitation: {
+            /** @description As in `SignIn`. */
+            app_proof?: string | null;
             /** @description As in `Claim`. */
             email: string;
             /**
@@ -1539,6 +1725,12 @@ export interface components {
         } | {
             folder: components["schemas"]["Folder"];
         };
+        LoadedPicture: {
+            /** @description The image in Base64. */
+            image: string;
+            /** @description Its media type, image/jpeg or image/png. */
+            type: string;
+        };
         /** @description The link that was made. */
         MadeReset: {
             link_id: string;
@@ -1564,7 +1756,10 @@ export interface components {
             /** @description The person asking. */
             current: boolean;
             membership_id: string;
+            name: string;
             password_reset?: components["schemas"]["MemberReset"] | null;
+            /** @description The ID of their photo, or nothing while they have none. */
+            photo?: string | null;
             role: components["schemas"]["Role"];
             username: string;
         };
@@ -1574,11 +1769,7 @@ export interface components {
          */
         MemberReset: {
             at: string;
-            /**
-             * @description The instance administrator who made the link, or nobody if the operator of the host
-             *     did it there.
-             */
-            by?: string | null;
+            by?: components["schemas"]["Person"] | null;
         };
         OpenReset: {
             instance_id: string;
@@ -1594,6 +1785,16 @@ export interface components {
          * @enum {string}
          */
         Paint: "red" | "orange" | "amber" | "green" | "teal" | "blue" | "violet" | "pink" | "slate";
+        /** @description Somebody that an answer names. */
+        Person: {
+            /**
+             * @description What they are called, which they choose themselves. Others can have the same one, so show
+             *     the username beside it unless the two are equal.
+             */
+            name: string;
+            /** @description What they type to sign in. Nobody else on the instance has the same one. */
+            username: string;
+        };
         /**
          * @description A change that was committed, and with it everything before it. Another history can
          *     have the same position but never the same mark, see `migrations/003_blocks.sql`.
@@ -1628,12 +1829,14 @@ export interface components {
         } | {
             account_id: string;
             instance_id: string;
+            name: string;
             /** @enum {string} */
             status: "signed_in";
             username: string;
         } | {
             account_id: string;
             instance_id: string;
+            name: string;
             /** @enum {string} */
             status: "resume_setup";
             username: string;
@@ -1665,6 +1868,16 @@ export interface components {
         RemoveMember: {
             /** @description The member to remove, not the person asking. */
             membership_id: string;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
+        RemovePhoto: {
+            actor: components["schemas"]["AccountContext"];
+            /** @description The ID of the photo to remove, as the person saw it. */
+            from: string;
+        };
+        RemoveWorkspacePicture: {
+            /** @description The ID of the picture to remove, as the person saw it. */
+            from: string;
             workspace: components["schemas"]["WorkspaceContext"];
         };
         RenameWorkspace: {
@@ -1700,6 +1913,7 @@ export interface components {
         };
         ResetPreview: {
             expires_at: string;
+            name: string;
             username: string;
         };
         Revoke: {
@@ -1724,6 +1938,23 @@ export interface components {
             /** @description What `proveDomain` said at that domain. */
             proof: string;
         };
+        SetPhoto: {
+            actor: components["schemas"]["AccountContext"];
+            /** @description The ID of the photo that this replaces, as the person saw it, or nothing if there was none. */
+            from?: string | null;
+            /** @description A PNG, JPEG or WebP image of up to 5 MB, in Base64. */
+            image: string;
+        };
+        SetWorkspacePicture: {
+            /**
+             * @description The ID of the picture that this replaces, as the person saw it, or nothing if there was
+             *     none.
+             */
+            from?: string | null;
+            /** @description A PNG, JPEG or WebP image of up to 5 MB, in Base64. */
+            image: string;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         ShareBlock: {
             block_id: string;
             /** @description Chosen by the client for this one change and repeated on every retry. */
@@ -1738,6 +1969,13 @@ export interface components {
             workspace: components["schemas"]["WorkspaceContext"];
         };
         SignIn: {
+            /**
+             * @description Only from an app that keeps its session itself: 128 random bits in lowercase hexadecimal,
+             *     drawn for this sign-in and repeated when it is sent again. The session is then the one of
+             *     an app, which lets no other app and no terminal in. The same bits again end the session
+             *     that they began before, because its answer got lost.
+             */
+            app_proof?: string | null;
             instance_id: string;
             password: string;
             /** @description The username or the email address of the account. */
@@ -1785,6 +2023,8 @@ export interface components {
             /** @description The account's current stay in this workspace. Rejoining issues another. */
             membership_id: string;
             name: string;
+            /** @description The ID of its picture, or nothing while it has none. */
+            picture?: string | null;
             role: components["schemas"]["Role"];
             workspace_id: string;
         };
@@ -1934,6 +2174,70 @@ export interface operations {
             };
         };
     };
+    changeName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeName"];
+            };
+        };
+        responses: {
+            /** @description Everyone sees the new name. The username is as before. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The name to replace is not in place any more. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description It is empty, longer than 100 characters, or has characters that a name cannot have. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
     changePassword: {
         parameters: {
             query?: never;
@@ -2005,6 +2309,143 @@ export interface operations {
             };
         };
     };
+    setPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPhoto"];
+            };
+        };
+        responses: {
+            /** @description Everyone who sees the person sees the photo, a small square that the server made. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The photo to replace is not in place any more. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The file has more than 5 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description It is no still PNG, JPEG or WebP image, or a damaged one, or it has more than 25 million pixels or a side longer than 16,384. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too many in the last minute, or many people send one right now. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    removePhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemovePhoto"];
+            };
+        };
+        responses: {
+            /** @description There is none any more. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Another photo is in place. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
     listAccounts: {
         parameters: {
             query?: never;
@@ -2042,8 +2483,167 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description Only for an instance administrator, and not about another one. */
+            /** @description Only for an instance administrator. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    makeAdministrator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeAdministrator"];
+            };
+        };
+        responses: {
+            /** @description They are an administrator, now or since before. It gives access to no workspace. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for an instance administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    removeAdministrator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeAdministrator"];
+            };
+        };
+        responses: {
+            /** @description They are no administrator, now or since before, and links that they made do not work. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for an instance administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The last administrator stays, or the password of whoever asks changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2099,7 +2699,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description Only for an instance administrator, and not about another one. */
+            /** @description Only for an instance administrator, and not for themselves. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2178,7 +2778,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description Only for an instance administrator, and not about another one. */
+            /** @description Only for an instance administrator. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3103,6 +3703,65 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    loadPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                picture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountContext"];
+            };
+        };
+        responses: {
+            /** @description It never changes. A new picture has a new ID. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoadedPicture"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description There is none, or the person may not see it. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4871,6 +5530,165 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    setWorkspacePicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetWorkspacePicture"];
+            };
+        };
+        responses: {
+            /** @description Every member sees the picture, a small square that the server made. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for the Owner and Admins. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The picture to replace is not in place any more. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The file has more than 5 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description It is no still PNG, JPEG or WebP image, or a damaged one, or it has more than 25 million pixels or a side longer than 16,384. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Too many in the last minute, or many people send one right now. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    removeWorkspacePicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveWorkspacePicture"];
+            };
+        };
+        responses: {
+            /** @description There is none any more. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for the Owner and Admins. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Another picture is in place. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

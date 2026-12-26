@@ -3,7 +3,8 @@
 | Feature | Covers |
 | --- | --- |
 | [Setup and accounts](setup-and-accounts.md) | The first account, everyone's accounts, links for a new password, the address and the domain |
-| [Sign-in and sessions](sign-in-and-sessions.md) | Signing in and out in a browser, sessions, a person's own email address and password |
+| [Administrators](administrators.md) | Several people who look after the instance and help each other back in |
+| [Sign-in and sessions](sign-in-and-sessions.md) | Signing in and out in a browser, sessions, a person's own name, email address and password |
 | [Workspaces](workspaces.md) | Create, switch, rename, hand over, leave and delete |
 | [Invitations and members](invitations-and-members.md) | Inviting, joining, roles, removing someone |
 | [Adding apps](adding-apps.md) | The window behind the plus: several apps at once, their own app, what is off the rail |

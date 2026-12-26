@@ -4,10 +4,10 @@ Whoever installs Snowblocks creates the first account and looks after the accoun
 
 ## Sub-features
 
-- **First account:** whoever has a code from the machine that runs Snowblocks becomes the instance administrator.
-- **Accounts:** the administrator sees every account.
-- **Link for a new password:** the administrator makes one for someone who forgot theirs. It works once, for 24 hours.
-- **Address:** everyone sees and copies where the instance opens, and the administrator gives it a domain.
+- **First account:** whoever has a code from the machine that runs Snowblocks becomes the first [administrator](administrators.md) of the instance.
+- **Accounts:** an administrator sees every account.
+- **Link for a new password:** an administrator makes one for someone who forgot theirs. It works once, for 24 hours.
+- **Address:** everyone sees and copies where the instance opens, and an administrator gives it a domain.
 
 ## How to get to it
 
@@ -31,7 +31,7 @@ just snowblocks admin unlink mia --as adam
 echo "${LINK##*.}" | just snowblocks api previewReset --secret -
 ```
 
-Adam sees five accounts. Nora is refused with `forbidden`, although she is an Admin of a workspace. The preview names Mia. After `unlink` it is refused with `reset_replaced`.
+Adam sees five accounts, with username and name. Nora is refused with `forbidden`, although she is an Admin of a workspace. The preview names Mia. After `unlink` it is refused with `reset_replaced`.
 
 ```sh
 LINK=$(password | just snowblocks admin link mia - --as adam | jq -r .link)
@@ -44,7 +44,7 @@ just snowblocks member list -w Tidewell --as adam
 
 The first `account show` is refused with `unauthorized`, because the new password ended Mia's sessions. The second lists `password_reset` by adam among her events. The list of members has `password_reset` beside her too. Mia keeps the new password until the next `just fresh`.
 
-In a browser, sign in as `adam` and as `felix` in separate sessions. As Adam choose **Make link for felix**, enter Adam's password under **Your own password** and choose **Make link**. Open the address in **Link for felix** in a third session, fill **New password** and choose **Set password**. It says **Your new password is set**, and Felix's open page changes to **Your session ended. Sign in again.** without a reload.
+In a browser, sign in as `adam` and as `felix` in separate sessions. As Adam choose **More for Félix Moreau (felix)**, then **Make a password link**, enter Adam's password under **Your own password** and choose **Make link**. Open the address in **Link for Félix Moreau (felix)** in a third session, fill **New password** and choose **Set password**. It says **Your new password is set**, and Felix's open page changes to **Your session ended. Sign in again.** without a reload.
 
 ### Address
 
@@ -80,7 +80,7 @@ just snowblocks api getReadiness
 
 It says `claimed`. A second `claimInstance` is refused with `claimed`.
 
-In a browser, the page **Set up Snowblocks** asks for **Setup code**, **Username**, **Email address** and **Password**. **Create account** leads to **Name your workspace**, and that to **Get started** in the new workspace.
+In a browser, the page **Set up Snowblocks** asks for **Setup code**, **Username**, **Email address** and **Password**. **Create account** leads to **Name your workspace**, and that to **Get started** in the new workspace. A setup link, `ADDRESS/setup#INSTANCE.CODE`, brings the code along, and the page is **Create your account**. The [desktop app](desktop-connection.md) has the same pages.
 
 `just stop` and `just fresh` bring the seeded people back.
 
@@ -89,4 +89,4 @@ In a browser, the page **Set up Snowblocks** asks for **Setup code**, **Username
 - `doctor` says `not_seeded` on an empty instance and on one you set up by hand. That is right here.
 - A password needs 15 characters, also in tests.
 - The page takes the secret out of the address of a link at once, so a reload shows the page without a link.
-- An administrator cannot make a link for an administrator. `just recover-admin` is for that. It asks for a password at the terminal.
+- Nobody makes a link for themselves. When no other administrator is left to ask, `just recover-admin` sets a new password. It asks for it at the terminal.

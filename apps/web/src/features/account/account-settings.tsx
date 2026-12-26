@@ -3,27 +3,38 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type ReactNode } from "react";
 
 import { LaunchFailure, useLaunch } from "@/components/outside";
+import { called, PersonPicture, type Person } from "@/components/person";
+import { PictureButtons } from "@/components/picture-buttons";
 import { AlertDialog, AlertDialogContent } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { accessChanged } from "@/features/workspace/queries";
+import { ask, privateRequest } from "@/lib/api";
 import { day } from "@/lib/dates";
 import { host, useDesktop } from "@/lib/desktop";
 import { useWhileShown } from "@/lib/while-shown";
 import { sessionsKey, useAccount } from "./queries";
-import { ChangeEmail, ChangePassword } from "./questions";
+import { ChangeEmail, ChangeName, ChangePassword } from "./questions";
 import { SessionSettings } from "./session-settings";
 
 type Actor = components["schemas"]["AccountContext"];
 
 const happened: Record<
   components["schemas"]["Happened"],
-  (by: string | null | undefined) => string
+  (by: Person | undefined, username: string) => string
 > = {
   password_changed: () => "You changed your password",
-  password_reset: (by) => `A new password was set with a link from ${by ?? "an administrator"}`,
+  password_reset: (by) =>
+    `A new password was set with a link from ${by ? called(by) : "an administrator"}`,
   email_changed: () => "You changed your email address",
   password_recovered: () => "Your password was replaced on the computer that runs Snowblocks",
-  link_made: (by) => `${by ?? "An administrator"} made a link to set a new password`,
-  link_cancelled: (by) => `${by ?? "An administrator"} cancelled a link to set a new password`,
+  link_made: (by) => `${by ? called(by) : "An administrator"} made a link to set a new password`,
+  link_cancelled: (by) =>
+    `${by ? called(by) : "An administrator"} cancelled a link to set a new password`,
+  administrator_made: (by) => `${by ? called(by) : "An administrator"} made you an administrator`,
+  administrator_removed: (by, username) =>
+    by?.username === username
+      ? "You stopped being an administrator"
+      : `${by ? called(by) : "An administrator"} removed you as administrator`,
 };
 
 /** Everything someone can do about their own account. */
@@ -45,7 +56,7 @@ export function AccountSettings({
   const desktop = useDesktop();
   const cache = useQueryClient();
   const whileShown = useWhileShown();
-  const [asking, setAsking] = useState<"password" | "email">();
+  const [asking, setAsking] = useState<"name" | "email" | "password">();
   /** A question stays until its answer is known. */
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");
@@ -61,7 +72,7 @@ export function AccountSettings({
     setPending(false);
     setAsking(undefined);
   };
-  const change = (what: "password" | "email", label: string) => (
+  const change = (what: NonNullable<typeof asking>, label: string) => (
     <Button
       variant="outline"
       className="max-sm:h-11 max-sm:flex-1"
@@ -83,6 +94,45 @@ export function AccountSettings({
       </h2>
       <div className="surface-card rounded-xl px-(--space-4)">
         <div className="divide-y divide-hair">
+          <Row
+            title="Photo"
+            media={data && <PersonPicture person={data} className="size-9 text-sm" />}
+            text={!data && (details.isError ? "Could not load it." : "Loading…")}
+            actions={
+              data && (
+                <PictureButtons
+                  what="photo"
+                  leave={() => heading.current?.focus()}
+                  picture={data.photo ?? null}
+                  save={({ from, image }) =>
+                    ask(
+                      () =>
+                        image === null
+                          ? client.POST("/api/account/photo/remove", {
+                              ...privateRequest,
+                              signal: AbortSignal.timeout(15000),
+                              body: { actor, from },
+                            })
+                          : client.POST("/api/account/photo", {
+                              ...privateRequest,
+                              signal: AbortSignal.timeout(65000),
+                              body: { actor, from, image },
+                            }),
+                      signedOut,
+                    )
+                  }
+                  look={() => Promise.all([details.refetch(), accessChanged(cache)])}
+                />
+              )
+            }
+          />
+          <Row
+            title="Name"
+            text={
+              data ? <bdi>{data.name}</bdi> : details.isError ? "Could not load it." : "Loading…"
+            }
+            actions={data && change("name", "Change name")}
+          />
           <Row
             title="Email address"
             text={data ? data.email : details.isError ? "Could not load it." : "Loading…"}
@@ -141,7 +191,7 @@ export function AccountSettings({
             {data.events.map(({ what, by, at, times }) => (
               <li key={what + at}>
                 <p className="text-pretty wrap-anywhere">
-                  {happened[what](by)}
+                  {happened[what](by ?? undefined, username)}
                   {times > 1 && `, ${times} times that day`}
                 </p>
                 <p className="text-xs text-text-2">{day(at)}</p>
@@ -168,13 +218,21 @@ export function AccountSettings({
             {asking === "password" ? (
               <ChangePassword {...question} />
             ) : (
-              data && (
+              data &&
+              (asking === "name" ? (
+                <ChangeName
+                  {...question}
+                  name={data.name}
+                  look={async () => (await details.refetch()).data?.name}
+                  changed={() => void accessChanged(cache)}
+                />
+              ) : (
                 <ChangeEmail
                   {...question}
                   email={data.email}
                   look={async () => (await details.refetch()).data?.email}
                 />
-              )
+              ))
             )}
           </AlertDialogContent>
         )}
@@ -183,12 +241,25 @@ export function AccountSettings({
   );
 }
 
-function Row({ title, text, actions }: { title: string; text: ReactNode; actions?: ReactNode }) {
+function Row({
+  title,
+  text,
+  media,
+  actions,
+}: {
+  title: string;
+  text?: ReactNode;
+  media?: ReactNode;
+  actions?: ReactNode;
+}) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-(--space-3)">
-      <div className="min-w-0 flex-1 basis-52">
-        <h3 className="font-medium">{title}</h3>
-        <div className="text-pretty wrap-anywhere text-text-2">{text}</div>
+      <div className="flex min-w-0 flex-1 basis-52 items-center gap-3">
+        {media}
+        <div className="min-w-0">
+          <h3 className="font-medium">{title}</h3>
+          {text && <div className="text-pretty wrap-anywhere text-text-2">{text}</div>}
+        </div>
       </div>
       {actions && <div className="flex gap-2 max-sm:w-full">{actions}</div>}
     </div>

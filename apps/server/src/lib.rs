@@ -6,6 +6,7 @@ mod config;
 mod database_tests;
 mod health;
 mod origin;
+mod pictures;
 mod platform;
 mod router;
 mod web;
@@ -26,11 +27,12 @@ use crate::platform::{Database, Live};
 /// Requests and answers of the API, for a client in this repository. Whoever builds a request from
 /// these no longer compiles once the operation takes something else.
 pub mod api {
-    pub use crate::accounts::{Claim, Readiness, SignIn};
+    pub use crate::accounts::{ChangeAdministrator, ChangeName, Claim, Readiness, SignIn};
     pub use crate::blocks::{
         AddBlock, ArrangeBlocks, Arrangement, Block, BlockChange, Effect, Folder, Glyph, Layout,
         LayoutEntry, Paint, Point, WorkspaceName,
     };
+    pub use crate::pictures::{SetPhoto, SetWorkspacePicture};
     pub use crate::platform::{AccountContext, Role, WorkspaceContext};
     pub use crate::workspaces::{
         AcceptInvitation, CreateInvitation, CreateWorkspace, EndWorkspace, JoinWithInvitation,

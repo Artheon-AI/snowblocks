@@ -5,15 +5,17 @@ import { useRef, useState, type ReactNode, type SubmitEvent } from "react";
 
 import { heldUp } from "@/components/field";
 import { Page } from "@/components/landing";
+import { called, PersonName, type Person } from "@/components/person";
 import { StatusPanel } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
 import { accountFields, AccountFields } from "@/features/account/account-fields";
 import { changeSession } from "@/features/account/session";
 import { SignIn } from "@/features/account/sign-in";
 import { privateRequest } from "@/lib/api";
+import { describeSend } from "@/lib/desktop";
 import { drawSecret, type Invitation } from "@/lib/invitation";
 import { withArticle } from "@/lib/roles";
-import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
+import { acceptsCookies, cookieHelp, notKept } from "@/lib/session-cookie";
 import { useWhileShown } from "@/lib/while-shown";
 import { OtherLink } from "./other-link";
 import { previewKey, refusals, usePreview, type Known } from "./queries";
@@ -27,7 +29,7 @@ export type JoinProps = {
   client: SnowblocksApiClient;
   instanceId: string;
   /** Whoever is signed in here. */
-  person?: { actor: components["schemas"]["AccountContext"]; username: string } | undefined;
+  person?: (Person & { actor: components["schemas"]["AccountContext"] }) | undefined;
   /** The account on this device changed. With a message if a session was issued. */
   changed: (message?: string) => void;
   /** The session here is not what it was. */
@@ -119,7 +121,7 @@ export function Join({
   async function create(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    if (!acceptsSecureCookies()) return setFailure(cookieHelp);
+    if (!acceptsCookies()) return setFailure(cookieHelp);
     const fields = event.currentTarget;
     const field = (name: string) => fields.elements.namedItem(name) as HTMLInputElement;
     const [username, email, password] = [field("username"), field("email"), field("password")];
@@ -158,8 +160,11 @@ export function Join({
         setFailure(problem);
         password.select();
       } else await settle(problem);
-    } catch {
+    } catch (error) {
       await settle(undefined);
+      // Sending it again signs them in, because the instance knows this form by now.
+      const why = describeSend(error);
+      if (why) setFailure(why);
     } finally {
       setBusy(undefined);
     }
@@ -169,9 +174,7 @@ export function Join({
       beside
       client={client}
       instanceId={instanceId}
-      changed={(issued) =>
-        changed(issued ? `The browser didn’t keep you signed in. ${cookieHelp}` : undefined)
-      }
+      changed={(issued) => changed(issued ? notKept() : undefined)}
     />
   );
 
@@ -258,7 +261,7 @@ export function Join({
       title={`Join ${data.workspace_name}`}
       text={
         <>
-          <strong className="text-foreground">{data.invited_by}</strong> invited you as{" "}
+          <strong className="text-foreground">{called(data.invited_by)}</strong> invited you as{" "}
           {withArticle(data.role)}.
         </>
       }
@@ -273,9 +276,13 @@ export function Join({
             focusableWhenDisabled
             onClick={() => void accept()}
           >
-            <span className="truncate">
-              {busy === "join" ? "Joining…" : `Join as ${person.username}`}
-            </span>
+            {busy === "join" ? (
+              "Joining…"
+            ) : (
+              <span className="flex min-w-0 gap-[0.3em]">
+                Join as <PersonName person={person} />
+              </span>
+            )}
           </Button>
         </>
       ) : signingIn ? (

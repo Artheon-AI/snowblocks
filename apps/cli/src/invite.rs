@@ -11,6 +11,7 @@ use crate::meaning::once;
 use crate::member::role;
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
+use crate::person::called;
 use crate::table::{Entry, Group, Refusal};
 use crate::text::{Row, Text, counted, time};
 use crate::work::{Place, Work, role_name, with_article};
@@ -261,12 +262,9 @@ fn invitation(known: &Value, work: &Work<'_>) -> Result<Value, Problem> {
 
 fn about(invitation: &Value) -> String {
     let field = |name: &str| text(&invitation[name]);
-    let maker = field("invited_by");
+    let maker = called(&invitation["invited_by"]);
     let state = match field("state") {
-        "accepted" => format!(
-            "accepted by {}",
-            invitation["accepted_by"].as_str().unwrap_or("someone")
-        ),
+        "accepted" => format!("accepted by {}", called(&invitation["accepted_by"])),
         "suspended" => format!("does not work, because {maker} cannot invite this role now"),
         "pending" => format!("works until {}", time(field("expires_at"))),
         ended => ended.to_owned(),
@@ -391,20 +389,25 @@ mod tests {
     #[test]
     fn an_invitation_says_what_it_is_worth() {
         let mut one = json!({
-            "role": "editor", "invited_by": "nora", "state": "pending",
-            "expires_at": "2030-01-31T09:30:00.000Z", "accepted_by": null,
+            "role": "editor", "state": "pending", "expires_at": "2030-01-31T09:30:00.000Z",
+            "invited_by": { "username": "nora", "name": "Nora Berg" },
+            "accepted_by": { "username": "felix", "name": "felix" },
         });
         assert_eq!(
             about(&one),
-            "Editor from nora, works until 2030-01-31 09:30 UTC"
+            "Editor from Nora Berg (nora), works until 2030-01-31 09:30 UTC"
         );
         for (state, text) in [
-            ("accepted", "Editor from nora, accepted by someone"),
-            ("revoked", "Editor from nora, revoked"),
-            ("expired", "Editor from nora, expired"),
+            (
+                "accepted",
+                "Editor from Nora Berg (nora), accepted by felix",
+            ),
+            ("revoked", "Editor from Nora Berg (nora), revoked"),
+            ("expired", "Editor from Nora Berg (nora), expired"),
             (
                 "suspended",
-                "Editor from nora, does not work, because nora cannot invite this role now",
+                "Editor from Nora Berg (nora), does not work, because Nora Berg (nora) cannot \
+                 invite this role now",
             ),
         ] {
             one["state"] = state.into();

@@ -277,7 +277,7 @@ export async function checkInstanceCommands(a: Postgres, b: Postgres) {
   // An operation by its name keeps the answer of the instance, so a note says it.
   const raw = await type(["api", "listWorkspaces"]);
   assert.deepEqual(Object.keys(JSON.parse(raw.output) as object).toSorted(), [
-    ...["can_create", "workspaces"],
+    ...["can_create", "person", "photo", "workspaces"],
   ]);
   assert.match(raw.notes, new RegExp(`At ${host(own.url)} \\(your default\\)\\.`));
 

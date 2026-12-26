@@ -6,9 +6,11 @@ use http::{HeaderMap, StatusCode, header};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use super::administrators::{ChangeAdministrator, set_administrator};
 use super::clients::{
     self, ApproveClient, ClientAuthorization, ClientCode, ClientSession, ExchangeClientCode,
 };
+use super::names::{self, ChangeName};
 use super::passwords::{
     self, AccountDetails, Accounts, CancelReset, ChangeEmail, ChangePassword, MadeReset, MakeReset,
     OpenReset, ResetPassword, ResetPreview,
@@ -21,7 +23,7 @@ use super::terminals::{
 };
 use crate::origin::Site;
 use crate::platform::{
-    AccountContext, Database, Failure, json_request, request, session_name, session_token,
+    AccountContext, Database, Failure, json_request, request, session_cookie, session_token,
 };
 
 /// Anyone may ask these, also from another origin that is allowed to.
@@ -58,9 +60,12 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
         .routes(routes!(get_account))
         .routes(routes!(change_password))
         .routes(routes!(change_email))
+        .routes(routes!(change_name))
         .routes(routes!(list_accounts))
         .routes(routes!(make_reset_link))
         .routes(routes!(cancel_reset_link))
+        .routes(routes!(make_administrator))
+        .routes(routes!(remove_administrator))
 }
 
 impl IntoResponse for ClaimError {
@@ -88,15 +93,14 @@ async fn submit(
     let instance = database.id().ok_or(ClaimError::Unavailable)?;
     let input = serde_json::from_slice(body).map_err(|_| ClaimError::InvalidRequest)?;
     let token = setup::claim(database, input, &device(headers)).await?;
-    Ok(issued(instance, &token))
+    Ok(issued(instance, headers, &token))
 }
 
-pub(crate) fn issued(instance: &str, token: &str) -> Response {
-    // Keep an expired proof for one extra day to explain why access ended.
-    let cookie = format!(
-        "{}={token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2678400",
-        session_name(instance)
-    );
+/// Keep an expired proof for one extra day to explain why access ended.
+const KEPT: u32 = 31 * 24 * 60 * 60;
+
+pub(crate) fn issued(instance: &str, headers: &HeaderMap, token: &str) -> Response {
+    let cookie = session_cookie(instance, headers, token, KEPT);
     (StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response()
 }
 
@@ -223,7 +227,7 @@ async fn sign_in(
         let current = session_token(instance, &headers);
         let device = device(&headers);
         let token = sessions::sign_in(&database, input, current, &device).await?;
-        Ok::<_, Failure>(issued(instance, &token))
+        Ok::<_, Failure>(issued(instance, &headers, &token))
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
@@ -281,10 +285,7 @@ async fn revoke_session(
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         let mut response = StatusCode::NO_CONTENT.into_response();
         if sessions::revoke(&database, &input, token).await? {
-            let cookie = format!(
-                "{}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0",
-                session_name(instance)
-            );
+            let cookie = session_cookie(instance, &headers, "", 0);
             response.headers_mut().insert(
                 header::SET_COOKIE,
                 cookie.parse().map_err(|_| Failure::Unavailable)?,
@@ -613,6 +614,37 @@ async fn change_email(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
+/// Changes what the person is called, for everyone who sees them.
+#[utoipa::path(
+    post,
+    path = "/api/account/name",
+    operation_id = "changeName",
+    tag = "accounts",
+    request_body = ChangeName,
+    responses(
+        (status = 204, description = "Everyone sees the new name. The username is as before."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 409, description = "The name to replace is not in place any more.", body = Failure),
+        (status = 422, description = "It is empty, longer than 100 characters, or has characters that a name cannot have.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+async fn change_name(
+    State(database): State<Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        names::change_name(&database, &input, token).await?;
+        Ok::<_, Failure>(StatusCode::NO_CONTENT)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
 /// Lists every account of the instance, for an instance administrator.
 #[utoipa::path(
     post,
@@ -624,7 +656,7 @@ async fn change_email(
         (status = 200, body = Accounts),
         (status = 400, body = Failure),
         (status = 401, body = Failure),
-        (status = 403, description = "Only for an instance administrator, and not about another one.", body = Failure),
+        (status = 403, description = "Only for an instance administrator.", body = Failure),
         (status = 503, body = Failure)
     )
 )]
@@ -658,7 +690,7 @@ async fn list_accounts(
         (status = 200, description = "The link works, and earlier ones do not.", body = MadeReset),
         (status = 400, body = Failure),
         (status = 401, body = Failure),
-        (status = 403, description = "Only for an instance administrator, and not about another one.", body = Failure),
+        (status = 403, description = "Only for an instance administrator, and not for themselves.", body = Failure),
         (status = 409, body = Failure),
         (status = 422, body = Failure),
         (status = 429, body = Failure),
@@ -692,7 +724,7 @@ async fn make_reset_link(
         (status = 204, description = "No link that an administrator made works."),
         (status = 400, body = Failure),
         (status = 401, body = Failure),
-        (status = 403, description = "Only for an instance administrator, and not about another one.", body = Failure),
+        (status = 403, description = "Only for an instance administrator.", body = Failure),
         (status = 503, body = Failure)
     )
 )]
@@ -705,6 +737,72 @@ async fn cancel_reset_link(
         let (instance, input) = request(database.id(), &headers, &body)?;
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         passwords::cancel_link(&database, &input, token).await?;
+        Ok::<_, Failure>(StatusCode::NO_CONTENT)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+/// Makes someone an instance administrator, who then has the same powers as the others.
+#[utoipa::path(
+    post,
+    path = "/api/accounts/administrators",
+    operation_id = "makeAdministrator",
+    tag = "accounts",
+    request_body = ChangeAdministrator,
+    responses(
+        (status = 204, description = "They are an administrator, now or since before. It gives access to no workspace."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, description = "Only for an instance administrator.", body = Failure),
+        (status = 409, body = Failure),
+        (status = 422, body = Failure),
+        (status = 429, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+async fn make_administrator(
+    State(database): State<Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        set_administrator(&database, input, token, true).await?;
+        Ok::<_, Failure>(StatusCode::NO_CONTENT)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+/// Ends that someone administers the instance, also the person who asks.
+#[utoipa::path(
+    post,
+    path = "/api/accounts/administrators/remove",
+    operation_id = "removeAdministrator",
+    tag = "accounts",
+    request_body = ChangeAdministrator,
+    responses(
+        (status = 204, description = "They are no administrator, now or since before, and links that they made do not work."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, description = "Only for an instance administrator.", body = Failure),
+        (status = 409, description = "The last administrator stays, or the password of whoever asks changed.", body = Failure),
+        (status = 422, body = Failure),
+        (status = 429, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+async fn remove_administrator(
+    State(database): State<Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        set_administrator(&database, input, token, false).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
     .await;

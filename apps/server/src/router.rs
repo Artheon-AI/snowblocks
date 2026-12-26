@@ -16,7 +16,7 @@ use crate::accounts::{self, ClaimError};
 use crate::config::ServerConfig;
 use crate::origin::{self, Origins};
 use crate::platform::{Database, Failure};
-use crate::{address, blocks, health, web, workspaces};
+use crate::{address, blocks, health, pictures, web, workspaces};
 
 async fn trace_request(request: Request, next: Next) -> Response {
     static NEXT_ID: AtomicU64 = AtomicU64::new(1);
@@ -26,8 +26,13 @@ async fn trace_request(request: Request, next: Next) -> Response {
         .get::<MatchedPath>()
         .map(MatchedPath::as_str);
     let span = tracing::info_span!("request", id, method = %request.method(), route);
+    let patience = if route.is_some_and(pictures::brings_a_file) {
+        60
+    } else {
+        12
+    };
     let mut response = tokio::time::timeout(
-        std::time::Duration::from_secs(12),
+        std::time::Duration::from_secs(patience),
         next.run(request).instrument(span.clone()),
     )
     .await
@@ -72,6 +77,7 @@ fn api() -> OpenApiRouter<Database> {
         .merge(address::routes())
         .merge(workspaces::routes())
         .merge(blocks::routes())
+        .merge(pictures::routes())
         .route_layer(middleware::from_fn(|request, next| {
             origin::same_origin(Failure::InvalidRequest, request, next)
         }));

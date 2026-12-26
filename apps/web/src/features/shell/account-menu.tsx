@@ -4,6 +4,7 @@ import { Keyboard, LogOut, Moon, Sun } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 
 import { MenuItem, MenuRule, menuSurface } from "@/components/menu";
+import { PersonName, PersonPicture, type Pictured } from "@/components/person";
 import { PhoneAddress } from "@/features/address/address-menu";
 import type { useAddresses } from "@/features/address/queries";
 import { tile } from "@/features/rail/rail-blocks";
@@ -22,7 +23,7 @@ function onSystemTheme(changed: () => void) {
 
 /** Who is signed in, and what is about them and not about the page. */
 export function AccountMenu({
-  username,
+  person,
   switcher,
   theme,
   pick,
@@ -30,7 +31,7 @@ export function AccountMenu({
   addresses,
   shown,
 }: {
-  username: string;
+  person: Pictured;
   switcher: Switcher;
   theme: ReturnType<typeof useTheme>;
   pick: Navigation["go"];
@@ -60,9 +61,12 @@ export function AccountMenu({
         if (!next && logOut.failed && !logOut.asked) logOut.dismiss();
       }}
     >
-      <Menu.Trigger ref={trigger} aria-label={username + ", account menu"} className={tile}>
-        <span className="relative grid size-(--rail-avatar) place-items-center rounded-full bg-(--wash-press) text-(length:--rail-avatar-letter) leading-[1.4] font-semibold text-foreground uppercase">
-          {Array.from(username)[0]}
+      <Menu.Trigger ref={trigger} aria-label={person.name + ", account menu"} className={tile}>
+        <span className="relative">
+          <PersonPicture
+            person={person}
+            className="size-(--rail-avatar) text-(length:--rail-avatar-letter) leading-[1.4] font-semibold text-foreground"
+          />
           <span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-frame bg-mark-green" />
         </span>
       </Menu.Trigger>
@@ -71,7 +75,7 @@ export function AccountMenu({
           <Menu.Popup className={menuSurface}>
             <Menu.Group>
               <Menu.GroupLabel className="flex flex-col px-2 py-(--space-1-5)">
-                <strong className="truncate">{username}</strong>
+                <PersonName person={person} className="font-semibold" />
                 <span className="truncate text-xs text-text-2">{instanceHost}</span>
               </Menu.GroupLabel>
               <MenuRule />

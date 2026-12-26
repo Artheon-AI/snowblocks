@@ -42,8 +42,8 @@ export type Tools<Run extends Host> = {
   ) => Promise<Page>;
   /** Sign in at an address, in a browser that approves. */
   connect: (host: Run, browser: Browser, address: string) => Promise<string>;
-  /** Approve the sign-in that the app on screen is waiting for. */
-  approve: (page: Page) => Promise<void>;
+  /** Sign in at the instance on screen, in the app itself. */
+  signIn: (page: Page) => Promise<void>;
   /** Whether the system vault has a session under this name. */
   vault: (instance: string, address: string) => boolean;
 };
@@ -211,6 +211,7 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     const page = await openApp(context, one.origin, () => host);
     const button = (name: string | RegExp) => page.getByRole("button", { name });
     const row = (name: string | RegExp) => page.getByRole("menuitem", { name });
+    const signInHere = page.getByRole("button", { name: "Sign in", exact: true });
     const switcher = (at: Gate) => button(`North at ${at.host}, Switch workspace`);
     const heading = (name: string) => page.getByRole("heading", { name, exact: true });
     const tile = (at: "one" | "two", name = "CRM") =>
@@ -346,11 +347,10 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     await page.getByText(/^Another Snowblocks answers at this address/).waitFor();
     await field.fill(gateNew.url);
     await field.press("Enter");
-    await button("Sign in with your browser").waitFor();
+    await signInHere.waitFor();
     clean(gateNew, { "the earlier session": twos[0]! });
     assert(!tools.vault(two.instance_id, gateTwo.url));
-    await button("Sign in with your browser").click();
-    await tools.approve(page);
+    await tools.signIn(page);
     await switcher(gateNew).waitFor();
     await page.getByRole("tab", { name: "Customers" }).waitFor();
     // Whoever answers at the old address heard who asks for nothing, and no session.
@@ -379,7 +379,7 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     const losing = "1 change may not be saved. This device forgets it if you go on.";
     await page.getByText(losing).waitFor();
     await button("Use the new one").press("Enter");
-    await button("Sign in with your browser").waitFor();
+    await signInHere.waitFor();
     clean(
       gateOne,
       { "a session": "bearer", "the earlier session": ones[0]!, ...secretsOf(one, gateNew, north) },
@@ -390,8 +390,7 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     assert(!stored.includes(one.instance_id), "It still remembers the one before");
     assert(stored.includes(two.instance_id));
 
-    await button("Sign in with your browser").click();
-    await tools.approve(page);
+    await tools.signIn(page);
     await switcher(gateOne).waitFor();
 
     // They change their password at the other one while it is not on screen. Nothing of it stays.
@@ -418,17 +417,17 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
 
     // Signing out of one leaves the other, and the connection stays.
     await page.keyboard.press("Control+,");
-    // The app says how the account is, and never asks for a password.
+    // Here the app says how the account is, and asks for no password.
     await page
       .getByText("Change it or your email address in your browser, under Settings and You.")
       .waitFor();
     await button("Open in browser").waitFor();
     assert.equal(await page.locator("input[type=password]").count(), 0);
     await button("Snowblocks instance").click();
-    await page.getByText("Do this in your browser, under Settings").waitFor();
+    await page.getByText("in your browser, under Settings").waitFor();
     await button("You").click();
     await button("Log out this device").click();
-    await button("Sign in with your browser").waitFor();
+    await signInHere.waitFor();
     assert(!tools.vault(three.instance_id, gateOne.url));
     assert(tools.vault(two.instance_id, gateNew.url));
 
@@ -458,7 +457,7 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     host.quit();
     host = tools.start();
     await page.reload();
-    await heading("Welcome to Snowblocks").waitFor();
+    await heading("Where should Snowblocks run?").waitFor();
     assert.deepEqual(await host.known(), { connections: [], current: null });
     assert.equal(host.output.includes("Bearer"), false);
   } catch (error) {

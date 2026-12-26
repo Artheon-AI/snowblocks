@@ -13,6 +13,8 @@ import {
 } from "react";
 
 import { Leave } from "@/components/landing";
+import type { Person } from "@/components/person";
+import { PictureSource } from "@/components/picture";
 import { StatusPanel, Waiting, WindowBar } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
 import { AccountWindow } from "@/features/account/account-window";
@@ -57,7 +59,7 @@ export function WorkspaceGate({
   firstSetup,
   begun,
   refresh: check,
-  username,
+  person: signedIn,
   loggedOut,
   header,
   account,
@@ -65,7 +67,8 @@ export function WorkspaceGate({
   held,
   ready,
 }: AccessProps & {
-  username: string;
+  /** Who signed in, as they were called then. */
+  person: Person;
   /** Call once there is a workspace, because the next one is not the first. */
   begun: () => void;
   /** They ended the session of this browser or app. */
@@ -208,23 +211,26 @@ export function WorkspaceGate({
       replace: asked,
     });
   }
+  const person = access.data?.person ?? signedIn;
   /** The accounts here, for whoever helps people who are locked out. */
-  const helping = { client, actor, username, signedOut: refresh };
+  const helping = { client, actor, username: person.username, signedOut: refresh };
   /** A page without a workspace. The rest of the account is one click away. */
   function landing(content: ReactNode, { back = false, settings = true } = {}) {
     const helps = access.data?.can_create && !access.data.workspaces.length;
     return (
-      <StatusPanel header={back ? <Leave /> : header}>
-        {content}
-        <SignedInAs {...{ client, actor, username }} changed={loggedOut}>
-          {settings && (
-            <AccountWindow>
-              {account}
-              {helps && <Accounts {...helping} landing recheck={() => void access.refetch()} />}
-            </AccountWindow>
-          )}
-        </SignedInAs>
-      </StatusPanel>
+      <PictureSource value={{ client, actor }}>
+        <StatusPanel header={back ? <Leave /> : header}>
+          {content}
+          <SignedInAs {...{ client, actor, person }} changed={loggedOut}>
+            {settings && (
+              <AccountWindow>
+                {account}
+                {helps && <Accounts {...helping} landing recheck={() => void access.refetch()} />}
+              </AccountWindow>
+            )}
+          </SignedInAs>
+        </StatusPanel>
+      </PictureSource>
     );
   }
   const lastKey = `snowblocks:last:${actor.instance_id}:${actor.account_id}`;
@@ -333,47 +339,49 @@ export function WorkspaceGate({
     };
     return (
       <Suspense fallback={<Waiting />}>
-        <Station
-          {...{
-            client,
-            actor,
-            username,
-            current,
-            workspaces,
-            enter,
-            lastKey,
-            loggedOut,
-          }}
-          sessions={account}
-          device={device}
-          signedOut={refresh}
-          denied={lose}
-          unchecked={access.isError}
-          reached={reached}
-          canCreate={can_create}
-          join={() => void navigate({ to: "/join" })}
-          create={() => {
-            putAway();
-            setCreating(true);
-          }}
-          refresh={() => void access.refetch()}
-          instance={
-            <>
-              <AddressSettings {...helping} admin={can_create} recheck={people.recheck} />
-              {can_create && <Accounts {...helping} recheck={people.recheck} />}
-            </>
-          }
-          team={(workspace) => (
-            <>
-              <TeamSettings {...people} workspace={workspace} />
-              <Ownership
-                {...people}
-                workspace={workspace}
-                depart={(act) => depart(act, workspace)}
-              />
-            </>
-          )}
-        />
+        <PictureSource value={{ client, actor }}>
+          <Station
+            {...{
+              client,
+              actor,
+              person: { ...person, photo: access.data.photo ?? null },
+              current,
+              workspaces,
+              enter,
+              lastKey,
+              loggedOut,
+            }}
+            sessions={account}
+            device={device}
+            signedOut={refresh}
+            denied={lose}
+            unchecked={access.isError}
+            reached={reached}
+            canCreate={can_create}
+            join={() => void navigate({ to: "/join" })}
+            create={() => {
+              putAway();
+              setCreating(true);
+            }}
+            refresh={() => void access.refetch()}
+            instance={
+              <>
+                <AddressSettings {...helping} admin={can_create} recheck={people.recheck} />
+                {can_create && <Accounts {...helping} recheck={people.recheck} />}
+              </>
+            }
+            team={(workspace) => (
+              <>
+                <TeamSettings {...people} workspace={workspace} />
+                <Ownership
+                  {...people}
+                  workspace={workspace}
+                  depart={(act) => depart(act, workspace)}
+                />
+              </>
+            )}
+          />
+        </PictureSource>
       </Suspense>
     );
   }
@@ -398,7 +406,7 @@ export function WorkspaceGate({
             You can’t create a workspace here
           </h2>
           <p className="text-pretty text-text-2">
-            Only the administrator can. Ask them for one, or join your team with an invitation link.
+            Only an administrator can. Ask them for one, or join your team with an invitation link.
           </p>
         </div>
         {joinOne}

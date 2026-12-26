@@ -147,6 +147,77 @@
         }
       }
     },
+    "/api/account/name": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Changes what the person is called, for everyone who sees them.",
+        "operationId": "changeName",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Everyone sees the new name. The username is as before."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The name to replace is not in place any more.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "It is empty, longer than 100 characters, or has characters that a name cannot have.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/account/password": {
       "post": {
         "tags": [
@@ -226,6 +297,158 @@
         }
       }
     },
+    "/api/account/photo": {
+      "post": {
+        "tags": [
+          "pictures"
+        ],
+        "summary": "Sets the photo of the person who asks.",
+        "operationId": "setPhoto",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPhoto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Everyone who sees the person sees the photo, a small square that the server made."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The photo to replace is not in place any more.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file has more than 5 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "It is no still PNG, JPEG or WebP image, or a damaged one, or it has more than 25 million pixels or a side longer than 16,384.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many in the last minute, or many people send one right now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/account/photo/remove": {
+      "post": {
+        "tags": [
+          "pictures"
+        ],
+        "summary": "Removes the photo of the person who asks.",
+        "operationId": "removePhoto",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemovePhoto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "There is none any more."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another photo is in place.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/accounts": {
       "post": {
         "tags": [
@@ -272,7 +495,184 @@
             }
           },
           "403": {
-            "description": "Only for an instance administrator, and not about another one.",
+            "description": "Only for an instance administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/accounts/administrators": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Makes someone an instance administrator, who then has the same powers as the others.",
+        "operationId": "makeAdministrator",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeAdministrator"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "They are an administrator, now or since before. It gives access to no workspace."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for an instance administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/accounts/administrators/remove": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Ends that someone administers the instance, also the person who asks.",
+        "operationId": "removeAdministrator",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeAdministrator"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "They are no administrator, now or since before, and links that they made do not work."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for an instance administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The last administrator stays, or the password of whoever asks changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
             "content": {
               "application/json": {
                 "schema": {
@@ -340,7 +740,7 @@
             }
           },
           "403": {
-            "description": "Only for an instance administrator, and not about another one.",
+            "description": "Only for an instance administrator, and not for themselves.",
             "content": {
               "application/json": {
                 "schema": {
@@ -428,7 +828,7 @@
             }
           },
           "403": {
-            "description": "Only for an instance administrator, and not about another one.",
+            "description": "Only for an instance administrator.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1476,6 +1876,85 @@
             }
           },
           "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pictures/{picture_id}": {
+      "post": {
+        "tags": [
+          "pictures"
+        ],
+        "summary": "Loads a picture that the person may see.",
+        "description": "That is their own photo, the picture of a workspace they belong to, and as Owner or Admin the\nphotos of its members.",
+        "operationId": "loadPicture",
+        "parameters": [
+          {
+            "name": "picture_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountContext"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "It never changes. A new picture has a new ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoadedPicture"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or the person may not see it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3684,6 +4163,198 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/picture": {
+      "post": {
+        "tags": [
+          "pictures"
+        ],
+        "summary": "Sets the picture of a workspace, for its Owner and Admins.",
+        "operationId": "setWorkspacePicture",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetWorkspacePicture"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Every member sees the picture, a small square that the server made."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for the Owner and Admins.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The picture to replace is not in place any more.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file has more than 5 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "It is no still PNG, JPEG or WebP image, or a damaged one, or it has more than 25 million pixels or a side longer than 16,384.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many in the last minute, or many people send one right now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/picture/remove": {
+      "post": {
+        "tags": [
+          "pictures"
+        ],
+        "summary": "Removes the picture of a workspace, for its Owner and Admins.",
+        "operationId": "removeWorkspacePicture",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveWorkspacePicture"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "There is none any more."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for the Owner and Admins.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another picture is in place.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/rename": {
       "post": {
         "tags": [
@@ -3887,6 +4558,7 @@
         "required": [
           "account_id",
           "username",
+          "name",
           "instance_admin"
         ],
         "properties": {
@@ -3909,6 +4581,9 @@
               "null"
             ],
             "description": "Until when a link works that an administrator made for them."
+          },
+          "name": {
+            "type": "string"
           },
           "username": {
             "type": "string"
@@ -3934,6 +4609,8 @@
       "AccountDetails": {
         "type": "object",
         "required": [
+          "username",
+          "name",
           "email",
           "events"
         ],
@@ -3948,6 +4625,20 @@
               "$ref": "#/components/schemas/AccountEvent"
             },
             "description": "All of the last 30 days and at least the last ten, newest first. What the same person\ndid several times on one day is one of them, so nobody can push out anything."
+          },
+          "name": {
+            "type": "string",
+            "description": "What the person is called, as everyone sees it."
+          },
+          "photo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ID of their photo, or nothing while they have none."
+          },
+          "username": {
+            "type": "string"
           }
         }
       },
@@ -3964,11 +4655,15 @@
             "description": "The last time on that day."
           },
           "by": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The username of the instance administrator who did it, if it was one."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Person",
+                "description": "The instance administrator who did it, if it was one."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "times": {
             "type": "integer",
@@ -4403,6 +5098,28 @@
         },
         "additionalProperties": false
       },
+      "ChangeAdministrator": {
+        "type": "object",
+        "required": [
+          "actor",
+          "password",
+          "account_id"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "description": "Who becomes an administrator or stops being one."
+          },
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "password": {
+            "type": "string",
+            "description": "The administrator's own password."
+          }
+        },
+        "additionalProperties": false
+      },
       "ChangeEmail": {
         "type": "object",
         "required": [
@@ -4425,6 +5142,28 @@
           "password": {
             "type": "string",
             "description": "The current password."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChangeName": {
+        "type": "object",
+        "required": [
+          "actor",
+          "from",
+          "name"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "from": {
+            "type": "string",
+            "description": "The name that this replaces, as the person saw it."
+          },
+          "name": {
+            "type": "string",
+            "description": "1 to 100 characters. Spaces around it are left out."
           }
         },
         "additionalProperties": false
@@ -4507,6 +5246,13 @@
           "password"
         ],
         "properties": {
+          "app_proof": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As in `SignIn`."
+          },
           "code": {
             "type": "string"
           },
@@ -4731,11 +5477,15 @@
             "required": [
               "instance_id",
               "username",
+              "name",
               "token",
               "status"
             ],
             "properties": {
               "instance_id": {
+                "type": "string"
+              },
+              "name": {
                 "type": "string"
               },
               "status": {
@@ -4807,12 +5557,24 @@
       "Directory": {
         "type": "object",
         "required": [
+          "person",
           "can_create",
           "workspaces"
         ],
         "properties": {
           "can_create": {
             "type": "boolean"
+          },
+          "person": {
+            "$ref": "#/components/schemas/Person",
+            "description": "Whoever asks, as the others see them now."
+          },
+          "photo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ID of their photo, or nothing while they have none."
           },
           "workspaces": {
             "type": "array",
@@ -5111,6 +5873,20 @@
                 "type": "string",
                 "enum": [
                   "owner_must_transfer"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "last_administrator"
                 ]
               }
             }
@@ -5572,6 +6348,76 @@
               "error": {
                 "type": "string",
                 "enum": [
+                  "invalid_picture"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "picture_too_large"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "picture_too_many_pixels"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "picture_changed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "picture_unavailable"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
                   "rate_limited"
                 ]
               }
@@ -5739,7 +6585,9 @@
           "password_recovered",
           "email_changed",
           "link_made",
-          "link_cancelled"
+          "link_cancelled",
+          "administrator_made",
+          "administrator_removed"
         ]
       },
       "HealthResponse": {
@@ -5793,9 +6641,13 @@
         ],
         "properties": {
           "accepted_by": {
-            "type": [
-              "string",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "created_at": {
@@ -5808,7 +6660,7 @@
             "type": "string"
           },
           "invited_by": {
-            "type": "string"
+            "$ref": "#/components/schemas/Person"
           },
           "manageable": {
             "type": "boolean",
@@ -5838,7 +6690,7 @@
                 "type": "string"
               },
               "invited_by": {
-                "type": "string"
+                "$ref": "#/components/schemas/Person"
               },
               "role": {
                 "$ref": "#/components/schemas/Role"
@@ -5932,6 +6784,13 @@
           "password"
         ],
         "properties": {
+          "app_proof": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As in `SignIn`."
+          },
           "email": {
             "type": "string",
             "description": "As in `Claim`."
@@ -6037,6 +6896,23 @@
         ],
         "description": "A block by its ID, or a folder of blocks."
       },
+      "LoadedPicture": {
+        "type": "object",
+        "required": [
+          "type",
+          "image"
+        ],
+        "properties": {
+          "image": {
+            "type": "string",
+            "description": "The image in Base64."
+          },
+          "type": {
+            "type": "string",
+            "description": "Its media type, image/jpeg or image/png."
+          }
+        }
+      },
       "MadeReset": {
         "type": "object",
         "description": "The link that was made.",
@@ -6081,6 +6957,7 @@
         "required": [
           "membership_id",
           "username",
+          "name",
           "role",
           "current",
           "assignable_roles"
@@ -6100,6 +6977,9 @@
           "membership_id": {
             "type": "string"
           },
+          "name": {
+            "type": "string"
+          },
           "password_reset": {
             "oneOf": [
               {
@@ -6109,6 +6989,13 @@
                 "type": "null"
               }
             ]
+          },
+          "photo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ID of their photo, or nothing while they have none."
           },
           "role": {
             "$ref": "#/components/schemas/Role"
@@ -6129,11 +7016,15 @@
             "type": "string"
           },
           "by": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The instance administrator who made the link, or nobody if the operator of the host\ndid it there."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Person",
+                "description": "The instance administrator who made the link, or nobody if the operator of the host\ndid it there."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -6184,6 +7075,24 @@
           "pink",
           "slate"
         ]
+      },
+      "Person": {
+        "type": "object",
+        "description": "Somebody that an answer names.",
+        "required": [
+          "username",
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What they are called, which they choose themselves. Others can have the same one, so show\nthe username beside it unless the two are equal."
+          },
+          "username": {
+            "type": "string",
+            "description": "What they type to sign in. Nobody else on the instance has the same one."
+          }
+        }
       },
       "Point": {
         "type": "object",
@@ -6313,6 +7222,7 @@
               "instance_id",
               "account_id",
               "username",
+              "name",
               "status"
             ],
             "properties": {
@@ -6320,6 +7230,9 @@
                 "type": "string"
               },
               "instance_id": {
+                "type": "string"
+              },
+              "name": {
                 "type": "string"
               },
               "status": {
@@ -6339,6 +7252,7 @@
               "instance_id",
               "account_id",
               "username",
+              "name",
               "status"
             ],
             "properties": {
@@ -6346,6 +7260,9 @@
                 "type": "string"
               },
               "instance_id": {
+                "type": "string"
+              },
+              "name": {
                 "type": "string"
               },
               "status": {
@@ -6459,6 +7376,40 @@
         },
         "additionalProperties": false
       },
+      "RemovePhoto": {
+        "type": "object",
+        "required": [
+          "actor",
+          "from"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "from": {
+            "type": "string",
+            "description": "The ID of the photo to remove, as the person saw it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoveWorkspacePicture": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "from"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "The ID of the picture to remove, as the person saw it."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
       "RenameWorkspace": {
         "type": "object",
         "required": [
@@ -6550,10 +7501,14 @@
         "type": "object",
         "required": [
           "username",
+          "name",
           "expires_at"
         ],
         "properties": {
           "expires_at": {
+            "type": "string"
+          },
+          "name": {
             "type": "string"
           },
           "username": {
@@ -6646,6 +7601,54 @@
         },
         "additionalProperties": false
       },
+      "SetPhoto": {
+        "type": "object",
+        "required": [
+          "actor",
+          "image"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ID of the photo that this replaces, as the person saw it, or nothing if there was none."
+          },
+          "image": {
+            "type": "string",
+            "description": "A PNG, JPEG or WebP image of up to 5 MB, in Base64."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetWorkspacePicture": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "image"
+        ],
+        "properties": {
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ID of the picture that this replaces, as the person saw it, or nothing if there was\nnone."
+          },
+          "image": {
+            "type": "string",
+            "description": "A PNG, JPEG or WebP image of up to 5 MB, in Base64."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
       "ShareBlock": {
         "type": "object",
         "required": [
@@ -6690,6 +7693,13 @@
           "password"
         ],
         "properties": {
+          "app_proof": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only from an app that keeps its session itself: 128 random bits in lowercase hexadecimal,\ndrawn for this sign-in and repeated when it is sent again. The session is then the one of\nan app, which lets no other app and no terminal in. The same bits again end the session\nthat they began before, because its answer got lost."
+          },
           "instance_id": {
             "type": "string"
           },
@@ -6818,6 +7828,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "picture": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ID of its picture, or nothing while it has none."
           },
           "role": {
             "$ref": "#/components/schemas/Role"

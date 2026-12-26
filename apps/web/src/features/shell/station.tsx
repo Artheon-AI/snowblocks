@@ -11,6 +11,7 @@ import {
 } from "react";
 
 import { Centred } from "@/components/centred";
+import type { Pictured } from "@/components/person";
 import { Button } from "@/components/ui/button";
 import { Scrim } from "@/components/window";
 import { useAddresses } from "@/features/address/queries";
@@ -69,7 +70,7 @@ type Props = Switcher & {
   /** They ended the session of this browser or app. */
   loggedOut: () => void;
   actor: components["schemas"]["AccountContext"];
-  username: string;
+  person: Pictured;
   lastKey: string;
   sessions: ReactNode;
   /** About the instance itself: its address, and all accounts for whoever may help people. */
@@ -90,7 +91,7 @@ export default function Station({
   loggedOut,
   lastKey,
   actor,
-  username,
+  person,
   sessions,
   instance,
   team,
@@ -265,7 +266,7 @@ export default function Station({
     addTitle: addTitle(current.role),
     start: offered && <StartTile {...{ nav, pick }} />,
     account: (
-      <AccountMenu {...{ username, switcher, theme, pick, logOut, addresses }} shown={setInMenu} />
+      <AccountMenu {...{ person, switcher, theme, pick, logOut, addresses }} shown={setInMenu} />
     ),
   };
   const pageList = (
@@ -359,7 +360,7 @@ export default function Station({
               />
             ) : home ? (
               <HomePage
-                {...{ username, search, list, pick, arrived }}
+                {...{ person, search, list, pick, arrived }}
                 add={rail.add}
                 name={current.name}
                 recent={nav.recent}
@@ -435,7 +436,7 @@ export default function Station({
               setPage={setSettingsPage}
               initialFocus={windows.settingsFocus}
               {...{
-                username,
+                person,
                 sessions,
                 instance,
                 theme,
@@ -444,7 +445,12 @@ export default function Station({
               }}
               finalFocus={asking ? false : finalFocus}
               team={team(current)}
-              details={<WorkspaceDetails {...{ list, renaming }} workspace={current} />}
+              details={
+                <WorkspaceDetails
+                  {...{ client, actor, signedOut, list, renaming }}
+                  workspace={current}
+                />
+              }
               blocks={
                 manages && (
                   <BlockSettings {...{ list, change }} workspace={current} add={rail.add} />

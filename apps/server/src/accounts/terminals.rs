@@ -88,6 +88,7 @@ pub(crate) enum CollectedTerminal {
     Allowed {
         instance_id: String,
         username: String,
+        name: String,
         token: String,
     },
 }
@@ -311,7 +312,7 @@ pub(crate) async fn collect(
     // Wait for whoever changes the password or collects the same request, and look for it
     // again in the next statement.
     let person = sqlx::query!(
-        "SELECT a.id, a.username FROM terminal_requests r JOIN sessions s ON s.id = r.session_id
+        "SELECT a.id, a.username, a.name FROM terminal_requests r JOIN sessions s ON s.id = r.session_id
         JOIN accounts a ON a.id = s.account_id
         WHERE r.challenge = $1 FOR NO KEY UPDATE OF a",
         challenge,
@@ -363,6 +364,7 @@ pub(crate) async fn collect(
     Ok(CollectedTerminal::Allowed {
         instance_id: input.instance_id,
         username: person.username,
+        name: person.name,
         token,
     })
 }

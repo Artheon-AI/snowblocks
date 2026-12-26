@@ -8,6 +8,11 @@ default:
 setup:
     ./scripts/setup.sh
 
+# Make a worktree beside the main checkout, on a new branch and with everything built, from this commit or another one.
+[no-exit-message]
+worktree name commit="HEAD":
+    @bun scripts/worktree.ts {{quote(name)}} {{quote(commit)}}
+
 # Run the complete portable verification suite (no Tauri SDK, private services, or credentials).
 verify:
     ./scripts/verify.sh

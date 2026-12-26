@@ -345,7 +345,8 @@ mod tests {
 
     #[test]
     fn the_feature_map_matches_the_commands() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        // Asked while it runs, because just worktree copies the program into other checkouts.
+        let root = Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..");
         let mut pages = Vec::new();
         for folder in [SKILL.to_owned(), format!("{SKILL}/features")] {
             for entry in std::fs::read_dir(root.join(&folder)).unwrap() {

@@ -165,7 +165,7 @@ describe("Snowblocks local instance status screen", () => {
     expect(await screen.findByText(said)).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     starting = false;
-    expect(await screen.findByText("Set up Snowblocks", {}, { timeout: 3000 })).toBeTruthy();
+    expect(await screen.findByText("Set up Snowblocks")).toBeTruthy();
   });
 
   it("says to wait when the proxy limits attempts to set up", async () => {

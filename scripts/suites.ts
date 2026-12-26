@@ -2,6 +2,8 @@
 export type Suite = {
   /** What has to pass before, because this one uses what it writes. */
   after?: string[];
+  /** What has to be over before, if it runs too. */
+  behind?: string[];
   /** The most PostgreSQL servers it was seen to hold at once. */
   servers?: number;
   /** After this time it is stopped. */
@@ -38,7 +40,18 @@ export const suites: Record<string, Suite> = {
   "test-remote": { after: ["build-rust", "web-build"], servers: 2 },
   "test-remote-webkit": { after: ["build-rust", "web-build"], servers: 2 },
 
-  "test-launcher": { after: ["build-rust"], servers: 1 },
+  // It starts servers with Cargo, which would wait for whoever builds longer than the suite does.
+  "test-launcher": {
+    after: ["build-rust"],
+    behind: [
+      "desktop-check",
+      "build-desktop-host",
+      "release-files-newer",
+      "lint-rust",
+      "test-rust-doc",
+    ],
+    servers: 1,
+  },
   "desktop-check": { after: ["build-rust", "web-build"], minutes: 30 },
   "build-desktop-host": { after: ["build-rust"], minutes: 30 },
   "test-desktop": { after: packages.slice(0, 3), servers: 6 },

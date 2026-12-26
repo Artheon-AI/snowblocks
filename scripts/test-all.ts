@@ -146,7 +146,7 @@ const say = (name: string) => `just ${parts.get(name)!.command.join(" ")}`;
  * Run a recipe with its output in a file. After the time limit everything it started ends. A place
  * in the queue passes to the suite, which may outlive this process.
  */
-async function run(name: string, { command, minutes = 10, unused }: Part, place?: number) {
+async function runPart(name: string, { command, minutes = 10, unused }: Part, place?: number) {
   const log = path.join(logs, `${name}.log`);
   const file = openSync(log, "w");
   const begun = performance.now();
@@ -205,17 +205,20 @@ async function run(name: string, { command, minutes = 10, unused }: Part, place?
 }
 
 const waiting = new Map(parts);
+const running = new Set<string>();
 const active = new Set<Promise<void>>();
 const busy: Record<Lane, number> = { browser: 0, other: 0 };
 /** Those that stand in line for PostgreSQL. */
 const places = new Map<number, string>();
 function start(name: string, place?: number) {
   const part = parts.get(name)!;
-  const running = run(name, part, place).then(() => {
-    active.delete(running);
+  running.add(name);
+  const run = runPart(name, part, place).then(() => {
+    active.delete(run);
+    running.delete(name);
     if (part.lane) busy[part.lane]--;
   });
-  active.add(running);
+  active.add(run);
 }
 function startReady() {
   for (const [name, part] of waiting) {
@@ -228,6 +231,7 @@ function startReady() {
       continue;
     }
     if (!part.after.every((other) => passed.has(other))) continue;
+    if (part.behind?.some((other) => waiting.has(other) || running.has(other))) continue;
     if (part.lane && busy[part.lane] >= lanes[part.lane]) continue;
     if (part.lane) busy[part.lane]++;
     waiting.delete(name);

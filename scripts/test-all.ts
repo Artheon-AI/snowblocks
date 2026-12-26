@@ -1,6 +1,9 @@
 import { execFileSync, spawn } from "node:child_process";
 import {
   closeSync,
+  constants,
+  copyFileSync,
+  existsSync,
   mkdirSync,
   openSync,
   readdirSync,
@@ -8,39 +11,97 @@ import {
   renameSync,
   rmSync,
 } from "node:fs";
+import { availableParallelism } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { begin, enter, handOver, leave } from "./queue.ts";
-import { first, onDemand, servers } from "./suites.ts";
+import { all, always, long, more, suites, type Suite } from "./suites.ts";
 
-// Runs the local checks: every suite but those on demand, or the suites named as arguments.
-// Builds once, because no suite may rebuild apps/web/dist while another one serves it, and then
-// runs suites side by side. What needs PostgreSQL first waits for its turn in the queue that all
-// checkouts share.
+// Runs checks side by side, as soon as what they need is built, and reports every failure:
+//   --check [JOURNEY…]   what each ticket needs, with the journeys that begin with these names
+//   [NAME…]              everything but what only a few changes need, or the suites and journeys named
+// What needs PostgreSQL first waits for its turn in the queue that all checkouts share.
 
-const known = [...first, ...Object.keys(servers), ...Object.keys(onDemand)];
-/** The journeys to run in a suite, when not all: test-instance-browser=team-browser,live */
-const journeys = new Map<string, string[]>();
-const chosen = process.argv.slice(2).map((argument) => {
-  const [name = "", some] = argument.split("=");
-  if (some) journeys.set(name, some.split(","));
-  return name;
-});
-const unknown = chosen.filter((name) => !known.includes(name));
-if (unknown.length) {
-  console.error(`There is no suite ${unknown.join(", ")}. Choose from ${known.join(", ")}.`);
-  process.exit(1);
-}
-const wanted = (name: string) => !chosen.length || chosen.includes(name);
-
+const started = performance.now();
 const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
 const state = () => git("rev-parse", "HEAD") + (git("status", "--porcelain") && " with changes");
 const tested = state();
 
+type Lane = "browser" | "other";
+type Part = Suite & { command: string[]; after: string[]; lane?: Lane };
+const listed = JSON.parse(
+  execFileSync("node", ["apps/web/test/instance.mts", "--list"], { encoding: "utf8" }),
+) as { name: string; browser: boolean; servers: number }[];
+const journeys = new Map<string, Part>(
+  listed.map(({ name, browser, servers }) => [
+    name,
+    {
+      command: ["journey", name],
+      after: ["build-rust", "web-build"],
+      servers,
+      lane: browser ? "browser" : "other",
+    },
+  ]),
+);
+/** How many journeys run at once. Those without a browser mostly wait. */
+const cores = availableParallelism();
+const lanes: Record<Lane, number> = {
+  browser: Math.max(2, Math.min(12, Math.floor(cores * 0.8))),
+  other: Math.max(2, Math.min(10, Math.floor(cores * 0.7))),
+};
+
+const checking = process.argv[2] === "--check";
+const named = process.argv.slice(checking ? 3 : 2);
+const beginningWith = (start: string) =>
+  [...journeys.keys()].filter((name) => name.startsWith(start));
+const parts = new Map<string, Part>();
+/** With everything it needs. */
+function add(name: string) {
+  const suite = suites[name];
+  const part = suite ? { ...suite, command: [name] } : journeys.get(name);
+  if (!part) throw new Error(`Nothing is called ${name}.`);
+  const needs = name === "check-locked" ? [] : ["check-locked", ...(part.after ?? [])];
+  needs.forEach(add);
+  parts.set(name, { ...part, after: needs });
+}
+const unknown: string[] = [];
+if (checking) for (const name of [...always, ...beginningWith("sign-in")]) add(name);
+else if (!named.length)
+  for (const name of [...all, ...[...journeys.keys()].filter((other) => !long.includes(other))])
+    add(name);
+for (const name of named) {
+  const found = !checking && suites[name] ? [name] : beginningWith(name);
+  if (!found.length) unknown.push(name);
+  found.forEach(add);
+}
+if (unknown.length) {
+  const names = (list: Iterable<string>) => [...list].toSorted().join(", ");
+  console.error(
+    `Nothing ran. There is no journey ${checking ? "" : "or suite "}that begins with ${unknown.join(" or ")}.\n` +
+      `The journeys: ${names(journeys.keys())}` +
+      (checking ? "" : `\nThe suites: ${names(Object.keys(suites))}`),
+  );
+  process.exit(1);
+}
+
 const logs = path.resolve("target/test-all");
-mkdirSync(logs, { recursive: true });
-const failed: string[] = [];
+/** A copy, because Cargo takes a program away for a moment when it builds. */
+const programs = path.join(logs, "programs");
+mkdirSync(path.join(programs, "examples"), { recursive: true });
+function copyPrograms() {
+  for (const name of ["snowblocks-server", "snowblocks", "snowblocks-dev", "examples/host"]) {
+    const built = path.join("target/debug", name);
+    const copy = path.join(programs, name);
+    rmSync(copy, { force: true });
+    if (existsSync(built)) copyFileSync(built, copy, constants.COPYFILE_FICLONE);
+  }
+}
+
+type Failure = { name: string; log: string; why: string };
+const failed: Failure[] = [];
+const passed = new Map<string, number>();
+const skipped = new Map<string, string>();
 const groups = new Set<number>();
 let stopping = false;
 function signalGroup(group: number, signal: NodeJS.Signals | 0) {
@@ -67,25 +128,37 @@ function keep(name: string, log: string) {
   const start = `${name}.failed-`;
   const kept = path.join(logs, `${start}${new Date().toISOString().replaceAll(":", "-")}.log`);
   renameSync(log, kept);
-  const all = readdirSync(logs).filter((file) => file.startsWith(start));
-  for (const old of all.toSorted().slice(0, -5)) rmSync(path.join(logs, old));
+  const others = readdirSync(logs).filter((file) => file.startsWith(start));
+  for (const old of others.toSorted().slice(0, -5)) rmSync(path.join(logs, old));
   return kept;
 }
 
+/** The end, and where the first error is said, which a compiler repeats for each target. */
+function excerpt(output: string) {
+  const lines = output.split("\n");
+  const cause = lines.findIndex((line) => /^error\b|\berror TS\d|^\s*FAIL\b/.test(line));
+  if (cause < 0 || cause >= lines.length - 60) return lines.slice(-60).join("\n");
+  return [...lines.slice(cause, cause + 30), "…", ...lines.slice(-30)].join("\n");
+}
+
+const say = (name: string) => `just ${parts.get(name)!.command.join(" ")}`;
 /**
- * Run recipes with their output in a file. After the time limit the whole suite ends. A place in
- * the queue passes to the suite, which may outlive this process.
+ * Run a recipe with its output in a file. After the time limit everything it started ends. A place
+ * in the queue passes to the suite, which may outlive this process.
  */
-async function run(name: string, minutes: number, recipes = [name], place?: number) {
-  if (stopping) return;
+async function runPart(name: string, { command, minutes = 10, unused }: Part, place?: number) {
   const log = path.join(logs, `${name}.log`);
   const file = openSync(log, "w");
-  const started = performance.now();
+  const begun = performance.now();
   // A group of its own, so that a signal reaches everything the suite started.
-  const child = spawn("just", ["--no-deps", ...recipes], {
+  const child = spawn("just", ["--no-deps", ...command], {
     detached: true,
     stdio: ["ignore", file, file],
-    env: { ...process.env, ...(place && { SNOWBLOCKS_PLACE: String(place) }) },
+    env: {
+      ...process.env,
+      SNOWBLOCKS_PROGRAMS: programs,
+      ...(place && { SNOWBLOCKS_PLACE: String(place) }),
+    },
   });
   closeSync(file);
   const group = child.pid;
@@ -107,85 +180,139 @@ async function run(name: string, minutes: number, recipes = [name], place?: numb
     groups.delete(group);
   }
   if (place) leave(place);
-  const seconds = Math.round((performance.now() - started) / 1000);
-  if (code === 0 && !late) return console.log(`passed ${name} in ${seconds}s`);
-  failed.push(name);
-  const why = late ? `stopped at its limit of ${minutes} minutes` : `failed after ${seconds}s`;
-  const end = readFileSync(log, "utf8").trimEnd().split("\n").slice(-40).join("\n");
-  // A suite that was interrupted explains nothing and must not push out one that does.
-  const all = stopping ? log : keep(name, log);
-  console.error(`FAILED ${name}: ${why}\n${end}\nAll of it: ${all}`);
-}
-
-function finish() {
-  if (stopping) failed.push("interrupted");
-  if (failed.length) {
-    console.error(`Failed: ${failed.join(", ")}. Repeat with: just test-all NAME`);
-    process.exit(1);
+  const seconds = Math.round((performance.now() - begun) / 1000);
+  const output = readFileSync(log, "utf8").trimEnd();
+  if (code === 0 && !late) {
+    if (name === "build-rust" || name === "build-desktop-host") copyPrograms();
+    passed.set(name, seconds);
+    const spare = unused && output.split("\n").some((line) => unused.test(line));
+    // All journeys together are too many lines to read.
+    if (named.length || checking || !journeys.has(name))
+      console.log(
+        `passed ${name} in ${seconds}s` +
+          (spare ? `, with warnings that just test-all refuses: ${log}` : ""),
+      );
+    return;
   }
+  const why = late ? `stopped at its limit of ${minutes} minutes` : `failed after ${seconds}s`;
+  // A suite that was interrupted explains nothing and must not push out one that does.
+  const kept = stopping ? log : keep(name, log);
+  failed.push({ name, log: kept, why });
+  if (stopping) return;
+  console.error(
+    `\nFAILED ${name}: ${why}\n${excerpt(output)}\nAll of it: ${kept}\nRepeat it: ${say(name)}\n`,
+  );
 }
 
-for (const name of first.filter(wanted)) {
-  await run(name, 30);
-  finish();
-}
-const needed = { ...servers, ...onDemand };
-const waiting = Object.keys(needed).filter((name) =>
-  chosen.length ? chosen.includes(name) : name in servers,
-);
-if (waiting.length) {
-  // A suite that compiles holds up every other one that calls cargo.
-  const more = [
-    ...(waiting.some((name) => name.endsWith("-desktop")) ? ["build-desktop-host"] : []),
-    ...(waiting.includes("test-database") ? ["build-database-tests"] : []),
-    // Once for both, because building them takes away those from before.
-    ...(waiting.some((name) =>
-      ["test-release", "test-app-update", "test-machine-desktop"].includes(name),
-    )
-      ? ["release-files-newer"]
-      : []),
-  ];
-  await run("build", 30, ["build-rust", "web-build", ...more]);
-  finish();
-}
+const waiting = new Map(parts);
+const running = new Set<string>();
 const active = new Set<Promise<void>>();
-function start(name: string, place?: number) {
-  const suite = run(name, 10, [name, ...(journeys.get(name) ?? [])], place).then(
-    () => void active.delete(suite),
-  );
-  active.add(suite);
-}
-/** Rebuilds the programs that the others run. Each is gone for a moment then, also if nothing changed. */
-const alone = "test-launcher";
+const busy: Record<Lane, number> = { browser: 0, other: 0 };
+/** Those that stand in line for PostgreSQL. */
 const places = new Map<number, string>();
-for (const together of [
-  waiting.filter((name) => name === alone),
-  waiting.filter((name) => name !== alone),
-]) {
-  for (const name of together) {
-    // A journey uses one or two, so a few need less than the suite.
-    const some = journeys.get(name)?.length ?? Infinity;
-    const needs = Math.min(needed[name]!, 2 * some);
-    if (needs) places.set(enter(name, needs), name);
+function start(name: string, place?: number) {
+  const part = parts.get(name)!;
+  running.add(name);
+  const run = runPart(name, part, place).then(() => {
+    active.delete(run);
+    running.delete(name);
+    if (part.lane) busy[part.lane]--;
+  });
+  active.add(run);
+}
+function startReady() {
+  for (const [name, part] of waiting) {
+    const lost = part.after.find(
+      (other) => skipped.has(other) || failed.some((f) => f.name === other),
+    );
+    if (lost) {
+      skipped.set(name, skipped.get(lost) ?? lost);
+      waiting.delete(name);
+      continue;
+    }
+    if (!part.after.every((other) => passed.has(other))) continue;
+    if (part.behind?.some((other) => waiting.has(other) || running.has(other))) continue;
+    if (part.lane && busy[part.lane] >= lanes[part.lane]) continue;
+    if (part.lane) busy[part.lane]++;
+    waiting.delete(name);
+    if (part.servers) places.set(enter(name, part.servers), name);
     else start(name);
   }
-  while (places.size || active.size) {
+}
+async function runAll() {
+  while (waiting.size || places.size || active.size) {
     if (stopping) {
+      waiting.clear();
       for (const place of places.keys()) leave(place);
       places.clear();
-      if (!active.size) break;
-    }
-    for (const place of begin([...places.keys()])) {
-      start(places.get(place)!, place);
-      places.delete(place);
+    } else {
+      startReady();
+      for (const place of begin([...places.keys()])) {
+        start(places.get(place)!, place);
+        places.delete(place);
+      }
     }
     // A suite of this run that ends makes room at once. Look now and then for those of others.
-    await Promise.race([...active, ...(places.size ? [delay(1000)] : [])]);
+    if (active.size || places.size)
+      await Promise.race([...active, ...(places.size ? [delay(1000)] : [])]);
+    else if (waiting.size) throw new Error(`Nothing can start: ${[...waiting.keys()].join(", ")}`);
   }
 }
-finish();
+try {
+  await runAll();
+} catch (error) {
+  // Nothing goes on alone.
+  await Promise.all([...groups].map(stop));
+  throw error;
+}
+
+/** The files that changed since the last commit of any other branch, or since main. */
+function changed() {
+  const branch = git("branch", "--show-current");
+  const base = checking ? [`--exclude=refs/heads/${branch}`, "--branches"] : ["main"];
+  const lines = (...args: string[]) =>
+    git(...args)
+      .split("\n")
+      .filter(Boolean);
+  try {
+    return new Set([
+      ...lines("log", "--format=", "--name-only", "--no-merges", "HEAD", "--not", ...base),
+      ...lines("diff", "--name-only", "HEAD"),
+      ...lines("ls-files", "--others", "--exclude-standard"),
+    ]);
+  } catch {
+    return new Set<string>(); // There is no main here.
+  }
+}
+const seconds = Math.round((performance.now() - started) / 1000);
+if (!stopping && (checking || !named.length)) {
+  const files = [...changed()];
+  for (const [what, where, names] of more)
+    if (files.some((file) => where.test(file)))
+      console.log(`${what} changed. Run this as well: just test-all ${names}`);
+}
+if (!checking && !named.length) {
+  const slowest = [...passed].toSorted(([, a], [, b]) => b - a).slice(0, 3);
+  const count = [...passed.keys()].filter((name) => journeys.has(name)).length;
+  console.log(
+    `passed ${count} journeys. The slowest of all: ${slowest.map(([name, s]) => `${name} ${s}s`).join(", ")}`,
+  );
+}
 const now = state();
-console.log(
-  `${chosen.length ? chosen.join(", ") : "All local checks"} passed at ${tested}` +
-    (now === tested ? "" : `, which changed meanwhile to ${now}`),
-);
+const at = `${tested}${now === tested ? "" : `, which changed meanwhile to ${now}`}`;
+if (stopping) {
+  console.error(`Interrupted. ${passed.size} of ${parts.size} had passed at ${at}`);
+  process.exit(1);
+}
+if (failed.length) {
+  console.error(`Failed: ${failed.length} of ${parts.size}`);
+  for (const { name, log } of failed) console.error(`  ${name}: ${log}\n    ${say(name)}`);
+  for (const cause of new Set(skipped.values())) {
+    const names = [...skipped].filter(([, other]) => other === cause).map(([name]) => name);
+    const what = names.length > 20 ? `${names.length} others` : names.join(", ");
+    console.error(`Did not run, because ${cause} failed: ${what}`);
+  }
+  console.error(`Tested ${at} in ${seconds}s`);
+  process.exit(1);
+}
+console.log(`All ${parts.size} passed in ${seconds}s at ${at}`);

@@ -1,8 +1,8 @@
 # Shared Clippy configuration for the Snowblocks workspace.
 #
 # Production code denies unwrap/expect/panic/dbg/stdout/stderr prints via
-# `[workspace.lints.clippy]` in `Cargo.toml` (enforced with `-D warnings` in
-# `just verify`). Test targets retain ordinary ergonomics for assertions and
+# `[workspace.lints.clippy]` in `Cargo.toml` (enforced by `just check` and
+# `just test-all`). Test targets retain ordinary ergonomics for assertions and
 # test diagnostics.
 allow-dbg-in-tests = true
 allow-expect-in-tests = true

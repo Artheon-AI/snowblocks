@@ -1,6 +1,6 @@
 # Coding standards
 
-For whoever reviews a change. Formatting, types and lint rules are checked by `just verify` and need no comment here.
+For whoever reviews a change. Formatting, types and lint rules are checked by `just check` and need no comment here.
 
 ## Tests that fail for the right reason
 

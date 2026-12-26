@@ -36,7 +36,7 @@ fi
 if [ "$stale" -ne 0 ]; then
   echo "" >&2
   echo "Generated API contract artifacts are out of date with the Rust server definitions." >&2
-  echo "Next action: run 'just generate-api', update any incompatible consumers, and rerun 'just verify'." >&2
+  echo "Next action: run 'just generate-api', update any incompatible consumers, and rerun 'just check'." >&2
   exit 1
 fi
 

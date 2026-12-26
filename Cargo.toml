@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/actions", "crates/local", "crates/release", "crates/setup", "apps/server", "apps/cli", "apps/cli-dev", "apps/desktop"]
 # Keep portable workspace commands (clippy, nextest, doctests, build) scoped to
 # platform-independent members so non-default native targets (such as the Tauri
-# desktop host) do not require desktop SDKs during `just verify`.
+# desktop host) do not require desktop SDKs during `just check`.
 default-members = ["crates/actions", "crates/local", "crates/release", "crates/setup", "apps/server", "apps/cli", "apps/cli-dev"]
 
 [workspace.package]

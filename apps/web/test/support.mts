@@ -14,10 +14,14 @@ import { preview, type PreviewServer } from "vite";
 
 import type { Postgres } from "../../../scripts/postgres.ts";
 
-const metadata = JSON.parse(
-  execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], { encoding: "utf8" }),
-) as { target_directory: string };
-export const debugDir = path.join(metadata.target_directory, "debug");
+function builtHere() {
+  const metadata = JSON.parse(
+    execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], { encoding: "utf8" }),
+  ) as { target_directory: string };
+  return path.join(metadata.target_directory, "debug");
+}
+/** scripts/test-all.ts gives a copy, because Cargo takes a program away for a moment when it builds. */
+export const debugDir = process.env.SNOWBLOCKS_PROGRAMS ?? builtHere();
 export const binary = path.join(debugDir, "snowblocks-server");
 
 /** What is under test: the source revision and the files these checks run. */

@@ -18,7 +18,7 @@ export function TooOld({ desktop, side }: { desktop: Desktop; side: TooOldSide }
           ? "Until the app is updated, it doesn’t sign in or save anything here."
           : "Ask an administrator of the instance to update it, then select Retry. Until then the app doesn’t sign in or save anything here."}
       </p>
-      {app && <Losing cache={desktop.sessionOf(desktop.connection!).cache} />}
+      {app && <Losing cache={desktop.connections.map((one) => desktop.sessionOf(one).cache)} />}
       {app && <UpdateApp />}
     </div>
   );

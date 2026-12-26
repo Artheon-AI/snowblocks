@@ -8,7 +8,8 @@ import { host, type AppUpdate } from "@/lib/desktop";
 
 /**
  * Gets the newest version of the desktop app where this one is too old to go on. It looks once,
- * and again whenever somebody tries again what did not work, which shows it anew.
+ * and again whenever somebody tries again what did not work, which shows it anew. The app forgets
+ * unfinished changes when it restarts, so `Losing` belongs beside this.
  */
 export function UpdateApp() {
   const [update, setUpdate] = useState<AppUpdate>();

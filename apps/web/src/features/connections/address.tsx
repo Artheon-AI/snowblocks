@@ -219,6 +219,7 @@ export function Address({
             {failure}
           </p>
         )}
+        {outdated && <Losing cache={connections.map((one) => app.sessionOf(one).cache)} />}
         {outdated && <UpdateApp />}
         <div className="flex gap-2">
           <Button

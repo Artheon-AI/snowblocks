@@ -1,3 +1,4 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { Check, LoaderCircle } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -14,6 +15,7 @@ import {
   type Trouble,
 } from "@/lib/machine";
 import { cn } from "@/lib/utils";
+import { Losing } from "@/sync/losing";
 
 const steps = ["Download the server", "Prepare the database", "Start Snowblocks"];
 const pause = (time: number) => new Promise((resolve) => setTimeout(resolve, time));
@@ -27,6 +29,7 @@ export function SetUp({
   look,
   ready,
   back,
+  caches,
 }: {
   /** Nobody asked for it now. It was begun before, and waits for them to go on. */
   interrupted: boolean;
@@ -34,6 +37,8 @@ export function SetUp({
   /** Fails like `host.connect`. */
   ready: (ready: Ready) => Promise<void>;
   back: (() => void) | undefined;
+  /** What this run of the app has of each instance, which a restart of the app forgets. */
+  caches: QueryClient[];
 }) {
   const [working, setWorking] = useState(!interrupted);
   const [trouble, setTrouble] = useState<Trouble>();
@@ -96,7 +101,12 @@ export function SetUp({
             {describeTrouble(trouble)}
           </p>
         )}
-        {trouble?.error === "newer_version" && <UpdateApp />}
+        {trouble?.error === "newer_version" && (
+          <>
+            <Losing cache={caches} />
+            <UpdateApp />
+          </>
+        )}
         <div className="flex gap-2">
           {back && (
             <Button variant="ghost" className="max-sm:h-11" onClick={back}>

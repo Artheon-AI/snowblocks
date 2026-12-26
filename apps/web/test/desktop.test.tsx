@@ -38,7 +38,7 @@ let operates: boolean;
 let readiness: Record<string, string>;
 /** What the host answers to an operation, by its path, or the plain code that it rejects with. */
 let answers: Record<string, { status: number; body?: unknown } | string>;
-let failure: Record<string, string>;
+let failure: Record<string, unknown>;
 let launching: (() => Promise<void>) | undefined;
 /** Another installation answers. The host tells the page, and asks it only who it is. */
 let replaced: boolean;
@@ -656,6 +656,26 @@ it("says what someone would lose wherever a connection or a session is given up"
   await user.click(await button(/^It already runs somewhere/));
   await user.type(await screen.findByLabelText(one), "https://new.example.test{Enter}");
   await screen.findByRole("heading", { name: "You already use this Snowblocks" });
+  await screen.findByText(loses);
+}, 20_000);
+
+it("says it also where the app has to restart to go on", async () => {
+  const user = userEvent.setup();
+  machine = { condition: "missing", address: null, done: 0, trouble: null };
+  await unanswered(user);
+  await user.click(await button(/, Switch workspace$/));
+  await user.click(await screen.findByRole("menuitem", { name: "Connections" }));
+  await user.click(await button("Connect another"));
+  await user.click(await button(/^It already runs somewhere/));
+  expect(screen.queryByText(loses)).toBeNull();
+  failure.connect = "client_too_old";
+  await user.type(await screen.findByLabelText(one), "https://new.example.test{Enter}");
+  await screen.findByText(/^This app is too old/);
+  await screen.findByText(loses);
+  await user.click(await button("Back"));
+  failure.set_up_machine = { error: "newer_version", message: "For whoever types commands." };
+  await user.click(await button(/^On this machine/));
+  await screen.findByText(/^A newer version/);
   await screen.findByText(loses);
 }, 20_000);
 

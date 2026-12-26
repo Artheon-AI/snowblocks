@@ -328,6 +328,7 @@ export function DesktopApp({
         interrupted={page === "interrupted"}
         look={app.look}
         ready={app.enterOwn}
+        caches={context.connections.map((one) => app.sessionOf(one).cache)}
         back={page === "machine" || context.connections.length ? () => setPage("add") : undefined}
       />
     );

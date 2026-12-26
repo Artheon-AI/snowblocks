@@ -7,6 +7,7 @@ import { UpdateApp } from "@/components/update-app";
 import { OtherConnections } from "@/features/connections/connections";
 import type { Connection, Desktop } from "@/lib/desktop";
 import { describeTrouble } from "@/lib/machine";
+import { Losing } from "@/sync/losing";
 import { RemoveQuestion } from "./questions";
 import { Head } from "./set-up";
 
@@ -75,7 +76,12 @@ export function Away({ desktop, connection }: { desktop: Desktop; connection: Co
               {describeTrouble(trouble)}
             </p>
           )}
-          {trouble?.error === "newer_version" && <UpdateApp />}
+          {trouble?.error === "newer_version" && (
+            <>
+              <Losing cache={desktop.connections.map((one) => desktop.sessionOf(one).cache)} />
+              <UpdateApp />
+            </>
+          )}
           <Button
             variant={trouble?.error === "newer_version" ? "outline" : "default"}
             className="max-sm:h-11"

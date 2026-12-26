@@ -4,7 +4,7 @@ Every Snowblocks instance has its own accounts. Someone with an account at two i
 
 ## Set it up
 
-There is nothing to set up. Snowblocks sends no messages, so people hand over links in a way they already use with each other. Set `SNOWBLOCKS_PUBLIC_ORIGIN` if others should open them, because [links lead there](../README.md#open-an-instance-from-a-phone).
+There is nothing to set up. Snowblocks sends no messages, so people hand over links in a way they already use with each other. The links lead to the address that you chose when you [set up the server](server.md#run-it), so others can open them only if they reach that address.
 
 Make a second person an administrator as soon as there is one whom you trust with it. Then you can help each other when one of you forgets their password. While you are the only one, make sure you can reach the machine that runs Snowblocks, because only that gets you back in.
 
@@ -83,7 +83,7 @@ It holds no session, so it can be shared with the folder. It only chooses betwee
 
 A session belongs to one address and the instance that was there when you signed in. If another one answers at that address, it gets nothing, and you have to sign in again. Your defaults for the one before are then gone.
 
-An instance can have [a domain beside its IP address](../README.md#use-your-own-domain), and you sign in at each address once. When you sign in at the second one, the program asks the instance at the first one whether both are its own. If so, your commands use the new address from then on, with the workspace you chose. Nothing changes if only the new address says so. `snowblocks address show` shows both. If you change or remove the domain while your commands go there, they go to the address that is left from then on, and the answer says whether you have to sign in there.
+An instance can have [a domain beside its IP address](server.md#use-your-own-domain), and you sign in at each address once. When you sign in at the second one, the program asks the instance at the first one whether both are its own. If so, your commands use the new address from then on, with the workspace you chose. Nothing changes if only the new address says so. `snowblocks address show` shows both. If you change or remove the domain while your commands go there, they go to the address that is left from then on, and the answer says whether you have to sign in there.
 
 If your default workspace is deleted or you leave it, commands stop until you choose again. They never take another one instead. After `logout` your default instance stays the same, so commands do not turn to another one.
 
@@ -128,7 +128,7 @@ An agent that has a terminal can also run `snowblocks` there. If you signed in t
 
 You can also ask it who did what. It sees who made an invitation and who joined with it, who belongs to a workspace, and what an administrator changed about your account. Snowblocks does not show who changed a block, so an agent cannot tell you either.
 
-An instance with [a domain beside its IP address](../README.md#use-your-own-domain) is two addresses for an agent. It works at the one that you gave it. Connect it again if you want it to use the other one. A chat that runs in the cloud can only reach an instance with a public address. ChatGPT also takes no address that is only an IP, so give the instance a domain for it.
+An instance with [a domain beside its IP address](server.md#use-your-own-domain) is two addresses for an agent. It works at the one that you gave it. Connect it again if you want it to use the other one. A chat that runs in the cloud can only reach an instance with a public address. ChatGPT also takes no address that is only an IP, so give the instance a domain for it.
 
 ### See and disconnect your agents
 
@@ -150,7 +150,7 @@ A program that you connect a second time can be there twice. The dates say which
 | Who | What to do |
 | --- | --- |
 | Anyone, also an instance administrator | Another instance administrator chooses **Make a password link** in the menu beside their name under **Settings → Snowblocks instance**, in a browser, or runs `snowblocks admin link PERSON`, and gives them the link. It works once, for 24 hours. An administrator without a workspace finds the same under **Account** at the bottom of the page |
-| The only instance administrator | [Recover it](../README.md#recover-administrator-access) on the machine that runs Snowblocks |
+| The only instance administrator | [Set a new one](server.md#an-administrator-lost-the-password) on the machine that runs Snowblocks. In a checkout, use `just recover-admin` |
 
 Send a link only to the person it is for, in a way you already use with them. Call them if you are not sure that they asked: whoever has the link can set the password. A newer link that you make ends the one before, and **Cancel the link** or `snowblocks admin unlink PERSON` ends it at once.
 

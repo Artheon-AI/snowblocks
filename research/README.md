@@ -12,3 +12,4 @@ Each numbered directory holds one study. Start with its overview, then follow th
 | [006 · Go-to-market landscape](006-gtm-landscape/README.md) | 16 December 2026 | From demand and prospecting to payment and renewal, with cross-app automation, workspace comparisons and a shortlist for hands-on study. |
 | [007 · Product mapping](007-product-mapping/README.md) | 17 December 2026 | How to map a product so that it can still be studied after access ends, and which existing tools help. |
 | [008 · Install and agents](008-install-and-agents/README.md) | 25 December 2026 | How a self-hosted server is installed, reached, released and updated, and how a person's own agent connects through MCP. |
+| [009 · Fast development](009-fast-development/README.md) | 26 December 2026 | How small teams that build with agents keep checks, tests, CI and instructions quick, with ten similar projects and T3 Code read closely. |

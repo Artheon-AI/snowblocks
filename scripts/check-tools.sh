@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 if ! command -v bun >/dev/null; then
-  echo "Missing Bun. Install the tools in mise.toml using the README setup instructions." >&2
+  echo "Missing Bun. Install the tools in mise.toml, see docs/development.md." >&2
   exit 1
 fi
 

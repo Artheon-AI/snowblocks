@@ -84,7 +84,7 @@ About theseus, which I would use:
 
 **systemd hardening** ([options](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html), not tested): `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `PrivateDevices`, `StateDirectory`, `RuntimeDirectory`, `UMask=0077`, `SystemCallFilter=@system-service`, empty capabilities. PostgreSQL: `RestrictAddressFamilies=AF_UNIX`, `listen_addresses=''`. Server: `IPAddressDeny=any` with `IPAddressAllow=localhost`. Caddy: only `CAP_NET_BIND_SERVICE`.
 
-**Caddy: bundle it.** We need 2.11.1 or newer ([README](../../README.md#open-an-instance-from-a-phone)). Debian 12 and 13 ship [2.6.2](https://api.ftp-master.debian.org/madison?package=caddy&text=on) (only Debian 13 backports has 2.11), as do Ubuntu [24.04](https://packages.ubuntu.com/noble/caddy) and [26.04](https://packages.ubuntu.com/resolute/caddy) [documented]. It is about 18 MB compressed ([releases](https://github.com/caddyserver/caddy/releases/latest)) and Apache-2.0. We then ship its security fixes. Keep its certificate folder across reinstalls ([rate limits](https://letsencrypt.org/docs/rate-limits/)).
+**Caddy: bundle it.** We need 2.11.1 or newer ([README](https://github.com/Artheon-AI/snowblocks/blob/a31701df/README.md#open-an-instance-from-a-phone)). Debian 12 and 13 ship [2.6.2](https://api.ftp-master.debian.org/madison?package=caddy&text=on) (only Debian 13 backports has 2.11), as do Ubuntu [24.04](https://packages.ubuntu.com/noble/caddy) and [26.04](https://packages.ubuntu.com/resolute/caddy) [documented]. It is about 18 MB compressed ([releases](https://github.com/caddyserver/caddy/releases/latest)) and Apache-2.0. We then ship its security fixes. Keep its certificate folder across reinstalls ([rate limits](https://letsencrypt.org/docs/rate-limits/)).
 
 **Mac mini without anyone logging in:**
 
@@ -241,4 +241,4 @@ Not tried: Tailscale, launchd, Docker Compose, a new domain on a running server 
 - No study of what small companies, as opposed to homelab users, prefer.
 - Vendor claims about "production" are from the linked pages only; silence on a page is not approval.
 
-Contradiction to settle: the [README](../../README.md#open-an-instance-from-a-phone) says any phone-trusted HTTPS proxy works, including a private network, while "a server is open from the start at a public IP" leaves no place for a machine without one.
+Contradiction to settle: the [README](https://github.com/Artheon-AI/snowblocks/blob/a31701df/README.md#open-an-instance-from-a-phone) says any phone-trusted HTTPS proxy works, including a private network, while "a server is open from the start at a public IP" leaves no place for a machine without one.

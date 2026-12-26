@@ -635,7 +635,7 @@ async function checkClientAuthorization(database: Postgres, other: string) {
       "client-authorization/exchange",
       { instance_id, code, verifier, port: 49321, ...changes },
       "",
-      { "user-agent": "Snowblocks/0.1.0 (Macintosh)", ...extra },
+      { "user-agent": "Snowblocks/99.0.0 (Macintosh)", ...extra },
     );
   for (const [changes, status] of [
     [{ challenge: "short" }, 400],

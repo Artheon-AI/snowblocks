@@ -21,7 +21,7 @@ import { pack } from "./archive.ts";
 import { sha256 } from "./download.ts";
 import { type List, output } from "./finish.ts";
 import { systemNames } from "./pins.ts";
-import { newer } from "./next.ts";
+import { hasNext, newer } from "./next.ts";
 import { serve } from "./serve.ts";
 import { say } from "./machine.ts";
 import { writeTap } from "./tap.ts";
@@ -82,7 +82,7 @@ function listIn(folder: string) {
   return list;
 }
 const list = listIn(output);
-const next = existsSync(path.join(newer.output, "versions.json")) && listIn(newer.output);
+const next = hasNext() && listIn(newer.output);
 const { version, files } = list.versions[0]!;
 
 /** An earlier release, so that there is something to update: a stand-in, and the app with its number. */

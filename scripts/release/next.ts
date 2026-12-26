@@ -3,6 +3,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import path from "node:path";
 
 import { filesIn } from "./archive.ts";
+import { versionAfter } from "./version.ts";
 
 // The version that comes after this checkout, which the suite updates a server to. It is made from
 // a copy of the source. Nobody ever gets it.
@@ -18,6 +19,9 @@ export const broken = {
   output: path.join(place, "broken/out"),
   notes: path.join(place, "broken/made"),
 };
+
+/** Whether it was built. A release is only tried by itself, because nobody signs this one with its key. */
+export const hasNext = () => existsSync(path.join(newer.output, "versions.json"));
 
 /** Every change of the database so far has a number far below this one. */
 const migration = "apps/server/migrations/999_for_tests.sql";
@@ -37,8 +41,7 @@ END $$;
 
 /** Copy the source, change it and return its version. What is the same as before keeps its time. */
 export function makeNewer(version: string) {
-  const [major = 0, minor = 0] = version.split(".").map(Number);
-  const next = `${String(major)}.${String(minor + 1)}.0`;
+  const next = versionAfter(version);
   const listed = execFileSync(
     "git",
     ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],

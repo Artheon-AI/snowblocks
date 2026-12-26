@@ -21,6 +21,9 @@ use crate::platform::{Database, MIGRATOR, operator, secret};
 use crate::router::router;
 use crate::versions::{Versions, look_if_due};
 
+/// What runs in these tests, whichever version this is. The signed list has a newer one.
+const RUNNING: &str = "0.1.0";
+
 /// Where the releases are, for tests: 0.2.0 with two notes. Counts who asks.
 struct Releases {
     address: String,
@@ -126,7 +129,7 @@ impl Server {
             _ => Some("compose".to_owned()),
         })
         .unwrap();
-        let versions = Versions::new(&config);
+        let versions = Versions::of(RUNNING.parse().unwrap(), &config);
         let origins = Origins::new(None, None);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -207,7 +210,7 @@ impl Server {
     /// What the service that updates writes, see `progress.rs` of `snowblocks-setup`.
     fn updated(&self, stage: &str, began: u64, problem: &Value) {
         let text = json!({
-            "format": 1, "stage": stage, "closed": false, "from": "0.1.0", "to": "0.2.0",
+            "format": 1, "stage": stage, "closed": false, "from": RUNNING, "to": "0.2.0",
             "began": began, "closed_at": began + 1, "opened_at": began + 9, "problem": problem,
             "copy": null, "reachable": true,
         });
@@ -329,7 +332,7 @@ async fn it_looks_once_a_day_unless_that_is_off() {
     look().await;
     assert_eq!(releases.asked(), 0);
     let state = server.read(&ines).await;
-    assert_eq!(state["running"], "0.1.0");
+    assert_eq!(state["running"], RUNNING);
     assert_eq!(state["updated_by"], "service");
     assert_eq!(state["daily"], true);
     assert_eq!(
@@ -432,7 +435,7 @@ async fn a_dismissed_notice_does_not_come_back() {
     server.knows("9.9.9").await;
     assert_eq!(notice(&ines).await, "available 9.9.9");
     // One that runs by now, or an older one, is no news.
-    server.knows("0.1.0").await;
+    server.knows(RUNNING).await;
     let state = server.read(&ines).await;
     assert_eq!(
         (&state["newest"], &state["notice"]),
@@ -512,7 +515,7 @@ async fn an_administrator_asks_for_an_update_and_hears_how_it_ended() {
         let state = server.read(&ines).await;
         assert_eq!(state["updating"], false, "{stage}");
         let last = json!({
-            "ended": stage, "from": "0.1.0", "to": "0.2.0", "began": began, "problem": problem,
+            "ended": stage, "from": RUNNING, "to": "0.2.0", "began": began, "problem": problem,
         });
         assert_eq!(state["last"], last);
     }

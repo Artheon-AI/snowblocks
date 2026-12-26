@@ -23,6 +23,7 @@ import { rustLicenses, styleLicenses } from "./licenses-of-ours.ts";
 import { CADDY, ownSystem, POSTGRES, type SystemName, systemNames, systems } from "./pins.ts";
 import { takePostgres } from "./postgres-package.ts";
 import { testKey } from "./sign.ts";
+import { versionIn } from "./version.ts";
 
 // Builds what a release would publish, for the systems named or for all that this computer can
 // build, and puts it into target/release-files/out. Nothing is sent anywhere.
@@ -228,10 +229,7 @@ function check(system: SystemName, folder: string, part: Program) {
   }
 }
 
-const version = /^\[workspace\.package\][^[]*?^version = "(.+?)"/ms.exec(
-  readFileSync("Cargo.toml", "utf8"),
-)?.[1];
-if (!version) throw new Error("Cargo.toml does not say the version.");
+const version = versionIn();
 const cargoHome = process.env["CARGO_HOME"] ?? path.join(homedir(), ".cargo");
 const commit =
   read("git", ["rev-parse", "HEAD"]) + (read("git", ["status", "--porcelain"]) && "-changed");

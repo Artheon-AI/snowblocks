@@ -922,7 +922,7 @@ function bundle() {
     CFBundleName: "Snowblocks Trial",
     CFBundleExecutable: "snowblocks-desktop",
     CFBundlePackageType: "APPL",
-    CFBundleShortVersionString: "0.1.0",
+    CFBundleShortVersionString: "99.0.0",
   };
   const entries = Object.entries(keys).map(([k, v]) => `<key>${k}</key><string>${v}</string>`);
   // Shows this app in light, whatever the system uses.

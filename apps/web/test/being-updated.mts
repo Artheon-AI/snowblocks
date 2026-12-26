@@ -10,7 +10,7 @@ import { add, added, crm, fillOwn } from "./blocks.mts";
 import { visitors } from "./invitations.mts";
 import { crowd } from "./passwords-browser.mts";
 import { signIn } from "./team.mts";
-import { startReleases, updates } from "./updates.mts";
+import { startReleases, updates, versions } from "./updates.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 /** Resolves once this very page is gone and another one loaded in its place. */
@@ -28,8 +28,8 @@ async function show(page: Page, name: string) {
 }
 
 export async function browserUpdating(database: Postgres, browser: Browser) {
-  const releases = await startReleases("0.2.0", ["Accounts have <b>names</b> and photos."]);
-  const service = updates(database, releases.url, "0.2.0");
+  const releases = await startReleases(versions.new, ["Accounts have <b>names</b> and photos."]);
+  const service = updates(database, releases.url, versions.new);
   const place = await visitors(database, browser, "updating-browser", service.hosting);
   const { settings, come } = await crowd(place);
   const webPort = Number(new URL(place.origin).port);
@@ -45,10 +45,11 @@ export async function browserUpdating(database: Postgres, browser: Browser) {
   // An administrator looks for a version now, and hears of it on every device.
   await settings(alex, "Snowblocks instance");
   await alex.button("Check now").tap();
-  await alex.says("0.2.0 is available");
+  await alex.says(`${versions.new} is available`);
   const link = alex.page.getByRole("link", { name: "What’s new" });
-  assert.match((await link.getAttribute("href"))!, /^https:\/\/github\.com\/.*\/tag\/v0\.2\.0$/);
-  const notice = "Snowblocks 0.2.0 is available";
+  const page = new RegExp(`^https://github\\.com/.*/tag/v${versions.new}$`);
+  assert.match((await link.getAttribute("href"))!, page);
+  const notice = `Snowblocks ${versions.new} is available`;
   await phone.page.reload();
   await phone.says(notice);
   await show(phone.page, "available-phone");
@@ -57,7 +58,7 @@ export async function browserUpdating(database: Postgres, browser: Browser) {
   await alex.page.reload();
   await alex.titled("North");
   await settings(alex, "Snowblocks instance");
-  await alex.says("0.2.0 is available");
+  await alex.says(`${versions.new} is available`);
   await show(alex.page, "available");
 
   // While others are typing and arranging their apps, they update it.
@@ -74,9 +75,9 @@ export async function browserUpdating(database: Postgres, browser: Browser) {
     ...{ cam: await reloads(cam.page), desk: await reloads(desk.page) },
     ...{ bea: await reloads(bea.page) },
   };
-  assert.equal(await cam.page.getByText("0.2.0").count(), 0);
+  assert.equal(await cam.page.getByText(versions.new).count(), 0);
   await alex.button("Update").tap();
-  const question = alex.page.getByRole("alertdialog", { name: "Update to 0.2.0?" });
+  const question = alex.page.getByRole("alertdialog", { name: `Update to ${versions.new}?` });
   await show(alex.page, "question");
   await question.getByRole("button", { name: "Update" }).tap();
   await service.noticed();
@@ -86,7 +87,7 @@ export async function browserUpdating(database: Postgres, browser: Browser) {
     webPort,
     async meanwhile() {
       await Promise.all([cam, alex, phone].map((one) => one.says(away)));
-      await alex.says("Updating to 0.2.0. Snowblocks is away for about a minute.");
+      await alex.says(`Updating to ${versions.new}. Snowblocks is away for about a minute.`);
       await save.press("Enter");
       await cam.page.getByRole("dialog").getByRole("alert").first().waitFor();
       await orchard.press("Shift+F10");
@@ -135,7 +136,7 @@ export async function browserUpdating(database: Postgres, browser: Browser) {
   assert(!asked.some((path) => path.startsWith("/api/version")), asked.join(" "));
 
   // The page of the administrator goes once they are done with the settings.
-  await alex.says("Snowblocks 0.1.0");
+  await alex.says(`Snowblocks ${versions.old}`);
   await alex.page.keyboard.press("Escape");
   await gone.alex();
   await alex.titled("North");
@@ -149,15 +150,15 @@ export async function browserUpdating(database: Postgres, browser: Browser) {
   const closed = await reloads(alex.page);
   const back = await service.update(next, { webPort, problem });
   await alex.says(
-    /so 0\.1\.0 runs again\. Nothing was lost\. The disk is full\. Make room on it\./,
+    `so ${versions.old} runs again. Nothing was lost. The disk is full. Make room on it.`,
   );
   await alex.button("Try again").waitFor();
   await show(alex.page, "failed");
   await alex.page.keyboard.press("Escape");
   // The page goes by itself now, which must not meet the reload below.
   await closed();
-  await alex.says("The update to 0.2.0 didn’t work");
-  await alex.says("Snowblocks 0.1.0 runs again. Nothing was lost. The disk is full.");
+  await alex.says(`The update to ${versions.new} didn’t work`);
+  await alex.says(`Snowblocks ${versions.old} runs again. Nothing was lost. The disk is full.`);
   await show(alex.page, "failed-notice");
   await Promise.all([
     alex.page.waitForResponse((answer) => answer.url().endsWith("/api/version/dismiss")),
@@ -165,7 +166,7 @@ export async function browserUpdating(database: Postgres, browser: Browser) {
   ]);
   await alex.page.reload();
   await alex.titled("North");
-  assert.equal(await alex.page.getByText("0.2.0").count(), 0);
+  assert.equal(await alex.page.getByText(versions.new).count(), 0);
   await cam.page.reload();
   await cam.titled("North");
   assert.equal(await cam.page.getByText(/didn’t work/).count(), 0);

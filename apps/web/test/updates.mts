@@ -9,6 +9,10 @@ import { setTimeout as delay } from "node:timers/promises";
 import { launch, stand, type Hosting } from "./support.mts";
 import { signForTests } from "../../../scripts/release/sign.ts";
 import type { Postgres } from "../../../scripts/postgres.ts";
+import { versionAfter, versionIn } from "../../../scripts/release/version.ts";
+
+/** What runs here, and what it is updated to. */
+export const versions = { old: versionIn(), new: versionAfter(versionIn()) };
 
 /** Lists `version` as the newest one, signed as ours. Counts who asks. */
 export async function startReleases(version: string, notes: string[]) {
@@ -31,7 +35,7 @@ export function updates(database: Postgres, releases: string, to: string) {
   const [requests, file] = [path.join(folder, "requests"), path.join(folder, "update.json")];
   mkdirSync(requests, { recursive: true });
   const request = path.join(requests, "update");
-  const began = { from: "0.1.0", to, began: 0 };
+  const began = { from: versions.old, to, began: 0 };
   /** All at once, as the service does it. The server reads it at any moment. */
   function say(stage: string, closed: boolean, problem: Reason | null = null) {
     writeFileSync(file + ".new", JSON.stringify({ format: 1, stage, closed, ...began, problem }));

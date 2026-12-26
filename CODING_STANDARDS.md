@@ -8,6 +8,7 @@ For whoever reviews a change. Formatting, types and lint rules are checked by `j
 - A test waits until enough has happened. A time limit only ends a run that hangs.
 - A new protection is removed once on purpose, to see its test fail. Only the expected assertion counts, beside a run with the protection in place that passes. A refused connection or a timeout somewhere else proves nothing.
 - When the test still passes without the protection, strengthen the test, or show which second protection covers the case. It is never a reason to delete the protection.
+- A test that needs what a person does not have, such as a certificate or a changed header, has found a fault, which is reported before anybody works around it.
 
 ## A new browser journey
 
@@ -21,4 +22,8 @@ For whoever reviews a change. Formatting, types and lint rules are checked by `j
 
 - A panel or dialog keeps an ID and derives the rest from current data. A copy outlives the change that made it wrong.
 - A control that disappears hands on the keyboard first, with [focus.ts](apps/web/src/lib/focus.ts). Tests wait for the focus instead of reading it once.
+
+## What nobody could tell
+
+- What could not be read is an answer of its own, in all code and in what people see: never no, none, done or up to date.
 - A change without an answer has an unknown outcome, and the screen says so. [refusal.ts](apps/web/src/lib/refusal.ts) decides what counts as a refusal.

@@ -107,6 +107,11 @@ impl Versions {
     pub(crate) fn new(config: &ServerConfig) -> Self {
         #[expect(clippy::expect_used, reason = "Cargo does not build another one")]
         let running = env!("CARGO_PKG_VERSION").parse().expect("a version");
+        Self::of(running, config)
+    }
+
+    /// As if this version ran, so that a test can have a list with a newer one.
+    pub(crate) fn of(running: Version, config: &ServerConfig) -> Self {
         Self(Arc::new(Inner {
             running,
             updater: Updater::new(config),

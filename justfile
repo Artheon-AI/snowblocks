@@ -37,6 +37,10 @@ check-sql:
 check-kills:
     bun run scripts/check-kills.ts
 
+# Check that no journey and no script expects our version as text, which the next release would break.
+check-versions:
+    bun run scripts/check-versions.ts
+
 # Check that each ready-made app has its logo and an address, and that none that shipped is missing.
 check-catalog:
     bun run scripts/check-catalog.ts

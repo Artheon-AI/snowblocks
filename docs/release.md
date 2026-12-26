@@ -63,10 +63,12 @@ Only an owner of the repository can do this. Nothing here is done by a script, a
 
 ```sh
 brew install minisign
-minisign -G -p minisign.pub -s snowblocks.key
+minisign -G -E -p minisign.pub -s snowblocks.key
 ```
 
-Choose a long password. Keep `snowblocks.key` on a medium that is offline and the password in a password manager, apart from each other. Without both, no installed Snowblocks can ever get an update again, and everyone has to install it anew. If a stranger gets them, everyone has to do that as well.
+`-E` makes the kind of key that our programs and the release understand. Without it, Minisign 2 makes a newer kind, and the release refuses it.
+
+Choose a long password. Keep a copy of `snowblocks.key` and of the password where only the people who release can reach them, such as a password manager, and sign a file with what you read back from there before you trust it. Two separate places are safer than one. Without both, no installed Snowblocks can ever get an update again, and everyone has to install it anew. If a stranger gets them, everyone has to do that as well.
 
 **2. The public half.** Put `minisign.pub` as it is into `releases/minisign.pub` with a pull request. Programs are built to trust only this key.
 

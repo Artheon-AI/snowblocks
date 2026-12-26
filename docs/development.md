@@ -42,7 +42,7 @@ To try the first setup, run `just stop`, `just reset-db` and `just dev`, then `j
 
 ### Several checkouts
 
-Each checkout has its own database, and its ports are in its `.env`. In a Git worktree `just setup` chooses two free ports. A second clone gets the usual 3001 and 5173, so change `SNOWBLOCKS_PORT` and `SNOWBLOCKS_WEB_PORT` in its `.env` by hand if both should run. A variable in front of a command counts more than `.env`. [.env.example](../.env.example) explains the settings.
+Each checkout has its own database, and its ports are in its `.env`. In a Git worktree `just setup` chooses two free ports. `just worktree NAME` makes a worktree beside the main checkout, on a new branch and set up. On a Mac it starts with what this checkout has built, so build here first. `git worktree remove` takes it away again. A second clone gets the usual 3001 and 5173, so change `SNOWBLOCKS_PORT` and `SNOWBLOCKS_WEB_PORT` in its `.env` by hand if both should run. A variable in front of a command counts more than `.env`. [.env.example](../.env.example) explains the settings.
 
 ### PostgreSQL
 

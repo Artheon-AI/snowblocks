@@ -34,7 +34,9 @@ struct Releases {
 impl Releases {
     async fn open() -> Self {
         let folder = folder("releases");
-        let files = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/release/tests/files");
+        // Asked while it runs, because just worktree copies the program into other checkouts.
+        let files = Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap())
+            .join("../../crates/release/tests/files");
         let to = folder.join("latest/download");
         std::fs::create_dir_all(&to).unwrap();
         for name in ["versions.json", "versions.json.minisig"] {

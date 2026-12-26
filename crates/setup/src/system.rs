@@ -374,6 +374,23 @@ pub(crate) fn parts(version: &str) -> Vec<u32> {
     numbers.collect()
 }
 
+/// This program as somebody else, for an administrator. It gets all groups of their account and what
+/// is set in its environment. sudo would decide by its own settings what of that stays.
+pub(crate) fn as_account(name: &str, program: &Path) -> Command {
+    let mut command;
+    if cfg!(target_os = "macos") {
+        command = Command::new("/usr/bin/su");
+        // `-m` takes the shell of whoever asks, because the accounts of services have none.
+        command.env("SHELL", "/bin/sh");
+        command.args(["-m", name, "-c", r#"exec "$0" "$@""#]);
+    } else {
+        command = Command::new("runuser");
+        command.args(["-u", name, "--"]);
+    }
+    command.arg(program);
+    command
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

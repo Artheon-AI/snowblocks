@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO client_grants (session_id, code_hash, challenge, port, expires_at)\n        SELECT s.id, $4, $5, $6, clock_timestamp() + interval '1 minute'\n        FROM active_session($1,$2,$3) actor JOIN sessions s ON s.id = actor.id\n        -- Only a browser session may approve another client.\n        WHERE s.kind = 'browser'\n        ON CONFLICT (session_id) DO UPDATE SET code_hash = excluded.code_hash,\n            challenge = excluded.challenge, port = excluded.port,\n            expires_at = excluded.expires_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Text",
+        "Bytea",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b3bb6582151905dfc560f2d215c2b22cf2a23407c752c6b884a7039a6ac8f182"
+}

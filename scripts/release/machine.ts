@@ -19,7 +19,7 @@ export type Answer = [string, string];
  */
 export type User = "person" | "owner" | "script";
 export type Machine = {
-  /** Such as debian-12, or mac. */
+  /** Such as debian-12, mac or whole-mac. */
   name: string;
   system: SystemName;
   /** The name or address at which the machine reaches this computer. */
@@ -30,7 +30,7 @@ export type Machine = {
   run: (script: string, user?: User) => Promise<Said>;
   /** The same in a terminal, where each question gets its answer. */
   terminal: (script: string, answers?: Answer[], user?: User) => Promise<Said>;
-  /** The same as the administrator. A Mac refuses, because this one belongs to somebody. */
+  /** The same as the administrator. A Mac refuses, unless it is thrown away afterwards. */
   root: (script: string) => Promise<Said>;
   /** Copy a file of this computer there, for the administrator. */
   put: (file: string, place: string) => void;
@@ -54,6 +54,12 @@ const linuxes = [
   // Whoever has Docker, with the oldest Compose that our file promises to work with.
   { name: withDocker, image: "debian:13-slim", gets: "curl docker-cli docker-compose docker.io" },
 ];
+/**
+ * A Mac on which everything belongs to the machine: accounts, services and folders. Only when named,
+ * and only on a computer that GitHub makes for one job and throws away. Never on that of a person,
+ * also not one that somebody lets GitHub use.
+ */
+export const wholeMac = "whole-mac";
 const mac = process.platform === "darwin";
 export const machines = [
   ...linuxes.map(({ name }) => name).filter((name) => name !== tooOld),
@@ -211,9 +217,12 @@ async function container(name: string, system: SystemName): Promise<Machine> {
 
 /**
  * Not another computer, but another home, and nothing in the environment that leads to the real one.
- * A server here belongs to whoever runs this, never to the machine.
+ * A server here belongs to whoever runs this, and never to the machine unless that is `whole`.
+ * The check for that is no protection: it keeps people from starting it on their own Mac by mistake.
  */
-function folder(): Machine {
+function folder(whole = false): Machine {
+  if (whole && !(mac && process.env["RUNNER_ENVIRONMENT"] === "github-hosted"))
+    throw new Error(`${wholeMac} changes the whole machine, so it runs only on a Mac of GitHub.`);
   const name = ownName();
   const top = mkdtempSync("/tmp/snowblocks-");
   // A run that is killed leaves it, and the next run of any suite removes it.
@@ -229,20 +238,23 @@ function folder(): Machine {
     // Checks put into the first one what stands in for something of this Mac.
     PATH: `${work}/bin:/usr/bin:/bin:/usr/sbin:/sbin`,
     SHELL: "/bin/zsh",
-    SNOWBLOCKS_OWN_SERVER: name,
+    ...(!whole && { SNOWBLOCKS_OWN_SERVER: name }),
     TERM: "xterm",
     TMPDIR: work,
     USER: "person",
   } as unknown as NodeJS.ProcessEnv;
   const at = (script: string) => ["-c", `cd "$HOME" && ${script}`];
   return {
-    name: "mac",
+    name: whole ? wholeMac : "mac",
     system: ownSystem(),
     host: "127.0.0.1",
     work,
-    run: (script) => say("/bin/sh", at(script), env),
+    run: (script) => say("/bin/sh", at(script), env, 3),
     terminal: (script, answers = []) => talk(["/bin/sh", ...at(script)], answers, env),
-    root: () => Promise.reject(new Error("No test changes this Mac.")),
+    root: (script) =>
+      whole
+        ? say("sudo", ["-n", "/bin/sh", "-c", script], env)
+        : Promise.reject(new Error("No test changes this Mac.")),
     put: () => {
       throw new Error("No test changes this Mac.");
     },
@@ -260,6 +272,7 @@ function folder(): Machine {
 
 let clean = false;
 export async function open(name: string, system = ownLinux()): Promise<Machine> {
+  if (name === wholeMac) return folder(true);
   if (name === "mac") {
     endLeftOvers();
     return folder();

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE installation SET claimed = true",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "9a027c63521b6ce8ce233fbbeea8dc3eea1075f04fb0e76c19b4f9a5fd29d16c"
+}

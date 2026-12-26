@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM sessions WHERE kind = 'browser'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "57abe770dc6ce3d34d5a33df3a922114ccd6b3c21e4126519285b177f5c576ba"
+}

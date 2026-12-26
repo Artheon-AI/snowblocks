@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE agents SET used_at = clock_timestamp() - make_interval(days => $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "954a6128129430bf118e2d1c7ce8146904bd663c62d5fb7d8ed6c5df61a100b9"
+}

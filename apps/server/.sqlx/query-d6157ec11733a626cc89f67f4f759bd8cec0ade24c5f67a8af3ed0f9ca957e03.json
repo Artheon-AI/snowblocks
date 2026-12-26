@@ -1,0 +1,51 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.id::text AS \"id!\", s.id = actor.id AS \"current!\", s.device,\n            to_char(s.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')\n                AS \"created_at!\"\n        FROM active_session($1,$2,$3) actor\n        JOIN sessions s ON s.account_id = actor.account_id\n        WHERE s.expires_at > statement_timestamp() AND s.kind <> 'agent'\n        ORDER BY 2 DESC, s.created_at DESC, s.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "current!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "device",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "device"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      false,
+      null
+    ]
+  },
+  "hash": "d6157ec11733a626cc89f67f4f759bd8cec0ade24c5f67a8af3ed0f9ca957e03"
+}

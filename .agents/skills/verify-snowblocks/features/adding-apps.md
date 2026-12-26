@@ -16,10 +16,18 @@ One window lists the apps that Snowblocks knows. People tick what they use, and 
 
 - The plus at the end of the rail. For the Owner and Admins it is **Add a block**, for everyone else **Add to your rail**. On a narrow screen it is behind **Open navigation**.
 - The same words in search, with Cmd+K or Ctrl+K.
-- **Add the apps you use** in **Get started**. The window has that name there.
+- **Browse apps** under **Add the apps you use** in **Get started**. The window has the name of the step there.
 - **Add a block** in **Settings**, then **Workspace**, then **Blocks**. The window takes the place of Settings, and closing it leads back.
 
 The command line adds one app at a time. See [Blocks and personal layouts](blocks-and-layouts.md).
+
+## Commands and tools
+
+| Command | Tool |
+| --- | --- |
+| `block apps` | `block_apps` |
+
+The others for blocks are under [Blocks and personal layouts](blocks-and-layouts.md#commands-and-tools).
 
 ## Driving it
 
@@ -46,7 +54,7 @@ In a new workspace, the first step of **Get started** opens the same window:
 just snowblocks workspace create Depot --as adam
 ```
 
-As `adam`, switch to Depot, choose **Get started** at the top of the rail, then **Add the apps you use**. Tick **Gmail**, choose **Just me** and add it. The step is still to do, and `block list` as Adam has Gmail as personal. Open the window again, tick **HubSpot** and **Slack** and add them for everyone. The step is done and says **2 apps are on the rail.**
+As `adam`, switch to Depot, choose **Get started** at the top of the rail, then **Browse apps**. Tick **Gmail**, choose **Just me** and add it. The step is still to do, and `block list` as Adam has Gmail as personal. Open the window again, tick **HubSpot** and **Slack** and add them for everyone. The step is done and says **2 apps are on the rail.**
 
 ```sh
 just snowblocks block list -w Depot --as adam

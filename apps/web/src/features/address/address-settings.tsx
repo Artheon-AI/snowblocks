@@ -38,7 +38,7 @@ export function AddressSettings({ client, actor, admin, signedOut, recheck }: Pr
   const cache = useQueryClient();
   const desktop = useDesktop();
   const place = { client, actor, signedOut: () => whileShown(signedOut) };
-  const { hosts, domain, ip } = useAddresses(client, actor, place.signedOut);
+  const { hosts, reach, domain, ip } = useAddresses(client, actor, place.signedOut);
   const [changing, setChanging] = useState(false);
   /** It was added a moment ago. */
   const [added, setAdded] = useState(false);
@@ -90,7 +90,7 @@ export function AddressSettings({ client, actor, admin, signedOut, recheck }: Pr
       >
         {!hosts.length && <Row title="This machine" note="Nobody else can open it" />}
         {hosts.map((address) => (
-          <Row key={address} title={address} note={noteOf(address)}>
+          <Row key={address} title={address} note={noteOf(address, reach)}>
             <CopyButton text={"https://" + address} what={address} />
             {address === domain && changeable && !desktop && (
               <Menu.Root>
@@ -277,7 +277,11 @@ function AddDomain({
           </p>
         )}
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-hair pt-(--space-4)">
-          <p role="status" className="mr-auto flex items-center gap-2 text-text-2">
+          {/* On a phone it has a line of its own, as long as it says something. */}
+          <p
+            role="status"
+            className="mr-auto flex items-center gap-2 text-text-2 empty:absolute max-sm:w-full"
+          >
             {looking && (
               <>
                 <LoaderCircle aria-hidden className="size-4 animate-spin" />
@@ -287,7 +291,7 @@ function AddDomain({
           </p>
           <Button
             variant="ghost"
-            className="max-sm:h-11"
+            className="max-sm:h-11 max-sm:flex-1"
             onClick={() => {
               stop.current?.abort();
               setLooking(false);
@@ -299,7 +303,7 @@ function AddDomain({
             Cancel
           </Button>
           <Button
-            className="max-sm:h-11"
+            className="max-sm:h-11 max-sm:flex-1"
             disabled={looking}
             focusableWhenDisabled
             onClick={() => void look(domain)}

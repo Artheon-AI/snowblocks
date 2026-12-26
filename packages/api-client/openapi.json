@@ -1180,6 +1180,306 @@
         }
       }
     },
+    "/api/agent-access/answer": {
+      "post": {
+        "tags": [
+          "clients"
+        ],
+        "summary": "Lets an agent work as the person, or refuses it.",
+        "operationId": "answerAgent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerAgent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Allowed or refused, now or by the same answer before.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnsweredAgent"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a browser session may allow an agent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent-access/preview": {
+      "post": {
+        "tags": [
+          "clients"
+        ],
+        "summary": "Shows which agent asks to work as the person, and where its access goes. Changes nothing.",
+        "operationId": "previewAgent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenAgent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not available to a native client.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents": {
+      "post": {
+        "tags": [
+          "clients"
+        ],
+        "summary": "Lists the agents that work for the person.",
+        "operationId": "listAgents",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountContext"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Agent"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/disconnect": {
+      "post": {
+        "tags": [
+          "clients"
+        ],
+        "summary": "Disconnects one of the person's agents. It can do nothing from then on.",
+        "operationId": "disconnectAgent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisconnectAgent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "None of the person's agents has this ID any more."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/claim": {
       "post": {
         "tags": [
@@ -5114,6 +5414,9 @@
       },
       "Addresses": {
         "type": "object",
+        "required": [
+          "reach"
+        ],
         "properties": {
           "address": {
             "type": [
@@ -5128,8 +5431,97 @@
               "null"
             ],
             "description": "The domain that an instance administrator set, such as `crm.example.com`. New links lead\nthere. Only an instance at an IP address has one."
+          },
+          "reach": {
+            "$ref": "#/components/schemas/Reach"
           }
         }
+      },
+      "Agent": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "created_at",
+          "used_at",
+          "current"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "current": {
+            "type": "boolean",
+            "description": "Whether it is the one that asks."
+          },
+          "goes_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The website that has the access. None for a program on the person's machine."
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "What it calls itself. Nobody checked that."
+          },
+          "used_at": {
+            "type": "string",
+            "description": "When it last asked for something, to about a minute."
+          }
+        }
+      },
+      "AgentPreview": {
+        "type": "object",
+        "required": [
+          "name",
+          "address",
+          "expires_at"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "The address of the instance that it wants to use, as a browser shows it."
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "goes_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The website that gets the access. Without one it is a program on the machine of whoever\nopened the link."
+          },
+          "name": {
+            "type": "string",
+            "description": "The program says so, and nobody checked it."
+          }
+        }
+      },
+      "AnswerAgent": {
+        "type": "object",
+        "required": [
+          "actor",
+          "request",
+          "allow"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "allow": {
+            "type": "boolean"
+          },
+          "request": {
+            "type": "string",
+            "description": "The last part of the link."
+          }
+        },
+        "additionalProperties": false
       },
       "AnswerTerminal": {
         "type": "object",
@@ -5151,6 +5543,18 @@
           }
         },
         "additionalProperties": false
+      },
+      "AnsweredAgent": {
+        "type": "object",
+        "properties": {
+          "go_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the browser goes now, so that the program hears of it. Nowhere after a website was\nrefused, or once the program has its access."
+          }
+        }
       },
       "ApproveClient": {
         "type": "object",
@@ -5942,6 +6346,22 @@
             }
           }
         }
+      },
+      "DisconnectAgent": {
+        "type": "object",
+        "required": [
+          "actor",
+          "agent_id"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "agent_id": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "DismissVersionNotice": {
         "type": "object",
@@ -7525,6 +7945,23 @@
           }
         }
       },
+      "OpenAgent": {
+        "type": "object",
+        "required": [
+          "actor",
+          "request"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/AccountContext"
+          },
+          "request": {
+            "type": "string",
+            "description": "The last part of the link."
+          }
+        },
+        "additionalProperties": false
+      },
       "OpenReset": {
         "type": "object",
         "required": [
@@ -7635,6 +8072,15 @@
           }
         },
         "additionalProperties": false
+      },
+      "Reach": {
+        "type": "string",
+        "description": "From where the instance can be reached, as far as its own address tells. A domain that someone\nadded leads to the same machine, so it changes nothing about this.",
+        "enum": [
+          "machine",
+          "network",
+          "internet"
+        ]
       },
       "ReadBlocks": {
         "type": "object",

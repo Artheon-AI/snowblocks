@@ -32,7 +32,7 @@ Every address but this machine needs HTTPS with a valid certificate. There is no
 
 ### Signing in with a link and a code
 
-`snowblocks login` shows a link and a code. The person opens the link in a browser on any device, compares the code and allows it. It works through SSH, and an agent can hand the link to its person. The terminal then has a session of its own, which can be ended like any other. It can do everything the person can. Limited access for agents is still to come.
+`snowblocks login` shows a link and a code. The person opens the link in a browser on any device, compares the code and allows it. It works through SSH, and an agent can hand the link to its person. The terminal then has a session of its own, which can be ended like any other. It can do everything the person can. An agent without a terminal has [a way of its own](0011-agents.md), which can do less.
 
 The terminal keeps a secret and sends only its digest. Only the secret collects the session, once and within ten minutes, so the link and the code open no account. Someone else at the instance who sees the link can still allow it as themselves, so `login` says as whom the terminal is signed in. Only a browser session can allow it, so one stolen session of a terminal cannot make more.
 

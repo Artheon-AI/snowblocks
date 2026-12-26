@@ -299,7 +299,7 @@ function MemberRow({
           <p className="text-xs text-pretty wrap-anywhere text-text-2">
             {reset.by
               ? `Set a new password on ${day(reset.at)} with a link from ${called(reset.by)}`
-              : `Password replaced on ${day(reset.at)} on the computer that runs Snowblocks`}
+              : `Password replaced on ${day(reset.at)} on the machine that runs Snowblocks`}
           </p>
         )}
       </div>

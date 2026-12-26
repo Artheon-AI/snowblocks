@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE agent_clients SET created_at = created_at - interval '25 hours'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "842875910c0c58b2f438446cda5deefe249c13639e431dc45cc8547c0a271b13"
+}

@@ -97,11 +97,20 @@ export async function checkInstanceCommands(a: Postgres, b: Postgres) {
   }
 
   // Without any sign-in it says how to get one, also to a person.
-  const start = await done<{ signed_in: boolean; next_command: string }>([]);
+  const { next, ...start } = await done<{ next: string }>([]);
   assert.deepEqual(start, { signed_in: false, next_command: "snowblocks login ADDRESS" });
+  assert.match(next, /install one on this machine with snowblocks setup/);
   const hello = await inTerminal([], { url: "", program: released, cwd: work });
-  assert.match(hello.text, /Nobody is signed in here yet[^]*\n {2}snowblocks login ADDRESS\n/);
+  assert.match(
+    hello.text,
+    /Nobody is signed in here yet[^]*\n {2}snowblocks login ADDRESS\n[^]*\n {2}snowblocks setup\n/,
+  );
   await fails("no_address", ["block", "list"]);
+  // While a login waits, that is what to go on with, whatever someone typed.
+  const early = { env: settings("early") };
+  const asked = await done<{ next_command: string }>(["login", own.url], early);
+  const waits = await fails("no_address", ["block", "list"], early);
+  assert.equal(waits.next_command, asked.next_command);
 
   // With one instance it is that one, and with several workspaces nobody guesses.
   assert(!("needs_on" in (await login(own, first))));

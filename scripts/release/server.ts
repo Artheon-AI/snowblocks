@@ -35,9 +35,9 @@ export const command = (words: string) => `${installed} server ${words}`;
 export async function server(
   { machine }: Place,
   words: string,
-  { code = 0, user = "script" as User, input = "" } = {},
+  { code = 0, user = "script" as User, input = "", set = "" } = {},
 ) {
-  const line = `${input && `printf '%s\\n' '${input}' | `}${command(words)}`;
+  const line = `${input && `printf '%s\\n' '${input}' | `}${set} ${command(words)}`;
   const { status, output } = await machine.run(line, user);
   const said = `${machine.name}: server ${words}\n${output}`;
   assert.equal(status, code, said);
@@ -427,8 +427,13 @@ async function removes(
   assert.match(unsure.next, /data stays in \/var\/lib\/snowblocks/);
   await isWell(place);
   if (how === "read") {
-    const gone = await server(place, "uninstall --yes");
+    // The program becomes an administrator on the way, and still knows where this person has them.
+    const gone = await server(place, "uninstall --yes", { set: "SNOWBLOCKS_CONFIG_DIR=signed/in" });
     assert.deepEqual([gone.data, gone.left], ["kept", []], gone.said);
+    assert.match(
+      gone.next!,
+      /snowblocks logout ADDRESS\. To remove the command too, run (rm -rf .* \/\S+\/signed\/in\/sign-ins\.json$|brew uninstall )/,
+    );
   } else {
     const declined = await terminal("uninstall", [["[Y/n]", "n"]]);
     assert.match(shown(declined.output), /Nothing was changed/);
@@ -554,6 +559,7 @@ export async function hasNoWebServer(place: Place) {
   const answer = await server(place, "status", { user: "person" });
   assert.deepEqual(states(answer), { database: "runs", snowblocks: "runs" }, answer.said);
   assert.equal(answer.has_account, false);
+  assert.equal(answer.next_command, "snowblocks server setup-code");
   await refuses(place, "logs web", "no_such_service", "another way");
 }
 

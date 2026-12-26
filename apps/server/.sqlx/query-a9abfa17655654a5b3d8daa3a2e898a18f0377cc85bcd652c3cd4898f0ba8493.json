@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT g.id, g.used_at < statement_timestamp() - interval '1 minute' AS \"stale!\"\n        FROM sessions s JOIN agents g ON g.id = s.agent_id JOIN agent_clients c ON c.id = g.client_id\n        WHERE s.token_hash = $1 AND s.expires_at > statement_timestamp() AND c.address = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "agents",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "stale!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "a9abfa17655654a5b3d8daa3a2e898a18f0377cc85bcd652c3cd4898f0ba8493"
+}

@@ -3,8 +3,10 @@
 //!
 //! Each test makes a business of its own, so they can run side by side in one database.
 mod accounts;
+mod actions;
 mod address;
 mod administrators;
+mod agents;
 mod invitations;
 mod names;
 mod overlap;
@@ -19,13 +21,20 @@ use std::time::Duration;
 
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use snowblocks_local::is_local_authority;
 use tokio::time::sleep;
 use uuid::Uuid;
 
 use crate::platform::{
     AccountContext, Change, Database, Failure, Operation, Recorded, Role, Taken, Turn,
-    WorkspaceContext, digest, secret,
+    WorkspaceContext, digest, secret, session_name,
 };
+
+/// What a browser sends to this address for whoever is signed in with this session.
+fn cookie(db: &Database, host: &str, session: &str) -> String {
+    let is_plain = is_local_authority("http", host);
+    format!("{}={session}", session_name(db.id().unwrap(), is_plain))
+}
 
 /// Connect like the server does. Each has connections of its own.
 async fn connect() -> Database {
@@ -169,8 +178,8 @@ fn context(
 /// Give this account a session with this token, unless it still has it.
 async fn sign_in(db: &Database, account: Uuid, token: &str) {
     sqlx::query!(
-        "INSERT INTO sessions (account_id, token_hash, expires_at)
-        VALUES ($1, $2, now() + interval '1 day') ON CONFLICT DO NOTHING",
+        "INSERT INTO sessions (account_id, token_hash, expires_at, kind)
+        VALUES ($1, $2, now() + interval '1 day', 'browser') ON CONFLICT DO NOTHING",
         account,
         digest(token),
     )

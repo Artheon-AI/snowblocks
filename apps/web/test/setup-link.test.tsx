@@ -1,5 +1,5 @@
 import { createClientWith } from "@snowblocks/api-client";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it } from "vitest";
 
@@ -43,6 +43,24 @@ it("uses the code of a newer link after an earlier one was refused", async () =>
   await userEvent.click(create);
   await screen.findByLabelText("Setup code");
   expect(codes).toEqual(["old", "new"]);
+});
+
+it("begins at the first thing to type, which is the code if no link brought it", async () => {
+  open("setup_required");
+  const code = await screen.findByLabelText("Setup code");
+  await waitFor(() => expect(document.activeElement).toBe(code));
+  act(() => setups.hold(link("code")));
+  await screen.findByRole("heading", { name: "Create your account" });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Username")));
+});
+
+it("offers to join only where somebody could have been invited", async () => {
+  open("setup_required");
+  await screen.findByLabelText("Setup code");
+  expect(screen.queryByRole("link", { name: /^Join/ })).toBeNull();
+  cleanup();
+  open("claimed");
+  await screen.findByRole("link", { name: "Join or create a workspace" });
 });
 
 it("never sends someone with a link for another instance to the sign-in of this one", async () => {

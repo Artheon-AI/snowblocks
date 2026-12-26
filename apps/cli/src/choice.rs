@@ -18,7 +18,7 @@ use crate::store::Saved;
 
 /// The instance in the environment, as `--on` takes it.
 const ON: &str = "SNOWBLOCKS_ON";
-const WORKSPACE: &str = "SNOWBLOCKS_WORKSPACE";
+pub(crate) const WORKSPACE: &str = "SNOWBLOCKS_WORKSPACE";
 /// The setting of a folder and everything in it. It can come with a cloned repository, so it only
 /// chooses between instances that the person has signed in to.
 const FILE: &str = ".snowblocks.json";
@@ -46,7 +46,7 @@ impl Because {
     pub(crate) const ENVIRONMENT: &str = "environment";
 
     /// Add it to an answer. `variable` is its name in the environment.
-    fn describe(&self, variable: &str, chosen: &mut Value) {
+    pub(crate) fn describe(&self, variable: &str, chosen: &mut Value) {
         chosen["because"] = match self {
             Self::Option => "option",
             Self::Environment => {
@@ -62,6 +62,15 @@ impl Because {
             Self::Only => "only",
         }
         .into();
+    }
+
+    /// Where the name of a workspace stands that was chosen by it, unless someone just typed it.
+    pub(crate) fn source(&self) -> Option<String> {
+        match self {
+            Self::Environment => Some(WORKSPACE.to_owned()),
+            Self::Folder(file) => Some(file.display().to_string()),
+            _ => None,
+        }
     }
 }
 
@@ -88,11 +97,14 @@ impl Choice {
         chosen
     }
 
+    /// The workspace in an answer, without why it was chosen.
+    pub(crate) fn named_only(workspace: &Value) -> Value {
+        json!({ "workspace_id": workspace["workspace_id"], "name": workspace["name"] })
+    }
+
     /// As an answer shows the workspace.
     pub(crate) fn workspace(workspace: &Value, because: &Because) -> Value {
-        let mut chosen = json!({
-            "workspace_id": workspace["workspace_id"], "name": workspace["name"],
-        });
+        let mut chosen = Self::named_only(workspace);
         because.describe(WORKSPACE, &mut chosen);
         chosen
     }
@@ -248,7 +260,11 @@ pub(crate) fn workspace(
             return Problem::new(
                 NO_WORKSPACE,
                 "You belong to no workspace yet.",
-                "Ask someone to invite you, or create one if you administer the instance.",
+                format!(
+                    "Ask someone to invite you, or create one with {} if you administer the \
+                     instance.",
+                    app.here().command("workspace create NAME")
+                ),
             );
         }
         Problem::new(
@@ -258,17 +274,6 @@ pub(crate) fn workspace(
         )
         .with("choices", listed())
     })
-}
-
-/// Say where a name comes from that fits nothing, unless someone just typed it.
-pub(crate) fn blamed(mut problem: Problem, because: &Because) -> Problem {
-    let from = match because {
-        Because::Environment => WORKSPACE.to_owned(),
-        Because::Folder(file) => file.display().to_string(),
-        _ => return problem,
-    };
-    problem.message = format!("{} The name comes from {from}.", problem.message);
-    problem
 }
 
 /// Where a command acted, from its answer, as in `North (your default) at blocks.example.com`.

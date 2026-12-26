@@ -1,4 +1,5 @@
 //! Puts the routes of every feature behind the guards they need, and describes them all.
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use axum::extract::{DefaultBodyLimit, MatchedPath, Request};
@@ -6,6 +7,7 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Router};
 use http::{Method, header};
+use snowblocks_actions::{Operation, operations};
 use tower::ServiceBuilder;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tracing::Instrument;
@@ -18,7 +20,7 @@ use crate::door::{self, Door};
 use crate::origin::{self, Origins};
 use crate::platform::{Database, Failure};
 use crate::versions::{self, Versions};
-use crate::{address, blocks, health, pictures, web, workspaces};
+use crate::{address, agents, blocks, health, pictures, web, workspaces};
 
 async fn trace_request(request: Request, next: Next) -> Response {
     static NEXT_ID: AtomicU64 = AtomicU64::new(1);
@@ -70,12 +72,19 @@ fn api() -> OpenApiRouter<Database> {
             origin::same_origin(ClaimError::InvalidCode, request, next)
         }));
     let private = accounts::credential_routes()
+        .merge(agents::credential_routes())
         .merge(workspaces::credential_routes())
         // Applies only to the routes above.
         .route_layer(middleware::from_fn(|request, next| {
             origin::no_native_credential(Failure::Forbidden, request, next)
         }))
+        .merge(
+            accounts::password_routes()
+                .merge(workspaces::owner_routes())
+                .route_layer(middleware::from_fn(origin::no_agent)),
+        )
         .merge(accounts::routes())
+        .merge(agents::routes())
         .merge(address::routes())
         .merge(versions::routes())
         .merge(workspaces::routes())
@@ -92,13 +101,13 @@ fn api() -> OpenApiRouter<Database> {
         .merge(private)
 }
 
-/// Builds the Axum router with structured request tracing and explicit origin policy.
-pub(crate) fn router(
+/// Everything that is behind every guard, and what it can do. The steps of an agent go in here.
+pub(crate) fn inside(
     config: &ServerConfig,
     origins: Origins,
     versions: Versions,
     instance: Database,
-) -> Router {
+) -> (Router, Arc<[Operation]>) {
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list(config.allowed_origins.clone()))
         .allow_methods([Method::GET, Method::OPTIONS])
@@ -113,15 +122,53 @@ pub(crate) fn router(
         .layer(Extension(versions))
         .layer(middleware::from_fn_with_state(door, door::keep_out));
 
-    let (router, _) = api().split_for_parts();
+    let (router, document) = api().split_for_parts();
+    let programs = agents::protocol_routes().route_layer(middleware::from_fn(not_another_page));
+    let router = router.merge(agents::open_routes()).merge(programs);
     let router = match &config.web_dir {
         Some(dir) => router.merge(web::client(dir)),
         None => router,
     };
-    router
+    let router = router
         .layer(DefaultBodyLimit::max(8192))
         .with_state(instance)
-        .layer(middleware)
+        .layer(middleware);
+    (router, described(&document))
+}
+
+/// Builds the Axum router with structured request tracing and explicit origin policy.
+pub(crate) fn router(
+    config: &ServerConfig,
+    origins: Origins,
+    versions: Versions,
+    instance: Database,
+) -> Router {
+    let (inside, operations) = inside(config, origins.clone(), versions, instance.clone());
+    let door = Door::new(config.update.clone());
+    // An agent works inside, on the same routes with the same guards as everyone else.
+    agents::mcp(instance.clone(), inside.clone(), operations)
+        .route_layer(middleware::from_fn(not_another_page))
+        // It looks up who an agent is before it takes a step inside.
+        .route_layer(middleware::from_fn_with_state(door, door::keep_out))
+        .layer(middleware::from_fn_with_state(origins, origin::known_host))
+        .layer(middleware::from_fn(trace_request))
+        .merge(inside)
+        .layer(middleware::from_fn_with_state(
+            instance,
+            origin::from_outside,
+        ))
+}
+
+/// Programs send no page they came from. A browser does, and then it has to be ours.
+async fn not_another_page(request: Request, next: Next) -> Response {
+    origin::same_origin(Failure::Forbidden, request, next).await
+}
+
+/// What an action needs to know about the operations it runs.
+fn described(document: &utoipa::openapi::OpenApi) -> Arc<[Operation]> {
+    #[expect(clippy::expect_used, reason = "our own description is always JSON")]
+    let document = serde_json::to_value(document).expect("The description of the API is no JSON");
+    operations(&document).into()
 }
 
 /// Builds the deterministic `OpenAPI` document for the server's HTTP operations.

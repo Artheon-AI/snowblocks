@@ -2,121 +2,57 @@
 //! gets the next one from wherever they are. On the machine itself, `server update` does it too.
 use std::time::Duration;
 
-use clap::{Arg, ArgAction};
+use clap::Arg;
 use serde_json::{Value, json};
+use snowblocks_actions::version as shared;
 use tokio::time::{Instant, sleep};
 
 use crate::ask::{agrees, someone_answers};
+use crate::levels::is_behind;
 use crate::outcome::{Outcome, Problem};
 use crate::output::{self, Here};
 use crate::setup::stopped;
-use crate::table::{Entry, Group, Refusal};
+use crate::terminal::{Entry, Group};
 use crate::text::{Row, Text};
 use crate::work::Work;
 
-const WHO: &str = "Only an instance administrator can do this.";
-const NO_UPDATER: &str = "Nothing here can update this instance, because it was not installed with \
-                          snowblocks setup.";
-const ASK: &str = "Ask the person who runs it.";
 /// How often it looks how far the update is.
 const PAUSE: Duration = Duration::from_secs(1);
 /// Longer than an update takes, also over a slow connection.
 const LONGEST: Duration = Duration::from_mins(40);
 
 pub(crate) const GROUP: Group = Group {
-    name: "version",
-    about: "Shows which version the instance runs, and updates the instance.",
+    of: &shared::GROUP,
+    help: "",
     commands: &[
-        Entry {
-            name: "show",
-            about: "Shows the version, a newer one, and how the last update went.",
-            help: "",
-            operations: &["getVersion"],
-            who: "Only an instance administrator can see this.",
-            look: None,
-            options: Vec::new,
-            run: |work| Box::pin(show(work)),
-            text: shown,
-        },
-        Entry {
-            name: "check",
-            about: "Looks for a newer version now.",
-            help: "The server asks GitHub, where the releases are. It says nothing about itself, \
-                   and GitHub sees its address.",
-            operations: &["checkVersion"],
-            who: WHO,
-            look: None,
-            options: Vec::new,
-            run: |work| Box::pin(check(work)),
-            text: shown,
-        },
-        Entry {
-            name: "daily",
-            about: "Lets the server look for a newer version once a day, or not.",
-            help: "It does unless you turn it off. The server asks GitHub, where the releases \
-                   are. It says nothing about itself, and GitHub sees its address.\n\n\
-                   Example:\n  NAME version daily off",
-            operations: &["setDailyCheck"],
-            who: WHO,
-            look: Some("version show"),
-            options: || {
-                let arg = Arg::new("wanted").value_name("WANTED").required(true);
-                vec![arg.value_parser(["on", "off"]).help("Whether it looks")]
-            },
-            run: |work| Box::pin(daily(work)),
-            text: turned,
-        },
-        Entry {
-            name: "update",
-            about: "Updates the instance to the newest version.",
-            help: "Nobody can use Snowblocks for about a minute. If the update does not work, the \
-                   version from before comes back with all data.\n\n\
-                   In a terminal it asks first. Elsewhere, add --yes. It goes on if you end this \
-                   command, and version show says how it went.\n\n\
-                   It updates the instance. The program on this machine stays as it is, and NAME \
-                   update is for that.",
-            operations: &["startUpdate"],
-            who: WHO,
-            look: Some("version show"),
-            options: || {
-                let arg = Arg::new("yes").long("yes").short('y');
-                vec![arg.action(ArgAction::SetTrue).help("Do it without asking")]
-            },
-            run: |work| Box::pin(update(work)),
-            text: updated,
-        },
-    ],
-    refusals: &[
-        Refusal {
-            reason: "no_updater",
-            message: NO_UPDATER,
-            next: ASK,
-        },
-        Refusal {
-            reason: "no_releases",
-            message: "Nothing answered where the releases are, so nobody knows whether there is a \
-                      newer version.",
-            next: "Check that the server has a connection to the internet, then run it again.",
-        },
-        Refusal {
-            reason: "release_refused",
-            message: "What answered where the releases are is not signed by Snowblocks, so nothing \
-                      in it was used.",
-            next: "Look again later. If it stays like this, something between the server and \
-                   GitHub changes what it gets.",
-        },
+        Entry::of(&shared::SHOW, "", &[], shown),
+        Entry::of(&shared::CHECK, "", &[], shown),
+        Entry::of(
+            &shared::DAILY,
+            "Example:\n  NAME version daily off",
+            &["wanted"],
+            turned,
+        )
+        .by(|work| Box::pin(daily(work))),
+        Entry::of(
+            &shared::UPDATE,
+            "In a terminal it asks first. Elsewhere, add --yes. It goes on if you end this \
+             command, and version show says how it went.\n\n\
+             It updates the instance. The program on this machine stays as it is, and NAME update \
+             is for that.",
+            &[],
+            updated,
+        )
+        .with(|options| {
+            let short = |option: Arg| match option.get_id().as_str() {
+                "yes" => option.short('y'),
+                _ => option,
+            };
+            options.into_iter().map(short).collect()
+        })
+        .by(|work| Box::pin(update(work))),
     ],
 };
-
-async fn show(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let actor = work.actor().await?;
-    work.call("getVersion", json!({ "actor": actor })).await
-}
-
-async fn check(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let actor = work.actor().await?;
-    work.call("checkVersion", json!({ "actor": actor })).await
-}
 
 async fn daily(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let daily = work.text("wanted") == Some("on");
@@ -157,31 +93,53 @@ async fn update(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let after = loop {
         // Each time, because it can take a while to download before nobody answers.
         work.app.knows_of_update();
-        let now = known(work, "getVersion").await?;
+        let now = match known(work, "getVersion").await {
+            // The new version takes only newer programs, so to wait does not help.
+            Err(Outcome::NotRun(mut problem)) if is_behind(&problem) => {
+                "The update has begun, and this program is too old to hear from the new version \
+                 how it ended."
+                    .clone_into(&mut problem.message);
+                return Err(Outcome::Unknown(problem));
+            }
+            // That is about the question. The update goes on without it.
+            Err(Outcome::NotRun(_)) => {
+                let message = "The update has begun, and Snowblocks does not say yet how it ended.";
+                return Err(unheard(&work.here(), message));
+            }
+            now => now?,
+        };
         if now["updating"] != true {
             break now;
         }
         if began.elapsed() > LONGEST {
-            return Err(Outcome::Unknown(Problem::new(
-                "still_updating",
-                "The update is not over yet.",
-                "It goes on by itself. Look again later.",
-            )));
+            let message = "The update is not over yet.";
+            return Err(unheard(&work.here(), message));
         }
         sleep(PAUSE).await;
     };
-    ended(&before, &after)
+    ended(&before, &after, &work.here())
+}
+
+/// The update was asked for, and then nobody could say how it goes.
+fn unheard(here: &Here, message: &str) -> Outcome {
+    let next = "It goes on by itself. Look again in a few minutes.";
+    let problem = Problem::new("still_updating", message, next);
+    Outcome::Unknown(problem.with("next_command", here.command("version show").into()))
 }
 
 /// How it went. The service says why it did not work.
-fn ended(before: &Value, after: &Value) -> Result<Value, Outcome> {
+fn ended(before: &Value, after: &Value, here: &Here) -> Result<Value, Outcome> {
     let last = &after["last"];
     if last["began"] == before["last"]["began"] {
-        return Err(Outcome::Unknown(Problem::new(
+        let problem = Problem::new(
             "no_result",
             "The update is over, and nothing says how it went.",
             "Look at the version that runs now, and run it again if it is not the newest.",
-        )));
+        );
+        let command = here.command("version show");
+        return Err(Outcome::Unknown(
+            problem.with("next_command", command.into()),
+        ));
     }
     let answer = json!({
         "updated": last["ended"] == "updated", "from": before["running"],
@@ -243,11 +201,9 @@ fn agree(work: &Work<'_>, before: &Value) -> Result<(), Outcome> {
 }
 
 fn by_nobody() -> Problem {
-    Problem::new(
-        "no_updater",
-        format!("{NO_UPDATER} Nothing was changed."),
-        ASK,
-    )
+    let why = shared::NO_UPDATER;
+    let message = format!("{} Nothing was changed.", why.message);
+    Problem::new(why.reason, message, why.next)
 }
 
 fn with_compose() -> Problem {
@@ -293,7 +249,9 @@ fn shown(answer: &Value, here: &Here) -> Text {
             (Some("nobody"), _) => {
                 said.line("It was not installed from a release, so it does not look for one.")
             }
-            (_, true) => said.line("No newer version is known."),
+            (_, true) => said
+                .line("No newer version is known.")
+                .next(&here.command("version check")),
             _ => said.next(&here.command("version check")),
         };
     }
@@ -379,7 +337,7 @@ mod tests {
         let after = json!({
             "running": "0.1.0", "last": { "ended": "returned", "began": 2, "problem": why },
         });
-        let ended = ended(&before, &after).unwrap_err();
+        let ended = ended(&before, &after, &Here::named("snowblocks")).unwrap_err();
         assert_eq!(ended.exit_code(), 1);
         let answer = ended.output(Some("version update"));
         assert_eq!(answer["error"], "returned");
@@ -392,7 +350,7 @@ mod tests {
     #[test]
     fn it_never_tells_how_the_update_before_went() {
         let before = json!({ "running": "0.1.0", "last": { "ended": "updated", "began": 1 } });
-        let ended = ended(&before, &before).unwrap_err();
+        let ended = ended(&before, &before, &Here::named("snowblocks")).unwrap_err();
         assert_eq!(ended.exit_code(), 2);
         assert_eq!(ended.output(None)["error"], "no_result");
     }

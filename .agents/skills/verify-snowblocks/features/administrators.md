@@ -15,6 +15,13 @@ Several people can look after an instance, so that one who is locked out is help
 - In the desktop app the same place leads to the browser.
 - In a terminal: `just snowblocks admin --help`.
 
+## Commands and tools
+
+| Command | Tool |
+| --- | --- |
+| `admin add` | None. It asks for the password of the person, which belongs in no conversation with an agent. |
+| `admin remove` | None. It asks for the password of the person, which belongs in no conversation with an agent. |
+
 ## Driving it
 
 Everyone has the password that `password` in [SKILL.md](../SKILL.md) prints.

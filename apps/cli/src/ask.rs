@@ -5,7 +5,7 @@
 //! come. A program gives a secret on standard input and says so with `-`, and confirms with
 //! `--confirm`.
 use std::io::{self, IsTerminal, Read, Write};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use rustix::termios::{
     LocalModes, OptionalActions, SpecialCodeIndex, Termios, tcgetattr, tcsetattr,
@@ -14,20 +14,19 @@ use serde_json::Value;
 use signal_hook::consts::{SIGCONT, SIGINT, SIGQUIT, SIGTERM};
 use signal_hook::iterator::Signals;
 use signal_hook::low_level::emulate_default_handler;
+use snowblocks_actions::Risk;
 
-use crate::app::quoted;
+use crate::app::{lock, quoted};
+use crate::client::Person;
 use crate::outcome::{Outcome, Problem};
 use crate::output;
 use crate::text::{Text, clean};
-use crate::work::Work;
 
 /// The value of an option that is read from standard input.
 pub(crate) const INPUT: &str = "-";
 
-/// A secret that a command needs. It is never an argument.
+/// A secret that a command needs. It is never typed as an argument, which takes only a dash.
 pub(crate) struct Wanted<'a> {
-    /// The option that takes a dash for it.
-    pub(crate) option: &'a str,
     /// What people call it, such as `invitation link`.
     pub(crate) what: &'a str,
     /// What a program does to give it.
@@ -47,89 +46,83 @@ pub(crate) enum Given {
     Typed(Unseen),
 }
 
-/// Something that nobody can take back.
-pub(crate) struct Risk<'a> {
-    /// What happens, and to whom.
-    pub(crate) happens: String,
-    /// What to type, which is the name of what they lose.
-    pub(crate) name: &'a str,
-    /// Without `--confirm`, such as `workspace delete`.
-    pub(crate) command: String,
-}
-
-impl Risk<'_> {
-    /// Go on only with whoever typed the name, now or in the command. `place` says where it
-    /// happens, and `whole` makes a command that can be run from what is typed after its name.
-    pub(crate) fn confirm(
-        &self,
-        given: Option<&str>,
-        asks: bool,
-        place: Option<String>,
-        whole: impl Fn(&str) -> String,
-    ) -> Result<(), Problem> {
-        let Self {
-            happens,
-            name,
-            command,
-        } = self;
-        let command = whole(&format!("{command} --confirm {}", quoted(name)));
-        let stop = |message: &str, next: &str| {
-            let message = format!("Nothing was changed, because {message}.");
-            let problem = Problem::new("not_confirmed", message, next);
-            Err(problem.with("next_command", command.into()))
-        };
-        let wrong = format!("that is not the name {name}");
-        if let Some(given) = given {
-            if same(given, name) {
-                return Ok(());
-            }
-            return stop(
-                &wrong,
-                &format!("{happens} To go ahead, confirm it by name."),
-            );
+/// Go on only with whoever typed the name, now or in the command. `place` says where it happens, and
+/// `whole` makes a command that can be run from what is typed after its name.
+pub(crate) fn confirm(
+    risk: &Risk<'_>,
+    given: Option<&str>,
+    asks: bool,
+    place: Option<String>,
+    whole: impl Fn(&str) -> String,
+) -> Result<(), Problem> {
+    let Risk {
+        happens,
+        name,
+        command,
+        what,
+    } = risk;
+    let what = match *what {
+        "" => String::new(),
+        what => format!(" {}", quoted(what)),
+    };
+    let command = whole(&format!("{command}{what} --confirm {}", quoted(name)));
+    let stop = |message: &str, next: &str| {
+        let message = format!("Nothing was changed, because {message}.");
+        let problem = Problem::new("not_confirmed", message, next);
+        Err(problem.with("next_command", command.into()))
+    };
+    let wrong = format!("that is not the name {name}");
+    if let Some(given) = given {
+        if same(given, name) {
+            return Ok(());
         }
-        if !asks {
-            let next = format!("{happens} To go ahead, confirm it by name.");
-            return stop("nobody confirmed it", &next);
-        }
-        let mut question = Text::default().line(happens);
-        // The same name can be at another instance too.
-        if let Some(place) = place {
-            question = question.line(&place);
-        }
-        output::ask(&question.waiting(&format!("Type {name} to go ahead.")));
-        let next = "Run it again and type the name, or confirm it in the command.";
-        match answer() {
-            Ok(Some(typed)) if same(&typed, name) => Ok(()),
-            Ok(Some(typed)) if !typed.trim().is_empty() => stop(&wrong, next),
-            _ => stop("nobody confirmed it", next),
-        }
+        return stop(
+            &wrong,
+            &format!("{happens} To go ahead, confirm it by name."),
+        );
+    }
+    if !asks {
+        let next = format!("{happens} To go ahead, confirm it by name.");
+        return stop("nobody confirmed it", &next);
+    }
+    let mut question = Text::default().line(happens);
+    // The same name can be at another instance too.
+    if let Some(place) = place {
+        question = question.line(&place);
+    }
+    output::ask(&question.waiting(&format!("Type {name} to go ahead.")));
+    let next = "Run it again and type the name, or confirm it in the command.";
+    match answer() {
+        Ok(Some(typed)) if same(&typed, name) => Ok(()),
+        Ok(Some(typed)) if !typed.trim().is_empty() => stop(&wrong, next),
+        _ => stop("nobody confirmed it", next),
     }
 }
 
-impl Work<'_> {
+impl Person<'_> {
     /// Whether `--confirm` has this name.
-    pub(crate) fn confirms(&self, name: &str) -> bool {
-        let confirms = self.text("confirm").is_some_and(|typed| same(typed, name));
+    pub(crate) fn has_confirmed(&self, name: &str) -> bool {
+        let confirms = self.confirm.is_some_and(|typed| same(typed, name));
         if confirms {
-            self.app.confirmed(name);
+            self.app().confirmed(name);
         }
         confirms
     }
 
     /// Say what happens and ask for the name. Fails unless someone types it.
-    pub(crate) fn ask(&self, risk: &Risk<'_>) -> Result<(), Outcome> {
+    pub(crate) fn ask_for_name(&self, risk: &Risk<'_>) -> Result<(), Outcome> {
         let here = self.here();
         let place = here.sentence();
-        let given = self.text("confirm");
         let asks = self.someone_answers();
-        risk.confirm(given, asks, place, |command| here.exactly(command))?;
-        self.app.confirmed(risk.name);
+        confirm(risk, self.confirm, asks, place, |command| {
+            here.exactly(command)
+        })?;
+        self.app().confirmed(risk.name);
         Ok(())
     }
 
     /// Something that is no secret and that a command lacks. None if nobody can be asked.
-    pub(crate) fn missing(&self, question: &Text) -> Option<String> {
+    pub(crate) fn answer(&self, question: &Text) -> Option<String> {
         if !self.someone_answers() {
             return None;
         }
@@ -137,9 +130,19 @@ impl Work<'_> {
         answer().ok().flatten()
     }
 
+    fn someone_answers(&self) -> bool {
+        someone_answers(self.for_programs)
+    }
+}
+
+impl Person<'_> {
     /// A secret, which is typed unseen or comes from standard input.
-    pub(crate) fn secret(&self, wanted: &Wanted<'_>) -> Result<String, Problem> {
-        match self.given(wanted)? {
+    pub(crate) fn read_secret(
+        &self,
+        wanted: &Wanted<'_>,
+        typed: Option<&str>,
+    ) -> Result<String, Problem> {
+        match self.read_input(wanted, typed)? {
             Given::Input(text) if text.trim().is_empty() => Err(nothing(wanted.what)),
             Given::Input(text) => Ok(text),
             Given::Typed(unseen) => unseen.ask(wanted.what, ""),
@@ -147,15 +150,17 @@ impl Work<'_> {
     }
 
     /// Where a secret comes from, for a command that needs more than one.
-    pub(crate) fn given(&self, wanted: &Wanted<'_>) -> Result<Given, Problem> {
-        let Wanted {
-            option, what, how, ..
-        } = wanted;
+    pub(crate) fn read_input(
+        &self,
+        wanted: &Wanted<'_>,
+        typed: Option<&str>,
+    ) -> Result<Given, Problem> {
+        let Wanted { what, how, .. } = wanted;
         let failed = |error, message: String, next: &str| {
             let example = self.here().command(&wanted.example);
             Err(Problem::new(error, message, next).with("next_command", example.into()))
         };
-        match self.text(option) {
+        match typed {
             Some(INPUT) if !io::stdin().is_terminal() => {
                 return input().map(Given::Input).map_err(|message| {
                     Problem::new("no_input", message, "Write it to standard input as text.")
@@ -181,10 +186,6 @@ impl Work<'_> {
             let message = format!("This terminal cannot hide what you type: {error}.");
             Problem::new("no_input", message, *how)
         })
-    }
-
-    fn someone_answers(&self) -> bool {
-        someone_answers(self.is_for_programs())
     }
 }
 
@@ -310,10 +311,6 @@ impl Drop for Unseen {
     }
 }
 
-fn lock(hidden: &Mutex<Hidden>) -> MutexGuard<'_, Hidden> {
-    hidden.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 fn nothing(what: &str) -> Problem {
     Problem::new("no_input", format!("There was no {what}."), "Run it again.")
 }
@@ -352,23 +349,6 @@ pub(crate) fn same(typed: &str, name: &str) -> bool {
     !plain(typed).is_empty() && plain(typed) == plain(name)
 }
 
-/// A few names as a sentence has them.
-pub(crate) fn names<T: ToString>(all: &[T]) -> String {
-    const FEW: usize = 5;
-    let (shown, more) = all.split_at(all.len().min(FEW));
-    let mut shown: Vec<_> = shown.iter().map(ToString::to_string).collect();
-    match more.len() {
-        0 => {}
-        1 => shown.push("one more".to_owned()),
-        more => shown.push(format!("{more} more")),
-    }
-    match shown.split_last() {
-        Some((last, [])) => last.clone(),
-        Some((last, before)) => format!("{} and {last}", before.join(", ")),
-        None => "nobody".to_owned(),
-    }
-}
-
 /// The text of a field, or nothing.
 pub(crate) fn text(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
@@ -398,15 +378,5 @@ mod tests {
         // Someone types what they see of it.
         assert!(same("Sea", "\u{202e}Sea"));
         assert!(!same("", "\u{202e}"));
-    }
-
-    #[test]
-    fn a_sentence_names_a_few_people() {
-        assert_eq!(names::<&str>(&[]), "nobody");
-        assert_eq!(names(&["cam"]), "cam");
-        assert_eq!(names(&["bea", "cam", "dev"]), "bea, cam and dev");
-        let many = ["a", "b", "c", "d", "e", "f", "g"];
-        assert_eq!(names(&many[..6]), "a, b, c, d, e and one more");
-        assert_eq!(names(&many), "a, b, c, d, e and 2 more");
     }
 }

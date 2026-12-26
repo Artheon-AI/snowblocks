@@ -99,6 +99,13 @@ impl Problem {
     }
 }
 
+/// The way the command line says it.
+impl From<Problem> for snowblocks_actions::outcome::Problem {
+    fn from(problem: Problem) -> Self {
+        Self::new(problem.error, problem.message, problem.next)
+    }
+}
+
 /// A name for a server that belongs to the person who runs this, on a Mac. It needs no
 /// administrator, starts when they log in and is in a folder of their home with that name.
 pub const OWN_SERVER: &str = "SNOWBLOCKS_OWN_SERVER";

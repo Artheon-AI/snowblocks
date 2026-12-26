@@ -1,12 +1,12 @@
-//! The group `address`: where people open the instance, and the domain that an administrator sets.
+//! The group `address` in a terminal.
 //!
 //! The instance connects to nothing. This program fetches the proof at the domain, as everyone
 //! else will reach it, and brings it back.
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
-use clap::Arg;
 use serde_json::{Value, json};
+use snowblocks_actions::address::{self as shared, known};
 use tokio::time::{Instant, sleep};
 
 use crate::app::App;
@@ -18,79 +18,26 @@ use crate::outcome::{Outcome, Problem};
 use crate::output::{self, Here};
 use crate::session;
 use crate::store::{SignIn, Store};
-use crate::table::{Entry, Group, Refusal};
+use crate::terminal::{Entry, Group};
 use crate::text::{Row, Text};
 use crate::work::Work;
 
-const WHO: &str = "Only an instance administrator can change the domain.";
 /// The proxy gets its certificate while the first connection waits.
 const PATIENCE: Duration = Duration::from_secs(20);
 
 pub(crate) const GROUP: Group = Group {
-    name: "address",
-    about: "Shows where people open the instance, and sets its own domain.",
+    of: &shared::GROUP,
+    help: "",
     commands: &[
-        Entry {
-            name: "show",
-            about: "Shows the address of the server and the domain.",
-            help: "",
-            operations: &["getAddress"],
-            who: "Only someone who is signed in can see this.",
-            look: None,
-            options: Vec::new,
-            run: |work| Box::pin(show(work)),
-            text: shown,
-        },
-        Entry {
-            name: "use",
-            about: "Uses a domain beside the address of the server.",
-            help: "First add an A record for it at your domain provider, with the IP address of \
-                   the server. The server answers at both, and new links lead to the domain.\n\n\
-                   Example:\n  NAME address use crm.example.com",
-            operations: &["checkDomain", "setDomain"],
-            who: WHO,
-            look: Some("address show"),
-            options: || {
-                let arg = Arg::new("domain").value_name("DOMAIN").required(true);
-                vec![arg.help("Such as crm.example.com")]
-            },
-            run: |work| Box::pin(use_domain(work)),
-            text: used,
-        },
-        Entry {
-            name: "remove",
-            about: "Stops using the domain. The address of the server still works.",
-            help: "",
-            operations: &["removeDomain"],
-            who: WHO,
-            look: Some("address show"),
-            options: Vec::new,
-            run: |work| Box::pin(remove(work)),
-            text: removed,
-        },
-    ],
-    refusals: &[
-        Refusal {
-            reason: "invalid_domain",
-            message: "This is no domain, so nothing was changed.",
-            next: "Give one such as crm.example.com.",
-        },
-        Refusal {
-            reason: "domain_unproven",
-            message: "This domain does not lead to this instance, so nothing was changed.",
-            next: "Correct its record at your domain provider, then run it again.",
-        },
-        Refusal {
-            reason: "domain_needs_ip",
-            message: "Only an instance at an IP address can have a domain beside it, so nothing \
-                      was changed.",
-            next: "The operator chooses the address of this one, with SNOWBLOCKS_PUBLIC_ORIGIN.",
-        },
-        Refusal {
-            reason: "domain_changed",
-            message: "Someone set another domain meanwhile, so nothing was changed.",
-            next: "Run it again to remove that one.",
-        },
+        Entry::of(&shared::SHOW, "", &[], shown),
+        Entry::of(
+            &shared::USE,
+            "Example:\n  NAME address use crm.example.com",
+            &["domain"],
+            used,
+        )
+        .by(|work| Box::pin(use_domain(work))),
+        Entry::of(&shared::REMOVE, "", &[], removed).by(|work| Box::pin(remove(work))),
     ],
 };
 
@@ -99,13 +46,8 @@ fn https(domain: &str) -> String {
     format!("https://{domain}")
 }
 
-async fn show(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let actor = work.actor().await?;
-    work.call("getAddress", actor).await
-}
-
 async fn use_domain(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let before = known(work).await?;
+    let before = known(work.shared()).await?;
     let typed = work.text("domain").unwrap_or_default();
     // In every way to write it. The instance says what is no domain.
     let origin = instance::address(typed).map(|place| place.origin);
@@ -126,22 +68,16 @@ async fn use_domain(work: &mut Work<'_>) -> Result<Value, Outcome> {
     work.call("setDomain", values).await?;
     let mut answer = json!({ "domain": domain });
     if before["domain"] != domain {
-        leave(work, &before, &https(domain), &mut answer);
+        leave(work, &before["domain"], &https(domain), &mut answer);
     }
     Ok(answer)
 }
 
-/// The addresses before a change.
-async fn known(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let actor = work.actor().await?;
-    work.look("getAddress", actor).await
-}
-
 /// The instance does not answer at its domain from before any more. If this command went there,
-/// the next ones go to `to`, which the instance has just named.
+/// the next ones go to `to`, which the instance has just named. `before` is that domain.
 fn leave(work: &Work<'_>, before: &Value, to: &str, answer: &mut Value) {
     let (app, name) = (work.app, work.app.words().name);
-    if app.origin() != https(text(&before["domain"])) {
+    if app.origin() != https(text(before)) {
         return;
     }
     let Ok(store) = app.store() else { return };
@@ -194,14 +130,10 @@ fn not_ready(addresses: &Value, domain: &str, why: &str) -> Problem {
 }
 
 async fn remove(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let before = known(work).await?;
-    let mut answer = json!({
-        "domain": null, "was": before["domain"], "address": before["address"],
-    });
-    if !before["domain"].is_null() {
-        let seen = json!({ "domain": before["domain"] });
-        work.call("removeDomain", seen).await?;
-        leave(work, &before, text(&before["address"]), &mut answer);
+    let mut answer = work.act().await?;
+    if !answer["was"].is_null() {
+        let (was, address) = (answer["was"].clone(), answer["address"].clone());
+        leave(work, &was, text(&address), &mut answer);
     }
     Ok(answer)
 }

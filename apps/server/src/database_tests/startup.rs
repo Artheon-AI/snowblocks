@@ -109,15 +109,11 @@ async fn cut_off(place: &Place, pool: &PgPool, version: i64) {
     };
     let (problem, ()) = tokio::join!(refused(place), cutting);
     assert_eq!(problem, LOST);
-    let last = ask(
-        pool,
-        "SELECT coalesce(max(version), 0)::text FROM _sqlx_migrations",
-    )
-    .await;
-    // The numbers can have a gap.
-    let before = place.migrations.iter().map(|migration| migration.version);
-    let before = before.filter(|&number| number < version).max();
-    assert_eq!(last, before.unwrap_or_default().to_string());
+    let saved = ask(pool, "SELECT count(*)::text FROM _sqlx_migrations").await;
+    // Numbers can be left out.
+    let mut files = place.migrations.iter();
+    let before = files.position(|file| file.version == version).unwrap();
+    assert_eq!(saved, before.to_string());
     run(pool, "DROP FUNCTION pause CASCADE").await;
 }
 

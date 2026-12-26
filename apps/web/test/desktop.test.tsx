@@ -46,6 +46,8 @@ let replaced: boolean;
 let misfit: "client_too_old" | "server_too_old" | undefined;
 /** What an older instance does not know, by the end of its path. The host does not ask for it. */
 let lacking: string | undefined;
+/** Holds the answer to an address back until it settles. */
+let holding: Promise<void> | undefined;
 /** What the host says about the server that it set up on this machine. */
 let machine: object | null;
 
@@ -64,6 +66,7 @@ beforeEach(() => {
   misfit = undefined;
   lacking = undefined;
   machine = null;
+  holding = undefined;
   localStorage.clear();
   sessionStorage.clear();
   holdOnly();
@@ -73,9 +76,10 @@ beforeEach(() => {
     configurable: true,
   });
   // Stands in for the native host, which has its own tests.
-  mockIPC((command, payload) => {
+  mockIPC(async (command, payload) => {
     const args = payload as Record<string, string>;
     calls.push({ command, payload: args });
+    if (command === "connect") await holding;
     // Tauri rejects with the host's plain error code.
     // oxlint-disable-next-line prefer-promise-reject-errors
     if (failure[command]) return Promise.reject(failure[command]);
@@ -208,6 +212,73 @@ it("asks where Snowblocks is and explains an address it cannot use", async () =>
   await user.click(await screen.findByRole("link", { name: "Join or create a workspace" }));
   await user.click(await screen.findByRole("link", { name: "Create a workspace" }));
   await screen.findByRole("heading", { name: "Sign in to create a workspace" });
+});
+
+it("goes back with Escape wherever there is a way back", async () => {
+  const user = userEvent.setup();
+  machine = { condition: "missing", address: null, done: 0, trouble: null };
+  render(<SnowblocksApp />);
+  const titled = (name: string) => screen.findByRole("heading", { name });
+  await user.click(await button("Connections"));
+  await user.click(await button("Forget office.example.test"));
+  // A question is closed first, and the page under it stays.
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  await user.click(await button("Connect another"));
+  failure.set_up_machine = { error: "no_releases", message: "For whoever types commands." };
+  await user.click(await button(/^On this machine/));
+  await titled("Setting up this machine didn’t work");
+  await user.keyboard("{Escape}");
+  await user.click(await button(/^On a server/));
+  await user.type(await screen.findByRole("textbox"), "office");
+  await user.keyboard("{Escape}");
+  await titled("Connect another Snowblocks");
+  expect(document.activeElement).toBe(await button(/^On a server/));
+  await user.keyboard("{Escape}");
+  await titled("Connections");
+  await user.keyboard("{Escape}");
+  await button("Sign in");
+});
+
+it("stays with Escape where nothing is behind the page, or while it connects", async () => {
+  known = [];
+  const user = userEvent.setup();
+  render(<SnowblocksApp />);
+  await user.click(await button(/^On a server/));
+  let answer = () => {};
+  holding = new Promise((resolve) => (answer = resolve));
+  await user.type(await screen.findByRole("textbox"), address + "{Enter}");
+  await button("Connecting…");
+  await user.keyboard("{Escape}");
+  await button("Connecting…");
+  failure.connect = "unreachable";
+  answer();
+  await screen.findByRole("alert");
+  await user.keyboard("{Escape}");
+  await screen.findByRole("heading", { name: "Where should Snowblocks run?" });
+  await user.keyboard("{Escape}");
+  await screen.findByRole("heading", { name: "Where should Snowblocks run?" });
+});
+
+it("closes the question about stopping this machine with Escape", async () => {
+  const own = "http://127.0.0.1:7669";
+  known = [{ id: "own", address: own, instance: instance_id }];
+  current = "own";
+  listed = true;
+  operates = true;
+  signedIn();
+  machine = { address: own, done: 0, starts_at_login: true, trouble: null, condition: "running" };
+  const user = userEvent.setup();
+  render(<SnowblocksApp />);
+  await user.click(await button("Settings"));
+  await user.click(await button("Snowblocks instance"));
+  await user.click(await button("Stop"));
+  await screen.findByRole("alertdialog", { name: "Stop Snowblocks?" });
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  // The settings under it stay.
+  await screen.findByRole("heading", { name: "On this machine" });
+  expect(made("stop_machine")).toEqual([]);
 });
 
 const one = "Invitation or address";
@@ -382,6 +453,7 @@ it("creates an account for whoever was invited, and joins with it", async () => 
   };
   await type(user, one, invitation(address) + "{Enter}");
   await screen.findByRole("heading", { name: "Join North" });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Username")));
   await type(user, "Username", "bea");
   await type(user, "Email address", "bea@example.test");
   await type(user, "Password", password);

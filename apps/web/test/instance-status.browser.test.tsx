@@ -66,8 +66,7 @@ describe("Snowblocks status screen in a real browser", () => {
     await expect.element(retryButton).toHaveFocus();
     down = false;
     await userEvent.keyboard("{Enter}");
-    const heading = page.getByRole("heading", { name: "Set up Snowblocks" });
-    await expect.element(heading).toBeVisible();
-    await expect.element(heading).toHaveFocus();
+    await expect.element(page.getByRole("heading", { name: "Set up Snowblocks" })).toBeVisible();
+    await expect.element(page.getByLabelText("Setup code")).toHaveFocus();
   });
 });

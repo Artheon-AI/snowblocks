@@ -169,7 +169,12 @@ export const hostOf = ({ address }: Pick<Connection, "address">) =>
 /** The same inside a sentence. */
 export const inText = (host: string) => (host === here ? "this machine" : host);
 
-/** The instance this client uses, whose address is not this page's own on desktop. */
+/** The address of the instance this client uses, which is not this page's own on desktop. */
+export function useInstanceOrigin() {
+  const desktop = useDesktop();
+  return desktop?.connection ? new URL(desktop.connection.address).origin : window.location.origin;
+}
+/** What people call that instance. */
 export function useInstanceHost() {
   const desktop = useDesktop();
   return desktop?.connection ? hostOf(desktop.connection) : window.location.host;

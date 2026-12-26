@@ -107,12 +107,6 @@ pub(crate) fn command() -> Command {
         ])
 }
 
-impl From<snowblocks_setup::Problem> for Problem {
-    fn from(problem: snowblocks_setup::Problem) -> Self {
-        Self::new(problem.error, problem.message, problem.next)
-    }
-}
-
 pub(crate) async fn run(
     program: &dyn Program,
     typed: &ArgMatches,
@@ -322,7 +316,8 @@ fn no_answer(here: &Here, suggested: How, port: Option<u16>) -> Problem {
         How::Local => "local",
     };
     let port = port.map_or(String::new(), |port| format!(" --port {port}"));
-    let example = here.elsewhere(&format!("{NAME} --connect {connect}{port} --yes"));
+    // Without --yes, so that it says what will happen before anybody can reach this machine.
+    let example = here.elsewhere(&format!("{NAME} --connect {connect}{port}"));
     Problem::new(
         "missing_option",
         "Nothing was changed, because it is not clear how people will connect.",
@@ -543,6 +538,23 @@ pub(crate) const fn connects(plan: &Plan) -> &'static str {
 pub(crate) fn give_link(answer: &mut Value, link: &str) {
     answer["link"] = link.into();
     answer["link_minutes"] = (LINK_WORKS_FOR.as_secs() / 60).into();
+    let first = if answer["connect"] == "proxy" {
+        "First let the proxy lead the address to Snowblocks. "
+    } else {
+        ""
+    };
+    let place = match answer["connect"].as_str() {
+        Some("local") => " It opens only on this machine.",
+        Some("tailscale") => " It opens only on devices in your Tailscale network.",
+        _ => "",
+    };
+    answer["next"] = format!(
+        "{first}Give the link to the person who looks after this Snowblocks. They open it in a \
+         browser and create the first account.{place} After that, snowblocks login {} signs this \
+         terminal in.",
+        answer["address"].as_str().unwrap_or_default(),
+    )
+    .into();
 }
 
 pub(crate) fn is_set_up(answer: &Value, here: &Here) -> Text {
@@ -721,11 +733,8 @@ mod tests {
     fn whoever_is_asked_how_people_connect_keeps_their_port() {
         let here = Here::named("snowblocks");
         for (port, line) in [
-            (None, "snowblocks setup --connect local --yes"),
-            (
-                Some(3080),
-                "snowblocks setup --connect local --port 3080 --yes",
-            ),
+            (None, "snowblocks setup --connect local"),
+            (Some(3080), "snowblocks setup --connect local --port 3080"),
         ] {
             let answer = format!("{:?}", no_answer(&here, How::Local, port));
             assert!(answer.contains(&format!("\"{line}\"")), "{answer}");

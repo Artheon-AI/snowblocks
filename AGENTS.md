@@ -18,7 +18,8 @@ See [README.md](README.md) for the product idea. Keep internal planning in Notio
 ## From start to handoff
 
 - **Start** in a checkout of your own with a fresh, seeded instance: `just setup` once, then `just fresh`.
-- **In each ticket**, use what you changed with `just snowblocks` as the people it affects and run `just affected`. [`verify-snowblocks`](.agents/skills/verify-snowblocks/SKILL.md) explains how to drive the app. The CLI is part of the product, so a feature is finished when its command exists, reads well in text and JSON, and is on its page in the feature map. Extend its seed data if the seed does not show it yet. Report what you ran and what remains unverified.
+- **In each ticket**, use what you changed with `just snowblocks` as the people it affects and run `just affected`. [`verify-snowblocks`](.agents/skills/verify-snowblocks/SKILL.md) explains how to drive the app. The CLI and the tools of agents are part of the product. So a feature is finished when its command and its tool exist or have a written reason, the command reads well in text and JSON, and both are on its page in the feature map. Extend its seed data if the seed does not show it yet. Report what you ran and what remains unverified.
+- **The second-to-last ticket of a spec** reaches its goals as a stranger would, with the CLI and with the tools of agents, and fixes what makes someone guess. [issue-tracker.md](docs/agents/issue-tracker.md#from-decision-to-delivery) says how.
 - **The last ticket of a spec** verifies the integrated app. Run [`snowblocks-review`](.agents/skills/snowblocks-review/SKILL.md) in place of the built-in `code-review` and fix step of `/implement-spec`, then follow [handoff.md](docs/agents/handoff.md) to a green pull request.
 - **Pull requests** open as drafts. Leave a green one open by default. Merge only when explicitly requested. If requested during implementation or later, verify the final revision and merge once green without asking again. A PR unchanged since its review needs no second retrospective.
 
@@ -56,7 +57,7 @@ When a correction repeats, add its rule here with a check. Drop a rule once its 
 | Test databases never outlive their run for long. The next run removes those of a killed one. | `scripts/postgres.ts`, `just test-runner` on demand |
 | Every write takes a turn, every query is checked, and only the turn writes the history. | Clippy with `clippy.toml`, `just check-sql` |
 | The saved queries fit the migrations. | `just check-queries`, also in CI |
-| The feature map shows every command and operation, and the CLI takes what it shows. | A test in `apps/cli-dev/src/map.rs`, in `just verify` |
+| The feature map shows every command with its tool or the reason for none, and every operation, and the CLI takes what it shows. | A test in `apps/cli-dev/src/map.rs`, in `just verify` |
 | Whatever the command line suggests or asks names the instance and workspace it is about. | `apps/web/test/suggestions.mts`, in `just test-snowblocks` |
 | The program that people install holds nothing for development. | `apps/cli/tests/released.rs`, in `just verify` |
 | Whatever we pass on has its license in the package, starts on the systems we promise and names no folder of who built it. | `just release-files` stops otherwise |
@@ -69,10 +70,12 @@ When a correction repeats, add its rule here with a check. Drop a rule once its 
 | All checkouts together stay below the PostgreSQL limit of macOS. A suite takes its turn before it starts a database. | `scripts/queue.ts`, `Postgres.disposable()`, `just test-queue` |
 | Suites pass beside a running instance and touch nothing of it. | `just test-all` while it runs, see [handoff.md](docs/agents/handoff.md) |
 | Every suite and journey belongs to a change that runs it. A path without a rule runs everything. | `scripts/affected.ts`, `just test-affected` |
+| No check expects our version as text, which the next release would break. | `just check-versions` for the journeys and scripts, `Versions::of` for the server |
 | A ready-made app that shipped never loses its ID or its logo. | `just check-catalog` |
 | Nothing is killed by name or pattern, which also ends the user's own programs. | `just check-kills` for files, a hook in `.claude/settings.json` for the shell of one agent program, otherwise review |
 | A failure keeps its log, and passing alone does not explain it. | `just test-all` for the log, review for the cause |
-| Every operation of the API has a command for people or a written reason. | The table in `apps/cli/src/table.rs`, checked by `just verify` |
+| Every operation of the API has an action or a written reason, every action a command, and one that is no tool for agents says why. | The table in `crates/actions`, checked by `just verify` |
+| What only an administrator of a Mac can do is tried before each release, and never on a Mac that somebody keeps. | `whole-mac` in `.github/workflows/release.yml`, `just test-publish` for the refusal |
 | The desktop app allows exactly the operations it needs. | `apps/desktop/tests/sign_in.rs` |
 | Commits and pull requests carry no generated trailers. | `.claude/settings.json` for one agent program, otherwise review |
 | Tests fail for the right reason, not because the computer is busy. | Review, with [CODING_STANDARDS.md](CODING_STANDARDS.md) |

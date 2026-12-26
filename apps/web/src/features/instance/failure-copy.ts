@@ -4,7 +4,7 @@ export function describeFailure(error: unknown, local: boolean): string {
   if (!(error instanceof HealthCheckError)) return "Something went wrong. Retry in a moment.";
   if (!local) {
     if (error.kind === "network_error" || error.kind === "timeout")
-      return "Could not reach this address. Check your connection, any private network it needs, and that the computer running Snowblocks is on. Then retry.";
+      return "Could not reach this address. Check your connection, any private network it needs, and that the machine running Snowblocks is on. Then retry.";
     if (error.kind === "invalid_response")
       return "Something other than Snowblocks answered at this address. Check the address, then retry.";
     if (error.statusCode === 421)

@@ -248,14 +248,6 @@ pub(crate) fn counted(many: usize, what: &str) -> String {
     }
 }
 
-/// `2030-01-31T09:30:00.000Z` for people.
-pub(crate) fn time(at: &str) -> String {
-    match (at.get(..10), at.get(11..16)) {
-        (Some(day), Some(time)) => format!("{day} {time} UTC"),
-        _ => at.to_owned(),
-    }
-}
-
 /// Without what a terminal obeys instead of showing it, and what turns the order of a text
 /// around. A line break in a name would look like a line of ours.
 pub(crate) fn clean(text: &str) -> String {

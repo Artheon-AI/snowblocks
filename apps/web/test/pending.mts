@@ -202,7 +202,7 @@ export async function browserPending(database: Postgres, browser: Browser) {
     const visitor = await arrival;
     const { page, button } = visitor;
     await visitor.heading(heading);
-    const form = page.getByRole("dialog", { name: "Edit block" });
+    const form = page.getByRole("dialog", { name: /^Edit / });
     const name = page.getByLabel("Name", { exact: true });
     return {
       ...visitor,

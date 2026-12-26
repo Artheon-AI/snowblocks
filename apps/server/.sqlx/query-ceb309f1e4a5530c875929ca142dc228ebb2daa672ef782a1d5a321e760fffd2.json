@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE agents SET used_at = clock_timestamp() WHERE id IN (\n                SELECT id FROM agents WHERE id = $1 FOR UPDATE SKIP LOCKED)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ceb309f1e4a5530c875929ca142dc228ebb2daa672ef782a1d5a321e760fffd2"
+}

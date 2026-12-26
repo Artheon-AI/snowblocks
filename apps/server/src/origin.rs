@@ -13,7 +13,7 @@ use axum::response::{IntoResponse, Response};
 use http::{HeaderMap, StatusCode, header};
 use snowblocks_local::{ConfigError, is_host_name, is_local_authority, public_origin};
 
-use crate::platform::set_plain;
+use crate::platform::{Database, Failure, is_inside, says_inside, set_plain};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PublicOrigin(String);
@@ -75,6 +75,11 @@ pub(crate) struct Site {
 }
 
 impl Site {
+    /// What a client calls this address. Each address of an instance stands for itself.
+    pub(crate) fn origin(&self) -> &str {
+        &self.origin
+    }
+
     /// Whether this instance is open to others, wherever the request came from.
     pub(crate) fn has_public_address(&self) -> bool {
         self.shared.starts_with("https://")
@@ -245,6 +250,33 @@ pub(crate) async fn same_origin(
         next.run(request).await
     } else {
         ([(header::CACHE_CONTROL, "no-store")], refusal).into_response()
+    }
+}
+
+/// Refuses what only `/mcp` may say, on its way to the routes inside. It stands before everything
+/// else that comes over the network, and not before that way.
+pub(crate) async fn from_outside(
+    State(database): State<Database>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let id = database.id();
+    if id.is_some_and(|id| says_inside(id, request.headers())) {
+        ([(header::CACHE_CONTROL, "no-store")], Failure::Unauthorized).into_response()
+    } else {
+        next.run(request).await
+    }
+}
+
+/// Guards what decides who can sign in as someone, and what gives or takes a whole workspace away.
+/// An agent can do everything else for its person.
+pub(crate) async fn no_agent(request: Request, next: Next) -> Response {
+    let bearer = request.headers().get(header::AUTHORIZATION);
+    let token = bearer.and_then(|value| value.to_str().ok()?.strip_prefix("Bearer "));
+    if token.is_some_and(is_inside) {
+        ([(header::CACHE_CONTROL, "no-store")], Failure::Forbidden).into_response()
+    } else {
+        next.run(request).await
     }
 }
 

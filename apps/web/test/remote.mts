@@ -185,7 +185,7 @@ async function inviteNewcomer(page: Page, host: Hosted) {
   const window = page.getByRole("dialog", { name: "Invite a teammate" });
   await window.getByText("You get a link to send them. It works once, for 7 days.").waitFor();
   // Nothing may call an address local that others can open.
-  assert.equal(await page.getByText(/Only this computer/).count(), 0);
+  assert.equal(await page.getByText(/Only this machine/).count(), 0);
   await window.getByRole("button", { name: "Create link" }).tap();
   const link = await window.getByRole("textbox", { name: /^Link for/ }).inputValue();
   assert(link.startsWith(host.origin + "/join#"));

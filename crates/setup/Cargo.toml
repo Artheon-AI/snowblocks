@@ -12,6 +12,7 @@ reqwest = { workspace = true, features = ["native-tls"] }
 rustix = { workspace = true, features = ["fs", "net", "process", "time"] }
 serde.workspace = true
 serde_json.workspace = true
+snowblocks-actions.workspace = true
 snowblocks-release.workspace = true
 tokio.workspace = true
 

@@ -8,6 +8,7 @@ import { type List, output } from "./finish.ts";
 import { imageFile, images } from "./image.ts";
 import { address, connect } from "./internet.ts";
 import { type Machine, say } from "./machine.ts";
+import { hasNext } from "./next.ts";
 import { done, type Place, ruled } from "./on-machine.ts";
 import { POSTGRES, systems } from "./pins.ts";
 import { createsTheAccount, instanceStatus } from "./setup.ts";
@@ -188,11 +189,14 @@ async function saysWhatIsNew(machine: Machine, ines: Account) {
   const { cookie } = await signIn(machine, ines);
   const me = (await visit(machine, "/api/readiness", { cookie })).json();
   const body = { actor: { instance_id: ines.instance_id, account_id: me["account_id"] } };
-  const looked = await visit(machine, "/api/version/check", { cookie, body });
-  assert.equal(looked.status, 200, looked.text);
-  const { updated_by, newest, notice } = looked.json();
-  const { version } = newest as { version: string };
-  assert.deepEqual([updated_by, notice], ["compose", `available ${version}`]);
+  // A release is tried before there is a version after it.
+  if (hasNext()) {
+    const looked = await visit(machine, "/api/version/check", { cookie, body });
+    assert.equal(looked.status, 200, looked.text);
+    const { updated_by, newest, notice } = looked.json();
+    const { version } = newest as { version: string };
+    assert.deepEqual([updated_by, notice], ["compose", `available ${version}`]);
+  }
   const update = await visit(machine, "/api/version/update", { cookie, body });
   assert.deepEqual([update.status, update.json()["error"]], [409, "no_updater"], update.text);
 }

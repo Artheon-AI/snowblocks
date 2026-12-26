@@ -16,7 +16,7 @@ const spoken: Record<string, string> = {
   ",": "Comma",
 };
 
-/** Keys as they look on a keyboard. "mod" is the one that shortcuts use on this computer. */
+/** Keys as they look on a keyboard. "mod" is the one that shortcuts use on this machine. */
 export function Keys({
   keys,
   between,

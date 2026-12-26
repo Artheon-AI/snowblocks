@@ -304,6 +304,36 @@ async fn a_request_that_is_collected_twice_ends_its_session() {
     assert_eq!(person.sessions(&db).await, [digest(&person.token)]);
 }
 
+/// Otherwise whoever got hold of a program's session could let in the next one. What counts is what
+/// the session says it is, and nothing else tells them apart here.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn only_a_browser_lets_someone_else_in() {
+    let db = connect().await;
+    let person = Person::start(&db).await;
+    for kind in ["desktop", "terminal", "browser"] {
+        sqlx::query!(
+            "UPDATE sessions SET kind = $2 WHERE account_id = $1",
+            person.account,
+            kind,
+        )
+        .execute(db.pool().unwrap())
+        .await
+        .unwrap();
+        let challenge = "ab".repeat(32);
+        let app = json!({ "actor": person.actor, "challenge": challenge, "port": 49321 });
+        let app = approve(&db, read(app), &person.token).await.map(drop);
+        let link = ask(&db, &draw()).await;
+        let terminal = person.answer(&db, &link, true).await;
+        if kind == "browser" {
+            assert_eq!((app, terminal), (Ok(()), Ok(())));
+        } else {
+            assert_eq!(app, Err(Failure::Unauthorized), "{kind}");
+            assert_eq!(terminal, Err(Failure::Forbidden), "{kind}");
+        }
+    }
+}
+
 /// Anyone can ask as often as they like. Whoever only makes up secrets, or asks again too soon, must
 /// not take a turn with those who are signed in.
 #[tokio::test]

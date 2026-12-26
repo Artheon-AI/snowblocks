@@ -106,6 +106,7 @@ fn it_depends_on_nothing_of_ours() {
     assert_eq!(
         own,
         [
+            "snowblocks-actions",
             "snowblocks-cli",
             "snowblocks-local",
             "snowblocks-release",

@@ -570,7 +570,17 @@ async fn an_update_keeps_everybody_out() {
         assert!(raw.starts_with("HTTP/1.1 503 "), "{raw}");
         let expected = r#"{"status":"updating","database":"needs_attention"}"#;
         assert!(raw.ends_with(expected), "{raw}");
-        for path in ["/api/claim", "/api/address/domain", "/api/nothing"] {
+        // What an agent saves would be lost as well, and a renewed access most of all: the old one
+        // is used up, and the version that comes back does not know the new one.
+        for path in [
+            "/api/claim",
+            "/api/address/domain",
+            "/api/nothing",
+            "/mcp",
+            "/oauth/authorize",
+            "/oauth/register",
+            "/oauth/token",
+        ] {
             let raw = ask(path).await;
             assert!(raw.starts_with("HTTP/1.1 503 "), "{path}: {raw}");
             assert!(raw.ends_with(r#"{"error":"updating"}"#), "{path}: {raw}");

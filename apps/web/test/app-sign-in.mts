@@ -19,7 +19,7 @@ import { draw } from "./passwords.mts";
 import { expect, signIn } from "./team.mts";
 import { terminals } from "./terminals.mts";
 
-const device = { "user-agent": "Snowblocks/0.1.0 (Macintosh)" };
+const device = { "user-agent": "Snowblocks/99.0.0 (Macintosh)" };
 
 /** The app takes its session from the answer itself. No browser is there to keep the cookie. */
 function issued(response: Response) {

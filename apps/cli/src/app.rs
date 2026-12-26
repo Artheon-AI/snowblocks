@@ -1,17 +1,21 @@
 //! An instance as someone uses it. Commands that do more than one operation are written with
 //! this: `call` takes whatever serializes to the fields of the operation.
-use std::cell::{Cell, RefCell};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use clap::ArgMatches;
 use serde_json::{Value, json};
+use snowblocks_actions::Client;
+use snowblocks_actions::operations::Request;
+use snowblocks_actions::refusal::{UPDATING, updating};
 use snowblocks_local::levels::Server;
 use tokio::time::sleep;
 
 use crate::choice::{self, Because, Choice};
+use crate::client::Person;
 use crate::commands::chosen;
-use crate::instance;
-use crate::instance::{AWAY, Instance, NOBODY, Request, UPDATING};
+use crate::instance::{AWAY, Instance, NOBODY};
 use crate::levels::{lacking, misfit};
 use crate::meaning;
 use crate::operations::{Field, Operation, Values, operations, option, plain};
@@ -50,18 +54,18 @@ pub struct App<'a> {
     operations: Vec<Operation>,
     /// The server, and since when it is known to fit. Forgotten when the connection is lost,
     /// because it may be a newer one that comes back.
-    server: Cell<Option<(Server, Instant)>>,
+    server: Mutex<Option<(Server, Instant)>>,
     /// The installation that the session belongs to. Nothing is sent to another one.
-    expected: RefCell<Option<String>>,
+    expected: Mutex<Option<String>>,
     /// Why it is this instance, and the workspace that the command is about, as answers show it.
     because: Because,
-    workspace: RefCell<Option<Value>>,
+    workspace: Mutex<Option<Value>>,
     /// The name of what someone agreed to lose with this command.
-    confirmed: RefCell<Option<String>>,
+    confirmed: Mutex<Option<String>>,
     /// What this command waits for, if it met an instance that was away.
-    away: Cell<Option<Away>>,
+    away: Mutex<Option<Away>>,
     /// Whether it waits at all.
-    waits: Cell<bool>,
+    waits: AtomicBool,
 }
 
 pub(crate) const NOT_SIGNED_IN: &str = "not_signed_in";
@@ -132,13 +136,13 @@ impl<'a> App<'a> {
             program,
             instance,
             operations,
-            server: Cell::new(None),
-            expected: RefCell::default(),
+            server: Mutex::default(),
+            expected: Mutex::default(),
             because: choice.because,
-            workspace: RefCell::default(),
-            confirmed: RefCell::default(),
-            away: Cell::new(None),
-            waits: Cell::new(true),
+            workspace: Mutex::default(),
+            confirmed: Mutex::default(),
+            away: Mutex::default(),
+            waits: AtomicBool::new(true),
         })
     }
 
@@ -169,33 +173,37 @@ impl<'a> App<'a> {
     /// From now on nothing is sent to any other installation, also when one takes over the
     /// address while a command waits.
     pub(crate) fn expect(&self, instance_id: &str) {
-        self.expected.replace(Some(instance_id.to_owned()));
+        *lock(&self.expected) = Some(instance_id.to_owned());
     }
 
-    /// The command is about this workspace, and why.
-    pub(crate) fn settle(&self, workspace: &Value, because: &Because) {
-        let chosen = Choice::workspace(workspace, because);
-        self.workspace.replace(Some(chosen));
+    /// The command is about this workspace, as an answer shows it and why it was chosen.
+    pub(crate) fn settle(&self, chosen: Value) {
+        let mut settled = lock(&self.workspace);
+        // Later it is looked up by its ID, which is no reason why it was chosen.
+        let is_known = |known: &mut Value| known["workspace_id"] == chosen["workspace_id"];
+        if !settled.as_mut().is_some_and(is_known) {
+            *settled = Some(chosen);
+        }
     }
 
     /// Someone confirmed that this goes. The command that repeats it says so too, and asks again
     /// if it has another name by then.
     pub(crate) fn confirmed(&self, name: &str) {
-        self.confirmed.replace(Some(name.to_owned()));
+        *lock(&self.confirmed) = Some(name.to_owned());
     }
 
     /// Say at once that the instance is being updated, for a command that asks how it is.
     pub(crate) fn hurry(&self) {
-        self.waits.set(false);
+        self.waits.store(false, Ordering::Relaxed);
     }
 
     /// This command knows that the instance is being updated. If nobody answers from now on, that
     /// is why, also if it never says so to this command.
     pub(crate) fn knows_of_update(&self) {
-        self.away.set(Some(Away {
+        *lock(&self.away) = Some(Away {
             since: Instant::now(),
             updating: true,
-        }));
+        });
     }
 
     /// Ask it something without a session, and again if an update was in the way.
@@ -216,19 +224,20 @@ impl<'a> App<'a> {
         let Outcome::NotRun(problem) = &*outcome else {
             return false;
         };
-        let met = self.away.get();
+        let met = *lock(&self.away);
         let away = match problem.error {
             // Beside its server a command does not have to guess.
             NOBODY if self.is_local() && server::is_updating(self.origin()) => {
-                *outcome = instance::updating().into();
+                *outcome = updating().into();
                 Away::met(met, UPDATING)
             }
             error => Away::met(met, error),
         };
-        let Some(away) = away.filter(|away| self.waits.get() && away.has_time()) else {
+        let Some(away) = away.filter(|away| self.waits.load(Ordering::Relaxed) && away.has_time())
+        else {
             return false;
         };
-        self.away.set(Some(away));
+        *lock(&self.away) = Some(away);
         if met.is_none() {
             let what = if away.updating {
                 "Snowblocks is being updated."
@@ -237,7 +246,7 @@ impl<'a> App<'a> {
             };
             note_text(&Text::default().waiting(&format!("{what} Going on once it is back…")));
         }
-        self.server.set(None);
+        *lock(&self.server) = None;
         sleep(PAUSE).await;
         true
     }
@@ -245,7 +254,7 @@ impl<'a> App<'a> {
     /// Where the command acts and why, as an answer shows it.
     pub(crate) fn place(&self) -> Value {
         let mut place = json!({ "instance": Choice::instance(self.origin(), &self.because) });
-        if let Some(workspace) = &*self.workspace.borrow() {
+        if let Some(workspace) = &*lock(&self.workspace) {
             place["workspace"] = workspace.clone();
         }
         place
@@ -348,21 +357,33 @@ impl<'a> App<'a> {
         caller: Option<&Caller>,
         values: &mut Values,
     ) -> Result<Outcome, Problem> {
-        meaning::fill(self, operation, caller, values).await?;
+        let person = Person::new(self, caller);
+        meaning::fill(&person, operation, values).await?;
+        Ok(person.call(operation, values).await)
+    }
+
+    /// Send an operation that lacks nothing any more. Keeps a session that begins with it, and adds
+    /// the command that sends the same again if the answer is lost.
+    pub(crate) async fn finish(
+        &self,
+        operation: &Operation,
+        caller: Option<&Caller>,
+        values: &Values,
+    ) -> Outcome {
         let session = caller.map(|caller| &caller.session);
         let (outcome, began) = self.send(operation, values, session).await;
         if let Some(Session::Cookie(session)) = began
             && let Err(problem) = self.keep(&session, &operation.request(values), caller)
         {
-            return Ok(Outcome::Unknown(problem));
+            return Outcome::Unknown(problem);
         }
-        Ok(match outcome {
+        match outcome {
             Outcome::Unknown(_) if operation.repeatable() => {
                 let command = self.command(operation, caller, values);
                 outcome.with("repeat", command.into())
             }
             outcome => outcome,
-        })
+        }
     }
 
     /// Send exactly these values. Answers with the session too, if one began.
@@ -392,7 +413,7 @@ impl<'a> App<'a> {
             }
         };
         if matches!(answer.0, Outcome::NotRun(_) | Outcome::Unknown(_)) {
-            self.server.set(None);
+            *lock(&self.server) = None;
         }
         answer
     }
@@ -400,7 +421,8 @@ impl<'a> App<'a> {
     /// Find out whether the server fits and is still the one that was expected, unless that was
     /// just done.
     async fn meet(&self) -> Result<Server, Outcome> {
-        if let Some((server, since)) = self.server.get()
+        let known = *lock(&self.server);
+        if let Some((server, since)) = known
             && since.elapsed() < FITS
         {
             return Ok(server);
@@ -413,13 +435,13 @@ impl<'a> App<'a> {
         };
         let met = self.program.levels().meet(&health);
         let server = met.map_err(|why| misfit(self.origin(), why))?;
-        let expected = self.expected.borrow().clone();
+        let expected = lock(&self.expected).clone();
         if let Some(expected) = expected
             && self.who_answers().await? != expected
         {
             return Err(another(self).into());
         }
-        self.server.set(Some((server, Instant::now())));
+        *lock(&self.server) = Some((server, Instant::now()));
         Ok(server)
     }
 
@@ -466,7 +488,7 @@ impl<'a> App<'a> {
         {
             add(option, &caller.name);
         }
-        if let Some(name) = &*self.confirmed.borrow() {
+        if let Some(name) = &*lock(&self.confirmed) {
             add("confirm", name);
         }
         for Field { name, .. } in &operation.fields {
@@ -480,6 +502,11 @@ impl<'a> App<'a> {
         }
         words.join(" ")
     }
+}
+
+/// Nothing breaks while one of these is held, so it does not matter who held it before.
+pub(crate) fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
+    held.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// For a shell, which would otherwise read more into it.

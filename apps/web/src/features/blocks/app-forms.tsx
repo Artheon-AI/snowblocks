@@ -181,7 +181,7 @@ export function AddressForm({
                   else setWhole(value);
                   setTried(false);
                 }}
-                className="h-full min-w-0 flex-1 rounded-lg px-2.5 outline-none placeholder:text-text-3 max-sm:text-base"
+                className="h-full min-w-0 flex-1 rounded-lg px-2.5 outline-none max-sm:text-base"
               />
               {cloud && (
                 <span aria-hidden className="pr-2 font-medium text-text-2">

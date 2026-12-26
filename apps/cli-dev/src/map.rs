@@ -5,6 +5,7 @@ use std::path::Path;
 
 use clap::Command;
 use snowblocks_cli::{Field, Operation, chosen, command_for, covers, operations, values};
+use snowblocks_server::tool_for;
 
 use crate::command;
 
@@ -12,6 +13,8 @@ const SKILL: &str = ".agents/skills/verify-snowblocks";
 /// Where operations that need no page are listed, each with a reason.
 const INDEX: &str = ".agents/skills/verify-snowblocks/features/README.md";
 const EXCLUDED: &str = "## Operations without a page";
+/// Where each page has the tool of an agent beside each command, or why there is none.
+const BESIDE: &str = "## Commands and tools";
 
 struct Page {
     /// From the root of the repository.
@@ -74,7 +77,7 @@ fn problems(operations: &[Operation], for_people: &[String], pages: &[Page]) -> 
     }
     let mut excluded = BTreeSet::new();
     let index = pages.iter().find(|page| page.file == INDEX);
-    for (id, reason) in index.map_or_else(Vec::new, |page| exclusions(&page.text)) {
+    for (id, reason) in index.map_or_else(Vec::new, |page| rows(&page.text, EXCLUDED)) {
         if reason.is_empty() {
             problems.push(format!("{INDEX}: Say why {id} needs no page."));
         }
@@ -101,7 +104,61 @@ fn problems(operations: &[Operation], for_people: &[String], pages: &[Page]) -> 
             ));
         }
     }
+    problems.extend(beside(for_people, pages));
     problems
+}
+
+/// What is wrong with the tools beside the commands.
+fn beside(for_people: &[String], pages: &[Page]) -> Vec<String> {
+    let mut problems = Vec::new();
+    let mut named = BTreeSet::new();
+    for page in pages.iter().filter(|page| page.file != INDEX) {
+        for (command, tool) in rows(&page.text, BESIDE) {
+            let file = &page.file;
+            if !for_people.contains(&command) {
+                problems.push(format!(
+                    "{file}: {command} is no command any more. Remove its line under \"{BESIDE}\"."
+                ));
+            } else if named.contains(&command) {
+                problems.push(format!(
+                    "{file}: {command} is under \"{BESIDE}\" twice. Keep it on the page of its \
+                     feature."
+                ));
+            } else if !is_tool(&command, &tool) {
+                let row = row(&command);
+                problems.push(format!("{file}: The line of {command} has to be: {row}"));
+            }
+            named.insert(command);
+        }
+    }
+    for command in for_people.iter().filter(|name| !named.contains(*name)) {
+        problems.push(format!(
+            "{SKILL}/features: No page says which tool an agent has for {command}. Add this to the \
+             page of its feature, under \"{BESIDE}\": {}",
+            row(command)
+        ));
+    }
+    problems
+}
+
+/// Whether a page says of this command what the code does.
+fn is_tool(command: &str, said: &str) -> bool {
+    match tool_for(command) {
+        Some(Ok(tool)) => said == format!("`{tool}`"),
+        Some(Err(why)) => said == format!("None. {why}"),
+        // Only the page can say why, because an agent never hears of such a command.
+        None => said.starts_with("None. ") && said.ends_with('.') && said.len() > 20,
+    }
+}
+
+/// The line that belongs on a page for this command.
+fn row(command: &str) -> String {
+    let tool = match tool_for(command) {
+        Some(Ok(tool)) => format!("`{tool}`"),
+        Some(Err(why)) => format!("None. {why}"),
+        None => "None. WHY NO AGENT HAS IT.".to_owned(),
+    };
+    format!("| `{command}` | {tool} |")
 }
 
 /// The command for people that these words show, or else the operation. None for help and for what
@@ -177,13 +234,13 @@ fn by_someone(operation: &Operation) -> bool {
     in_workspace(operation) || operation.fields.iter().any(acts)
 }
 
-/// The lines of the table with the operations that need no page.
-fn exclusions(index: &str) -> Vec<(String, String)> {
-    let table = index.split_once(EXCLUDED).map_or("", |(_, rest)| rest);
+/// The lines of the table under this heading: what stands between the first backticks, and the rest.
+fn rows(page: &str, heading: &str) -> Vec<(String, String)> {
+    let table = page.split_once(heading).map_or("", |(_, rest)| rest);
     let table = table.split("\n## ").next().unwrap_or_default();
     let rows = table.lines().filter_map(|line| {
-        let (id, reason) = line.strip_prefix("| `")?.split_once("` |")?;
-        Some((id.to_owned(), reason.trim_matches([' ', '|']).to_owned()))
+        let (name, rest) = line.strip_prefix("| `")?.split_once("` |")?;
+        Some((name.to_owned(), rest.trim_matches([' ', '|']).to_owned()))
     });
     rows.collect()
 }
@@ -347,7 +404,18 @@ just snowblocks workspace list --as adam
 just snowblocks workspace use Tidewell
 just snowblocks api moveShelf
 just snowblocks block list
-```"#;
+```
+
+## Commands and tools
+
+| Command | Tool |
+| --- | --- |
+| `block add` | `block_add` |
+| `block edit` | `block_change` |
+| `block watch` | None. It is only for people. |
+| `instance use` | None. |
+| `block paint` | `block_paint` |
+"#;
         let index = format!(
             "{EXCLUDED}\n\n| Operation | Why |\n| --- | --- |\n| `getHealth` | |\n\
              | `oldShelf` | It is old. |\n"
@@ -363,7 +431,13 @@ just snowblocks block list
         ];
         let operations = operations(&document);
         let all = for_people(&operations);
-        let known = ["block add", "block edit", "instance use", "open"];
+        let known = [
+            "block add",
+            "block edit",
+            "block watch",
+            "instance use",
+            "open",
+        ];
         assert!(known.iter().all(|one| all.contains(&(*one).to_owned())));
         let found = problems(&operations, &known.map(str::to_owned), &pages);
         let expected = [
@@ -379,9 +453,15 @@ just snowblocks block list
             "features/README.md: oldShelf is no operation any more",
             // The page only runs what it does, by the name of the operation.
             "features: No page shows `just snowblocks block edit`",
+            "features: No page shows `just snowblocks block watch`",
             "features: No page shows `just snowblocks instance use`",
             "features: No page shows `just snowblocks open`",
             "features: No page uses sellShelf",
+            "features/shelves.md: The line of block edit has to be: | `block edit` | `block_edit` |",
+            "features/shelves.md: The line of block watch has to be: | `block watch` | None. It goes on for as long as",
+            "features/shelves.md: The line of instance use has to be: | `instance use` | None. WHY",
+            "features/shelves.md: block paint is no command any more",
+            "features: No page says which tool an agent has for open. Add this to the page of its feature, under \"## Commands and tools\": | `open` | None. WHY",
         ];
         assert_eq!(found.len(), expected.len(), "{found:#?}");
         for (found, expected) in found.iter().zip(expected) {

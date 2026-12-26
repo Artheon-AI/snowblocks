@@ -77,6 +77,13 @@ export async function checkTeamCommands(database: Postgres) {
   await done(as("operator", "workspace", "delete", "-w", "Shed", "--confirm", "Shed"));
   assert.deepEqual(await places("operator"), { Annex: "owner" });
   await fails(1, "invalid_name", as("operator", "workspace", "rename", " "));
+  // The answer goes on with the new name, and says why it was this workspace.
+  for (const name of ["Attic", "Annex"]) {
+    const { where } = await done<{ where: { workspace: { name: string; because: string } } }>(
+      as("operator", "workspace", "rename", name),
+    );
+    assert.partialDeepStrictEqual(where.workspace, { name, because: "only" });
+  }
 
   // Someone with an account joins with a link, once. It can be inside a message.
   const editor = await invite("operator", "editor");

@@ -2,6 +2,7 @@
 use serde_json::{Value, json};
 
 use crate::app::App;
+use crate::levels::is_misfit;
 use crate::outcome::{Outcome, Problem};
 use crate::program::Caller;
 use crate::store::{SignIn, Store};
@@ -67,12 +68,10 @@ pub(crate) fn another(app: &App<'_>) -> Problem {
     )
 }
 
-impl Problem {
-    /// Whether asking again changes nothing until someone did something, because the versions do
-    /// not fit or another instance answers.
-    pub(crate) fn ends_waiting(&self) -> bool {
-        self.is_misfit() || self.error == OTHER_INSTANCE
-    }
+/// Whether asking again changes nothing until someone did something, because the versions do not fit
+/// or another instance answers.
+pub(crate) fn ends_waiting(problem: &Problem) -> bool {
+    is_misfit(problem) || problem.error == OTHER_INSTANCE
 }
 
 /// What became of a session at the instance.

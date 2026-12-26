@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT agent_request_state(r) AS \"state!\",\n            session_id IS NOT DISTINCT FROM $2\n                AND EXISTS (SELECT FROM agents g WHERE g.code_hash = r.code_hash) AS \"connected!\"\n        FROM agent_requests r WHERE link_hash = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "state!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "connected!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "d6ff0010bd4d651bc11350aa6eb41e1977c1e8e79d28aaf921fb0dec11d744ec"
+}

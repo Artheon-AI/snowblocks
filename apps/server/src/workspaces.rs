@@ -11,7 +11,7 @@ pub use directory::{CreateWorkspace, Workspace};
 pub use invitations::{AcceptInvitation, CreateInvitation, JoinWithInvitation, Joined};
 pub use ownership::{EndWorkspace, TransferOwnership};
 
-pub(crate) use self::http::{credential_routes, routes};
+pub(crate) use self::http::{credential_routes, owner_routes, routes};
 #[cfg(test)]
 pub(crate) use self::{
     invitations::{accept, create as invite, join, replace, revoke},

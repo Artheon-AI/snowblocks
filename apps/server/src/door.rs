@@ -21,6 +21,11 @@ const OPEN: [&str; 3] = [
     "/api/address/certificate",
 ];
 
+/// Where people, terminals and agents get in. Everything else is the page and what describes us.
+fn leads_in(path: &str) -> bool {
+    path == "/mcp" || path.starts_with("/api/") || path.starts_with("/oauth/")
+}
+
 /// The end of the path of `followBlocks`.
 const NEWS: &str = "/blocks/changes";
 
@@ -58,7 +63,7 @@ impl Door {
 pub(crate) async fn keep_out(State(door): State<Door>, request: Request, next: Next) -> Response {
     let path = request.uri().path();
     // The page itself still comes. It is what tells people that they have to wait.
-    let is_behind = path.starts_with("/api/") && !OPEN.contains(&path);
+    let is_behind = leads_in(path) && !OPEN.contains(&path);
     // It only reads, and waits for news. The server stops right after the door closes and sends
     // everyone home. So this is how those who have Snowblocks open hear why it goes away.
     let waits = path.ends_with(NEWS);

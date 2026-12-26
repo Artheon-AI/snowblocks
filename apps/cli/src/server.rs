@@ -6,6 +6,7 @@ use std::process::Stdio;
 
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 use serde_json::{Value, json};
+use snowblocks_actions::Risk;
 use snowblocks_setup::{
     Administrator as Person, Connect, Part, Plan, State, Status, System, Trouble, UPDATER, Version,
     WayOut, Who, administrators, has_data, last_update, let_start, link, recover, set_up, start,
@@ -14,7 +15,7 @@ use snowblocks_setup::{
 
 use crate::administrator::Administrator;
 use crate::app::Call;
-use crate::ask::{INPUT, Risk, Unseen, agrees, input, someone_answers};
+use crate::ask::{INPUT, Unseen, agrees, confirm, input, someone_answers};
 use crate::outcome::{Outcome, Problem};
 use crate::output::{self, Here};
 use crate::program::Program;
@@ -141,7 +142,7 @@ fn final_ones(name: &str) -> [Command; 2] {
             "uninstall",
             "Removes Snowblocks from this machine and keeps its data.",
             "NAME setup uses the data again. The command NAME stays, because it also works \
-                 with a Snowblocks elsewhere.\n\n\
+                 with a Snowblocks elsewhere. The answer says how to remove it too.\n\n\
                  With --delete-data, a terminal asks for the address of this Snowblocks. \
                  Elsewhere, confirm it:\n  \
                  NAME server uninstall --delete-data --confirm crm.example.com",
@@ -311,6 +312,13 @@ impl Server<'_> {
             "services": services,
         });
         let Some(trouble) = &status.trouble else {
+            let mut answer = answer;
+            if status.has_account == Some(false) {
+                answer["next"] = "Nobody has an account yet. This gives the link for the first \
+                                  one."
+                    .into();
+                answer["next_command"] = self.call.here.elsewhere("server setup-code").into();
+            }
             return Outcome::Done(answer);
         };
         let mut problem = self.wrong(trouble);
@@ -483,6 +491,9 @@ impl Server<'_> {
             "changed": "password",
             "sessions": "ended",
             "address": self.plan.address(),
+            "next": "Every place where they were signed in has to sign in again, also this \
+                     terminal if it was theirs.",
+            "next_command": self.call.here.elsewhere(&format!("login {}", self.plan.address())),
         })))
     }
 
@@ -648,16 +659,18 @@ fn remove(
         let risk = Risk {
             happens,
             name: &name,
-            command: command.join(" "),
+            command: &command.join(" "),
+            what: "",
         };
         let given = confirmed.map(String::as_str);
-        risk.confirm(given, asks, None, |command| here.elsewhere(command))?;
+        confirm(&risk, given, asks, None, |command| here.elsewhere(command))?;
         command.extend(["--confirm".to_owned(), name]);
     } else {
         if !typed.get_flag("yes") {
             let mut intends = Text::default().line(&format!(
                 "This stops Snowblocks and removes its programs, services and settings from this \
-                 machine. Its data stays in {folder}, where snowblocks setup finds it again."
+                 machine. Its data stays in {folder}, where snowblocks setup finds it again. To \
+                 delete it too, use --delete-data."
             ));
             if matches!(administrator, Administrator::WithPassword) {
                 intends = intends.and("Your password is needed once.");
@@ -667,6 +680,7 @@ fn remove(
         command.push("--yes".to_owned());
     }
     administrator.take_over(&command, call.json)?;
+    let removes_it = crate::update::removes_it();
     // What this process stands in can be among what goes.
     let _ = std::env::set_current_dir("/");
     let left = match uninstall(system, deletes) {
@@ -679,13 +693,22 @@ fn remove(
         .iter()
         .map(|path| path.display().to_string())
         .collect();
-    Ok(Outcome::Done(json!({
+    let mut answer = json!({
         "removed": true,
         "data": if left.data { "kept" } else { "none" },
         "folder": folder,
         "left": others,
         "left_route": left.route,
-    })))
+    });
+    if let Some(command) = removes_it {
+        answer["next"] = format!(
+            "The command snowblocks is still here, because it also works with a Snowblocks \
+             elsewhere. If you are signed in at another one, end that first with snowblocks \
+             logout ADDRESS. To remove the command too, run {command}"
+        )
+        .into();
+    }
+    Ok(Outcome::Done(answer))
 }
 
 fn agree(intends: &Text, asks: bool, here: &Here) -> Result<(), Problem> {
@@ -838,11 +861,14 @@ fn removed(answer: &Value, here: &Here) -> Text {
     }
     if kept {
         let folder = said(answer, "folder");
-        return text
+        text = text
             .line(&format!("Its data is in {folder}. This uses it again:"))
             .command(&here.elsewhere(setup::NAME));
     }
-    text
+    match answer["next"].as_str() {
+        Some(next) => text.line(next),
+        None => text,
+    }
 }
 
 #[cfg(test)]

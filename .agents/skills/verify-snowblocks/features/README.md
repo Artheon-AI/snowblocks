@@ -14,18 +14,20 @@
 | [Blocks and personal layouts](blocks-and-layouts.md) | Adding, opening, editing and removing blocks, folders and order, live changes |
 | [Connecting the desktop app](desktop-connection.md) | Approving the app, its session, several instances |
 | [Snowblocks on this machine](this-machine.md) | Setting it up from the desktop app, starting at login, stopping and removing it |
+| [Agents](agents.md) | Letting a program work as its person, what it can do and what ends that |
 | [The command line](command-line.md) | Signing a terminal in, several instances, text and JSON, versions |
 
 ## Write a page
 
-Start with one sentence on what a person can do. Then use these four sections:
+Start with one sentence on what a person can do. Then use these five sections:
 
 1. **Sub-features**, one line each.
 2. **How to get to it**, every way a person reaches it in the app.
-3. **Driving it**, commands and browser steps with the result that proves each one. Put back what you change, or say what stays changed.
-4. **Gotchas**, only what misled someone.
+3. **Commands and tools**, each command with the tool that an agent has for it. Where there is none, say why. Leave this out if there is no command.
+4. **Driving it**, commands and browser steps with the result that proves each one. Put back what you change, or say what stays changed.
+5. **Gotchas**, only what misled someone.
 
-Write commands in full, with `just snowblocks` in front. Use the commands for people, such as `block add`, and `api` only where there is none or a check needs a value that they do not take. A test in `just verify` parses each one and looks for commands and operations without a page. Run it alone with `cargo nextest run -p snowblocks-cli-dev map`.
+Write commands in full, with `just snowblocks` in front. Use the commands for people, such as `block add`, and `api` only where there is none or a check needs a value that they do not take. A test in `just verify` parses each one and looks for commands and operations without a page. It also says which line is missing or wrong under **Commands and tools**. Run it alone with `cargo nextest run -p snowblocks-cli-dev map`.
 
 ## Operations without a page
 
@@ -36,6 +38,8 @@ Write commands in full, with `just snowblocks` in front. Use the commands for pe
 | `previewTerminalSignIn` | Only the page behind the link of `just snowblocks login` calls it, in a browser. |
 | `answerTerminalSignIn` | Only that page calls it, for whoever is signed in there. |
 | `collectTerminalSession` | `just snowblocks login` calls it until someone answers. |
+| `previewAgent` | Only the page that a program opens calls it, in a browser. |
+| `answerAgent` | Only that page calls it, for whoever is signed in there. |
 | `dismissVersionNotice` | Only the notice in the app calls it. `version show` says the same at any time. |
 | `proveDomain` | `address use` and the settings fetch it at the domain that is checked. It answers nowhere else. |
 | `allowCertificate` | Only a proxy on the machine of the instance asks it. |

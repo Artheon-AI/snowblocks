@@ -10,6 +10,7 @@ An administrator of the instance hears once of each newer version, and updates f
 - **Updating:** asks once, and then the service on the machine does it. If it does not work, the old version is back and the administrators read why.
 - **Docker Compose:** two commands to copy in place of the button.
 - **Meanwhile:** the web app, the desktop app and the command line say that Snowblocks is being updated and connect again. What somebody is typing stays, and a change that got no answer is sent again.
+- **Agents:** the agent of an administrator can see the version and look for a newer one. It cannot start an update. A call during one says so and that nothing was done.
 - **Nobody else:** a member sees neither the version nor the button, and the API refuses them.
 
 ## How to get to it
@@ -19,6 +20,15 @@ An administrator of the instance hears once of each newer version, and updates f
 - `just snowblocks version show --as felix` and the others, as an administrator.
 - On the machine of a server also `snowblocks server update`. See [Look after a server](look-after-a-server.md).
 - The desktop app and the command line get their own newer versions, which is on the pages [Connecting the desktop app](desktop-connection.md) and [Command line](command-line.md).
+
+## Commands and tools
+
+| Command | Tool |
+| --- | --- |
+| `version show` | `version_show` |
+| `version check` | `version_check` |
+| `version daily` | None. It decides whether the server connects to GitHub by itself, which is for a person to say. |
+| `version update` | None. It interrupts everyone who uses Snowblocks, also the agent that asks for it, so a person has to start it. |
 
 ## Driving it
 
@@ -58,5 +68,5 @@ just test-machine-desktop
 - The page of a browser belongs to the old version, so it loads anew after an update, but not while a window, a form or the settings are open in it. The desktop app never does.
 - The text of **What’s new** in the settings is a link to the release. `version show` prints the sentences.
 - With the daily look turned off no notice tells of a newer version. The settings still show one that is known.
-- During an update every other operation answers `503` with `updating`. A moment later nothing answers, or a proxy says 502. Neither means that something was refused.
+- During an update every other operation answers `503` with `updating`. A moment later nothing answers, or a proxy says 502. Neither means that something was refused. `version update` waits through all of it, and answers `still_updating` if the update has not ended, or `no_result` if nobody heard how it ended.
 - Another proxy than our Caddy shows its own error page to somebody who opens the address at that moment.

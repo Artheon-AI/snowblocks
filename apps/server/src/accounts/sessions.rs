@@ -8,6 +8,7 @@ use uuid::Uuid;
 use super::credentials::possible_name;
 use super::hashing::STRANGERS;
 use super::limits::{self, PASSWORDS_FOR_A_NAME, PASSWORDS_FOR_AN_ACCOUNT};
+use super::turn::person;
 use crate::platform::{AccountContext, Database, Failure, digest, id, is_secret, secret};
 use Failure::{InvalidCredentials, Unavailable};
 
@@ -26,8 +27,8 @@ pub struct SignIn {
     pub app_proof: Option<String>,
 }
 
-/// Marks the session of an app that asked for the password itself, so that it never counts as one
-/// of a browser.
+/// What is kept of the proof of an app that asked for the password itself. A session that begins
+/// with one says from the start that it is the one of an app, and never counts as one of a browser.
 pub(crate) fn app(proof: Option<&str>) -> Result<Option<Vec<u8>>, Failure> {
     match proof {
         Some(proof) if !is_secret(proof) => Err(Failure::InvalidRequest),
@@ -96,7 +97,7 @@ pub(crate) async fn sign_in(
 
 /// A session for an account whose password was right a moment ago. None begins if the password
 /// changed since, or for a browser whose session `current` still goes on. It also works inside a
-/// write, such as the one that made the account. `app` marks it as the one of an app.
+/// write, such as the one that made the account. With `app` it is the one of an app.
 pub(crate) async fn begin(
     db: impl PgExecutor<'_>,
     account: Uuid,
@@ -115,8 +116,9 @@ pub(crate) async fn begin(
                 ORDER BY expires_at LIMIT 64 FOR UPDATE SKIP LOCKED
             )
         )
-        INSERT INTO sessions (account_id, token_hash, expires_at, device, client_proof)
-        SELECT id, $3, clock_timestamp() + interval '30 days', $4, $6 FROM accounts
+        INSERT INTO sessions (account_id, token_hash, expires_at, device, client_proof, kind)
+        SELECT id, $3, clock_timestamp() + interval '30 days', $4, $6,
+            CASE WHEN $6::bytea IS NULL THEN 'browser' ELSE 'desktop' END FROM accounts
         WHERE id = $1 AND password_hash = $2 AND NOT EXISTS (
             SELECT FROM sessions WHERE token_hash = $5 AND expires_at > clock_timestamp()
         ) FOR NO KEY UPDATE
@@ -154,6 +156,8 @@ pub(crate) struct Session {
     created_at: String,
 }
 
+/// Where the person themselves is signed in. Agents are not among them, because theirs come and go
+/// by the hour.
 pub(crate) async fn list(
     db: &Database,
     actor: &AccountContext,
@@ -166,7 +170,7 @@ pub(crate) async fn list(
                 AS "created_at!"
         FROM active_session($1,$2,$3) actor
         JOIN sessions s ON s.account_id = actor.account_id
-        WHERE s.expires_at > statement_timestamp()
+        WHERE s.expires_at > statement_timestamp() AND s.kind <> 'agent'
         ORDER BY 2 DESC, s.created_at DESC, s.id"#,
         digest(token),
         actor.instance_id,
@@ -174,8 +178,9 @@ pub(crate) async fn list(
     )
     .fetch_all(db.pool()?)
     .await?;
+    // An agent can ask while the person is signed in nowhere.
     if sessions.is_empty() {
-        return Err(Failure::Unauthorized);
+        person(db, actor, token).await?;
     }
     Ok(sessions)
 }

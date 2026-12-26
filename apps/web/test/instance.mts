@@ -24,6 +24,9 @@ import {
 import { checkAddresses } from "./addresses.mts";
 import { browserAdding } from "./adding.mts";
 import { checkAppSignIn } from "./app-sign-in.mts";
+import { checkAgentCommands } from "./agent-commands.mts";
+import { checkAgentTools } from "./agent-tools.mts";
+import { browserAgents } from "./agents.mts";
 import { browserArrange } from "./arrange.mts";
 import { browserConverge } from "./converge.mts";
 import { checkPace } from "./pace.mts";
@@ -52,6 +55,7 @@ import { browserReopen, browserReopenRestored, browserStores } from "./reopen.mt
 import { browserNames } from "./names.mts";
 import { checkPictures } from "./picture-commands.mts";
 import { browserWorkspaceName, checkWorkspaceName } from "./workspace-name.mts";
+import { browserYourAgents } from "./your-agents.mts";
 import { browserFounder, browserTeammate } from "./start.mts";
 import { checkSeed } from "./seed.mts";
 import { checkBlockCommands } from "./block-commands.mts";
@@ -631,7 +635,7 @@ async function checkClientAuthorization(database: Postgres, other: string) {
       "client-authorization/exchange",
       { instance_id, code, verifier, port: 49321, ...changes },
       "",
-      { "user-agent": "Snowblocks/0.1.0 (Macintosh)", ...extra },
+      { "user-agent": "Snowblocks/99.0.0 (Macintosh)", ...extra },
     );
   for (const [changes, status] of [
     [{ challenge: "short" }, 400],
@@ -1085,8 +1089,7 @@ async function claimThroughBrowser(database: Postgres, chromiumBrowser: Browser)
       });
       const page = await openPage(context, origin, instance_id);
       const setup = page.getByLabel("Setup code");
-      await page.keyboard.press("Tab");
-      assert(await setup.evaluate((el) => el.matches(":focus-visible")));
+      await setup.and(page.locator(":focus-visible")).waitFor();
       await setup.fill("incorrect");
       await page.keyboard.press("Tab");
       await page.keyboard.type(username);
@@ -1889,6 +1892,8 @@ const browserJourneys: Record<string, Journey> = {
   },
   "personal-browser": async (a, _, open) => browserPersonal(a, await open()),
   "share-browser": async (a, _, open) => browserShare(a, await open()),
+  "agents-browser": async (a, _, open) => browserAgents(a, await open()),
+  "your-agents-browser": async (a, _, open) => browserYourAgents(a, await open()),
   "terminals-browser": async (a, _, open) => browserTerminals(a, await open()),
   "logos-browser": async (a, _, open) => browserLogos(a, await open()),
   "block-edits-browser": async (a, _, open) => browserBlockEdits(a, await open()),
@@ -1911,6 +1916,8 @@ const onDemand: Record<string, Journey> = {
   "instance-commands": (a, b) => checkInstanceCommands(a, b),
   "address-commands": (a) => checkAddressCommands(a),
   "account-commands": (a) => checkAccountCommands(a),
+  "agent-commands": (a) => checkAgentCommands(a),
+  "agent-tools": (a) => checkAgentTools(a),
   "picture-commands": (a) => checkPictures(a),
   "version-commands": (a) => checkVersionCommands(a),
   levels: (a) => checkLevels(a),
@@ -2068,8 +2075,8 @@ await takeTurn(
   only
     ? [
         ...["snowblocks", "block-commands", "login", "team-commands", "instance-commands"],
-        ...["account-commands", "picture-commands", "address-commands", "version-commands"],
-        ...["levels", "seed"],
+        ...["account-commands", "agent-commands", "picture-commands", "address-commands"],
+        ...["version-commands", "agent-tools", "levels", "seed"],
       ].includes(only)
       ? "test-snowblocks"
       : "one instance journey"

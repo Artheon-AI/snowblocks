@@ -2,6 +2,7 @@ import { Input } from "@base-ui/react/input";
 import type { ReactNode } from "react";
 
 import { emailHelp, passwordHelp, passwordHint } from "@/components/field";
+import { focusField } from "@/components/landing";
 
 /** What an account needs, wherever it is made. */
 export const accountFields = [
@@ -49,6 +50,7 @@ export const fields = [
   ...accountFields,
 ] as const;
 
+/** The fields of a page of its own, which begins at the first one. */
 export function AccountFields({
   fields,
   failure,
@@ -65,7 +67,7 @@ export function AccountFields({
   failure: string | undefined;
   pending: boolean;
 }) {
-  return fields.map(({ name, label, type, autoComplete, hint, error }) => {
+  return fields.map(({ name, label, type, autoComplete, hint, error }, index) => {
     const invalid = failure === `invalid_${name}`;
     const help = invalid ? error : hint;
     return (
@@ -76,6 +78,7 @@ export function AccountFields({
         <Input
           id={name}
           name={name}
+          ref={index ? undefined : focusField}
           type={type}
           autoComplete={autoComplete}
           required

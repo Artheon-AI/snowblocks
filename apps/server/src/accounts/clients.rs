@@ -65,7 +65,7 @@ pub(crate) async fn approve(
         SELECT s.id, $4, $5, $6, clock_timestamp() + interval '1 minute'
         FROM active_session($1,$2,$3) actor JOIN sessions s ON s.id = actor.id
         -- Only a browser session may approve another client.
-        WHERE s.client_proof IS NULL
+        WHERE s.kind = 'browser'
         ON CONFLICT (session_id) DO UPDATE SET code_hash = excluded.code_hash,
             challenge = excluded.challenge, port = excluded.port,
             expires_at = excluded.expires_at",
@@ -145,8 +145,8 @@ pub(crate) async fn exchange(
         return Err(Failure::Forbidden);
     }
     sqlx::query!(
-        "INSERT INTO sessions (account_id, token_hash, expires_at, device, client_proof)
-        VALUES ($1, $2, clock_timestamp() + interval '30 days', $3, $4)",
+        "INSERT INTO sessions (account_id, token_hash, expires_at, device, kind, client_proof)
+        VALUES ($1, $2, clock_timestamp() + interval '30 days', $3, 'desktop', $4)",
         approver.ok_or(Failure::Unavailable)?,
         digest(&token),
         device,

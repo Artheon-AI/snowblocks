@@ -15,11 +15,11 @@ use rustix::fs::{Access, access};
 use serde_json::{Value, json};
 use snowblocks_release::{ADDRESS, Part, Refusal, Release, Releases, Version};
 
-use crate::app::Call;
+use crate::app::{Call, quoted};
 use crate::outcome::{Outcome, Problem};
 use crate::output::{self, Here};
 use crate::program::Program;
-use crate::store::Store;
+use crate::store::{self, Store};
 use crate::text::Text;
 use crate::{api, server, setup};
 
@@ -122,6 +122,37 @@ impl Copy {
             Self::Unknown => None,
         }
     }
+}
+
+/// The command that removes this program, if it is known how it got here.
+pub(crate) fn removes_it() -> Option<String> {
+    let own = std::env::current_exe().and_then(fs::canonicalize).ok()?;
+    removes(&own, |name| std::env::var_os(name).map(PathBuf::from))
+}
+
+/// By its place alone, because an administrator who removes the server has another home folder.
+fn removes(own: &Path, set: impl Fn(&str) -> Option<PathBuf>) -> Option<String> {
+    if matches!(Copy::of(own, None), Copy::Homebrew) {
+        return Some("brew uninstall snowblocks".to_owned());
+    }
+    let folder = own.ancestors().nth(3)?;
+    if !folder.ends_with(".local/share/snowblocks") || !own.starts_with(folder.join("versions")) {
+        return None;
+    }
+    let home = folder.ancestors().nth(3)?;
+    let link = home.join(".local/bin/snowblocks");
+    // What someone signed in to. Without any there may be none.
+    // The same as in `Store::of_this_user`.
+    let own = set("SNOWBLOCKS_CONFIG_DIR").filter(|folder| !folder.as_os_str().is_empty());
+    let all = set("XDG_CONFIG_HOME").filter(|folder| folder.is_absolute());
+    let settings = match (own, all) {
+        // Something else can be in a folder that they named, so only our file goes.
+        (Some(own), _) => std::path::absolute(own).ok()?.join(store::FILE),
+        (None, Some(all)) => all.join("snowblocks"),
+        (None, None) => home.join(".config/snowblocks"),
+    };
+    let all = [link.as_path(), folder, &settings].map(|one| quoted(&one.display().to_string()));
+    Some(format!("rm -rf {}", all.join(" ")))
 }
 
 /// Tell whoever needs a newer version how this copy gets it. `then` is what to do afterwards.
@@ -312,7 +343,10 @@ fn refused(why: &Refusal) -> Problem {
             "Do not use it. Try again later, and report it if it stays like this.",
         ),
     };
-    Problem::new(error, format!("{why} Nothing was changed."), next)
+    // Some reasons end with what another program said, such as a status.
+    let why = why.to_string();
+    let why = why.trim_end_matches('.');
+    Problem::new(error, format!("{why}. Nothing was changed."), next)
 }
 
 /// macOS lets only the program that saved a session read it without a question, and the new one is
@@ -417,4 +451,71 @@ fn is_due(folder: &Path) -> bool {
     is_due
         && fs::create_dir_all(folder).is_ok()
         && fs::write(&file, json!({ "asked": now }).to_string()).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refusal_ends_each_sentence_once() {
+        let said = |why| refused(&why).message;
+        let status = Refusal::NoAnswer("https://example.com says 404 Not Found".to_owned());
+        assert_eq!(
+            said(status),
+            "Nothing answered where the releases are: https://example.com says 404 Not Found. \
+             Nothing was changed."
+        );
+        assert_eq!(
+            said(Refusal::Unsigned),
+            "The list of versions is not signed, so nothing in it can be trusted. \
+             Nothing was changed."
+        );
+    }
+
+    #[test]
+    fn a_program_knows_what_removes_it() {
+        let removes = |own: &str| removes(Path::new(own), |_| None);
+        assert_eq!(
+            removes("/home/nora/.local/share/snowblocks/versions/1.2.0/snowblocks").as_deref(),
+            Some(
+                "rm -rf /home/nora/.local/bin/snowblocks /home/nora/.local/share/snowblocks \
+                 /home/nora/.config/snowblocks"
+            )
+        );
+        assert_eq!(
+            removes("/opt/homebrew/Cellar/snowblocks/1.2.0/bin/snowblocks").as_deref(),
+            Some("brew uninstall snowblocks")
+        );
+        assert_eq!(
+            removes("/home/nora/snowblocks/target/debug/snowblocks"),
+            None
+        );
+        assert_eq!(removes("/opt/snowblocks/versions/1.2.0/snowblocks"), None);
+    }
+
+    #[test]
+    fn it_removes_what_someone_signed_in_to_from_where_that_is() {
+        let removes = |names: &[&str]| {
+            let own = Path::new("/home/nora/.local/share/snowblocks/versions/1.2.0/snowblocks");
+            let set = |name: &str| names.contains(&name).then(|| "/home/nora/own".into());
+            super::removes(own, set).unwrap()
+        };
+        let all = "rm -rf /home/nora/.local/bin/snowblocks /home/nora/.local/share/snowblocks";
+        let one = removes(&["XDG_CONFIG_HOME"]);
+        assert_eq!(one, format!("{all} /home/nora/own/snowblocks"));
+        // It can hold something else, so only the file goes.
+        let one = removes(&["SNOWBLOCKS_CONFIG_DIR", "XDG_CONFIG_HOME"]);
+        assert_eq!(one, format!("{all} /home/nora/own/sign-ins.json"));
+        // One from here on is where the program keeps them too.
+        let here = std::env::current_dir().unwrap();
+        let own = Path::new("/home/nora/.local/share/snowblocks/versions/1.2.0/snowblocks");
+        let set = |name: &str| (name == "SNOWBLOCKS_CONFIG_DIR").then(|| "own".into());
+        let one = super::removes(own, set).unwrap();
+        let file = here.join("own/sign-ins.json");
+        assert_eq!(
+            one,
+            format!("{all} {}", quoted(&file.display().to_string()))
+        );
+    }
 }

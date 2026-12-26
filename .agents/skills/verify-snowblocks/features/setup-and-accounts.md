@@ -20,6 +20,17 @@ Whoever installs Snowblocks creates the first account and looks after the accoun
 - In a terminal, as `adam`: `just snowblocks admin --help`.
 - Using a link: open it. The page is `/reset`.
 
+## Commands and tools
+
+| Command | Tool |
+| --- | --- |
+| `admin list` | `admin_list` |
+| `admin link` | None. It asks for the password of the person, which belongs in no conversation with an agent. |
+| `admin unlink` | None. Only people decide who can sign in as someone, and that includes stopping such a link. |
+| `address show` | `address_show` |
+| `address use` | None. Someone has to open the domain from outside to prove that it leads here, and the server connects to nothing by itself. |
+| `address remove` | `address_remove` |
+
 ## Driving it
 
 ### Links and accounts
@@ -57,7 +68,7 @@ just snowblocks address use nowhere.example --as adam
 just snowblocks address remove --as adam
 ```
 
-A checkout opens only on this machine, so `address` and `domain` are null, and the globe is a laptop that says so. Nora is refused with `forbidden`. Adam is refused with `domain_needs_ip`, because only an instance at an IP address can have a domain beside it.
+A checkout opens only on this machine, so `address` and `domain` are null, and the globe is a laptop that says so. Nora is refused with `forbidden`. Adam is refused with `domain_needs_ip`, because only an instance at an IP address can have a domain beside it. In a private network, the globe and **Settings → Snowblocks instance** say under the address who can open it, **Only devices in your network**. At a name of Tailscale they say **Your Tailscale address**, because a server of its own there can also be open to the internet.
 
 A real domain needs HTTPS. `just test-instance-browser domain-browser` follows an administrator from the IP address through the record to the domain and back, with names of its own. Set `SNOWBLOCKS_PICTURES` to a folder and it leaves a picture of each step there.
 
@@ -109,6 +120,7 @@ In a browser, the page **Set up Snowblocks** asks for **Setup code**, **Username
 
 - `needs_attention` stays until someone does what the log says and restarts the server. `starting` never needs a restart of Snowblocks.
 - `doctor` says `not_seeded` on an empty instance and on one you set up by hand. That is right here.
+- `login` at an instance without any account is refused with `no_account_yet`, because nobody could allow it.
 - A password needs 15 characters, also in tests.
 - The page takes the secret out of the address of a link at once, so a reload shows the page without a link.
 - Nobody makes a link for themselves. When no other administrator is left to ask, `just recover-admin` sets a new password, and `snowblocks server recover` does on a server. Both ask for it at the terminal.

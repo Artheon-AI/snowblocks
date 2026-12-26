@@ -37,6 +37,10 @@ check-sql:
 check-kills:
     bun run scripts/check-kills.ts
 
+# Check that no journey and no script expects our version as text, which the next release would break.
+check-versions:
+    bun run scripts/check-versions.ts
+
 # Check that each ready-made app has its logo and an address, and that none that shipped is missing.
 check-catalog:
     bun run scripts/check-catalog.ts
@@ -193,6 +197,8 @@ test-snowblocks: build-rust
     node apps/web/test/instance.mts --only=team-commands
     node apps/web/test/instance.mts --only=instance-commands
     node apps/web/test/instance.mts --only=account-commands
+    node apps/web/test/instance.mts --only=agent-commands
+    node apps/web/test/instance.mts --only=agent-tools
     node apps/web/test/instance.mts --only=picture-commands
     node apps/web/test/instance.mts --only=address-commands
     node apps/web/test/instance.mts --only=version-commands

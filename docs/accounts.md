@@ -105,6 +105,46 @@ macOS gives an entry without a question only to the program that made it. A prog
 
 When the keychain does not let go of an old entry, `login` and `logout` say so, and `left_in_keychain` names it. Delete it there yourself.
 
+## Let an agent work for you
+
+An agent such as Claude Code or Codex can do in Snowblocks almost everything that you can. Give it the address of your instance with `/mcp` at the end, and let it sign in. **Settings → You → Agents** has these commands with your address:
+
+```sh
+claude mcp add --scope user --transport http snowblocks https://snowblocks.example.com/mcp
+claude mcp login snowblocks
+```
+
+```sh
+codex mcp add snowblocks --url https://snowblocks.example.com/mcp
+```
+
+It opens a page in your browser. That page shows what the agent calls itself, the instance, the account it will use and where the access goes. Nobody has checked the name, so select **Allow** only if you just started this. If you select **Don’t allow** or close the page, nothing is connected. The page works for 10 minutes and one answer.
+
+The agent can then do what you can, in every workspace of yours. It can never change your password, sign in anyone else, or hand over or delete a workspace. If you ask for one of those two, it tells you where you do it yourself: in **Settings → Workspace**, or with `snowblocks workspace transfer` and `snowblocks workspace delete` in a terminal. It also has no tools for what asks for your password, takes a file or sets the domain. What you may not do, it may not do either. Its access ends when you disconnect it or change your password, or when it was not used for 90 days. Logging out the browser that allowed it does not end it.
+
+An agent also reads what others wrote in Snowblocks. A text can mislead it into something that you did not want. So let it ask you before it changes who belongs to a workspace, deletes something or shares it with everyone. Snowblocks marks what your agent should ask you first: inviting someone or making a new link for them, changing a role, removing a member, leaving a workspace and sharing a personal block. Claude Code then asks you each time, whatever you allowed before. **The marks only help in a program that respects them.** Snowblocks cannot tell whether you were asked. ChatGPT made an invitation for an admin in our trial as soon as we told it to, and asked nothing. Its settings for a plugin have **Allow read-only tools**, with which it asks before each change, as it says there. Choose that for Snowblocks.
+
+An agent that has a terminal can also run `snowblocks` there. If you signed in there, it can do everything that you can type, and these limits do not hold.
+
+You can also ask it who did what. It sees who made an invitation and who joined with it, who belongs to a workspace, and what an administrator changed about your account. Snowblocks does not show who changed a block, so an agent cannot tell you either.
+
+An instance with [a domain beside its IP address](../README.md#use-your-own-domain) is two addresses for an agent. It works at the one that you gave it. Connect it again if you want it to use the other one. A chat that runs in the cloud can only reach an instance with a public address. ChatGPT also takes no address that is only an IP, so give the instance a domain for it.
+
+### See and disconnect your agents
+
+The same page lists the agents that are connected, with the day you allowed each and when it last did something. **Disconnect** ends one at its next request, also when its access would have lasted longer. What it did stays. In a terminal, and for an agent:
+
+```sh
+snowblocks agent list
+snowblocks agent disconnect "Claude Code (snowblocks)"
+```
+
+If two have the same name, name one by the start of its ID, which `agent list` shows then. Nobody else sees your agents, and no administrator can disconnect them. An administrator who has to stop one makes [a link for a new password](#someone-forgot-their-password), and using it ends every agent of that account.
+
+A program that you connect a second time can be there twice. The dates say which one is the old one.
+
+[ADR 11](adr/0011-agents.md) says why it works like this.
+
 ## Someone forgot their password
 
 | Who | What to do |
@@ -120,11 +160,14 @@ Send a link only to the person it is for, in a way you already use with them. Ca
 
 | What happened | What ends |
 | --- | --- |
-| Someone changes their password | Every other session of theirs, in browsers, desktop apps and terminals, and every link to set a new one. A terminal that was allowed and did not collect its session yet gets none. The browser, app or terminal they used stays signed in |
-| A new password is set with a link | Every session of theirs |
-| `snowblocks server recover`, or `just recover-admin` in a checkout | Every session of that administrator |
+| Someone changes their password | Every other session of theirs, in browsers, desktop apps and terminals, the access of every agent of theirs, and every link to set a new one. A terminal or an agent that was allowed and did not collect its access yet gets none. The browser, app or terminal they used stays signed in |
+| A new password is set with a link | Every session of theirs, and the access of every agent |
+| `snowblocks server recover`, or `just recover-admin` in a checkout | Every session of that administrator, and the access of every agent |
 | Someone logs out a browser | That session, and a terminal's request that it allowed, if the terminal did not collect its session yet |
 | A terminal's session is collected a second time | That session |
+| An agent collects its access a second time, or renews it twice with the same secret | The access of that agent |
+| Someone disconnects an agent of theirs | The access of that agent |
+| An agent does nothing for 90 days | Its access |
 | Someone changes their email address | Nothing |
 | An administrator makes or cancels a link | Nothing |
 | Someone becomes an instance administrator | Nothing |
@@ -175,10 +218,14 @@ These are counted in the database, so a restart forgets none of them.
 | Signing up with one invitation | 6 failed attempts in a minute, 20 in a day. A new invitation works at once |
 | Links that are not real, and secrets of terminals that never asked | 30 in a minute for the whole instance |
 | Terminals that ask for a sign-in | 300 in a minute for the whole instance |
+| Agents that say who they are for the first time | 60 in a minute for the whole instance |
+| Agents that ask for access | 60 in a minute for the whole instance |
 
 A stranger can therefore keep someone from signing in for as long as they keep trying the name. Someone who changes to the other name after six failed attempts reads that the entries are wrong, also when they are right. Saying more would tell strangers which names belong together. It is over after a minute. Sessions that are open go on working, and an administrator can still make a link. Put a [limit by network address](#limit-strangers-in-the-proxy) into your HTTPS proxy if that happens.
 
 A stranger who asks for 300 links in a minute keeps other terminals from starting a sign-in for as long as they go on. Nobody else notices: these requests wait in a line of their own, open sessions go on working, people sign in with their password, and a terminal that already has its link still gets its answer. The same limit in the proxy stops a single stranger long before that. Requests are deleted within two hours after they expire.
+
+It is the same with agents. A stranger who uses up their limits keeps new agents from connecting for that long, and those that are connected go on. What an agent said about itself is deleted after a day if nobody allowed it, and otherwise a year after it last had access, because it comes back with the same ID.
 
 Checking a password takes memory and processor time on purpose, so only four are checked at once: two for sign-ins, and two for people who have shown a session, a link, an invitation or a setup code that works. In each group up to 64 wait, for at most four seconds. Whoever does not get their turn reads that the instance is busy, nothing happened, and the attempt does not count. Many sign-ins cannot keep someone from changing a password or using a link.
 
@@ -194,7 +241,7 @@ With nginx, the first line goes beside the `server` block and the rest into it:
 limit_req_zone $binary_remote_addr zone=snowblocks:10m rate=20r/m;
 
 proxy_set_header Host $http_host;
-location ~ ^/api/(claim|sign-in|password/|invitations/|terminal-sign-in/start) {
+location ~ ^/(api/(claim|sign-in|password/|invitations/|terminal-sign-in/start)|oauth/(register|authorize)) {
     limit_req zone=snowblocks burst=20 nodelay;
     limit_req_status 429;
     error_page 429 = @limited;
@@ -209,7 +256,7 @@ location @limited {
 Caddy needs a build with the [caddy-ratelimit](https://github.com/mholt/caddy-ratelimit) module. Add this to the block of the site. It allows 20 attempts in any minute:
 
 ```caddyfile
-@strangers path /api/claim /api/sign-in /api/password/* /api/invitations/* /api/terminal-sign-in/start
+@strangers path /api/claim /api/sign-in /api/password/* /api/invitations/* /api/terminal-sign-in/start /oauth/register /oauth/authorize
 rate_limit @strangers {
     zone snowblocks {
         key {remote_host}

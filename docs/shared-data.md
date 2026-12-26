@@ -99,6 +99,8 @@ The name of the workspace is the smallest example. [name.rs](../apps/server/src/
 
 A page follows the history of the workspace it has open and no other. What people see of their other workspaces, as names and roles, is in `people_mark` in the migrations. When that changes for someone, their page reads its list of workspaces again. It needs a trigger that wakes them too, such as `announce_name`.
 
+The agents of a person are no history either. `people_mark` has the IDs of the reader’s own, a trigger on `agents` wakes the pages of that person, and `peopleChanged` reads the list again.
+
 ### Name a person
 
 The name of a person belongs to their account and not to a workspace, so it is in no history. `people_mark` has it for whoever may see it: the person themselves, and the Owner and Admins, who also see who made and accepted an invitation. `announce_person` wakes the workspaces of that person. Their pages then read the lists of people again. Editors and Viewers hear nothing, because they see no one else.
@@ -165,6 +167,6 @@ It runs two journeys through the real page against two instances with the same w
 
 Both also break the instance on purpose, and pass only if they notice. `SNOWBLOCKS_SEEDS=100-200 just test-converge` runs other sequences, each from its own seed. A run with a restore judges what was seen before it and after it separately, so nothing is excused because the database went back. A failure prints its seed. Chance also lies in how fast the browsers are, so repeat a seed a few times before you call it fixed.
 
-`just test-pace` runs [pace.mts](../apps/web/test/pace.mts), which measures how long changes take and what a page asks for. It runs only on demand, because a busy computer changes what it measures. Run it when you change how changes are told or how a page asks for them.
+`just test-pace` runs [pace.mts](../apps/web/test/pace.mts), which measures how long changes take and what a page asks for. It runs only on demand, because a busy machine changes what it measures. Run it when you change how changes are told or how a page asks for them.
 
 For a new block, add its records to what `converge.mts` edits and compares, to `follow` in [blocks.mts](../apps/web/test/blocks.mts), and to the places where `apart.mts` looks. Then break its rule for conflicts and its check of access once, and see both fail. `just test-desktop` covers what happens at one instance while another is on screen.

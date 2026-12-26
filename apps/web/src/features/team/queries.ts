@@ -1,15 +1,16 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 
 import { accounts, ownAccount } from "@/features/account/queries";
+import { agents } from "@/features/agents/queries";
 import { privateRequest } from "@/lib/api";
 import { useWhileShown } from "@/lib/while-shown";
 import type { TeamProps } from "./types";
 
 const invitations = ["invitations"];
 const members = ["members"];
-/** Read whatever names people again, because one of them changed. */
+/** Read whatever names people again, because one of them changed, or an agent of whoever is here. */
 export function peopleChanged(cache: QueryClient) {
-  for (const queryKey of [members, invitations, ownAccount, accounts])
+  for (const queryKey of [members, invitations, ownAccount, accounts, agents])
     void cache.invalidateQueries({ queryKey });
 }
 

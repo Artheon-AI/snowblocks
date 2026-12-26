@@ -21,6 +21,7 @@ import { AccountWindow } from "@/features/account/account-window";
 import { Accounts } from "@/features/account/accounts";
 import { SignedInAs } from "@/features/account/signed-in-as";
 import { AddressSettings } from "@/features/address/address-settings";
+import { ConnectedAgents } from "@/features/agents/agent-settings";
 import { OtherConnections } from "@/features/connections/connections";
 import { MachineSettings } from "@/features/machine/machine-settings";
 import { resume } from "@/features/tabs/storage";
@@ -227,6 +228,7 @@ export function WorkspaceGate({
             {settings && (
               <AccountWindow>
                 {account}
+                <ConnectedAgents {...helping} />
                 {helps && <Accounts {...helping} landing recheck={() => void access.refetch()} />}
               </AccountWindow>
             )}

@@ -15,6 +15,17 @@ A person, or an agent for them, does in a terminal what the app can do. The comm
 - `just snowblocks` has the commands for people, for the instance of this checkout.
 - `snowblocks` is the program that people get. `cargo build -p snowblocks-cli` puts it into `target/debug`.
 
+## Commands and tools
+
+| Command | Tool |
+| --- | --- |
+| `login` | None. Only a browser lets a terminal in. An agent connects as [its own page](agents.md) says. |
+| `logout` | None. It signs a terminal out. An agent leaves with `agent_disconnect`. |
+| `status` | None. It is about what a terminal keeps. `account_show` says as whom an agent acts. |
+| `open` | None. It opens a browser on the machine of the person. The answers of the tools have links into the app. |
+| `instance use` | None. It is a setting of the command line. An agent is connected to one instance. |
+| `update` | None. It replaces the program on this machine, where no server reaches. |
+
 ## Driving it
 
 ### Sign in

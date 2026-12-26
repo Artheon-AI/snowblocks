@@ -461,7 +461,7 @@ export async function browserAdding(database: Postgres, browser: Browser) {
       await page.getByRole("heading", { name: "Blocks", exact: true }).and(focused).waitFor();
 
       await button("Edit Notion").press("Enter");
-      const form = page.getByRole("dialog", { name: "Edit block" });
+      const form = page.getByRole("dialog", { name: /^Edit / });
       await form.getByLabel("Name", { exact: true }).fill("Handbook");
       await button("Save").press("Enter");
       await button("Edit Handbook").and(focused).waitFor();

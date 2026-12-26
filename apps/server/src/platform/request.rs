@@ -26,8 +26,8 @@ fn is_plain(headers: &HeaderMap) -> bool {
 /// none with it, and an older one none that is `Secure`, on a page that came without a
 /// certificate. So on this machine the name has no prefix. At any other address only the name with
 /// the prefix counts.
-fn session_name(instance: &str, headers: &HeaderMap) -> String {
-    let prefix = if is_plain(headers) { "" } else { "__Host-" };
+pub(crate) fn session_name(instance: &str, is_plain: bool) -> String {
+    let prefix = if is_plain { "" } else { "__Host-" };
     format!("{prefix}snowblocks-{instance}")
 }
 
@@ -41,11 +41,15 @@ pub(crate) fn session_cookie(
     let secure = if is_plain(headers) { "" } else { " Secure;" };
     format!(
         "{}={token}; Path=/; HttpOnly;{secure} SameSite=Strict; Max-Age={seconds}",
-        session_name(instance, headers)
+        session_name(instance, is_plain(headers))
     )
 }
 
 pub(crate) fn session_token<'a>(instance: &str, headers: &'a HeaderMap) -> Option<&'a str> {
+    token(instance, headers, is_plain(headers))
+}
+
+fn token<'a>(instance: &str, headers: &'a HeaderMap, is_plain: bool) -> Option<&'a str> {
     // Browsers send cookies and native clients send a bearer token. Never fall
     // back from a rejected native credential to a cookie.
     if let Some(value) = headers.get(header::AUTHORIZATION) {
@@ -57,7 +61,7 @@ pub(crate) fn session_token<'a>(instance: &str, headers: &'a HeaderMap) -> Optio
                 .unwrap_or_default(),
         );
     }
-    let name = session_name(instance, headers);
+    let name = session_name(instance, is_plain);
     headers
         .get_all(header::COOKIE)
         .iter()
@@ -65,6 +69,26 @@ pub(crate) fn session_token<'a>(instance: &str, headers: &'a HeaderMap) -> Optio
         .flat_map(|value| value.split(';'))
         .filter_map(|pair| pair.trim().split_once('='))
         .find_map(|(key, value)| (key == name).then_some(value))
+}
+
+/// What stands before the access of an agent inside this server. The digest of a session is made
+/// with it, so what the agent itself holds is no session anywhere. Only `/mcp` puts it there, and
+/// `origin::from_outside` refuses whoever sends it.
+const INSIDE: &str = "agent.";
+
+pub(crate) fn inside(access: &str) -> String {
+    format!("{INSIDE}{access}")
+}
+
+pub(crate) fn is_inside(token: &str) -> bool {
+    token.starts_with(INSIDE)
+}
+
+/// Whether anything in a request says that it comes from `/mcp`. The guard that asks stands before
+/// the one that knows the address, so the cookie counts under both names.
+pub(crate) fn says_inside(instance: &str, headers: &HeaderMap) -> bool {
+    let tokens = [false, true].map(|is_plain| token(instance, headers, is_plain));
+    tokens.into_iter().flatten().any(is_inside)
 }
 
 /// Refuses a page that a browser loaded from an earlier version of this server, if it would not
@@ -134,5 +158,18 @@ mod tests {
         );
         let own = headers(true, "snowblocks-two=other; snowblocks-one=own");
         assert_eq!(session_token("one", &own), Some("own"));
+    }
+
+    #[test]
+    fn whoever_says_that_they_come_from_inside_is_found_at_every_address() {
+        for name in ["snowblocks-one", "__Host-snowblocks-one"] {
+            let says = |value| headers(false, &format!("other=x; {name}={value}"));
+            assert!(says_inside("one", &says("agent.own")), "{name}");
+            assert!(!says_inside("one", &says("own")), "{name}");
+        }
+        assert!(!says_inside(
+            "one",
+            &headers(true, "snowblocks-two=agent.own")
+        ));
     }
 }

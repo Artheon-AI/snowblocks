@@ -7,10 +7,16 @@ use clap::{Arg, ArgMatches, Command};
 use serde_json::Value;
 
 use crate::app::{App, Call, quoted};
-use crate::operations::{Field, Kind, Operation, Values};
+use crate::choice::{Because, Choice};
+use crate::client::Person;
+use crate::lookup::Lookup;
+use crate::operations::{Field, Kind, Operation, Values, plain};
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
-use crate::{ask, meaning, table};
+use crate::program::Caller;
+use crate::{ask, meaning, terminal};
+use snowblocks_actions::member::ROLES;
+use snowblocks_actions::{Effect, action};
 
 pub(crate) const NAME: &str = "api";
 
@@ -40,6 +46,12 @@ pub(crate) fn command(program: &str, operations: &[Operation]) -> Command {
         }))
 }
 
+/// Whoever does this has to confirm the name of what they lose or give away.
+fn cannot_be_undone(operation: &str) -> bool {
+    let about = action::about(operation);
+    about.is_some_and(|(_, action)| action.effect == Effect::CannotBeUndone)
+}
+
 pub(crate) async fn run(
     app: &App<'_>,
     typed: &ArgMatches,
@@ -54,8 +66,8 @@ pub(crate) async fn run(
         app.hurry();
     }
     let caller = app.caller().await?;
-    if table::cannot_be_undone(&operation.id)
-        && let Some(lost) = meaning::lost(app, operation, caller.as_ref(), &mut call.sent).await?
+    if cannot_be_undone(&operation.id)
+        && let Some(lost) = lost(app, operation, caller.as_ref(), &mut call.sent).await?
     {
         let typed = typed.get_one::<String>("confirm");
         if !typed.is_some_and(|typed| ask::same(typed, &lost)) {
@@ -89,9 +101,50 @@ pub(crate) async fn run(
     })
 }
 
+/// The name of the block, the member or else the workspace that an operation takes away from
+/// someone, once `values` are filled in. None if the person has no such thing to lose, because they
+/// left the workspace or someone else is its Owner. Then the instance refuses it, or says that they
+/// did it before.
+async fn lost(
+    app: &App<'_>,
+    operation: &Operation,
+    caller: Option<&Caller>,
+    values: &mut Values,
+) -> Result<Option<String>, Problem> {
+    let person = Person::new(app, caller);
+    meaning::fill(&person, operation, values).await?;
+    let mut lookup = Lookup::new(&person);
+    let id = |field: &str| values.get(field).map_or_default(plain);
+    let workspace = id("workspace_id");
+    let found = lookup.own(&workspace).await?;
+    if let Some(found) = &found {
+        app.settle(Choice::workspace(found, &Because::Option));
+    }
+    if operation.id == "shareBlock" {
+        return match lookup.block(&workspace, &id("block_id")).await {
+            Ok(block) => Ok(Some(plain(&block["name"]))),
+            Err(problem) if problem.error == "unknown_name" => Ok(None),
+            Err(problem) => Err(problem),
+        };
+    }
+    if operation.id == "removeMember" {
+        let member = lookup.member(&workspace, &id("membership_id")).await?;
+        return Ok(Some(plain(&member["username"])));
+    }
+    let Some(found) = found else {
+        return Ok(None);
+    };
+    // A member can leave, and only the Owner can do the rest.
+    let owns = found["role"]
+        .as_str()
+        .is_none_or(|role| !ROLES.contains(&role));
+    let loses = owns || operation.id == "leaveWorkspace";
+    Ok(loses.then(|| plain(&found["name"])))
+}
+
 /// `lost` is the name of the workspace or person that it takes away.
 fn not_confirmed(here: &Here, operation: &str, lost: &str) -> Problem {
-    let command = here.exactly(&table::command_for(operation).unwrap_or_default());
+    let command = here.exactly(&terminal::command_for(operation).unwrap_or_default());
     Problem::new(
         "not_confirmed",
         "Nothing was changed, because this cannot be taken back and nobody confirmed it by name.",
@@ -254,14 +307,14 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::instance::Request;
-    use crate::operations::operations;
+    use crate::operations::{Request, operations};
 
     fn run(document: &Value, line: &[&str]) -> Result<Request, Problem> {
         let operations = operations(document);
-        let typed = command("snowblocks", &operations)
-            .try_get_matches_from(line)
-            .map_err(|error| crate::commands::mistyped("snowblocks", None, &[], &error))?;
+        let mut command = command("snowblocks", &operations);
+        let typed = command.try_get_matches_from_mut(line).map_err(|error| {
+            crate::commands::mistyped("snowblocks", None, &command, &[], &error)
+        })?;
         let (name, typed) = typed.subcommand().unwrap();
         let operation = operations.iter().find(|o| o.id == name).unwrap();
         Ok(operation.request(&values("snowblocks", operation, typed, input)?))

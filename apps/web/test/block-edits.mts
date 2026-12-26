@@ -399,7 +399,7 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   const alex = await visit(browser, address, "North", "alex", { width: 1200, height: 768 });
   const { page, button } = alex;
   const name = page.getByLabel("Name", { exact: true });
-  const form = page.getByRole("dialog", { name: "Edit block" });
+  const form = page.getByRole("dialog", { name: /^Edit / });
   const save = form.getByRole("button", { name: /^(Save|Try again)$/ });
   const focused = (locator: ReturnType<typeof page.locator>) =>
     locator.and(page.locator(":focus")).waitFor();

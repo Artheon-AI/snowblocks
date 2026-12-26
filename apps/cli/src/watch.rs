@@ -3,37 +3,27 @@ use std::time::Duration;
 
 use clap::{Arg, value_parser};
 use serde_json::{Map, Value, json};
+use snowblocks_actions::block::{WATCH, seen};
 use tokio::time::{Instant, sleep, timeout_at};
 
-use crate::block::{marked, seen};
+use crate::block::marked;
 use crate::operations::Values;
 use crate::outcome::Outcome;
 use crate::output::{Here, note_text};
+use crate::session::ends_waiting;
 use crate::text::{Text, counted};
 use crate::work::Work;
 
-pub(crate) const OPERATIONS: &[&str] = &["followBlocks"];
 /// How long a client waits before it tries an instance again that is away.
 const PAUSE: Duration = Duration::from_millis(500);
 
-pub(crate) fn options() -> Vec<Arg> {
-    vec![
-        Arg::new("seconds")
-            .long("seconds")
-            .value_name("NUMBER")
-            .value_parser(value_parser!(u64).range(1..=86_400))
-            .help("End after this time"),
-        Arg::new("changes")
-            .long("changes")
-            .value_name("NUMBER")
-            .value_parser(value_parser!(u64).range(1..))
-            .help("End after this many changes"),
-        Arg::new("after")
-            .long("after")
-            .value_name("POSITION")
-            .value_parser(value_parser!(i64).range(0..))
-            .help("Start with what changed after this position, not from now"),
-    ]
+pub(crate) fn options(options: Vec<Arg>) -> Vec<Arg> {
+    let number = |option: Arg| match option.get_id().as_str() {
+        "seconds" => option.value_parser(value_parser!(u64).range(1..=86_400)),
+        "changes" => option.value_parser(value_parser!(u64).range(1..)),
+        _ => option.value_parser(value_parser!(i64).range(0..)),
+    };
+    options.into_iter().map(number).collect()
 }
 
 pub(crate) async fn run(work: &mut Work<'_>) -> Result<Value, Outcome> {
@@ -70,7 +60,7 @@ pub(crate) async fn run(work: &mut Work<'_>) -> Result<Value, Outcome> {
         // The last look does not wait, so that nothing from the last moment is missed.
         let last = until.is_some_and(|until| Instant::now() >= until);
         request.insert("wait".to_owned(), (!last).into());
-        let sent = work.read(OPERATIONS[0], &request);
+        let sent = work.read(WATCH.operations[0], &request);
         let outcome = match until {
             Some(until) if !last => match timeout_at(until, sent).await {
                 Ok(outcome) => outcome?,
@@ -81,7 +71,7 @@ pub(crate) async fn run(work: &mut Work<'_>) -> Result<Value, Outcome> {
         let mut answer = match outcome {
             Outcome::Done(answer) => answer,
             // It came back with another version, or is another instance. Waiting does not help.
-            Outcome::NotRun(problem) if problem.ends_waiting() => return Err(problem.into()),
+            Outcome::NotRun(problem) if ends_waiting(&problem) => return Err(problem.into()),
             Outcome::NotRun(_) | Outcome::Unknown(_) if !last => {
                 if !std::mem::replace(&mut away, true) {
                     let text = "Snowblocks does not answer. Trying until it does.";

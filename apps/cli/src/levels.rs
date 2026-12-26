@@ -56,9 +56,12 @@ pub(crate) fn lacking(origin: &str, lack: Lack) -> Problem {
     }
 }
 
-impl Problem {
-    /// Whether someone has to update something first. Asking again changes nothing then.
-    pub(crate) fn is_misfit(&self) -> bool {
-        [CLIENT, SERVER].contains(&self.error)
-    }
+/// Whether this program has to be updated first.
+pub(crate) fn is_behind(problem: &Problem) -> bool {
+    problem.error == CLIENT
+}
+
+/// Whether someone has to update something first. Asking again changes nothing then.
+pub(crate) fn is_misfit(problem: &Problem) -> bool {
+    [CLIENT, SERVER].contains(&problem.error)
 }

@@ -17,6 +17,19 @@ People work in one or more separate workspaces. An instance administrator create
 - Create: **New workspace** in the same menu, in search, or in **Settings** under **Snowblocks instance**. Signed out, **Join or create a workspace**.
 - Everything else: **Settings**, then **Workspace**. **Rename** and **Picture** are at the top, the rest at the end.
 
+## Commands and tools
+
+| Command | Tool |
+| --- | --- |
+| `workspace list` | `workspace_list` |
+| `workspace use` | None. It is a setting of the command line. An agent names the workspace in each call. |
+| `workspace create` | `workspace_create` |
+| `workspace rename` | `workspace_rename` |
+| `workspace picture` | None. It takes a file, and a tool only takes text. |
+| `workspace transfer` | None. What an agent reads can mislead it, and its person could not take this back alone. |
+| `workspace leave` | `workspace_leave` |
+| `workspace delete` | None. What an agent reads can mislead it, and its person could not take this back alone. |
+
 ## Driving it
 
 ```sh

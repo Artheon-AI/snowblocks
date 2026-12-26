@@ -20,6 +20,12 @@ Whoever has a machine that is always on installs Snowblocks there with one comma
 
 **Never try it on your own computer or on a rented one.** Setup installs services as an administrator. The containers of the suite are there for that. On a Mac the suite makes a server that belongs to you instead of the machine, in a temporary home, and removes it.
 
+## Commands and tools
+
+| Command | Tool |
+| --- | --- |
+| `setup` | None. It installs a server, and a tool works in one that runs. |
+
 ## Driving it
 
 Our own program refuses with `only_released`, whatever you ask of it:
@@ -39,7 +45,7 @@ The first line takes about two minutes, most of it for building. It proves on th
 
 On Ubuntu 24.04, `just test-release ubuntu-24.04` also puts a stand-in for Tailscale on a machine. It answers in the words of the real one and refuses every call that we should not make. A second network is the device of somebody else: it opens the link by the name of the machine and creates the account.
 
-`just test-release mac` uses the same stand-in, and no device can come that way there. It never talks to the Tailscale of this computer. What needs an administrator on a Mac is not tried: the accounts, the start before anybody logs in, and Caddy at the ports 80 and 443.
+`just test-release mac` uses the same stand-in, and no device can come that way there. It never talks to the Tailscale of this computer. What needs an administrator on a Mac is tried only before a release, as `whole-mac` in [release.yml](../../../../.github/workflows/release.yml), on a Mac that GitHub throws away. It refuses everywhere else. The start before anybody logs in and Caddy at the ports 80 and 443 are not tried.
 
 `just test-release docker` does the same with the Compose file and the built image. It uses a Debian that has a Docker of its own, so it neither sees nor touches the containers, ports and volumes of your computer. It proves that the database has no way in but its socket, that data stays when the containers are replaced and the machine restarts, and that a proxy works on the machine and in a container.
 

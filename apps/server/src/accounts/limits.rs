@@ -23,6 +23,8 @@ pub(crate) struct Limit {
 /// How long a stranger waits in such a line.
 const LINE_PATIENCE: Duration = Duration::from_secs(4);
 static TERMINALS: Semaphore = Semaphore::const_new(1);
+static REGISTRATIONS: Semaphore = Semaphore::const_new(1);
+static REQUESTS: Semaphore = Semaphore::const_new(1);
 static GUESSERS: Semaphore = Semaphore::const_new(1);
 
 /// For what someone typed as a name, whether or not it exists. A stranger can use these up and
@@ -88,6 +90,22 @@ pub(crate) const SIGN_INS_OF_TERMINALS: Limit = Limit {
     per_minute: 300,
     per_day: None,
     line: Some(&TERMINALS),
+};
+/// Agents that register, from all of them together, for the same reason. Each registers once for
+/// every connection. One that nobody allowed is kept for a day, so a flood leaves at most some
+/// ninety thousand short rows.
+pub(crate) const REGISTRATIONS_OF_AGENTS: Limit = Limit {
+    kind: "agent",
+    per_minute: 60,
+    per_day: None,
+    line: Some(&REGISTRATIONS),
+};
+/// Pages that agents open for someone to allow them, from all of them together.
+pub(crate) const REQUESTS_OF_AGENTS: Limit = Limit {
+    kind: "agent_request",
+    per_minute: 60,
+    per_day: None,
+    line: Some(&REQUESTS),
 };
 /// Secrets that belong to nothing, from everyone together. Guessing one is hopeless anyway.
 /// This ends a flood of them early, and a real link is always looked up first, so that a
@@ -215,7 +233,8 @@ pub(crate) async fn guessed(db: &Database, unknown: Failure) -> Failure {
     }
 }
 
-/// Forget what no limit counts, no link opens and no terminal waits for any more, until the server stops.
+/// Forget what no limit counts, no link opens, no terminal waits for and no agent uses any more,
+/// until the server stops.
 pub(crate) async fn tidy(db: Database) {
     loop {
         // The next round comes to what this one could not do.
@@ -241,6 +260,34 @@ async fn forget_old_attempts(db: &Database) -> Result<(), Failure> {
         "DELETE FROM terminal_requests WHERE id IN (
             SELECT id FROM terminal_requests
             WHERE expires_at < clock_timestamp() - interval '1 hour' FOR UPDATE SKIP LOCKED)"
+    )
+    .execute(db.pool()?)
+    .await?;
+    sqlx::query!(
+        "DELETE FROM agent_requests WHERE id IN (
+            SELECT id FROM agent_requests
+            WHERE expires_at < clock_timestamp() - interval '1 hour' FOR UPDATE SKIP LOCKED)"
+    )
+    .execute(db.pool()?)
+    .await?;
+    sqlx::query!(
+        "DELETE FROM agents WHERE id IN (
+            SELECT id FROM agents
+            WHERE used_at < clock_timestamp() - interval '90 days' FOR UPDATE SKIP LOCKED)"
+    )
+    .execute(db.pool()?)
+    .await?;
+    // One with neither access nor a request. A program that had access once keeps its ID, and could
+    // never connect again without its registration. Strangers cannot make many of those.
+    sqlx::query!(
+        "DELETE FROM agent_clients WHERE id IN (
+            SELECT id FROM agent_clients c
+            WHERE created_at < clock_timestamp() - interval '1 day'
+                AND (had_access_at IS NULL
+                    OR had_access_at < clock_timestamp() - interval '1 year')
+                AND NOT EXISTS (SELECT FROM agents g WHERE g.client_id = c.id)
+                AND NOT EXISTS (SELECT FROM agent_requests r WHERE r.client_id = c.id)
+            FOR UPDATE SKIP LOCKED)"
     )
     .execute(db.pool()?)
     .await?;

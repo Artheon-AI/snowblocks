@@ -84,7 +84,7 @@ async function whileThere(machine: Machine, wrong: string, right: string, check:
 export async function refusesFirst(place: Place) {
   const { machine } = place;
   const local = "--connect local --yes";
-  await refuses(place, "", "missing_option", /--connect direct --yes/);
+  await refuses(place, "", "missing_option", /--connect direct$/);
   await refuses(place, "--connect local", "not_confirmed", /as system services\. .* add --yes/);
   // Somebody who is not the owner, and the owner where nobody can type a password.
   for (const user of ["person", "owner"] as const)

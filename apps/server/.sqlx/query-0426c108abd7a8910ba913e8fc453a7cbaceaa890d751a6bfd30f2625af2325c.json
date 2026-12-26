@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO sessions (account_id, token_hash, expires_at, device, kind, client_proof)\n        VALUES ($1, $2, clock_timestamp() + interval '30 days', $3, 'terminal', $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0426c108abd7a8910ba913e8fc453a7cbaceaa890d751a6bfd30f2625af2325c"
+}

@@ -5,6 +5,7 @@ use std::process::ExitCode;
 
 use clap::ArgMatches;
 use serde_json::Value;
+use snowblocks_actions::work::LOOK_FIRST;
 
 use crate::app::{Call, quoted};
 use crate::outcome::PLACE;
@@ -129,7 +130,7 @@ pub(crate) fn is_for_programs() -> bool {
 /// Print the answer and end with this code.
 pub fn print(output: &Value, code: u8, call: &Call) -> ExitCode {
     let done = code == 0;
-    let entry = call.command.as_deref().and_then(crate::table::find);
+    let entry = call.command.as_deref().and_then(crate::terminal::find);
     let text: Option<fn(&Value, &Here) -> Text> = match call.command.as_deref() {
         None if done => Some(status::near),
         Some(login::NAME) => Some(login::signed_in),
@@ -258,9 +259,6 @@ fn colour(to: &impl IsTerminal) -> bool {
     let dumb = std::env::var_os("TERM").is_none_or(|term| term == "dumb");
     to.is_terminal() && !set("NO_COLOR") && !dumb
 }
-
-/// How the advice after a lost answer begins, where a command shows what became of it.
-pub(crate) const LOOK_FIRST: &str = "Look first";
 
 fn failure(output: &Value, by_name: bool) -> Text {
     let said = |field: &str| output[field].as_str();

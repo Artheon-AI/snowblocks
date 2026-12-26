@@ -27,7 +27,7 @@ export function FormWindow({
       {...props}
     >
       <div className="flex flex-col gap-1">
-        <Dialog.Title className="type-title text-base">{title}</Dialog.Title>
+        <Dialog.Title className="type-title text-base wrap-anywhere">{title}</Dialog.Title>
         {description && (
           <Dialog.Description className="text-pretty text-text-2 wrap-anywhere">
             {description}

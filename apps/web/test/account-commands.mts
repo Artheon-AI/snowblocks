@@ -374,6 +374,9 @@ export async function checkAccountCommands(database: Postgres) {
   await done(as("guest", "admin", "list"));
   const theirs_now = await done<{ workspaces: unknown[] }>(as("guest", "workspace", "list"));
   assert.deepEqual(theirs_now.workspaces, []);
+  // What it suggests to them is for this instance.
+  const none = await fails(2, "no_workspace", as("guest", "block", "list"));
+  assert.match(none.next, / with just snowblocks workspace create NAME /);
   // Each makes a link for the other, but not for themselves.
   const own_link = await fails(2, "forbidden", link("alex"), right);
   assert.match(own_link.next_command!, /account password/);

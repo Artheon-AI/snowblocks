@@ -18,7 +18,9 @@ export async function checkVersionCommands(database: Postgres) {
   let running = team.running;
   const { url } = running;
   /** What answers in front of a server while nothing runs behind it. */
+  let isDeaf = false;
   const proxy = await stand(async (request, response) => {
+    if (isDeaf && request.url === "/api/version") return void response.writeHead(500).end();
     const real = await fetch(url + request.url!, {
       method: request.method!,
       headers: {
@@ -158,6 +160,19 @@ export async function checkVersionCommands(database: Postgres) {
   const behindAProxy = await third;
   assert.equal(behindAProxy.code, 0, behindAProxy.output);
   assert.partialDeepStrictEqual(JSON.parse(behindAProxy.output), { updated: true });
+
+  // Nobody hears how the last one goes. It has begun all the same, so nobody reads that nothing was
+  // changed, or starts it a second time.
+  const last = run(["version", "update", "--yes"], { ...as("behind"), url: proxy.url });
+  await service.noticed();
+  isDeaf = true;
+  const { code: unknown, output: unheard } = await last;
+  assert.equal(unknown, 2, unheard);
+  const goesOn = JSON.parse(unheard) as Problem;
+  assert.partialDeepStrictEqual(goesOn, { outcome: "unknown", error: "still_updating" });
+  assert.match(goesOn.message, /^The update has begun/);
+  assert.match(goesOn.next, /^It goes on by itself\./);
+  assert.match(goesOn.next_command!, /^snowblocks version show/);
   await running.stop();
   await proxy.close();
   await releases.close();

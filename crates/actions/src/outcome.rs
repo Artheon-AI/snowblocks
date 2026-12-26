@@ -45,6 +45,11 @@ impl Problem {
         }
     }
 
+    /// Whether something more is said about it under this name.
+    pub(crate) fn has(&self, name: &str) -> bool {
+        self.more.contains_key(name)
+    }
+
     /// Say one more thing about it.
     #[must_use]
     pub fn with(mut self, name: &str, value: Value) -> Self {

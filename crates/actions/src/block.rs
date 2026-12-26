@@ -612,7 +612,22 @@ async fn share(work: &mut Work<'_>) -> Result<Value, Outcome> {
             "operation_id": operation,
             "layout": layout,
         });
-        work.look("arrangeBlocks", values).await?;
+        work.call("arrangeBlocks", values)
+            .await
+            .map_err(|outcome| match outcome {
+                // Its place may be saved by now. The next try goes on from there.
+                Outcome::Unknown(why) => Problem::new(
+                    "not_shared",
+                    format!(
+                        "It is still personal, because nobody knows whether its place on the rail \
+                         was saved, which comes first. {}",
+                        why.message
+                    ),
+                    "Run it again.",
+                )
+                .into(),
+                known => known,
+            })?;
     }
     let saved = work
         .call(

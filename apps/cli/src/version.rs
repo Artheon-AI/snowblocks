@@ -94,43 +94,44 @@ async fn update(work: &mut Work<'_>) -> Result<Value, Outcome> {
         work.app.knows_of_update();
         let now = match known(work, "getVersion").await {
             // That is about the question. The update goes on without it.
-            Err(Outcome::NotRun(_)) => return Err(unheard(&work.here())),
+            Err(Outcome::NotRun(_)) => {
+                let message = "The update has begun, and Snowblocks does not say yet how it ended.";
+                return Err(unheard(&work.here(), message));
+            }
             now => now?,
         };
         if now["updating"] != true {
             break now;
         }
         if began.elapsed() > LONGEST {
-            return Err(Outcome::Unknown(Problem::new(
-                "still_updating",
-                "The update is not over yet.",
-                "It goes on by itself. Look again later.",
-            )));
+            let message = "The update is not over yet.";
+            return Err(unheard(&work.here(), message));
         }
         sleep(PAUSE).await;
     };
-    ended(&before, &after)
+    ended(&before, &after, &work.here())
 }
 
 /// The update was asked for, and then nobody could say how it goes.
-fn unheard(here: &Here) -> Outcome {
-    let problem = Problem::new(
-        "still_updating",
-        "The update has begun, and Snowblocks does not say yet how it ended.",
-        "It goes on by itself. Look again in a few minutes.",
-    );
+fn unheard(here: &Here, message: &str) -> Outcome {
+    let next = "It goes on by itself. Look again in a few minutes.";
+    let problem = Problem::new("still_updating", message, next);
     Outcome::Unknown(problem.with("next_command", here.command("version show").into()))
 }
 
 /// How it went. The service says why it did not work.
-fn ended(before: &Value, after: &Value) -> Result<Value, Outcome> {
+fn ended(before: &Value, after: &Value, here: &Here) -> Result<Value, Outcome> {
     let last = &after["last"];
     if last["began"] == before["last"]["began"] {
-        return Err(Outcome::Unknown(Problem::new(
+        let problem = Problem::new(
             "no_result",
             "The update is over, and nothing says how it went.",
             "Look at the version that runs now, and run it again if it is not the newest.",
-        )));
+        );
+        let command = here.command("version show");
+        return Err(Outcome::Unknown(
+            problem.with("next_command", command.into()),
+        ));
     }
     let answer = json!({
         "updated": last["ended"] == "updated", "from": before["running"],
@@ -320,18 +321,6 @@ mod tests {
         assert!(!text.contains("version update"), "{text}");
     }
 
-    /// Nobody may read that nothing was changed, or start it a second time.
-    #[test]
-    fn an_update_that_nobody_hears_of_has_begun_all_the_same() {
-        let unheard = unheard(&Here::named("snowblocks"));
-        assert_eq!(unheard.exit_code(), 2);
-        let answer = unheard.output(Some("version update"));
-        assert_eq!(answer["outcome"], "unknown");
-        assert_eq!(answer["next_command"], "snowblocks version show");
-        let message = answer["message"].as_str().unwrap();
-        assert!(message.starts_with("The update has begun"), "{message}");
-    }
-
     #[test]
     fn it_says_why_the_version_from_before_is_back() {
         let before = json!({ "running": "0.1.0" });
@@ -340,7 +329,7 @@ mod tests {
         let after = json!({
             "running": "0.1.0", "last": { "ended": "returned", "began": 2, "problem": why },
         });
-        let ended = ended(&before, &after).unwrap_err();
+        let ended = ended(&before, &after, &Here::named("snowblocks")).unwrap_err();
         assert_eq!(ended.exit_code(), 1);
         let answer = ended.output(Some("version update"));
         assert_eq!(answer["error"], "returned");
@@ -353,7 +342,7 @@ mod tests {
     #[test]
     fn it_never_tells_how_the_update_before_went() {
         let before = json!({ "running": "0.1.0", "last": { "ended": "updated", "began": 1 } });
-        let ended = ended(&before, &before).unwrap_err();
+        let ended = ended(&before, &before, &Here::named("snowblocks")).unwrap_err();
         assert_eq!(ended.exit_code(), 2);
         assert_eq!(ended.output(None)["error"], "no_result");
     }

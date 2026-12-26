@@ -507,6 +507,21 @@ export async function checkBlockCommands(database: Postgres) {
   await lossy.close();
   await done(as("alex", ["remove", "Once"]));
 
+  // Its place is saved before it is shared, and the answer to that can be lost.
+  const placing = await between(running.url, (url, text) =>
+    url.endsWith("/layout") ? undefined : text,
+  );
+  await signIn("alex", placing.url);
+  await done(as("alex", ["add", "Diary", "diary.example", "--personal"]));
+  const share = as("alex", ["share", "Diary", "--confirm", "Diary"]);
+  const unshared = await fails(2, { outcome: "not_run", error: "not_shared" }, share, placing.url);
+  assert.match(unshared.message, /still personal/);
+  assert.doesNotMatch(unshared.message, /Nothing was changed/);
+  await placing.close();
+  const { block: diary } = await done<Changed>(share);
+  assert.equal(diary.personal, false);
+  await done(as("alex", ["remove", "Diary"]));
+
   // A name from a careless or hostile instance cannot steer the terminal, wherever it is shown.
   const evil = "\x1b]0;owned\x07\x1b[2JCRM\u009b31m\r\u202etxt";
   const hostile = await between(running.url, (_, text) =>

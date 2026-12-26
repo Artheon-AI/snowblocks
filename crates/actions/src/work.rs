@@ -260,6 +260,8 @@ impl<'a> Work<'a> {
                 },
                 more,
             },
+            // An action that knows more about it than this has said so.
+            Outcome::Unknown(problem) if problem.has("next_command") => Outcome::Unknown(problem),
             Outcome::Unknown(mut problem) => {
                 let Some(look) = look else {
                     return Outcome::Unknown(problem);

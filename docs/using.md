@@ -6,7 +6,7 @@ What you can do in a workspace, and what may surprise you. The app shows the ste
 
 A browser is all you need, also on a phone. Open the address of your Snowblocks, or the invitation that somebody sent you. An invitation is the only way to get an account after the first one. If you have an account there already, join with that.
 
-Only someone who looks after the instance can create another workspace. Whoever creates one sees **Get started**, which offers to add apps, connect an agent and invite a teammate. Once you skip or finish it, **Help** brings it back.
+Only someone who looks after the instance can create another workspace. Whoever creates one in the app sees **Get started**, which offers to add apps, connect an agent and invite a teammate. Once you skip or finish it, **Help** brings it back.
 
 If the address begins with `http://127.0.0.1`, Snowblocks runs only for that machine, and nobody else can open its links. A team needs [a server](server.md).
 

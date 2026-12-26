@@ -5,16 +5,17 @@ A tag makes a release. [release.yml](../.github/workflows/release.yml) builds ev
 ## Release a version
 
 1. **Prepare it.** On a new branch from `main`, run `just prepare-release 0.2.0`. The very first one can be `0.1.0`, which the source says already. It gives the source the new number and joins the waiting sentences of [releases/next](../releases/next/README.md) into `releases/0.2.0.md`. Read them as someone who has never seen the code, and correct them there. Merge this as a pull request like any other.
-2. **Rehearse it, if you changed how releases are made or how a Mac becomes a server.** On GitHub, open **Actions → Release → Run workflow** on `main`. That does everything except signing and publishing, with a key for tests.
-3. **Tag it.**
+2. **Check it.** GitHub runs only the quick checks. So run `just test-all` and `just test-publish` on the commit that gets the tag.
+3. **Rehearse it, if you changed how releases are made or how a Mac becomes a server.** On GitHub, open **Actions → Release → Run workflow** on `main`. That does everything except signing and publishing, with a key for tests.
+4. **Tag it.**
 
    ```sh
    git switch main && git pull
    git tag v0.2.0 && git push origin v0.2.0
    ```
 
-4. **Say yes.** Once the checks and builds have passed, GitHub asks a reviewer to allow the job **Sign the list**. Look at the notes, and that nobody else pushed the tag. From here on it finishes alone.
-5. **Look at the result** as someone who installs it: `brew update && brew upgrade snowblocks` on a Mac, and the page of the release.
+5. **Say yes.** Once the checks and builds have passed, GitHub asks a reviewer to allow the job **Sign the list**. Look at the notes, and that nobody else pushed the tag. From here on it finishes alone.
+6. **Look at the result** as someone who installs it: `brew update && brew upgrade snowblocks` on a Mac, and the page of the release.
 
 A version only goes up, and what is public never changes. If something is wrong with a release, make the next one.
 
@@ -97,7 +98,6 @@ rm tap-key tap-key.pub
 
 - A ruleset for tags `v*`, so that only those who may release create, move or delete one.
 - **Releases → Enable release immutability**, so that nobody can exchange a file of a release.
-- In the ruleset for `main`, make both checks **Released package on clean machines** required, beside the two that are.
 
 **6. After the first release**, look at the package `snowblocks` of the organization on GitHub. It has to be public, or `docker compose` cannot get it. Try it with `docker pull ghcr.io/artheon-ai/snowblocks:latest` on a machine that is not signed in. Then put the ways to install into the README, and remove the sentences that say there is no release yet: `git grep -nE "no release|first release on|nothing to download" README.md docs`.
 

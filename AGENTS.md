@@ -20,7 +20,7 @@ Run `just setup` once in each new checkout or worktree. Then run `just stop`, `j
 
 Test the main flow, the edge cases that the issue names, and what would cost someone their work, their access or a true answer. The full suite looks after the rest of the product. A small fix may need no new test. Name rarer cases as known gaps.
 
-After changing the API, run `just generate-api`. After changing a query or adding a migration, run `just prepare-queries`. A migration that was merged stays as it is, and a change is a new file.
+After changing the API, run `just generate-api`, and `just desktop-check`, which finds a request that the desktop app does not allow yet. After changing a query or adding a migration, run `just prepare-queries`. A migration that was merged stays as it is, and a change is a new file.
 
 Report what you ran and what stays unchecked.
 
@@ -37,10 +37,10 @@ Report what you ran and what stays unchecked.
 | --- | --- |
 | run a spec, delegate a ticket or finish a pull request | [building.md](docs/agents/building.md) |
 | read or change an issue | [issue-tracker.md](docs/agents/issue-tracker.md) |
-| name something or change a decision | [GLOSSARY.md](GLOSSARY.md) and the matching record in `docs/adr` |
+| name something or change a decision | [GLOSSARY.md](GLOSSARY.md) and the matching record in `docs/adr`, as [domain.md](docs/agents/domain.md) says |
 | read, write or migrate saved data | [shared-data.md](docs/shared-data.md) |
 | write a test, change what a screen shows or review code | [CODING_STANDARDS.md](CODING_STANDARDS.md) |
-| drive the running app | the `verify-snowblocks` skill |
-| design a screen | the `impeccable` and `shadcn` skills |
+| drive the running app | the [`verify-snowblocks`](.agents/skills/verify-snowblocks/SKILL.md) skill |
+| design a screen | the `impeccable` and `shadcn` skills, in [`.agents/skills`](docs/agents/skills.md) |
 | design a native block | [product-research.md](docs/agents/product-research.md) |
 | touch packages, signing or publishing | [release.md](docs/release.md) |

@@ -1,33 +1,23 @@
 import { dlopen } from "bun:ffi";
 import { execFileSync, spawnSync } from "node:child_process";
-import {
-  closeSync,
-  existsSync,
-  lstatSync,
-  lutimesSync,
-  openSync,
-  readdirSync,
-  rmSync,
-} from "node:fs";
+import { closeSync, existsSync, lstatSync, openSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-// Makes a linked worktree that starts with what this checkout has built. Cargo tells by the times
-// of files and folders what to compile again, so whatever is the same here keeps its time there.
+// Makes a linked worktree that starts with the dependencies this checkout has compiled. Our own
+// crates compile there anew: Cargo remembers some of their files, such as openapi.json, by their
+// place in the old checkout, and would not notice when they change in the new one.
 
 const git = (...args: string[]) =>
   execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 const gitSays = (...args: string[]) => spawnSync("git", args, { stdio: "ignore" }).status === 0;
-const paths = (output: string) => output.split("\0").filter(Boolean);
 
 /** What of the target folder is worth having. The rest is logs, releases and leftovers of tests. */
 const built = ["debug", "queries", ".rustc_info.json", "CACHEDIR.TAG"];
 
-/** Files that compile a path of their checkout into a test, which Cargo does not notice. */
-const holdsPath = String.raw`env!\("(CARGO_(MANIFEST|TARGET|BIN|WORKSPACE)|OUT_DIR)`;
-
-/** Copy the target folder without its data, which both share until one changes it. Says why not. */
-async function copyBuilt(to: string) {
+/** Copy what is compiled without its data, which both share until one changes it. Says why not. */
+async function copyDependencies(folder: string) {
+  const to = path.join(folder, "target");
   if (!existsSync("target/debug")) return "nothing is built here";
   if (process.platform !== "darwin") return "this system has no copies that take no space";
   const system = dlopen("/usr/lib/libSystem.B.dylib", {
@@ -55,31 +45,15 @@ async function copyBuilt(to: string) {
   }
   for (const name of readdirSync(to))
     if (!built.includes(name)) rmSync(path.join(to, name), { recursive: true });
-  return undefined;
-}
-
-/** After copyBuilt, so that a file somebody changes meanwhile counts as changed. */
-function keepTimes(folder: string, commit: string) {
-  const other = new Set<string>();
-  for (const file of [
-    ...paths(git("diff", "--name-only", "--no-renames", "-z", commit)),
-    ...paths(git("ls-files", "--others", "--exclude-standard", "-z")),
-  ])
-    // Its folders too, because a build script may look for files that come and go.
-    for (let place = file; place !== "."; place = path.dirname(place)) other.add(place);
-  const found = spawnSync("git", ["-C", folder, "grep", "-lzE", holdsPath, "--", "*.rs"], {
-    encoding: "utf8",
-  });
-  for (const file of paths(found.stdout)) other.add(file);
-
-  const same = new Set<string>();
-  for (const file of paths(git("-C", folder, "ls-files", "-z")))
-    for (let place = file; place !== "."; place = path.dirname(place)) same.add(place);
-  for (const place of same) {
-    if (other.has(place)) continue;
-    const { atimeMs, mtimeMs } = lstatSync(place);
-    lutimesSync(path.join(folder, place), atimeMs / 1000, mtimeMs / 1000);
+  for (const target of [to, path.join(to, "queries")]) {
+    // As a variable, because Cargo refuses the option for a folder that it did not make itself.
+    const env = { ...process.env, CARGO_TARGET_DIR: target };
+    const ours = ["clean", "--quiet", "--locked", "--workspace"];
+    if (spawnSync("cargo", ours, { cwd: folder, env, stdio: "ignore" }).status === 0) continue;
+    rmSync(to, { recursive: true, force: true });
+    return "Cargo could not remove our own crates from the copy";
   }
+  return undefined;
 }
 
 async function make(name: string, from: string) {
@@ -99,8 +73,7 @@ async function make(name: string, from: string) {
     throw new Error(`There is a folder ${folder} already. Nothing was changed.`);
 
   git("worktree", "add", "--quiet", "-b", name, folder, commit);
-  const problem = await copyBuilt(path.join(folder, "target"));
-  if (!problem) keepTimes(folder, commit);
+  const problem = await copyDependencies(folder);
   const setup = spawnSync("just", ["setup"], { cwd: folder, encoding: "utf8" });
   if (setup.status !== 0)
     throw new Error(
@@ -110,8 +83,8 @@ async function make(name: string, from: string) {
   console.log(
     `Made a worktree on the new branch ${name} at ${commit.slice(0, 8)}, ` +
       (problem
-        ? `without anything built, because ${problem}. Its first build takes a minute or more.`
-        : "with what this checkout has built."),
+        ? `without anything compiled, because ${problem}. Its first build takes a minute or more.`
+        : "with the dependencies compiled. Its first build takes about half a minute."),
   );
   if (git("status", "--porcelain")) console.log("Uncommitted changes stayed in this checkout.");
   console.log(`It is set up, with ports of its own. Go on with:\n  cd ${folder} && just fresh`);

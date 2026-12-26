@@ -58,7 +58,7 @@ Without a terminal nothing waits for an answer. Setup says which option is missi
 
 ## Run it again
 
-You can run setup again at any time. It goes on where it was stopped, starts what does not run and writes its settings anew. It asks nothing that it knows. It never touches the data, never makes a second database and never updates.
+You can run setup again at any time. It goes on where it was stopped, starts what does not run and writes its settings anew. It asks nothing that it knows. It never touches the data, never makes a second database and never [updates](#update-it).
 
 To change how people connect, give the new answer, such as `snowblocks setup --proxy https://crm.example.com`. Accounts and data stay. People sign in again at the new address.
 
@@ -72,11 +72,11 @@ This is Linux. [On a Mac](#on-a-mac) the folders and the accounts have other nam
 | `snowblocks-database` | PostgreSQL, only for Snowblocks | `snowblocks-database` | A socket in `/run/snowblocks` |
 | `snowblocks-web` | Caddy, only with `--connect direct` | `snowblocks-web` | The ports 80 and 443 |
 
-They start with the machine. [Look after it](#look-after-it) shows how to stop them, read what they say and more.
+They start with the machine. A fourth, `snowblocks-update`, runs only when somebody asks for an [update](#update-it), and for a moment each day and after each start of the machine. It runs as root, because it replaces programs. [Look after it](#look-after-it) shows how to stop them, read what they say and more.
 
 | Folder | What is in it |
 | --- | --- |
-| `/opt/snowblocks` | The programs of each version. `current` leads to the one that runs |
+| `/opt/snowblocks` | The programs of this version and of the one before. `current` leads to the one that runs |
 | `/var/lib/snowblocks` | The database and the certificates. Copy this, and nothing else is lost |
 | `/etc/snowblocks` | Settings that setup writes. `setup.json` is what you answered. There is no secret in them |
 
@@ -97,6 +97,7 @@ These commands work on the machine itself, without signing in to Snowblocks. All
 | `snowblocks server stop` | Stops all of it. It starts again with the machine |
 | `snowblocks server restart` | Starts all of it anew |
 | `snowblocks server logs` | Shows the last 50 lines of Snowblocks. `logs database` and `logs web` show the others, `--lines 200` shows more, and `--follow` goes on |
+| `snowblocks server update` | Installs the newest version. See [Update it](#update-it) |
 | `snowblocks server autostart off` | From now on it does not start with the machine. `on` changes it back, and without a word it says how it is |
 | `snowblocks server setup-code` | Gives a new link for the first account, as long as nobody has one |
 | `snowblocks server recover` | Sets a new password for an administrator who cannot sign in any more |
@@ -117,19 +118,53 @@ It asks for the new password twice and shows nothing of it. With several adminis
 
 It needs only the database. To let somebody in again before the others can connect, stop Snowblocks and start the database alone with `sudo systemctl start snowblocks-database`.
 
+## Update it
+
+Snowblocks looks once a day whether there is a newer version. Each administrator of the instance then hears of it once, in the app. Under **Settings → Snowblocks instance** they see what is new and select **Update**. Nobody else is asked or told, and only an administrator can start it. In a terminal anywhere, `snowblocks version update` does what the button does.
+
+On the machine this does the same, also when the app does not open:
+
+```sh
+snowblocks server update
+```
+
+Both install the newest version, with the PostgreSQL and the Caddy that belong to it. The command says what it does, how long nobody could use Snowblocks, and how it ended. Nothing updates by itself, and an older version is never installed.
+
+It downloads and checks the new version while everybody goes on working. Only then it stops Snowblocks, copies the database and starts the new version, where nobody can reach it yet. When that answers, everybody can come back. With a small database this takes a few seconds, and copying a large one takes longer. Whoever has the app open sees that Snowblocks is being updated. The app connects again by itself, nobody has to sign in again, and what they were typing stays.
+
+**If something goes wrong before that, the old version comes back with all data.** This is also so after a power cut or a full disk: the machine goes on by itself once it runs again. The administrators and the command hear what was wrong. From the moment when people can use the new version, nothing goes back by itself, because what they wrote since would be lost.
+
+You can stop the command with Ctrl-C. The update goes on, and `snowblocks server update` shows it again. If two people start it at the same time, it runs once and both see it.
+
+- **Space.** It needs room for the new version and for a second database, and looks for it before it changes anything.
+- **A copy of the data stays for 14 days**, as it was before the update. It is only for undoing that update, lies on the same disk and is not kept up to date. Only the last two stay, and the space of the others comes back by itself. Go on saving your data elsewhere.
+- **A server that was stopped** runs after an update.
+- **A database that you moved to another disk** with a link is not updated. The command says so and changes nothing.
+- **If neither version starts**, nobody can use Snowblocks, and the data stays as it was. `snowblocks server status` says so, `snowblocks server logs` says why, and `snowblocks server update` tries again.
+
+A script gets the same in JSON from `snowblocks server update --json`. The exit code is 0 when the newest version runs, 2 when nothing was stopped, and 1 when the old version came back or nothing runs.
+
+### What GitHub sees
+
+Our releases are on GitHub, so that is where your server asks: once a day, and when somebody selects **Check now** or starts an update. It fetches the same two files as everyone else, a list of versions and its signature. The request comes from a program called `snowblocks`, and says nothing about your instance: no version, no name, no number of people and nothing by which it could be known again. Like every website, GitHub sees the address from which your server connects, and when.
+
+Snowblocks believes the list only if we signed it. Without the internet it goes on as before and tells nobody.
+
+To turn the daily look off, use **Check once a day** in the same settings, or `snowblocks version daily off`. **Check now** still works then.
+
 ## Remove it
 
 ```sh
 snowblocks server uninstall
 ```
 
-This removes the services, their accounts, the programs and the settings. The data stays in `/var/lib/snowblocks`, where only root can read it, and `snowblocks setup` uses it again.
+This removes the services, their accounts, the programs and the settings. The data stays in `/var/lib/snowblocks`, where only root can read it, and `snowblocks setup` uses it again. A copy from before an update stays there too, and nothing deletes it until Snowblocks is set up again.
 
 ```sh
 snowblocks server uninstall --delete-data
 ```
 
-This also deletes the database and the certificates, with every account, workspace and block. Nobody can undo it, so it asks for the address of this Snowblocks. A script gives it with `--confirm crm.example.com`.
+This also deletes the database, its copies and the certificates, with every account, workspace and block. Nobody can undo it, so it asks for the address of this Snowblocks. A script gives it with `--confirm crm.example.com`.
 
 Whatever is not from Snowblocks stays, also a file that you put into one of its folders. The command names such files. If it is interrupted, run it again.
 
@@ -164,7 +199,7 @@ The same command sets it up on a Mac, with the same questions and commands. The 
 | | |
 | --- | --- |
 | Everything of ours | `/Library/Application Support/Snowblocks`, with `programs`, `data`, `settings` and `logs`. Copy `data`, and nothing else is lost |
-| The services | `ai.artheon.snowblocks.server.database`, `.snowblocks`, `.web` and `.logs`, in `/Library/LaunchDaemons` |
+| The services | `ai.artheon.snowblocks.server.database`, `.snowblocks`, `.web`, `.update` and `.logs`, in `/Library/LaunchDaemons` |
 | The accounts | `_snowblocks_database`, `_snowblocks` and `_snowblocks_web`. Nobody can log in with them, and they are not in the list of users |
 | The logs | `snowblocks server logs` shows them. Once in an hour, what is larger than 10 MB is moved to a second file, which replaces the last one |
 
@@ -213,6 +248,8 @@ server {
 }
 ```
 
+During an [update](#update-it) nothing answers behind the proxy for some seconds. A page that is open waits by itself. Whoever opens the address at that moment sees the error page of your proxy, so tell people to try again after a minute.
+
 [Limit strangers in the proxy](accounts.md#limit-strangers-in-the-proxy) adds a limit for people who try passwords. For a proxy at a public IP address, see [Open an instance from a phone](../README.md#open-an-instance-from-a-phone).
 
 ## When something is wrong
@@ -225,6 +262,7 @@ server {
 | Tailscale is not installed, does not run, is not signed in or gives no HTTPS addresses | Do what it names, then run setup again |
 | Tailscale serves something else at the address | Setup never replaces that. Use `--tailscale-port 8443`, or remove it yourself |
 | Something else that is called Snowblocks is on this machine | Setup touches nothing that it did not make. Move it away first |
+| Snowblocks is being updated | Wait. `snowblocks server update` shows how far it is |
 | Snowblocks was started and does not answer | The log that it names says why |
 
 Later, `snowblocks server status` says what is wrong.

@@ -15,7 +15,7 @@ use crate::output::Here;
 use crate::program::Words;
 use crate::text::Text;
 use crate::work::Work;
-use crate::{account, address, admin, block, invite, member, watch, workspace};
+use crate::{account, address, admin, block, invite, member, version, watch, workspace};
 
 /// In the order of help.
 const GROUPS: &[&Group] = &[
@@ -26,6 +26,7 @@ const GROUPS: &[&Group] = &[
     &account::GROUP,
     &admin::GROUP,
     &address::GROUP,
+    &version::GROUP,
 ];
 
 /// Whoever does this has to confirm the name of what they lose or give away, in its command and by its operation.
@@ -107,6 +108,10 @@ const WITHOUT: &[(&str, &str)] = &[
     (
         "allowCertificate",
         "Only the proxy on the machine of the instance does it.",
+    ),
+    (
+        "dismissVersionNotice",
+        "It hides a notice that only the app shows. `version show` says the same at any time.",
     ),
     (
         "previewReset",

@@ -1,7 +1,7 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { SnowblocksApp } from "@/app";
 import { holdOnly } from "@/lib/held-link";
@@ -38,7 +38,7 @@ let operates: boolean;
 let readiness: Record<string, string>;
 /** What the host answers to an operation, by its path, or the plain code that it rejects with. */
 let answers: Record<string, { status: number; body?: unknown } | string>;
-let failure: Record<string, string>;
+let failure: Record<string, unknown>;
 let launching: (() => Promise<void>) | undefined;
 /** Another installation answers. The host tells the page, and asks it only who it is. */
 let replaced: boolean;
@@ -46,6 +46,8 @@ let replaced: boolean;
 let misfit: "client_too_old" | "server_too_old" | undefined;
 /** What an older instance does not know, by the end of its path. The host does not ask for it. */
 let lacking: string | undefined;
+/** What the host says about the server that it set up on this machine. */
+let machine: object | null;
 
 beforeEach(() => {
   calls = [];
@@ -61,6 +63,7 @@ beforeEach(() => {
   replaced = false;
   misfit = undefined;
   lacking = undefined;
+  machine = null;
   localStorage.clear();
   sessionStorage.clear();
   holdOnly();
@@ -99,6 +102,8 @@ beforeEach(() => {
       return { ended: true };
     }
     if (command === "open_page") return launching?.();
+    if (command === "look_at_machine") return machine;
+    if (command === "get_update") return { state: "current" };
     if (command !== "request") return null;
     const reply = (body: unknown, status = 200) => ({
       status,
@@ -110,7 +115,11 @@ beforeEach(() => {
     // oxlint-disable-next-line prefer-promise-reject-errors
     if (lacking && args.path!.endsWith(lacking)) return Promise.reject("needs_newer_server");
     if (args.path === "/api/health") return reply({ status: "ok" });
-    if (args.path === "/api/readiness") return reply(readiness);
+    // While it is being updated, an instance says so to everything.
+    if (readiness.status === "updating" && args.path !== "/api/readiness")
+      return reply({ error: "updating" }, 503);
+    if (args.path === "/api/readiness")
+      return reply(readiness, readiness.status === "updating" ? 503 : 200);
     // oxlint-disable-next-line prefer-promise-reject-errors
     if (replaced) return Promise.reject("replaced");
     // oxlint-disable-next-line prefer-promise-reject-errors
@@ -650,6 +659,26 @@ it("says what someone would lose wherever a connection or a session is given up"
   await screen.findByText(loses);
 }, 20_000);
 
+it("says it also where the app has to restart to go on", async () => {
+  const user = userEvent.setup();
+  machine = { condition: "missing", address: null, done: 0, trouble: null };
+  await unanswered(user);
+  await user.click(await button(/, Switch workspace$/));
+  await user.click(await screen.findByRole("menuitem", { name: "Connections" }));
+  await user.click(await button("Connect another"));
+  await user.click(await button(/^It already runs somewhere/));
+  expect(screen.queryByText(loses)).toBeNull();
+  failure.connect = "client_too_old";
+  await user.type(await screen.findByLabelText(one), "https://new.example.test{Enter}");
+  await screen.findByText(/^This app is too old/);
+  await screen.findByText(loses);
+  await user.click(await button("Back"));
+  failure.set_up_machine = { error: "newer_version", message: "For whoever types commands." };
+  await user.click(await button(/^On this machine/));
+  await screen.findByText(/^A newer version/);
+  await screen.findByText(loses);
+}, 20_000);
+
 it("says so when another run of the app has just connected to the new one", async () => {
   known = [{ ...office, instance: theirs }];
   const user = userEvent.setup();
@@ -693,7 +722,7 @@ const appTooOld = "This app is too old for this instance";
 const serverTooOld = "This instance is too old for this app";
 
 it.each([
-  ["client_too_old", appTooOld, /Update the Snowblocks app on this machine/],
+  ["client_too_old", appTooOld, /Until the app is updated/],
   ["server_too_old", serverTooOld, /administrator of the instance to update/],
 ] as const)("says who has to update what before anyone signs in: %s", async (side, title, next) => {
   misfit = side;
@@ -723,7 +752,7 @@ it("says so when a sign-in is about to begin, and when someone enters an address
   await user.click(await button("Connect another"));
   await user.click(await button(/^It already runs somewhere/));
   for (const [side, message] of [
-    ["client_too_old", /^This app is too old.* Update the Snowblocks app on this machine/],
+    ["client_too_old", /^This app is too old.* Update the app, then try again/],
     ["server_too_old", /^This instance is too old.* Ask an administrator/],
   ] as const) {
     failure.connect = side;
@@ -758,6 +787,76 @@ it("keeps an open form when the instance does not accept this app any more", asy
   await new Promise((resolve) => setTimeout(resolve, 300));
   expect(made("request")).toHaveLength(asked);
 }, 25_000);
+
+it("keeps an open form while the instance is being updated", async () => {
+  // The page hears of it from the feed, which one window at a time asks.
+  giveLocks();
+  answers[`/api/workspaces/${north.workspace_id}/blocks/changes`] = "unreachable";
+  const own = "http://127.0.0.1:7669";
+  known = [{ id: "own", address: own, instance: instance_id }];
+  current = "own";
+  listed = true;
+  signedIn();
+  const state = { address: own, done: 0, starts_at_login: true, trouble: null };
+  machine = { ...state, condition: "running" };
+  const user = userEvent.setup();
+  render(<SnowblocksApp />);
+  await user.click(await button(/^CRM, opens/));
+  await user.click(await button("Edit"));
+  const field = await screen.findByLabelText<HTMLInputElement>("Name");
+  await user.clear(field);
+  await user.type(field, "Typed for ten minutes");
+  readiness = { status: "updating", database: "ready" };
+  machine = { ...state, condition: "updating" };
+  await screen.findByText("Snowblocks is being updated", {}, { timeout: 10_000 });
+  // While the new version starts nobody answers, and the app looks at this machine.
+  failure.request = "unreachable";
+  const looks = made("look_at_machine").length;
+  await waitFor(() => expect(made("look_at_machine").length).toBeGreaterThan(looks + 1), {
+    timeout: 5000,
+  });
+  expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("Typed for ten minutes");
+  delete failure.request;
+  signedIn();
+  machine = { ...state, condition: "running" };
+  await screen.findByText("Snowblocks is back", {}, { timeout: 5000 });
+  expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("Typed for ten minutes");
+}, 25_000);
+
+it("says that this machine is being updated when it opens, and goes on by itself", async () => {
+  const own = "http://127.0.0.1:7669";
+  known = [{ id: "own", address: own, instance: instance_id }];
+  current = "own";
+  listed = true;
+  signedIn();
+  const state = { address: own, done: 0, starts_at_login: true, trouble: null };
+  machine = { ...state, condition: "updating" };
+  render(<SnowblocksApp />);
+  await screen.findByRole("heading", { name: "Snowblocks is being updated" });
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  machine = { ...state, condition: "running" };
+  await screen.findByRole("button", { name: /^North.*Switch workspace$/ }, { timeout: 4000 });
+});
+
+it("offers to go on with an update of this machine that does not end", async () => {
+  const own = "http://127.0.0.1:7669";
+  known = [{ id: "own", address: own, instance: instance_id }];
+  current = "own";
+  const trouble = { error: "updating", message: "For whoever types commands." };
+  machine = { address: own, done: 0, starts_at_login: true, trouble, condition: "updating" };
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    render(<SnowblocksApp />);
+    await screen.findByRole("heading", { name: "Snowblocks is being updated" });
+    await vi.advanceTimersByTimeAsync(9 * 60_000);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    await screen.findByText("The update takes much longer than it should. Try again.");
+    await screen.findByRole("button", { name: "Try again" });
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 it("says that one thing needs a newer server, and the rest goes on", async () => {
   listed = true;

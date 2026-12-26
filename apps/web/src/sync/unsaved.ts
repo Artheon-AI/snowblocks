@@ -41,10 +41,9 @@ export function unsaved(unfinished: Unfinished) {
   const all = Object.values(unfinished).reduce((sum, n) => sum + n, 0);
   return all ? changes(all) : undefined;
 }
-/** What someone gives up by going on, if there is anything. */
-export function useLosing(cache: QueryClient) {
-  const [unfinished] = useUnfinished([cache]);
-  const all = unsaved(unfinished!);
+/** What someone gives up by going on, if there is anything, in one instance or in several. */
+export function useLosing(caches: QueryClient | QueryClient[]) {
+  const all = unsaved(Object.assign({}, ...useUnfinished([caches].flat())) as Unfinished);
   return all && `${all}. This device forgets ${/^1 /.test(all) ? "it" : "them"} if you go on.`;
 }
 
@@ -80,4 +79,16 @@ export function useOpenForm(open: boolean) {
       });
     };
   }, [cache, open]);
+}
+/**
+ * Whether anybody would lose something if this page went now: a window that is open, a change that
+ * may not be saved, or a text in any field.
+ */
+export function isInUse(cache: QueryClient) {
+  const fields = document.querySelectorAll<HTMLInputElement>("input, textarea");
+  return (
+    formsOf(cache).open > 0 ||
+    worksIn(cache).some(([, work]) => work && count(work) > 0) ||
+    [...fields].some(({ type, value }) => !["checkbox", "radio"].includes(type) && value !== "")
+  );
 }

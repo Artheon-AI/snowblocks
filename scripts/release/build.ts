@@ -18,6 +18,7 @@ import { caddyLicenses } from "./licenses-of-caddy.ts";
 import { download, sha256 } from "./download.ts";
 import { type Entry, finish, made as madeFolder, type Made, output } from "./finish.ts";
 import { buildImage, images } from "./image.ts";
+import { broken, makeNewer, newer } from "./next.ts";
 import { rustLicenses, styleLicenses } from "./licenses-of-ours.ts";
 import { CADDY, ownSystem, POSTGRES, type SystemName, systemNames, systems } from "./pins.ts";
 import { takePostgres } from "./postgres-package.ts";
@@ -25,6 +26,9 @@ import { testKey } from "./sign.ts";
 
 // Builds what a release would publish, for the systems named or for all that this computer can
 // build, and puts it into target/release-files/out. Nothing is sent anywhere.
+//
+// With --newer it builds the version after it as well, which the suite updates to. That is this one
+// with another number and one more change of the database, see next.ts.
 
 /** The oldest systems our programs start on. PostgreSQL decides both for the server. */
 const glibc = "2.36";
@@ -36,7 +40,7 @@ const place = path.join(root, "target/release-files");
 const mac = process.platform === "darwin";
 
 function chosen(): SystemName[] {
-  const words = process.argv.slice(2);
+  const words = process.argv.slice(2).filter((word) => word !== "--newer");
   // Linux for another processor needs Docker to imitate it, which only that of a Mac does fast.
   const native = systemNames.filter(
     (name) => name === ownSystem() || (mac && name === "linux-arm64"),
@@ -105,14 +109,14 @@ async function compile(what: string, work: () => Promise<void>) {
   }
 }
 
+// Both connect to where the releases are. They have to run on every Linux, so OpenSSL is inside.
 const programs = {
   server: {
     crate: "snowblocks-server",
     manifest: "apps/server/Cargo.toml",
     bin: "snowblocks-server",
-    features: [] as string[],
+    features: ["snowblocks-release/vendored"],
   },
-  // It has to run on every Linux, so its OpenSSL is inside.
   cli: {
     crate: "snowblocks-cli",
     manifest: "apps/cli/Cargo.toml",
@@ -134,11 +138,22 @@ const image = (system: SystemName) => `snowblocks-release:${system}`;
 if (!process.env["SNOWBLOCKS_RELEASE_KEY"]) delete process.env["SNOWBLOCKS_RELEASE_KEY"];
 const key = process.env["SNOWBLOCKS_RELEASE_KEY"];
 
+/** What is built: this checkout, or the version after it. */
+type Source = {
+  version: string;
+  /** Where its source is, here and in a container. */
+  root: string;
+  inside: string;
+  /** Where its packages go. */
+  output: string;
+  notes: string;
+};
+
 const targetOf = (system: SystemName, program: Program) =>
   systems[system][program === "server" ? "server" : "cli"];
 
 /** Compile one of our programs and return where it is. The app has the web app inside. */
-async function compiled(system: SystemName, program: Program, page?: string) {
+async function compiled(system: SystemName, program: Program, source: Source, page?: string) {
   const { crate, manifest, bin, features } = programs[program];
   const target = targetOf(system, program);
   const { platform } = systems[system] as { platform?: string };
@@ -155,27 +170,34 @@ async function compiled(system: SystemName, program: Program, page?: string) {
           ...["-e", "CARGO_NET_OFFLINE=true", "-e", "SNOWBLOCKS_RELEASE_KEY"],
           // The helpers for these are missing where a program is linked for musl.
           ...["-e", "CFLAGS_aarch64_unknown_linux_musl=-mno-outline-atomics"],
-          ...["-v", `${root}:/src:ro`, "-v", `${folder}:/target`, "-w", "/src"],
+          ...["-v", `${source.root}:${source.inside}:ro`, "-v", `${folder}:/target`],
+          ...["-w", source.inside],
           ...["-v", `${cargoHome}/registry:/usr/local/cargo/registry:ro`],
           image(system),
           ...["cargo", ...cargo, ...(features.length ? ["--features", features.join()] : [])],
         ])
-      : run("cargo", [...cargo, "--jobs", share], {
+      : run("cargo", [...cargo, "--jobs", share, "--manifest-path", `${source.root}/Cargo.toml`], {
           CARGO_TARGET_DIR: folder,
           MACOSX_DEPLOYMENT_TARGET: program === "app" ? macos.app : macos.cli,
           ...(page && {
             // Seen from there, because the program keeps this too.
             TAURI_CONFIG: JSON.stringify({
-              build: { frontendDist: path.relative(path.dirname(manifest), page) },
+              build: {
+                frontendDist: path.relative(path.join(source.root, path.dirname(manifest)), page),
+              },
             }),
           }),
           // A program names the files it was made from. Nobody has to know whose folders they are in.
-          RUSTFLAGS: [`${cargoHome}=/cargo`, `${root}=/src`]
+          // The same for both versions, so that they share what others wrote.
+          RUSTFLAGS: [`${cargoHome}=/cargo`, `${root}=/src`, `${newer.source}=/newer`]
             .map((pair) => `--remap-path-prefix=${pair}`)
             .join(" "),
         }),
   );
-  return path.join(folder, target, "release", bin);
+  // The other version is compiled to the same place.
+  const made = path.join(folder, source.version, bin);
+  cpSync(path.join(folder, target, "release", bin), made);
+  return made;
 }
 
 /**
@@ -215,10 +237,10 @@ const commit =
   read("git", ["rev-parse", "HEAD"]) + (read("git", ["status", "--porcelain"]) && "-changed");
 const time = Number(read("git", ["log", "-1", "--format=%ct"]));
 
-function licenses(to: string, about: string) {
+function licenses(to: string, about: string, version: string) {
   mkdirSync(path.join(to, "licenses"), { recursive: true });
   cpSync("LICENSE", path.join(to, "LICENSE"));
-  const text = `Snowblocks ${version!} is free software under the license in the file LICENSE.
+  const text = `Snowblocks ${version} is free software under the license in the file LICENSE.
 Its source is at https://github.com/Artheon-AI/snowblocks, and this version was built from
 https://github.com/Artheon-AI/snowblocks/tree/${commit.replace("-changed", "")}
 
@@ -227,7 +249,8 @@ ${about}`;
   return path.join(to, "licenses");
 }
 
-async function build(system: SystemName, web: Promise<string>): Promise<Made> {
+async function build(system: SystemName, web: Promise<string>, source: Source): Promise<Made> {
+  const { version, output } = source;
   const { platform, ...pinned } = systems[system] as (typeof systems)["linux-arm64"];
   if (platform)
     await run("docker", [
@@ -235,12 +258,12 @@ async function build(system: SystemName, web: Promise<string>): Promise<Made> {
       ...["--file", "scripts/release/linux.Dockerfile", "scripts/release"],
     ]);
   const [server, cli, postgres, caddy, page, app] = await Promise.all([
-    compiled(system, "server"),
-    compiled(system, "cli"),
+    compiled(system, "server", source),
+    compiled(system, "cli", source),
     download(path.join(place, "downloads"), pinned.postgres),
     download(path.join(place, "downloads"), pinned.caddy),
     web,
-    platform ? "" : web.then((page) => compiled(system, "app", page)),
+    platform ? "" : web.then((page) => compiled(system, "app", source, page)),
   ]);
   const crates = (program: Program) => ({
     ...programs[program],
@@ -256,7 +279,7 @@ async function build(system: SystemName, web: Promise<string>): Promise<Made> {
     platform ? (part === "server" ? { glibc } : {}) : { macos: macos[part] };
   const entry = (part: Program, folder: string): Entry => {
     check(system, folder, part);
-    const name = `snowblocks${part === "cli" ? "" : `-${part}`}-${version!}-${system}.tar.gz`;
+    const name = `snowblocks${part === "cli" ? "" : `-${part}`}-${version}-${system}.tar.gz`;
     const file = path.join(output, name);
     const unpacked = pack(folder, file, time);
     const content = readFileSync(file);
@@ -268,7 +291,11 @@ async function build(system: SystemName, web: Promise<string>): Promise<Made> {
     put(cli, path.join(small, "snowblocks"));
     writeFileSync(
       path.join(
-        licenses(small, "rust.txt has the licenses of what is compiled into the program.\n"),
+        licenses(
+          small,
+          "rust.txt has the licenses of what is compiled into the program.\n",
+          version,
+        ),
         "rust.txt",
       ),
       rustLicenses([crates("cli")]),
@@ -287,7 +314,7 @@ async function build(system: SystemName, web: Promise<string>): Promise<Made> {
     };
     const program = path.join(open(caddy), "caddy");
     put(program, path.join(whole, "caddy/caddy"));
-    const notes = licenses(whole, about(Boolean(platform)));
+    const notes = licenses(whole, about(Boolean(platform)), version);
     const texts = {
       "rust.txt": rustLicenses([crates("server"), crates("cli")]),
       "web.md": readFileSync(path.join(page, "licenses.md"), "utf8"),
@@ -328,37 +355,60 @@ async function build(system: SystemName, web: Promise<string>): Promise<Made> {
       )}\n`,
     );
     const files = [entry("cli", small), entry("server", whole)];
-    if (platform) {
+    const made = {
+      version,
+      commit,
+      date: new Date(time * 1000).toISOString().slice(0, 10),
+      key: key ?? testKey,
+    };
+    // Nobody pulls an image of the version that is only for the suite.
+    if (platform && source === own) {
       // PostgreSQL and Caddy have images of their own.
       const folder = path.join(work, "image");
       put(server, path.join(folder, "bin/snowblocks-server"));
       cpSync(page, path.join(folder, "web"), { recursive: true });
-      const notes = licenses(folder, aboutImage);
+      const notes = licenses(folder, aboutImage, version);
       writeFileSync(path.join(notes, "rust.txt"), rustLicenses([crates("server")]));
       writeFileSync(path.join(notes, "web.md"), texts["web.md"]);
       check(system, folder, "server");
-      await buildImage({ system, platform, folder, version: version!, commit, time }, run);
-    } else {
+      await buildImage({ system, platform, folder, version, commit, time }, run);
+    }
+    if (!platform) {
       const folder = path.join(work, "app");
       const notes = licenses(
-        makeApp(folder, { program: app, version: version!, macos: macos.app }),
+        makeApp(folder, { program: app, version, macos: macos.app }),
         aboutApp,
+        version,
       );
       writeFileSync(path.join(notes, "rust.txt"), rustLicenses([crates("app")]));
       writeFileSync(path.join(notes, "web.md"), texts["web.md"]);
       signApp(folder);
       files.push(entry("app", folder));
     }
-    return {
-      version: version!,
-      commit,
-      date: new Date(time * 1000).toISOString().slice(0, 10),
-      key: key ?? testKey,
-      files,
-    };
+    if (source !== own) breaks(whole, { ...made, files });
+    return { ...made, files };
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
+}
+
+/** The same package with a server that ends as soon as it starts. */
+function breaks(whole: string, made: Made) {
+  writeFileSync(
+    path.join(whole, "bin/snowblocks-server"),
+    "#!/bin/sh\necho 'This version is broken' >&2\nexit 1\n",
+  );
+  const files = made.files.map((file) => {
+    const to = path.join(broken.output, file.name);
+    if (file.part === "server") pack(whole, to, time);
+    else cpSync(path.join(newer.output, file.name), to);
+    const content = readFileSync(to);
+    return { ...file, size: content.length, sha256: sha256(content) };
+  });
+  writeFileSync(
+    path.join(broken.notes, `${made.files[0]!.system}.json`),
+    JSON.stringify({ ...made, files }),
+  );
 }
 
 const aboutApp = `rust.txt    what is compiled into the app
@@ -416,7 +466,15 @@ process.on("uncaughtException", (error) => {
 });
 const wanted = chosen();
 console.log(`Snowblocks ${version} at ${commit} for ${wanted.join(", ")}`);
-for (const folder of [output, madeFolder, images]) {
+const own: Source = {
+  ...{ version, root, inside: "/src", output },
+  notes: madeFolder,
+};
+const both = process.argv.includes("--newer");
+for (const folder of [
+  ...[own.output, own.notes, images],
+  ...[newer.output, newer.notes, broken.output, broken.notes],
+]) {
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(folder, { recursive: true });
 }
@@ -429,9 +487,16 @@ await run("docker", ["version"]).catch(() => {
 });
 await run("cargo", ["fetch", "--locked"]);
 const web = buildWeb();
-for (const made of await Promise.all(wanted.map((system) => build(system, web))))
-  writeFileSync(path.join(madeFolder, `${made.files[0]!.system}.json`), JSON.stringify(made));
-finish(output, madeFolder);
+async function buildAll(source: Source) {
+  for (const made of await Promise.all(wanted.map((system) => build(system, web, source))))
+    writeFileSync(path.join(source.notes, `${made.files[0]!.system}.json`), JSON.stringify(made));
+  finish(source.output, source.notes);
+}
+await buildAll(own);
+if (both) {
+  await buildAll({ ...newer, version: makeNewer(version), root: newer.source, inside: "/newer" });
+  finish(broken.output, broken.notes);
+}
 for (const file of [output, images].flatMap((folder) =>
   filesIn(folder).map((name) => path.join(folder, name)),
 ))

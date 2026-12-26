@@ -11,18 +11,25 @@ use rustix::fs::FlockOperation;
 use snowblocks_release::{Part, Release, Releases, Version};
 use tokio::time::{Instant, sleep};
 
-use crate::files::{CADDY, MAP, RULES, caddyfile, made_by, sign_in_map, sign_in_rules, write};
+use crate::files::{
+    CADDY, MAP, RULES, UPDATE, caddyfile, made_by, remove, sign_in_map, sign_in_rules, sync_folder,
+    write,
+};
 use crate::look::refused;
 use crate::plan::{Connect, Plan};
 use crate::reach::{has_certificate, readiness, readiness_at};
-use crate::system::{SERVER, Service, System, Who};
-use crate::{Problem, tailscale};
+use crate::system::{SERVER, Service, State, System, Who};
+use crate::{Problem, tailscale, update};
 
 /// How long the link for the first account works. The server decides it.
 pub const LINK_WORKS_FOR: Duration = Duration::from_mins(30);
 
 /// How long a program may take until it answers.
 pub(crate) const STARTING: Duration = Duration::from_secs(120);
+/// How long the database may change for a new version. The server ends that a little earlier.
+const CHANGING: Duration = Duration::from_mins(11);
+/// How long it may end again and again before that counts as not starting.
+const FAILING: Duration = Duration::from_secs(10);
 /// How long the first certificate may take. It is mostly there within seconds.
 const CERTIFYING: Duration = Duration::from_secs(90);
 pub(crate) const PAUSE: Duration = Duration::from_millis(250);
@@ -65,6 +72,8 @@ pub async fn install(
         let layout = system.layout();
         fs::create_dir_all(&layout.settings).map_err(|e| Problem::failed("Making a folder", e))?;
         let _alone = only_one(&layout.setting("lock"))?;
+        // It would take a database that is just being put back for one that is missing.
+        update::check_finished(layout)?;
         // First of all, so that whoever runs setup again is not asked again.
         save(&layout.record(), &plan.record())?;
         system.prepare()?;
@@ -76,6 +85,8 @@ pub async fn install(
         said(Step::Database);
         server(system, plan, new).await?;
         said(Step::Server);
+        update::keep(layout)?;
+        update::let_update(system, false)?;
         let reachable = web(system, plan, new).await?;
         if reachable && let Some(address) = plan.public_address() {
             said(Step::Reachable(address));
@@ -137,17 +148,29 @@ async fn programs(system: &dyn System, release: Option<&Release>) -> Result<bool
     let folder = folder.await.map_err(refused)?;
     // From here on it counts as installed, also after the power was cut.
     rustix::fs::sync();
-    let name = folder.file_name().unwrap_or_default();
-    let new = layout.programs.join(".current");
-    let _ = fs::remove_file(&new);
-    symlink(Path::new("versions").join(name), &new)
-        .and_then(|()| fs::rename(&new, layout.current()))
-        .map_err(|error| Problem::failed("Installing the programs", error))?;
+    lead(&layout.current(), &folder)?;
     Ok(true)
 }
 
+/// Let this link in the folder of the programs lead to that version, in one step.
+pub(crate) fn lead(link: &Path, version: &Path) -> Result<(), Problem> {
+    let to = Path::new("versions").join(version.file_name().unwrap_or_default());
+    let name = link.file_name().unwrap_or_default().to_string_lossy();
+    let new = link.with_file_name(format!(".{name}"));
+    let lead = || {
+        if !fs::read_link(link).is_ok_and(|before| before == to) {
+            remove(&new)?;
+            symlink(&to, &new)?;
+            fs::rename(&new, link)?;
+        }
+        // Also if it leads there already, because the run before may have stopped here.
+        link.parent().map_or(Ok(()), sync_folder)
+    };
+    lead().map_err(|error| Problem::failed("Installing the programs", error))
+}
+
 /// PostgreSQL, with an empty database if there is none yet.
-async fn database(system: &dyn System, new: bool) -> Result<(), Problem> {
+pub(crate) async fn database(system: &dyn System, new: bool) -> Result<(), Problem> {
     let layout = system.layout();
     let data = layout.database();
     if data.exists() {
@@ -183,17 +206,45 @@ async fn database(system: &dyn System, new: bool) -> Result<(), Problem> {
         reads: vec![rules, map],
     };
     system.serve(&service, new || changed.contains(&true))?;
-    let end = Instant::now() + STARTING;
+    let mut patience = Patience::new(system, Who::Database);
     loop {
         let mut asks = Command::new(layout.program("postgres/bin/pg_isready"));
         asks.arg("--quiet").arg("--host").arg(&layout.socket);
         if asks.status().is_ok_and(|status| status.success()) {
             return Ok(());
         }
-        if Instant::now() > end {
+        if patience.is_over(STARTING) {
             return Err(does_not_answer(Who::Database, "The database"));
         }
         sleep(PAUSE).await;
+    }
+}
+
+/// Waits for a program that was just started, but not for one that ends each time.
+struct Patience<'a> {
+    system: &'a dyn System,
+    who: Who,
+    began: Instant,
+    /// Since when it only fails.
+    fails: Option<Instant>,
+}
+
+impl<'a> Patience<'a> {
+    fn new(system: &'a dyn System, who: Who) -> Self {
+        Self {
+            system,
+            who,
+            began: Instant::now(),
+            fails: None,
+        }
+    }
+
+    fn is_over(&mut self, limit: Duration) -> bool {
+        self.fails = match self.system.state(self.who) {
+            State::Fails => self.fails.or_else(|| Some(Instant::now())),
+            _ => None,
+        };
+        self.began.elapsed() > limit || self.fails.is_some_and(|since| since.elapsed() > FAILING)
     }
 }
 
@@ -201,12 +252,9 @@ async fn database(system: &dyn System, new: bool) -> Result<(), Problem> {
 fn fits(system: &dyn System, data: &Path) -> Result<(), Problem> {
     let made_by = made_by(data);
     let made_by = made_by.map_err(|error| Problem::failed("Reading the database", error))?;
-    let ours = system
-        .layout()
-        .installed()
-        .map(|installed| installed.postgres);
-    let ours = ours.unwrap_or_default();
-    let major = ours.split('.').next().unwrap_or_default();
+    let ours = system.layout().installed();
+    let major = ours.map(|installed| installed.major().to_owned());
+    let major = major.unwrap_or_default();
     if made_by == major {
         return Ok(());
     }
@@ -303,14 +351,21 @@ fn environment(system: &dyn System, plan: &Plan) -> Vec<(&'static str, String)> 
         ("SNOWBLOCKS_DATABASE_SOCKET", path(&layout.socket)),
         ("SNOWBLOCKS_WEB_DIR", path(&layout.program("web"))),
         ("SNOWBLOCKS_PORT", plan.port.to_string()),
+        ("SNOWBLOCKS_UPDATE", path(&layout.setting(UPDATE))),
+        // The folder that belongs to the server. The other one is for administrators.
+        ("SNOWBLOCKS_ASK_FOR_UPDATE", path(&layout.requests()[0])),
     ];
+    // It looks for newer versions where the service that updates gets them.
+    if let Ok(releases) = std::env::var("SNOWBLOCKS_RELEASES") {
+        all.push(("SNOWBLOCKS_RELEASES", releases));
+    }
     if let Some(address) = plan.public_address() {
         all.push(("SNOWBLOCKS_PUBLIC_ORIGIN", address));
     }
     all
 }
 
-async fn server(system: &dyn System, plan: &Plan, new: bool) -> Result<(), Problem> {
+pub(crate) async fn server(system: &dyn System, plan: &Plan, new: bool) -> Result<(), Problem> {
     let service = Service {
         who: Who::Server,
         program: system.layout().program(SERVER),
@@ -319,19 +374,18 @@ async fn server(system: &dyn System, plan: &Plan, new: bool) -> Result<(), Probl
         reads: Vec::new(),
     };
     system.serve(&service, new)?;
-    let end = Instant::now() + STARTING;
+    let mut patience = Patience::new(system, Who::Server);
     loop {
-        let answer = readiness(&plan.own_address()).await;
-        match answer.as_ref().map(|answer| answer.status.as_str()) {
-            Some("needs_attention") => {
-                return Err(needs_attention());
-            }
-            Some(status) if status != "starting" => return Ok(()),
-            _ if Instant::now() > end => {
-                return Err(does_not_answer(Who::Server, "Snowblocks"));
-            }
-            _ => sleep(PAUSE).await,
+        let limit = match readiness(&plan.own_address()).await {
+            Some(answer) if answer.needs_attention() => return Err(needs_attention()),
+            Some(answer) if !answer.is_starting() => return Ok(()),
+            Some(answer) if answer.is_updating() => CHANGING,
+            _ => STARTING,
+        };
+        if patience.is_over(limit) {
+            return Err(does_not_answer(Who::Server, "Snowblocks"));
         }
+        sleep(PAUSE).await;
     }
 }
 
@@ -348,7 +402,7 @@ async fn through_tailscale(
     let node = tailscale::serve(system, address, &plan.own_address())?;
     for _ in 0..VISITS {
         let answer = readiness_at(address, node.ip).await;
-        if answer.is_some_and(|answer| answer.status != "starting") {
+        if answer.is_some_and(|answer| !answer.is_starting()) {
             return Ok(true);
         }
         sleep(PAUSE).await;
@@ -358,24 +412,40 @@ async fn through_tailscale(
 
 /// Caddy, if people come straight to this machine, or Tailscale. Says whether they can.
 async fn web(system: &dyn System, plan: &Plan, new: bool) -> Result<bool, Problem> {
-    let layout = system.layout();
     if let Connect::Tailscale { address } = &plan.connect {
         system.end(Who::Web)?;
         return through_tailscale(system, plan, address).await;
     }
     // If Tailscale does not run now, the route stays written down for the next time.
     let _ = tailscale::leave(system);
-    let (Some(settings), Connect::Direct { address }) = (caddyfile(plan), &plan.connect) else {
+    let Connect::Direct { address } = plan.connect else {
         system.end(Who::Web)?;
         return Ok(match plan.public_address() {
             Some(address) => readiness(&address)
                 .await
-                .is_some_and(|answer| answer.status != "starting"),
+                .is_some_and(|answer| !answer.is_starting()),
             None => true,
         });
     };
+    let ran = system.runs(Who::Web);
+    let anew = caddy(system, plan, new)?;
+    // Caddy waits longer and longer after each failure. Whoever runs setup again has just done
+    // something about it, so it tries again now.
+    if ran && !anew && !has_certificate(address) {
+        system.start(Who::Web, true)?;
+    }
+    certified(address).await?;
+    Ok(true)
+}
+
+/// The web server, if people come straight to this machine. Says whether it had to start anew.
+pub(crate) fn caddy(system: &dyn System, plan: &Plan, new: bool) -> Result<bool, Problem> {
+    let layout = system.layout();
+    let Some(settings) = caddyfile(plan) else {
+        return Ok(false);
+    };
     let file = layout.setting(CADDY);
-    let changed = save(&file, &settings)?;
+    let anew = save(&file, &settings)? || new;
     let folder = layout.web().display().to_string();
     let service = Service {
         who: Who::Web,
@@ -392,21 +462,20 @@ async fn web(system: &dyn System, plan: &Plan, new: bool) -> Result<bool, Proble
         ],
         reads: vec![file],
     };
-    let ran = system.runs(Who::Web);
-    system.serve(&service, new || changed)?;
-    // Caddy waits longer and longer after each failure. Whoever runs setup again has just done
-    // something about it, so it tries again now.
-    if ran && !new && !changed && !has_certificate(*address) {
-        system.serve(&service, true)?;
-    }
+    system.serve(&service, anew)?;
+    Ok(anew)
+}
+
+/// Wait until others can open this address.
+pub(crate) async fn certified(address: Ipv4Addr) -> Result<(), Problem> {
     let end = Instant::now() + CERTIFYING;
-    while !has_certificate(*address) {
+    while !has_certificate(address) {
         if Instant::now() > end {
-            return Err(not_reachable(*address));
+            return Err(not_reachable(address));
         }
         sleep(PAUSE).await;
     }
-    Ok(true)
+    Ok(())
 }
 
 /// The command that shows what one of them says.
@@ -463,12 +532,13 @@ pub(crate) fn as_server(system: &dyn System, plan: &Plan) -> Command {
 /// # Errors
 /// Says why the server could not make one.
 pub async fn link(system: &dyn System, plan: &Plan) -> Result<Option<String>, Problem> {
+    update::check_finished(system.layout())?;
     let answer = readiness(&plan.own_address()).await;
     let answer = answer.ok_or_else(|| does_not_answer(Who::Server, "Snowblocks"))?;
     match answer.has_account() {
         Some(false) => {}
         Some(true) => return Ok(None),
-        None if answer.status == "needs_attention" => return Err(needs_attention()),
+        None if answer.needs_attention() => return Err(needs_attention()),
         None => return Err(does_not_answer(Who::Server, "Snowblocks")),
     }
     let mut asks = as_server(system, plan);
@@ -493,5 +563,22 @@ mod tests {
         assert_eq!(only_one(&file).unwrap_err().error, "setup_runs");
         drop(alone);
         fs::remove_file(&file).unwrap();
+    }
+
+    /// The names in a folder change, and nobody can save which ones. A disk that fails is like this.
+    #[test]
+    fn a_link_leads_there_only_once_that_is_saved() {
+        let place = std::env::temp_dir().join(format!("snowblocks-lead-{}", std::process::id()));
+        fs::create_dir(&place).unwrap();
+        let allow = |mode| fs::set_permissions(&place, fs::Permissions::from_mode(mode)).unwrap();
+        let link = place.join("current");
+        allow(0o300);
+        for _ in 0..2 {
+            assert!(lead(&link, Path::new("versions/1.0.0")).is_err());
+            assert_eq!(fs::read_link(&link).unwrap(), Path::new("versions/1.0.0"));
+        }
+        allow(0o700);
+        lead(&link, Path::new("versions/1.0.0")).unwrap();
+        fs::remove_dir_all(&place).unwrap();
     }
 }

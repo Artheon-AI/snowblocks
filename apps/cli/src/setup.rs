@@ -25,6 +25,7 @@ use crate::output::{self, Here};
 use crate::program::Program;
 use crate::select::select;
 use crate::text::Text;
+use crate::update;
 
 pub(crate) const NAME: &str = "setup";
 
@@ -121,11 +122,17 @@ pub(crate) async fn run(
     let system = &*system;
     let running = Version::parse(env!("CARGO_PKG_VERSION"));
     let running = running.map_err(|error| Problem::new("no_version", error.to_string(), ""))?;
-    let found = look(system, &running).await?;
+    let found = look(system, &running).await.map_err(|problem| {
+        let is_older = problem.error == "newer_version";
+        let problem = Problem::from(problem);
+        if is_older {
+            return update::needed(problem, "run setup again");
+        }
+        problem
+    })?;
     // Each version knows how to set up itself, and setup never updates.
-    let other = found.version.as_ref();
-    if let Some(installed) = other.filter(|version| **version != running && !is_installed(system)) {
-        return Err(use_installed(system, installed));
+    if found.version.is_some() {
+        hand_over(system, &running)?;
     }
     let asks = someone_answers(call.json);
     let before = found.plan.as_ref();
@@ -167,24 +174,27 @@ pub(crate) async fn run(
     })
 }
 
-/// Whether this is the program of the installation, which would hand over to itself forever.
-pub(crate) fn is_installed(system: &dyn System) -> bool {
+/// Let the program of the version that looks after this server do it, if this is another one.
+/// Comes back only if this is the right one, or that one does not start.
+pub(crate) fn hand_over(system: &dyn System, running: &Version) -> Result<(), Problem> {
+    let (own, installed) = system.layout().looks_after();
+    let Some(installed) = installed.filter(|installed| installed != running) else {
+        return Ok(());
+    };
     let whole = |path: std::io::Result<PathBuf>| path.and_then(fs::canonicalize).ok();
-    let own = whole(Ok(system.layout().program("bin/snowblocks")));
-    own.is_some() && own == whole(std::env::current_exe())
-}
-
-/// Only comes back if that program does not start.
-pub(crate) fn use_installed(system: &dyn System, installed: &Version) -> Problem {
-    let own = system.layout().program("bin/snowblocks");
+    let its = whole(Ok(own.clone()));
+    // It would hand over to itself forever.
+    if its.is_none() || its == whole(std::env::current_exe()) {
+        return Ok(());
+    }
     let error = Process::new(&own).args(std::env::args_os().skip(1)).exec();
-    Problem::new(
+    Err(Problem::new(
         "other_version",
         format!(
             "Snowblocks {installed} is set up here, and its own program does not start: {error}."
         ),
         format!("Run this with it: {}", own.display()),
-    )
+    ))
 }
 
 /// How people connect.

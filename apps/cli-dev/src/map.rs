@@ -37,7 +37,9 @@ fn for_people(operations: &[Operation]) -> Vec<String> {
     groups
         .flat_map(|group| {
             let verbs = all.find_subcommand(group).into_iter();
-            let verbs: Vec<_> = verbs.flat_map(Command::get_subcommands).collect();
+            let verbs = verbs.flat_map(Command::get_subcommands);
+            // Some are only for programs.
+            let verbs: Vec<_> = verbs.filter(|verb| !verb.is_hide_set()).collect();
             if verbs.is_empty() {
                 return vec![group.to_owned()];
             }

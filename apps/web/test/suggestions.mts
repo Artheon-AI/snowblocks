@@ -18,7 +18,7 @@ const suggested =
   /snowblocks (?!program |\S.* --help|login(?! --wait))(?:'[^']*'|[^.\n]|\.(?=\S))+/g;
 /** Those that are in no workspace. Every other one, also a new one, has to name it. */
 const inNone =
-  /snowblocks (login|status|open|logout|account|admin|instance|invite accept|workspace (list|use|create))\b/;
+  /snowblocks (login|status|open|logout|account|admin|instance|version|invite accept|workspace (list|use|create))\b/;
 
 /** Whoever runs what `text` suggests, in another shell or folder, needs these words in it. */
 export function names(text: string, instance?: string, workspace?: string) {

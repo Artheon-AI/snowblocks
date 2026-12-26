@@ -9,7 +9,7 @@ use crate::app::{App, Call};
 use crate::operations::Operation;
 use crate::outcome::{Outcome, PLACE, Problem};
 use crate::program::{Program, Words};
-use crate::{api, browser, instances, login, logout, output, server, setup, status, table};
+use crate::{api, browser, instances, login, logout, output, server, setup, status, table, update};
 
 /// The part of help with the options that every command takes.
 pub const EVERYWHERE: &str = "Options for every command";
@@ -61,6 +61,7 @@ pub fn command(words: &Words, operations: &[Operation]) -> Command {
             instances::command(words.name),
             setup::command(),
             server::command(words.name),
+            update::command(),
         ])
         .subcommands(table::commands(words))
         .subcommand(api::command(words.name, operations))
@@ -97,6 +98,10 @@ pub async fn run(
         Some(server::NAME) => {
             about_this_machine(typed)?;
             return server::run(program, chosen(typed), call).await;
+        }
+        Some(update::NAME) => {
+            about_this_machine(typed)?;
+            return update::run(program, chosen(typed).1, call).await;
         }
         _ => {}
     }
@@ -169,6 +174,7 @@ pub fn read(
                 instances::NAME,
                 setup::NAME,
                 server::NAME,
+                update::NAME,
             ];
             let of_its_own = || {
                 own.into_iter()

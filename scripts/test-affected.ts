@@ -190,7 +190,8 @@ function nothingForgotten() {
       assert(
         // It only names the journeys.
         other.endsWith("/instance.mts") ||
-          ruleOf(other) === rule ||
+          // Whatever the other one is part of runs too.
+          ruleOf(other)?.run.every((suite) => rule.run.includes(suite)) ||
           !imported.test(readFileSync(other, "utf8")),
         `${other} uses ${file}, but the rule "${rule.name}" does not run it. ${fix}`,
       );
@@ -204,7 +205,7 @@ try {
     "build-rust",
     "web-build",
     "build-database-tests",
-    "release-files-here",
+    "release-files-newer",
   ];
   writeFileSync(
     path.join(temp, "justfile"),

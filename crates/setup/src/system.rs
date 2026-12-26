@@ -70,6 +70,17 @@ pub struct Service {
     pub reads: Vec<PathBuf>,
 }
 
+/// The service that updates. It has all rights, because it replaces programs, and nobody can tell
+/// it anything but to look for a newer version. The server may do that too.
+#[derive(Debug, Clone)]
+pub struct Updater {
+    pub program: PathBuf,
+    pub arguments: Vec<String>,
+    pub environment: Vec<(&'static str, String)>,
+    /// It starts whenever there is something in one of these.
+    pub requests: [PathBuf; 2],
+}
+
 /// Where everything is.
 #[derive(Debug, Clone)]
 pub struct Layout {
@@ -91,6 +102,13 @@ pub(crate) struct Installed {
     pub(crate) postgres: String,
 }
 
+impl Installed {
+    /// The major version of its PostgreSQL, such as 17. Another one cannot read the same database.
+    pub(crate) fn major(&self) -> &str {
+        self.postgres.split('.').next().unwrap_or_default()
+    }
+}
+
 impl Layout {
     pub fn versions(&self) -> PathBuf {
         self.programs.join("versions")
@@ -106,8 +124,29 @@ impl Layout {
         self.current().join(name)
     }
 
+    /// A link to the version that looks after this server. It is the one that runs, until an
+    /// update is over: the version before leads the update, because the new one may not work.
+    pub fn keeper(&self) -> PathBuf {
+        self.programs.join("updater")
+    }
+
+    /// The command line of that version, and which one it is.
+    pub fn looks_after(&self) -> (PathBuf, Option<Version>) {
+        let program = "bin/snowblocks";
+        match installed(&self.keeper()) {
+            Some(keeper) => (self.keeper().join(program), Some(keeper.version)),
+            None => (self.program(program), self.version()),
+        }
+    }
+
     pub fn database(&self) -> PathBuf {
         self.data.join("postgres")
+    }
+
+    /// Where the server and an administrator ask for an update. The first one belongs to the
+    /// server, so whatever is in there says no more than that somebody asked.
+    pub fn requests(&self) -> [PathBuf; 2] {
+        [&self.data, &self.settings].map(|folder| folder.join("requests"))
     }
 
     /// The certificates, which should outlive everything but the data.
@@ -130,8 +169,7 @@ impl Layout {
     }
 
     pub(crate) fn installed(&self) -> Option<Installed> {
-        let text = fs::read_to_string(self.program("release.json")).ok()?;
-        serde_json::from_str(&text).ok()
+        installed(&self.current())
     }
 
     /// Whether every program is where the services look for it.
@@ -147,6 +185,12 @@ impl Layout {
             .iter()
             .all(|name| self.program(name).is_file())
     }
+}
+
+/// What the package in this folder says about itself.
+pub(crate) fn installed(folder: &Path) -> Option<Installed> {
+    let text = fs::read_to_string(folder.join("release.json")).ok()?;
+    serde_json::from_str(&text).ok()
 }
 
 pub(crate) const SERVER: &str = "bin/snowblocks-server";
@@ -196,6 +240,23 @@ pub trait System {
     /// # Errors
     /// Says what the system refused.
     fn hand_over(&self, folder: &Path, who: Who) -> io::Result<()>;
+
+    /// A command that copies everything in a folder into another one, as the account of the
+    /// database. It takes no time and no space where the disk can share what both have.
+    fn copy(&self, from: &Path, to: &Path) -> Command;
+
+    /// Let this look for requests from now on, with the machine and once a day. With `within` it
+    /// is this very program that goes on, and what changed holds from its next start.
+    ///
+    /// # Errors
+    /// Says what the system refused.
+    fn let_update(&self, updater: &Updater, within: bool) -> Result<(), Problem>;
+
+    /// End the service that updates and forget it. There may be none.
+    ///
+    /// # Errors
+    /// Says what the system refused.
+    fn end_updates(&self) -> Result<(), Problem>;
 
     /// Make this service what it should be, and start it with the machine from now on. It runs
     /// afterwards. One that ran as it should goes on, unless `anew` says that something it reads

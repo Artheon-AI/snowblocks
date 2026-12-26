@@ -4,10 +4,12 @@ import { useRef, useState, type SubmitEvent } from "react";
 import { OutsideLink } from "@/components/outside";
 import { StatusPanel } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
+import { UpdateApp } from "@/components/update-app";
 import {
   describeConnection,
   host,
   hostOf,
+  inText,
   type Connection,
   type Desktop,
   type Destination,
@@ -76,6 +78,7 @@ export function Address({
   const input = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState("");
+  const [outdated, setOutdated] = useState(false);
   /** An installation that this device knows says that it is at this address now. */
   const [found, setFound] = useState<{ connection: Connection; address: string }>();
   const { title, text, label, placeholder } = ways[way];
@@ -91,6 +94,7 @@ export function Address({
       whileShown(() => void next?.());
     } catch (error) {
       setFailure(describeConnection(error, linked));
+      setOutdated(error === "client_too_old");
       input.current?.focus();
     }
     setPending(false);
@@ -99,6 +103,7 @@ export function Address({
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
+    setOutdated(false);
     const typed = input.current?.value ?? "";
     // Whoever moves a connection names its address, and a link may lead to another one.
     const pasted = readPasted(typed);
@@ -123,7 +128,7 @@ export function Address({
 
   if (found) {
     const { connection, address } = found;
-    const [before, now] = [hostOf(connection), new URL(address).host];
+    const [before, now] = [inText(hostOf(connection)), inText(hostOf({ address }))];
     return (
       <StatusPanel
         header={
@@ -137,8 +142,9 @@ export function Address({
               You already use this Snowblocks
             </h1>
             <p className="text-pretty wrap-anywhere text-text-2">
-              {now} says it’s the one you know at {before}. Both addresses can work. To use the new
-              one, sign in again there. If you didn’t expect this, keep the one you have.
+              {hostOf({ address })} says it’s the one you know at {before}. Both addresses can work.
+              To use the new one, sign in again there. If you didn’t expect this, keep the one you
+              have.
             </p>
           </header>
         }
@@ -213,6 +219,8 @@ export function Address({
             {failure}
           </p>
         )}
+        {outdated && <Losing cache={connections.map((one) => app.sessionOf(one).cache)} />}
+        {outdated && <UpdateApp />}
         <div className="flex gap-2">
           <Button
             type="button"
@@ -225,6 +233,7 @@ export function Address({
           </Button>
           <Button
             type="submit"
+            variant={outdated ? "outline" : "default"}
             className="flex-1 max-sm:h-11"
             disabled={pending}
             focusableWhenDisabled

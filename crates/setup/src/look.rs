@@ -90,13 +90,13 @@ pub(crate) fn refused(refusal: snowblocks_release::Refusal) -> Problem {
     let (error, next) = match &refusal {
         NoAnswer(_) => (
             "no_releases",
-            "Check that this machine can open github.com, then run setup again.",
+            "Check that this machine can open github.com, then try again.",
         ),
         NoPackage { .. } => (
             "unsupported_system",
             "A server runs on Linux on x86-64 and ARM (64 bit), and on a Mac with Apple silicon.",
         ),
-        Disk(_) => ("no_download", "Make room, then run setup again."),
+        Disk(_) => ("no_download", "Make room, then try again."),
         _ => (
             "release_refused",
             "Do not use it. Try again later, and report it if it stays like this.",
@@ -106,7 +106,7 @@ pub(crate) fn refused(refusal: snowblocks_release::Refusal) -> Problem {
 }
 
 /// Folders on the same disk share its space.
-fn check_space(needed: &[(&Path, u64)]) -> Result<(), Problem> {
+pub(crate) fn check_space(needed: &[(&Path, u64)]) -> Result<(), Problem> {
     let mut disks: Vec<(u64, PathBuf, u64)> = Vec::new();
     for (folder, bytes) in needed {
         let there = folder.ancestors().find(|folder| folder.exists());
@@ -126,12 +126,12 @@ fn check_space(needed: &[(&Path, u64)]) -> Result<(), Problem> {
             return Err(Problem::new(
                 "too_little_space",
                 format!(
-                    "Snowblocks needs {} of free space, and {} has {}.",
+                    "Snowblocks needs {} of space, and {} has {} left.",
                     amount(needed),
                     folder.display(),
                     amount(left)
                 ),
-                "Make room, then run setup again.",
+                "Make room, then try again.",
             ));
         }
     }

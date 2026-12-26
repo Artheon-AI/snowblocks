@@ -172,7 +172,7 @@ fn client(local: bool) -> reqwest::Result<Client> {
 
 /// The vault entry names both the installation and its address. A familiar
 /// address or a copied public ID alone never selects a credential.
-fn entry_name(address: &Address, instance: &str) -> String {
+pub(crate) fn entry_name(address: &Address, instance: &str) -> String {
     format!("{instance}@{address}")
 }
 
@@ -218,12 +218,13 @@ fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way> {
         // Of an account only the name and the photo can change here. Its email address and password
         // take a browser.
         // The address can only be read too, because a browser finds out what others reach at it.
-        ["sessions" | "workspaces" | "account" | "address"]
+        ["sessions" | "workspaces" | "account" | "address" | "version"]
         | ["sessions", "revoke"]
         | ["account", "name" | "photo"]
         | ["account", "photo", "remove"]
         | ["workspaces", "create"]
-        | ["invitations", "accept"] => true,
+        | ["invitations", "accept"]
+        | ["version", "check" | "daily" | "update" | "dismiss"] => true,
         [
             "workspaces",
             id,
@@ -253,7 +254,9 @@ fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way> {
 /// Which installation this readiness answer names, if it is ready to say so.
 fn installation(readiness: &Reply) -> Result<String, HostError> {
     match field(readiness, "status").as_deref() {
-        Some("starting" | "needs_attention") if readiness.status == 503 => Err(HostError::NotReady),
+        Some("starting" | "updating" | "needs_attention") if readiness.status == 503 => {
+            Err(HostError::NotReady)
+        }
         Some(_) => field(readiness, "instance_id")
             .filter(|id| is_uuid(id))
             .ok_or(HostError::NotSnowblocks),

@@ -14,6 +14,9 @@ const FORMAT: u32 = 1;
 #[derive(Debug, Clone, Deserialize)]
 pub struct Release {
     pub version: Version,
+    /// What is new for the people who use it, a sentence for each.
+    #[serde(default)]
+    pub notes: Vec<String>,
     pub files: Vec<File>,
 }
 
@@ -45,6 +48,8 @@ pub enum Part {
     Cli,
     /// The server with everything that it needs.
     Server,
+    /// The desktop app.
+    App,
     /// Something that this program does not know.
     #[serde(other)]
     Other,
@@ -55,6 +60,7 @@ impl fmt::Display for Part {
         f.write_str(match self {
             Self::Cli => "command line",
             Self::Server => "server",
+            Self::App => "desktop app",
             Self::Other => "such part",
         })
     }

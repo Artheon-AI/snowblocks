@@ -36,6 +36,8 @@ export type Machine = {
   put: (file: string, place: string) => void;
   /** Turn it off and on again. On a Mac, only the services of this run. */
   restart: () => Promise<void>;
+  /** The same as if the power went. Nothing gets a moment to end. Not on a Mac. */
+  cutPower: () => Promise<void>;
   close: () => void;
 };
 
@@ -191,6 +193,10 @@ async function container(name: string, system: SystemName): Promise<Machine> {
       docker("restart", id);
       await started();
     },
+    cutPower: async () => {
+      docker("restart", "--time", "0", id);
+      await started();
+    },
     close: () => void docker("rm", "--force", "--volumes", id),
   };
   try {
@@ -244,6 +250,7 @@ function folder(): Machine {
       endServices(name);
       return logIn(path.join(home, "Library/LaunchAgents"));
     },
+    cutPower: () => Promise.reject(new Error("No test changes this Mac.")),
     close: () => {
       endServices(name);
       rmSync(top, { recursive: true, force: true });

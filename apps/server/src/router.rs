@@ -1,10 +1,10 @@
 //! Puts the routes of every feature behind the guards they need, and describes them all.
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use axum::Router;
 use axum::extract::{DefaultBodyLimit, MatchedPath, Request};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
+use axum::{Extension, Router};
 use http::{Method, header};
 use tower::ServiceBuilder;
 use tower_http::cors::{AllowOrigin, CorsLayer};
@@ -14,8 +14,10 @@ use utoipa_axum::router::OpenApiRouter;
 
 use crate::accounts::{self, ClaimError};
 use crate::config::ServerConfig;
+use crate::door::{self, Door};
 use crate::origin::{self, Origins};
 use crate::platform::{Database, Failure};
+use crate::versions::{self, Versions};
 use crate::{address, blocks, health, pictures, web, workspaces};
 
 async fn trace_request(request: Request, next: Next) -> Response {
@@ -75,6 +77,7 @@ fn api() -> OpenApiRouter<Database> {
         }))
         .merge(accounts::routes())
         .merge(address::routes())
+        .merge(versions::routes())
         .merge(workspaces::routes())
         .merge(blocks::routes())
         .merge(pictures::routes())
@@ -90,16 +93,25 @@ fn api() -> OpenApiRouter<Database> {
 }
 
 /// Builds the Axum router with structured request tracing and explicit origin policy.
-pub(crate) fn router(config: &ServerConfig, origins: Origins, instance: Database) -> Router {
+pub(crate) fn router(
+    config: &ServerConfig,
+    origins: Origins,
+    versions: Versions,
+    instance: Database,
+) -> Router {
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list(config.allowed_origins.clone()))
         .allow_methods([Method::GET, Method::OPTIONS])
         .allow_headers([header::ACCEPT, header::CONTENT_TYPE]);
 
+    let door = Door::new(config.update.clone());
     let middleware = ServiceBuilder::new()
         .layer(middleware::from_fn(trace_request))
         .layer(middleware::from_fn_with_state(origins, origin::known_host))
-        .layer(cors);
+        .layer(cors)
+        .layer(Extension(door.clone()))
+        .layer(Extension(versions))
+        .layer(middleware::from_fn_with_state(door, door::keep_out));
 
     let (router, _) = api().split_for_parts();
     let router = match &config.web_dir {

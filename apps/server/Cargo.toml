@@ -33,6 +33,7 @@ tower.workspace = true
 tower-http.workspace = true
 tracing.workspace = true
 snowblocks-local.workspace = true
+snowblocks-release.workspace = true
 url.workspace = true
 utoipa.workspace = true
 utoipa-axum.workspace = true

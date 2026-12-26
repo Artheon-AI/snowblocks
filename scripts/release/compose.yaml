@@ -91,6 +91,30 @@ configs:
         }
       }
 
+      # While nothing runs behind Caddy, which comes with every update. The same is in
+      # crates/setup/src/files.rs.
+      (away) {
+        handle_errors 502 {
+          @page header Accept *text/html*
+          header @page Content-Type "text/html; charset=utf-8"
+          header @page Cache-Control no-store
+          respond @page <<HTML
+            <!doctype html>
+            <html lang="en">
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width">
+            <meta name="color-scheme" content="light dark">
+            <meta http-equiv="refresh" content="3">
+            <title>Snowblocks</title>
+            <body style="font: 16px system-ui; display: grid; place-content: center; min-height: 90vh; margin: 0 16px">
+            <h1 style="font-size: 20px; margin: 0">Snowblocks doesn’t answer</h1>
+            <p>It may be starting or being updated. This page tries again by itself.</p>
+            </body>
+            </html>
+            HTML 502
+        }
+      }
+
       {$$ADDRESS} {
         tls {
           issuer acme {
@@ -98,6 +122,7 @@ configs:
           }
         }
         reverse_proxy snowblocks:${SNOWBLOCKS_PORT:-3001}
+        import away
       }
 
       # A domain that an administrator adds in the app.
@@ -106,6 +131,7 @@ configs:
           on_demand
         }
         reverse_proxy snowblocks:${SNOWBLOCKS_PORT:-3001}
+        import away
       }
 
       # Snowblocks answers this question only on its own machine, so Caddy asks as if it were there.

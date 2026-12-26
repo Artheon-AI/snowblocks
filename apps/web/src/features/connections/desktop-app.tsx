@@ -1,10 +1,12 @@
 import type { SnowblocksApiClient } from "@snowblocks/api-client";
-import type { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, type AnyRouter, type RouterHistory } from "@tanstack/react-router";
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
 import { StatusPanel } from "@/components/status-panel";
+import { latestStatus } from "@/features/instance/queries";
+import { Away } from "@/features/machine/away";
+import { SetUp } from "@/features/machine/set-up";
 import {
   createDesktopClient,
   DesktopContext,
@@ -15,8 +17,21 @@ import {
   type Session,
 } from "@/lib/desktop";
 import { carriedTo, holdOnly } from "@/lib/held-link";
-import type { Invitation, SecretPage } from "@/lib/invitation";
+import { readSecret, type Invitation, type SecretPage } from "@/lib/invitation";
+import {
+  comesBack,
+  isOwn,
+  machineHost,
+  nameOwn,
+  noMachine,
+  troubleIn,
+  type Machine,
+  type Ready,
+  type Trouble,
+} from "@/lib/machine";
 import { newCache } from "@/lib/query-cache";
+import { watchUpdates } from "@/lib/updating";
+import { afterForms } from "@/sync/unsaved";
 import { Address } from "./address";
 import { Connect } from "./connect-form";
 import { Connections } from "./connections";
@@ -26,7 +41,7 @@ import { NeedsNewerServer } from "./too-old";
 type Start = (address: string, client: SnowblocksApiClient, history: RouterHistory) => AnyRouter;
 type Known = { connections: Connection[]; current: string | null };
 /** What is on screen instead of an instance. "add" is for one more of them, or the first. */
-type Page = "connections" | "add" | "move" | undefined;
+type Page = "connections" | "add" | "move" | "machine" | "interrupted" | undefined;
 
 /**
  * Chooses the instance before anything else runs, then hosts the shared client on it.
@@ -40,7 +55,7 @@ export function DesktopApp({
   show,
 }: {
   start: Start;
-  show: (router: AnyRouter, cache: QueryClient) => ReactNode;
+  show: (router: AnyRouter, session: Session) => ReactNode;
 }) {
   // undefined until the host answers.
   const [connections, setConnections] = useState<Connection[]>();
@@ -50,6 +65,10 @@ export function DesktopApp({
   const [notice, setNotice] = useState("");
   /** The connection whose server is too old for what someone just asked for. */
   const [lacking, setLacking] = useState<string>();
+  const [machine, setMachine] = useState(noMachine);
+  const [failure, setFailure] = useState<Trouble>();
+  /** Whether the instance on screen is the one on this machine, and that does not run. */
+  const [away, setAway] = useState(false);
   const [app] = useState(() => {
     const sessions = new Map<string, Session>();
     /** Newer than any render, for whoever comes back from the host. */
@@ -58,6 +77,12 @@ export function DesktopApp({
     let asked = 0;
     let applied = 0;
     let visits = 0;
+    let router: AnyRouter | undefined;
+    let own = noMachine;
+    let looks = 0;
+    /** Something is being done to it, so what it looks like meanwhile means nothing. */
+    let acting = false;
+    let isAway = false;
 
     function sessionOf(connection: Connection) {
       let session = sessions.get(connection.id);
@@ -68,8 +93,11 @@ export function DesktopApp({
           // Only the page of this very connection has a status in this cache.
           stopped: () => askAgain(cache),
           lacking: () => setLacking(connection.id),
+          silent: () => {
+            if (isOwn(connection.address)) void look();
+          },
         });
-        session = { client, cache };
+        session = { client: watchUpdates(client), cache };
         sessions.set(connection.id, session);
       }
       return session;
@@ -83,18 +111,78 @@ export function DesktopApp({
       const history = createMemoryHistory({ initialEntries: [path] });
       if (state) history.replace(path, state);
       on = connection;
-      setVisit({
-        // A router starts only once it is mounted.
-        key: ++visits,
-        connection: connection.id,
-        router: start(connection.address, sessionOf(connection).client, history),
-      });
+      router = start(connection.address, sessionOf(connection).client, history);
+      // A router starts only once it is mounted.
+      setVisit({ key: ++visits, connection: connection.id, router });
+      leaveOut(isOwn(connection.address) && !runs());
       setPage(undefined);
       setNotice("");
       setLacking(undefined);
       host.select(connection.id).catch((error) => {
         if (error === "moved") void refresh();
       });
+    }
+    /** Whether a page of it can be on screen. One that was there before stays until it is back. */
+    function runs() {
+      if (!comesBack(own)) return own.condition === "running";
+      return !!on && !isAway && !!latestStatus(sessionOf(on).cache);
+    }
+    function leaveOut(value: boolean) {
+      isAway = value;
+      setAway(value);
+    }
+    /**
+     * How the server on this machine is now. The page follows, once nobody types in a form, or
+     * `atOnce` if they did this themselves.
+     */
+    async function look(atOnce = false): Promise<Machine> {
+      const at = ++looks;
+      const now = (await machineHost.look().catch(() => null)) ?? own;
+      if (at < looks) return now;
+      own = now;
+      nameOwn(now.address);
+      setMachine(now);
+      if (comesBack(now))
+        setTimeout(() => {
+          if (at === looks) void look();
+        }, 1000);
+      const here = on && isOwn(on.address) ? on : undefined;
+      if (acting || !here) return now;
+      if (runs()) {
+        // It begins anew where it was.
+        if (isAway) open(here, { path: router?.history.location.href ?? "/" });
+      } else if (atOnce) leaveOut(true);
+      else if (!isAway)
+        afterForms(sessionOf(here).cache, () => {
+          if (on?.id === here.id && !runs()) leaveOut(true);
+        });
+      return now;
+    }
+    async function act(work: () => Promise<unknown>) {
+      acting = true;
+      setFailure(undefined);
+      try {
+        await work();
+      } catch (error) {
+        setFailure(troubleIn(error));
+        throw error;
+      } finally {
+        acting = false;
+        await look(true);
+      }
+    }
+    /** Go to the one on this machine, which runs now. */
+    async function enterOwn({ address, link }: Ready) {
+      let chosen = await host.connect(address);
+      // It got another port since.
+      if (chosen.result === "known") chosen = await host.connect(address, chosen.connection.id);
+      await look();
+      const carried = link ? readSecret("/setup", link) : undefined;
+      const to: Destination | undefined = carried && {
+        path: "/setup",
+        carried: { page: "/setup", link: carried },
+      };
+      await arrive(chosen.connection, to);
     }
     /**
      * Read the list again. Another run of the app may have changed it, so what is gone from
@@ -135,11 +223,11 @@ export function DesktopApp({
     /** The first page: what the address of the window asks for, or where they were last. */
     async function launch() {
       const { pathname, search } = window.location;
-      const { connections, current } = await refresh();
+      const [{ connections, current }] = await Promise.all([refresh(), look()]);
       const named = connections.find((c) => c.instance && pathname.includes(c.instance));
       const first = named ?? connections.find((c) => c.id === current) ?? connections[0];
       if (first) open(first, { path: pathname + search, carried: carriedTo(pathname) });
-      else setPage("add");
+      else setPage(own.condition === "unfinished" ? "interrupted" : "add");
     }
     /** Go on in one that was just added, moved or found. */
     async function arrive(connection: Connection, to?: Destination) {
@@ -147,7 +235,29 @@ export function DesktopApp({
       open(connection, to);
     }
     return {
-      ...{ sessionOf, open, refresh, launch, arrive },
+      ...{ sessionOf, open, refresh, launch, arrive, look, enterOwn },
+      ownServer: {
+        start: () => act(machineHost.start),
+        repair: () => act(async () => enterOwn(await machineHost.setUp())),
+        stop: () => act(machineHost.stop),
+        startAtLogin: (value: boolean) => act(() => machineHost.startAtLogin(value)),
+        remove: async (data: boolean) => {
+          const connection = known.find((c) => isOwn(c.address));
+          await act(() => machineHost.remove(data));
+          // Nothing answers there any more, and its session went with it or is of no use.
+          if (connection) await host.forget(connection.id).catch(() => undefined);
+          await refresh();
+          setNotice(
+            data
+              ? "Snowblocks and its data are removed from this machine."
+              : "Snowblocks is removed. Its data is still on this machine.",
+          );
+        },
+        link: async () => {
+          const link = await machineHost.link();
+          return link ? readSecret("/setup", link) : undefined;
+        },
+      },
       manage: () => {
         if (on) leave(on, sessionOf(on));
         setNotice("");
@@ -192,21 +302,45 @@ export function DesktopApp({
   useEffect(() => {
     overviews.clear();
     void app.launch();
-    const look = () => void app.refresh();
+    const look = () => {
+      void app.refresh();
+      void app.look();
+    };
     window.addEventListener("focus", look);
     return () => window.removeEventListener("focus", look);
   }, [app]);
   const connection = connections?.find((c) => c.id === visit?.connection);
   const shown = page ? undefined : connection;
   const context = useMemo(
-    () => connections && { connection: shown, connections, ...app },
-    [app, shown, connections],
+    () =>
+      connections && {
+        connection: shown,
+        connections,
+        ...app,
+        own: { ...app.ownServer, machine, failure },
+      },
+    [app, shown, connections, machine, failure],
   );
   if (!context || (!visit && !page)) return <StatusPanel>{null}</StatusPanel>;
+  if (page === "machine" || page === "interrupted")
+    return (
+      <SetUp
+        interrupted={page === "interrupted"}
+        look={app.look}
+        ready={app.enterOwn}
+        caches={context.connections.map((one) => app.sessionOf(one).cache)}
+        back={page === "machine" || context.connections.length ? () => setPage("add") : undefined}
+      />
+    );
   if (page === "add" || !context.connections.length)
     return (
       <Connect
         {...{ connections: context.connections, notice, app }}
+        setUp={
+          machine.condition === "unsupported" || context.connections.some((c) => isOwn(c.address))
+            ? undefined
+            : () => setPage("machine")
+        }
         back={context.connections.length ? () => setPage("connections") : undefined}
       />
     );
@@ -226,7 +360,11 @@ export function DesktopApp({
     <DesktopContext value={context}>
       {shown && visit ? (
         <Fragment key={visit.key}>
-          {show(visit.router, app.sessionOf(shown).cache)}
+          {away ? (
+            <Away desktop={context} connection={shown} />
+          ) : (
+            show(visit.router, app.sessionOf(shown))
+          )}
           {lacking === shown.id && (
             <NeedsNewerServer host={hostOf(shown)} dismiss={() => setLacking(undefined)} />
           )}

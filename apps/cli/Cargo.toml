@@ -20,12 +20,13 @@ keyring-core.workspace = true
 native-tls.workspace = true
 open.workspace = true
 reqwest = { workspace = true, features = ["native-tls"] }
-rustix.workspace = true
+rustix = { workspace = true, features = ["fs"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 signal-hook.workspace = true
 snowblocks-local.workspace = true
+snowblocks-release.workspace = true
 snowblocks-setup.workspace = true
 strsim.workspace = true
 tokio.workspace = true

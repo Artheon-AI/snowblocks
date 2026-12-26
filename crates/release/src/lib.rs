@@ -3,11 +3,13 @@
 //! Each release has a list of versions, `versions.json`, with the checksum of every file, and
 //! beside it a signature in the format of Minisign. The public key is in the program. So nobody
 //! who changes the files at their place, or on the way, can make a program take them. Setting up a
-//! server, updating it and updating the command line all get their files here.
+//! server, updating it, and the updates of the command line and the desktop app all get their files
+//! here.
 //!
 //! `scripts/release` makes the files.
 mod download;
 mod list;
+mod system;
 
 use semver::Version as Semver;
 use thiserror::Error;
@@ -53,6 +55,14 @@ pub enum Refusal {
         part: Part,
         system: String,
     },
+    #[error("Version {version} needs macOS {needed}, and this is {found}.")]
+    SystemTooOld {
+        version: Version,
+        needed: String,
+        found: String,
+    },
+    #[error("Version {0} does not start on this system.")]
+    DoesNotStart(Version),
     #[error("{0} is not the file that was released. It was changed or damaged, and is deleted.")]
     Changed(String),
     #[error("The files could not be saved: {0}")]

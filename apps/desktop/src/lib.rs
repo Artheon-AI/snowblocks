@@ -4,14 +4,17 @@ mod config;
 mod connections;
 mod credentials;
 mod host;
+mod machine;
 mod sign_in;
+mod update;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::{Context, anyhow};
 use keyring_core::CredentialStore;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
-use tauri::{Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_window_state::StateFlags;
 
 pub use crate::address::Address;
@@ -20,7 +23,9 @@ pub use crate::config::{
 };
 pub use crate::connections::{Connection, Known};
 pub use crate::host::{Chosen, Forgotten, Host, HostError, Reply};
+pub use crate::machine::{Condition, Machine, OwnServer, Place, Ready, Trouble};
 pub use crate::sign_in::{Outcome, Started};
+pub use crate::update::{Update, Updates, say_version};
 
 /// The system's protected credential storage.
 ///
@@ -70,7 +75,12 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
     let preset = config.preset();
     let has_profile = config.has_profile();
     let vault = system_vault()?;
+    let settings = settings(&identifier).context("There is no home folder for the settings")?;
     let config = config.clone();
+    update::take_over(&vault, &identifier);
+    let updates = Updates::new(&settings, config.may_ask_for_updates());
+    updates.begin(&vault, &identifier, &settings);
+    let ending = updates.clone();
 
     tauri::Builder::default()
         .plugin(
@@ -91,15 +101,26 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
             commands::reopen_sign_in,
             commands::cancel_sign_in,
             commands::finish_sign_in,
+            commands::look_at_machine,
+            commands::set_up_machine,
+            commands::start_machine,
+            commands::stop_machine,
+            commands::start_machine_at_login,
+            commands::remove_machine,
+            commands::link_to_machine,
+            commands::get_update,
+            commands::restart_to_update,
         ])
         .setup(move |app| {
-            let dir = app.path().app_config_dir()?;
             let browser = config.clone();
             let windows = config.clone();
-            let host = Host::new(vault, &identifier, &dir, preset, move |url| {
+            let host = Host::new(vault, &identifier, &settings, preset, move |url| {
                 browser.open_page(url)
             })?;
             app.manage(host);
+            app.manage(OwnServer::new(config.own_server()));
+            updates.watch();
+            app.manage(updates);
 
             let mut builder =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -147,8 +168,28 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
             });
             Ok(())
         })
-        .run(context)
-        .context("failed to run Snowblocks Tauri application")
+        .build(context)
+        .context("failed to run Snowblocks Tauri application")?
+        .run(move |_, event| {
+            // Before the next run starts, which this one may do itself.
+            if matches!(event, RunEvent::Exit) {
+                ending.end();
+            }
+        });
+    Ok(())
+}
+
+/// Where the app keeps its settings. Tauri says the same, but only once it runs.
+fn settings(identifier: &str) -> Option<PathBuf> {
+    let set = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
+    let home = std::env::home_dir()?;
+    let all = if cfg!(target_os = "macos") {
+        home.join("Library/Application Support")
+    } else {
+        let set = set.filter(|folder| folder.is_absolute());
+        set.unwrap_or_else(|| home.join(".config"))
+    };
+    Some(all.join(identifier))
 }
 
 /// The title bar leaves room for the window's own buttons, which macOS hides

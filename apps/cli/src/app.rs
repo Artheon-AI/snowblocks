@@ -6,18 +6,22 @@ use std::time::{Duration, Instant};
 use clap::ArgMatches;
 use serde_json::{Value, json};
 use snowblocks_local::levels::Server;
+use tokio::time::sleep;
 
 use crate::choice::{self, Because, Choice};
 use crate::commands::chosen;
-use crate::instance::{Instance, Request};
+use crate::instance;
+use crate::instance::{AWAY, Instance, NOBODY, Request, UPDATING};
 use crate::levels::{lacking, misfit};
 use crate::meaning;
 use crate::operations::{Field, Operation, Values, operations, option, plain};
 use crate::outcome::{Outcome, Problem};
-use crate::output::Here;
+use crate::output::{Here, note_text};
 use crate::program::{Caller, Program, Words};
+use crate::server;
 use crate::session::{Session, another};
 use crate::store::Store;
+use crate::text::Text;
 
 /// One command, as far as it is known. The record of our program keeps it, and `print` shows the
 /// answer to it.
@@ -54,6 +58,10 @@ pub struct App<'a> {
     workspace: RefCell<Option<Value>>,
     /// The name of what someone agreed to lose with this command.
     confirmed: RefCell<Option<String>>,
+    /// What this command waits for, if it met an instance that was away.
+    away: Cell<Option<Away>>,
+    /// Whether it waits at all.
+    waits: Cell<bool>,
 }
 
 pub(crate) const NOT_SIGNED_IN: &str = "not_signed_in";
@@ -62,6 +70,38 @@ const HEALTH: &str = "getHealth";
 /// Long enough for one command. Whatever waits longer, such as `login` and `block watch`, asks
 /// again each time, because the server may be updated without a connection being lost.
 const FITS: Duration = Duration::from_secs(2);
+/// How long a command waits for an update to be over. It mostly takes less than a minute.
+const UPDATE: Duration = Duration::from_mins(5);
+/// The same behind a proxy that only says that nothing answers. That can be an update as well.
+const RESTART: Duration = Duration::from_mins(1);
+const PAUSE: Duration = Duration::from_millis(500);
+
+/// An instance that does not answer now, and is expected to come back.
+#[derive(Debug, Clone, Copy)]
+struct Away {
+    since: Instant,
+    /// Whether anybody said that it is an update. A proxy only says that nothing answers.
+    updating: bool,
+}
+
+impl Away {
+    /// With what the command met before, if there was something. None if it will not come back.
+    fn met(before: Option<Self>, error: &str) -> Option<Self> {
+        let updating = match error {
+            UPDATING => true,
+            // The server stops and starts on the way.
+            AWAY => before.is_some_and(|before| before.updating),
+            NOBODY => before?.updating,
+            _ => return None,
+        };
+        let since = before.map_or_else(Instant::now, |before| before.since);
+        Some(Self { since, updating })
+    }
+
+    fn has_time(self) -> bool {
+        self.since.elapsed() < if self.updating { UPDATE } else { RESTART }
+    }
+}
 
 impl<'a> App<'a> {
     /// For the instance that the command names, or else the one that the program chooses.
@@ -97,6 +137,8 @@ impl<'a> App<'a> {
             because: choice.because,
             workspace: RefCell::default(),
             confirmed: RefCell::default(),
+            away: Cell::new(None),
+            waits: Cell::new(true),
         })
     }
 
@@ -140,6 +182,64 @@ impl<'a> App<'a> {
     /// if it has another name by then.
     pub(crate) fn confirmed(&self, name: &str) {
         self.confirmed.replace(Some(name.to_owned()));
+    }
+
+    /// Say at once that the instance is being updated, for a command that asks how it is.
+    pub(crate) fn hurry(&self) {
+        self.waits.set(false);
+    }
+
+    /// This command knows that the instance is being updated. If nobody answers from now on, that
+    /// is why, also if it never says so to this command.
+    pub(crate) fn knows_of_update(&self) {
+        self.away.set(Some(Away {
+            since: Instant::now(),
+            updating: true,
+        }));
+    }
+
+    /// Ask it something without a session, and again if an update was in the way.
+    async fn reach(&self, operation: &Operation) -> Outcome {
+        let nothing = Request::default();
+        loop {
+            let mut outcome = self.instance.send(operation, &nothing, None).await.0;
+            if !self.waits_out(&mut outcome).await {
+                return outcome;
+            }
+        }
+    }
+
+    /// Whether to try once more, after a moment. What the instance did not look at can be sent
+    /// again, so a command says what happens and goes on with it afterwards. By then another
+    /// version or another instance can answer, so `meet` comes first.
+    async fn waits_out(&self, outcome: &mut Outcome) -> bool {
+        let Outcome::NotRun(problem) = &*outcome else {
+            return false;
+        };
+        let met = self.away.get();
+        let away = match problem.error {
+            // Beside its server a command does not have to guess.
+            NOBODY if self.is_local() && server::is_updating(self.origin()) => {
+                *outcome = instance::updating().into();
+                Away::met(met, UPDATING)
+            }
+            error => Away::met(met, error),
+        };
+        let Some(away) = away.filter(|away| self.waits.get() && away.has_time()) else {
+            return false;
+        };
+        self.away.set(Some(away));
+        if met.is_none() {
+            let what = if away.updating {
+                "Snowblocks is being updated."
+            } else {
+                "Snowblocks does not answer. It may be starting or being updated."
+            };
+            note_text(&Text::default().waiting(&format!("{what} Going on once it is back…")));
+        }
+        self.server.set(None);
+        sleep(PAUSE).await;
+        true
     }
 
     /// Where the command acts and why, as an answer shows it.
@@ -187,8 +287,7 @@ impl<'a> App<'a> {
     /// Without a look at the levels, which `meet` has done.
     async fn who_answers(&self) -> Result<String, Problem> {
         let readiness = self.operation("getReadiness")?;
-        let nothing = Request::default();
-        let answer = match self.instance.send(readiness, &nothing, None).await.0 {
+        let answer = match self.reach(readiness).await {
             Outcome::Done(answer) => answer,
             Outcome::NotRun(problem) => return Err(problem),
             _ => Value::Null,
@@ -277,16 +376,21 @@ impl<'a> App<'a> {
         session: Option<&Session>,
     ) -> (Outcome, Option<Session>) {
         let request = operation.request(values);
-        if operation.id != HEALTH {
-            let server = match self.meet().await {
-                Ok(server) => server,
-                Err(outcome) => return (outcome, None),
-            };
-            if let Some(lack) = server.lacks(&operation.path, request.body.as_ref()) {
-                return (lacking(self.origin(), lack).into(), None);
+        let answer = loop {
+            if operation.id != HEALTH {
+                let server = match self.meet().await {
+                    Ok(server) => server,
+                    Err(outcome) => return (outcome, None),
+                };
+                if let Some(lack) = server.lacks(&operation.path, request.body.as_ref()) {
+                    return (lacking(self.origin(), lack).into(), None);
+                }
             }
-        }
-        let answer = self.instance.send(operation, &request, session).await;
+            let mut answer = self.instance.send(operation, &request, session).await;
+            if !self.waits_out(&mut answer.0).await {
+                break answer;
+            }
+        };
         if matches!(answer.0, Outcome::NotRun(_) | Outcome::Unknown(_)) {
             self.server.set(None);
         }
@@ -302,8 +406,7 @@ impl<'a> App<'a> {
             return Ok(server);
         }
         let health = self.operation(HEALTH)?;
-        let answer = self.instance.send(health, &Request::default(), None).await;
-        let health = match answer.0 {
+        let health = match self.reach(health).await {
             Outcome::Done(health) => health,
             failed @ (Outcome::NotRun(_) | Outcome::Refused { .. }) => return Err(failed),
             Outcome::Unknown(_) | Outcome::Wrong(_) => Value::Null,
@@ -386,5 +489,29 @@ pub(crate) fn quoted(value: &str) -> String {
         value.to_owned()
     } else {
         format!("'{}'", value.replace('\'', r"'\''"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_an_update_is_waited_for_so_long() {
+        let later = |met: Option<Away>| {
+            let since = Instant::now().checked_sub(RESTART + PAUSE).unwrap();
+            met.map(|met| Away { since, ..met })
+        };
+        // A proxy says again and again that nothing answers.
+        let away = later(Away::met(None, AWAY));
+        assert!(!Away::met(away, AWAY).unwrap().has_time());
+        // Then the instance says why.
+        let updating = later(Away::met(away, UPDATING));
+        for error in [AWAY, NOBODY, UPDATING] {
+            assert!(Away::met(updating, error).unwrap().has_time(), "{error}");
+        }
+        // Nobody at all is no reason to wait.
+        assert!(Away::met(None, NOBODY).is_none());
+        assert!(Away::met(updating, "needs_attention").is_none());
     }
 }

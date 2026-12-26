@@ -1,11 +1,12 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 
 import { pack } from "./archive.ts";
 import { sha256 } from "./download.ts";
-import type { List } from "./finish.ts";
+import { type List, output } from "./finish.ts";
+import { broken, newer } from "./next.ts";
 import { signForTests } from "./sign.ts";
 
 // Stands in for the place of our releases, with the same paths, and for that place after somebody
@@ -61,6 +62,15 @@ function places(folder: string, work: string): Record<string, Change> {
       if (name === "versions.json") return text;
       return name.endsWith(".minisig") ? Buffer.from(signForTests(text, "newer")) : content;
     },
+    // The way back to an old version, with its real signature.
+    older(name, content) {
+      const [newest] = list.versions;
+      const text = Buffer.from(
+        JSON.stringify({ ...list, versions: [{ ...newest, version: "0.0.1" }] }),
+      );
+      if (name === "versions.json") return text;
+      return name.endsWith(".minisig") ? Buffer.from(signForTests(text, "older")) : content;
+    },
     // A command line that can set up a server.
     "with-setup"(name, content) {
       if (isPackage(name)) return small;
@@ -72,18 +82,38 @@ function places(folder: string, work: string): Record<string, Change> {
   };
 }
 
-/** Serve them until it is closed. The port is a free one. */
-export async function serve(folder: string, work: string, bind: string) {
-  const known = places(folder, work);
+/**
+ * Serve them until it is closed. The port is a free one. `update` has the version after this one,
+ * `update-changed` that one after somebody changed it, and so on. `own` has other files as this one.
+ */
+export async function serve(work: string, bind: string, own = output) {
+  type Known = { folder: string; change: Change };
+  const known: Record<string, Known> = {};
+  const all = [
+    ["", own],
+    ["update", newer.output],
+    ["update-broken", broken.output],
+  ] as const;
+  // The journey of the desktop app builds only this version, and has no other to update to.
+  const built = all.filter(
+    ([prefix, folder]) => !prefix || existsSync(path.join(folder, "versions.json")),
+  );
+  for (const [prefix, folder] of built)
+    for (const [name, change] of Object.entries(places(folder, path.join(work, prefix || "own"))))
+      known[prefix && name === "good" ? prefix : `${prefix && `${prefix}-`}${name}`] = {
+        folder,
+        change,
+      };
   const server = createServer((request, response) => {
     const [, place = "", name = ""] =
       /^\/([\w-]+)\/(?:latest\/download|download\/v[\w.-]+)\/([\w.-]+)$/.exec(request.url ?? "") ??
       [];
     let content: Buffer | undefined;
     try {
-      content = known[place]?.(name, readFileSync(path.join(folder, name)));
+      const { folder, change } = known[place]!;
+      content = change(name, readFileSync(path.join(folder, name)));
     } catch {
-      // There is no such file.
+      // There is no such place or file.
     }
     response.writeHead(content ? 200 : 404).end(content ?? "Not Found");
   });

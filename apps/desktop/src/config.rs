@@ -3,12 +3,15 @@ pub use snowblocks_local::ConfigError as DesktopConfigError;
 use snowblocks_local::{env, is_local_authority, server_addr};
 use tauri::Url;
 
+use crate::machine::Place;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DesktopConfig {
     api_base_url: String,
     explicit: bool,
     profile: Option<String>,
     browser: Option<String>,
+    own_server: Option<Place>,
 }
 
 impl DesktopConfig {
@@ -41,6 +44,14 @@ impl DesktopConfig {
         }
         // Keeps synthetic sign-ins out of the browser a person normally uses.
         let browser = get_var("SNOWBLOCKS_DESKTOP_BROWSER").filter(|_| profile.is_some());
+        // Nor does a test ever touch the server of a person. Without a place it has none.
+        let own_server = if profile.is_some() {
+            let name = get_var("SNOWBLOCKS_OWN_SERVER");
+            let home = get_var("SNOWBLOCKS_DESKTOP_HOME");
+            name.zip(home).map(|(name, home)| Place::apart(name, home))
+        } else {
+            Place::usual()
+        };
         let explicit = ["SNOWBLOCKS_HOST", "SNOWBLOCKS_PORT", "SNOWBLOCKS_API_URL"]
             .iter()
             .any(|key| get_var(key).is_some());
@@ -69,6 +80,7 @@ impl DesktopConfig {
             explicit,
             profile,
             browser,
+            own_server,
         })
     }
 
@@ -110,6 +122,17 @@ impl DesktopConfig {
             }
             None => open::that_detached(url),
         }
+    }
+
+    /// Where the app sets up a server on this machine, for its person or for a test.
+    #[must_use]
+    pub fn own_server(&self) -> Option<Place> {
+        self.own_server.clone()
+    }
+
+    /// A test only looks for versions where it says so, and never where ours are.
+    pub(crate) fn may_ask_for_updates(&self) -> bool {
+        !self.has_profile() || env("SNOWBLOCKS_RELEASES").is_some()
     }
 
     pub(crate) const fn has_profile(&self) -> bool {

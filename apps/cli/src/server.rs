@@ -7,9 +7,9 @@ use std::process::Stdio;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 use serde_json::{Value, json};
 use snowblocks_setup::{
-    Administrator as Person, Connect, Part, Plan, State, Status, System, Trouble, Version, WayOut,
-    Who, administrators, has_data, let_start, link, recover, set_up, start, starts_by_itself,
-    status, stop, uninstall,
+    Administrator as Person, Connect, Part, Plan, State, Status, System, Trouble, UPDATER, Version,
+    WayOut, Who, administrators, has_data, last_update, let_start, link, recover, set_up, start,
+    starts_by_itself, status, stop, this_system, uninstall,
 };
 
 use crate::administrator::Administrator;
@@ -21,6 +21,8 @@ use crate::program::Program;
 use crate::select::select;
 use crate::setup;
 use crate::text::{Row, Text};
+
+mod update;
 
 pub(crate) const NAME: &str = "server";
 
@@ -103,7 +105,9 @@ pub(crate) fn command(name: &str) -> Command {
                 "It works once, for 30 minutes. The link from before stops working.",
             ),
         ])
+        .subcommand(update::command(name))
         .subcommands(final_ones(name))
+        .subcommand(update::updater())
 }
 
 fn one(name: &str, verb: &'static str, about: &'static str, help: &str) -> Command {
@@ -174,7 +178,7 @@ pub(crate) async fn run(
 ) -> Result<Outcome, Problem> {
     let verb = name.split_once(' ').map_or("", |(_, verb)| verb);
     // One that goes on prints each thing as it comes.
-    call.lines = verb == "logs" && typed.get_flag("follow");
+    call.lines = verb.starts_with(UPDATER) || verb == "logs" && typed.get_flag("follow");
     if verb == "recover" {
         // Before anything else, because the words of a command are read by others.
         check_password_argument(typed, call)?;
@@ -188,14 +192,12 @@ pub(crate) async fn run(
         }
         return Err(not_set_up(system, &call.here));
     };
+    if let Some(what) = verb.strip_prefix(UPDATER) {
+        return update::serve(system, &plan, what.trim_start()).await;
+    }
     // The services and settings belong to a version, so its own program looks after them.
-    let running = Version::parse(env!("CARGO_PKG_VERSION")).ok();
-    if let Some(installed) = system.layout().version()
-        && Some(&installed) != running.as_ref()
-        && system.layout().program("bin/snowblocks").is_file()
-        && !setup::is_installed(system)
-    {
-        return Err(setup::use_installed(system, &installed));
+    if let Ok(running) = Version::parse(env!("CARGO_PKG_VERSION")) {
+        setup::hand_over(system, &running)?;
     }
     let server = Server {
         system,
@@ -208,6 +210,7 @@ pub(crate) async fn run(
         "status" => Ok(server.shown(&status(system, &server.plan).await)),
         "start" | "restart" => server.start(verb).await,
         "stop" => server.stop(),
+        "update" => server.update().await,
         "logs" => server.logs(),
         "autostart" => server.autostart(),
         "setup-code" => server.setup_code().await,
@@ -215,6 +218,17 @@ pub(crate) async fn run(
         "uninstall" => remove(system, Some(&server.plan), typed, call, asks),
         _ => Err(Problem::new("usage", "This command does nothing.", "")),
     }
+}
+
+/// Whether the server at this address belongs to this machine and is being updated. Everybody may
+/// read that, also while the server does not answer.
+pub(crate) fn is_updating(origin: &str) -> bool {
+    let known = this_system().ok().and_then(|system| {
+        let plan = set_up(&*system).ok()??;
+        let update = last_update(&*system).ok()??;
+        Some(update.closed && plan.own_address() == origin)
+    });
+    known.unwrap_or_default()
 }
 
 fn not_set_up(system: &dyn System, here: &Here) -> Problem {
@@ -270,6 +284,7 @@ impl Server<'_> {
             WayOut::Tailscale => return problem,
             WayOut::Start => "server start".to_owned(),
             WayOut::Setup => setup::NAME.to_owned(),
+            WayOut::Update => "server update".to_owned(),
             WayOut::Wait => "server status".to_owned(),
             WayOut::Log(Who::Server) => "server logs".to_owned(),
             WayOut::Log(who) => format!("server logs {}", who.name()),
@@ -699,6 +714,7 @@ pub(crate) fn text(command: &str) -> Option<fn(&Value, &Here) -> Text> {
     Some(match verb {
         "status" | "start" | "restart" => runs,
         "stop" => stopped,
+        "update" => update::text,
         "logs" => logged,
         "autostart" => autostarts,
         "setup-code" => |answer, _| {

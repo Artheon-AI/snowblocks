@@ -138,7 +138,12 @@ if (waiting.length) {
   const more = [
     ...(waiting.some((name) => name.endsWith("-desktop")) ? ["build-desktop-host"] : []),
     ...(waiting.includes("test-database") ? ["build-database-tests"] : []),
-    ...(waiting.includes("test-release") ? ["release-files-here"] : []),
+    // Once for both, because building them takes away those from before.
+    ...(waiting.some((name) =>
+      ["test-release", "test-app-update", "test-machine-desktop"].includes(name),
+    )
+      ? ["release-files-newer"]
+      : []),
   ];
   await run("build", 30, ["build-rust", "web-build", ...more]);
   finish();

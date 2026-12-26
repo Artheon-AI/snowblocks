@@ -1,8 +1,9 @@
-//! The settings of PostgreSQL and Caddy. Each run writes them again, so nobody edits them.
+//! The settings of PostgreSQL and Caddy. Each run writes them again, so nobody edits them. And how
+//! files are written, listed and removed.
 use std::fs;
 use std::io::{self, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rustix::fs::OFlags;
 
@@ -10,12 +11,14 @@ use crate::plan::{Connect, Plan};
 use crate::system::{System, Who};
 
 /// Their names in the folder of the settings.
-pub(crate) const OURS: [&str; 4] = [CADDY, RULES, MAP, ROUTE];
+pub(crate) const OURS: [&str; 5] = [CADDY, RULES, MAP, ROUTE, UPDATE];
 pub(crate) const CADDY: &str = "Caddyfile";
 pub(crate) const RULES: &str = "postgres-access.conf";
 pub(crate) const MAP: &str = "postgres-accounts.conf";
 /// The route that we made in Tailscale.
 pub(crate) const ROUTE: &str = "tailscale.json";
+/// How far an update has come, or how the last one ended.
+pub(crate) const UPDATE: &str = "update.json";
 
 const HEAD: &str = "# Written by snowblocks setup, which replaces what you change here.\n";
 
@@ -39,6 +42,31 @@ pub(crate) fn sign_in_map(system: &dyn System) -> String {
     )
 }
 
+/// What a browser shows while nothing runs behind Caddy, which comes with every update. It tries
+/// again by itself. The same is in `scripts/release/compose.yaml`.
+const AWAY: &str = r#"(away) {
+	handle_errors 502 {
+		@page header Accept *text/html*
+		header @page Content-Type "text/html; charset=utf-8"
+		header @page Cache-Control no-store
+		respond @page <<HTML
+			<!doctype html>
+			<html lang="en">
+			<meta charset="utf-8">
+			<meta name="viewport" content="width=device-width">
+			<meta name="color-scheme" content="light dark">
+			<meta http-equiv="refresh" content="3">
+			<title>Snowblocks</title>
+			<body style="font: 16px system-ui; display: grid; place-content: center; min-height: 90vh; margin: 0 16px">
+			<h1 style="font-size: 20px; margin: 0">Snowblocks doesn’t answer</h1>
+			<p>It may be starting or being updated. This page tries again by itself.</p>
+			</body>
+			</html>
+			HTML 502
+	}
+}
+"#;
+
 /// As in the README, and with nobody else on the machine who could change it while it runs.
 pub(crate) fn caddyfile(plan: &Plan) -> Option<String> {
     let Connect::Direct { address } = &plan.connect else {
@@ -59,6 +87,7 @@ pub(crate) fn caddyfile(plan: &Plan) -> Option<String> {
 	}}
 }}
 
+{AWAY}
 {address} {{
 	tls {{
 		issuer acme {{
@@ -66,6 +95,7 @@ pub(crate) fn caddyfile(plan: &Plan) -> Option<String> {
 		}}
 	}}
 	reverse_proxy 127.0.0.1:{port}
+	import away
 }}
 
 # A domain that an administrator adds in the app.
@@ -74,12 +104,14 @@ https:// {{
 		on_demand
 	}}
 	reverse_proxy 127.0.0.1:{port}
+	import away
 }}
 "
     ))
 }
 
-/// Write a file that everybody may read, in one step. Says whether it was another one before.
+/// Write a file that everybody may read, in one step. Says whether it was another one before. It
+/// stays written if the power goes afterwards.
 pub(crate) fn write(file: &Path, text: &str) -> io::Result<bool> {
     if fs::read_to_string(file).is_ok_and(|before| before == text) {
         return Ok(false);
@@ -96,7 +128,42 @@ pub(crate) fn write(file: &Path, text: &str) -> io::Result<bool> {
     content.write_all(text.as_bytes())?;
     content.sync_all()?;
     fs::rename(new, file)?;
+    file.parent().map_or(Ok(()), sync_folder)?;
     Ok(true)
+}
+
+/// Save which names are in a folder. Until then a power cut can bring back the ones from before.
+pub(crate) fn sync_folder(folder: &Path) -> io::Result<()> {
+    fs::File::open(folder)?.sync_all()
+}
+
+/// The names in a folder, or none if there is no such folder.
+pub(crate) fn inside(folder: &Path) -> io::Result<Vec<(String, PathBuf)>> {
+    let found = match fs::read_dir(folder) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        found => found?,
+    };
+    let named = found.map(|entry| {
+        let entry = entry?;
+        Ok((
+            entry.file_name().to_string_lossy().into_owned(),
+            entry.path(),
+        ))
+    });
+    named.collect()
+}
+
+/// Remove a file, a folder with all in it, or a link but not what it leads to. There may be none.
+pub(crate) fn remove(path: &Path) -> io::Result<()> {
+    let removed = match path.symlink_metadata() {
+        Ok(found) if found.is_dir() => fs::remove_dir_all(path),
+        Ok(_) => fs::remove_file(path),
+        Err(error) => Err(error),
+    };
+    match removed {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        removed => removed,
+    }
 }
 
 /// The major version of PostgreSQL that made this database. Its folder belongs to the account of

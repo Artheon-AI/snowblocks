@@ -211,7 +211,7 @@ A page also notices when the instance went back to an earlier copy of its databa
 
 ### Set up a server
 
-`snowblocks setup` makes a machine with Debian 12, Ubuntu 24.04 or newer a server that others open over the internet, without a domain. A Mac that stays where it is works too, and [Tailscale](docs/server.md#through-tailscale) can take the place of a public address. It installs Snowblocks, a PostgreSQL and a Caddy as services and ends with a link for the first account. `snowblocks server` looks after it later: whether it runs, its logs, a lost password, and removing it. [Set up a server](docs/server.md) explains all of it, also for whoever has a proxy already. Whoever uses Docker can [run Snowblocks with Docker Compose](docs/compose.md) beside their other services. There is no release to download yet, so today both run only in `just test-release`. What follows is for an instance from a checkout.
+`snowblocks setup` makes a machine with Debian 12, Ubuntu 24.04 or newer a server that others open over the internet, without a domain. A Mac that stays where it is works too, and [Tailscale](docs/server.md#through-tailscale) can take the place of a public address. It installs Snowblocks, a PostgreSQL and a Caddy as services and ends with a link for the first account. `snowblocks server` looks after it later: whether it runs, its logs, a lost password, [updating](docs/server.md#update-it) and removing it. [Set up a server](docs/server.md) explains all of it, also for whoever has a proxy already. Whoever uses Docker can [run Snowblocks with Docker Compose](docs/compose.md) beside their other services. There is no release to download yet, so today both run only in `just test-release`. What follows is for an instance from a checkout.
 
 ### Open an instance from a phone
 
@@ -363,11 +363,18 @@ The server, the desktop app and the command line can be updated at different tim
 | --- | --- |
 | Both fit | It works, and nothing is said. |
 | The server does not know one thing yet | Only that says that it needs a newer server. |
-| The app or the command line is too old | It stops and says to update it on this machine. |
+| The app or the command line is too old | It stops. The app gets its newest version and offers to restart, and the command line names the command that updates it. |
 | A page in a browser is too old | The server tells it nothing more about the workspace. The page asks for a reload, and what is on it stays until then. A page from before pages said a level only shows that it is out of date. |
 | The server is too old | It stops and says that an administrator has to update it. |
 
 The numbers and rules are in `crates/local/src/levels.rs`, one set for all of them. Its comments say when to raise which number. After the first release, a new operation or field that a client sends goes into the list `ADDED` there, with the level it came with.
+
+### How the app and the command line get newer versions
+
+- **The desktop app** looks for a newer version after it starts and then once a day. It downloads it in the background and uses it at the next start. You stay signed in. A copy from Homebrew does the same.
+- **The command line** changes when you run `snowblocks update`. If Homebrew installed it, it names `brew upgrade snowblocks` instead. In a terminal it says at most once a day that there is a newer version. It never does so in JSON, in a pipe or for an agent.
+
+Both ask GitHub, where the releases are, and say nothing about you or your version. GitHub sees your address. They take only what has our signature, and an update that fails leaves the old version working. `SNOWBLOCKS_UPDATES=off` stops the looking. [ADR 12](docs/adr/0012-installing-and-updating.md#the-app-and-the-command-line-update-themselves) says why it works like this.
 
 ### Readiness and migration recovery
 
@@ -389,7 +396,7 @@ With the standalone Rust server running (`just dev` or `just server`), open the 
 just desktop
 ```
 
-`just desktop` builds the shared production web bundle (`apps/web/dist`), embeds it in `snowblocks-desktop` and opens it on the instance set by your `.env`. Pass the same variables as for `just dev` or `just server` to target another port, e.g. `SNOWBLOCKS_PORT=3101 just desktop`. Without `SNOWBLOCKS_HOST`, `SNOWBLOCKS_PORT` or `SNOWBLOCKS_API_URL`, the app asks where Snowblocks should run, then for the address, an invitation or a setup link, and remembers the instance. An instance on this machine may use HTTP. Any other address needs HTTPS.
+`just desktop` builds the shared production web bundle (`apps/web/dist`), embeds it in `snowblocks-desktop` and opens it on the instance set by your `.env`. Pass the same variables as for `just dev` or `just server` to target another port, e.g. `SNOWBLOCKS_PORT=3101 just desktop`. Without `SNOWBLOCKS_HOST`, `SNOWBLOCKS_PORT` or `SNOWBLOCKS_API_URL`, the app asks where Snowblocks should run, then for the address, an invitation or a setup link, and remembers the instance. **On this machine** sets up a real server with services of your own user, so use the suite below to try that. An instance on this machine may use HTTP. Any other address needs HTTPS.
 
 Create the first account, sign in, join or set a new password in the app. No browser opens. The native host sends the password to that instance and saves it nowhere. The app has its own session, listed as "Snowblocks desktop on Mac" or "Snowblocks desktop on Linux" under **You → Active sessions**. Sign it out there or in the app. That session can’t allow a terminal or an agent, and it can’t change the address or password of the account. Do that in a browser.
 
@@ -412,6 +419,12 @@ One app can connect to several independent instances, for example one for each b
 The host keeps the list in `connections.json` in the app's settings folder, with only addresses, installation IDs and which one was used last. The connection of an earlier version moves there on the first start, with its session.
 
 The app can also get a session through the browser. No screen uses that today. It is there for sign-in on another website. It follows [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252) with PKCE. `GET /api/client-authorization` names the approval page. `POST /api/client-authorization/approve` issues a code to a signed-in browser. `POST /api/client-authorization/exchange` trades it for a session and rejects browser requests. A code works once, for one minute, for the client and port that asked.
+
+#### Snowblocks on this machine
+
+On a Mac with Apple silicon the app can set up Snowblocks for whoever uses it. It downloads the release of its own version, checks it and starts it as services of that person, in `~/Library/Application Support/ai.artheon.snowblocks.own`. It needs no password, goes on when the app is closed and starts at login. **Settings → Snowblocks instance → On this machine** turns that off, stops it or removes it. Nobody else can open it.
+
+`just test-machine-desktop` tries all of that with the real server, under another name and in a home of its own. It needs macOS on Apple silicon, and builds the release files first.
 
 ### Run the repeatable native desktop check
 
@@ -526,6 +539,8 @@ just test-converge     # only the random edits, SNOWBLOCKS_SEEDS=100-200 for oth
 just test-instance-webkit   # coming back and recovery, requires Playwright WebKit
 just test-release      # the released packages on clean machines, requires Docker
 just test-homebrew     # the command line and the desktop app with the Homebrew of this Mac, on demand
+just test-updates      # the command line replaces itself, and who hears of a newer version
+just test-app-update   # the desktop app that was built replaces itself at its next start (macOS)
 just test-publish      # publish a small release to stand-ins, also with every step interrupted
 just check-notes       # the sentences for users in the notes of the next release
 just test-remote       # phone journey through an HTTPS proxy, requires Chromium
@@ -539,6 +554,7 @@ just test-database     # race writes against access that ends, requires PostgreS
 just check-ci          # check workflow triggers, permissions, action pins and cache writes
 just deny-rust         # cargo-deny advisories, licenses, bans, and sources
 just test-desktop      # live desktop sign-in with the macOS Keychain and Chromium
+just test-machine-desktop # set up, stop, start and remove a server on this machine from the desktop app (macOS)
 just desktop-check     # native Tauri desktop build, Clippy, and tests (requires desktop SDK)
 
 # Direct ecosystem commands:

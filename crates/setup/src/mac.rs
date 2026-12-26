@@ -11,18 +11,24 @@ use std::process::Command;
 use snowblocks_release::Needs;
 
 use crate::Problem;
+use crate::copies;
 use crate::files::made_by;
-use crate::launchd::{Definition, Launchd, is_behind, tool};
+use crate::launchd::{Definition, Launchd, Runs, is_behind, tool};
 use crate::mac_accounts::{self, NAMES, name, user};
+use crate::remnant;
 use crate::steps::finish;
-use crate::system::{Kind, Layout, Service, State, System, Who, as_account, give, gone, parts};
+use crate::system::{
+    Kind, Layout, Service, State, System, Updater, Who, as_account, give, gone, parts,
+};
 
 /// A path to a socket is not longer than this, which the system decides.
 const LONGEST_SOCKET: usize = 103;
 /// What PostgreSQL calls its socket.
-const SOCKET: &str = ".s.PGSQL.5432";
+pub(crate) const SOCKET: &str = ".s.PGSQL.5432";
 /// The service that keeps the logs small.
 const LOGS: &str = "logs";
+/// The service that updates.
+const UPDATES: &str = "update";
 /// Launchd adds to a log forever. This keeps the last part of a large one and what comes after it.
 /// The programs go on writing to the same file.
 const TRIM: &str = r#"find "$1" -name '*.log' -size +10485760c -exec sh -c 'cp -p "$1" "$1.1" && : >"$1"' sh {} \;"#;
@@ -120,7 +126,7 @@ impl Mac {
 
     /// What others put where this would. Only without a record of an earlier setup.
     fn strangers(&self) -> Vec<String> {
-        let names = Who::ALL.into_iter().map(Who::name).chain([LOGS]);
+        let names = Who::ALL.into_iter().map(Who::name).chain([LOGS, UPDATES]);
         let files = names.flat_map(|name| self.launchd.places(name));
         let files = files.chain([self.layout.programs.clone()]);
         let files = files.filter(|file| file.symlink_metadata().is_ok());
@@ -151,7 +157,7 @@ impl Mac {
         let definition = Definition {
             command: words.map(ToOwned::to_owned).to_vec(),
             log: PathBuf::from("/dev/null"),
-            every: Some(3600),
+            runs: Runs::Every(3600),
             ..Definition::default()
         };
         self.launchd.define(LOGS, &definition, true)?;
@@ -220,7 +226,7 @@ impl System for Mac {
             format!(
                 "This system is too old. Snowblocks needs macOS {needed}, and this is {found}."
             ),
-            "Update macOS, then run setup again.",
+            "Update macOS, then try again.",
         ))
     }
 
@@ -269,6 +275,10 @@ impl System for Mac {
             made_by(&database).map_err(|error| Problem::failed("Reading the database", error))?;
             self.hand_over(&database, Who::Database).map_err(failed)?;
         }
+        let [server, administrator] = layout.requests();
+        self.folder(&server, Some(Who::Server), 0o700)
+            .map_err(failed)?;
+        self.folder(&administrator, None, 0o755).map_err(failed)?;
         self.keep_logs_small()
     }
 
@@ -297,6 +307,47 @@ impl System for Mac {
         fs::set_permissions(folder, fs::Permissions::from_mode(0o700))
     }
 
+    fn copy(&self, from: &Path, to: &Path) -> Command {
+        let mut command = self.run_as(Who::Database, Path::new("/bin/cp"));
+        // As a clone. On a disk that has none, it copies.
+        command.args(["-c", "-p", "-R"]);
+        command.arg(from.join(".")).arg(to);
+        command
+    }
+
+    fn let_update(&self, updater: &Updater, within: bool) -> Result<(), Problem> {
+        let log = self.log_file(UPDATES);
+        let made = fs::File::options().append(true).create(true).open(&log);
+        made.and_then(|file| file.set_permissions(fs::Permissions::from_mode(0o600)))
+            .map_err(|error| Problem::failed("Making the log", error))?;
+        let mut environment = updater.environment.clone();
+        if let Some(home) = &self.home {
+            // It finds its folder by these.
+            environment.push(("HOME", home.display().to_string()));
+            environment.push((crate::OWN_SERVER, self.launchd.prefix.clone()));
+        }
+        let program = updater.program.display().to_string();
+        let definition = Definition {
+            command: [&[program][..], &updater.arguments].concat(),
+            environment,
+            log,
+            runs: Runs::ForRequests(86_400, updater.requests.clone()),
+            ..Definition::default()
+        };
+        if within {
+            return self.launchd.define_own(UPDATES, &definition).map(|_| ());
+        }
+        self.launchd.define(UPDATES, &definition, true)?;
+        if !self.launchd.is_known(UPDATES) {
+            self.launchd.start(UPDATES, true)?;
+        }
+        Ok(())
+    }
+
+    fn end_updates(&self) -> Result<(), Problem> {
+        self.launchd.end(UPDATES)
+    }
+
     fn serve(&self, service: &Service, anew: bool) -> Result<(), Problem> {
         let who = service.who;
         let program = service.program.display().to_string();
@@ -305,12 +356,18 @@ impl System for Mac {
         let log = log.map_err(|error| Problem::failed("Making the log", error))?;
         // Without it PostgreSQL asks the system for a language, and refuses to start after that.
         environment.push(("LC_ALL", "C".to_owned()));
+        let mut command = [&[program][..], &service.arguments].concat();
+        if who == Who::Database && !self.is_shared() {
+            let layout = &self.layout;
+            let ours = layout.program("bin/snowblocks");
+            command = remnant::command(&ours, &layout.database(), &layout.socket, &command);
+        }
         let definition = Definition {
-            command: [&[program][..], &service.arguments].concat(),
+            command,
             environment,
             account: self.is_shared().then(|| name(who)),
             log,
-            every: None,
+            runs: Runs::Always,
         };
         let by_itself = !self.is_turned_off();
         if !self.launchd.is_defined(who.name(), &definition) {
@@ -372,8 +429,8 @@ impl System for Mac {
     fn forget(&self) -> Result<(), Problem> {
         self.launchd.end(LOGS)?;
         let failed = |error| Problem::failed("Removing the logs", error);
-        for who in Who::ALL {
-            let log = self.log_file(who.name());
+        for name in Who::ALL.map(Who::name).into_iter().chain([UPDATES]) {
+            let log = self.log_file(name);
             gone(fs::remove_file(&log)).map_err(failed)?;
             gone(fs::remove_file(log.with_extension("log.1"))).map_err(failed)?;
         }
@@ -386,7 +443,7 @@ impl System for Mac {
             let _ = fs::remove_dir(folder);
         }
         if self.is_shared() {
-            for folder in [self.layout.database(), self.layout.web()] {
+            for folder in copies::with_data(&self.layout) {
                 // The numbers of our accounts can go to somebody else from now on.
                 let kept = gone(std::os::unix::fs::chown(&folder, Some(0), Some(0)));
                 kept.map_err(|error| Problem::failed("Keeping the data", error))?;

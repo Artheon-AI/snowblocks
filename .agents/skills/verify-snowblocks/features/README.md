@@ -6,12 +6,14 @@
 | [Look after a server](look-after-a-server.md) | Whether it runs, its logs, starting with the machine, a lost password, removing it |
 | [Setup and accounts](setup-and-accounts.md) | The first account, everyone's accounts, links for a new password, the address and the domain |
 | [Administrators](administrators.md) | Several people who look after the instance and help each other back in |
+| [Versions and updates](updates.md) | A newer version, who hears of it, updating from the app, what everybody sees meanwhile |
 | [Sign-in and sessions](sign-in-and-sessions.md) | Signing in and out in a browser, sessions, a person's own name, email address and password |
 | [Workspaces](workspaces.md) | Create, switch, rename, hand over, leave and delete |
 | [Invitations and members](invitations-and-members.md) | Inviting, joining, roles, removing someone |
 | [Adding apps](adding-apps.md) | The window behind the plus: several apps at once, their own app, what is off the rail |
 | [Blocks and personal layouts](blocks-and-layouts.md) | Adding, opening, editing and removing blocks, folders and order, live changes |
 | [Connecting the desktop app](desktop-connection.md) | Approving the app, its session, several instances |
+| [Snowblocks on this machine](this-machine.md) | Setting it up from the desktop app, starting at login, stopping and removing it |
 | [The command line](command-line.md) | Signing a terminal in, several instances, text and JSON, versions |
 
 ## Write a page
@@ -34,5 +36,6 @@ Write commands in full, with `just snowblocks` in front. Use the commands for pe
 | `previewTerminalSignIn` | Only the page behind the link of `just snowblocks login` calls it, in a browser. |
 | `answerTerminalSignIn` | Only that page calls it, for whoever is signed in there. |
 | `collectTerminalSession` | `just snowblocks login` calls it until someone answers. |
+| `dismissVersionNotice` | Only the notice in the app calls it. `version show` says the same at any time. |
 | `proveDomain` | `address use` and the settings fetch it at the domain that is checked. It answers nowhere else. |
 | `allowCertificate` | Only a proxy on the machine of the instance asks it. |

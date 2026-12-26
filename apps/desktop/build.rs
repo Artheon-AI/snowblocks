@@ -47,6 +47,15 @@ fn main() {
         "reopen_sign_in",
         "cancel_sign_in",
         "finish_sign_in",
+        "look_at_machine",
+        "set_up_machine",
+        "start_machine",
+        "stop_machine",
+        "start_machine_at_login",
+        "remove_machine",
+        "link_to_machine",
+        "get_update",
+        "restart_to_update",
     ]);
     let attributes = tauri_build::Attributes::new()
         .app_manifest(commands)

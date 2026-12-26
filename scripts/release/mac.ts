@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:net";
 import type { AddressInfo } from "node:net";
@@ -24,7 +25,8 @@ import { type Account, comeBy, shown, signIn, until } from "./visit.ts";
 const top = '"$HOME/Library/Application Support/$SNOWBLOCKS_OWN_SERVER"';
 const agents = '"$HOME/Library/LaunchAgents"';
 
-async function listens() {
+/** A port that nobody uses. */
+export async function listens() {
   const listener = createServer().listen(0, "127.0.0.1");
   await once(listener, "listening");
   const { port } = listener.address() as AddressInfo;
@@ -131,6 +133,57 @@ async function stopsAndStarts(place: Place) {
   await well(place);
 }
 
+/**
+ * A power cut leaves the files with which PostgreSQL says that it runs. After the next login the
+ * number in them can be that of any program of the same person. Only a database that really runs
+ * keeps another from starting.
+ */
+async function survivesAPowerCut(place: Place) {
+  const { machine } = place;
+  const files = `${top}/data/postgres/postmaster.pid ${top}/run/.s.PGSQL.5432.lock`;
+  const kept = `${machine.work}/locks`;
+  await done(machine, `mkdir ${kept}; cp ${files} ${kept}/`);
+  await server(place, "stop");
+  const another = spawn("sleep", ["600"], { stdio: "ignore" });
+  try {
+    const pid = String(another.pid);
+    await done(
+      machine,
+      `cd ${kept}; sed -i '' "1s/.*/${pid}/" postmaster.pid .s.PGSQL.5432.lock
+      cp postmaster.pid ${top}/data/postgres/; cp .s.PGSQL.5432.lock ${top}/run/`,
+    );
+    await server(place, "start");
+    await well(place);
+    assert.equal(another.exitCode, null, "It ended a program of somebody else");
+  } finally {
+    another.kill();
+  }
+
+  // Another PostgreSQL has this database, as if somebody had started one by hand.
+  await server(place, "stop");
+  const run = `-D ${top}/data/postgres -c listen_addresses= -k ${machine.work}`;
+  await done(
+    machine,
+    `cd /; nohup ${top}/programs/current/postgres/bin/postgres ${run} >${machine.work}/second.log 2>&1 &
+    ${until(`grep -q "ready to accept" ${machine.work}/second.log`)}`,
+  );
+  const holder = await done(machine, `head -n 1 ${top}/data/postgres/postmaster.pid`);
+  try {
+    const refused = await server(place, "start", { code: 1 });
+    assert.deepEqual(
+      [refused.error, refused.next_command],
+      ["service_fails", "snowblocks server logs database"],
+      refused.said,
+    );
+    const pid = `head -n 1 ${top}/data/postgres/postmaster.pid`;
+    assert.equal(await done(machine, pid), holder, "Two servers have one database");
+  } finally {
+    await done(machine, `kill -INT ${holder}; ${until(`! kill -0 ${holder} 2>/dev/null`)}`);
+  }
+  await server(place, "start");
+  await well(place);
+}
+
 async function keepsLogs(place: Place) {
   const { machine } = place;
   assert.equal((await server(place, "logs --lines 3")).lines!.length, 3);
@@ -156,7 +209,7 @@ async function startsByItself(place: Place, again: () => Promise<unknown>) {
     (await server(place, `autostart${words}`)).starts_with_machine;
   assert.equal(await starts(""), true);
   await machine.restart();
-  await done(machine, until('[ "$(launchctl list | grep -c "$SNOWBLOCKS_OWN_SERVER")" = 3 ]'));
+  await done(machine, until('[ "$(launchctl list | grep -c "$SNOWBLOCKS_OWN_SERVER")" = 4 ]'));
   await server(place, "start");
   await well(place);
   assert.equal(await starts(" off"), false);
@@ -240,11 +293,12 @@ export async function runsOnThisMac(place: Place) {
   const ports = await done(machine, `lsof -nP -iTCP:${String(port)} -sTCP:LISTEN -Fn | grep ^n`);
   assert.equal(ports, `n127.0.0.1:${String(port)}`);
   const modes = `stat -f %Lp ${top}/data/postgres ${top}/data/web ${top}/run ${top}/logs/*.log`;
-  assert.equal(await done(machine, modes), "700\n700\n750\n600\n600");
+  assert.equal(await done(machine, modes), "700\n700\n750\n600\n600\n600");
 
   const again = () => works(place, "--yes");
   await repairs(place, again);
   await stopsAndStarts(place);
+  await survivesAPowerCut(place);
   await keepsLogs(place);
   await startsByItself(place, again);
   const account = await recovers(place, ines);

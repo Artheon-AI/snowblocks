@@ -5,6 +5,10 @@
       "version": "0.2.0",
       "commit": "0000000000000000000000000000000000000000",
       "date": "2026-12-25",
+      "notes": [
+        "Accounts have <b>names</b> and photos.",
+        "Snowblocks updates itself with one command."
+      ],
       "files": [
         {
           "part": "server",
@@ -38,6 +42,60 @@
           "needs": {
             "macos": "15.0"
           }
+        },
+        {
+          "part": "cli",
+          "system": "linux-x86_64",
+          "name": "cli.tar.gz",
+          "size": 118,
+          "sha256": "b30f02ef60212e39cc5babc39e5cb3adfc7259b85c52e267acd7e3b7d90a1315",
+          "unpacked": 4096,
+          "needs": {}
+        },
+        {
+          "part": "cli",
+          "system": "linux-arm64",
+          "name": "cli.tar.gz",
+          "size": 118,
+          "sha256": "b30f02ef60212e39cc5babc39e5cb3adfc7259b85c52e267acd7e3b7d90a1315",
+          "unpacked": 4096,
+          "needs": {}
+        },
+        {
+          "part": "cli",
+          "system": "macos-arm64",
+          "name": "cli.tar.gz",
+          "size": 118,
+          "sha256": "b30f02ef60212e39cc5babc39e5cb3adfc7259b85c52e267acd7e3b7d90a1315",
+          "unpacked": 4096,
+          "needs": {}
+        },
+        {
+          "part": "app",
+          "system": "linux-x86_64",
+          "name": "app.tar.gz",
+          "size": 132,
+          "sha256": "9440cdb2ad82ed89af046aa36e3e800ac890739b02ebda630150e000393a33aa",
+          "unpacked": 4096,
+          "needs": {}
+        },
+        {
+          "part": "app",
+          "system": "linux-arm64",
+          "name": "app.tar.gz",
+          "size": 132,
+          "sha256": "9440cdb2ad82ed89af046aa36e3e800ac890739b02ebda630150e000393a33aa",
+          "unpacked": 4096,
+          "needs": {}
+        },
+        {
+          "part": "app",
+          "system": "macos-arm64",
+          "name": "app.tar.gz",
+          "size": 132,
+          "sha256": "9440cdb2ad82ed89af046aa36e3e800ac890739b02ebda630150e000393a33aa",
+          "unpacked": 4096,
+          "needs": {}
         }
       ]
     },

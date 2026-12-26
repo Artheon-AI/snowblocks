@@ -1,7 +1,8 @@
 import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
-import type { Desktop, TooOldSide } from "@/lib/desktop";
+import { UpdateApp } from "@/components/update-app";
+import { inText, type Desktop, type TooOldSide } from "@/lib/desktop";
 import { Losing } from "@/sync/losing";
 
 /** One side is too old for the other. Nothing about a person is sent until it is updated. */
@@ -14,10 +15,11 @@ export function TooOld({ desktop, side }: { desktop: Desktop; side: TooOldSide }
       </h2>
       <p className="text-pretty text-text-2">
         {app
-          ? "Update the Snowblocks app on this machine, then open it again. Until then it doesn’t sign in or save anything here."
+          ? "Until the app is updated, it doesn’t sign in or save anything here."
           : "Ask an administrator of the instance to update it, then select Retry. Until then the app doesn’t sign in or save anything here."}
       </p>
-      {app && <Losing cache={desktop.sessionOf(desktop.connection!).cache} />}
+      {app && <Losing cache={desktop.connections.map((one) => desktop.sessionOf(one).cache)} />}
+      {app && <UpdateApp />}
     </div>
   );
 }
@@ -39,7 +41,8 @@ export function NeedsNewerServer({ host, dismiss }: { host: string; dismiss: () 
         <div className="flex flex-col gap-0.5">
           <p className="font-medium">This needs a newer server</p>
           <p className="text-pretty wrap-anywhere text-text-2">
-            Nothing was changed. An administrator of {host} can update it. Everything else works.
+            Nothing was changed. An administrator of {inText(host)} can update it. Everything else
+            works.
           </p>
         </div>
         <div className="flex justify-end">

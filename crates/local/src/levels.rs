@@ -22,8 +22,10 @@ pub const API_LEVEL: u32 = 3;
 /// Raise it when an older client would do something wrong here: an operation or a field that it
 /// needs is gone or means something else, or the client is not safe to use any more. A page that is
 /// open in a browser then asks to be loaded again. Everyone with an older one then has to update
-/// before they can go on, so keep the old way working for a while if you can. It protects honest
-/// people with an old client and stops no attacker. The checks of the server do that.
+/// before they can go on, so do it only for a way that is unsafe or cannot work any more. A security
+/// fix removes the unsafe way at once. One that is only in a client also raises this number. It
+/// protects honest people with an old client and stops no attacker. The checks of the server do
+/// that.
 pub const OLDEST_CLIENT: u32 = 3;
 
 /// The oldest server that this client works with.

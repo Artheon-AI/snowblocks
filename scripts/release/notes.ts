@@ -51,7 +51,7 @@ const released = [
   "{blocks,catalog,crates,packages}/**",
   "{Cargo,bun}.lock",
   "scripts/release/{pins.ts,install.sh,compose.yaml,image.Dockerfile}",
-].map((pattern) => new Bun.Glob(pattern));
+];
 
 const git = (...args: string[]) =>
   execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
@@ -67,7 +67,9 @@ function check(base?: string) {
   if (base) {
     const changed = git("diff", "--name-only", "--no-renames", "-z", base);
     const written = git("diff", "--name-only", "--no-renames", "--diff-filter=AM", "-z", base);
-    const about = changed.filter((file) => released.some((glob) => glob.match(file)));
+    const about = changed.filter((file) =>
+      released.some((pattern) => path.matchesGlob(file, pattern)),
+    );
     const said = written.some((file) => /^releases\/(next\/.+|\d+\.\d+\.\d+)\.md$/.test(file));
     if (about.length && !said)
       problems.push(

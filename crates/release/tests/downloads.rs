@@ -31,6 +31,8 @@ impl Place {
                 "latest/download/versions.json.minisig",
             ),
             ("server.tar.gz", "download/v0.2.0/server.tar.gz"),
+            ("cli.tar.gz", "download/v0.2.0/cli.tar.gz"),
+            ("app.tar.gz", "download/v0.2.0/app.tar.gz"),
         ] {
             let to = folder.join(to);
             fs::create_dir_all(to.parent().unwrap()).unwrap();
@@ -77,6 +79,12 @@ async fn a_package_is_checked_and_unpacked_under_its_version() {
     let running = "0.1.0".parse().unwrap();
     let newest = place.releases.newest(&running).await.unwrap();
     assert_eq!(newest.version, "0.2.0".parse().unwrap());
+    // Text as it is. The first releases have none.
+    let notes = [
+        "Accounts have <b>names</b> and photos.",
+        "Snowblocks updates itself with one command.",
+    ];
+    assert_eq!(newest.notes, notes);
     let versions = place.path("versions");
     let unpacked = place
         .releases
@@ -179,4 +187,36 @@ async fn no_answer_is_told_apart_from_a_bad_one() {
     fs::remove_file(place.path(LIST)).unwrap();
     let refused = place.newest("0.1.0").await;
     assert!(matches!(refused, Err(Refusal::NoAnswer(_))), "{refused:?}");
+}
+
+/// The command line and the app bring their own next version. What does not start is worse than an
+/// old version, so it is tried before anything leads to it.
+#[tokio::test]
+async fn a_program_is_tried_before_it_gets_its_name() {
+    let place = Place::new().await;
+    let running = "0.1.0".parse().unwrap();
+    let newer = place.releases.newer(&running).await.unwrap().unwrap();
+    let versions = place.path("versions");
+    let take = |part| place.releases.take(&newer, part, &versions, "snowblocks");
+    let taken = take(Part::Cli).await.unwrap();
+    assert_eq!(taken, versions.join("0.2.0"));
+    assert!(taken.join("snowblocks").is_file());
+    fs::remove_dir_all(&versions).unwrap();
+
+    // This one starts, and is something else than the list says.
+    let refused = take(Part::App).await;
+    assert!(
+        matches!(&refused, Err(Refusal::DoesNotStart(version)) if version.to_string() == "0.2.0"),
+        "{refused:?}"
+    );
+    assert_eq!(fs::read_dir(&versions).unwrap().count(), 0);
+}
+
+#[tokio::test]
+async fn the_version_that_runs_is_not_newer() {
+    let place = Place::new().await;
+    let newer = place.releases.newer(&"0.2.0".parse().unwrap()).await;
+    assert!(newer.unwrap().is_none());
+    let older = place.releases.newer(&"0.3.0".parse().unwrap()).await;
+    assert!(matches!(older, Err(Refusal::Older { .. })));
 }

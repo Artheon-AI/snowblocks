@@ -81,6 +81,8 @@ docker compose up --detach --wait
 
 ## Update it
 
+Snowblocks looks once a day whether there is a newer version, and tells each administrator once in the app. **Settings → Snowblocks instance** says what is new and shows the two commands from below. It has no button for it, because a container cannot replace itself. [What GitHub sees](server.md#what-github-sees) of this, and how to turn it off, is the same as without Docker.
+
 First make a copy of the database, because an older version cannot use it once a newer one has started. Keep it to yourself, everything is in it:
 
 ```sh
@@ -93,6 +95,8 @@ Then get the newest version and start it:
 docker compose pull
 docker compose up --detach --wait
 ```
+
+Whoever has the app open sees that Snowblocks is away and is connected again afterwards.
 
 This also brings security fixes of PostgreSQL 17 and Caddy. Nothing updates by itself. To stay at one version, name it in `.env`, such as `SNOWBLOCKS_VERSION=0.2.0`.
 

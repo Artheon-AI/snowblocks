@@ -12,11 +12,15 @@ use crate::Problem;
 /// Who is asked for the public address of a machine that does not know it. Say so before.
 pub const ADDRESS_SERVICE: &str = "checkip.amazonaws.com";
 const PATIENCE: Duration = Duration::from_secs(10);
+/// More than an answer about readiness takes.
+const LONGEST: u64 = 64 * 1024;
 
 /// What the instance says about itself.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub(crate) struct Readiness {
     pub(crate) status: String,
+    /// How it is behind a door that an update keeps closed.
+    database: Option<String>,
 }
 
 impl Readiness {
@@ -26,6 +30,27 @@ impl Readiness {
             "setup_required" => Some(false),
             "claimed" | "session_ended" => Some(true),
             _ => None,
+        }
+    }
+
+    /// Whether an update keeps everybody out.
+    pub(crate) fn is_updating(&self) -> bool {
+        self.status == "updating"
+    }
+
+    /// Whether it waits for its database, or is changing it.
+    pub(crate) fn is_starting(&self) -> bool {
+        self.how() == "starting"
+    }
+
+    pub(crate) fn needs_attention(&self) -> bool {
+        self.how() == "needs_attention"
+    }
+
+    fn how(&self) -> &str {
+        match &self.database {
+            Some(how) if self.is_updating() => how,
+            _ => &self.status,
         }
     }
 }
@@ -69,9 +94,12 @@ pub(crate) fn has_certificate(address: Ipv4Addr) -> bool {
         let request =
             format!("GET /api/readiness HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n");
         stream.write_all(request.as_bytes()).ok()?;
-        let mut answer = [0; 12];
-        stream.read_exact(&mut answer).ok()?;
-        Some(&answer == b"HTTP/1.1 200")
+        let mut answer = String::new();
+        // Not every server says goodbye. What came by then counts.
+        let _ = stream.take(LONGEST).read_to_string(&mut answer);
+        let (_, body) = answer.split_once("\r\n\r\n")?;
+        let answer: Readiness = serde_json::from_str(body).ok()?;
+        Some(!answer.is_starting() && !answer.needs_attention())
     };
     ask().unwrap_or(false)
 }
@@ -135,8 +163,9 @@ mod tests {
     #[test]
     fn only_a_snowblocks_that_works_knows_whether_it_has_an_account() {
         let says = |status: &str| {
+            let database = None;
             let status = status.to_owned();
-            Readiness { status }.has_account()
+            Readiness { status, database }.has_account()
         };
         assert_eq!(says("setup_required"), Some(false));
         assert_eq!(says("claimed"), Some(true));

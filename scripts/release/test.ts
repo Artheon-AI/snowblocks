@@ -23,6 +23,9 @@ import {
 } from "./setup.ts";
 import { testKey } from "./sign.ts";
 import { reachesThroughTailscale } from "./tailscale.ts";
+import { updatesAServer, updatesOnThisMac } from "./update.ts";
+import { updatesInTheApp } from "./update-in-app.ts";
+import { finishesAnUpdate, isEndedAtAnyMoment } from "./update-stopped.ts";
 
 // The released package on a clean machine: what people do with a release, with its real files and
 // its real script. It serves the files itself. Run it for some machines with their names, and for
@@ -288,7 +291,7 @@ function notForPublishing() {
 await takeTurn("test-release");
 const scratch = mkdtempSync(path.join(tmpdir(), "snowblocks-release-"));
 const { bind } = reachable();
-const files = await serve(output, scratch, bind);
+const files = await serve(scratch, bind);
 const opened: Machine[] = [];
 const cleanUp = () => {
   for (const machine of opened.splice(0)) machine.close();
@@ -334,6 +337,7 @@ function onMachine(name: string) {
       on(name, "files", [...checks, appIsWhole]),
       on(name, "a server", [runsOnThisMac]),
       on(name, "Tailscale", [servesFromThisMac]),
+      on(name, "an update", [updatesOnThisMac]),
     ];
   const files = on(name, "files", checks);
   // The two systems that have nothing but wget are also those where somebody types.
@@ -344,6 +348,10 @@ function onMachine(name: string) {
   ];
   if (name === "debian-12")
     all.push(on(name, "setup interrupted", [survivesInterruptions, takesAProxy, finishesHalves]));
+  if (name === "debian-12") all.push(on(name, "an update interrupted", [isEndedAtAnyMoment]));
+  if (name === "debian-13") all.push(on(name, "an update", [updatesAServer]));
+  if (name === "debian-12") all.push(on(name, "an update in the app", [updatesInTheApp]));
+  if (name === "ubuntu-26.04") all.push(on(name, "an update that stopped", [finishesAnUpdate]));
   if (name === "ubuntu-24.04") {
     all.push(on(name, "Tailscale", [reachesThroughTailscale]));
     all.push(on(tooOld, "setup", [refusesOldSystem]));

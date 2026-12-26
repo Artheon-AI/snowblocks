@@ -195,6 +195,7 @@ test-snowblocks: build-rust
     node apps/web/test/instance.mts --only=account-commands
     node apps/web/test/instance.mts --only=picture-commands
     node apps/web/test/instance.mts --only=address-commands
+    node apps/web/test/instance.mts --only=version-commands
     node apps/web/test/instance.mts --only=levels
     node apps/web/test/instance.mts --only=waiting-commands
     node apps/web/test/instance.mts --only=seed
@@ -210,6 +211,10 @@ release-files *systems:
 # Build only the packages for this computer and its containers, without imitating another processor (needs Docker).
 release-files-here:
     exec bun scripts/release/build.ts --native
+
+# The same, and the made-up version after it, which the suite updates to.
+release-files-newer:
+    exec bun scripts/release/build.ts --native --newer
 
 # Say whether the files that were built may be published, and if not, why.
 [no-exit-message]
@@ -235,12 +240,20 @@ check-newer:
 test-publish:
     bun scripts/release/test-publish.ts
 
-# Install, update and remove the files that were built with the Homebrew of this Mac, from a tap that is only here. On demand.
+# Let the command line that was built here replace itself from small releases, refuse wrong ones and tell only people of a new one.
+test-updates: build-rust
+    bun scripts/release/test-updates.ts
+
+# Let the desktop app that was built replace itself with the next version at its next start, and refuse wrong ones (macOS).
+test-app-update: release-files-newer
+    exec bun scripts/release/test-app-update.ts
+
+# Install, update and remove the files that were built with the Homebrew of this Mac, from a tap that is only here. On demand, after `just release-files-newer`.
 test-homebrew:
     exec bun scripts/release/homebrew.ts
 
 # Install and run the released packages on clean Linux servers in containers, and on a Mac in a folder of its own. Takes names of machines (needs Docker).
-test-release *machines: release-files-here
+test-release *machines: release-files-newer
     exec bun scripts/release/test.ts {{machines}}
 
 # Prove that checkouts share the PostgreSQL servers of this computer, with stand-ins for the suites.
@@ -303,6 +316,10 @@ build-desktop-host:
 # Prove desktop sign-in with the real system keychain and Chromium approval (macOS, needs the desktop SDK).
 test-desktop: build-rust web-build build-desktop-host
     node apps/web/test/desktop.mts
+
+# Let the desktop app set up a server on this machine, in a folder of its own, and remove it (macOS with Apple silicon).
+test-machine-desktop: build-rust web-build build-desktop-host release-files-newer
+    node apps/web/test/desktop.mts --machine
 
 # Open the real desktop app on synthetic data in its own profile. Ctrl-C removes everything it created.
 desktop-trial *args: build-rust web-build

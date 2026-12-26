@@ -26,7 +26,8 @@ Report what you ran and what stays unchecked.
 
 ## What no check catches
 
-- End only processes you started, by the ID you noted.
+- End only processes and delete only branches that you made, by the ID or name you noted, never by a pattern. Other agents work on the same machine and in the same repository.
+- Before you wait, see that the push or command you wait for went through. Let the wait end when it ends or fails, and look into it once it takes twice its usual time.
 - A test that fails and then passes still has a cause. Find it, then repair the test, move it to a lower level or delete it.
 - Pull requests open as drafts. Merge when the user asks, once the checks of the last commit pass. An earlier "merge when green" counts.
 - Commits and pull requests carry no generated trailers.

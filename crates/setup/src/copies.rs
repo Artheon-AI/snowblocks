@@ -4,6 +4,8 @@
 //! A copy has its name only once all of it is saved. Going back moves it to the place of the
 //! database, and does not copy it once more. So as long as it is there it is the data from before,
 //! and once it is gone it was put back. Whoever goes back a second time does no harm.
+#[cfg(target_os = "linux")]
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::os::unix::fs::MetadataExt;

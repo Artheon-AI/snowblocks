@@ -10,7 +10,7 @@ There is no release yet, so nothing can be downloaded today. Until the first one
 
 Open the invitation link that somebody sent you and create your account. A browser is all you need, also on a phone.
 
-On a Mac with Apple silicon and macOS 15 or newer you can also use the desktop app:
+On a Mac with Apple silicon and macOS 15 or newer you can also use the desktop app. Until it has a certificate from Apple, another program that runs as you could get its sign-ins.
 
 ```sh
 brew install --cask artheon-ai/tap/snowblocks-app

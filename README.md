@@ -357,7 +357,7 @@ What someone can do is in one table, written by hand, in [crates/actions](crates
 
 ### Connect an agent
 
-An agent such as Claude Code or Codex works in Snowblocks as you, once you allow it in your browser. It needs only the address of the instance with `/mcp` at the end. **Settings → You → Agents** has the command for it, and lists the agents you connected. In a checkout the address is the one that `just dev` prints:
+An agent such as Claude Code or Codex works in Snowblocks as you, once you allow it in your browser. Handing over or deleting a workspace stays with you. It needs only the address of the instance with `/mcp` at the end. **Settings → You → Agents** has the command for it, and lists the agents you connected. In a checkout the address is the one that `just dev` prints:
 
 ```sh
 claude mcp add --scope user --transport http snowblocks http://127.0.0.1:5173/mcp

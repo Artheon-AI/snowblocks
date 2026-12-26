@@ -107,7 +107,7 @@ When the keychain does not let go of an old entry, `login` and `logout` say so, 
 
 ## Let an agent work for you
 
-An agent such as Claude Code or Codex can do in Snowblocks what you can. Give it the address of your instance with `/mcp` at the end, and let it sign in. **Settings → You → Agents** has these commands with your address:
+An agent such as Claude Code or Codex can do in Snowblocks almost everything that you can. Give it the address of your instance with `/mcp` at the end, and let it sign in. **Settings → You → Agents** has these commands with your address:
 
 ```sh
 claude mcp add --scope user --transport http snowblocks https://snowblocks.example.com/mcp
@@ -120,9 +120,11 @@ codex mcp add snowblocks --url https://snowblocks.example.com/mcp
 
 It opens a page in your browser. That page shows what the agent calls itself, the instance, the account it will use and where the access goes. Nobody has checked the name, so select **Allow** only if you just started this. If you select **Don’t allow** or close the page, nothing is connected. The page works for 10 minutes and one answer.
 
-The agent can then do what you can, in every workspace of yours. It can never change your password or sign in anyone else, and it has no tools for what asks for your password, takes a file or sets the domain. What you may not do, it may not do either. Its access ends when you disconnect it or change your password, or when it was not used for 90 days. Logging out the browser that allowed it does not end it.
+The agent can then do what you can, in every workspace of yours. It can never change your password, sign in anyone else, or hand over or delete a workspace. If you ask for one of those two, it tells you where you do it yourself: in **Settings → Workspace**, or with `snowblocks workspace transfer` and `snowblocks workspace delete` in a terminal. It also has no tools for what asks for your password, takes a file or sets the domain. What you may not do, it may not do either. Its access ends when you disconnect it or change your password, or when it was not used for 90 days. Logging out the browser that allowed it does not end it.
 
-An agent also reads what others wrote in Snowblocks. Let it ask you before it deletes something or shares it with everyone, as Claude Code and Codex do unless you tell them otherwise. Snowblocks marks what nobody can take back: leaving, handing over or deleting a workspace, removing a member and sharing a personal block. Claude Code then asks you each time, whatever you allowed before.
+An agent also reads what others wrote in Snowblocks. A text can mislead it into something that you did not want. So let it ask you before it changes who belongs to a workspace, deletes something or shares it with everyone. Snowblocks marks what your agent should ask you first: inviting someone or making a new link for them, changing a role, removing a member, leaving a workspace and sharing a personal block. Claude Code then asks you each time, whatever you allowed before. **The marks only help in a program that respects them.** Snowblocks cannot tell whether you were asked.
+
+An agent that has a terminal can also run `snowblocks` there. If you signed in there, it can do everything that you can type, and these limits do not hold.
 
 You can also ask it who did what. It sees who made an invitation and who joined with it, who belongs to a workspace, and what an administrator changed about your account. Snowblocks does not show who changed a block, so an agent cannot tell you either.
 

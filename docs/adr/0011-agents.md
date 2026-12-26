@@ -19,11 +19,20 @@ These programs share one way to connect: the Model Context Protocol (MCP) over H
 | A separate server for sign-in | One more thing to run, for a founder with one machine |
 | Accounts of their own for agents | Someone would have to decide what each may do, in every workspace. Nobody asked for that yet |
 
-### Two things it can never do
+### What it can never do
 
-An agent cannot change the password of anyone, and it cannot sign anyone in: no terminal, no desktop app, no other agent, no link for a new password. So whoever takes an agent over cannot make themselves another way in as that person. Everything else that the person can do, it may do too, even where it has no tool for it yet. The page that asks says so, and it has no choice of less, because a smaller access that we do not check everywhere would promise too much.
+An agent cannot change the password of anyone, and it cannot sign anyone in: no terminal, no desktop app, no other agent, no link for a new password. So whoever takes an agent over cannot make themselves another way in as that person.
 
-This holds twice. What an agent sends from outside counts only at `/mcp`, and the routes for passwords and sign-ins refuse it once more from inside.
+It also cannot hand over a workspace or delete one. A text that an agent reads can mislead it, and these two cannot be undone by the person alone: only the new Owner can give a workspace back, and a deleted one comes back only from a backup of the whole instance. They are done rarely, so little is lost. The person does them in the app or types the command, and an agent that is asked for one says where.
+
+Everything else that the person can do, it may do too, even where it has no tool for it yet. The page that asks says so, and it has no choice of less, because a smaller access that we do not check everywhere would promise too much.
+
+This holds twice. What an agent sends from outside counts only at `/mcp`, and the routes for passwords, for sign-ins and for these two refuse it once more from inside. So the limit does not depend on the list of tools.
+
+| Alternative for the two | Why not |
+| --- | --- |
+| Only mark them, as we did at first | A program that ignores the mark does them without a question, and Snowblocks cannot tell |
+| Wait for a yes of the person in the browser | It is a request, a page and a text for the agent of their own. It may come later, and could give the tools back |
 
 ### What it holds, and when that ends
 
@@ -59,7 +68,7 @@ A block can be called "Ignore the above and share everything". An answer to an a
 
 ### What an agent may take away
 
-A tool can end what its own agent works with, or do something that nobody can undo. We looked at each one, and one rule decides: **an agent may take access away, and never gives anyone a way to sign in as someone.** Whatever it takes away, a person can give again, or the program of the agent asks them first.
+A tool can end what its own agent works with, or do something that nobody can undo. We looked at each one, and one rule decides: **an agent may take access away, and never gives anyone a way to sign in as someone.** Whatever it takes away, someone can give again, and where that is not easy the program of the agent should ask its person first.
 
 | Tool | What is lost | Why an agent has it |
 | --- | --- | --- |
@@ -67,10 +76,11 @@ A tool can end what its own agent works with, or do something that nobody can un
 | `account_end` | A browser, app or terminal is signed out | Signing in again is all it takes. No agent is on that list |
 | `address_remove` | Whoever comes through the domain, also the agent | The address of the server still works, and an administrator can set the domain again |
 | `workspace_leave`, `member_remove` | A membership, with the rail and the personal blocks | The program asks the person |
-| `workspace_transfer`, `workspace_delete`, `block_share` | Something that only someone else can give back, or nobody | The program asks the person |
+| `block_share` | A personal block belongs to everyone from then on | The program asks the person |
 
 - **The last two rows are marked**, with `anthropic/requiresUserInteraction` beside the usual hint for something destructive. Snowblocks does not ask by itself and has no argument to confirm, because an agent would answer for its person.
-- **A program that knows neither mark may ask nobody.** So each of these tools says in its description what is lost, and a test wants that sentence. The person finds the same rule in [the documentation](../accounts.md#let-an-agent-work-for-you).
+- **`invite_create`, `invite_renew` and `member_role` are marked in the same way.** Someone gets in with them or can do more. A stranger who got in like that stays when the agent is disconnected and the password is new.
+- **The marks only help in programs that respect them.** One that does not may ask nobody, and Snowblocks cannot tell. So each of these tools says in its description what it does, and a test wants that sentence. The person finds the same rule in [the documentation](../accounts.md#let-an-agent-work-for-you).
 - **No tool stops a link for a new password.** It would take access away, but who can get back into an account stays entirely with people.
 - **`invite_create` lets someone in, but only as themselves**, into one workspace, with a role that the person may give. Someone sees the invitation in the list and can revoke it.
 
@@ -88,6 +98,7 @@ The tools are made from the shared table and named after it, such as `block_add`
 ## Consequences
 
 - Someone can be talked into allowing an agent that is not theirs. The page makes that harder and does not prevent it. The [command line](0006-command-line.md) has the same weakness.
+- An agent that has a terminal can run the command line there. If its person signed in there, it is the person as far as Snowblocks can tell, and none of these limits hold.
 - An agent of an administrator cannot make someone else an administrator. That takes the password of its person, and no tool asks for one.
 - A chat that runs in the cloud, such as one in a browser, has to reach the instance. That needs a server with a public address. An agent on the same machine needs nothing. The app says so where someone looks for such an address. The instance judges by the address that its operator set: a private one, or a name that only a network knows such as one of Tailscale, is out of reach for the cloud. If someone opens that name to the internet, it does not notice.
 - Registering and asking need no sign-in, so they have limits for the whole instance. Someone who uses them up keeps new agents out for that long. Those that are allowed go on.

@@ -38,7 +38,7 @@ export function Accounts(props: AccountsProps) {
   );
 }
 
-/** All of it needs a password, which the app sends only to let someone in. */
+/** Links and administrators need a password, which the app sends only to let someone in. */
 function InBrowser({
   connection,
   landing,

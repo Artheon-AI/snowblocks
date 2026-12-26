@@ -292,6 +292,8 @@ fn state(said: &str, runs_for: Option<Duration>) -> State {
         "running" => State::Runs,
         // Before the first time, and between two others.
         "spawn scheduled" if runs > 0 => State::Fails,
+        // The moment in which one begins, also the next one of a program that fails each time.
+        "xpcproxy" if runs > 1 => State::Fails,
         "spawn scheduled" | "xpcproxy" => State::Starts,
         _ => State::Stopped,
     }
@@ -418,6 +420,8 @@ mod tests {
         assert_eq!(now("running", 4, 1), State::Fails);
         assert_eq!(state(&shown("spawn scheduled", 3), None), State::Fails);
         assert_eq!(state(&shown("spawn scheduled", 0), None), State::Starts);
+        assert_eq!(state(&shown("xpcproxy", 1), None), State::Starts);
+        assert_eq!(state(&shown("xpcproxy", 4), None), State::Fails);
         // It ended without a failure, and nothing starts it again.
         assert_eq!(state(&shown("not running", 1), None), State::Stopped);
         assert_eq!(state(&shown("SIGTERMed", 1), None), State::Stopped);

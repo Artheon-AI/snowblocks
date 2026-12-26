@@ -26,6 +26,16 @@ fn list(kind: &str, field: &str) -> Vec<(String, u32)> {
     numbers(&String::from_utf8_lossy(&said))
 }
 
+/// The same before a number is chosen. Every Mac has accounts, so none means that it did not say.
+fn known(kind: &str, field: &str) -> Result<Vec<(String, u32)>, Problem> {
+    let all = list(kind, field);
+    if all.is_empty() {
+        let why = "dscl named none";
+        return Err(Problem::failed("Reading the accounts of this machine", why));
+    }
+    Ok(all)
+}
+
 /// A name and a number in each line.
 fn numbers(said: &str) -> Vec<(String, u32)> {
     let fields = said.lines().map(str::split_whitespace);
@@ -87,12 +97,14 @@ pub(crate) fn complete() -> Result<(), Problem> {
         let run = |program: &str, arguments: &[&str]| {
             finish(&what, tool(program).args(arguments).output()).map(|_| ())
         };
-        let all = || [list("Users", "UniqueID"), list("Groups", "PrimaryGroupID")].concat();
+        let users = known("Users", "UniqueID")?;
+        let groups = known("Groups", "PrimaryGroupID")?;
+        let all = [&users[..], &groups[..]].concat();
         let none = || Problem::failed(&what, "all numbers for accounts of services are taken");
         let number = if let Some(number) = group(name) {
             number
         } else {
-            let number = free(&all()).ok_or_else(none)?;
+            let number = free(&all).ok_or_else(none)?;
             let path = format!("/Groups/{name}");
             run("dscl", &[".", "-create", &path, "Password", "*"])?;
             run("dscl", &[".", "-create", &path, "RealName", "Snowblocks"])?;
@@ -102,9 +114,8 @@ pub(crate) fn complete() -> Result<(), Problem> {
             number
         };
         let own = user(name).map(|(user, _)| user);
-        let taken = list("Users", "UniqueID");
-        let same = !taken.iter().any(|(_, known)| *known == number);
-        let own = own.or_else(|| if same { Some(number) } else { free(&all()) });
+        let same = !users.iter().any(|(_, known)| *known == number);
+        let own = own.or_else(|| if same { Some(number) } else { free(&all) });
         let path = format!("/Users/{name}");
         for (field, value) in [
             ("Password", "*"),

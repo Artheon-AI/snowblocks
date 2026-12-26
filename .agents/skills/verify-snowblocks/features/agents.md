@@ -5,7 +5,7 @@ A person lets a program such as Claude Code or Codex work as them, and it does w
 ## Sub-features
 
 - **Connecting:** the program registers itself, opens a page in the browser, and gets an access for an hour that it renews.
-- **The page** names the instance, the account and where the access goes. It says that the program gave its name itself and that nobody checked it. **Allow** and **Don’t allow**.
+- **The page** names the instance, the account and where the access goes. It says that the program gave its name itself and that nobody checked it. **Allow** and **Don’t allow**. After **Allow** it says only that, because the program gets its access a moment later and Settings knows.
 - **Tools** at `/mcp`, made from the actions in `crates/actions`. Those that ask for a password, take a file or belong to one machine are no tools, and say why there. Each page here has the tool beside the command.
 - **Answers** in few words, with a link into the app. A refusal says what the person is here and what to do next.
 - **What it takes away:** its own access, a sign-in, the domain, a member or a workspace. Those that nobody can undo are marked, so that its program asks the person.

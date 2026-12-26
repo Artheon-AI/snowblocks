@@ -32,7 +32,7 @@ The access lasts an hour and is good for nothing but `/mcp` at one address. With
 - **A renewal that is used a second time ends everything.** Two programs have it then, and nobody can tell which is the thief. The same goes for the code that a program collects its first access with.
 - **It ends when its person disconnects it**, at the next request. Every request looks the agent up, so an access that has not run out yet is worth nothing.
 - **It ends after 90 days without use**, and when the person sets a new password. It does not end when they log out the browser that allowed it.
-- **Its registration stays for a year after that.** A program registers once and keeps its ID, also when its person disconnected it. Without the registration it would end on our page at every try, and nothing in the program says why. One that nobody ever allowed goes after a day, because anybody can make those.
+- **Its registration stays for a year after it last got an access.** A program registers once and keeps its ID, also when its person disconnected it. Without the registration it would end on our page at every try, and nothing in the program says why. One that nobody ever allowed goes after a day, because anybody can make those.
 - **It belongs to one address.** An instance can have [two](0007-addresses.md). A program that was registered or allowed at one is unknown at the other.
 
 Only the person sees their agents and ends them, also not an administrator: what someone works with is their own business, and a link for a new password ends all of it if it has to. An agent can do it as well. It can then end others of the same person, or itself, which takes access away and gives none.

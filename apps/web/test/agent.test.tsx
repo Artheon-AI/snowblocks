@@ -74,7 +74,11 @@ it("says who asks, for what, and where the access goes", async () => {
   expect(screen.getByText(/except change your password or sign in anyone else/)).toBeTruthy();
   expect(answers).toEqual([]);
   await press("Allow");
-  expect(await screen.findByText("Your agent is connected")).toBeTruthy();
+  expect(await screen.findByText("You allowed it")).toBeTruthy();
+  // It gets its access only now, and may not come for it.
+  expect(screen.queryByText(/is connected\.?$/)?.textContent).toBe(
+    "Go back to your agent. Settings shows whether it is connected.",
+  );
   expect(answers).toEqual([{ actor, request, allow: true }]);
   expect(left).toEqual([callback]);
 });
@@ -96,7 +100,7 @@ it("keeps the question when nobody knows whether the answer arrived", async () =
   expect(await screen.findByText(/Could not confirm your answer/)).toBeTruthy();
   expect(left).toEqual([]);
   await press("Allow");
-  expect(await screen.findByText("Your agent is connected")).toBeTruthy();
+  expect(await screen.findByText("You allowed it")).toBeTruthy();
   expect(answers).toHaveLength(2);
 });
 

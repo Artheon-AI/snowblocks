@@ -26,8 +26,9 @@ const refusals = {
 
 const answers = {
   allowed: {
-    title: "Your agent is connected",
-    text: "You can go back to it.",
+    // Only the agent knows whether it still waits, and it gets its access after this.
+    title: "You allowed it",
+    text: "Go back to your agent. Settings shows whether it is connected.",
   },
   refused: {
     title: "Nothing was connected",

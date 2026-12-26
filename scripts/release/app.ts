@@ -4,7 +4,7 @@ import path from "node:path";
 
 // Makes Snowblocks.app for a Mac from the compiled program. Apple does not know us yet, so the
 // signature only says that nothing in it was changed since. Whoever downloads the app with a browser
-// or Homebrew has to allow it once, see the README.
+// or Homebrew has to allow it once, see docs/using.md.
 
 const config = JSON.parse(readFileSync("apps/desktop/tauri.conf.json", "utf8")) as {
   productName: string;

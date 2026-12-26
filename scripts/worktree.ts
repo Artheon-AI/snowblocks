@@ -47,7 +47,8 @@ async function copyDependencies(folder: string) {
     if (!built.includes(name)) rmSync(path.join(to, name), { recursive: true });
   for (const target of [to, path.join(to, "queries")]) {
     // As a variable, because Cargo refuses the option for a folder that it did not make itself.
-    const env = { ...process.env, CARGO_TARGET_DIR: target };
+    // The second one keeps it out of a folder for builds that somebody shares between checkouts.
+    const env = { ...process.env, CARGO_TARGET_DIR: target, CARGO_BUILD_BUILD_DIR: target };
     const ours = ["clean", "--quiet", "--locked", "--workspace"];
     if (spawnSync("cargo", ours, { cwd: folder, env, stdio: "ignore" }).status === 0) continue;
     rmSync(to, { recursive: true, force: true });

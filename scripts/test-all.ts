@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   closeSync,
   constants,
@@ -26,6 +26,23 @@ import { all, always, long, more, suites, type Suite } from "./suites.ts";
 
 const git = (...args: string[]) =>
   execFileSync("git", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }).trim();
+
+const logs = path.resolve("target/test-all");
+mkdirSync(logs, { recursive: true });
+// One run at a time in a checkout, because all of them write the same programs, web client and logs.
+// SQLite gives the lock back when this process ends for any reason.
+const lock = new Database(path.join(logs, "lock"));
+// Used at the end, or Bun throws it away before, and the lock with it.
+process.on("exit", () => lock.close());
+for (let told = false; ; told = true)
+  try {
+    lock.run("BEGIN EXCLUSIVE");
+    break;
+  } catch (error) {
+    if ((error as { code?: string }).code !== "SQLITE_BUSY") throw error;
+    if (!told) console.log("Waiting for the run of checks that uses this checkout.");
+    await delay(500);
+  }
 
 type Lane = "browser" | "other";
 type Part = Suite & { command: string[]; after: string[]; lane?: Lane };
@@ -83,23 +100,6 @@ if (unknown.length) {
   );
   process.exit(1);
 }
-
-const logs = path.resolve("target/test-all");
-mkdirSync(logs, { recursive: true });
-// One run at a time in a checkout, because all of them write the same programs, web client and logs.
-// SQLite gives the lock back when this process ends for any reason.
-const lock = new Database(path.join(logs, "lock"));
-// Used at the end, or Bun throws it away before, and the lock with it.
-process.on("exit", () => lock.close());
-for (let told = false; ; told = true)
-  try {
-    lock.run("BEGIN EXCLUSIVE");
-    break;
-  } catch (error) {
-    if ((error as { code?: string }).code !== "SQLITE_BUSY") throw error;
-    if (!told) console.log("Waiting for the run of checks that uses this checkout.");
-    await delay(500);
-  }
 
 const started = performance.now();
 /** What is tested, and all of it, to notice when somebody edits meanwhile. */
@@ -300,15 +300,13 @@ function changed() {
     git(...args)
       .split("\n")
       .filter(Boolean);
-  try {
-    return new Set([
-      ...lines("log", "--format=", "--name-only", "--no-merges", "main..HEAD"),
-      ...lines("diff", "--name-only", "HEAD"),
-      ...lines("ls-files", "--others", "--exclude-standard"),
-    ]);
-  } catch {
-    return new Set<string>(); // There is no main here.
-  }
+  // A clone of one other branch has no main. What is not committed counts there too.
+  const main = spawnSync("git", ["rev-parse", "--verify", "--quiet", "main"]).status === 0;
+  return new Set([
+    ...(main ? lines("log", "--format=", "--name-only", "--no-merges", "main..HEAD") : []),
+    ...lines("diff", "--name-only", "HEAD"),
+    ...lines("ls-files", "--others", "--exclude-standard"),
+  ]);
 }
 const seconds = Math.round((performance.now() - started) / 1000);
 if (!stopping && (checking || !named.length)) {

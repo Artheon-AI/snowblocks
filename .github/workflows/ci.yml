@@ -21,7 +21,9 @@ concurrency:
 jobs:
   # The one job that decides about a merge. Clippy, browsers and packages are tried elsewhere.
   verify-linux:
-    name: Verify (Linux)
+    # The rules of main ask for this name, and GitHub takes a skipped job for a passed one. So a draft
+    # has another, or a commit that nobody tried could be merged.
+    name: ${{ github.event.pull_request.draft && 'Draft, nothing verified' || 'Verify (Linux)' }}
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15

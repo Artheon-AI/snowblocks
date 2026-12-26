@@ -8,6 +8,7 @@ For whoever reviews a change. Formatting, types and lint rules are checked by `j
 - A test waits until enough has happened. A time limit only ends a run that hangs.
 - A new protection is removed once on purpose, to see its test fail. Only the expected assertion counts, beside a run with the protection in place that passes. A refused connection or a timeout somewhere else proves nothing.
 - When the test still passes without the protection, strengthen the test, or show which second protection covers the case. It is never a reason to delete the protection.
+- A test that needs what a person does not have, such as a certificate or a changed header, has found a fault, which is reported before anybody works around it.
 
 ## A new browser journey
 

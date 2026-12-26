@@ -239,7 +239,10 @@ fn how(
                 );
                 ANSWERS[chosen.ok_or_else(stopped)?].0
             }
-            None => return Err(no_answer(here, suggested())),
+            None => {
+                let port = typed.get_one::<u16>("port").copied();
+                return Err(no_answer(here, suggested(), port));
+            }
         },
     };
     let unused = [
@@ -302,13 +305,14 @@ pub(crate) fn stopped() -> Problem {
 }
 
 /// Nobody can be asked here.
-fn no_answer(here: &Here, suggested: How) -> Problem {
-    let example = match suggested {
-        How::Direct => "setup --connect direct --yes",
-        How::Tailscale => "setup --connect tailscale --yes",
-        How::Local => "setup --connect local --yes",
+fn no_answer(here: &Here, suggested: How, port: Option<u16>) -> Problem {
+    let connect = match suggested {
+        How::Direct => "direct",
+        How::Tailscale => "tailscale",
+        How::Local => "local",
     };
-    let example = here.elsewhere(example);
+    let port = port.map_or(String::new(), |port| format!(" --port {port}"));
+    let example = here.elsewhere(&format!("{NAME} --connect {connect}{port} --yes"));
     Problem::new(
         "missing_option",
         "Nothing was changed, because it is not clear how people will connect.",
@@ -701,6 +705,21 @@ mod tests {
 "
             )
         );
+    }
+
+    #[test]
+    fn whoever_is_asked_how_people_connect_keeps_their_port() {
+        let here = Here::named("snowblocks");
+        for (port, line) in [
+            (None, "snowblocks setup --connect local --yes"),
+            (
+                Some(3080),
+                "snowblocks setup --connect local --port 3080 --yes",
+            ),
+        ] {
+            let answer = format!("{:?}", no_answer(&here, How::Local, port));
+            assert!(answer.contains(&format!("\"{line}\"")), "{answer}");
+        }
     }
 
     #[test]

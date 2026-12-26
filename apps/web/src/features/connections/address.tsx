@@ -20,7 +20,7 @@ import { readPasted, readPlace, type SecretPage } from "@/lib/invitation";
 import { useWhileShown } from "@/lib/while-shown";
 import { Losing } from "@/sync/losing";
 
-const guide = "https://github.com/Artheon-AI/snowblocks#getting-started-macos-and-linux";
+const guide = "https://github.com/Artheon-AI/snowblocks/blob/main/docs/server.md";
 
 /** Where Snowblocks is, before anyone knows what they have for it. */
 export const ways = {

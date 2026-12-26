@@ -554,7 +554,7 @@ export async function converging(database: Postgres, browser: Browser) {
         page.getByRole("button", { name, exact: typeof name === "string" });
       const watched = () =>
         page.evaluate(() => (globalThis as unknown as { watched: () => Watched }).watched());
-      const form = page.getByRole("dialog", { name: /^(Edit block|Rename workspace)$/ });
+      const form = page.getByRole("dialog", { name: /^(Edit |Rename workspace$)/ });
       const now = () => page.evaluate(look);
       const drawer = async () => {
         if (who === "phone" && (await button("Open navigation").isVisible()))

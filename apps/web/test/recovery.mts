@@ -255,7 +255,7 @@ export async function browserRestore(database: Postgres, browser: Browser) {
   async function start(at?: Block) {
     const link = at ? `${address}?page=block-${at.block_id}` : address;
     const dev = await visit(browser, link, "North", "dev", wide);
-    const form = dev.page.getByRole("dialog", { name: "Edit block" });
+    const form = dev.page.getByRole("dialog", { name: /^Edit / });
     return {
       ...dev,
       form,
@@ -467,7 +467,7 @@ export async function workspaces(database: Postgres, browser: Browser, code: str
     const visitor = await arrival;
     const { page, button, tile } = visitor;
     await visitor.heading(at);
-    const form = page.getByRole("dialog", { name: "Edit block" });
+    const form = page.getByRole("dialog", { name: /^Edit / });
     const field = page.getByLabel("Name", { exact: true });
     const type = async (to: string) => {
       await button("Edit").press("Enter");

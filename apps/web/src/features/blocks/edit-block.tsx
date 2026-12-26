@@ -45,7 +45,7 @@ export function EditBlock({
   };
   return (
     <FormWindow
-      title="Edit block"
+      title={`Edit ${saved.name}`}
       finalFocus={finalFocus}
       description={
         form.removed

@@ -69,7 +69,7 @@ export async function browserLogos(database: Postgres, browser: Browser) {
 
   // The logo is no matter of the name. A letter and a symbol can take its place, and it comes back.
   const logo = (name: string) => tile(name).locator("img");
-  const form = page.getByRole("dialog", { name: "Edit block" });
+  const form = page.getByRole("dialog", { name: /^Edit / });
   async function edited(change: () => Promise<unknown>) {
     await button("Edit").press("Enter");
     await form.waitFor();

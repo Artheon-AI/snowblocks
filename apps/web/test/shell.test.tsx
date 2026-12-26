@@ -471,7 +471,7 @@ it("lets everyone add, edit and remove what is only theirs", async () => {
   sure.getByText("The app itself stays as it is.");
   await user.click(sure.getByRole("button", { name: "Cancel" }));
   await user.click(await button("Edit"));
-  const form = within(await screen.findByRole("dialog", { name: "Edit block" }));
+  const form = within(await screen.findByRole("dialog", { name: "Edit Mail" }));
   expect(form.getByLabelText("Name").getAttribute("readonly")).toBeNull();
   await user.click(form.getByRole("button", { name: "Cancel" }));
   await user.click(await button("CRM, opens crm.example outside Snowblocks"));

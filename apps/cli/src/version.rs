@@ -243,7 +243,11 @@ fn agree(work: &Work<'_>, before: &Value) -> Result<(), Outcome> {
 }
 
 fn by_nobody() -> Problem {
-    Problem::new("no_updater", format!("{NO_UPDATER} Nothing was changed."), ASK)
+    Problem::new(
+        "no_updater",
+        format!("{NO_UPDATER} Nothing was changed."),
+        ASK,
+    )
 }
 
 fn with_compose() -> Problem {

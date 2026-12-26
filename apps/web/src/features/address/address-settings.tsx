@@ -38,7 +38,7 @@ export function AddressSettings({ client, actor, admin, signedOut, recheck }: Pr
   const cache = useQueryClient();
   const desktop = useDesktop();
   const place = { client, actor, signedOut: () => whileShown(signedOut) };
-  const { hosts, domain, ip } = useAddresses(client, actor, place.signedOut);
+  const { hosts, reach, domain, ip } = useAddresses(client, actor, place.signedOut);
   const [changing, setChanging] = useState(false);
   /** It was added a moment ago. */
   const [added, setAdded] = useState(false);
@@ -90,7 +90,7 @@ export function AddressSettings({ client, actor, admin, signedOut, recheck }: Pr
       >
         {!hosts.length && <Row title="This machine" note="Nobody else can open it" />}
         {hosts.map((address) => (
-          <Row key={address} title={address} note={noteOf(address)}>
+          <Row key={address} title={address} note={noteOf(address, reach)}>
             <CopyButton text={"https://" + address} what={address} />
             {address === domain && changeable && !desktop && (
               <Menu.Root>

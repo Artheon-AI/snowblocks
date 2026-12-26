@@ -12,7 +12,7 @@ import { noteOf, type useAddresses } from "./queries";
 
 type Known = ReturnType<typeof useAddresses>;
 
-function Row({ address }: { address: string }) {
+function Row({ address, note }: { address: string; note: string }) {
   const { said, copied, copy } = useCopy("https://" + address);
   const Icon = copied ? Check : Copy;
   return (
@@ -20,7 +20,7 @@ function Row({ address }: { address: string }) {
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate font-medium">{address}</span>
         <span role="status" className="truncate text-xs text-text-2">
-          {said ?? noteOf(address)}
+          {said ?? note}
         </span>
       </span>
       <Icon aria-hidden className={copied ? "text-mark-green" : "text-icon"} />
@@ -30,7 +30,7 @@ function Row({ address }: { address: string }) {
 
 /** Where people open this instance, to copy it. Whoever may change it gets there from here. */
 export function AddressMenu({
-  addresses: { hosts, domain, ip },
+  addresses: { hosts, reach, domain, ip },
   manage,
   className,
 }: {
@@ -62,7 +62,7 @@ export function AddressMenu({
               </p>
             )}
             {hosts.map((address) => (
-              <Row key={address} address={address} />
+              <Row key={address} address={address} note={noteOf(address, reach)} />
             ))}
             {!!hosts.length && (connection || (manage && ip)) && <MenuRule />}
             {!!hosts.length && connection && (

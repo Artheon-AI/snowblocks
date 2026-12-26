@@ -68,7 +68,7 @@ just snowblocks address use nowhere.example --as adam
 just snowblocks address remove --as adam
 ```
 
-A checkout opens only on this machine, so `address` and `domain` are null, and the globe is a laptop that says so. Nora is refused with `forbidden`. Adam is refused with `domain_needs_ip`, because only an instance at an IP address can have a domain beside it.
+A checkout opens only on this machine, so `address` and `domain` are null, and the globe is a laptop that says so. Nora is refused with `forbidden`. Adam is refused with `domain_needs_ip`, because only an instance at an IP address can have a domain beside it. In a private network, the globe and **Settings → Snowblocks instance** say under the address who can open it: **Only devices in your Tailscale network** or **Only devices in your network**.
 
 A real domain needs HTTPS. `just test-instance-browser domain-browser` follows an administrator from the IP address through the record to the domain and back, with names of its own. Set `SNOWBLOCKS_PICTURES` to a folder and it leaves a picture of each step there.
 

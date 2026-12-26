@@ -15,7 +15,7 @@ const actor = {
   instance_id: "156c4f4a-53d7-4601-8702-c82cee7818ba",
   account_id: "fbcc382d-6a48-437e-83c0-f320faf88b44",
 };
-let addresses: Omit<Addresses, "reach"> | undefined;
+let addresses: (Omit<Addresses, "reach"> & Partial<Addresses>) | undefined;
 let copied: string | undefined;
 /** What the instance says to a change. Nobody hears it if there is none. */
 let answers: Record<string, () => Response | Promise<Response>> = {};
@@ -27,7 +27,7 @@ const client = createSnowblocksClient("http://127.0.0.1:4123", {
   fetch: async (request) => {
     const { pathname } = new URL(request.url);
     if (pathname === "/api/address")
-      return new Response(JSON.stringify({ ...addresses, reach: "internet" }), json);
+      return new Response(JSON.stringify({ reach: "internet", ...addresses }), json);
     const answer = answers[pathname];
     if (!answer) throw new TypeError("Nobody answers");
     return answer();
@@ -115,6 +115,22 @@ it("offers no domain where no IP address could take its record", async () => {
     expect(screen.queryByRole("textbox")).toBeNull();
     cleanup();
   }
+});
+
+it.each([
+  ["https://aspen.tail1a2b.ts.net", "Only devices in your Tailscale network"],
+  ["https://aspen.tail1a2b.ts.net:8443", "Only devices in your Tailscale network"],
+  ["https://192.168.1.20", "Only devices in your network"],
+  ["https://aspen.local", "Only devices in your network"],
+])("says who can open %s, which is in a private network", async (address, note) => {
+  addresses = { address, domain: null, reach: "network" };
+  settings(false);
+  await screen.findByText(note);
+  cleanup();
+  const user = show(<Globe admin={false} />);
+  await user.click(await screen.findByRole("button", { name: /^Address: / }));
+  await screen.findByText(note);
+  expect(screen.queryByText("Your domain")).toBeNull();
 });
 
 it("says after a while that the record is not there yet", async () => {

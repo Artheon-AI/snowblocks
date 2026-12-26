@@ -93,10 +93,19 @@ pub(crate) fn size(layout: &Layout) -> Result<u64, Problem> {
     }
     let mut size = 0;
     let mut folders = vec![database.clone()];
+    // The database runs, so it can remove any of them in the meantime.
+    let is_gone = |error: &io::Error| error.kind() == io::ErrorKind::NotFound;
     while let Some(folder) = folders.pop() {
-        for entry in fs::read_dir(&folder).map_err(failed)? {
+        let entries = match fs::read_dir(&folder) {
+            Err(error) if is_gone(&error) && folder != database => continue,
+            entries => entries.map_err(failed)?,
+        };
+        for entry in entries {
             let entry = entry.map_err(failed)?;
-            let found = entry.metadata().map_err(failed)?;
+            let found = match entry.metadata() {
+                Err(error) if is_gone(&error) => continue,
+                found => found.map_err(failed)?,
+            };
             if found.is_symlink() || found.dev() != around.dev() {
                 let path = entry.path();
                 return Err(refused(format!("{} leads elsewhere", path.display())));

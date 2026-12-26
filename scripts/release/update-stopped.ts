@@ -21,6 +21,7 @@ import {
   lets,
   starts,
   ends,
+  isIdle,
   isOver,
 } from "./updating.ts";
 import { comeBy, until, wayTo } from "./visit.ts";
@@ -91,6 +92,8 @@ type Half = {
   /** The power goes, and then the database takes a while. The server of the version that leads
    * waits for it and must not start in between, or it changes the data that was just put back. */
   slow?: true;
+  /** It could not go back at first. This looks at what it left and puts right what was wrong. */
+  meanwhile?: string;
 };
 const slow = "/etc/systemd/system/snowblocks-database.service.d";
 const stopped = "systemctl stop snowblocks snowblocks-database";
@@ -136,6 +139,12 @@ const halves: Half[] = [
   {
     ...{ what: "neither starts", stage: "stuck", ends: "returned" },
     then: `${stopped}; ${copied}; ${led}; ${changed}`,
+  },
+  {
+    // The new version would change the data of the old one, if it led while that is put back.
+    ...{ what: "the old one cannot lead", stage: "returning", ends: "returned" },
+    then: `${stopped}; ${copied}; ${changed}; rm $p/current; mkdir -p $p/current/something`,
+    meanwhile: `[ -e $d/postgres/only-new ]; [ -e $c/PG_VERSION ]; rm -r $p/current; ${led}`,
   },
 ];
 /** The same from a server that has the new version. The old one would not start with its data. */
@@ -187,8 +196,9 @@ export async function finishesHalves(used: Used) {
     };
     const cut = half.slow ?? at % 2 === 0;
     const started = await pids(used);
-    await used.rule(`set -e; p=/opt/snowblocks; d=/var/lib/snowblocks; new=${versions.new}
-      n=$p/versions/$new; c=$d/${copy}; echo '${JSON.stringify(journal)}' >/etc/snowblocks/update.json
+    const names = `set -e; p=/opt/snowblocks; d=/var/lib/snowblocks; new=${versions.new}
+      n=$p/versions/$new; c=$d/${copy}`;
+    await used.rule(`${names}; echo '${JSON.stringify(journal)}' >/etc/snowblocks/update.json
       ${late ? "ln -sfn versions/" + versions.old + " $p/updater" : "cp -a /root/new/opt/versions/$new $n"}
       ${half.then}; sync`);
     // The time is in whole seconds, and the start from before the cut must not be in the same one.
@@ -199,6 +209,11 @@ export async function finishesHalves(used: Used) {
     try {
       if (cut) await machine.cutPower();
       else await used.rule(starts(used));
+      if (half.meanwhile) {
+        await used.rule(until(`grep -q '"stage": "stuck"' /etc/snowblocks/update.json`));
+        await used.rule(until(isIdle(used)));
+        await used.rule(`${names}; ${half.meanwhile}; ${starts(used)}`);
+      }
       await used.rule(until(isOver(used)));
       await used.rule(answersAgain);
       const { stage, problem } = await read(used);

@@ -385,6 +385,11 @@ export async function survivesInterruptions(place: Place) {
       `cd /home/script; PATH=/usr/bin:/bin; umask 077; SNOWBLOCKS_RELEASES=${from("good")} timeout -s KILL ${String(tenths / 10)} \\
         /home/script/.local/bin/snowblocks setup --connect local --yes --json`,
     );
+    // One that is killed while the disk saves is only gone, and lets go, once that is over.
+    await ruled(
+      machine,
+      "[ ! -e /etc/snowblocks/lock ] || flock --timeout 120 /etc/snowblocks/lock true",
+    );
     const [version, inode] = (await ruled(machine, state)).split("\n");
     if (inode) {
       assert.equal(version, "17");

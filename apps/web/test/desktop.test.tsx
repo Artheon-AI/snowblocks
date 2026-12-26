@@ -1,7 +1,7 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { SnowblocksApp } from "@/app";
 import { holdOnly } from "@/lib/held-link";
@@ -836,6 +836,26 @@ it("says that this machine is being updated when it opens, and goes on by itself
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   machine = { ...state, condition: "running" };
   await screen.findByRole("button", { name: /^North.*Switch workspace$/ }, { timeout: 4000 });
+});
+
+it("offers to go on with an update of this machine that does not end", async () => {
+  const own = "http://127.0.0.1:7669";
+  known = [{ id: "own", address: own, instance: instance_id }];
+  current = "own";
+  const trouble = { error: "updating", message: "For whoever types commands." };
+  machine = { address: own, done: 0, starts_at_login: true, trouble, condition: "updating" };
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    render(<SnowblocksApp />);
+    await screen.findByRole("heading", { name: "Snowblocks is being updated" });
+    await vi.advanceTimersByTimeAsync(9 * 60_000);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    await screen.findByText("The update takes much longer than it should. Try again.");
+    await screen.findByRole("button", { name: "Try again" });
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("says that one thing needs a newer server, and the rest goes on", async () => {

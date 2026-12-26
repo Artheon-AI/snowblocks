@@ -11,8 +11,8 @@ import { Losing } from "@/sync/losing";
 import { RemoveQuestion } from "./questions";
 import { Head } from "./set-up";
 
-/** Longer than it takes to start, also on a machine that is busy. */
-const PATIENCE = 30_000;
+/** Longer than it takes, also on a machine that is busy. */
+const PATIENCE = { starting: 30_000, updating: 10 * 60_000 };
 
 /** In place of the instance on this machine while that does not run. */
 export function Away({ desktop, connection }: { desktop: Desktop; connection: Connection }) {
@@ -22,14 +22,15 @@ export function Away({ desktop, connection }: { desktop: Desktop; connection: Co
   const [late, setLate] = useState(false);
   const starting = pending || machine.condition === "starting";
   const updating = !pending && machine.condition === "updating";
+  const patience = starting ? PATIENCE.starting : updating ? PATIENCE.updating : undefined;
   useEffect(() => {
-    if (!starting) return;
-    const timer = setTimeout(() => setLate(true), PATIENCE);
+    if (!patience) return;
+    const timer = setTimeout(() => setLate(true), patience);
     return () => {
       clearTimeout(timer);
       setLate(false);
     };
-  }, [starting]);
+  }, [patience]);
 
   async function run(work: () => Promise<void>) {
     if (pending) return;
@@ -38,7 +39,7 @@ export function Away({ desktop, connection }: { desktop: Desktop; connection: Co
     await work().catch(() => undefined);
     setPending(false);
   }
-  const waits = updating || (starting && !(late && !pending));
+  const waits = pending || (!!patience && !late);
   const stopped = machine.condition === "stopped" && !failure;
   const unfinished = machine.condition === "unfinished" && !failure;
   const trouble = failure ?? (stopped || unfinished ? undefined : machine.trouble);

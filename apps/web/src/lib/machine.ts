@@ -78,6 +78,7 @@ const nexts: Record<string, string> = {
 };
 /** In place of a message that is for whoever types commands. */
 const messages: Record<string, string> = {
+  updating: "The update takes much longer than it should.",
   no_releases: "Snowblocks could not be downloaded.",
   newer_version: "A newer version of Snowblocks is out, and this app can only set up its own.",
 };

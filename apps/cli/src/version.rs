@@ -20,6 +20,8 @@ use crate::work::Work;
 const PAUSE: Duration = Duration::from_secs(1);
 /// Longer than an update takes, also over a slow connection.
 const LONGEST: Duration = Duration::from_mins(40);
+/// How many answers in a row may break off. A server that stops can do that to one or two.
+const BROKEN: u32 = 3;
 
 pub(crate) const GROUP: Group = Group {
     of: &shared::GROUP,
@@ -90,6 +92,7 @@ async fn update(work: &mut Work<'_>) -> Result<Value, Outcome> {
         output::ask(&Text::default().waiting("Updating Snowblocks…"));
     }
     let began = Instant::now();
+    let mut broken = 0;
     let after = loop {
         // Each time, because it can take a while to download before nobody answers.
         work.app.knows_of_update();
@@ -101,6 +104,14 @@ async fn update(work: &mut Work<'_>) -> Result<Value, Outcome> {
                     .clone_into(&mut problem.message);
                 return Err(Outcome::Unknown(problem));
             }
+            // The server stopped while it was asked, which breaks off its answer.
+            Err(Outcome::NotRun(problem))
+                if ["lookup_failed", "not_ready"].contains(&problem.error) && broken < BROKEN =>
+            {
+                broken += 1;
+                sleep(PAUSE).await;
+                continue;
+            }
             // That is about the question. The update goes on without it.
             Err(Outcome::NotRun(_)) => {
                 let message = "The update has begun, and Snowblocks does not say yet how it ended.";
@@ -108,6 +119,7 @@ async fn update(work: &mut Work<'_>) -> Result<Value, Outcome> {
             }
             now => now?,
         };
+        broken = 0;
         if now["updating"] != true {
             break now;
         }

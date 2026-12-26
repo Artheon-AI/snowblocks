@@ -8,14 +8,24 @@ default:
 setup:
     ./scripts/setup.sh
 
+# Check a change while you build it, with all journeys that begin with the names you give. Takes about a minute.
+[no-exit-message]
+check *journeys:
+    @exec bun run scripts/test-all.ts --check {{journeys}}
+
+# Check everything once, when a change is complete, or only the suites and journeys you name.
+[no-exit-message]
+test-all *names:
+    @exec bun run scripts/test-all.ts {{names}}
+
+# Run one journey against an instance of its own. just check lists them if you give it a wrong name.
+journey name: build-rust web-build
+    node apps/web/test/instance.mts --only={{name}}
+
 # Make a worktree beside the main checkout, on a new branch and with everything built, from this commit or another one.
 [no-exit-message]
 worktree name commit="HEAD":
     @bun scripts/worktree.ts {{quote(name)}} {{quote(commit)}}
-
-# Run the complete portable verification suite (no Tauri SDK, private services, or credentials).
-verify:
-    ./scripts/verify.sh
 
 # Verify pinned or equivalent prerequisite tool versions.
 check-tools:
@@ -117,7 +127,11 @@ lint:
 
 # Strict Rust Clippy and Cargo lints on portable default workspace members.
 lint-rust:
-    CARGO_BUILD_WARNINGS=deny cargo clippy --locked --all-targets -- -D warnings
+    CARGO_BUILD_WARNINGS=deny cargo clippy --locked --all-targets
+
+# The same while you build: unused code is only a warning.
+lint-rust-early:
+    @bun scripts/lint-rust-early.ts
 
 # Fast edit-time frontend lint (Oxlint without type-aware pass).
 lint-web-fast:
@@ -127,13 +141,17 @@ lint-web-fast:
 lint-web:
     bun run lint:type-aware
 
+# The same while you build: unused code is only a warning.
+lint-web-early:
+    bunx oxlint --type-aware --warn no-unused-vars
+
 # Check Rust dependency advisories, licenses, bans, and sources with cargo-deny, or only what you name.
 deny-rust *what:
     cargo deny --locked check {{what}}
 
-# Build portable Rust binaries (default workspace members).
+# Build the programs and tests in Rust (default workspace members).
 build-rust:
-    CARGO_BUILD_WARNINGS=deny cargo build --locked
+    cargo build --locked --all-targets
 
 # Run strict TypeScript typechecking across API client, web app, and scripts.
 typecheck:
@@ -141,28 +159,24 @@ typecheck:
 
 # Run portable Rust unit/integration tests with cargo-nextest.
 test-rust-nextest:
-    CARGO_BUILD_WARNINGS=deny cargo nextest run --locked --no-pager --no-tests=fail --status-level=pass --show-progress=none
+    cargo nextest run --locked --no-pager --no-tests=fail --no-fail-fast --status-level=fail --failure-output=final --show-progress=none
 
 # Run Rust doctests on portable default workspace members.
 test-rust-doc:
-    CARGO_BUILD_WARNINGS=deny cargo test --locked --doc
+    cargo test --locked --doc
 
 # Run portable Rust tests (nextest and doctests).
 test-rust:
     just test-rust-nextest
     just test-rust-doc
 
-# Run portable Vitest suites (API client and web client).
+# Run the tests of the web client that need no browser.
 test-web:
-    bun run test
+    bun run --cwd apps/web test
 
-# Run every local check, or only the named suites: builds once, then side by side.
-test-all *suites:
-    exec bun run scripts/test-all.ts {{suites}}
-
-# Compile the database tests, so that test-all builds everything before it runs suites.
-build-database-tests:
-    cargo test --locked --package snowblocks-server --lib --no-run
+# Run the API client against the server that was built.
+test-api-client: build-rust
+    bun run --cwd packages/api-client test
 
 # Race writes against each other and against access that ends, in a disposable PostgreSQL. Takes test names.
 test-database *names:
@@ -173,23 +187,6 @@ test-database *names:
 [positional-arguments]
 @snowblocks *args:
     cargo run --locked --quiet --package snowblocks-cli-dev -- "$@"
-
-# Run both snowblocks programs against a real instance: operations by name, short commands, pictures, refusals, lost answers, signing in, several instances, other versions, a database that is away, the record and the seed.
-test-snowblocks: build-rust
-    node apps/web/test/instance.mts --only=snowblocks
-    node apps/web/test/instance.mts --only=block-commands
-    node apps/web/test/instance.mts --only=login
-    node apps/web/test/instance.mts --only=team-commands
-    node apps/web/test/instance.mts --only=instance-commands
-    node apps/web/test/instance.mts --only=account-commands
-    node apps/web/test/instance.mts --only=agent-commands
-    node apps/web/test/instance.mts --only=agent-tools
-    node apps/web/test/instance.mts --only=picture-commands
-    node apps/web/test/instance.mts --only=address-commands
-    node apps/web/test/instance.mts --only=version-commands
-    node apps/web/test/instance.mts --only=levels
-    node apps/web/test/instance.mts --only=waiting-commands
-    node apps/web/test/instance.mts --only=seed
 
 # Check server discovery, operator commands and interrupted local startup.
 test-launcher: build-rust
@@ -247,31 +244,6 @@ test-homebrew:
 test-release *machines: release-files-newer
     exec bun scripts/release/test.ts {{machines}}
 
-# Prove instance isolation, migrations and recovery with local PostgreSQL.
-test-instance: build-rust test-launcher
-    node apps/web/test/instance.mts
-
-# Run the API checks and the browser journeys in Chromium, or only the journeys you name.
-test-instance-browser *journeys: build-rust web-build test-launcher
-    node apps/web/test/instance.mts --browser {{journeys}}
-
-# Follow one rename to a second client, through a restart, and refuse an outsider. Prints one JSON report.
-test-rename: build-rust web-build
-    node apps/web/test/instance.mts --browser --only=rename
-
-# Prove that every client ends up with the same and that businesses stay apart.
-test-shared-data: build-rust web-build
-    node apps/web/test/instance.mts --browser --only=apart-browser
-    node apps/web/test/instance.mts --browser --only=converge-browser
-
-# Let several clients edit at random. SNOWBLOCKS_SEEDS=100-200 chooses the sequences.
-test-converge: build-rust web-build
-    node apps/web/test/instance.mts --browser --only=converge-browser
-
-# Reopen, reconnect and recover in Playwright WebKit on HTTP loopback.
-test-instance-webkit: build-rust web-build
-    node apps/web/test/instance.mts --webkit
-
 # Follow a phone browser through a disposable HTTPS proxy to two instances in Chromium.
 test-remote: build-rust web-build
     node apps/web/test/remote.mts
@@ -304,12 +276,6 @@ desktop-trial *args: build-rust web-build
 # Run Vitest Browser Mode checks in headless Chromium (requires `bun run --cwd apps/web playwright install --only-shell chromium`).
 test-browser:
     bun run test:browser
-
-# Run portable Rust tests (excluding desktop SDK), strict TypeScript typechecking, and focused Vitest suites.
-test:
-    just test-rust
-    just typecheck
-    just test-web
 
 # Issue a new private, short-lived code on the running instance's host.
 setup-code:

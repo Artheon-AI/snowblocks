@@ -17,6 +17,8 @@ export default defineConfig({
   test: {
     environment: "happy-dom",
     include: ["test/**/*.test.{ts,tsx}"],
+    setupFiles: ["test/patience.ts"],
+    testTimeout: 30_000,
     exclude: [...configDefaults.exclude, "test/**/*.browser.test.{ts,tsx}"],
   },
 });

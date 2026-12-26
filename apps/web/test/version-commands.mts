@@ -21,7 +21,13 @@ export async function checkVersionCommands(database: Postgres) {
   let isDeaf = false;
   /** Whether what answers takes only newer programs than this one. */
   let isAhead = false;
+  /** How many of the next answers break off, as when a server stops while it is asked. */
+  let broken = 0;
   const proxy = await stand(async (request, response) => {
+    if (broken > 0) {
+      broken--;
+      return void request.socket.destroy();
+    }
     if (isDeaf && request.url === "/api/version") return void response.writeHead(500).end();
     if (isAhead && request.url === "/api/health") {
       const health = { status: "ok", api_level: 99, oldest_client_level: 99 };
@@ -173,10 +179,12 @@ export async function checkVersionCommands(database: Postgres) {
   // update, which goes on.
   const third = run(["version", "update", "--yes"], { ...as("behind"), url: proxy.url });
   await service.noticed();
+  broken = 2;
   running = await service.update(running, { meanwhile: () => delay(1500) });
   const behindAProxy = await third;
   assert.equal(behindAProxy.code, 0, behindAProxy.output);
   assert.partialDeepStrictEqual(JSON.parse(behindAProxy.output), { updated: true });
+  assert.equal(broken, 0);
 
   // The new version takes only newer programs. Then waiting does not help, and an update of this one
   // does.

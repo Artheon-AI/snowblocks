@@ -24,16 +24,14 @@ concurrency:
 
 jobs:
   refresh-trusted-cache:
-    name: Refresh trusted dependency cache (${{ matrix.os }})
+    name: Refresh trusted dependency cache
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-          - ubuntu-latest
-          - macos-15
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # As in ci.yml, or its build cannot use the cache.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_INCREMENTAL: "0"
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -54,13 +52,12 @@ jobs:
           minimum_release_age: 3d
           persist_github_token: false
 
-      - name: Warm trusted Rust dependency cache (registry only)
+      - name: Keep compiled Rust dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: snowblocks-cargo-deps
-          cache-targets: "false"
           cache-bin: "false"
           save-if: "true"
 
-      - name: Fetch locked Cargo dependencies
-        run: cargo fetch --locked
+      - name: Compile the locked dependencies
+        run: cargo build --locked --all-targets

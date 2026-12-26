@@ -891,7 +891,7 @@ it("keeps an open form while the instance is being updated", async () => {
   delete failure.request;
   signedIn();
   machine = { ...state, condition: "running" };
-  await screen.findByText("Snowblocks is back", {}, { timeout: 5000 });
+  await screen.findByText("Snowblocks is back");
   expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("Typed for ten minutes");
 }, 25_000);
 
@@ -907,7 +907,7 @@ it("says that this machine is being updated when it opens, and goes on by itself
   await screen.findByRole("heading", { name: "Snowblocks is being updated" });
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   machine = { ...state, condition: "running" };
-  await screen.findByRole("button", { name: /^North.*Switch workspace$/ }, { timeout: 4000 });
+  await screen.findByRole("button", { name: /^North.*Switch workspace$/ });
 });
 
 it("offers to go on with an update of this machine that does not end", async () => {

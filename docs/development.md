@@ -70,11 +70,11 @@ just check leads       # while you build
 just test-all          # once, when the change is complete
 ```
 
-- **`just check`** takes about a minute once everything is built. It always runs format, lints, types, the checks of SQL and of the API, Rust tests, database tests, web tests and the sign-in journey. Name the journeys of your change. A name also matches all that begin with it. An unknown one gets you the list.
-- **`just test-all`** runs all journeys as well, and refuses code that nothing uses. Name suites to run only those.
-- **By name only** run the suites for the desktop app, the long sync test, the launcher, releases and setup. `just check` says when your change needs one.
+- **`just check`** takes half a minute to a minute once everything is built. It always runs format, lints, types, the checks of SQL and of the API, Rust tests, database tests, web tests and the sign-in journeys. Name the journeys of your change. A name also matches all that begin with it. An unknown one gets you the list. Unused code is only a warning here.
+- **`just test-all`** runs all journeys as well, and refuses code that nothing uses. Name suites or journeys to run only those, with what they need built first.
+- **By name only** run the suites for the desktop app, the long sync test (`converge-browser`), the launcher, releases and setup. Both commands say when your change needs one, but do not start it.
 
-A failure names its part, the log and the command that repeats only that. While you edit, `cargo nextest run -p PACKAGE NAME` and `bun run --cwd apps/web test FILE` are faster still.
+A run goes on after a failure and reports all of them, each with its log and the command that repeats only that, such as `just journey rename`. While you edit, `cargo nextest run -p PACKAGE NAME` and `bun run --cwd apps/web test FILE` are faster still.
 
 Suites use databases and ports of their own, so an instance can go on running. [CODING_STANDARDS.md](../CODING_STANDARDS.md) says what makes a good test here.
 

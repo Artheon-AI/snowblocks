@@ -494,11 +494,10 @@ export function InstanceGate({
         !request &&
         !terminal &&
         !agent &&
-        (state?.status === "claimed" ||
-          state?.status === "session_ended" ||
-          state?.status === "setup_required") && (
+        // Before the first account nobody can have been invited.
+        (state?.status === "claimed" || state?.status === "session_ended") && (
           <Link to="/join" className={cn(buttonVariants({ variant: "ghost" }), "max-sm:h-11")}>
-            {state.status === "setup_required" ? "Join a workspace" : "Join or create a workspace"}
+            Join or create a workspace
           </Link>
         )}
     </StatusPanel>

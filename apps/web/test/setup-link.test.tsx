@@ -54,6 +54,15 @@ it("begins at the first thing to type, which is the code if no link brought it",
   await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Username")));
 });
 
+it("offers to join only where somebody could have been invited", async () => {
+  open("setup_required");
+  await screen.findByLabelText("Setup code");
+  expect(screen.queryByRole("link", { name: /^Join/ })).toBeNull();
+  cleanup();
+  open("claimed");
+  await screen.findByRole("link", { name: "Join or create a workspace" });
+});
+
 it("never sends someone with a link for another instance to the sign-in of this one", async () => {
   setups.hold(link("code", elsewhere));
   open("claimed");

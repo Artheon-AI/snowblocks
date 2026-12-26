@@ -332,7 +332,23 @@ async fn look(mac: &Mac) -> Result<Machine, Trouble> {
     })
 }
 
+/// Setup changes nothing before an update is over. Whoever has only the app goes on with it here.
+async fn finish_update(mac: &Mac) -> Result<(), Trouble> {
+    if !setup::last_update(mac)?.is_some_and(|update| update.is_unfinished()) {
+        return Ok(());
+    }
+    let over = setup::update(mac, &mut |_| {}).await?;
+    match over.problem {
+        Some(why) if over.is_unfinished() => Err(Trouble {
+            error: why.error,
+            message: why.message,
+        }),
+        _ => Ok(()),
+    }
+}
+
 async fn install(mac: &Mac, place: &Place, setting_up: &SettingUp) -> Result<Ready, Trouble> {
+    finish_update(mac).await?;
     let ours = Version::parse(env!("CARGO_PKG_VERSION")).map_err(failed)?;
     if let (Some(plan), Some(installed)) = (setup::set_up(mac)?, mac.layout().version())
         && installed != ours

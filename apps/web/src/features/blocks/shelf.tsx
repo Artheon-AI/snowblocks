@@ -212,7 +212,7 @@ export function SearchField({
           spellCheck={false}
           value={words}
           onChange={(event) => search(event.target.value)}
-          className="h-full w-full min-w-0 rounded-lg pr-2.5 pl-8 outline-none placeholder:text-text-3 max-sm:text-base [&::-webkit-search-cancel-button]:hidden"
+          className="h-full w-full min-w-0 rounded-lg pr-2.5 pl-8 outline-none max-sm:text-base [&::-webkit-search-cancel-button]:hidden"
         />
       </label>
       <Button

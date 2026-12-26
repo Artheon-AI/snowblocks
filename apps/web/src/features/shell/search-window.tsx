@@ -246,7 +246,7 @@ export function SearchWindow({
             choose(undefined);
           }}
           placeholder={"Search " + current.name}
-          className="h-full min-w-0 flex-1 text-base outline-none placeholder:text-text-3"
+          className="h-full min-w-0 flex-1 text-base outline-none"
         />
         <button
           type="button"

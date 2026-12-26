@@ -687,6 +687,10 @@ html {
   html ::selection {
     background: var(--acc-soft);
   }
+  /* An example in a field is still there to be read. */
+  html ::placeholder {
+    color: var(--text-3);
+  }
   /* A phone zooms into a field whose text is smaller than this, and stays there. It counts
    * for every field, whatever size it has on a wider screen. */
   @media (width < 40rem) {

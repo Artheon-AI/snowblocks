@@ -8,6 +8,7 @@ use snowblocks_actions::version as shared;
 use tokio::time::{Instant, sleep};
 
 use crate::ask::{agrees, someone_answers};
+use crate::levels::is_behind;
 use crate::outcome::{Outcome, Problem};
 use crate::output::{self, Here};
 use crate::setup::stopped;
@@ -93,6 +94,13 @@ async fn update(work: &mut Work<'_>) -> Result<Value, Outcome> {
         // Each time, because it can take a while to download before nobody answers.
         work.app.knows_of_update();
         let now = match known(work, "getVersion").await {
+            // The new version takes only newer programs, so to wait does not help.
+            Err(Outcome::NotRun(mut problem)) if is_behind(&problem) => {
+                "The update has begun, and this program is too old to hear from the new version \
+                 how it ended."
+                    .clone_into(&mut problem.message);
+                return Err(Outcome::Unknown(problem));
+            }
             // That is about the question. The update goes on without it.
             Err(Outcome::NotRun(_)) => {
                 let message = "The update has begun, and Snowblocks does not say yet how it ended.";

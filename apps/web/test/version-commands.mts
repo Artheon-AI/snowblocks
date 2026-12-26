@@ -19,8 +19,16 @@ export async function checkVersionCommands(database: Postgres) {
   const { url } = running;
   /** What answers in front of a server while nothing runs behind it. */
   let isDeaf = false;
+  /** Whether what answers takes only newer programs than this one. */
+  let isAhead = false;
   const proxy = await stand(async (request, response) => {
     if (isDeaf && request.url === "/api/version") return void response.writeHead(500).end();
+    if (isAhead && request.url === "/api/health") {
+      const health = { status: "ok", api_level: 99, oldest_client_level: 99 };
+      return void response
+        .writeHead(200, { "content-type": "application/json" })
+        .end(JSON.stringify(health));
+    }
     const real = await fetch(url + request.url!, {
       method: request.method!,
       headers: {
@@ -160,6 +168,21 @@ export async function checkVersionCommands(database: Postgres) {
   const behindAProxy = await third;
   assert.equal(behindAProxy.code, 0, behindAProxy.output);
   assert.partialDeepStrictEqual(JSON.parse(behindAProxy.output), { updated: true });
+
+  // The new version takes only newer programs. Then waiting does not help, and an update of this one
+  // does.
+  const fourth = run(["version", "update", "--yes"], { ...as("behind"), url: proxy.url });
+  await service.noticed();
+  isAhead = true;
+  running = await service.update(running, { meanwhile: () => delay(1500) });
+  const { code: old, output: outgrown } = await fourth;
+  isAhead = false;
+  assert.equal(old, 2, outgrown);
+  const update = JSON.parse(outgrown) as Problem;
+  assert.partialDeepStrictEqual(update, { outcome: "unknown", error: "client_too_old" });
+  assert.match(update.message, /^The update has begun/);
+  assert.doesNotMatch(update.message, /nothing/);
+  assert.match(update.next, /^Update the snowblocks program on this machine/);
 
   // Nobody hears how the last one goes. It has begun all the same, so nobody reads that nothing was
   // changed, or starts it a second time.

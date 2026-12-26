@@ -85,12 +85,17 @@ export const long = ["converge-browser"];
 export const more: [what: string, where: RegExp, run: string][] = [
   [
     "The desktop app",
-    /^apps\/desktop\/|^apps\/web\/test\/desktop\.mts|^apps\/web\/src\/features\/connections\//,
+    /^apps\/desktop\/|^apps\/web\/test\/(desktop|connections|elsewhere|entering|this-machine|too-old)\.mts|^apps\/web\/src\/features\/connections\//,
     "desktop-check test-desktop",
   ],
   [
+    "What the desktop app is built from, or a request that it has to allow,",
+    /^packages\/api-client\/openapi\.json|^crates\/local\/|^catalog\/apps\.json|^Cargo\.lock/,
+    "desktop-check",
+  ],
+  [
     "Setting up from the desktop app",
-    /^apps\/web\/src\/features\/machine\//,
+    /^apps\/web\/src\/features\/machine\/|^apps\/desktop\/src\/machine/,
     "test-machine-desktop",
   ],
   [
@@ -108,8 +113,16 @@ export const more: [what: string, where: RegExp, run: string][] = [
     /^apps\/desktop\/src\/update|^scripts\/release\/.*app/,
     "test-app-update",
   ],
-  ["Setup or releases", /^crates\/(setup|release)\/|^scripts\/release\//, "test-release"],
-  ["How the command line updates itself", /^apps\/cli\/src\/update/, "test-updates"],
+  [
+    "Setup or releases",
+    /^crates\/(setup|release)\/|^scripts\/release\//,
+    "test-publish test-release",
+  ],
+  [
+    "How the command line updates itself",
+    /^apps\/cli\/src\/update|^crates\/release\/|^scripts\/release\/test-updates/,
+    "test-updates",
+  ],
 ];
 
 /** How many servers a suite takes when someone starts it by itself, with those that only a person starts. */

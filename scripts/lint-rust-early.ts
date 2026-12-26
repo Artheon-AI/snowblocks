@@ -2,7 +2,8 @@ import { spawnSync } from "node:child_process";
 
 // Clippy while you build. It fails on everything that just lint-rust refuses, but for unused code,
 // which is only a warning here. Flags for the compiler cannot say that: --force-warn also reports
-// what #[expect] and macros such as tokio::select! allow.
+// what #[expect] and macros such as tokio::select! allow. What Cargo says about a Cargo.toml is a
+// warning here too.
 
 const unused = new Set(["dead_code", "unused_imports", "unused_mut", "unused_variables"]);
 

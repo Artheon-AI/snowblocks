@@ -229,7 +229,7 @@ function SetPassword({
         noValidate
         onChange={() => (form.current = undefined)}
         onSubmit={(event) => void submit(event)}
-        className="surface-card flex flex-col gap-4 rounded-xl p-4"
+        className="flex flex-col gap-4"
       >
         <Whose username={username} />
         <Field

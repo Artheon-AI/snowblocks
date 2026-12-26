@@ -5,6 +5,7 @@ use std::sync::Arc;
 use rmcp::model::{JsonObject, MetaObject, Tool, ToolAnnotations};
 use serde_json::{Value, json};
 use snowblocks_actions::action::{GROUPS, Run, WORKSPACE, said};
+use snowblocks_actions::member::ADMIN;
 use snowblocks_actions::{Action, Argument, Effect, Kind, Need, Problem, Voice};
 
 use crate::actions::Tools;
@@ -140,7 +141,10 @@ fn property(action: &Action, argument: &Argument) -> Value {
     let mut property = match argument.kind {
         Kind::Text | Kind::Secret => json!({ "type": "string" }),
         Kind::Texts => json!({ "type": "array", "items": { "type": "string" } }),
-        Kind::Choice(all) => json!({ "type": "string", "enum": all }),
+        Kind::Choice(all) => {
+            let all = all.iter().filter(|one| **one != ADMIN);
+            json!({ "type": "string", "enum": all.collect::<Vec<_>>() })
+        }
         Kind::Flag => json!({ "type": "boolean" }),
     };
     let mut about = vec![argument.about.to_owned()];
@@ -350,6 +354,11 @@ mod tests {
         );
         for tool in tools {
             assert_eq!(tool["inputSchema"]["additionalProperties"], false);
+        }
+        for name in ["invite_create", "member_role"] {
+            let gives = tools.iter().find(|tool| tool["name"] == name).unwrap();
+            let roles = &gives["inputSchema"]["properties"]["role"]["enum"];
+            assert_eq!(roles, &json!(["editor", "viewer"]), "{name}");
         }
         let add = tools.iter().find(|tool| tool["name"] == "block_add");
         let add = &add.unwrap()["inputSchema"];

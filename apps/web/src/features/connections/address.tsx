@@ -191,11 +191,7 @@ export function Address({
         </header>
       }
     >
-      <form
-        noValidate
-        className="surface-card flex flex-col gap-4 rounded-xl p-4"
-        onSubmit={(event) => void submit(event)}
-      >
+      <form noValidate className="flex flex-col gap-4" onSubmit={(event) => void submit(event)}>
         <label className="flex flex-col gap-1.5 font-medium">
           {moved ? "Instance address" : label}
           <Input

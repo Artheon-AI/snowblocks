@@ -74,6 +74,14 @@ export function ApproveClient({
   const check = `${request.challenge.slice(0, 4)} ${request.challenge.slice(4, 8)}`.toUpperCase();
   return (
     <StatusPanel
+      footer={
+        <SignedInAs
+          {...{ client, actor, person }}
+          label="Use another account"
+          changed={loggedOut}
+          locked={pending}
+        />
+      }
       header={
         <header className="flex flex-col gap-1">
           <h1 id="status-title" className="type-title text-xl">
@@ -86,39 +94,31 @@ export function ApproveClient({
         </header>
       }
     >
-      <div className="surface-card flex flex-col gap-4 rounded-xl p-4">
-        <p>Only allow this if you started it and the app shows the same code.</p>
-        <CheckCode value={check} />
-        {failed && (
-          <p role="alert" className="text-destructive">
-            Could not approve the app. Check your connection and try again.
-          </p>
-        )}
-        <div className="flex gap-2">
-          <Button
-            variant="ghost"
-            className="max-sm:h-11"
-            disabled={pending}
-            onClick={() => returnToApp(request, { error: "access_denied" })}
-          >
-            Cancel
-          </Button>
-          <Button
-            className="flex-1 max-sm:h-11"
-            disabled={pending}
-            focusableWhenDisabled
-            onClick={() => void allow()}
-          >
-            {pending ? "Returning to the app…" : "Allow"}
-          </Button>
-        </div>
+      <p>Only allow this if you started it and the app shows the same code.</p>
+      <CheckCode value={check} />
+      {failed && (
+        <p role="alert" className="text-destructive">
+          Could not approve the app. Check your connection and try again.
+        </p>
+      )}
+      <div className="flex gap-2">
+        <Button
+          variant="ghost"
+          className="max-sm:h-11"
+          disabled={pending}
+          onClick={() => returnToApp(request, { error: "access_denied" })}
+        >
+          Cancel
+        </Button>
+        <Button
+          className="flex-1 max-sm:h-11"
+          disabled={pending}
+          focusableWhenDisabled
+          onClick={() => void allow()}
+        >
+          {pending ? "Returning to the app…" : "Allow"}
+        </Button>
       </div>
-      <SignedInAs
-        {...{ client, actor, person }}
-        label="Use another account"
-        changed={loggedOut}
-        locked={pending}
-      />
     </StatusPanel>
   );
 }

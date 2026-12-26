@@ -143,6 +143,14 @@ export function Question<Asked, Answer>({
   const { title, text } = header(data.asked);
   return (
     <StatusPanel
+      footer={
+        <SignedInAs
+          {...{ client, actor, person }}
+          label="Use another account"
+          changed={loggedOut}
+          locked={!!pending}
+        />
+      }
       header={
         <header className="flex flex-col gap-1">
           <h1 id="status-title" className="type-title text-xl text-balance wrap-anywhere">
@@ -152,39 +160,31 @@ export function Question<Asked, Answer>({
         </header>
       }
     >
-      <div className="surface-card flex flex-col gap-4 rounded-xl p-4">
-        {children(data.asked)}
-        {failure && (
-          <p role="alert" className="text-pretty text-destructive">
-            {failure}
-          </p>
-        )}
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            className="flex-1 max-sm:h-11"
-            disabled={!!pending}
-            focusableWhenDisabled
-            onClick={() => void answer(false)}
-          >
-            {pending === "refuse" ? "Refusing…" : "Don’t allow"}
-          </Button>
-          <Button
-            className="flex-1 max-sm:h-11"
-            disabled={!!pending}
-            focusableWhenDisabled
-            onClick={() => void answer(true)}
-          >
-            {pending === "allow" ? "Allowing…" : "Allow"}
-          </Button>
-        </div>
+      {children(data.asked)}
+      {failure && (
+        <p role="alert" className="text-pretty text-destructive">
+          {failure}
+        </p>
+      )}
+      <div className="flex gap-2">
+        <Button
+          variant="outline"
+          className="flex-1 max-sm:h-11"
+          disabled={!!pending}
+          focusableWhenDisabled
+          onClick={() => void answer(false)}
+        >
+          {pending === "refuse" ? "Refusing…" : "Don’t allow"}
+        </Button>
+        <Button
+          className="flex-1 max-sm:h-11"
+          disabled={!!pending}
+          focusableWhenDisabled
+          onClick={() => void answer(true)}
+        >
+          {pending === "allow" ? "Allowing…" : "Allow"}
+        </Button>
       </div>
-      <SignedInAs
-        {...{ client, actor, person }}
-        label="Use another account"
-        changed={loggedOut}
-        locked={!!pending}
-      />
     </StatusPanel>
   );
 }

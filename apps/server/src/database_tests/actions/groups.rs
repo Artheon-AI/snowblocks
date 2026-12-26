@@ -96,6 +96,33 @@ impl Sides {
         assert_eq!(inside["error"], expected, "{line:?}: {inside}");
         inside
     }
+
+    /// Make someone an Admin, which only people do. An agent is refused, and then its person types
+    /// it, so that both sides are the same again.
+    async fn by_the_person(
+        &self,
+        who: &Both,
+        line: &[&str],
+        given: Value,
+        names: &[String; 2],
+        refusal: &str,
+    ) {
+        let asked = given.to_string().replace("<name>", &names[1]);
+        let asked: Value = serde_json::from_str(&asked).unwrap();
+        let action = line[..2].join(" ");
+        let inside = self.server.inside(&who.agent, &action, &asked).await;
+        assert_eq!(inside["error"], "only_the_person", "{line:?}: {inside}");
+        for (token, name) in [&who.typist, &who.agent].into_iter().zip(names) {
+            let typed: Vec<_> = line
+                .iter()
+                .map(|word| word.replace("<name>", name))
+                .collect();
+            let typed: Vec<_> = typed.iter().map(String::as_str).collect();
+            let typed = self.server.typed(token, &typed).await;
+            let error = typed["error"].as_str().unwrap_or_default();
+            assert_eq!(error, refusal, "{line:?}: {typed}");
+        }
+    }
 }
 
 fn both(typist: &str, agent: &str) -> Both {
@@ -176,9 +203,9 @@ async fn members_are_the_same_inside_as_over_http() {
     // Only the Owner makes someone an Admin.
     let (line, given) = role("admin");
     sides
-        .step(&admin, &line, given.clone(), &name, "forbidden")
+        .by_the_person(&admin, &line, given.clone(), &name, "forbidden")
         .await;
-    sides.step(&owner, &line, given, &name, "").await;
+    sides.by_the_person(&owner, &line, given, &name, "").await;
 
     let given = json!({ "member": secret().unwrap() });
     let line = ["member", "remove", given["member"].as_str().unwrap()];
@@ -270,7 +297,7 @@ async fn invitations_are_the_same_inside_as_over_http() {
     // Only the Owner invites an Admin.
     let (line, given) = create("admin");
     sides
-        .step(&admin, &line, given.clone(), &NOBODY, "forbidden")
+        .by_the_person(&admin, &line, given.clone(), &NOBODY, "forbidden")
         .await;
 
     let list = ["invite", "list"];
@@ -315,11 +342,7 @@ async fn invitations_are_the_same_inside_as_over_http() {
     let refused = accept(&guest, &elsewhere).await;
     assert_eq!(refused["error"], "other_instance");
 
-    sides
-        .server
-        .inside(&owner.agent, "invite create", &given)
-        .await;
-    sides.server.typed(&owner.typist, &line).await;
+    sides.by_the_person(&owner, &line, given, &NOBODY, "").await;
     let ids = [
         sides.server.typed(&owner.typist, &list).await,
         sides

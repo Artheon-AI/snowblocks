@@ -87,7 +87,7 @@ export function Connections({
       <p role="status" className="text-pretty wrap-anywhere empty:hidden">
         {notice}
       </p>
-      <ul className="surface-card flex flex-col divide-y divide-hair overflow-hidden rounded-xl">
+      <ul className="-mx-5 flex flex-col divide-y divide-hair border-y border-hair">
         {list.map((item) => {
           const { connection, host } = item;
           const changes = unsaved(item.unfinished);

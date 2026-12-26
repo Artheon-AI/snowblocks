@@ -133,7 +133,7 @@ export function SetUp({
         </Head>
       }
     >
-      <ol className="surface-card flex flex-col gap-3 rounded-xl p-4" aria-live="polite">
+      <ol className="flex flex-col gap-3" aria-live="polite">
         {steps.map((step, index) => (
           <li
             key={step}

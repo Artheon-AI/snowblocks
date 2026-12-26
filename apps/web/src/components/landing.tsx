@@ -24,25 +24,23 @@ export function Page({
 }) {
   return (
     <StatusPanel
+      above={back && <Leave />}
+      footer={footer}
       header={
-        <>
-          {back && <Leave />}
-          <header role={alert ? "alert" : undefined} className="flex flex-col gap-1">
-            <h1
-              id="status-title"
-              ref={continueHere}
-              tabIndex={-1}
-              className="type-title text-xl text-balance wrap-anywhere outline-none"
-            >
-              {title}
-            </h1>
-            {text && <p className="text-pretty wrap-anywhere text-text-2">{text}</p>}
-          </header>
-        </>
+        <header role={alert ? "alert" : undefined} className="flex flex-col gap-1">
+          <h1
+            id="status-title"
+            ref={continueHere}
+            tabIndex={-1}
+            className="type-title text-xl text-balance wrap-anywhere outline-none"
+          >
+            {title}
+          </h1>
+          {text && <p className="text-pretty wrap-anywhere text-text-2">{text}</p>}
+        </header>
       }
     >
       {children}
-      {footer}
     </StatusPanel>
   );
 }

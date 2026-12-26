@@ -82,7 +82,8 @@ A tool can end what its own agent works with, or do something that nobody can un
 - **`invite_create`, `invite_renew` and `member_role` are marked in the same way.** Someone gets in with them or can do more. A stranger who got in like that stays when the agent is disconnected and the password is new.
 - **The marks only help in programs that respect them.** One that does not may ask nobody, and Snowblocks cannot tell. We tried it with real models: Claude Code and Codex stopped at `invite_create`, also with every tool allowed before. ChatGPT made the invitation, and `openWorldHint` beside the others did not change that. So each of these tools says in its description what it does, and a test wants that sentence. The person finds the same rule in [the documentation](../accounts.md#let-an-agent-work-for-you).
 - **No tool stops a link for a new password.** It would take access away, but who can get back into an account stays entirely with people.
-- **`invite_create` lets someone in, but only as themselves**, into one workspace, with a role that the person may give. Someone sees the invitation in the list and can revoke it.
+- **No agent makes anyone an Admin**: not with a new invitation, not with a new link for one and not with a role. An Admin can let in others and take away what everyone works with, and the marks alone did not make ChatGPT ask. The person does it in the app or in a terminal.
+- **`invite_create` lets someone in, but only as themselves**, into one workspace, as an Editor or a Viewer. Someone sees the invitation in the list and can revoke it.
 
 ### A small server for MCP
 

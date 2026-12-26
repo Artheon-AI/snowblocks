@@ -12,7 +12,9 @@ use crate::work::Work;
 const MANAGERS: &str = "The Owner can change and remove everyone else in a workspace. Admins can \
                         do that with Editors and Viewers.";
 /// Those that someone can be given. A workspace is handed over to make someone its Owner.
-pub const ROLES: [&str; 3] = ["admin", "editor", "viewer"];
+pub const ROLES: [&str; 3] = [ADMIN, "editor", "viewer"];
+/// The one that no agent gives. See `Work::gives`.
+pub const ADMIN: &str = "admin";
 
 pub const CHANGED: Refusal = Refusal {
     reason: "access_changed",
@@ -107,6 +109,7 @@ fn shown(member: &Value, role: &Value) -> Value {
 }
 
 async fn change(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    work.gives(work.text("role").unwrap_or_default(), "member role")?;
     let place = work.workspace().await?;
     let team = work.find("listMembers", &place).await?;
     let member = named(&team, work)?;

@@ -57,7 +57,7 @@ export function Connect({
       <p role="status" className="text-pretty wrap-anywhere empty:hidden">
         {notice}
       </p>
-      <div className="surface-card flex flex-col divide-y divide-hair overflow-hidden rounded-xl">
+      <div className="-mx-5 flex flex-col divide-y divide-hair border-y border-hair">
         {choices.map(({ name, choice, about, choose }) => (
           <button
             key={choice}

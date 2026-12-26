@@ -222,17 +222,21 @@ export function WorkspaceGate({
     const helps = access.data?.can_create && !access.data.workspaces.length;
     return (
       <PictureSource value={{ client, actor }}>
-        <StatusPanel header={back ? <Leave /> : header}>
+        <StatusPanel
+          above={back ? <Leave /> : header}
+          footer={
+            <SignedInAs {...{ client, actor, person }} changed={loggedOut}>
+              {settings && (
+                <AccountWindow>
+                  {account}
+                  <ConnectedAgents {...helping} />
+                  {helps && <Accounts {...helping} landing recheck={() => void access.refetch()} />}
+                </AccountWindow>
+              )}
+            </SignedInAs>
+          }
+        >
           {content}
-          <SignedInAs {...{ client, actor, person }} changed={loggedOut}>
-            {settings && (
-              <AccountWindow>
-                {account}
-                <ConnectedAgents {...helping} />
-                {helps && <Accounts {...helping} landing recheck={() => void access.refetch()} />}
-              </AccountWindow>
-            )}
-          </SignedInAs>
         </StatusPanel>
       </PictureSource>
     );

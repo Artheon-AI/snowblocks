@@ -87,11 +87,7 @@ export function CreateWorkspace({
       <h2 id="new-workspace" className="type-title text-xl">
         {firstSetup ? "Name your workspace" : "New workspace"}
       </h2>
-      <form
-        method="post"
-        className="surface-card flex flex-col gap-4 rounded-xl p-4"
-        onSubmit={(event) => void submit(event)}
-      >
+      <form method="post" className="flex flex-col gap-4" onSubmit={(event) => void submit(event)}>
         <label className="flex flex-col gap-1.5 font-medium">
           Workspace name
           <Input

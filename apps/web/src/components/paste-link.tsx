@@ -29,7 +29,7 @@ export function PasteLink({
     }
   }
   return (
-    <form noValidate onSubmit={submit} className="surface-card flex flex-col gap-4 rounded-xl p-4">
+    <form noValidate onSubmit={submit} className="flex flex-col gap-4">
       <label className="flex flex-col gap-1.5 font-medium">
         {label}
         <Input

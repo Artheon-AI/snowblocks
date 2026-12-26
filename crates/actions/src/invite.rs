@@ -142,6 +142,7 @@ const INVITATION: Argument = Argument::text(
 .needed(Need::Required);
 
 async fn create(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    work.gives(work.text("role").unwrap_or_default(), "invite create")?;
     let place = work.workspace().await?;
     let known = work.find("listInvitations", &place).await?;
     let values = json!({ "role": work.text("role") });
@@ -151,8 +152,9 @@ async fn create(work: &mut Work<'_>) -> Result<Value, Outcome> {
 async fn renew(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
     let known = work.find("listInvitations", &place).await?;
-    let id = invitation(&known, work)?["id"].clone();
-    let values = json!({ "invitation_id": id });
+    let found = invitation(&known, work)?;
+    work.gives(text(&found["invited_as"]), "invite renew")?;
+    let values = json!({ "invitation_id": found["id"] });
     made(work, "replaceInvitation", &place, &known, values).await
 }
 

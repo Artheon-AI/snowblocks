@@ -3,7 +3,7 @@ import { createMemoryHistory, type AnyRouter, type RouterHistory } from "@tansta
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
-import { StatusPanel } from "@/components/status-panel";
+import { Frame } from "@/components/status-panel";
 import { latestStatus } from "@/features/instance/queries";
 import { Away } from "@/features/machine/away";
 import { SetUp } from "@/features/machine/set-up";
@@ -321,7 +321,7 @@ export function DesktopApp({
       },
     [app, shown, connections, machine, failure],
   );
-  if (!context || (!visit && !page)) return <StatusPanel>{null}</StatusPanel>;
+  if (!context || (!visit && !page)) return <Frame />;
   if (page === "machine" || page === "interrupted")
     return (
       <SetUp

@@ -166,6 +166,10 @@ impl Voice for Tools {
     fn written<'a>(&self, _: &'a str, ours: &'a str) -> &'a str {
         ours
     }
+
+    fn is_agent(&self) -> bool {
+        true
+    }
 }
 
 #[cfg(test)]

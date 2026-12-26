@@ -5,14 +5,14 @@ A person lets a program such as Claude Code or Codex work as them, and it does w
 ## Sub-features
 
 - **Connecting:** the program registers itself, opens a page in the browser, and gets an access for an hour that it renews.
-- **The page** names the program as its own claim, the instance, the account and where the access goes. **Allow** and **Don’t allow**.
+- **The page** names the instance, the account and where the access goes. It says that the program gave its name itself and that nobody checked it. **Allow** and **Don’t allow**.
 - **Tools** at `/mcp`, made from the actions in `crates/actions`. Those that ask for a password, take a file or belong to one machine are no tools, and say why there. Each page here has the tool beside the command.
 - **Answers** in few words, with a link into the app. A refusal says what the person is here and what to do next.
 - **What it takes away:** its own access, a sign-in, the domain, a member or a workspace. Those that nobody can undo are marked, so that its program asks the person.
 - **Seeing and disconnecting:** each person has a list of their own agents, in Settings and as `agent list` and `agent disconnect`. Nobody has one of someone else.
 - **Connect your agent** in **Get started**, done once an agent of that person is connected.
 - **Agents in the cloud:** the page says when they cannot reach the instance, under **Other**.
-- **What ends it:** disconnecting it, a new password, 90 days without use, a code or a renewal that is used twice.
+- **What ends it:** disconnecting it, a new password, 90 days without use, a code or a renewal that is used twice. The program can connect again without registering again. One that was never allowed is forgotten after a day, and one that nobody used for a year too.
 - **What it can never do:** change a password, sign anyone in, or use its access anywhere but at `/mcp`.
 
 ## How to get to it

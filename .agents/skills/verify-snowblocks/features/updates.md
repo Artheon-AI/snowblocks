@@ -68,5 +68,5 @@ just test-machine-desktop
 - The page of a browser belongs to the old version, so it loads anew after an update, but not while a window, a form or the settings are open in it. The desktop app never does.
 - The text of **What’s new** in the settings is a link to the release. `version show` prints the sentences.
 - With the daily look turned off no notice tells of a newer version. The settings still show one that is known.
-- During an update every other operation answers `503` with `updating`. A moment later nothing answers, or a proxy says 502. Neither means that something was refused. `version update` waits through all of it, and answers `still_updating` if nobody says how it ended.
+- During an update every other operation answers `503` with `updating`. A moment later nothing answers, or a proxy says 502. Neither means that something was refused. `version update` waits through all of it, and answers `still_updating` if the update has not ended, or `no_result` if nobody heard how it ended.
 - Another proxy than our Caddy shows its own error page to somebody who opens the address at that moment.

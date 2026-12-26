@@ -142,10 +142,12 @@ fn removes(own: &Path, set: impl Fn(&str) -> Option<PathBuf>) -> Option<String> 
     let home = folder.ancestors().nth(3)?;
     let link = home.join(".local/bin/snowblocks");
     // What someone signed in to. Without any there may be none.
-    let set = |name| set(name).filter(|folder| folder.is_absolute());
-    let settings = match (set("SNOWBLOCKS_CONFIG_DIR"), set("XDG_CONFIG_HOME")) {
+    // The same as in `Store::of_this_user`.
+    let own = set("SNOWBLOCKS_CONFIG_DIR").filter(|folder| !folder.as_os_str().is_empty());
+    let all = set("XDG_CONFIG_HOME").filter(|folder| folder.is_absolute());
+    let settings = match (own, all) {
         // Something else can be in a folder that they named, so only our file goes.
-        (Some(own), _) => own.join(store::FILE),
+        (Some(own), _) => std::path::absolute(own).ok()?.join(store::FILE),
         (None, Some(all)) => all.join("snowblocks"),
         (None, None) => home.join(".config/snowblocks"),
     };
@@ -486,5 +488,15 @@ mod tests {
         // It can hold something else, so only the file goes.
         let one = removes(&["SNOWBLOCKS_CONFIG_DIR", "XDG_CONFIG_HOME"]);
         assert_eq!(one, format!("{all} /home/nora/own/sign-ins.json"));
+        // One from here on is where the program keeps them too.
+        let here = std::env::current_dir().unwrap();
+        let own = Path::new("/home/nora/.local/share/snowblocks/versions/1.2.0/snowblocks");
+        let set = |name: &str| (name == "SNOWBLOCKS_CONFIG_DIR").then(|| "own".into());
+        let one = super::removes(own, set).unwrap();
+        let file = here.join("own/sign-ins.json");
+        assert_eq!(
+            one,
+            format!("{all} {}", quoted(&file.display().to_string()))
+        );
     }
 }

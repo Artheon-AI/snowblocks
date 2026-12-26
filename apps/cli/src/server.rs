@@ -680,6 +680,7 @@ fn remove(
         command.push("--yes".to_owned());
     }
     administrator.take_over(&command, call.json)?;
+    let removes_it = crate::update::removes_it();
     // What this process stands in can be among what goes.
     let _ = std::env::set_current_dir("/");
     let left = match uninstall(system, deletes) {
@@ -699,7 +700,7 @@ fn remove(
         "left": others,
         "left_route": left.route,
     });
-    if let Some(command) = crate::update::removes_it() {
+    if let Some(command) = removes_it {
         answer["next"] = format!(
             "The command snowblocks is still here, because it also works with a Snowblocks \
              elsewhere. If you are signed in at another one, end that first with snowblocks \

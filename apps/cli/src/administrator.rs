@@ -76,8 +76,13 @@ impl Administrator {
             sudo.arg("-n");
         }
         sudo.arg("env");
-        // sudo forgets them.
-        for name in ["SNOWBLOCKS_RELEASES", "NO_COLOR"] {
+        // sudo forgets them. The last two say where this person has their sign-ins.
+        for name in [
+            "SNOWBLOCKS_RELEASES",
+            "NO_COLOR",
+            "SNOWBLOCKS_CONFIG_DIR",
+            "XDG_CONFIG_HOME",
+        ] {
             if let Ok(value) = std::env::var(name) {
                 sudo.arg(format!("{name}={value}"));
             }

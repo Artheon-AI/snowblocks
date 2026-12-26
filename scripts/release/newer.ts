@@ -3,8 +3,7 @@ import { readFileSync } from "node:fs";
 import { CADDY, POSTGRES } from "./pins.ts";
 
 // Says when PostgreSQL 17 or Caddy has a newer version than our packages, because their fixes reach
-// people only through a release of ours. .github/workflows/notice.yml runs it each day and fails
-// until pins.ts has the new version, so GitHub sends a mail.
+// people only through a release of ours. It fails until pins.ts has the new version.
 
 type Versions = { postgres: string; caddy: string };
 

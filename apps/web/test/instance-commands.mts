@@ -122,6 +122,9 @@ export async function checkInstanceCommands(a: Postgres, b: Postgres) {
   assert.deepEqual([only.instance.because, only.workspace!.because], ["only", "only"]);
   assert.equal(only.workspace!.name, "South");
 
+  // This one came from no release. It says so before it asks whether to go ahead.
+  await fails("no_updater", ["version", "update"]);
+
   // With a second one nothing is sent until someone says which.
   assert.equal((await login(client, second)).needs_on, true);
   quiet();

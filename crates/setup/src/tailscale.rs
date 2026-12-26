@@ -9,7 +9,6 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::net::IpAddr;
-use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 use std::thread::sleep;
@@ -20,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use crate::Problem;
 use crate::files::{ROUTE, write};
 use crate::steps::finish;
-use crate::system::{System, gone};
+use crate::system::{System, as_account, gone};
 
 /// Where a browser goes by itself.
 pub const HTTPS: u16 = 443;
@@ -175,20 +174,20 @@ pub(crate) struct Route {
 /// The command line of Tailscale, run as whoever it answers.
 struct Tailscale {
     program: PathBuf,
-    /// The numbers of the person who used `sudo`, if only they reach it. The app on a Mac can
+    /// The name of the person who used `sudo`, if only they reach it. The app on a Mac can
     /// belong to the person who is logged in, and does not answer an administrator.
-    person: Option<(u32, u32)>,
+    person: Option<String>,
 }
 
 impl Tailscale {
     fn command(&self, arguments: &[&str]) -> Command {
-        let mut command = Command::new(&self.program);
+        let mut command = self.person.as_ref().map_or_else(
+            || Command::new(&self.program),
+            |person| as_account(person, &self.program),
+        );
         command.args(arguments).current_dir("/");
         // The program of the app is its command line too, and otherwise guesses which is meant.
         command.env("TAILSCALE_BE_CLI", "1");
-        if let Some((user, group)) = self.person {
-            command.uid(user).gid(group);
-        }
         command
     }
 
@@ -203,8 +202,7 @@ impl Tailscale {
 
     /// Find out as whom it answers, and what it says about itself.
     fn find(program: PathBuf) -> (Self, Option<Status>) {
-        let number = |name| std::env::var(name).ok()?.parse::<u32>().ok();
-        let person = number("SUDO_UID").zip(number("SUDO_GID"));
+        let person = std::env::var("SUDO_USER").ok();
         let person = person.filter(|_| rustix::process::geteuid().is_root());
         let mut own = Self {
             program,

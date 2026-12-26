@@ -5,7 +5,6 @@ use std::fs;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::os::unix::fs::PermissionsExt;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -18,7 +17,9 @@ use crate::launchd::{Definition, Launchd, Runs, is_behind, tool};
 use crate::mac_accounts::{self, NAMES, name, user};
 use crate::remnant;
 use crate::steps::finish;
-use crate::system::{Kind, Layout, Service, State, System, Updater, Who, give, gone, parts};
+use crate::system::{
+    Kind, Layout, Service, State, System, Updater, Who, as_account, give, gone, parts,
+};
 
 /// A path to a socket is not longer than this, which the system decides.
 const LONGEST_SOCKET: usize = 103;
@@ -282,15 +283,15 @@ impl System for Mac {
     }
 
     fn run_as(&self, who: Who, program: &Path) -> Command {
-        let mut command = Command::new(program);
+        let mut command = if self.is_shared() {
+            let mut command = as_account(name(who), program);
+            command.env("HOME", "/var/empty");
+            command
+        } else {
+            Command::new(program)
+        };
         // The folder of whoever runs setup may be closed to it.
         command.current_dir("/").env("LC_ALL", "C");
-        if self.is_shared()
-            && let (Some((user, _)), Some((_, group))) = (user(name(who)), user(database_of(who)))
-        {
-            // Not with sudo, whose settings decide what of the environment stays.
-            command.uid(user).gid(group).env("HOME", "/var/empty");
-        }
         command
     }
 
@@ -479,14 +480,6 @@ impl System for Mac {
     }
 }
 
-/// Whose group a program needs to reach the database.
-const fn database_of(who: Who) -> &'static str {
-    match who {
-        Who::Database | Who::Server => name(Who::Database),
-        Who::Web => name(Who::Web),
-    }
-}
-
 /// Whether a program has this port, at whichever address of the machine. It asks the system for the
 /// port and gives it back, without listening. `lsof` tells only an administrator about all
 /// programs, and `netstat` says nothing at all to some of those that start it.
@@ -525,6 +518,11 @@ mod tests {
             let name = Mac::default().holds_port(port).unwrap().unwrap();
             assert!(name.starts_with("snowblocks_setup"), "{address}: {name}");
             drop(listener);
+            // A program that another test just starts has it too, until it really begins.
+            let mut tries = 0..100;
+            while tries.next().is_some() && Mac::default().holds_port(port).is_some() {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
             assert_eq!(Mac::default().holds_port(port), None, "{address}");
         }
     }

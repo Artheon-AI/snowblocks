@@ -14,7 +14,7 @@
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use serde::Deserialize;
 use snowblocks_release::{Part, Releases, Version};
@@ -205,7 +205,10 @@ pub async fn work(
     // Also after a failure, or it would start again at once and forever. A request that came while
     // it only removed what is old was not answered, so it stays for the next start.
     if asked || unfinished {
-        forget_requests(system.layout());
+        // The server reads it in the same way: one from after the result is for another update.
+        let result = system.layout().setting(UPDATE);
+        let ended = done.is_ok().then(|| fs::metadata(result)?.modified());
+        forget_requests(system.layout(), ended.and_then(Result::ok));
     }
     drop(alone);
     if asked {
@@ -221,11 +224,18 @@ fn is_asked(layout: &Layout) -> bool {
 }
 
 /// Whatever the server put there goes, and nothing that it leads to. If something stays, the
-/// service just looks once more.
-fn forget_requests(layout: &Layout) {
+/// service just looks once more. With `ended`, what came after that time stays too.
+fn forget_requests(layout: &Layout, ended: Option<SystemTime>) {
     for folder in layout.requests() {
         for (_, path) in inside(&folder).unwrap_or_default() {
-            if path.symlink_metadata().is_ok_and(|found| found.is_dir()) {
+            let Ok(found) = path.symlink_metadata() else {
+                continue;
+            };
+            let came = found.modified().ok();
+            if ended.is_some_and(|ended| came.is_some_and(|came| came > ended)) {
+                continue;
+            }
+            if found.is_dir() {
                 // However deep the folders in it go, this does not run out of memory.
                 let mut removes = Command::new("/bin/rm");
                 let _ = removes.args(["-rf", "--"]).arg(&path).output();
@@ -282,7 +292,7 @@ impl Work<'_> {
             self.save(&mut update, Stage::Looking).map(|()| update)
         });
         // Whoever asks from here on means this one. Without a place to say so there is none.
-        forget_requests(self.layout());
+        forget_requests(self.layout(), None);
         let Some(mut update) = saved.transpose()? else {
             return Ok(());
         };
@@ -490,7 +500,7 @@ impl Work<'_> {
         self.remove_versions(&update);
         self.tidy();
         // Whoever asked meanwhile meant this one.
-        forget_requests(&layout);
+        forget_requests(&layout, None);
         self.save_surely(&mut update, Stage::Updated).await
     }
 
@@ -614,5 +624,46 @@ async fn bring_up(system: &dyn System, plan: &Plan, strict: bool) -> Result<(), 
     match plan.connect {
         Connect::Direct { address } if strict => certified(address).await,
         _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_request_from_after_the_result_is_for_another_update() {
+        let place = std::env::temp_dir().join(format!("snowblocks-asked-{}", std::process::id()));
+        let layout = Layout {
+            programs: place.join("programs"),
+            data: place.join("data"),
+            settings: place.join("settings"),
+            socket: place.join("run"),
+            whole: None,
+        };
+        let ended = SystemTime::now() - Duration::from_mins(1);
+        let requests = layout.requests().map(|folder| {
+            fs::create_dir_all(&folder).unwrap();
+            let ask = |name: &str, at| {
+                let file = folder.join(name);
+                fs::File::create(&file).unwrap().set_modified(at).unwrap();
+                file
+            };
+            let [meanwhile, after] = [ended - PAUSE, ended + PAUSE];
+            [
+                ask("meanwhile", meanwhile),
+                ask("with it", ended),
+                ask("after", after),
+            ]
+        });
+        forget_requests(&layout, Some(ended));
+        for request in &requests {
+            let stays = request.each_ref().map(|file| file.exists());
+            assert_eq!(stays, [false, false, true]);
+        }
+        assert!(is_asked(&layout));
+        forget_requests(&layout, None);
+        assert!(!is_asked(&layout));
+        fs::remove_dir_all(&place).unwrap();
     }
 }

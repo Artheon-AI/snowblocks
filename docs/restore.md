@@ -105,6 +105,8 @@ snowblocks server stop
 sudo systemctl start snowblocks-database
 # On a Mac:
 sudo launchctl bootstrap system /Library/LaunchDaemons/ai.artheon.snowblocks.server.database.plist
+# On a Mac where it does not start by itself:
+sudo launchctl bootstrap system '/Library/Application Support/Snowblocks/resting/ai.artheon.snowblocks.server.database.plist'
 ```
 
 The package of Snowblocks has no `psql`. Install it with `sudo apt-get install postgresql-client` on Debian or Ubuntu, or with `brew install libpq` on a Mac, which puts it into `/opt/homebrew/opt/libpq/bin`. The database knows people by their account on the machine, so run it as that of Snowblocks:

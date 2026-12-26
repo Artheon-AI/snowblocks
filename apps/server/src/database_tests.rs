@@ -19,9 +19,9 @@ mod versions;
 
 use std::time::Duration;
 
-use http::{HeaderMap, header};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use snowblocks_local::is_local_authority;
 use tokio::time::sleep;
 use uuid::Uuid;
 
@@ -32,8 +32,8 @@ use crate::platform::{
 
 /// What a browser sends to this address for whoever is signed in with this session.
 fn cookie(db: &Database, host: &str, session: &str) -> String {
-    let headers = HeaderMap::from_iter([(header::HOST, host.parse().unwrap())]);
-    format!("{}={session}", session_name(db.id().unwrap(), &headers))
+    let is_plain = is_local_authority("http", host);
+    format!("{}={session}", session_name(db.id().unwrap(), is_plain))
 }
 
 /// Connect like the server does. Each has connections of its own.

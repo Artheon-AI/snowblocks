@@ -1,0 +1,90 @@
+# Use Snowblocks
+
+What you can do in a workspace, and what may surprise you. The app shows the steps where you need them. How to sign in, manage passwords and connect an agent is in [Look after accounts](accounts.md).
+
+## Get in
+
+A browser is all you need, also on a phone. Open the address of your Snowblocks, or the invitation that somebody sent you. An invitation is the only way to get an account after the first one. If you have an account there already, join with that.
+
+Only someone who looks after the instance can create another workspace. Whoever creates one in the app sees **Get started**, which offers to add apps, connect an agent and invite a teammate. Once you skip or finish it, **Help** brings it back.
+
+If the address begins with `http://127.0.0.1`, Snowblocks runs only for that machine, and nobody else can open its links. A team needs [a server](server.md).
+
+## Who can do what
+
+| Role | What it adds |
+| --- | --- |
+| Viewer and Editor | Open the blocks of the workspace, arrange their own rail, and add personal blocks. Both can do the same today, until there are blocks with content to edit |
+| Admin | Add, edit and remove blocks for everyone, rename the workspace, and invite, change and remove Editors and Viewers |
+| Owner | Everything, also with Admins. Hands over or deletes the workspace. There is always exactly one |
+
+An administrator of the instance looks after accounts. That opens no workspace to them.
+
+## Blocks
+
+A block stands for an app that your team uses. It opens the app in a new tab and gives nobody access to it, so each person still needs their own account there. Everyone in the workspace sees the full address of a block, so put nothing secret into it.
+
+- **For everyone or for you.** The Owner and Admins add blocks for the workspace. Every member can add personal ones, which no other member sees or hears of, not even the Owner. Whoever runs the server [could read them in the database](adr/0009-personal-blocks.md).
+- **Sharing is for good.** The Owner and Admins can give a personal block of theirs to everyone. It never becomes personal again.
+- **Your rail is yours.** Order, folders and what you take off it change nothing for others, and follow you to each device.
+- **Removing a block** takes it away from everyone. The app and its data stay as they are.
+
+## Invite people
+
+The Owner and Admins make a link under **Settings → Workspace** and send it themselves, because Snowblocks sends no messages. The Owner can invite Admins, Editors and Viewers, and an Admin only Editors and Viewers.
+
+- Whoever has the link can use it, once and within seven days. Send it only to the person it is for.
+- It is shown once. **New link** replaces one that got lost, and **Revoke** ends it.
+- It stops working when whoever made it leaves or may no longer give that role.
+- Someone who is a member already keeps their role, and the link stays good for somebody else.
+- A workspace can have 50 open invitations.
+
+## Transfer, leave or delete
+
+All three are at the end of **Settings → Workspace**.
+
+- **Transfer.** The new Owner has everything at once, and the former one becomes an Admin. Only the new Owner can give it back. Open invitations for Admins stop working until the new Owner replaces them.
+- **Leave.** You lose access at once, together with your rail and your personal blocks. Blocks that you added for everyone stay. The Owner has to transfer the workspace first, or delete it.
+- **Delete.** Blocks, rails, memberships and invitations are gone for good. Accounts, other workspaces and the apps behind the blocks stay. An earlier [copy of the database](restore.md) still has the workspace.
+
+## Changes by several people
+
+What someone changes appears on the open pages of the others, usually within a second. So does a new role or the end of someone's access.
+
+If two people change different fields of a block, both changes are saved. If they change the same one, the second sees both values and chooses. What you typed stays in the form in the meantime.
+
+### When the connection drops
+
+The page keeps what it had, says that it may be out of date and catches up by itself.
+
+There is no work offline. A change that you could not save waits on the open page until you try again, and closing the page discards it. **Not confirmed** means that the answer got lost, so nobody knows yet whether the change was saved. Trying again never makes it twice.
+
+If someone puts back an earlier copy of the database, the page says that the workspace was restored. It drops what is gone and leaves your unsaved work to you.
+
+## The desktop app
+
+It works like the browser and has a session of its own. It can also be connected to several independent instances, for example one for each business. **Connections** in the workspace menu lists them.
+
+- No instance learns of another one, and each has its own account and tabs.
+- **Log out** ends the session and keeps the connection. **Forget** also removes everything that this device keeps of it. If the instance cannot be reached then, you may still be signed in there, and the app says so.
+- **New address** is for an instance that moved. The app checks that it is the same one, and you sign in again.
+- If another instance answers at an address you know, the app says so and sends nothing private.
+- The app cannot allow a terminal or an agent, or change the password. Do that in a browser.
+
+It can be downloaded from the first release on, for a Mac with Apple silicon and macOS 15 or newer. Apple has not checked it, so macOS stops it the first time. Choose **Done**, then **Open Anyway** under **System Settings → Privacy & Security**. Until it has a certificate from Apple, another program that runs as you could get its sign-ins.
+
+## A terminal or an agent
+
+`snowblocks` does in a terminal what people do in the app, in text for you and in JSON for a script. Your own agent can work here too, as you. [Sign in from a terminal](accounts.md#sign-in-from-a-terminal) and [Let an agent work for you](accounts.md#let-an-agent-work-for-you) say how, and what an agent may never do.
+
+## New versions
+
+From the first release on, each part is updated on its own:
+
+- **The server** when an administrator starts it. Open pages connect again by themselves.
+- **The desktop app** gets a new version in the background and uses it at its next start.
+- **The command line** when you run `snowblocks update`.
+
+Different versions work together. If one is too old for that, it stops and says who has to update what. A page in a browser then asks for a reload, and what is on it stays until you do.
+
+The app and the command line ask GitHub for new versions and say nothing about you. `SNOWBLOCKS_UPDATES=off` stops that.

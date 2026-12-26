@@ -30,7 +30,7 @@ import { versionIn } from "./version.ts";
 // somebody has it from the script or from Homebrew. It also finds out who hears of a new version.
 // Everything is in a folder of its own. `just test-release` does the same with real packages.
 
-const built = path.resolve("target/debug/snowblocks");
+const built = path.resolve(process.env.SNOWBLOCKS_PROGRAMS ?? "target/debug", "snowblocks");
 const temp = realpathSync(mkdtempSync("/tmp/snowblocks-updates-"));
 const old = versionIn();
 const next = "98.0.0";

@@ -1,12 +1,12 @@
 # Coding standards
 
-For whoever reviews a change. Formatting, types and lint rules are checked by `just verify` and need no comment here.
+For whoever reviews a change. Formatting, types and lint rules are checked by `just check` and need no comment here.
 
 ## Tests that fail for the right reason
 
 - A check that something did not happen waits until it could have happened. For late and lost answers use `nextRequest` in [support.mts](apps/web/test/support.mts), which waits until the page has handled the answer.
 - A test waits until enough has happened. A time limit only ends a run that hangs.
-- A new protection is removed once on purpose, to see its test fail. Only the expected assertion counts, beside a run with the protection in place that passes. A refused connection or a timeout somewhere else proves nothing.
+- A new protection of access, of saved data or against changes at the same time is removed once on purpose, to see its test fail. Nothing else needs this. Only the expected assertion counts, beside a run with the protection in place that passes. A refused connection or a timeout somewhere else proves nothing.
 - When the test still passes without the protection, strengthen the test, or show which second protection covers the case. It is never a reason to delete the protection.
 - A test that needs what a person does not have, such as a certificate or a changed header, has found a fault, which is reported before anybody works around it.
 

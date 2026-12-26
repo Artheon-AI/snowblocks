@@ -15,7 +15,8 @@ types_committed="$repo_root/packages/api-client/src/generated/openapi.d.ts"
 openapi_fresh="$tmp_dir/openapi.json"
 types_fresh="$tmp_dir/openapi.d.ts"
 
-cargo run --locked --quiet --package snowblocks-server --bin export-openapi -- "$openapi_fresh"
+# Without naming the package, which would compile the server again with other features.
+cargo run --locked --quiet --bin export-openapi -- "$openapi_fresh"
 "$repo_root/node_modules/.bin/openapi-typescript" "$openapi_fresh" -o "$types_fresh" >/dev/null
 
 stale=0
@@ -35,7 +36,7 @@ fi
 if [ "$stale" -ne 0 ]; then
   echo "" >&2
   echo "Generated API contract artifacts are out of date with the Rust server definitions." >&2
-  echo "Next action: run 'just generate-api', update any incompatible consumers, and rerun 'just verify'." >&2
+  echo "Next action: run 'just generate-api', update any incompatible consumers, and rerun 'just check'." >&2
   exit 1
 fi
 

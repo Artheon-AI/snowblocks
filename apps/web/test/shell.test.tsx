@@ -803,7 +803,7 @@ it("never goes back to the earlier name when the list of blocks comes late", asy
   listing = new Promise<void>((resolve) => (release = resolve));
   open();
   // The workspace waits a second for its list, and then opens without it.
-  await screen.findByRole("button", { name: "North, Switch workspace" }, { timeout: 3000 });
+  await screen.findByRole("button", { name: "North, Switch workspace" });
   // The list was read before someone renamed it, and the list of workspaces after.
   directoryName = "Harbour";
   const before = asked.length;
@@ -917,7 +917,7 @@ it("takes back that it may be out of date once a question from before the outage
   open();
   await button("North, Switch workspace");
   // The page waits for changes when it cannot learn which workspaces there are.
-  await waitFor(() => expect(news).toEqual([]), { timeout: 3000 });
+  await waitFor(() => expect(news).toEqual([]));
   await settled();
   down = true;
   window.dispatchEvent(new Event("visibilitychange"));
@@ -1063,7 +1063,7 @@ it("keeps a refused name until someone saw why, and goes back to where it was as
   let release = () => {};
   listing = new Promise<void>((resolve) => (release = resolve));
   await switchTo(user, "North");
-  const region = await screen.findByRole("region", { name: notice }, { timeout: 3000 });
+  const region = await screen.findByRole("region", { name: notice });
   await user.click(within(region).getByRole("button", { name: "Review" }));
   await title("Workspace details");
   expect(form()).toBeNull();

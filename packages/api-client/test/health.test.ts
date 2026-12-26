@@ -121,22 +121,17 @@ async function withStubHttpServer<T>(
 
 describe("generated TypeScript client against standalone Rust server", () => {
   beforeAll(() => {
-    execFileSync(
-      "cargo",
-      [
-        "build",
-        "--locked",
-        "--quiet",
-        "--package",
-        "snowblocks-server",
-        "--bin",
-        "snowblocks-server",
-      ],
-      {
-        cwd: repoRoot,
-        stdio: "inherit",
-      },
-    );
+    // just check gives a copy, because Cargo takes a program away for a moment when it builds.
+    const programs = process.env.SNOWBLOCKS_PROGRAMS;
+    if (programs) {
+      serverBinaryPath = path.join(programs, "snowblocks-server");
+      return;
+    }
+    // Without naming the package, which would compile the server again with other features.
+    execFileSync("cargo", ["build", "--locked", "--quiet", "--bin", "snowblocks-server"], {
+      cwd: repoRoot,
+      stdio: "inherit",
+    });
     const binaryName = process.platform === "win32" ? "snowblocks-server.exe" : "snowblocks-server";
     serverBinaryPath = path.join(resolveTargetDir(), "debug", binaryName);
   }, 60_000);

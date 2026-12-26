@@ -64,7 +64,8 @@ fn say(app: &App<'_>, checkout: &Checkout, found: Found) -> Outcome {
             let mut next = "just snowblocks dev people lists who you can act as.".to_owned();
             if web.is_none() {
                 next.push_str(
-                    " The web client does not run. Start it with just stop, then just dev.",
+                    " The web client does not answer. It starts a few seconds after the server. If \
+                     it stays away, run just stop, then just dev.",
                 );
             }
             Outcome::Done(json!({
@@ -148,8 +149,8 @@ pub(crate) async fn look(app: &App<'_>, checkout: &Checkout) -> Found {
                 app.authority(),
                 checkout.root().display()
             ),
-            "Leave it alone. If .env has the ports of another checkout, delete it and run just \
-             setup, then just fresh.",
+            "Leave it alone. If .env has the ports of another checkout, change SNOWBLOCKS_PORT and \
+             SNOWBLOCKS_WEB_PORT there, then run just fresh.",
         ));
     }
     if let Err(problem) = checkout.only_for_development() {

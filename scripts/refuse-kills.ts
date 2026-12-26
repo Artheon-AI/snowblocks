@@ -1,7 +1,7 @@
 // A hook that reads each shell command an agent is about to run, and refuses the ones that kill by
-// name or pattern. See .claude/settings.json. Anything it does not understand goes through.
+// name or pattern, or close Docker Desktop. See .claude/settings.json. Anything it does not understand goes through.
 
-const program = String.raw`(?:\S*/)?(?:pkill|killall)(?=[\s;&|)"'\`]|$)`;
+const program = String.raw`(?:\S*/)?(?:pkill|killall|docker\s+desktop\s+(?:stop|restart))(?=[\s;&|)"'\`]|$)`;
 /** What can stand between the start of a command and the program. */
 const before = [
   String.raw`(?:do|then|else|if|while|until|command|exec|nohup|time|\w+=\S*)\s+`,
@@ -42,7 +42,7 @@ if (import.meta.main)
     const { tool_input } = (await Bun.stdin.json()) as { tool_input: { command: string } };
     if (killsByName(tool_input.command)) {
       console.error(
-        "Do not kill by name or pattern. It also ends programs of the user and of other agents. Signal the process ID you recorded when you started it: `command & id=$!`, later `kill $id`.",
+        "Do not kill by name or pattern. It also ends programs of the user and of other agents. Signal the process ID you recorded when you started it: `command & id=$!`, later `kill $id`. Docker Desktop stays open, also when you started it.",
       );
       // The only exit code that refuses the command.
       process.exitCode = 2;

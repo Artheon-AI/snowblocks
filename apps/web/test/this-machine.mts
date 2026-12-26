@@ -363,7 +363,8 @@ export async function checkThisMachine({ browser, openApp, start, vault }: Tools
     const updates = async (press: string) => {
       await button(press).click();
       await asked.getByRole("button", { name: "Update", exact: true }).click();
-      await page.getByText("Snowblocks is being updated").first().waitFor(patience);
+      // The server goes away only once the new version is unpacked and checked.
+      await page.getByText("Snowblocks is being updated").first().waitFor({ timeout: 90_000 });
     };
     await updates("Update");
     await page

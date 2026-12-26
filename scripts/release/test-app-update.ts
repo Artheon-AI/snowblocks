@@ -50,6 +50,12 @@ function installed() {
 const files = await serve(path.join(temp, "places"), "127.0.0.1");
 const from = (place: string) => `http://127.0.0.1:${String(files.port)}/${place}`;
 const trial = await appTrial(temp);
+// The app has no window, so nobody would see that it still runs.
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
+  process.on(signal, () => {
+    trial.cleanUp();
+    process.exit(1);
+  });
 const waiting = () => readdirSync(trial.updates).filter((name) => !name.startsWith("."));
 const ready = new RegExp(`${next.version.replaceAll(".", String.raw`\.`)} is ready for the next`);
 try {
@@ -115,10 +121,11 @@ try {
   // Where the app may not replace itself, it stays as it is and works.
   install();
   execFileSync("chmod", ["a-w", path.dirname(app)]);
-  run = await trial.start(app, from("update"));
+  // The sessions belong to the newer version by now, and macOS would ask before this one reads them.
+  run = await trial.start(app, from("update"), true);
+  assert.equal(await run.comes(), old.version);
   await run.says(/by hand/);
   await run.quit();
-  execFileSync("chmod", ["u+w", path.dirname(app)]);
   assert.equal(installed(), old.version);
   assert(!existsSync(path.join(trial.updates, next.version)));
   console.log(
@@ -127,5 +134,7 @@ try {
 } finally {
   trial.cleanUp();
   files.close();
+  // Or nobody can delete it.
+  execFileSync("chmod", ["-R", "u+w", temp]);
   rmSync(temp, { recursive: true, force: true });
 }

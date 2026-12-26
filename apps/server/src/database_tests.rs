@@ -1,5 +1,5 @@
 //! What only a real PostgreSQL can show. `just test-database` starts a disposable one and
-//! runs these. They are left out everywhere else, so `just verify` needs no database.
+//! runs these. They are left out everywhere else, so `cargo test` needs no database.
 //!
 //! Each test makes a business of its own, so they can run side by side in one database.
 mod accounts;

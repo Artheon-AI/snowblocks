@@ -110,10 +110,22 @@ async function test() {
   database.start();
   // The server has to ask for the level it needs, whatever an operator chose here.
   database.sql("ALTER DATABASE snowblocks SET default_transaction_isolation = 'repeatable read'");
-  const filter = ["--package", "snowblocks-server", "--lib", "--run-ignored", "only"];
-  await cargo(["nextest", "run", "--locked", "--no-pager", ...filter, ...process.argv.slice(3)], {
-    SNOWBLOCKS_TEST_DATABASE: database.socket,
-  });
+  // By a filter, because naming the package would compile the server again with other features.
+  const only = ["--lib", "--run-ignored", "only", "-E", "package(=snowblocks-server)"];
+  await cargo(
+    [
+      "nextest",
+      "run",
+      "--locked",
+      "--no-pager",
+      "--no-fail-fast",
+      ...only,
+      ...process.argv.slice(3),
+    ],
+    {
+      SNOWBLOCKS_TEST_DATABASE: database.socket,
+    },
+  );
 }
 
 try {

@@ -40,6 +40,19 @@ fn desktop_config_resolves_default_and_non_default_loopback_targets() {
 }
 
 #[test]
+fn only_a_test_can_hide_the_window() {
+    let hidden = ("SNOWBLOCKS_DESKTOP_HIDDEN", "1");
+    let profile = ("SNOWBLOCKS_DESKTOP_PROFILE", "trial");
+    for (pairs, expected) in [
+        (&[hidden][..], false),
+        (&[profile], false),
+        (&[hidden, profile], true),
+    ] {
+        assert_eq!(config_from(pairs).unwrap().is_hidden(), expected);
+    }
+}
+
+#[test]
 fn desktop_reports_a_usable_target_for_unsupported_ipv6_literals() {
     for pair in [
         ("SNOWBLOCKS_HOST", "::1"),

@@ -83,6 +83,13 @@ export function remember(groups: number[]) {
     JSON.stringify({ supervisor, groups: found } satisfies Running),
   );
 }
+/** Whether another start of this checkout still runs, also one that is only compiling. */
+export function startsAlready() {
+  const running = processes();
+  return (existsSync(recorded) ? readdirSync(recorded) : [])
+    .map((name) => JSON.parse(readFileSync(path.join(recorded, name), "utf8")) as Running)
+    .some(({ supervisor }) => supervisor.pid !== process.pid && isAlive(supervisor, running));
+}
 export const forget = () => rmSync(fileOf(process.pid), { force: true });
 
 /** Signal only a process that is still the recorded one. */

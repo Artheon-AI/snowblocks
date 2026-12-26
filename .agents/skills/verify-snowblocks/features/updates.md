@@ -47,9 +47,8 @@ just snowblocks version show --as nora
 To see all of it in the app and in a terminal, two journeys put made-up releases and a made-up update service beside a real server:
 
 ```sh
-just web-build
-node apps/web/test/instance.mts --browser --only=updating-browser
-node apps/web/test/instance.mts --only=version-commands
+just journey updating-browser
+just journey version-commands
 ```
 
 Set `SNOWBLOCKS_PICTURES` to a folder, and the first one leaves a picture of each state there, on a computer and on a phone. In it two devices of one administrator, a member with a half-filled form and somebody at the sign-in go through an update that works, and through one that does not.

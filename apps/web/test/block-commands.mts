@@ -235,17 +235,14 @@ export async function checkBlockCommands(database: Postgres) {
     assert.deepEqual(await own("dev"), ["Team mail", "Handbook"]);
 
     // Everyone watching hears of it as a new block with the name it has now.
-    let ready = () => {};
-    const started = new Promise<void>((resolve) => (ready = resolve));
-    const watching = ["cam", "dev"].map((username) => {
-      let notes = 0;
-      return run(as(username, ["watch", "--changes", "1", "--seconds", "30"]), {
-        onNote: () => {
-          if (!notes++ && username === "dev") ready();
-        },
-      });
-    });
-    await started;
+    const ready = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const watching = ["cam", "dev"].map((username, i) =>
+      run(as(username, ["watch", "--changes", "1", "--seconds", "30"]), {
+        onNote: () => ready[i]!.resolve(),
+      }),
+    );
+    const ended = watching.map(async (one) => assert.fail(`It ended early: ${(await one).output}`));
+    await Promise.race([Promise.all(ready.map(({ promise }) => promise)), ...ended]);
     const shared = await paste(stop.next_command!);
     assert.equal(shared.code, 0, shared.output);
     const answer = JSON.parse(shared.output) as Changed;

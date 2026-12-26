@@ -12,19 +12,16 @@ echo "Platform: $(detect_desktop_platform)"
 check_desktop_prereqs
 export CARGO_BUILD_WARNINGS=deny
 
-echo "1/5 Building shared web client (apps/web/dist)..."
-bun run --cwd apps/web build
-
-echo "2/5 Checking snowblocks-desktop formatting..."
+echo "1/4 Checking snowblocks-desktop formatting..."
 cargo fmt --package snowblocks-desktop -- --check
 
-echo "3/5 Running Clippy on snowblocks-desktop..."
+echo "2/4 Running Clippy on snowblocks-desktop..."
 cargo clippy --locked --package snowblocks-desktop --all-targets -- -D warnings
 
-echo "4/5 Running snowblocks-desktop tests..."
+echo "3/4 Running snowblocks-desktop tests..."
 cargo test --locked --package snowblocks-desktop
 
-echo "5/5 Building native snowblocks-desktop binary..."
+echo "4/4 Building native snowblocks-desktop binary..."
 cargo build --locked --package snowblocks-desktop --bin snowblocks-desktop
 
 echo ""

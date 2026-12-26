@@ -1,4 +1,4 @@
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   cpSync,
@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { availableParallelism, homedir } from "node:os";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { makeApp, signApp } from "./app.ts";
 import { filesIn, pack } from "./archive.ts";
@@ -479,10 +480,24 @@ for (const folder of [
 process.env["RUSTUP_TOOLCHAIN"] ??= /channel = "(.+)"/.exec(
   readFileSync("rust-toolchain.toml", "utf8"),
 )![1];
-await run("docker", ["version"]).catch(() => {
-  if (wanted.some((system) => system !== "macos-arm64"))
-    throw new Error("Docker does not answer. The packages for Linux are built in it, so start it.");
-});
+const answers = () =>
+  run("docker", ["version"]).then(
+    () => true,
+    () => false,
+  );
+if (wanted.some((system) => system !== "macos-arm64") && !(await answers())) {
+  // In the background, and it stays open. Its window would come up again with every start.
+  const opened =
+    process.platform === "darwin" && spawnSync("open", ["-gj", "-a", "Docker"]).status === 0;
+  if (opened) console.log("Docker was closed. It starts now and stays open.");
+  for (let left = opened ? 90 : 0; !(await answers()); left -= 1) {
+    if (left <= 0)
+      throw new Error(
+        "Docker does not answer. The packages for Linux are built in it, so start it.",
+      );
+    await delay(1000);
+  }
+}
 await run("cargo", ["fetch", "--locked"]);
 const web = buildWeb();
 async function buildAll(source: Source) {

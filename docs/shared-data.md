@@ -95,7 +95,7 @@ The name of the workspace is the smallest example. [name.rs](../apps/server/src/
 3. `advance` in [live.ts](../apps/web/src/sync/live.ts) puts a change into the list. `savedAt` and `confirm` in [edits.ts](../apps/web/src/sync/edits.ts) find the record an edit is about.
 4. What a device keeps, in [kept.ts](../apps/web/src/sync/kept.ts). Raise `FORMAT`, so that a copy without the record is not read.
 5. The form. `useEditForm` in [edit-form.tsx](../apps/web/src/features/blocks/edit-form.tsx) handles the conflict, the lost answer and the end of access for any record with a name.
-6. `way` in [host.rs](../apps/desktop/src/host.rs), for each new request that the page sends. The desktop app refuses any other, and the page then takes it for a lost answer. One that the page does not send goes into the list in [sign_in.rs](../apps/desktop/tests/sign_in.rs). `cargo test -p snowblocks-desktop` notices one that is in neither. `just verify` does not run it.
+6. `way` in [host.rs](../apps/desktop/src/host.rs), for each new request that the page sends. The desktop app refuses any other, and the page then takes it for a lost answer. One that the page does not send goes into the list in [sign_in.rs](../apps/desktop/tests/sign_in.rs). `cargo test -p snowblocks-desktop` notices one that is in neither. `just check` does not run it.
 
 A page follows the history of the workspace it has open and no other. What people see of their other workspaces, as names and roles, is in `people_mark` in the migrations. When that changes for someone, their page reads its list of workspaces again. It needs a trigger that wakes them too, such as `announce_name`.
 
@@ -107,7 +107,7 @@ The name of a person belongs to their account and not to a workspace, so it is i
 
 - An answer names a person with `Person`, which has `username` and `name`. A list with a person in each row has both fields there. Never send one without the other, and send no name to someone who may not see the person. [names.rs](../apps/server/src/accounts/names.rs) has the type and the rules for a name.
 - Compare and look up by the username or an ID. Two people can have the same name, and it can change at any time.
-- A page shows a person with [person.tsx](../apps/web/src/components/person.tsx): `PersonName` on a line of its own, `called` in a sentence and in the name of a control, and `PersonPicture` where there is little room. The command line has [person.rs](../apps/cli/src/person.rs). Both put the username beside the name.
+- A page shows a person with [person.tsx](../apps/web/src/components/person.tsx): `PersonName` on a line of its own, `called` in a sentence and in the name of a control, and `PersonPicture` where there is little room. The command line has [person.rs](../crates/actions/src/person.rs). Both put the username beside the name.
 - A list that names people is read again in `peopleChanged`, in [queries.ts](../apps/web/src/features/team/queries.ts). If a new kind of record names its author, add who may see that to `people_mark`.
 
 One value can then arrive in two ways, here in the list of blocks and in the list of workspaces. Show it from one of them. Otherwise a late answer puts the earlier value back for a moment.
@@ -157,7 +157,7 @@ just test-database
 It races turns against a real PostgreSQL: many writers repeat operations and get cut off while people lose their role or their session. Nothing may be saved twice or after access ended, nothing may replace what its writer did not see, and the list has to be what its history makes. Add the writes of a new block to [race.rs](../apps/server/src/database_tests/race.rs), and what it refuses beside [turn.rs](../apps/server/src/database_tests/turn.rs). [overlap.rs](../apps/server/src/database_tests/overlap.rs) changes teams in two workspaces from many devices at once. A write that takes its locks in another order fails there, so add one that locks more than its workspace.
 
 ```sh
-just test-shared-data
+just test-all apart converge
 ```
 
 It runs two journeys through the real page against two instances with the same workspace names:
@@ -165,8 +165,6 @@ It runs two journeys through the real page against two instances with the same w
 - [apart.mts](../apps/web/test/apart.mts) follows four clients through edits, switches, a removal, a sign-out and an instance that stops. After each step it checks the rail, Home, search, tabs, the open page, direct requests, every answer and what the browser kept.
 - [converge.mts](../apps/web/test/converge.mts) lets several clients edit at random while requests are lost, late or repeated, and something larger goes wrong in the middle. In the end each client has to equal a fresh read, and every edit has to be saved, or refused where its author can see it.
 
-Both also break the instance on purpose, and pass only if they notice. `SNOWBLOCKS_SEEDS=100-200 just test-converge` runs other sequences, each from its own seed. A run with a restore judges what was seen before it and after it separately, so nothing is excused because the database went back. A failure prints its seed. Chance also lies in how fast the browsers are, so repeat a seed a few times before you call it fixed.
-
-`just test-pace` runs [pace.mts](../apps/web/test/pace.mts), which measures how long changes take and what a page asks for. It runs only on demand, because a busy machine changes what it measures. Run it when you change how changes are told or how a page asks for them.
+Both also break the instance on purpose, and pass only if they notice. `SNOWBLOCKS_SEEDS=100-200 just journey converge-browser` runs other sequences, each from its own seed. A run with a restore judges what was seen before it and after it separately, so nothing is excused because the database went back. A failure prints its seed. Chance also lies in how fast the browsers are, so repeat a seed a few times before you call it fixed.
 
 For a new block, add its records to what `converge.mts` edits and compares, to `follow` in [blocks.mts](../apps/web/test/blocks.mts), and to the places where `apart.mts` looks. Then break its rule for conflicts and its check of access once, and see both fail. `just test-desktop` covers what happens at one instance while another is on screen.

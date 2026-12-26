@@ -73,7 +73,8 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
     let identifier = config.identifier(&context.config().identifier);
     context.config_mut().identifier.clone_from(&identifier);
     let preset = config.preset();
-    let has_profile = config.has_profile();
+    #[cfg(target_os = "macos")]
+    let hidden = config.is_hidden();
     let vault = system_vault()?;
     let settings = settings(&identifier).context("There is no home folder for the settings")?;
     let config = config.clone();
@@ -82,7 +83,11 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
     updates.begin(&vault, &identifier, &settings);
     let ending = updates.clone();
 
-    tauri::Builder::default()
+    #[cfg_attr(
+        not(target_os = "macos"),
+        expect(unused_mut, reason = "only macOS changes it")
+    )]
+    let mut app = tauri::Builder::default()
         .plugin(
             tauri_plugin_window_state::Builder::new()
                 .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
@@ -122,60 +127,74 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
             updates.watch();
             app.manage(updates);
 
-            let mut builder =
-                WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                    .title("Snowblocks")
-                    .inner_size(1200.0, 800.0)
-                    // As narrow as a phone, so that it fits beside another window.
-                    .min_inner_size(400.0, 480.0)
-                    .center()
-                    .resizable(true)
-                    .initialization_script(DesktopConfig::init_script())
-                    .on_navigation(move |url| follow(url, |page| config.open_page(page)))
-                    .on_new_window(move |url, _| {
-                        follow(&url, |page| windows.open_page(page));
-                        NewWindowResponse::Deny
-                    })
-                    .on_download(|_, _| false)
-                    .on_page_load(|window, page| {
-                        if page.event() == PageLoadEvent::Finished {
-                            sync_fullscreen(&window);
-                        }
-                    });
-
-            #[cfg(target_os = "macos")]
-            {
-                // Centre the system's buttons in Station's 40px title bar. Tauri cannot move them
-                // later, so the lower bar of the compact look lines up with them in `globals.css`.
-                builder = builder
-                    .title_bar_style(tauri::TitleBarStyle::Overlay)
-                    .hidden_title(true)
-                    .traffic_light_position(tauri::LogicalPosition::new(14.0, 22.0))
-                    .allow_link_preview(false);
-            }
-            if has_profile {
-                builder = isolate(builder, &identifier, app.path().app_local_data_dir()?);
-            }
-            if let Some(icon) = app.default_window_icon().cloned() {
-                builder = builder.icon(icon)?;
-            }
-
-            let window = builder.build()?;
-            window.clone().on_window_event(move |event| {
-                if matches!(event, WindowEvent::Resized(_)) {
-                    sync_fullscreen(&window);
-                }
-            });
+            open_window(app, &windows, &identifier)?;
             Ok(())
         })
         .build(context)
-        .context("failed to run Snowblocks Tauri application")?
-        .run(move |_, event| {
-            // Before the next run starts, which this one may do itself.
-            if matches!(event, RunEvent::Exit) {
-                ending.end();
+        .context("failed to run Snowblocks Tauri application")?;
+    // Before it runs, because it otherwise comes to the front as it starts.
+    #[cfg(target_os = "macos")]
+    if hidden {
+        app.set_activation_policy(tauri::ActivationPolicy::Prohibited);
+    }
+    app.run(move |_, event| {
+        // Before the next run starts, which this one may do itself.
+        if matches!(event, RunEvent::Exit) {
+            ending.end();
+        }
+    });
+    Ok(())
+}
+
+/// The one window of the app, with the page inside.
+fn open_window(app: &tauri::App, config: &DesktopConfig, identifier: &str) -> anyhow::Result<()> {
+    let links = config.clone();
+    let windows = config.clone();
+    let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+        .title("Snowblocks")
+        .inner_size(1200.0, 800.0)
+        // As narrow as a phone, so that it fits beside another window.
+        .min_inner_size(400.0, 480.0)
+        .center()
+        .resizable(true)
+        .visible(!config.is_hidden())
+        .focused(!config.is_hidden())
+        .initialization_script(DesktopConfig::init_script())
+        .on_navigation(move |url| follow(url, |page| links.open_page(page)))
+        .on_new_window(move |url, _| {
+            follow(&url, |page| windows.open_page(page));
+            NewWindowResponse::Deny
+        })
+        .on_download(|_, _| false)
+        .on_page_load(|window, page| {
+            if page.event() == PageLoadEvent::Finished {
+                sync_fullscreen(&window);
             }
         });
+
+    #[cfg(target_os = "macos")]
+    {
+        // Centre the system's buttons in Station's 40px title bar. Tauri cannot move them
+        // later, so the lower bar of the compact look lines up with them in `globals.css`.
+        builder = builder
+            .title_bar_style(tauri::TitleBarStyle::Overlay)
+            .hidden_title(true)
+            .traffic_light_position(tauri::LogicalPosition::new(14.0, 22.0))
+            .allow_link_preview(false);
+    }
+    if config.has_profile() {
+        builder = isolate(builder, identifier, app.path().app_local_data_dir()?);
+    }
+    if let Some(icon) = app.default_window_icon().cloned() {
+        builder = builder.icon(icon)?;
+    }
+
+    let window = builder.build()?;
+    window.clone().on_window_event(move |event| {
+        if matches!(event, WindowEvent::Resized(_)) {
+            sync_fullscreen(&window);
+        }
+    });
     Ok(())
 }
 

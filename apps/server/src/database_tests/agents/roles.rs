@@ -15,7 +15,6 @@ type Expected = [&'static str; 4];
 
 const EVERYONE: Expected = [OK, OK, OK, OK];
 const MANAGERS: Expected = [OK, OK, NO, NO];
-const OWNER: Expected = [OK, NO, NO, NO];
 /// All of these are members, and none of them administers the instance.
 const NOBODY_HERE: Expected = [NO, NO, NO, NO];
 
@@ -59,15 +58,9 @@ fn steps(member: &Person, invitations: &[Value]) -> Vec<(&'static str, Value, Ex
             json!({ "member": member, "role": "viewer" }),
             MANAGERS,
         ),
-        (
-            "member_role",
-            json!({ "member": member, "role": "admin" }),
-            OWNER,
-        ),
         ("member_remove", json!({ "member": member }), MANAGERS),
         ("invite_list", json!({}), MANAGERS),
         ("invite_create", json!({ "role": "editor" }), MANAGERS),
-        ("invite_create", json!({ "role": "admin" }), OWNER),
         (
             "invite_renew",
             json!({ "invitation": invitations[0] }),
@@ -214,7 +207,7 @@ async fn an_agent_says_where_its_person_hands_over_or_deletes_a_workspace() {
     let (kept, _) = call(&door, &owner, "workspace_list", json!({})).await;
     assert_eq!(kept["workspaces"][0]["role"], "owner", "{kept}");
     // Whatever else leads there says the same, and names no tool that is not there.
-    let own = json!({ "member": business.owner.membership.to_string(), "role": "admin" });
+    let own = json!({ "member": business.owner.membership.to_string(), "role": "viewer" });
     for (tool, given) in [("workspace_leave", json!({})), ("member_role", own)] {
         let (answer, failed) = call(&door, &owner, tool, given).await;
         assert!(failed, "{answer}");
@@ -222,4 +215,44 @@ async fn an_agent_says_where_its_person_hands_over_or_deletes_a_workspace() {
         assert!(next.contains(&place("transfer")), "{tool}: {next}");
         assert!(!next.contains("workspace_"), "{tool}: {next}");
     }
+}
+
+/// An Admin can let in others, so each way to make one stays with the person.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn no_agent_makes_someone_an_admin() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let member = joins(&door.db, &business, "editor").await;
+    let owner = agent(&door, &business.owner).await;
+    let invitations = invited(&door, &owner).await;
+    // As if the person had made it.
+    sqlx::query!(
+        "UPDATE invitations SET role = 'admin' WHERE workspace_id = $1",
+        business.workspace
+    )
+    .execute(door.db.pool().unwrap())
+    .await
+    .unwrap();
+    let before = call(&door, &owner, "invite_list", json!({})).await.0;
+    let member = member.membership.to_string();
+    for (tool, given) in [
+        ("invite_create", json!({ "role": "admin" })),
+        ("invite_renew", json!({ "invitation": invitations[0] })),
+        ("member_role", json!({ "member": member, "role": "admin" })),
+    ] {
+        let (answer, failed) = call(&door, &owner, tool, given).await;
+        assert!(failed, "{tool}: {answer}");
+        assert_eq!(answer["error"], "only_the_person", "{tool}: {answer}");
+        let command = format!("snowblocks {} in a terminal", tool.replacen('_', " ", 1));
+        let next = answer["next"].as_str().unwrap();
+        assert!(next.contains(&command), "{tool}: {next}");
+        assert!(answer["link"].is_null(), "{tool}: {answer}");
+    }
+    let after = call(&door, &owner, "invite_list", json!({})).await.0;
+    assert_eq!(after["invitations"], before["invitations"]);
+    let team = call(&door, &owner, "member_list", json!({})).await.0;
+    let team = team["members"].as_array().unwrap();
+    let theirs = team.iter().find(|one| one["membership_id"] == member);
+    assert_eq!(theirs.unwrap()["role"], "editor");
 }

@@ -91,6 +91,11 @@ pub trait Voice: Sync {
     fn written<'a>(&self, text: &'a str, _ours: &'a str) -> &'a str {
         text
     }
+
+    /// Whether whoever calls is an agent and not the person it acts for.
+    fn is_agent(&self) -> bool {
+        false
+    }
 }
 
 pub trait Client: Sync {

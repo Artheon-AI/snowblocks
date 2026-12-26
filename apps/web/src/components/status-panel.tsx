@@ -20,24 +20,50 @@ export const late = "animate-[sb-fade-in_150ms_ease-out_500ms_backwards]";
 /** The frame while nobody knows yet what belongs in it. */
 export function Waiting() {
   return (
-    <StatusPanel>
+    <Frame>
       <p role="status" className={`text-center text-text-2 ${late}`}>
         Checking your access…
       </p>
-    </StatusPanel>
+    </Frame>
   );
 }
 
-export function StatusPanel({ children, header }: { children: ReactNode; header?: ReactNode }) {
+/** One thing at a time on a card: its title, and under it what to do. */
+export function StatusPanel({
+  above,
+  header,
+  children,
+  footer,
+}: {
+  /** What is not about this one thing: where this is, or the way back. */
+  above?: ReactNode;
+  header?: ReactNode;
+  children?: ReactNode;
+  /** Another way on, or who is signed in. */
+  footer?: ReactNode;
+}) {
+  return (
+    <Frame titled={!!(above || header)}>
+      {above}
+      <div className="surface-card flex min-w-0 flex-col gap-4 rounded-xl p-5">
+        {header}
+        {children}
+      </div>
+      {footer}
+    </Frame>
+  );
+}
+
+/** The middle of an otherwise empty window. */
+export function Frame({ children, titled = false }: { children?: ReactNode; titled?: boolean }) {
   return (
     <main className="flex min-h-dvh flex-col bg-panel sm:bg-frame sm:p-(--inset)">
       <WindowBar />
       <div className="flex min-w-0 flex-1 items-center justify-center px-4 py-6 sm:surface-panel sm:rounded-panel">
         <section
-          aria-labelledby={header ? "status-title" : undefined}
+          aria-labelledby={titled ? "status-title" : undefined}
           className="flex w-full min-w-0 max-w-sm flex-col gap-4"
         >
-          {header}
           {children}
         </section>
       </div>

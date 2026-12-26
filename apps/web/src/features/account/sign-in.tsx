@@ -69,11 +69,7 @@ export function SignIn({
   }
 
   return (
-    <form
-      className="surface-card flex flex-col gap-4 rounded-xl p-4"
-      method="post"
-      onSubmit={(event) => void submit(event)}
-    >
+    <form className="flex flex-col gap-4" method="post" onSubmit={(event) => void submit(event)}>
       {(["username", "password"] as const).map((name) => (
         <label key={name} className="flex flex-col gap-1.5 font-medium">
           {name === "username" ? "Username or email" : "Password"}

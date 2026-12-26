@@ -6,7 +6,7 @@ import { useRef, useState, type ReactNode, type SubmitEvent } from "react";
 import { heldUp } from "@/components/field";
 import { Page } from "@/components/landing";
 import { called, PersonName, type Person } from "@/components/person";
-import { StatusPanel } from "@/components/status-panel";
+import { Frame } from "@/components/status-panel";
 import { Button } from "@/components/ui/button";
 import { accountFields, AccountFields } from "@/features/account/account-fields";
 import { changeSession } from "@/features/account/session";
@@ -180,12 +180,12 @@ export function Join({
 
   if (preview.isPending)
     return (
-      <StatusPanel>
+      <Frame>
         <p role="status" className="text-center text-text-2">
           Checking the invitation…
         </p>
         {who}
-      </StatusPanel>
+      </Frame>
     );
   const { data } = preview;
   const retry = (
@@ -299,7 +299,7 @@ export function Join({
             noValidate
             onChange={() => (form.current = undefined)}
             onSubmit={(event) => void create(event)}
-            className="surface-card flex flex-col gap-4 rounded-xl p-4"
+            className="flex flex-col gap-4"
           >
             <h2 className="type-title text-lg">Create your account</h2>
             <AccountFields {...{ fields, failure: problem }} pending={!!busy} />

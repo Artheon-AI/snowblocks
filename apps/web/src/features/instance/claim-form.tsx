@@ -99,7 +99,7 @@ export function ClaimForm({
       method="post"
       noValidate
       onSubmit={(event) => void submit(event)}
-      className="surface-card flex flex-col gap-4 rounded-xl p-4"
+      className="flex flex-col gap-4"
     >
       <AccountFields {...{ fields: linked ? accountFields : fields, failure, pending }} />
       {failure === "cookies" && (

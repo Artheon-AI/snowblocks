@@ -53,7 +53,7 @@ export function SignedInAs({
     }
   }
   return (
-    <footer className="flex flex-col gap-1 border-t border-hair pt-3 text-text-2">
+    <footer className="flex flex-col gap-1 px-1 text-text-2">
       <div className="flex flex-wrap items-center justify-between gap-x-4">
         <p className="wrap-anywhere">
           Signed in as <strong className="text-foreground">{called(person)}</strong>

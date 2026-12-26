@@ -197,7 +197,7 @@ export function InstanceGate({
     state.instance_id !== request.instance
   )
     return (
-      <StatusPanel header={header}>
+      <StatusPanel above={header}>
         <div role="alert" className="flex flex-col gap-1">
           <h2 className="type-title text-lg">The app asked for a different instance</h2>
           <p className="text-text-2">
@@ -353,7 +353,20 @@ export function InstanceGate({
   const leaving = joining || (creating && state?.status !== "setup_required");
   return (
     <StatusPanel
-      header={
+      footer={
+        !joining &&
+        !creating &&
+        !request &&
+        !terminal &&
+        !agent &&
+        // Before the first account nobody can have been invited.
+        (state?.status === "claimed" || state?.status === "session_ended") && (
+          <Link to="/join" className={cn(buttonVariants({ variant: "ghost" }), "max-sm:h-11")}>
+            Join or create a workspace
+          </Link>
+        )
+      }
+      above={
         <>
           {leaving && <Leave />}
           {(!leaving || failed || desktop) && header}
@@ -489,17 +502,6 @@ export function InstanceGate({
           }}
         />
       )}
-      {!joining &&
-        !creating &&
-        !request &&
-        !terminal &&
-        !agent &&
-        // Before the first account nobody can have been invited.
-        (state?.status === "claimed" || state?.status === "session_ended") && (
-          <Link to="/join" className={cn(buttonVariants({ variant: "ghost" }), "max-sm:h-11")}>
-            Join or create a workspace
-          </Link>
-        )}
     </StatusPanel>
   );
 }

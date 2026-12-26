@@ -6,6 +6,7 @@ use crate::action::{WORKSPACE, said};
 use crate::client::{Client, Question, Risk};
 use crate::lookup::{Lookup, one};
 use crate::meaning::fill;
+use crate::member::ADMIN;
 use crate::operations::Values;
 use crate::outcome::{Outcome, Problem};
 use crate::text;
@@ -184,6 +185,26 @@ impl<'a> Work<'a> {
         }
         let next = self.standing(self.client.voice().advice().someone_else);
         Err(Problem::new("forbidden", self.said(who), next).into())
+    }
+
+    /// Stop an agent that would make someone an Admin. Such a person can let in others and take
+    /// away what everyone works with, and a program does not always ask before it calls a tool.
+    /// `command` is how the person does it.
+    ///
+    /// # Errors
+    /// Fails if this is an agent and the role is Admin.
+    pub fn gives(&self, role: &str, command: &str) -> Result<(), Problem> {
+        if role != ADMIN || !self.client.voice().is_agent() {
+            return Ok(());
+        }
+        Err(Problem::new(
+            "only_the_person",
+            "No agent can make someone an Admin, so nothing was done.",
+            format!(
+                "Tell your person to do it: in Settings, Workspace, or with snowblocks {command} \
+                 in a terminal."
+            ),
+        ))
     }
 
     /// Whether the person confirmed by this name what nobody can take back.

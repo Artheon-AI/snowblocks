@@ -72,11 +72,14 @@ jobs:
             run: just typecheck lint-web
 
           - name: Web tests and build
-            run: just test-web web-build
+            run: bun run --cwd apps/web test && just web-build
 
       - parallel:
           - name: API check
             run: just check-api
+
+          - name: API client tests against the server
+            run: bun run --cwd packages/api-client test
 
           - name: Rust tests
             run: just test-rust

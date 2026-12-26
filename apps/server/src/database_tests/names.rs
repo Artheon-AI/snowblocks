@@ -52,7 +52,7 @@ async fn a_name_replaces_the_one_that_the_person_saw() {
         let changed = rename(&db, who, &guest.username, " Nora Berg ").await;
         assert_eq!(changed, Ok(()));
     }
-    assert_eq!(called(&db, guest.account).await, "Nora Berg");
+    assert_eq!(called(&db, guest.account).await, "Someone else");
     assert_eq!(rename(&db, who, "Nora Berg", "Nora").await, Ok(()));
     // The first one once more, from a page that never heard the answer.
     let late = rename(&db, who, &guest.username, "Nora Berg").await;

@@ -80,7 +80,7 @@ A tool can end what its own agent works with, or do something that nobody can un
 
 - **The last two rows are marked**, with `anthropic/requiresUserInteraction` beside the usual hint for something destructive. Snowblocks does not ask by itself and has no argument to confirm, because an agent would answer for its person.
 - **`invite_create`, `invite_renew` and `member_role` are marked in the same way.** Someone gets in with them or can do more. A stranger who got in like that stays when the agent is disconnected and the password is new.
-- **The marks only help in programs that respect them.** One that does not may ask nobody, and Snowblocks cannot tell. So each of these tools says in its description what it does, and a test wants that sentence. The person finds the same rule in [the documentation](../accounts.md#let-an-agent-work-for-you).
+- **The marks only help in programs that respect them.** One that does not may ask nobody, and Snowblocks cannot tell. We tried it with real models: Claude Code and Codex stopped at `invite_create`, also with every tool allowed before. ChatGPT made the invitation, and `openWorldHint` beside the others did not change that. So each of these tools says in its description what it does, and a test wants that sentence. The person finds the same rule in [the documentation](../accounts.md#let-an-agent-work-for-you).
 - **No tool stops a link for a new password.** It would take access away, but who can get back into an account stays entirely with people.
 - **`invite_create` lets someone in, but only as themselves**, into one workspace, with a role that the person may give. Someone sees the invitation in the list and can revoke it.
 

@@ -343,7 +343,10 @@ fn refused(why: &Refusal) -> Problem {
             "Do not use it. Try again later, and report it if it stays like this.",
         ),
     };
-    Problem::new(error, format!("{why} Nothing was changed."), next)
+    // Some reasons end with what another program said, such as a status.
+    let why = why.to_string();
+    let why = why.trim_end_matches('.');
+    Problem::new(error, format!("{why}. Nothing was changed."), next)
 }
 
 /// macOS lets only the program that saved a session read it without a question, and the new one is
@@ -453,6 +456,22 @@ fn is_due(folder: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refusal_ends_each_sentence_once() {
+        let said = |why| refused(&why).message;
+        let status = Refusal::NoAnswer("https://example.com says 404 Not Found".to_owned());
+        assert_eq!(
+            said(status),
+            "Nothing answered where the releases are: https://example.com says 404 Not Found. \
+             Nothing was changed."
+        );
+        assert_eq!(
+            said(Refusal::Unsigned),
+            "The list of versions is not signed, so nothing in it can be trusted. \
+             Nothing was changed."
+        );
+    }
 
     #[test]
     fn a_program_knows_what_removes_it() {

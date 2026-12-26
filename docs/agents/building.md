@@ -4,7 +4,7 @@ For whoever runs a spec, delegates a ticket or finishes a pull request.
 
 ## Start
 
-Work in a checkout of your own with a clean `git status`, and note the base commit. Give an implementer pointers: the ticket, the part of the spec it belongs to and the commits it builds on. Tickets that do not block each other run side by side, each in its own worktree. `just worktree NAME` makes one from the current commit, with the dependencies that this checkout has compiled. So build here first, with `just check`.
+Work in a checkout of your own with a clean `git status`, and note the base commit. Give an implementer pointers: the ticket, the part of the spec it belongs to and the commits it builds on. Tickets that do not block each other run side by side, each in its own worktree. `just worktree NAME` makes one from the current commit, on a Mac with the dependencies that this checkout has compiled. So build here first, with `just check`.
 
 ## Each ticket
 

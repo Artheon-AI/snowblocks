@@ -241,7 +241,8 @@ export async function checkBlockCommands(database: Postgres) {
         onNote: () => ready[i]!.resolve(),
       }),
     );
-    await Promise.all(ready.map(({ promise }) => promise));
+    const ended = watching.map(async (one) => assert.fail(`It ended early: ${(await one).output}`));
+    await Promise.race([Promise.all(ready.map(({ promise }) => promise)), ...ended]);
     const shared = await paste(stop.next_command!);
     assert.equal(shared.code, 0, shared.output);
     const answer = JSON.parse(shared.output) as Changed;

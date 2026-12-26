@@ -11,6 +11,7 @@ pub struct DesktopConfig {
     explicit: bool,
     profile: Option<String>,
     browser: Option<String>,
+    hidden: bool,
     own_server: Option<Place>,
 }
 
@@ -44,6 +45,8 @@ impl DesktopConfig {
         }
         // Keeps synthetic sign-ins out of the browser a person normally uses.
         let browser = get_var("SNOWBLOCKS_DESKTOP_BROWSER").filter(|_| profile.is_some());
+        // A test on somebody's Mac needs the whole app, but not its window in front of their work.
+        let hidden = profile.is_some() && get_var("SNOWBLOCKS_DESKTOP_HIDDEN").is_some();
         // Nor does a test ever touch the server of a person. Without a place it has none.
         let own_server = if profile.is_some() {
             let name = get_var("SNOWBLOCKS_OWN_SERVER");
@@ -80,6 +83,7 @@ impl DesktopConfig {
             explicit,
             profile,
             browser,
+            hidden,
             own_server,
         })
     }
@@ -133,6 +137,12 @@ impl DesktopConfig {
     /// A test only looks for versions where it says so, and never where ours are.
     pub(crate) fn may_ask_for_updates(&self) -> bool {
         !self.has_profile() || env("SNOWBLOCKS_RELEASES").is_some()
+    }
+
+    /// Whether a test asked for an app without a window on screen. A person's app always shows its own.
+    #[must_use]
+    pub const fn is_hidden(&self) -> bool {
+        self.hidden
     }
 
     pub(crate) const fn has_profile(&self) -> bool {

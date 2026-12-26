@@ -10,7 +10,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 // Runs the real desktop app of a Mac, from wherever it lies, in a profile of its own with two
 // instances that are only here. It is signed in to both, with sessions in the real Keychain. The
-// app starts hidden and behind everything, and nothing of it stays.
+// app starts without a window on screen, and nothing of it stays.
 
 const bundle = "ai.artheon.snowblocks";
 const quiet = (command: string, ...args: string[]) =>
@@ -96,6 +96,7 @@ export async function appTrial(temp: string) {
     const settings = {
       SNOWBLOCKS_DESKTOP_PROFILE: profile,
       SNOWBLOCKS_DESKTOP_BROWSER: "/usr/bin/true",
+      SNOWBLOCKS_DESKTOP_HIDDEN: "1",
       SNOWBLOCKS_RELEASES: releases,
       NO_COLOR: "1",
     };

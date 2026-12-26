@@ -74,6 +74,9 @@ jobs:
           - name: Web tests and build
             run: bun run --cwd apps/web test && just web-build
 
+      - name: Trial, the programs
+        run: stat -c '%n %i %z' target/debug/snowblocks target/debug/snowblocks-server; du -sh target ~/.cargo/registry; nproc; uptime
+
       - parallel:
           - name: API check
             run: just check-api
@@ -95,3 +98,6 @@ jobs:
 
           - name: Blocks journey
             run: just build-rust && node apps/web/test/instance.mts --only=block-commands
+
+      - name: Trial, the programs after
+        run: stat -c '%n %i %z' target/debug/snowblocks target/debug/snowblocks-server; du -sh target ~/.cargo/registry; nproc; uptime

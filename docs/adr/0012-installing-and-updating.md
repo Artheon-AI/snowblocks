@@ -125,7 +125,7 @@ One file starts Snowblocks from our image, with the official images of PostgreSQ
 - **It signs before the last tests.** Programs for people refuse everything that this key did not sign. To test exactly what goes out, it has to be signed.
 - **A public release never changes.** Every step looks at what is there, so the job can run again after a failure. A mistake gets a higher version.
 - **Homebrew gets the same files** from a tap that the release writes anew each time.
-- **The desktop app has only a signature without a name**, because Apple's costs an account with them. People allow it once by hand.
+- **The desktop app has only a signature without a name**, because Apple's costs an account with them. People allow it once by hand. Until it has one, another program that runs as the same person could get its sign-ins, and the read me says so.
 
 ### The systems are apart from the steps
 

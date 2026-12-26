@@ -10,6 +10,7 @@ import { type Machine, machines, open, reachable, say, tooOld, withDocker } from
 import { runsWithCompose } from "./compose.ts";
 import { runsOnThisMac, servesFromThisMac } from "./mac.ts";
 import { done, installed, line, type Place } from "./on-machine.ts";
+import { hasNext } from "./next.ts";
 import { hasNotes } from "./notes.ts";
 import { type SystemName, systemNames } from "./pins.ts";
 import { problems } from "./publishable.ts";
@@ -328,6 +329,16 @@ async function on(name: string, what: string, checks: Check[]) {
   const seconds = Math.round((performance.now() - started) / 1000);
   console.log(`  ${name}, ${what}: ${String(seconds)}s`);
 }
+function updating(name: string) {
+  if (name === "debian-12")
+    return [
+      on(name, "an update interrupted", [isEndedAtAnyMoment]),
+      on(name, "an update in the app", [updatesInTheApp]),
+    ];
+  if (name === "debian-13") return [on(name, "an update", [updatesAServer])];
+  if (name === "ubuntu-26.04") return [on(name, "an update that stopped", [finishesAnUpdate])];
+  return [];
+}
 /** Each on a clean machine of its own, side by side. */
 function onMachine(name: string) {
   if (name === withDocker) return [on(name, "Compose", [runsWithCompose])];
@@ -337,7 +348,7 @@ function onMachine(name: string) {
       on(name, "files", [...checks, appIsWhole]),
       on(name, "a server", [runsOnThisMac]),
       on(name, "Tailscale", [servesFromThisMac]),
-      on(name, "an update", [updatesOnThisMac]),
+      ...(hasNext() ? [on(name, "an update", [updatesOnThisMac])] : []),
     ];
   const files = on(name, "files", checks);
   // The two systems that have nothing but wget are also those where somebody types.
@@ -348,10 +359,7 @@ function onMachine(name: string) {
   ];
   if (name === "debian-12")
     all.push(on(name, "setup interrupted", [survivesInterruptions, takesAProxy, finishesHalves]));
-  if (name === "debian-12") all.push(on(name, "an update interrupted", [isEndedAtAnyMoment]));
-  if (name === "debian-13") all.push(on(name, "an update", [updatesAServer]));
-  if (name === "debian-12") all.push(on(name, "an update in the app", [updatesInTheApp]));
-  if (name === "ubuntu-26.04") all.push(on(name, "an update that stopped", [finishesAnUpdate]));
+  if (hasNext()) all.push(...updating(name));
   if (name === "ubuntu-24.04") {
     all.push(on(name, "Tailscale", [reachesThroughTailscale]));
     all.push(on(tooOld, "setup", [refusesOldSystem]));
@@ -363,6 +371,8 @@ try {
   console.log(`Snowblocks ${version} at ${release.commit}`);
   notForPublishing();
   await programsRefuse(`http://${bind}:${String(files.port)}`);
+  // The checks of a pull request and `just test-release` have one.
+  if (!hasNext()) console.log("  No version after this one was built, so no update is tried.");
   const chosen = machines.filter((name) => !names.length || names.includes(name));
   const results = await Promise.allSettled(chosen.flatMap(onMachine));
   const wrong = results.flatMap((result) =>

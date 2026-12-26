@@ -20,6 +20,9 @@ export const broken = {
   notes: path.join(place, "broken/made"),
 };
 
+/** Whether it was built. A release is only tried by itself, because nobody signs this one with its key. */
+export const hasNext = () => existsSync(path.join(newer.output, "versions.json"));
+
 /** Every change of the database so far has a number far below this one. */
 const migration = "apps/server/migrations/999_for_tests.sql";
 /**

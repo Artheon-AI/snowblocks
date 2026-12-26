@@ -61,7 +61,7 @@ One file, `update.json`, says at which step it is and whether anybody may come i
 Somebody who runs a server for five people does not follow our releases. So the server looks for them, and they decide when nobody can work for a minute.
 
 - **Looking gives nothing away.** It fetches the list that `install.sh` and the update service use, with no version, name or number in the request. Only the address of the server and the time are left, which GitHub sees of everyone. That is why it can be on from the start, and why the documentation says it and how to turn it off.
-- **Nothing from the internet is believed without our signature**, not even the text that says what is new. The app shows that text as text, and the page it leads to is made from the version, not taken from the list.
+- **Nothing from the internet is believed without our signature**, not even the text that says what is new. The command line shows it as plain text. Settings only leads to the page about that version, and its address is made from the version, not taken from the list.
 - **Only administrators of the instance know of it.** The server refuses everybody else, also when they ask it without the app. A version tells a stranger which holes are open, and a member could do nothing about it.
 - **Each version is said once to each administrator.** That they dismissed it is in the database, so another device of theirs stays quiet too. A failed update is a notice of its own.
 - **The button leaves the request that the command leaves.** It names no version, so nobody can be made to install another one.

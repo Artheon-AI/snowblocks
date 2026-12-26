@@ -30,7 +30,7 @@ export const suites: Record<string, Suite> = {
   "test-rust-nextest": { after: ["build-rust"] },
   "test-database": { after: ["build-rust"], servers: 1 },
   "lint-rust": { after: ["build-rust"] },
-  "lint-rust-early": { after: ["build-rust"], unused: /^warning: (?!`)/ },
+  "lint-rust-early": { after: ["build-rust"], unused: /^warning: / },
   "check-api": { after: ["build-rust"] },
   "test-api-client": { after: ["build-rust"] },
   "test-rust-doc": { after: ["build-rust"] },

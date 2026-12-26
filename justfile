@@ -22,6 +22,11 @@ test-all *names:
 journey name: build-rust web-build
     node apps/web/test/instance.mts --only={{name}}
 
+# Make a worktree beside the main checkout, on a new branch and with everything built, from this commit or another one.
+[no-exit-message]
+worktree name commit="HEAD":
+    @bun scripts/worktree.ts {{quote(name)}} {{quote(commit)}}
+
 # Verify pinned or equivalent prerequisite tool versions.
 check-tools:
     ./scripts/check-tools.sh
@@ -122,11 +127,11 @@ lint:
 
 # Strict Rust Clippy and Cargo lints on portable default workspace members.
 lint-rust:
-    CARGO_BUILD_WARNINGS=deny cargo clippy --locked --all-targets -- -D warnings
+    CARGO_BUILD_WARNINGS=deny cargo clippy --locked --all-targets
 
 # The same while you build: unused code is only a warning.
 lint-rust-early:
-    cargo clippy --locked --all-targets -- -D warnings --force-warn dead_code --force-warn unused_imports --force-warn unused_variables --force-warn unused_mut
+    @bun scripts/lint-rust-early.ts
 
 # Fast edit-time frontend lint (Oxlint without type-aware pass).
 lint-web-fast:

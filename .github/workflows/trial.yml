@@ -1,0 +1,50 @@
+name: Trial of the refresh
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cache-refresh-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  refresh-trusted-cache:
+    name: Refresh trusted dependency cache
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # As in ci.yml, or its build cannot use the cache.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Activate pinned Rust toolchain
+        run: |
+          rustup show active-toolchain
+          rustc --version
+          cargo --version
+
+      - name: Warm pinned Mise tools cache
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          cache: true
+          cache_save: true
+          minimum_release_age: 3d
+          persist_github_token: false
+
+      - name: Keep compiled Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: snowblocks-cargo-deps
+          cache-bin: "false"
+          save-if: "true"
+
+      - name: Compile the locked dependencies
+        run: cargo build --locked --all-targets

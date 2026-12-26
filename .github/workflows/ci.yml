@@ -58,7 +58,7 @@ jobs:
             with:
               shared-key: snowblocks-cargo-deps
               cache-bin: "false"
-              save-if: "true"
+              save-if: "false"
 
           - name: Install locked workspace dependencies
             run: just check-locked

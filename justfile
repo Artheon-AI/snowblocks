@@ -16,8 +16,9 @@ verify:
 check-tools:
     ./scripts/check-tools.sh
 
-# Install the locked Bun dependencies, and refuse a lock file that does not fit.
+# Install the locked Bun dependencies, and refuse a lock file that is missing or does not fit.
 check-locked:
+    @test -s bun.lock || { echo "Missing or empty bun.lock. Restore the committed one." >&2; exit 1; }
     bun install --frozen-lockfile
 
 # Verify committed OpenAPI schema and generated TypeScript types match the Rust server.

@@ -15,7 +15,7 @@ use crate::keychain::{self, Keychain};
 use crate::meaning::once;
 use crate::outcome::Problem;
 
-const FILE: &str = "sign-ins.json";
+pub(crate) const FILE: &str = "sign-ins.json";
 
 /// Someone who signed in, and where. It belongs to this address and to the instance that was
 /// there, and to nothing else.

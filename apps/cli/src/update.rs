@@ -19,7 +19,7 @@ use crate::app::{Call, quoted};
 use crate::outcome::{Outcome, Problem};
 use crate::output::{self, Here};
 use crate::program::Program;
-use crate::store::Store;
+use crate::store::{self, Store};
 use crate::text::Text;
 use crate::{api, server, setup};
 
@@ -127,11 +127,11 @@ impl Copy {
 /// The command that removes this program, if it is known how it got here.
 pub(crate) fn removes_it() -> Option<String> {
     let own = std::env::current_exe().and_then(fs::canonicalize).ok()?;
-    removes(&own)
+    removes(&own, |name| std::env::var_os(name).map(PathBuf::from))
 }
 
 /// By its place alone, because an administrator who removes the server has another home folder.
-fn removes(own: &Path) -> Option<String> {
+fn removes(own: &Path, set: impl Fn(&str) -> Option<PathBuf>) -> Option<String> {
     if matches!(Copy::of(own, None), Copy::Homebrew) {
         return Some("brew uninstall snowblocks".to_owned());
     }
@@ -142,7 +142,13 @@ fn removes(own: &Path) -> Option<String> {
     let home = folder.ancestors().nth(3)?;
     let link = home.join(".local/bin/snowblocks");
     // What someone signed in to. Without any there may be none.
-    let settings = home.join(".config/snowblocks");
+    let set = |name| set(name).filter(|folder| folder.is_absolute());
+    let settings = match (set("SNOWBLOCKS_CONFIG_DIR"), set("XDG_CONFIG_HOME")) {
+        // Something else can be in a folder that they named, so only our file goes.
+        (Some(own), _) => own.join(store::FILE),
+        (None, Some(all)) => all.join("snowblocks"),
+        (None, None) => home.join(".config/snowblocks"),
+    };
     let all = [link.as_path(), folder, &settings].map(|one| quoted(&one.display().to_string()));
     Some(format!("rm -rf {}", all.join(" ")))
 }
@@ -448,7 +454,7 @@ mod tests {
 
     #[test]
     fn a_program_knows_what_removes_it() {
-        let removes = |own: &str| removes(Path::new(own));
+        let removes = |own: &str| removes(Path::new(own), |_| None);
         assert_eq!(
             removes("/home/nora/.local/share/snowblocks/versions/1.2.0/snowblocks").as_deref(),
             Some(
@@ -465,5 +471,20 @@ mod tests {
             None
         );
         assert_eq!(removes("/opt/snowblocks/versions/1.2.0/snowblocks"), None);
+    }
+
+    #[test]
+    fn it_removes_what_someone_signed_in_to_from_where_that_is() {
+        let removes = |names: &[&str]| {
+            let own = Path::new("/home/nora/.local/share/snowblocks/versions/1.2.0/snowblocks");
+            let set = |name: &str| names.contains(&name).then(|| "/home/nora/own".into());
+            super::removes(own, set).unwrap()
+        };
+        let all = "rm -rf /home/nora/.local/bin/snowblocks /home/nora/.local/share/snowblocks";
+        let one = removes(&["XDG_CONFIG_HOME"]);
+        assert_eq!(one, format!("{all} /home/nora/own/snowblocks"));
+        // It can hold something else, so only the file goes.
+        let one = removes(&["SNOWBLOCKS_CONFIG_DIR", "XDG_CONFIG_HOME"]);
+        assert_eq!(one, format!("{all} /home/nora/own/sign-ins.json"));
     }
 }

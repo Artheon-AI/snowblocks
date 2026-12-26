@@ -130,9 +130,9 @@ lint-web-fast:
 lint-web:
     bun run lint:type-aware
 
-# Check Rust dependency advisories, licenses, bans, and sources with cargo-deny.
-deny-rust:
-    cargo deny --locked check
+# Check Rust dependency advisories, licenses, bans, and sources with cargo-deny, or only what you name.
+deny-rust *what:
+    cargo deny --locked check {{what}}
 
 # Build portable Rust binaries (default workspace members).
 build-rust:
@@ -185,7 +185,7 @@ test-database *names:
 @snowblocks *args:
     cargo run --locked --quiet --package snowblocks-cli-dev -- "$@"
 
-# Run both snowblocks programs against a real instance: operations by name, short commands, pictures, refusals, lost answers, signing in, several instances, other versions, the record and the seed.
+# Run both snowblocks programs against a real instance: operations by name, short commands, pictures, refusals, lost answers, signing in, several instances, other versions, a database that is away, the record and the seed.
 test-snowblocks: build-rust
     node apps/web/test/instance.mts --only=snowblocks
     node apps/web/test/instance.mts --only=block-commands
@@ -196,11 +196,52 @@ test-snowblocks: build-rust
     node apps/web/test/instance.mts --only=picture-commands
     node apps/web/test/instance.mts --only=address-commands
     node apps/web/test/instance.mts --only=levels
+    node apps/web/test/instance.mts --only=waiting-commands
     node apps/web/test/instance.mts --only=seed
 
 # Check server discovery, operator commands and interrupted local startup.
 test-launcher: build-rust
     bun scripts/test-postgres.ts
+
+# Build what a release would publish into target/release-files/out, signed with a key for tests. Publishes nothing. Takes names of systems (needs Docker).
+release-files *systems:
+    exec bun scripts/release/build.ts {{systems}}
+
+# Build only the packages for this computer and its containers, without imitating another processor (needs Docker).
+release-files-here:
+    exec bun scripts/release/build.ts --native
+
+# Say whether the files that were built may be published, and if not, why.
+[no-exit-message]
+check-publishable *options:
+    @bun scripts/release/publishable.ts {{options}}
+
+# Look through the notes for the next release. With a base, such as origin/main, ask for the one about your change.
+[no-exit-message]
+check-notes *base:
+    @bun scripts/release/notes.ts check {{base}}
+
+# Give the source the next version, such as 0.2.0, and join the notes that wait into its own. Changes files only.
+[no-exit-message]
+prepare-release version:
+    @bun scripts/release/notes.ts prepare {{version}}
+
+# Say whether PostgreSQL 17 or Caddy has a newer version than our packages.
+[no-exit-message]
+check-newer:
+    @bun scripts/release/newer.ts
+
+# Publish a small release to stand-ins: what may not go out, the order, and going on after an interruption.
+test-publish:
+    bun scripts/release/test-publish.ts
+
+# Install, update and remove the files that were built with the Homebrew of this Mac, from a tap that is only here. On demand.
+test-homebrew:
+    exec bun scripts/release/homebrew.ts
+
+# Install and run the released packages on clean Linux servers in containers, and on a Mac in a folder of its own. Takes names of machines (needs Docker).
+test-release *machines: release-files-here
+    exec bun scripts/release/test.ts {{machines}}
 
 # Prove that checkouts share the PostgreSQL servers of this computer, with stand-ins for the suites.
 test-queue:
@@ -286,7 +327,7 @@ setup-code:
     dir="$(mktemp -d /tmp/snowblocks-setup.XXXXXXXX)"
     trap 'rm -f "$dir/code"; rmdir "$dir"' ERR
     cargo run --locked --quiet --bin snowblocks-server -- --issue-setup-code "$dir/code"
-    echo "Open $dir/code privately. The code expires in ten minutes. Delete the file after use."
+    echo "Open $dir/code privately. The code expires in 30 minutes. Delete the file after use."
 
 # Reset an existing administrator and end all their sessions on this instance.
 recover-admin:

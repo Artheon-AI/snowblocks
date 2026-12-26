@@ -9,7 +9,7 @@ use crate::app::{App, Call};
 use crate::operations::Operation;
 use crate::outcome::{Outcome, PLACE, Problem};
 use crate::program::{Program, Words};
-use crate::{api, browser, instances, login, logout, output, status, table};
+use crate::{api, browser, instances, login, logout, output, server, setup, status, table};
 
 /// The part of help with the options that every command takes.
 pub const EVERYWHERE: &str = "Options for every command";
@@ -18,6 +18,7 @@ pub const EVERYWHERE: &str = "Options for every command";
 pub fn command(words: &Words, operations: &[Operation]) -> Command {
     Command::new("snowblocks")
         .bin_name(words.name)
+        .version(env!("CARGO_PKG_VERSION"))
         .about("Does in a running Snowblocks what a person can do there.")
         .after_help(format!(
             "{} COMMAND --help shows what one takes.\n\n\
@@ -58,6 +59,8 @@ pub fn command(words: &Words, operations: &[Operation]) -> Command {
             status::command(),
             browser::command(),
             instances::command(words.name),
+            setup::command(),
+            server::command(words.name),
         ])
         .subcommands(table::commands(words))
         .subcommand(api::command(words.name, operations))
@@ -87,6 +90,14 @@ pub async fn run(
             return status::run(program, operations, chosen(typed).1, call).await;
         }
         Some(instances::NAME) => return instances::run(program, chosen(typed).1),
+        Some(setup::NAME) => {
+            about_this_machine(typed)?;
+            return setup::run(program, chosen(typed).1, call).await;
+        }
+        Some(server::NAME) => {
+            about_this_machine(typed)?;
+            return server::run(program, chosen(typed), call).await;
+        }
         _ => {}
     }
     let app = App::connect(program, operations, typed, call)?;
@@ -156,6 +167,8 @@ pub fn read(
                 status::NAME,
                 browser::NAME,
                 instances::NAME,
+                setup::NAME,
+                server::NAME,
             ];
             let of_its_own = || {
                 own.into_iter()
@@ -178,6 +191,18 @@ pub fn chosen(typed: &ArgMatches) -> (String, &ArgMatches) {
         inner = typed;
     }
     (names.join(" "), inner)
+}
+
+/// Refuse `--on` where it means nothing: setup and the commands of the server change the machine they run on, whatever `--on` says.
+fn about_this_machine(typed: &ArgMatches) -> Result<(), Problem> {
+    let Some(address) = chosen(typed).1.get_one::<String>("on") else {
+        return Ok(());
+    };
+    Err(Problem::new(
+        "usage",
+        format!("This command is about the machine it runs on, and not about {address}."),
+        "Leave out --on to go on here. For another machine, run it there.",
+    ))
 }
 
 fn given(error: &clap::Error, kind: ContextKind) -> Option<&str> {
@@ -255,6 +280,27 @@ pub(crate) fn mistyped(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_about_this_machine_takes_no_other_snowblocks() {
+        let words = crate::Program::words(&crate::Released);
+        let refused = |line: &[&str]| {
+            let line = std::iter::once("snowblocks").chain(line.iter().copied());
+            let typed = crate::command(words, &[]).try_get_matches_from(line);
+            about_this_machine(&typed.unwrap()).err()
+        };
+        let elsewhere = "https://crm.example.com";
+        for line in [
+            &["setup", "--on", elsewhere][..],
+            &["--on", elsewhere, "server", "uninstall", "--yes"],
+            &["server", "status", "--on", elsewhere],
+        ] {
+            let problem = refused(line).unwrap_or_else(|| panic!("{line:?} was accepted"));
+            assert_eq!(problem.error, "usage");
+            assert!(problem.message.contains(elsewhere), "{}", problem.message);
+        }
+        assert!(refused(&["server", "status"]).is_none());
+    }
 
     #[test]
     fn a_group_lists_its_commands_and_guesses_none() {

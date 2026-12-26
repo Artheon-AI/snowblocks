@@ -331,7 +331,7 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   ]);
   // While the database is away nothing says to delete it.
   a.stop();
-  const away = await says(2, { state: "no_database" }, ["dev", "doctor"]);
+  const away = await says(2, { state: "starting" }, ["dev", "doctor"]);
   assert.doesNotMatch(away.next!, /fresh/);
   a.start();
   await running.stop();

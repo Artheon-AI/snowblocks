@@ -204,12 +204,15 @@ try {
     "build-rust",
     "web-build",
     "build-database-tests",
+    "release-files-here",
   ];
   writeFileSync(
     path.join(temp, "justfile"),
     [...new Set(recipes)]
       .map((name) => {
-        const note = /^build-|^web-/.test(name) ? "true" : `echo ${name} {{journeys}} >> ran`;
+        const note = /^build-|^web-|^release-/.test(name)
+          ? "true"
+          : `echo ${name} {{journeys}} >> ran`;
         return `${name} *journeys:\n    @test ! -e fails\n    ${note}\n`;
       })
       .join(""),

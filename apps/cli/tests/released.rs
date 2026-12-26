@@ -31,7 +31,7 @@ fn it_offers_nothing_for_development() {
             .any(|line| line.split_whitespace().next() == Some(name))
     };
     for command in [
-        "login", "logout", "status", "open", "instance", "api", "help",
+        "login", "logout", "status", "open", "instance", "setup", "server", "api", "help",
     ] {
         assert!(offers(command), "{command}: {help}");
     }
@@ -48,6 +48,13 @@ fn it_offers_nothing_for_development() {
         assert_eq!(code, Some(2), "{args:?}: {said}");
         assert!(said.contains(r#""error": "usage""#), "{args:?}: {said}");
     }
+}
+
+#[test]
+fn it_says_its_version() {
+    // Nothing else, because scripts read it.
+    let expected = format!("snowblocks {}\n", env!("CARGO_PKG_VERSION"));
+    assert_eq!(snowblocks(&["--version"]), (Some(0), expected));
 }
 
 #[test]
@@ -98,7 +105,12 @@ fn it_depends_on_nothing_of_ours() {
     own.dedup();
     assert_eq!(
         own,
-        ["snowblocks-cli", "snowblocks-local"],
+        [
+            "snowblocks-cli",
+            "snowblocks-local",
+            "snowblocks-release",
+            "snowblocks-setup"
+        ],
         "The released program may use these crates of ours and no others."
     );
 }

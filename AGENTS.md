@@ -59,6 +59,11 @@ When a correction repeats, add its rule here with a check. Drop a rule once its 
 | The feature map shows every command and operation, and the CLI takes what it shows. | A test in `apps/cli-dev/src/map.rs`, in `just verify` |
 | Whatever the command line suggests or asks names the instance and workspace it is about. | `apps/web/test/suggestions.mts`, in `just test-snowblocks` |
 | The program that people install holds nothing for development. | `apps/cli/tests/released.rs`, in `just verify` |
+| Whatever we pass on has its license in the package, starts on the systems we promise and names no folder of who built it. | `just release-files` stops otherwise |
+| Nothing that trusts the key for tests is published. | `just check-publishable`, tried in `just test-release` and `just test-publish` |
+| Only one step can read the release key, it runs none of our code, and no pull request reaches it. | `just check-ci` |
+| What is public never changes, and publishing can go on after an interruption. | `scripts/release/publish.ts`, tried in `just test-publish` |
+| A change that people get says so in one sentence for them. | `just check-notes`, in CI with the base of the pull request |
 | Nothing is saved after access ended. | `just test-database` |
 | Suites share one build. | `just test-all` |
 | All checkouts together stay below the PostgreSQL limit of macOS. A suite takes its turn before it starts a database. | `scripts/queue.ts`, `Postgres.disposable()`, `just test-queue` |

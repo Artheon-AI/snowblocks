@@ -4,6 +4,59 @@ Snowblocks is a workspace for solo founders, small teams and go-to-market (GTM) 
 
 It runs on your own machine or on a server of your own. Built-in apps, automation and AI are planned, and not here yet.
 
+There is no release yet, so nothing can be downloaded today. Until the first one, [start from a checkout](#getting-started-macos-and-linux).
+
+## Join a team
+
+Open the invitation link that somebody sent you and create your account. A browser is all you need, also on a phone.
+
+On a Mac with Apple silicon and macOS 15 or newer you can also use the desktop app. Until it has a certificate from Apple, another program that runs as you could get its sign-ins.
+
+```sh
+brew install --cask artheon-ai/tap/snowblocks-app
+```
+
+Apple has not checked this app, so macOS stops it the first time. Allow it once:
+
+1. Open Snowblocks and choose **Done**.
+2. Open **System Settings → Privacy & Security** and scroll down to **Security**.
+3. Choose **Open Anyway** beside Snowblocks and confirm it.
+
+Then paste your invitation link into the app.
+
+## Try it on this Mac
+
+On a Mac with Apple silicon and macOS 15 or newer, this sets up Snowblocks for you alone. It asks for your password, because it installs services. It ends with a link for your account, and nobody else can open it:
+
+```sh
+brew install artheon-ai/tap/snowblocks
+snowblocks setup --connect local
+```
+
+`snowblocks server uninstall` removes it again and says what happens to your data. From a checkout, `just fresh` starts it with two example companies and installs nothing.
+
+## Run it for a team
+
+On a server with Debian 12, Ubuntu 24.04 or newer, or on a Mac that stays where it is, one command installs everything and ends with a link for the first account. You need no domain.
+
+```sh
+curl -fsSL https://github.com/Artheon-AI/snowblocks/releases/latest/download/install.sh | sh
+```
+
+[Set up a server](docs/server.md) says what it does and what it asks. If you run your other services with Docker, [use Docker Compose](docs/compose.md).
+
+## Use it from a terminal or an agent
+
+`snowblocks` does in a terminal what people do in the app. People read text, and an agent or a script gets JSON. Install it on a Mac with the first line. On Linux, use the script above. It goes on to set up a server, so press Ctrl-C at its first question if you only want the command:
+
+```sh
+brew install artheon-ai/tap/snowblocks
+snowblocks login https://crm.example.com
+snowblocks --help
+```
+
+It asks you to allow the sign-in in your browser. [Sign in from a terminal](docs/accounts.md#sign-in-from-a-terminal) explains it, also for agents.
+
 ## Getting started (macOS and Linux)
 
 The portable suite needs no database, native desktop SDKs, release credentials or agent accounts. To run an instance, install PostgreSQL server tools locally. Snowblocks manages its own development database.
@@ -82,7 +135,7 @@ To test a server-only outage and recovery while the browser stays open, stop onl
 
 Open the web client at the address printed by `just dev`. On the server, run `just setup-code` in another terminal in the same checkout. For an independently managed database, use the same `SNOWBLOCKS_DATABASE_SOCKET` as the running server.
 
-Open the printed file path privately. Enter its code in the browser or the desktop app, choose a username and a password, enter your email address, and select **Create account**. Nothing is ever sent to that address. It is another name to sign in with. Delete the file after use. A code expires after ten minutes. Running the command again replaces any unused code. Once an administrator exists, the command cannot reopen registration.
+Open the printed file path privately. Enter its code in the browser or the desktop app, choose a username and a password, enter your email address, and select **Create account**. Nothing is ever sent to that address. It is another name to sign in with. Delete the file after use. A code expires after 30 minutes. Running the command again replaces any unused code. Once an administrator exists, the command cannot reopen registration.
 
 This first account is an administrator, and the next page asks for the name of your workspace. Return in the same browser profile on the same host to resume setup. The session lasts 30 days. Browsers share cookies across all ports of a host, so each instance names its session cookie after its installation ID, and one browser stays signed in to several of them. A browser still sends the cookies of all of them to each one. Use separate browser profiles for instances that should not trust each other. Any browser works that keeps cookies. If an administrator was already created, sign in with that account. The browser remembers the public installation ID at this origin when storage is available and asks before using a replacement. This check cannot prevent the browser from sending cookies to the host.
 
@@ -155,6 +208,10 @@ There is no work offline. What someone changes during an interruption stays on t
 A page reads the list of blocks with its position, and then asks for the changes after that position. After an interruption it goes on from the last change it has. However long that took, it reads the whole list again only when the instance cannot go on from there, because more than 200 changes that concern this person were made since or its history is another one. PostgreSQL wakes the waiting requests as soon as a change commits, see [004_announcements.sql](apps/server/migrations/004_announcements.sql). Each one then checks the session and the membership again before it answers. A waiting request holds no database connection.
 
 A page also notices when the instance went back to an earlier copy of its database, even if other changes were made since. It drops what is gone, says that the workspace was restored and leaves unsaved work to the person. [Go back to a copy of the database](docs/restore.md) says what has to be reset by hand. [Shared data](docs/shared-data.md) says what a new block has to do for all of this.
+
+### Set up a server
+
+`snowblocks setup` makes a machine with Debian 12, Ubuntu 24.04 or newer a server that others open over the internet, without a domain. A Mac that stays where it is works too, and [Tailscale](docs/server.md#through-tailscale) can take the place of a public address. It installs Snowblocks, a PostgreSQL and a Caddy as services and ends with a link for the first account. `snowblocks server` looks after it later: whether it runs, its logs, a lost password, and removing it. [Set up a server](docs/server.md) explains all of it, also for whoever has a proxy already. Whoever uses Docker can [run Snowblocks with Docker Compose](docs/compose.md) beside their other services. There is no release to download yet, so today both run only in `just test-release`. What follows is for an instance from a checkout.
 
 ### Open an instance from a phone
 
@@ -254,6 +311,8 @@ On the phone:
 
 If there is another administrator, they can [make a link for a new password](docs/accounts.md#someone-forgot-their-password), and you need nothing here.
 
+On a server that `snowblocks setup` made, run [`snowblocks server recover`](docs/server.md#an-administrator-lost-the-password). What follows is for an instance from a checkout.
+
 With the instance running, use `just recover-admin` on its host in the same checkout. Check the target first if you set `SNOWBLOCKS_DATABASE_SOCKET`. Access to that private PostgreSQL socket gives operator authority. Enter the username or email address of the administrator and a new password twice at the hidden password prompts. Use 15–256 characters, and no common password, repeated pattern or the name you entered.
 
 The reset replaces the password and ends every session for that administrator in one transaction. Other accounts and installations keep their credentials and sessions. Recovery creates no accounts or workspace memberships. Sign in again with the new password.
@@ -312,9 +371,9 @@ The numbers and rules are in `crates/local/src/levels.rs`, one set for all of th
 
 ### Readiness and migration recovery
 
-`GET /api/health` confirms only process reachability, names the source code that the server was built from, and says two [levels](#when-the-app-or-the-command-line-does-not-fit-the-server). `GET /api/readiness` returns `200` with a public `instance_id` and one of `setup_required`, `claimed`, `session_ended`, `signed_in` or `resume_setup`. A valid session returns its own account details. Only an administrator receives `resume_setup`. An expired or revoked cookie yields `session_ended` until the browser discards or replaces it. During migration the server returns `503` with `starting` and the browser automatically checks again. An unavailable installation returns `503` with only `needs_attention`. The ID follows the database when changing ports. It grants no access. Each response has an `x-request-id` for matching the request to this process's logs.
+`GET /api/health` confirms only process reachability, names the source code that the server was built from, and says two [levels](#when-the-app-or-the-command-line-does-not-fit-the-server). `GET /api/readiness` returns `200` with a public `instance_id` and one of `setup_required`, `claimed`, `session_ended`, `signed_in` or `resume_setup`. A valid session returns its own account details. Only an administrator receives `resume_setup`. An expired or revoked cookie yields `session_ended` until the browser discards or replaces it. While the server waits for its database or brings it up to date it returns `503` with `starting`, and the browser checks again by itself. That is so at the start, for as long as it takes, and whenever PostgreSQL goes away later. A database that no waiting makes usable returns `503` with only `needs_attention`. So `200` means ready, and `snowblocks status` says the same in words. The ID follows the database when changing ports. It grants no access. Each response has an `x-request-id` for matching the request to this process's logs.
 
-If setup needs attention, check the PostgreSQL installation, socket and data directory, then restart the Rust server and select **Retry**. After a database restart the running server verifies the installation ID and migration history before accepting a new connection. Startup applies each pending SQL file in a transaction of its own, together with the row that says so. A file that fails or is cut off is undone, and the next start goes on with it.
+PostgreSQL may start after Snowblocks, and it may go away and come back. Nobody has to restart anything. The log says once why the server waits at the start, and later when PostgreSQL went away and when it is back. If it stays at `starting`, check that PostgreSQL runs, `SNOWBLOCKS_DATABASE_SOCKET`, and that the user and the database exist. If it needs attention, the log says why. Do what it says, restart the server and select **Retry**. After a database restart the running server verifies the installation ID and migration history before accepting a new connection. Startup applies each pending SQL file in a transaction of its own, together with the row that says so. A file that fails or is cut off is undone. When only the connection ended, the server goes on with it once PostgreSQL is back, and otherwise the next start does.
 
 A database that this version cannot use stays exactly as it is, and the log says why and what to do. That is one from before the first release, one that a newer version has used, one made with other migrations, or one that holds something else. A development database from before the first release needs `just reset-db`.
 
@@ -465,6 +524,10 @@ just test-pace         # how long changes take, on demand, requires Chromium
 just test-runner       # the checks clean up after themselves, on demand
 just test-converge     # only the random edits, SNOWBLOCKS_SEEDS=100-200 for others
 just test-instance-webkit   # coming back and recovery, requires Playwright WebKit
+just test-release      # the released packages on clean machines, requires Docker
+just test-homebrew     # the command line and the desktop app with the Homebrew of this Mac, on demand
+just test-publish      # publish a small release to stand-ins, also with every step interrupted
+just check-notes       # the sentences for users in the notes of the next release
 just test-remote       # phone journey through an HTTPS proxy, requires Chromium
 just test-remote-webkit     # same journey in WebKit
 just test-browser      # Vitest Browser Mode in headless Chromium (after `bun run --cwd apps/web playwright install --only-shell chromium`)
@@ -495,21 +558,44 @@ bun run --cwd apps/web build
 - **Dependencies**: [.cargo/config.toml](.cargo/config.toml) sets `registry.global-min-publish-age = "3 days"` for ordinary new Cargo resolutions, and [deny.toml](deny.toml) rejects known advisories, yanked crates, wildcard versions, and unapproved licenses or sources. Document any narrow exception (including urgent security fixes) with a reason and review date (`YYYY-MM-DD`).
 - **Frontend**: [tsconfig.base.json](tsconfig.base.json) enables `strict`, `noUncheckedIndexedAccess`, and `exactOptionalPropertyTypes` using the pinned workspace TypeScript. [.oxfmtrc.json](.oxfmtrc.json) and [.oxlintrc.json](.oxlintrc.json) enforce formatting, React Hook rules, and type-aware promise safety across `apps/web`, `packages/*`, and `scripts/`.
 
+### Build the files of a release
+
+```sh
+just release-files
+```
+
+This builds what a release would publish into `target/release-files/out`, for Linux on x86-64 and ARM and for a Mac with Apple silicon. It needs Docker, and a Mac for all three. On Linux it builds the package for that processor. Nothing is published or sent anywhere.
+
+- **`snowblocks-VERSION-SYSTEM.tar.gz`**: the command line. On Linux it is one file that needs nothing of the system.
+- **`snowblocks-server-VERSION-SYSTEM.tar.gz`**: the server, the web app, the command line, PostgreSQL and Caddy. It needs glibc 2.36, as in Debian 12 and Ubuntu 24.04, or macOS 15.
+- **`versions.json`** and its signature **`versions.json.minisig`**: the checksum of every file. Programs take a file only if it is in a list signed with the key they have built in, and never go back to an older version. See [crates/release](crates/release/src/lib.rs).
+- **`snowblocks-app-VERSION-macos-arm64.tar.gz`**: the desktop app for a Mac. Only a Mac can build it. Apple has not checked it.
+- **`install.sh`**: installs the command line for the user who runs it, without administrator rights.
+- **`compose.yaml`**: runs the server with Docker Compose. The images it uses for x86-64 and ARM are in `target/release-files/images`, each as a file for `docker load`. They have the same server and web app as the package.
+
+[pins.ts](scripts/release/pins.ts) fixes the versions of PostgreSQL and Caddy by checksum. The build stops when something in a package has no license text, needs a newer system or names a folder of your computer.
+
+Without `SNOWBLOCKS_RELEASE_KEY`, programs trust a [key for tests](scripts/release/sign.ts) that everybody has, so these files must never be published. `just check-publishable` says so. `just test-release` installs and runs the packages on clean Debian and Ubuntu servers in containers, sets up a server there and restarts it, does the same with Docker Compose in a Docker of its own, and installs the command line on a Mac in a folder of its own. Name a machine to try only that one, such as `just test-release debian-12`.
+
+[Make a release](docs/release.md) says how a tag becomes a release and what to do when that stops halfway.
+
 ### Continuous integration (GitHub Actions)
 
-Snowblocks runs verification on standard GitHub-hosted runners with read-only permissions (`contents: read`), no repository secrets, no deployment environments, and third-party actions pinned to full commit SHAs:
+Everything except a release runs on standard GitHub-hosted runners with read-only permissions (`contents: read`), no secrets and no deployment environments. All third-party actions are pinned to full commit SHAs. `just check-ci` checks this for every workflow:
 
 - **PR verification** ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
   - Skips ordinary branch pushes and draft PR updates (draft runs consume zero hosted runner time, and a skipped draft run never satisfies verification).
   - Triggers on `opened`, `reopened`, `ready_for_review`, and `synchronize` for non-draft PRs, canceling superseded runs for the same PR (`cancel-in-progress: true`).
-  - Two jobs run side by side on `ubuntu-latest`, and both must pass before a merge.
-  - **`verify-linux`**: runs `just verify` on a clean runner without desktop SDKs.
+  - These jobs run side by side on Ubuntu, and all must pass before a merge.
+  - **`verify-linux`**: runs `just verify` on a clean runner without desktop SDKs, and asks for [a sentence for users](releases/next/README.md) if the change reaches them.
   - **`journeys-linux`**: runs `just check-queries`, `just test-database`, `just test-snowblocks`, `just test-remote`, `just test-browser` and the key browser journeys: signing in, inviting and joining, live changes, keeping companies apart and coming back after a restart. All journeys run with `just test-all` before a pull request is ready.
+  - **`release-linux`**: runs `just test-release` on x86-64 and on ARM.
 - **Desktop check** ([.github/workflows/desktop.yml](.github/workflows/desktop.yml)): runs `just desktop-check` on `macos-latest` after a merge to `main` that changes the desktop app or something it is built from. A pull request does not wait for it.
 - **Trusted dependency cache refresh** ([.github/workflows/cache-refresh.yml](.github/workflows/cache-refresh.yml)):
   - Runs only on pushes to `main` when Rust/Cargo, toolchain, or Mise inputs change, avoiding full CI reruns on every merge.
   - Warms Cargo registry/git dependencies (`cargo fetch --locked` via `Swatinem/rust-cache` with `cache-targets: "false"` and `cache-bin: "false"` — never `target/` build trees) and Mise tools on `ubuntu-latest` and `macos-latest`. PR jobs restore from this trusted `main` cache read-only (`save-if: "false"`, `cache_save: false`).
-- Release builds, code signing, packaging and deployment are separate from PR checks.
+- **Release** ([.github/workflows/release.yml](.github/workflows/release.yml)): builds, tries, signs and publishes a version when somebody pushes its tag. Started by hand, it rehearses that without publishing. It is the only workflow with secrets, one job each, in environments that no pull request reaches. See [Make a release](docs/release.md).
+- **New versions** ([.github/workflows/notice.yml](.github/workflows/notice.yml)): fails once a day while PostgreSQL 17 or Caddy has a newer version than our packages, or one of our crates has a known hole.
 
 To reproduce the Linux checks locally, install the PostgreSQL tools and run the portable suite and the browser suites. This runs every journey, and [ci.yml](.github/workflows/ci.yml) names the key ones. On Linux, add `--with-deps` to the install command if the browser system libraries are missing.
 
@@ -537,6 +623,8 @@ Snowblocks uses a virtual Cargo workspace ([Cargo.toml](Cargo.toml), Rust 2024, 
 - `apps/desktop` — thin Tauri desktop host (`snowblocks-desktop`) bundling `apps/web/dist`. Portable checks verify its manifest and lockfile without compiling the native target.
 - `packages/api-client` — OpenAPI contract and shared typed TypeScript client (`@snowblocks/api-client`).
 - `crates/local` — shared Rust listener settings, loopback validation and tracing configuration.
+- `crates/release` — gets the files of a release and refuses what we did not sign.
+- `crates/setup` — sets up a server, looks after it and removes it: what to look at first, the steps, and what differs between systems.
 - `blocks/<name>/core` and `blocks/<name>/web` *(added with each native block)* — each future native block keeps its Rust crate (`core`) and React/TypeScript package (`web`) together as sibling packages, independent of sibling block implementations. Add Cargo and Bun workspace members when the first matching package is created.
 
 ## Research

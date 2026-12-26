@@ -124,6 +124,23 @@ impl Text {
         self.paragraph(lines.into_iter().map(|line| plain(INDENT, line)))
     }
 
+    /// One more sentence in the last paragraph, on a line of its own.
+    pub(crate) fn and(mut self, sentence: &str) -> Self {
+        let lines = wrapped(&clean(sentence), WIDTH - INDENT);
+        let lines = lines.into_iter().map(|line| plain(INDENT, line));
+        match self.paragraphs.last_mut() {
+            Some(last) => last.extend(lines),
+            None => return self.paragraph(lines),
+        }
+        self
+    }
+
+    /// All of it in one line, for a field of JSON.
+    pub(crate) fn words(&self) -> String {
+        let text = self.render_event(false);
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
     /// The program goes on once someone did something.
     pub(crate) fn waiting(self, sentence: &str) -> Self {
         let lines = wrapped(&clean(sentence), WIDTH - INDENT).into_iter();
@@ -142,6 +159,11 @@ impl Text {
     /// Alone on its line, so that it can be copied.
     pub(crate) fn address(self, address: &str) -> Self {
         self.paragraph([plain(INDENT, clean(address))])
+    }
+
+    /// Lines of somebody else, such as a log. They start at the edge and are never broken.
+    pub(crate) fn lines<'a>(self, lines: impl Iterator<Item = &'a str>) -> Self {
+        self.paragraph(lines.map(|line| plain(0, clean(line))))
     }
 
     /// A command to run, broken as a shell reads it if it is long.

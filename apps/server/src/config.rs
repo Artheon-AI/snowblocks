@@ -1,4 +1,4 @@
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, SocketAddr};
 
 use http::HeaderValue;
 use snowblocks_local::{ConfigError, env, is_local_authority, port, server_addr};
@@ -8,8 +8,18 @@ use crate::origin::PublicOrigin;
 pub const DEFAULT_WEB_PORT: u16 = 5173;
 const TAURI_ORIGINS: [&str; 2] = ["tauri://localhost", "http://tauri.localhost"];
 
+/// Who brings the programs of this server, and so who can replace them with newer ones.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RunsIn {
+    /// Whoever set up this machine.
+    Machine,
+    /// The image that `docker compose` pulled. The server cannot change it.
+    Compose,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerConfig {
+    pub(crate) runs_in: RunsIn,
     addr: SocketAddr,
     pub(crate) database_socket: Option<std::path::PathBuf>,
     pub(crate) allowed_origins: Vec<HeaderValue>,
@@ -37,7 +47,17 @@ impl ServerConfig {
     /// # Errors
     /// Rejects invalid listener or origin settings.
     pub fn from_vars(get: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
-        let addr = server_addr(&get)?;
+        let runs_in = match get("SNOWBLOCKS_RUNS_IN").as_deref() {
+            None => RunsIn::Machine,
+            Some("compose") => RunsIn::Compose,
+            Some(_) => return Err(ConfigError::InvalidRunsIn),
+        };
+        let mut addr = server_addr(&get)?;
+        if runs_in == RunsIn::Compose {
+            // The loopback of a container is its own, where nothing that Docker leads there arrives.
+            // Who may come is decided by the ports in the Compose file.
+            addr.set_ip(Ipv4Addr::UNSPECIFIED.into());
+        }
         let web_port = get("SNOWBLOCKS_WEB_PORT")
             .map(|value| port("SNOWBLOCKS_WEB_PORT", &value))
             .transpose()?
@@ -68,6 +88,7 @@ impl ServerConfig {
             })
             .collect::<Result<_, _>>()?;
         Ok(Self {
+            runs_in,
             addr,
             database_socket: get("SNOWBLOCKS_DATABASE_SOCKET").map(Into::into),
             allowed_origins,
@@ -84,6 +105,25 @@ impl ServerConfig {
     pub fn with_ephemeral_port(mut self) -> Self {
         self.addr.set_port(0);
         self
+    }
+
+    /// Where people open the instance, before an administrator adds a domain.
+    pub(crate) fn page(&self) -> String {
+        match (&self.public_origin, &self.web_dir) {
+            (Some(public), _) => format!("https://{}", public.authority()),
+            // A server that includes the web client is where people open it. The Compose file gives
+            // it the same port on the machine.
+            (None, Some(_)) => format!("http://{}", self.beside()),
+            (None, None) => self.web_origin.clone(),
+        }
+    }
+
+    /// Where the machine itself reaches this server.
+    pub(crate) fn beside(&self) -> SocketAddr {
+        match self.runs_in {
+            RunsIn::Machine => self.addr,
+            RunsIn::Compose => SocketAddr::from((Ipv4Addr::LOCALHOST, self.addr.port())),
+        }
     }
 
     #[must_use]

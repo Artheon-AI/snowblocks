@@ -86,8 +86,11 @@ export const rules: Rule[] = [
     paths: [`${web}/shell/**`],
     run: [...new Set(["converge-browser", "apart-browser", "stores-browser", ...features.flatMap(({ run }) => run)])],
   },
+  { name: "How the desktop app is built", paths: ["apps/desktop/{build.rs,Cargo.toml,tauri.conf.json,icons/**}"], run: ["desktop-check", "test-desktop", "test-release"] },
   { name: "Desktop app", paths: ["apps/desktop/**", "scripts/desktop*.sh"], run: ["desktop-check", "test-desktop"] },
-  { name: "snowblocks, the command line", paths: ["apps/cli/**", "apps/cli-dev/**", "apps/web/test/{snowblocks,shell,seed,levels,*-commands}.mts"], run: ["test-snowblocks", "test-launcher"] },
+  { name: "snowblocks, the command line", paths: ["apps/cli/**", "apps/cli-dev/**", "apps/web/test/{snowblocks,shell,seed,levels,*-commands}.mts"], run: ["test-snowblocks", "test-launcher", "test-release"] },
+  { name: "Release files", paths: ["scripts/release/**", "crates/release/**"], run: ["test-release"] },
+  { name: "Setting up a server", paths: ["crates/setup/**"], run: ["test-release"] },
   { name: "Ready-made apps", paths: ["catalog/*.json", "catalog/logos/**", "crates/local/src/catalog.rs", "apps/web/test/logos.mts"], run: ["adding-browser", "logos-browser", "blocks", "block-edits", "test-snowblocks", "test-launcher", "desktop-check"] },
   { name: "Local instance", paths: ["scripts/{dev,local,test-postgres}.ts"], run: ["test-launcher", "test-snowblocks"] },
 
@@ -105,6 +108,7 @@ export const rules: Rule[] = [
   { name: "Separate businesses", paths: ["apps/web/test/apart.mts"], run: ["apart-browser"] },
   { name: "Email addresses", paths: ["apps/web/test/addresses.mts"], run: ["addresses"] },
   { name: "Sign-in of a terminal", paths: ["apps/web/test/{terminals,login,app-sign-in}.mts"], run: ["terminals", "app-sign-in", "terminals-browser", "test-snowblocks"] },
+  { name: "Late database", paths: ["apps/web/test/waiting.mts"], run: ["late-database"] },
   { name: "Password limits", paths: ["apps/web/test/password-limits.mts"], run: ["password-flood", "password-attempts", "password-tidying"] },
   { name: "Interrupted runs", paths: ["apps/web/test/runner.mts"], run: ["test-runner", "test-runner-desktop"] },
   { name: "Quick checks", paths: ["scripts/{check,ci}-*", "scripts/{lint-rules,refuse-kills,test-ports,test-queue,affected,test-affected}.ts", "scripts/verify.sh", ".github/**", ".ox*rc.json"], run: [] },
@@ -116,7 +120,7 @@ export const rules: Rule[] = [
 /** Journeys that prove what everything shares, such as the server. They only run with everything. */
 // prettier-ignore
 export const withEverything = [
-  "sign-in", "app-sign-in", "terminals", "stops-while-starting", "memberships", "team", "invitations",
+  "sign-in", "app-sign-in", "terminals", "stops-while-starting", "late-database", "memberships", "team", "invitations",
   "invitations-interrupted", "live-people", "ownership", "ownership-interrupted", "live-endings",
   "passwords", "passwords-interrupted", "passwords-restored", "blocks", "block-edits", "live",
   "layout", "personal-blocks", "workspace-name", "histories",

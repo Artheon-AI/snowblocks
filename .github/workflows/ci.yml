@@ -7,18 +7,20 @@ on:
       - reopened
       - ready_for_review
       - synchronize
+  # The release runs the same checks on the commit of its tag.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-pr-${{ github.event.pull_request.number }}
+  group: ci-pr-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   verify-linux:
     name: Verify (Linux)
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -54,9 +56,16 @@ jobs:
       - name: Run portable verification suite (no desktop SDK)
         run: just verify
 
+      # The commit that is checked merges the change, and its first parent is where the change goes.
+      - name: Ask for a sentence about what is new for users
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --quiet --depth=2 origin "$GITHUB_SHA"
+          just check-notes "$GITHUB_SHA^1"
+
   journeys-linux:
     name: Database, CLI and key journeys (Linux)
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -124,3 +133,50 @@ jobs:
 
       - name: Run Vitest Browser Mode checks
         run: just test-browser
+
+  release-linux:
+    name: Released package on clean machines (${{ matrix.runner }})
+    # A release tries the files that it publishes, in a job of its own.
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Activate pinned Rust toolchain
+        run: |
+          rustup show active-toolchain
+          rustc --version
+          cargo --version
+          cargo fmt --version
+          cargo clippy --version
+
+      - name: Set up pinned Mise tools (read-only cache)
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          cache: true
+          cache_save: false
+          minimum_release_age: 3d
+          persist_github_token: false
+
+      - name: Restore trusted Rust dependency cache (registry only)
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: snowblocks-cargo-deps
+          cache-targets: "false"
+          cache-bin: "false"
+          save-if: "false"
+
+      - name: Install locked workspace dependencies
+        run: just check-locked
+
+      # Signed with the key for tests, which everybody has. Nothing leaves the runner.
+      - name: Build the packages, then install and run them on clean Debian and Ubuntu
+        run: just test-release

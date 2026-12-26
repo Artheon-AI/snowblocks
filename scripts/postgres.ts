@@ -155,7 +155,7 @@ export const isAlive = (owner: Owner, running: ReturnType<typeof processes>) =>
 
 let self: Owner | undefined;
 /** Record this process as the owner. The first call also cleans up after runs that ended. */
-function claim(folder: string) {
+export function claim(folder: string) {
   if (!self) {
     // Read the records first. A run that starts in between is then missing here, not below.
     const recorded = recordedFolders();

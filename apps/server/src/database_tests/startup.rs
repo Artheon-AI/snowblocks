@@ -10,8 +10,8 @@ use tokio::time::{Instant, sleep};
 
 use super::{Business, add, blocks, team};
 use crate::platform::{
-    BEHIND, Database, EARLIER, FOREIGN, INTERRUPTED, MIGRATOR, NEWER, OTHER_SCRIPTS, Place,
-    Problem, operator, secret,
+    BEHIND, Database, EARLIER, FOREIGN, LOST, MIGRATOR, NEWER, OTHER_SCRIPTS, Place, Problem,
+    operator, secret,
 };
 
 #[expect(
@@ -108,7 +108,7 @@ async fn cut_off(place: &Place, pool: &PgPool, version: i64) {
         }
     };
     let (problem, ()) = tokio::join!(refused(place), cutting);
-    assert_eq!(problem, INTERRUPTED);
+    assert_eq!(problem, LOST);
     let last = ask(
         pool,
         "SELECT coalesce(max(version), 0)::text FROM _sqlx_migrations",

@@ -1,3 +1,6 @@
+use std::ffi::OsStr;
+use std::io::Write;
+
 use anyhow::{Context, Result};
 use snowblocks_local::init_tracing;
 use snowblocks_server::{ServerConfig, bind};
@@ -5,16 +8,31 @@ use tracing::info;
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    init_tracing("info,snowblocks_server=debug,tower_http=info")?;
+    let mut args = std::env::args_os().skip(1);
+    let task = args.next();
+    // The log is on standard output too, where a program that looks after the server reads these.
+    let answers = ["--setup-link", "--administrators"].map(OsStr::new);
+    if !task.as_deref().is_some_and(|task| answers.contains(&task)) {
+        init_tracing("info,snowblocks_server=debug,tower_http=info")?;
+    }
 
     let config = ServerConfig::from_env().context("failed to load Snowblocks server config")?;
-    let mut args = std::env::args_os().skip(1);
-    let config = match args.next() {
+    let config = match task {
         Some(flag) if flag == "--issue-setup-code" => {
             let path = args
                 .next()
                 .context("Specify a new private file for the setup code")?;
             return snowblocks_server::issue_setup_code(&config, path.as_ref()).await;
+        }
+        Some(flag) if flag == "--ready" => return snowblocks_server::ready(&config).await,
+        Some(flag) if flag == "--setup-link" => {
+            let link = snowblocks_server::setup_link(&config).await?;
+            return writeln!(std::io::stdout(), "{link}").context("Nobody reads the link");
+        }
+        Some(flag) if flag == "--administrators" => {
+            let all = snowblocks_server::administrators(&config).await?;
+            let all = serde_json::to_string(&all)?;
+            return writeln!(std::io::stdout(), "{all}").context("Nobody reads the answer");
         }
         Some(flag) if flag == "--recover-admin" => {
             use std::io::{BufRead, IsTerminal};
@@ -24,7 +42,7 @@ async fn main() -> Result<()> {
                 .context("Specify the username or email address of the administrator")?;
             anyhow::ensure!(
                 args.next().is_none() && !std::io::stdin().is_terminal(),
-                "Use just recover-admin to enter the password privately"
+                "Use snowblocks server recover, or just recover-admin in a checkout, to enter the password privately"
             );
             let password = std::io::stdin()
                 .lock()
@@ -36,7 +54,7 @@ async fn main() -> Result<()> {
         Some(flag) if flag == "--ephemeral" => config.with_ephemeral_port(),
         Some(_) => {
             anyhow::bail!(
-                "usage: snowblocks-server [--ephemeral | --issue-setup-code FILE | --recover-admin NAME]"
+                "usage: snowblocks-server [--ephemeral | --issue-setup-code FILE | --setup-link | --ready | --administrators | --recover-admin NAME]"
             )
         }
         None => config,

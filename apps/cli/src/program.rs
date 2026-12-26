@@ -2,6 +2,7 @@
 use std::pin::Pin;
 
 use snowblocks_local::levels;
+use snowblocks_setup::System;
 
 use crate::app::App;
 use crate::outcome::Problem;
@@ -52,6 +53,14 @@ pub trait Program {
     /// Where a browser opens the instance, if that is not the address of its API.
     fn page(&self, _app: &App<'_>) -> Option<String> {
         None
+    }
+
+    /// The system on which `setup` installs a server.
+    ///
+    /// # Errors
+    /// Says that it cannot do it here.
+    fn system(&self) -> Result<Box<dyn System>, Problem> {
+        Ok(snowblocks_setup::this_system()?)
     }
 
     /// Who runs the command. None if that is nobody the instance knows, which some operations

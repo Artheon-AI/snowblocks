@@ -11,7 +11,7 @@ use axum::extract::{Request, State};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use http::{HeaderMap, StatusCode, header};
-use snowblocks_local::{ConfigError, is_local_authority, port};
+use snowblocks_local::{ConfigError, is_host_name, is_local_authority, public_origin};
 
 use crate::platform::set_plain;
 
@@ -21,24 +21,7 @@ pub(crate) struct PublicOrigin(String);
 impl PublicOrigin {
     /// Accepts only the exact text a browser sends as `Origin`.
     pub(crate) fn parse(raw: &str) -> Result<Self, ConfigError> {
-        let invalid = ConfigError::InvalidPublicOrigin;
-        let authority = raw.strip_prefix("https://").ok_or(invalid.clone())?;
-        let (host, number) = match authority.split_once(':') {
-            Some((host, number)) => (host, Some(number)),
-            None => (authority, None),
-        };
-        let canonical_port = number.is_none_or(|raw| {
-            !raw.starts_with('0') && port("port", raw).is_ok_and(|value| value != 443)
-        });
-        // Rust reads only the one way in which a browser writes it. It has no port, because
-        // nobody gets a certificate for it without 80 or 443.
-        let ip = authority
-            .parse::<Ipv4Addr>()
-            .is_ok_and(|ip| !ip.is_loopback() && !ip.is_unspecified());
-        if !(ip || canonical_port && is_name(host)) {
-            return Err(invalid);
-        }
-        Ok(Self(raw.to_owned()))
+        public_origin(raw).map(|origin| Self(origin.to_owned()))
     }
 
     fn is_ip(&self) -> bool {
@@ -47,29 +30,12 @@ impl PublicOrigin {
 
     /// The address of a domain, if the text is one and nothing more.
     pub(crate) fn of_domain(domain: &str) -> Option<Self> {
-        (domain.contains('.') && is_name(domain)).then(|| Self(format!("https://{domain}")))
+        (domain.contains('.') && is_host_name(domain)).then(|| Self(format!("https://{domain}")))
     }
 
     pub(crate) fn authority(&self) -> &str {
         self.0.trim_start_matches("https://")
     }
-}
-
-/// Whether a browser writes this name of a host in the same way.
-fn is_name(host: &str) -> bool {
-    let label = |label: &str| {
-        (1..=63).contains(&label.len())
-            && !label.starts_with('-')
-            && !label.ends_with('-')
-            && label
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-    };
-    // Browsers read a numeric last label as an IP address and rewrite it.
-    let last = host.rsplit('.').next().unwrap_or_default();
-    host.len() <= 253
-        && !last.starts_with(|c: char| c.is_ascii_digit())
-        && host.split('.').all(label)
 }
 
 /// How long an administrator can take to prove a domain after asking.

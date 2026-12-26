@@ -41,6 +41,9 @@ disallowed-methods = [
     { path = "sqlx::Connection::begin", reason = "a turn has no transactions inside" },
     { path = "sqlx::Connection::begin_with", reason = "a turn has no transactions inside" },
     { path = "sqlx::Transaction::commit", reason = "commit the turn, which first checks that nothing failed" },
+    # On a Mac the program then has no group of its account, and only root can see that.
+    { path = "std::os::unix::process::CommandExt::uid", reason = "use System::run_as" },
+    { path = "std::os::unix::process::CommandExt::gid", reason = "use System::run_as" },
 ]
 disallowed-macros = [
     { path = "sqlx::query_unchecked", reason = "use sqlx::query!, which also checks the types" },

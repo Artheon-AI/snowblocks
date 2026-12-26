@@ -120,7 +120,7 @@ export async function browserPasswords(database: Postgres, browser: Browser) {
   await phone.titled("Forgot your password?");
   // It says the same to everyone, because nobody can enter a name.
   await phone.says("Ask an administrator for a link to set a new one.");
-  await phone.says("just recover-admin");
+  await phone.says("snowblocks server recover");
   assert.equal(await phone.page.getByRole("textbox").count(), 0);
 
   // An administrator makes a link, with their own password. The first reply is lost.

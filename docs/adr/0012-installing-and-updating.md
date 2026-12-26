@@ -1,0 +1,88 @@
+# 12. The command line installs a server from our own packages, and each version sets up itself
+
+Date: 2026-12-25. Status: accepted.
+
+## Context
+
+Until now a server was a checkout with a compiler, a PostgreSQL that somebody installed and a proxy that somebody configured. The people we build for rent a machine and want to open an address. Many of them ask an agent to do it. A mistake on the way can cost them their data or open it to strangers.
+
+## Decision
+
+**`snowblocks setup` installs Snowblocks, a PostgreSQL and a Caddy as services of the system, from one package that we build, sign and test together.** It asks how people will connect, and nothing else. [Docker Compose](../compose.md) is the second way, for whoever runs their other services like that. It is not what we recommend first.
+
+| Alternative | Why not |
+| --- | --- |
+| Docker as the only way | Somebody has to install it first, it [opens ports past the firewall](https://docs.docker.com/engine/network/packet-filtering-firewalls/) of the machine, and on a Mac it starts only once somebody signs in. A person who has never used it has two things to repair |
+| Packages for apt | Each system has another PostgreSQL. We would have to run a repository with a key of its own, and could not offer the same on a Mac |
+| The PostgreSQL of the system | Its version changes with the system, also in the middle of our update. Somebody else may use it already |
+| Ask for a domain, an email address and a password | Nobody has the domain on the first day, and what is typed into a terminal ends up in the history |
+
+### It looks first, and every step can be repeated
+
+Everything that can stop setup is found before the first change: the age of the system, memory, space, ports, and something with our name that we did not make. Then it saves what was decided, and does one step after the other. Each looks whether it is done. So there is one command for the first time, for going on after it was stopped and for repairs, and nobody has to know which of them they need.
+
+A database is made beside its place and moved there when all of it is done. What is at its place is therefore whole, and is never made again. If PostgreSQL there has another major version, setup stops.
+
+### Three accounts, and no password between them
+
+Each program has an account of its own. PostgreSQL has no port, only a socket in a folder that Snowblocks can enter, and asks the system who connects. So there is no secret that could be read from a file, a backup or a list of processes. Snowblocks listens only on the machine itself, and Caddy is the only one that others reach. Snowblocks owns its database, and is no administrator of PostgreSQL.
+
+### A person becomes administrator once, after they agreed
+
+The program runs as whoever typed it, looks, asks and says what it will do. Only then it starts itself again with `sudo` and with every answer as an option. So a person sees all of it before the password, and what runs as administrator asks nothing.
+
+### Each version sets up itself, and setup never updates
+
+What belongs to a version, such as its services and settings, is in the program of that version. If another version is installed, `setup` hands over to the program of that one. An older program that finds a newer release says so and installs nothing. Whoever repairs a server at night does not want a new version with it.
+
+An update is a command of its own. It gets the next version beside the one that runs, lets the new program write the services and settings, and changes the link `current` as its last step. The version before stays there, so that there is a way back.
+
+### The link for the first account
+
+The one who set it up gets a link instead of a page that is open to whoever finds it first. It has a secret behind the `#`, which a browser sends to nobody. The server knows only a digest of it. It ends after 30 minutes, when there is a newer one, or with the first account. Opening it does not use it up, because chats and mail programs open links to show a preview.
+
+### Docker Compose has the same borders, drawn by Docker
+
+One file starts Snowblocks from our image, with the official images of PostgreSQL and Caddy. So whoever uses Docker gets their security fixes without waiting for a release of ours.
+
+- **The database has no network**, only a socket in a volume that it shares with Snowblocks. PostgreSQL cannot ask the system who connects here, because it does not know the users of another container. So whoever has the volume gets in as Snowblocks, and nobody but PostgreSQL's own account becomes superuser.
+- **Our image has no shell and no package manager**, runs as a user without rights and cannot change itself. It has the server and the web app, and neither the command line nor PostgreSQL.
+- **The server knows that it runs like this**, from a setting that is part of the image. It then listens at every address of its container, because Docker cannot lead anyone to the loopback there. The Compose file decides who comes: only the machine itself, until somebody puts a proxy in front. It also cannot replace its own programs, so it never offers to.
+- **The tag `latest`** is what the file names, so that updating is two commands and no change of a file. Nothing pulls it by itself.
+
+### A tag makes a release, and one job can sign
+
+[A workflow](../release.md) builds, tries, signs and publishes. Without a pushed tag it does the same with the key for tests and publishes nothing.
+
+- **Only one step reads the key.** Its job checks out no code of ours, runs nothing that we compiled and waits until a person allows it. So neither a pull request nor a package that we depend on gets near the key. A key on somebody's own machine would be safer from GitHub, but then only that person could close a hole in PostgreSQL.
+- **It signs before the last tests.** Programs for people refuse everything that this key did not sign. To test exactly what goes out, it has to be signed.
+- **A public release never changes.** Every step looks at what is there, so the job can run again after a failure. A mistake gets a higher version.
+- **Homebrew gets the same files** from a tap that the release writes anew each time.
+- **The desktop app has only a signature without a name**, because Apple's costs an account with them. People allow it once by hand. Until it has one, another program that runs as the same person could get its sign-ins, and the read me says so.
+
+### The systems are apart from the steps
+
+The steps are the same everywhere: programs, database, server, web server, link. What differs is behind one interface, `System`: folders, accounts, services and logs. There is one for Linux with systemd and one for a Mac with launchd. [crates/setup](../../crates/setup/src/lib.rs) explains it.
+
+On a Mac a server is a service of the machine, not of the person who installed it, because nobody is logged in after a power cut. Whether it starts by itself is said by where its definition lies: in the folder that launchd reads, or in one of ours. `launchctl disable` would say the same, and keeps a line about each service for good, also after it was removed.
+
+The same code can set up a server that belongs to one person, without an administrator, under a name that `SNOWBLOCKS_OWN_SERVER` gives. The suite uses it, so that it can try all of this on a computer that belongs to somebody.
+
+### Tailscale only leads inside its own network
+
+A machine at home has no public address, and we do not want to ask its owner to open a port. Whoever has Tailscale has a name and a certificate for it already, so we let `tailscale serve` lead there and install no Caddy.
+
+- **Never Funnel.** It would open the machine to the internet, where a person who chose Tailscale does not expect it. Setup also refuses a port that somebody opened with it before.
+- **Never over something else.** `tailscale serve` replaces what is there without asking. So setup takes a port only if there is nothing at all at it, writes down which route is ours before it makes it, and removes only that one.
+- **It is not suggested to everybody.** The question marks it only on a machine that stays where it is and has a Tailscale that works. It is not for a laptop, and the desktop app does not offer it.
+
+## Consequences
+
+- We have to release whenever PostgreSQL or Caddy closes a hole, because nobody else updates them on these machines.
+- We name the oldest systems: Debian 12 and Ubuntu 24.04. An older one is refused.
+- The program that runs as administrator lies in the home folder of whoever installed it. Somebody who can change it there can already do whatever that person can, also their `sudo`.
+- A machine that does not know its public address asks one service of a third party. Setup says so before, and `--ip` avoids it.
+- Let's Encrypt has to reach the machine. Setup waits 90 seconds for it, and a firewall in between is the most likely reason for a failure at the end. Everything before stays done.
+- On a Mac, FileVault can hold the start after a power cut, and the Tailscale app waits until somebody logs in. We say both and can change neither.
+- Tailscale keeps a route under the name that a machine had. After a new name the old route stays in its list, where it leads nobody anywhere.
+- Setup writes its files again each time. Whoever wants another setting uses the way of systemd to add to a service.

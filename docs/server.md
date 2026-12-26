@@ -1,0 +1,232 @@
+# Set up a server
+
+`snowblocks setup` installs Snowblocks on a machine that is always on, so that others can open it. It asks one question and ends with a link that creates the first account. You need no domain. If you run your other services with Docker, see [Run Snowblocks with Docker Compose](compose.md).
+
+There is no release to download yet. Until the first one, setup runs only in `just test-release`.
+
+## What you need
+
+- A machine with Debian 12, Ubuntu 24.04 or newer, on x86-64 or ARM (64 bit). Other systems with systemd and glibc 2.36 can work too, but nobody tries them.
+- Or a Mac with Apple silicon that stays where it is, such as a Mac mini. See [On a Mac](#on-a-mac).
+- 512 MB of memory and about 1.5 GB of free space.
+- The right to use `sudo`, or root.
+- For people who connect over the internet: a public IPv4 address, with the ports 80 and 443 open in the firewall of your provider and of the machine.
+
+## Run it
+
+```sh
+curl -fsSL https://github.com/Artheon-AI/snowblocks/releases/latest/download/install.sh | sh
+```
+
+The script installs the command line for you alone and then starts setup. To start it yourself, run `snowblocks setup`.
+
+First it looks at the system, the memory, the space, the ports and what is there already. If something is in the way, it says what and stops, and nothing was changed. Then it asks how people will connect:
+
+- **Directly to this server** makes `https://` with the public address of the machine. Let's Encrypt confirms the address and gives a certificate for it. If the machine does not know its public address, setup asks `checkip.amazonaws.com` for it and says so first. `--ip` avoids that.
+- **Through Tailscale** makes `https://` with the name that the machine has in your Tailscale network. Only devices in that network can open it. See [Through Tailscale](#through-tailscale).
+- **Only from this machine** makes `http://127.0.0.1:3001`, which nobody else can open.
+
+One of them is marked. It is Tailscale only on a machine that stays where it is, has no public address of its own, and has a Tailscale that works.
+
+If you have a proxy already, see [Behind your own proxy](#behind-your-own-proxy).
+
+Before it changes anything it says what it will do and asks whether to go on. Only then it needs your password, for `sudo`.
+
+At the end there is a link. Whoever opens it first and creates an account looks after this Snowblocks, so give it to nobody. It works once, for 30 minutes. Opening it does not use it up. You can also paste it into the desktop app. When it has expired, `snowblocks server setup-code` gives a new one. Once there is an account, setup gives no more links.
+
+### Without a question
+
+Every answer is an option, so a script or an agent can do it:
+
+```sh
+snowblocks setup --connect direct --yes
+```
+
+| Option | What it says |
+| --- | --- |
+| `--connect direct` | People connect straight to this machine over the internet |
+| `--connect tailscale` | People connect from the devices in your Tailscale network |
+| `--connect local` | Only this machine connects |
+| `--proxy ADDRESS` | People connect through a proxy of your own that answers at this address |
+| `--ip IP` | The public IPv4 address, with `--connect direct` |
+| `--tailscale-port PORT` | Where Tailscale answers, with `--connect tailscale`, if not at 443 |
+| `--port PORT` | Where Snowblocks listens on the machine itself, if not at 3001 |
+| `--yes` | Do it without asking |
+| `--json` | Answer in JSON, as everywhere where there is no terminal |
+
+Without a terminal nothing waits for an answer. Setup says which option is missing. Somebody whose `sudo` asks for a password gets the command to run instead. No option takes a password.
+
+## Run it again
+
+You can run setup again at any time. It goes on where it was stopped, starts what does not run and writes its settings anew. It asks nothing that it knows. It never touches the data, never makes a second database and never updates.
+
+To change how people connect, give the new answer, such as `snowblocks setup --proxy https://crm.example.com`. Accounts and data stay. People sign in again at the new address.
+
+## What is on the machine
+
+This is Linux. [On a Mac](#on-a-mac) the folders and the accounts have other names.
+
+| Service | What it is | Runs as | Reached at |
+| --- | --- | --- | --- |
+| `snowblocks` | Snowblocks | `snowblocks` | `127.0.0.1:3001` |
+| `snowblocks-database` | PostgreSQL, only for Snowblocks | `snowblocks-database` | A socket in `/run/snowblocks` |
+| `snowblocks-web` | Caddy, only with `--connect direct` | `snowblocks-web` | The ports 80 and 443 |
+
+They start with the machine. [Look after it](#look-after-it) shows how to stop them, read what they say and more.
+
+| Folder | What is in it |
+| --- | --- |
+| `/opt/snowblocks` | The programs of each version. `current` leads to the one that runs |
+| `/var/lib/snowblocks` | The database and the certificates. Copy this, and nothing else is lost |
+| `/etc/snowblocks` | Settings that setup writes. `setup.json` is what you answered. There is no secret in them |
+
+Nobody else on the machine can read the database, connect to it or read the certificates. There is no password for the database: PostgreSQL asks the system who connects. A PostgreSQL that you have already is neither used nor disturbed.
+
+While Snowblocks does not run, any account on this machine can take its port and answer in its place, also to passwords. So give accounts here only to people you trust with that.
+
+Setup writes these files again whenever it runs. To change a service, use `sudo systemctl edit snowblocks`, which has a file of its own.
+
+## Look after it
+
+These commands work on the machine itself, without signing in to Snowblocks. All but `status` and a plain `autostart` need the administrator of the machine, and use `sudo`.
+
+| Command | What it does |
+| --- | --- |
+| `snowblocks server status` | Says whether Snowblocks and each of its services run. If not, it names the first thing that is wrong and the command that helps. The exit code is 1 then |
+| `snowblocks server start` | Starts what does not run, and waits until Snowblocks answers |
+| `snowblocks server stop` | Stops all of it. It starts again with the machine |
+| `snowblocks server restart` | Starts all of it anew |
+| `snowblocks server logs` | Shows the last 50 lines of Snowblocks. `logs database` and `logs web` show the others, `--lines 200` shows more, and `--follow` goes on |
+| `snowblocks server autostart off` | From now on it does not start with the machine. `on` changes it back, and without a word it says how it is |
+| `snowblocks server setup-code` | Gives a new link for the first account, as long as nobody has one |
+| `snowblocks server recover` | Sets a new password for an administrator who cannot sign in any more |
+
+Each of them answers in JSON with `--json`, and wherever there is no terminal.
+
+No log holds a password, a link or a session. The system keeps the logs, also of a Snowblocks that was removed, for as long as it is set to.
+
+### An administrator lost the password
+
+If there is another administrator, they can [make a link](accounts.md#someone-forgot-their-password), and nobody needs the machine for it. Otherwise run this on the machine:
+
+```sh
+snowblocks server recover
+```
+
+It asks for the new password twice and shows nothing of it. With several administrators it asks which one. All sessions of that person end, and nobody else is changed. A script names the person and writes the password to standard input: `snowblocks server recover ines - < FILE`.
+
+It needs only the database. To let somebody in again before the others can connect, stop Snowblocks and start the database alone with `sudo systemctl start snowblocks-database`.
+
+## Remove it
+
+```sh
+snowblocks server uninstall
+```
+
+This removes the services, their accounts, the programs and the settings. The data stays in `/var/lib/snowblocks`, where only root can read it, and `snowblocks setup` uses it again.
+
+```sh
+snowblocks server uninstall --delete-data
+```
+
+This also deletes the database and the certificates, with every account, workspace and block. Nobody can undo it, so it asks for the address of this Snowblocks. A script gives it with `--confirm crm.example.com`.
+
+Whatever is not from Snowblocks stays, also a file that you put into one of its folders. The command names such files. If it is interrupted, run it again.
+
+The command `snowblocks` stays, because it also works with a Snowblocks elsewhere. To remove it too, delete `~/.local/bin/snowblocks` and `~/.local/share/snowblocks`.
+
+## Through Tailscale
+
+[Tailscale](https://tailscale.com) connects your own devices over the internet as if they were in one house. It suits a machine at home or in an office that nobody can reach from outside: no port has to be opened, and no public address is needed. Everybody who opens Snowblocks needs Tailscale too, in the same network or with this machine [shared to them](https://tailscale.com/kb/1084/sharing).
+
+Before setup, on the machine:
+
+1. Install Tailscale and sign in.
+2. Turn on **MagicDNS** and **HTTPS Certificates** in the [settings of your network](https://login.tailscale.com/admin/dns). The name of the machine is then in the public list of all certificates, so choose one that says nothing private.
+
+```sh
+snowblocks setup --connect tailscale
+```
+
+Setup says which of these is missing and changes nothing until all of it is there. Then it tells Tailscale to lead `https://` and the name of the machine to Snowblocks, with `tailscale serve`. It never uses Funnel, which would open it to the internet.
+
+- **Something that Tailscale serves already stays.** If there is anything at the port, setup says what and stops. `--tailscale-port 8443` puts Snowblocks beside it, at an address that ends in `:8443`. A browser sends its cookies to every port of a name, so do this only beside something that you trust.
+- **The first time can take a minute**, while Tailscale gets the certificate. Some machines cannot open their own name. Setup says so, and another device shows whether it works.
+- **A new name for the machine** is a new address. `snowblocks server status` notices it, and `snowblocks setup` moves Snowblocks there. People sign in again, and the data stays.
+- **The key of a machine ends after some months**, and then nobody reaches it until somebody signs in to Tailscale there again. For a server, [turn that off](https://tailscale.com/kb/1028/key-expiry).
+
+Another way to connect or `snowblocks server uninstall` takes our route away again and leaves all others. If Tailscale does not answer then, the command says how to remove it by hand.
+
+## On a Mac
+
+The same command sets it up on a Mac, with the same questions and commands. The services start when the Mac starts, before anybody logs in. What is different:
+
+| | |
+| --- | --- |
+| Everything of ours | `/Library/Application Support/Snowblocks`, with `programs`, `data`, `settings` and `logs`. Copy `data`, and nothing else is lost |
+| The services | `ai.artheon.snowblocks.server.database`, `.snowblocks`, `.web` and `.logs`, in `/Library/LaunchDaemons` |
+| The accounts | `_snowblocks_database`, `_snowblocks` and `_snowblocks_web`. Nobody can log in with them, and they are not in the list of users |
+| The logs | `snowblocks server logs` shows them. Once in an hour, what is larger than 10 MB is moved to a second file, which replaces the last one |
+
+- **After a power cut, FileVault can hold the start.** The disk stays locked until somebody types a password at the Mac, and nothing runs before that, also not Snowblocks. For a Mac that nobody is near, decide whether you need FileVault there.
+- **The Tailscale app starts only after somebody logs in.** Until then Snowblocks runs and nobody reaches it through Tailscale. Let the Mac log in by itself, which FileVault does not allow, or install the [variant of Tailscale that runs without the app](https://tailscale.com/kb/1065/macos-variants).
+- **A Mac that sleeps answers nobody.** Under **System Settings → Energy**, let it not sleep by itself and start again after a power failure.
+- **Removing it** may need the permission to administer the computer for your terminal, because macOS protects accounts, also ours. The command says so and goes on when you run it again.
+
+A laptop goes away with whoever carries it, so there setup marks **Only from this machine**.
+
+## Behind your own proxy
+
+Give the address that people will open. The proxy has to run on the same machine:
+
+```sh
+snowblocks setup --proxy https://crm.example.com
+```
+
+Setup then starts no web server and leaves the ports 80 and 443 alone. Your proxy leads that address to `http://127.0.0.1:3001` and does this:
+
+- It answers with a certificate that browsers trust.
+- It keeps the header `Host`. Snowblocks answers `421` at any other name.
+- It names the visitor in `X-Forwarded-For`, by which Snowblocks knows that a request came from elsewhere.
+- It waits at least 15 seconds for an answer. The app keeps a request open for up to 8 to show what others change.
+
+With [Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) that is all of it:
+
+```caddyfile
+crm.example.com {
+	reverse_proxy 127.0.0.1:3001
+}
+```
+
+With [nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html), beside your lines for the certificate:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name crm.example.com;
+
+    location / {
+        proxy_pass http://127.0.0.1:3001;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+}
+```
+
+[Limit strangers in the proxy](accounts.md#limit-strangers-in-the-proxy) adds a limit for people who try passwords. For a proxy at a public IP address, see [Open an instance from a phone](../README.md#open-an-instance-from-a-phone).
+
+## When something is wrong
+
+| What setup says | What to do |
+| --- | --- |
+| Port 443 is in use by nginx | Stop that program, or keep it and use `--proxy` |
+| Port 3001 is in use | Choose another one with `--port` |
+| Nobody can open the address yet | Open the ports 80 and 443 in the firewall of your provider, then run setup again. Everything else is done already |
+| Tailscale is not installed, does not run, is not signed in or gives no HTTPS addresses | Do what it names, then run setup again |
+| Tailscale serves something else at the address | Setup never replaces that. Use `--tailscale-port 8443`, or remove it yourself |
+| Something else that is called Snowblocks is on this machine | Setup touches nothing that it did not make. Move it away first |
+| Snowblocks was started and does not answer | The log that it names says why |
+
+Later, `snowblocks server status` says what is wrong.
+
+[ADR 12](adr/0012-installing-and-updating.md) says why it works like this.

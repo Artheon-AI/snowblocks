@@ -1,0 +1,51 @@
+{
+  "format": 1,
+  "versions": [
+    {
+      "version": "0.2.0",
+      "commit": "0000000000000000000000000000000000000000",
+      "date": "2026-12-25",
+      "files": [
+        {
+          "part": "server",
+          "system": "linux-x86_64",
+          "name": "server.tar.gz",
+          "size": 209,
+          "sha256": "5851a4b88ef7cc088b5f39f094c0a75d977514ca5774ba9d9ea038754d26bd77",
+          "unpacked": 61,
+          "needs": {
+            "glibc": "2.36"
+          }
+        },
+        {
+          "part": "server",
+          "system": "linux-arm64",
+          "name": "server.tar.gz",
+          "size": 209,
+          "sha256": "5851a4b88ef7cc088b5f39f094c0a75d977514ca5774ba9d9ea038754d26bd77",
+          "unpacked": 61,
+          "needs": {
+            "glibc": "2.36"
+          }
+        },
+        {
+          "part": "server",
+          "system": "macos-arm64",
+          "name": "server.tar.gz",
+          "size": 209,
+          "sha256": "5851a4b88ef7cc088b5f39f094c0a75d977514ca5774ba9d9ea038754d26bd77",
+          "unpacked": 61,
+          "needs": {
+            "macos": "15.0"
+          }
+        }
+      ]
+    },
+    {
+      "version": "0.1.9",
+      "commit": "1111111111111111111111111111111111111111",
+      "date": "2026-12-01",
+      "files": []
+    }
+  ]
+}

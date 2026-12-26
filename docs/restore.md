@@ -29,7 +29,7 @@ A copied data directory only starts with the same major version of PostgreSQL th
    UPDATE accounts SET password_hash = '' WHERE username = 'THEIR_USERNAME';
    ```
 
-   Then no password opens the account. Start Snowblocks, make a link for its owner under **Settings → Snowblocks instance** and hand it over. If nobody else is an instance administrator, replace the password of the one there is with `just recover-admin`, also before you start Snowblocks. It needs only the database.
+   Then no password opens the account. Start Snowblocks, make a link for its owner under **Settings → Snowblocks instance** and hand it over. If nobody else is an instance administrator, replace the password of the one there is with `snowblocks server recover`, or `just recover-admin` in a checkout, also before you start Snowblocks. It needs only the database.
 
    The first line also removes the codes that desktop apps were about to exchange (`client_grants`). The last one ends the links of terminals that wait to be signed in. An older copy has none and answers that the table does not exist. That is fine. Everyone signs in again. Invite again whoever has not joined yet. A link made after the copy is unknown to it and does not work either.
 
@@ -94,6 +94,33 @@ Stop PostgreSQL before you start Snowblocks again:
 "$bin/pg_ctl" -D .data/postgres -m fast stop
 unset SNOWBLOCKS_DATABASE_SOCKET
 ```
+
+### On a server that setup made
+
+Stop everything and start only the database:
+
+```sh
+snowblocks server stop
+# On Linux:
+sudo systemctl start snowblocks-database
+# On a Mac:
+sudo launchctl bootstrap system /Library/LaunchDaemons/ai.artheon.snowblocks.server.database.plist
+# On a Mac where it does not start by itself:
+sudo launchctl bootstrap system '/Library/Application Support/Snowblocks/resting/ai.artheon.snowblocks.server.database.plist'
+```
+
+The package of Snowblocks has no `psql`. Install it with `sudo apt-get install postgresql-client` on Debian or Ubuntu, or with `brew install libpq` on a Mac, which puts it into `/opt/homebrew/opt/libpq/bin`. The database knows people by their account on the machine, so run it as that of Snowblocks:
+
+```sh
+# On Linux:
+sudo -u snowblocks psql -h /run/snowblocks snowblocks
+# On a Mac:
+sudo -u _snowblocks /opt/homebrew/opt/libpq/bin/psql -h '/Library/Application Support/Snowblocks/run' -U snowblocks snowblocks
+```
+
+Afterwards `snowblocks server start` starts the rest. To go back to a copy of the folder with the data, stop the database too, move `postgres` in that folder away and keep it, put the copy in its place and run `snowblocks setup`, which gives the copy to the right account.
+
+With Docker Compose, `docker compose stop snowblocks` leaves the database running, and `docker compose exec database psql -U snowblocks snowblocks` opens it.
 
 ## What needs no reset
 

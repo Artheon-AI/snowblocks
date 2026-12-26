@@ -357,6 +357,50 @@ fn public_origin_accepts_only_what_a_browser_sends() {
     }
 }
 
+/// In a container only Docker decides who comes near the port, so the server takes whatever it leads
+/// there. That changes nothing about the addresses it answers at.
+#[tokio::test]
+async fn in_compose_it_listens_where_docker_leads_people() {
+    let compose = ("SNOWBLOCKS_RUNS_IN", "compose");
+    let listens = |pairs: &[_]| config_from(pairs).map(|config| config.socket_addr().to_string());
+    assert_eq!(listens(&[]), Ok("127.0.0.1:3001".to_owned()));
+    assert_eq!(listens(&[compose]), Ok("0.0.0.0:3001".to_owned()));
+    let another = ("SNOWBLOCKS_PORT", "3080");
+    assert_eq!(listens(&[compose, another]), Ok("0.0.0.0:3080".to_owned()));
+    for unknown in ["", "Compose", "kubernetes"] {
+        let error = listens(&[("SNOWBLOCKS_RUNS_IN", unknown)]).expect_err(unknown);
+        assert!(error.to_string().contains("SNOWBLOCKS_RUNS_IN"), "{error}");
+    }
+
+    let config = config_from(&[compose]).expect("config");
+    let bound = bind(&config.with_ephemeral_port()).await.expect("bind");
+    let port = bound.local_addr().port();
+    tokio::spawn(bound.serve(std::future::pending()));
+    let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+    for (host, status) in [("127.0.0.1:3001", 200), ("snowblocks:3001", 421)] {
+        let raw = send(addr, "GET", "/api/health", &[("Host", host)]).await;
+        assert!(raw.starts_with(&format!("HTTP/1.1 {status}")), "{raw}");
+    }
+}
+
+/// Docker asks this, because nothing else in the image could.
+#[tokio::test]
+async fn it_says_whether_the_server_beside_it_is_ready() {
+    let addr = serve(config_from(&[]).expect("config")).await;
+    let port = addr.port().to_string();
+    let beside = config_from(&[("SNOWBLOCKS_PORT", &port)]).expect("config");
+    let error = snowblocks_server::ready(&beside)
+        .await
+        .expect_err("no database");
+    assert!(error.to_string().contains("needs_attention"), "{error}");
+
+    let nobody = TcpListener::bind((DEFAULT_HOST, 0)).await.expect("bind");
+    let port = nobody.local_addr().expect("address").port().to_string();
+    drop(nobody);
+    let beside = config_from(&[("SNOWBLOCKS_PORT", &port)]).expect("config");
+    assert!(snowblocks_server::ready(&beside).await.is_err());
+}
+
 /// Runs a server until the test ends.
 async fn serve(config: ServerConfig) -> SocketAddr {
     let bound = bind(&config.with_ephemeral_port()).await.expect("bind");

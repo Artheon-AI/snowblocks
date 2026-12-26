@@ -1,0 +1,63 @@
+name: What a new release has to fix
+
+# Our packages bring PostgreSQL, Caddy and our Rust crates along, so their fixes reach people only
+# through a release of ours. This fails once a day until scripts/release/pins.ts has the new version
+# and no crate has a known hole, and GitHub then sends a mail to whoever last changed the line with
+# the time.
+on:
+  schedule:
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notice
+  cancel-in-progress: true
+
+jobs:
+  look:
+    name: Compare with what we release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pinned Mise tools (read-only cache)
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          cache: true
+          cache_save: false
+          minimum_release_age: 3d
+          persist_github_token: false
+
+      - name: Ask for the newest versions
+        run: just check-newer
+
+  advisories:
+    name: Ask for known holes in our crates
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Activate pinned Rust toolchain
+        run: rustup show active-toolchain
+
+      - name: Set up pinned Mise tools (read-only cache)
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          cache: true
+          cache_save: false
+          minimum_release_age: 3d
+          persist_github_token: false
+
+      - name: Compare them with the list of advisories
+        run: just deny-rust advisories

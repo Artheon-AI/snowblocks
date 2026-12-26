@@ -1,0 +1,117 @@
+# Snowblocks with Docker Compose. How to use this file and what to put into .env beside it:
+# https://github.com/Artheon-AI/snowblocks/blob/main/docs/compose.md
+name: snowblocks
+
+services:
+  snowblocks:
+    image: ghcr.io/artheon-ai/snowblocks:${SNOWBLOCKS_VERSION:-latest}
+    restart: unless-stopped
+    depends_on: [database]
+    environment:
+      SNOWBLOCKS_PORT: ${SNOWBLOCKS_PORT:-3001}
+      # Without a value here, it is what .env says, or not set at all.
+      SNOWBLOCKS_PUBLIC_ORIGIN:
+    # Only this machine reaches it here. The same port on both sides, because links name it.
+    ports: ["127.0.0.1:${SNOWBLOCKS_PORT:-3001}:${SNOWBLOCKS_PORT:-3001}"]
+    volumes: ["socket:/run/snowblocks:ro"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Unlike the usual log, this one does not grow for ever.
+    logging: &logging
+      driver: local
+
+  database:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    # No network at all. The only way in is the socket, in a volume that only Snowblocks shares.
+    network_mode: none
+    command:
+      - postgres
+      - -clisten_addresses=
+      - -chba_file=/etc/snowblocks/access.conf
+      # Without the details of an error, which name what people wrote.
+      - -clog_error_verbosity=terse
+    environment:
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C
+      # The image asks for a password or for this. It is about the network, and access.conf
+      # replaces the file that it writes.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    configs:
+      - { source: access, target: /etc/snowblocks/access.conf }
+      - { source: first-start, target: /docker-entrypoint-initdb.d/snowblocks.sql }
+    volumes:
+      - database:/var/lib/postgresql/data
+      - socket:/var/run/postgresql
+    logging: *logging
+
+  # Only with COMPOSE_PROFILES=direct, for people who connect straight to this machine.
+  web:
+    image: caddy:2
+    profiles: [direct]
+    restart: unless-stopped
+    depends_on: [snowblocks]
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      SNOWBLOCKS_PUBLIC_ORIGIN:
+    # Caddy wants the address without https://.
+    entrypoint: ["/bin/sh", "-euc"]
+    command:
+      - ADDRESS="$${SNOWBLOCKS_PUBLIC_ORIGIN#https://}" exec caddy run --config /etc/caddy/Caddyfile
+    configs:
+      - { source: web, target: /etc/caddy/Caddyfile }
+    volumes: ["certificates:/data"]
+    logging: *logging
+
+volumes:
+  database:
+  certificates:
+  socket:
+
+configs:
+  access:
+    content: |
+      # Whoever reaches the socket is Snowblocks, or an administrator of this machine. As Snowblocks
+      # they get its database, and only PostgreSQL's own account is superuser.
+      local snowblocks snowblocks trust
+      local all postgres peer
+
+  first-start:
+    content: |
+      CREATE ROLE snowblocks LOGIN;
+      CREATE DATABASE snowblocks OWNER snowblocks;
+
+  web:
+    content: |
+      {
+        admin off
+        default_sni {$$ADDRESS}
+        on_demand_tls {
+          ask http://127.0.0.1:2000/api/address/certificate
+        }
+      }
+
+      {$$ADDRESS} {
+        tls {
+          issuer acme {
+            profile shortlived
+          }
+        }
+        reverse_proxy snowblocks:${SNOWBLOCKS_PORT:-3001}
+      }
+
+      # A domain that an administrator adds in the app.
+      https:// {
+        tls {
+          on_demand
+        }
+        reverse_proxy snowblocks:${SNOWBLOCKS_PORT:-3001}
+      }
+
+      # Snowblocks answers this question only on its own machine, so Caddy asks as if it were there.
+      http://127.0.0.1:2000 {
+        bind 127.0.0.1
+        reverse_proxy snowblocks:${SNOWBLOCKS_PORT:-3001} {
+          header_up -X-Forwarded-For
+        }
+      }

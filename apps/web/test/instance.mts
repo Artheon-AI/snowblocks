@@ -1093,7 +1093,7 @@ async function claimThroughBrowser(database: Postgres, chromiumBrowser: Browser)
       await page.keyboard.press("Tab");
       await page.keyboard.type(password);
       await page.keyboard.press("Enter");
-      await page.getByText(/wrong, or older than 10 minutes/).waitFor();
+      await page.getByText(/wrong, or older than 30 minutes/).waitFor();
       assert(await setup.evaluate((el) => document.activeElement === el));
       await setup.tap();
       await setup.fill(code);

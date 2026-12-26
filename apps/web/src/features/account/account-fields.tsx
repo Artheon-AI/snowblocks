@@ -39,10 +39,12 @@ export const fields = [
     autoComplete: "one-time-code",
     hint: (
       <>
-        Run <code>just setup-code</code> on the server to get one.
+        Run <code>snowblocks server setup-code</code> on the machine that runs Snowblocks to get
+        one.
       </>
     ),
-    error: "This code is wrong, or older than 10 minutes. Get a new one with “just setup-code”.",
+    error:
+      "This code is wrong, or older than 30 minutes. Get a new one with “snowblocks server setup-code”.",
   },
   ...accountFields,
 ] as const;

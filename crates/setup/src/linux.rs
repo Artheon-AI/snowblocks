@@ -10,7 +10,7 @@ use snowblocks_release::Needs;
 
 use crate::Problem;
 use crate::copies;
-use crate::files::write;
+use crate::files::{made_by, write};
 use crate::look::amount;
 use crate::steps::{finish, log};
 use crate::system::{Kind, Layout, Service, State, System, Updater, Who, give, gone, parts};
@@ -374,6 +374,8 @@ impl System for Linux {
         let database = self.layout.database();
         // From an installation that was removed, whose user had another number.
         if database.exists() {
+            // A link can lead to a folder with other things, which stay with whoever has them.
+            made_by(&database).map_err(|error| Problem::failed("Reading the database", error))?;
             self.hand_over(&database, Who::Database).map_err(failed)?;
         }
         let requests = self.layout.requests();
@@ -395,7 +397,7 @@ impl System for Linux {
         use std::os::unix::fs::PermissionsExt;
         let missing = || io::Error::other(format!("there is no account {}", name(who)));
         let owner = user(name(who)).ok_or_else(missing)?;
-        give(tool("chown"), folder, owner)?;
+        give(|| tool("chown"), folder, owner)?;
         fs::set_permissions(folder, fs::Permissions::from_mode(0o700))
     }
 

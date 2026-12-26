@@ -13,13 +13,16 @@ import { sha256 } from "./download.ts";
 /** What `finish.ts` writes, which a build also does for itself. */
 const ofAll = /^out\/(versions\.json|install\.sh|compose\.yaml)$/;
 
-/** Every file but the signature, which comes later and proves itself. */
+/** It comes later than the list that it signs, and proves itself. */
+const signature = "out/versions.json.minisig";
+
+/** Every other file. */
 export function sums(folder: string) {
   const names = ["out", "made", "images"].flatMap((part) =>
     existsSync(path.join(folder, part))
       ? readdirSync(path.join(folder, part), { recursive: true, encoding: "utf8" })
-          .filter((name) => !name.endsWith(".minisig"))
           .map((name) => `${part}/${name}`)
+          .filter((name) => name !== signature)
       : [],
   );
   return names

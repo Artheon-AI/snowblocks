@@ -3,7 +3,6 @@ import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { availableParallelism } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -1668,31 +1667,16 @@ async function recheck(page: Page, message: string) {
   await page.getByText(message).waitFor();
 }
 
-assert(
-  !(process.argv.includes("--browser") && process.argv.includes("--webkit")),
-  "Choose --browser or --webkit. One run uses one engine.",
-);
-const mode = process.argv.includes("--browser")
-  ? "browser"
-  : process.argv.includes("--webkit")
-    ? "webkit"
-    : "api";
-const only = process.argv.find((argument) => argument.startsWith("--only="))?.slice(7);
-/** The journeys named as arguments, or all of them. */
-const named = process.argv.slice(2).filter((argument) => !argument.startsWith("--"));
-
-async function recovery(a: Postgres, b: Postgres, browser?: Browser) {
+async function recovery(a: Postgres, b: Postgres, browser: Browser) {
   b.start();
   const original = await launch(a);
   const other = await launch(b);
   const first = await identity(original.url);
   const second = await identity(other.url);
   assert.notEqual(first, second);
-  const context = await browser?.newContext();
-  const pageA =
-    context && (await openPage(context, await webOrigin("127.0.0.1", original.url), first));
-  const pageB =
-    context && (await openPage(context, await webOrigin("localhost", other.url), second));
+  const context = await browser.newContext();
+  const pageA = await openPage(context, await webOrigin("127.0.0.1", original.url), first);
+  const pageB = await openPage(context, await webOrigin("localhost", other.url), second);
   const movedPort = await freePort();
   await original.stop();
   const moved = await launch(a, movedPort);
@@ -1703,15 +1687,13 @@ async function recovery(a: Postgres, b: Postgres, browser?: Browser) {
   const fresh = await launch(a, original.port);
   assert.notEqual(await identity(fresh.url), first);
   assert.equal(await identity(other.url), second);
-  if (pageA) {
-    await recheck(pageA, "This address now serves a different instance");
-    assert.equal(await pageA.locator("input").count(), 0);
-    await pageA.reload();
-    await pageA.getByRole("button", { name: "Use this instance" }).press("Enter");
-    await pageA.getByText("Set up Snowblocks").waitFor();
-    await pageA.reload();
-    await pageA.getByLabel("Setup code").waitFor();
-  }
+  await recheck(pageA, "This address now serves a different instance");
+  assert.equal(await pageA.locator("input").count(), 0);
+  await pageA.reload();
+  await pageA.getByRole("button", { name: "Use this instance" }).press("Enter");
+  await pageA.getByText("Set up Snowblocks").waitFor();
+  await pageA.reload();
+  await pageA.getByLabel("Setup code").waitFor();
   await fresh.stop();
   a.reset();
   const unusable = await launch({ socket: "relative" }, original.port);
@@ -1720,16 +1702,14 @@ async function recovery(a: Postgres, b: Postgres, browser?: Browser) {
   assert(blocked.headers.get("x-request-id"));
   assert.deepEqual(await blocked.json(), { status: "needs_attention" });
   assert.equal(await identity(other.url), second);
-  if (pageA && pageB) {
-    await recheck(pageA, "Snowblocks needs attention");
-    await pageA.getByText("Server reachable").waitFor();
-    // The keyboard stays on the button that asked, and can ask again.
-    await pageA.getByRole("button", { name: "Retry" }).press("Enter");
-    await pageA.getByText("Snowblocks needs attention").waitFor();
-    assert.equal(await pageA.locator(":focus-visible").textContent(), "Retry");
-    assert.equal(await pageA.getByText("Set up Snowblocks").count(), 0);
-    await recheck(pageB, "Set up Snowblocks");
-  }
+  await recheck(pageA, "Snowblocks needs attention");
+  await pageA.getByText("Server reachable").waitFor();
+  // The keyboard stays on the button that asked, and can ask again.
+  await pageA.getByRole("button", { name: "Retry" }).press("Enter");
+  await pageA.getByText("Snowblocks needs attention").waitFor();
+  assert.equal(await pageA.locator(":focus-visible").textContent(), "Retry");
+  assert.equal(await pageA.getByText("Set up Snowblocks").count(), 0);
+  await recheck(pageB, "Set up Snowblocks");
   await unusable.stop();
   // The server goes on by itself where it was cut off, and so does a page.
   const { running: recovered, kept } = await interruptMigration(a, original.port, async (url) => {
@@ -1739,32 +1719,30 @@ async function recovery(a: Postgres, b: Postgres, browser?: Browser) {
       assert.deepEqual(await waiting.json(), { status: "starting" });
       await delay(100);
     }
-    if (pageA) await recheck(pageA, "Starting instance");
+    await recheck(pageA, "Starting instance");
   });
   assert.equal(await identity(recovered.url), kept);
   assert.equal(a.sql("SELECT count(*) FROM blocks"), "0");
-  await pageA?.getByText("This address now serves a different instance").waitFor();
-  if (pageA) {
-    const instance_id = await identity(recovered.url);
-    sessionCookie(
-      await claim(recovered.url, {
-        instance_id,
-        code: issueCode(a, "replacement"),
-        username: "fresh",
-        password: workspacePassword,
-      }),
-    );
-    await recheck(pageA, "This address now serves a different instance");
-    assert.equal(await pageA.getByRole("button", { name: "Sign in" }).count(), 0);
-    await pageA.getByRole("button", { name: "Use this instance" }).press("Enter");
-    await pageA.getByRole("button", { name: "Sign in" }).waitFor();
-  }
+  await pageA.getByText("This address now serves a different instance").waitFor();
+  const instance_id = await identity(recovered.url);
+  sessionCookie(
+    await claim(recovered.url, {
+      instance_id,
+      code: issueCode(a, "replacement"),
+      username: "fresh",
+      password: workspacePassword,
+    }),
+  );
+  await recheck(pageA, "This address now serves a different instance");
+  assert.equal(await pageA.getByRole("button", { name: "Sign in" }).count(), 0);
+  await pageA.getByRole("button", { name: "Use this instance" }).press("Enter");
+  await pageA.getByRole("button", { name: "Sign in" }).waitFor();
   a.stop();
   const readiness = async () => (await fetch(recovered.url + "/api/readiness")).json();
   assert.deepEqual(await readiness(), { status: "starting" });
   a.start();
   assert.deepEqual(await readiness(), {
-    status: pageA ? "claimed" : "setup_required",
+    status: "claimed",
     instance_id: kept,
   });
   a.reset();
@@ -1842,45 +1820,50 @@ async function stopsWhileStarting(database: Postgres) {
   }
 }
 
-/** Starts the browser this run is about the first time a journey asks for it. */
+/** Starts the browser of this journey the first time it asks for it. */
 type Open = () => Promise<Browser>;
-type Journey = (a: Postgres, b: Postgres, open: Open) => Promise<void>;
+type Journey = (a: Postgres, open: Open) => Promise<void>;
+/** Most journeys take one PostgreSQL server. `just check` counts on what is said here. */
+type WithTwo = { two: (a: Postgres, b: Postgres, open: Open) => Promise<void> };
+const withTwo = (two: WithTwo["two"]): WithTwo => ({ two });
 
-/** Independent journeys, slowest first. Each has its own process and an empty, running `a`. */
-const browserJourneys: Record<string, Journey> = {
-  "pending-browser": async (a, _, open) => browserPending(a, await open()),
-  "live-browser": async (a, _, open) => browserLive(a, await open()),
-  "apart-browser": async (a, b, open) => checkApart(a, b, await open()),
-  "converge-browser": async (a, b, open) => {
+// Each journey has its own process and an empty, running `a`. The slowest come first.
+
+/** In Chromium. */
+const inBrowser: Record<string, Journey | WithTwo> = {
+  "pending-browser": async (a, open) => browserPending(a, await open()),
+  "live-browser": async (a, open) => browserLive(a, await open()),
+  "apart-browser": withTwo(async (a, b, open) => checkApart(a, b, await open())),
+  "converge-browser": withTwo(async (a, b, open) => {
     b.start();
     await browserConverge([a, b], await open());
-  },
-  "reopen-browser": async (a, _, open) => browserReopen(a, await open()),
-  "stores-browser": async (a, _, open) => browserStores(a, await open()),
-  "workspaces-browser": async (a, _, open) => browserWorkspaces(a, await open()),
-  "restarts-browser": async (a, _, open) => browserRestarts(a, await open()),
-  "adding-browser": async (a, _, open) => browserAdding(a, await open()),
-  "arrange-browser": async (a, _, open) => browserArrange(a, await open()),
-  "find-browser": async (a, _, open) => browserFind(a, await open()),
-  "team-browser": async (a, _, open) => browserTeam(a, await open()),
-  "names-browser": async (a, _, open) => browserNames(a, await open()),
-  "invitations-browser": async (a, _, open) => browserInvitations(a, await open()),
-  "joining-browser": async (a, _, open) => browserJoining(a, await open()),
-  "transfer-browser": async (a, _, open) => browserTransfer(a, await open()),
-  "departure-browser": async (a, _, open) => browserDeparture(a, await open()),
-  "passwords-browser": async (a, _, open) => browserPasswords(a, await open()),
-  "reset-browser": async (a, _, open) => browserReset(a, await open()),
-  "administrators-browser": async (a, _, open) => browserAdministrators(a, await open()),
-  "helper-browser": async (a, _, open) => browserHelper(a, await open()),
-  "founder-browser": async (a, _, open) => browserFounder(a, await open()),
-  "domain-browser": async (a, _, open) => browserDomain(a, await open()),
-  "teammate-browser": async (a, _, open) => browserTeammate(a, await open()),
-  "block-recovery-browser": async (a, _, open) => browserBlockRecovery(a, await open()),
-  "blocks-browser": async (a, _, open) => browserBlocks(a, await open()),
-  "restore-browser": async (a, _, open) => browserRestore(a, await open()),
-  "reopen-restored": async (a, _, open) => browserReopenRestored(a, await open()),
-  "reconnect-browser": async (a, _, open) => browserReconnect(a, await open()),
-  "sign-in-browser": async (a, _, open) => {
+  }),
+  "reopen-browser": async (a, open) => browserReopen(a, await open()),
+  "stores-browser": async (a, open) => browserStores(a, await open()),
+  "workspaces-browser": async (a, open) => browserWorkspaces(a, await open()),
+  "restarts-browser": async (a, open) => browserRestarts(a, await open()),
+  "adding-browser": async (a, open) => browserAdding(a, await open()),
+  "arrange-browser": async (a, open) => browserArrange(a, await open()),
+  "find-browser": async (a, open) => browserFind(a, await open()),
+  "team-browser": async (a, open) => browserTeam(a, await open()),
+  "names-browser": async (a, open) => browserNames(a, await open()),
+  "invitations-browser": async (a, open) => browserInvitations(a, await open()),
+  "joining-browser": async (a, open) => browserJoining(a, await open()),
+  "transfer-browser": async (a, open) => browserTransfer(a, await open()),
+  "departure-browser": async (a, open) => browserDeparture(a, await open()),
+  "passwords-browser": async (a, open) => browserPasswords(a, await open()),
+  "reset-browser": async (a, open) => browserReset(a, await open()),
+  "administrators-browser": async (a, open) => browserAdministrators(a, await open()),
+  "helper-browser": async (a, open) => browserHelper(a, await open()),
+  "founder-browser": async (a, open) => browserFounder(a, await open()),
+  "domain-browser": async (a, open) => browserDomain(a, await open()),
+  "teammate-browser": async (a, open) => browserTeammate(a, await open()),
+  "block-recovery-browser": async (a, open) => browserBlockRecovery(a, await open()),
+  "blocks-browser": async (a, open) => browserBlocks(a, await open()),
+  "restore-browser": async (a, open) => browserRestore(a, await open()),
+  "reopen-restored": async (a, open) => browserReopenRestored(a, await open()),
+  "reconnect-browser": async (a, open) => browserReconnect(a, await open()),
+  "sign-in-browser": async (a, open) => {
     const browser = await open();
     await checkBrowserApproval(a, browser);
     a.reset();
@@ -1888,31 +1871,33 @@ const browserJourneys: Record<string, Journey> = {
     a.reset();
     await browserSessions(a, browser);
   },
-  "personal-browser": async (a, _, open) => browserPersonal(a, await open()),
-  "share-browser": async (a, _, open) => browserShare(a, await open()),
-  "agents-browser": async (a, _, open) => browserAgents(a, await open()),
-  "your-agents-browser": async (a, _, open) => browserYourAgents(a, await open()),
-  "terminals-browser": async (a, _, open) => browserTerminals(a, await open()),
-  rename: async (a, _, open) => checkRename(a, await open()),
-  "logos-browser": async (a, _, open) => browserLogos(a, await open()),
-  "block-edits-browser": async (a, _, open) => browserBlockEdits(a, await open()),
-  "updating-browser": async (a, _, open) => browserUpdating(a, await open()),
-  "workspace-name-browser": async (a, _, open) => browserWorkspaceName(a, await open()),
+  "personal-browser": async (a, open) => browserPersonal(a, await open()),
+  "share-browser": async (a, open) => browserShare(a, await open()),
+  "agents-browser": async (a, open) => browserAgents(a, await open()),
+  "your-agents-browser": async (a, open) => browserYourAgents(a, await open()),
+  "terminals-browser": async (a, open) => browserTerminals(a, await open()),
+  rename: async (a, open) => checkRename(a, await open()),
+  "logos-browser": async (a, open) => browserLogos(a, await open()),
+  "block-edits-browser": async (a, open) => browserBlockEdits(a, await open()),
+  "updating-browser": async (a, open) => browserUpdating(a, await open()),
+  "workspace-name-browser": async (a, open) => browserWorkspaceName(a, await open()),
+  recovery: withTwo(async (a, b, open) => recovery(a, b, await open())),
+  cookies: async (a, open) => checkBrowserCookies(a, await open()),
 };
-/** Those about coming back, where each browser has its own ways to sleep and to store. */
-const webkitJourneys: Record<string, Journey> = {
-  "reopen-browser": async (a, _, open) => browserReopen(a, await open()),
-  "restore-browser": async (a, _, open) => browserRestore(a, await open()),
-  "reconnect-browser": async (a, _, open) => browserReconnect(a, await open()),
+/** In WebKit, those about coming back, where each browser has its own ways to sleep and to store. */
+const inWebKit: Record<string, Journey | WithTwo> = {
+  "reopen-webkit": async (a, open) => browserReopen(a, await open()),
+  "restore-webkit": async (a, open) => browserRestore(a, await open()),
+  "reconnect-webkit": async (a, open) => browserReconnect(a, await open()),
+  "cookies-webkit": async (a, open) => checkBrowserCookies(a, await open()),
 };
-/** Only when someone asks for it by name. */
-const onDemand: Record<string, Journey> = {
-  // A suite of its own, see `just test-snowblocks`.
+/** With the command line, or with the API alone. */
+const withoutBrowser: Record<string, Journey | WithTwo> = {
   snowblocks: (a) => checkSnowblocks(a),
   "block-commands": (a) => checkBlockCommands(a),
   login: (a) => checkLogin(a),
   "team-commands": (a) => checkTeamCommands(a),
-  "instance-commands": (a, b) => checkInstanceCommands(a, b),
+  "instance-commands": withTwo((a, b) => checkInstanceCommands(a, b)),
   "address-commands": (a) => checkAddressCommands(a),
   "account-commands": (a) => checkAccountCommands(a),
   "agent-commands": (a) => checkAgentCommands(a),
@@ -1921,12 +1906,8 @@ const onDemand: Record<string, Journey> = {
   "version-commands": (a) => checkVersionCommands(a),
   levels: (a) => checkLevels(a),
   "waiting-commands": (a) => checkCommandsWithoutDatabase(a),
-  seed: (a, b) => checkSeed(a, b),
-};
-const cookies: Journey = async (a, _, open) => checkBrowserCookies(a, await open());
-/** What needs no browser. WebKit would only repeat it. */
-const apiJourneys: Record<string, Journey> = {
-  "sign-in": async (a, b) => {
+  seed: withTwo((a, b) => checkSeed(a, b)),
+  "sign-in": withTwo(async (a, b) => {
     b.start();
     const other = await launch(b);
     await claimThroughApi(a, other.url);
@@ -1936,11 +1917,10 @@ const apiJourneys: Record<string, Journey> = {
     a.reset();
     await checkGuards(a);
     await other.stop();
-  },
-  recovery: async (a, b, open) => recovery(a, b, mode === "browser" ? await open() : undefined),
+  }),
   "stops-while-starting": (a) => stopsWhileStarting(a),
   "late-database": (a) => checkLateDatabase(a),
-  memberships: async (a, b) => {
+  memberships: withTwo(async (a, b) => {
     b.start();
     const businesses = await setupBusinesses(a);
     a.sql(readFileSync("apps/server/tests/fixtures/team.sql", "utf8"));
@@ -1949,7 +1929,7 @@ const apiJourneys: Record<string, Journey> = {
     await other.stop();
     await checkMemberships(a, businesses);
     await businesses.server.stop();
-  },
+  }),
   terminals: (a) => checkTerminals(a),
   "app-sign-in": (a) => checkAppSignIn(a),
   team: (a) => checkTeam(a),
@@ -1972,19 +1952,17 @@ const apiJourneys: Record<string, Journey> = {
   layout: (a) => checkLayout(a),
   "personal-blocks": (a) => checkPersonalBlocks(a),
   "workspace-name": (a) => checkWorkspaceName(a),
-  histories: (a, b) => checkHistories(a, b),
+  histories: withTwo((a, b) => checkHistories(a, b)),
 };
-const journeys: Record<string, Journey> = {
-  api: apiJourneys,
-  browser: { ...browserJourneys, ...apiJourneys, cookies },
-  webkit: { ...webkitJourneys, cookies },
-}[mode];
+const journeys = { ...inBrowser, ...inWebKit, ...withoutBrowser };
 
 const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 async function runJourney(name: string) {
-  const journey = journeys[name] ?? onDemand[name];
-  assert(journey, `Choose one of ${Object.keys(journeys).join(", ")}`);
+  const journey = journeys[name];
+  assert(journey, `There is no journey ${name}. See them with --list.`);
+  const two = typeof journey !== "function";
+  await takeTurn("one instance journey", two ? 2 : 1);
   const databases: Postgres[] = [];
   function cleanupDatabases() {
     for (const db of databases) {
@@ -2011,9 +1989,9 @@ async function runJourney(name: string) {
   try {
     assert.throws(() => local.reset(), /persistent/);
     a.start();
-    await journey(a, b, async () => {
-      return (browser ??= await (mode === "webkit" ? webkit.launch() : launchChromium()));
-    });
+    const open = async () =>
+      (browser ??= await (name in inWebKit ? webkit.launch() : launchChromium()));
+    await (two ? journey.two(a, b, open) : journey(a, open));
   } finally {
     await Promise.all([...servers].map(stop));
     await browser?.close();
@@ -2022,68 +2000,15 @@ async function runJourney(name: string) {
   }
 }
 
-/** Run every journey, a few at a time, and show the output of any that fail. */
-async function runAll() {
-  const waiting = [...chosen];
-  const running = new Set<ReturnType<typeof spawn>>();
-  const failed: string[] = [];
-  // Stay until every journey has cleaned up, however often this is repeated.
-  for (const signal of signals)
-    process.on(signal, () => {
-      waiting.length = 0;
-      failed.push(signal);
-      for (const child of running) child.kill(signal);
-    });
-  async function next() {
-    for (let name = waiting.shift(); name; name = waiting.shift()) {
-      const started = performance.now();
-      const child = spawn(process.execPath, [process.argv[1]!, `--${mode}`, `--only=${name}`], {
-        stdio: ["ignore", "pipe", "pipe"],
-      });
-      running.add(child);
-      let output = "";
-      for (const stream of [child.stdout, child.stderr])
-        stream.setEncoding("utf8").on("data", (text: string) => (output += text));
-      const [code] = (await once(child, "close")) as [number | null];
-      running.delete(child);
-      const seconds = Math.round((performance.now() - started) / 1000);
-      console.log(`${code === 0 ? "passed" : "FAILED"} ${name} in ${seconds}s`);
-      if (code !== 0) {
-        failed.push(name);
-        console.log(output);
-      }
-    }
-  }
-  // macOS allows 32 PostgreSQL servers at once by default. A journey uses one or two.
-  const lanes =
-    availableParallelism() < 8 ? 2 : Math.min(6, Math.floor(availableParallelism() / 2.5));
-  await Promise.all(Array.from({ length: lanes }, next));
-  assert(!failed.length, `Failed: ${failed.join(", ")}. Repeat one with --only=NAME.`);
-}
-
 if (process.argv.includes("--list")) {
-  console.log(Object.keys(journeys).join("\n"));
-  process.exit();
-}
-const unknown = named.filter((name) => !(name in journeys));
-assert(!unknown.length, `There is no journey ${unknown.join(", ")}. See them with --list.`);
-const chosen = Object.keys(journeys).filter((name) => !named.length || named.includes(name));
-await takeTurn(
-  only
-    ? [
-        ...["snowblocks", "block-commands", "login", "team-commands", "instance-commands"],
-        ...["account-commands", "agent-commands", "picture-commands", "address-commands"],
-        ...["version-commands", "agent-tools", "levels", "seed"],
-      ].includes(only)
-      ? "test-snowblocks"
-      : "one instance journey"
-    : { api: "test-instance", browser: "test-instance-browser", webkit: "test-instance-webkit" }[
-        mode
-      ],
-);
-if (only) await runJourney(only);
-else {
-  await runAll();
-  const what = { api: "the API", browser: "the API and Chromium", webkit: "WebKit" }[mode];
-  console.log(`Instance checks passed with ${what}: ${chosen.join(", ")}.`);
-}
+  // For scripts/test-all.ts, which runs several at a time.
+  const list = Object.entries(journeys).map(([name, journey]) => ({
+    name,
+    browser: !(name in withoutBrowser),
+    servers: typeof journey === "function" ? 1 : 2,
+  }));
+  console.log(JSON.stringify(list));
+} else
+  await runJourney(
+    process.argv.find((argument) => argument.startsWith("--only="))?.slice("--only=".length) ?? "",
+  );

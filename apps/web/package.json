@@ -9,7 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json --noEmit",
-    "test": "vitest run",
+    "test": "VITEST_MAX_WORKERS= vitest run",
     "test:browser": "vitest run --config vitest.browser.config.ts"
   },
   "dependencies": {

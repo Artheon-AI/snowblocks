@@ -31,7 +31,11 @@ pub(crate) static STRANGERS: Lane = Lane::new(64, 2);
 pub(crate) static KNOWN: Lane = Lane::new(64, 2);
 
 /// A place in a lane, from before an attempt is counted until its password work is done.
-pub(crate) struct Place(&'static Lane, #[expect(dead_code)] SemaphorePermit<'static>);
+pub(crate) struct Place {
+    lane: &'static Lane,
+    /// Gives the place back when it is dropped.
+    _permit: SemaphorePermit<'static>,
+}
 
 impl Lane {
     const fn new(places: usize, slots: usize) -> Self {
@@ -43,7 +47,10 @@ impl Lane {
 
     pub(crate) fn enter(&'static self) -> Result<Place, Failure> {
         let place = self.places.try_acquire().map_err(|_| Failure::Busy)?;
-        Ok(Place(self, place))
+        Ok(Place {
+            lane: self,
+            _permit: place,
+        })
     }
 }
 
@@ -53,7 +60,7 @@ impl Place {
         &self,
         work: impl FnOnce() -> T + Send + 'static,
     ) -> Result<T, Failure> {
-        let slot = timeout(PATIENCE, self.0.slots.acquire())
+        let slot = timeout(PATIENCE, self.lane.slots.acquire())
             .await
             .map_err(|_| Failure::Busy)?
             .map_err(|_| Failure::Unavailable)?;

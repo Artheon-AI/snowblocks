@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { identify, isAlive, processes, type Owner } from "./postgres.ts";
-import { onDemand, others, servers } from "./suites.ts";
+import { servers } from "./suites.ts";
 
 // One queue for all checkouts of one user, so that together they stay below the number of
 // PostgreSQL servers that macOS allows. Suites take a place each. Running local instances count
@@ -146,9 +146,8 @@ export function begin(mine: number[]) {
 }
 
 /** Wait until this process may use the servers of its suite, unless who started it did so. */
-export async function takeTurn(name: string) {
+export async function takeTurn(name: string, needs = servers[name]) {
   if (process.env.SNOWBLOCKS_PLACE) return;
-  const needs = { ...servers, ...onDemand, ...others }[name];
   if (!needs) throw new Error(`Say in scripts/suites.ts how many servers ${name} holds.`);
   const place = enter(name, needs);
   while (!begin([place]).length) await delay(1000);

@@ -112,9 +112,20 @@ async function test() {
   database.sql("ALTER DATABASE snowblocks SET default_transaction_isolation = 'repeatable read'");
   // By a filter, because naming the package would compile the server again with other features.
   const only = ["--lib", "--run-ignored", "only", "-E", "package(=snowblocks-server)"];
-  await cargo(["nextest", "run", "--locked", "--no-pager", ...only, ...process.argv.slice(3)], {
-    SNOWBLOCKS_TEST_DATABASE: database.socket,
-  });
+  await cargo(
+    [
+      "nextest",
+      "run",
+      "--locked",
+      "--no-pager",
+      "--no-fail-fast",
+      ...only,
+      ...process.argv.slice(3),
+    ],
+    {
+      SNOWBLOCKS_TEST_DATABASE: database.socket,
+    },
+  );
 }
 
 try {

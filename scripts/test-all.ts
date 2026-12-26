@@ -134,6 +134,14 @@ function keep(name: string, log: string) {
   return kept;
 }
 
+/** The end, and where the first error is said, which a compiler repeats for each target. */
+function excerpt(output: string) {
+  const lines = output.split("\n");
+  const cause = lines.findIndex((line) => /^error\b|\berror TS\d|^\s*FAIL\b/.test(line));
+  if (cause < 0 || cause >= lines.length - 60) return lines.slice(-60).join("\n");
+  return [...lines.slice(cause, cause + 30), "…", ...lines.slice(-30)].join("\n");
+}
+
 const say = (name: string) => `just ${parts.get(name)!.command.join(" ")}`;
 /**
  * Run a recipe with its output in a file. After the time limit everything it started ends. A place
@@ -192,8 +200,9 @@ async function run(name: string, { command, minutes = 10, unused }: Part, place?
   const kept = stopping ? log : keep(name, log);
   failed.push({ name, log: kept, why });
   if (stopping) return;
-  const end = output.split("\n").slice(-60).join("\n");
-  console.error(`\nFAILED ${name}: ${why}\n${end}\nAll of it: ${kept}\nRepeat it: ${say(name)}\n`);
+  console.error(
+    `\nFAILED ${name}: ${why}\n${excerpt(output)}\nAll of it: ${kept}\nRepeat it: ${say(name)}\n`,
+  );
 }
 
 const waiting = new Map(parts);
@@ -227,22 +236,31 @@ function startReady() {
     else start(name);
   }
 }
-while (waiting.size || places.size || active.size) {
-  if (stopping) {
-    waiting.clear();
-    for (const place of places.keys()) leave(place);
-    places.clear();
-  } else {
-    startReady();
-    for (const place of begin([...places.keys()])) {
-      start(places.get(place)!, place);
-      places.delete(place);
+async function runAll() {
+  while (waiting.size || places.size || active.size) {
+    if (stopping) {
+      waiting.clear();
+      for (const place of places.keys()) leave(place);
+      places.clear();
+    } else {
+      startReady();
+      for (const place of begin([...places.keys()])) {
+        start(places.get(place)!, place);
+        places.delete(place);
+      }
     }
+    // A suite of this run that ends makes room at once. Look now and then for those of others.
+    if (active.size || places.size)
+      await Promise.race([...active, ...(places.size ? [delay(1000)] : [])]);
+    else if (waiting.size) throw new Error(`Nothing can start: ${[...waiting.keys()].join(", ")}`);
   }
-  // A suite of this run that ends makes room at once. Look now and then for those of others.
-  if (active.size || places.size)
-    await Promise.race([...active, ...(places.size ? [delay(1000)] : [])]);
-  else if (waiting.size) throw new Error(`Nothing can start: ${[...waiting.keys()].join(", ")}`);
+}
+try {
+  await runAll();
+} catch (error) {
+  // Nothing goes on alone.
+  await Promise.all([...groups].map(stop));
+  throw error;
 }
 
 /** The files that changed since the last commit of any other branch, or since main. */

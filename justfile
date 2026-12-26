@@ -159,7 +159,7 @@ typecheck:
 
 # Run portable Rust unit/integration tests with cargo-nextest.
 test-rust-nextest:
-    cargo nextest run --locked --no-pager --no-tests=fail --status-level=fail --failure-output=final --show-progress=none
+    cargo nextest run --locked --no-pager --no-tests=fail --no-fail-fast --status-level=fail --failure-output=final --show-progress=none
 
 # Run Rust doctests on portable default workspace members.
 test-rust-doc:

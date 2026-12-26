@@ -115,7 +115,9 @@ try {
   // Where the app may not replace itself, it stays as it is and works.
   install();
   execFileSync("chmod", ["a-w", path.dirname(app)]);
-  run = await trial.start(app, from("update"));
+  // The sessions belong to the newer version by now, and macOS would ask before this one reads them.
+  run = await trial.start(app, from("update"), true);
+  assert.equal(await run.comes(), old.version);
   await run.says(/by hand/);
   await run.quit();
   execFileSync("chmod", ["u+w", path.dirname(app)]);

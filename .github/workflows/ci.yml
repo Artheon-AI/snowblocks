@@ -61,7 +61,7 @@ jobs:
               save-if: "true"
 
           - name: Install locked workspace dependencies
-            run: bun install --frozen-lockfile
+            run: just check-locked
 
       # One build for everything below. What needs no Rust runs beside it.
       - parallel:

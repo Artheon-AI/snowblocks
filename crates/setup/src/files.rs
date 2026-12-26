@@ -103,16 +103,18 @@ pub(crate) fn write(file: &Path, text: &str) -> io::Result<bool> {
 /// the database, and an administrator reads it.
 ///
 /// # Errors
-/// Fails if the file is no short number.
+/// Fails if the file is more than a short number.
 pub(crate) fn made_by(data: &Path) -> io::Result<String> {
     // Not through a link, so that nobody makes an administrator read and repeat another file.
     let file = fs::File::options()
         .read(true)
         .custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits().cast_signed())
         .open(data.join("PG_VERSION"))?;
+    let found = file.metadata()?;
     let mut text = String::new();
     file.take(8).read_to_string(&mut text)?;
-    let major: Option<u32> = text.trim().parse().ok();
+    let major = text.trim().parse::<u32>().ok();
+    let major = major.filter(|_| found.is_file() && found.len() <= 8);
     let major = major.ok_or_else(|| io::Error::other("PG_VERSION is no version of PostgreSQL"))?;
     Ok(major.to_string())
 }
@@ -130,6 +132,8 @@ mod tests {
         fs::write(&file, "17\n").unwrap();
         assert_eq!(made_by(&place).unwrap(), "17");
         fs::write(&file, "a secret of the machine\n").unwrap();
+        assert!(made_by(&place).is_err());
+        fs::write(&file, "17      and a secret behind it\n").unwrap();
         assert!(made_by(&place).is_err());
         fs::remove_file(&file).unwrap();
         fs::write(place.join("elsewhere"), "17\n").unwrap();

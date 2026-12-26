@@ -12,6 +12,7 @@ use std::process::Command;
 use snowblocks_release::Needs;
 
 use crate::Problem;
+use crate::files::made_by;
 use crate::launchd::{Definition, Launchd, is_behind, tool};
 use crate::mac_accounts::{self, NAMES, name, user};
 use crate::steps::finish;
@@ -265,6 +266,8 @@ impl System for Mac {
         let database = layout.database();
         // From an installation that was removed, whose user had another number.
         if database.exists() {
+            // A link can lead to a folder with other things, which stay with whoever has them.
+            made_by(&database).map_err(|error| Problem::failed("Reading the database", error))?;
             self.hand_over(&database, Who::Database).map_err(failed)?;
         }
         self.keep_logs_small()
@@ -286,7 +289,11 @@ impl System for Mac {
     fn hand_over(&self, folder: &Path, who: Who) -> io::Result<()> {
         if self.is_shared() {
             let missing = || io::Error::other(format!("there is no account {}", name(who)));
-            give(tool("chown"), folder, user(name(who)).ok_or_else(missing)?)?;
+            give(
+                || tool("chown"),
+                folder,
+                user(name(who)).ok_or_else(missing)?,
+            )?;
         }
         fs::set_permissions(folder, fs::Permissions::from_mode(0o700))
     }

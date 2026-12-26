@@ -274,19 +274,37 @@ pub(crate) fn gone(removed: io::Result<()>) -> io::Result<bool> {
 
 /// Give a folder and all in it to this user and group, unless they have it. `chown` is
 /// the program of this system.
-pub(crate) fn give(mut chown: Command, folder: &Path, (user, group): (u32, u32)) -> io::Result<()> {
+pub(crate) fn give(
+    chown: impl Fn() -> Command,
+    folder: &Path,
+    (user, group): (u32, u32),
+) -> io::Result<()> {
     let found = fs::metadata(folder)?;
     if (found.uid(), found.gid()) == (user, group) {
         return Ok(());
     }
-    // The two dashes come first, because a Mac takes them for a file after the owner.
-    chown.args(["-R", "-h", "--", &format!("{user}:{group}")]);
+    let change = |mut chown: Command| {
+        let output = chown.output()?;
+        if output.status.success() {
+            return Ok(());
+        }
+        Err(io::Error::other(String::from_utf8_lossy(&output.stderr)))
+    };
+    let owner = format!("{user}:{group}");
     // It does not go into a link, and somebody may have moved the data and left one here.
-    let output = chown.arg(folder.canonicalize()?).output()?;
-    if output.status.success() {
-        return Ok(());
+    let folder = folder.canonicalize()?;
+    let within = fs::read_dir(&folder)?.map(|entry| entry.map(|entry| entry.path()));
+    let within = within.collect::<io::Result<Vec<_>>>()?;
+    if !within.is_empty() {
+        let mut chown = chown();
+        // The two dashes come first, because a Mac takes them for a file after the owner.
+        chown.args(["-R", "-h", "--", &owner]).args(within);
+        change(chown)?;
     }
-    Err(io::Error::other(String::from_utf8_lossy(&output.stderr)))
+    // Last, and only if all in it worked. Whoever has the folder says that nothing is left to do.
+    let mut chown = chown();
+    chown.args(["-h", "--", &owner]).arg(folder);
+    change(chown)
 }
 
 /// The numbers of a version, such as 2.36.
@@ -314,9 +332,33 @@ mod tests {
         let groups = rustix::process::getgroups().unwrap();
         let mut groups = groups.into_iter().map(rustix::fs::Gid::as_raw);
         if let Some(other) = groups.find(|group| *group != before.gid()) {
-            give(Command::new("chown"), &link, (before.uid(), other)).unwrap();
+            give(|| Command::new("chown"), &link, (before.uid(), other)).unwrap();
             let gid = |path: &Path| fs::metadata(path).unwrap().gid();
             assert_eq!([gid(&moved), gid(&moved.join("data"))], [other, other]);
+        }
+        fs::remove_dir_all(&place).unwrap();
+    }
+
+    /// A file that is locked against changes, or on a disk that somebody else mounted there.
+    #[test]
+    fn a_folder_changes_hands_only_with_all_in_it() {
+        let place = std::env::temp_dir().join(format!("snowblocks-part-{}", std::process::id()));
+        fs::create_dir_all(place.join("base")).unwrap();
+        let before = fs::metadata(&place).unwrap();
+        let groups = rustix::process::getgroups().unwrap();
+        let mut groups = groups.into_iter().map(rustix::fs::Gid::as_raw);
+        if let Some(other) = groups.find(|group| *group != before.gid()) {
+            // Like the real one, it goes on after what it could not change, and says so at the end.
+            let chown = || {
+                let mut chown = Command::new("sh");
+                chown.args(["-c", "chown \"$@\"; exit 1", "chown"]);
+                chown
+            };
+            assert!(give(chown, &place, (before.uid(), other)).is_err());
+            // Whoever repeats setup tries the rest again.
+            assert_eq!(fs::metadata(&place).unwrap().gid(), before.gid());
+            give(|| Command::new("chown"), &place, (before.uid(), other)).unwrap();
+            assert_eq!(fs::metadata(&place).unwrap().gid(), other);
         }
         fs::remove_dir_all(&place).unwrap();
     }

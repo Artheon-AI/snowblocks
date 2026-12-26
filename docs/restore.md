@@ -95,6 +95,31 @@ Stop PostgreSQL before you start Snowblocks again:
 unset SNOWBLOCKS_DATABASE_SOCKET
 ```
 
+### On a server that setup made
+
+Stop everything and start only the database:
+
+```sh
+snowblocks server stop
+# On Linux:
+sudo systemctl start snowblocks-database
+# On a Mac:
+sudo launchctl bootstrap system /Library/LaunchDaemons/ai.artheon.snowblocks.server.database.plist
+```
+
+The package of Snowblocks has no `psql`. Install it with `sudo apt-get install postgresql-client` on Debian or Ubuntu, or with `brew install libpq` on a Mac, which puts it into `/opt/homebrew/opt/libpq/bin`. The database knows people by their account on the machine, so run it as that of Snowblocks:
+
+```sh
+# On Linux:
+sudo -u snowblocks psql -h /run/snowblocks snowblocks
+# On a Mac:
+sudo -u _snowblocks /opt/homebrew/opt/libpq/bin/psql -h '/Library/Application Support/Snowblocks/run' -U snowblocks snowblocks
+```
+
+Afterwards `snowblocks server start` starts the rest. To go back to a copy of the folder with the data, stop the database too, move `postgres` in that folder away and keep it, put the copy in its place and run `snowblocks setup`, which gives the copy to the right account.
+
+With Docker Compose, `docker compose stop snowblocks` leaves the database running, and `docker compose exec database psql -U snowblocks snowblocks` opens it.
+
 ## What needs no reset
 
 **The history of blocks, rails and workspace names.** Each committed change to them has a random mark, and every client names the marks it relies on with each request. After a restore the instance finds that it does not have them, even when its positions have long passed those the client knows. It then sends a new list, and refuses any change made from what is gone. Nothing depends on anyone remembering a step here. See [003_blocks.sql](../apps/server/migrations/003_blocks.sql).

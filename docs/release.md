@@ -51,6 +51,8 @@ GitHub keeps the files of a run for 5 days. Later, choose **Re-run all jobs**, w
 
 [notice.yml](../.github/workflows/notice.yml) looks once a day. It fails when PostgreSQL 17 or Caddy has a newer version than [pins.ts](../scripts/release/pins.ts), and GitHub then sends an email to whoever last changed its schedule. It also says whether the base of our image has changed, which alone is no failure. `just check-newer` says the same on your machine. Read whether the new version closes a hole. If it does, change the version and the checksums in `pins.ts` and release soon, because nobody else updates these programs on the servers of the people who use Snowblocks.
 
+It also fails when one of our Rust crates has a known hole, which `just deny-rust advisories` shows on your machine.
+
 GitHub turns such a schedule off after 60 days without a change in the repository, and says so by email.
 
 ## What has to be there once

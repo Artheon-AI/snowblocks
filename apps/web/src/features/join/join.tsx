@@ -15,7 +15,7 @@ import { privateRequest } from "@/lib/api";
 import { describeSend } from "@/lib/desktop";
 import { drawSecret, type Invitation } from "@/lib/invitation";
 import { withArticle } from "@/lib/roles";
-import { acceptsSecureCookies, cookieHelp, notKept } from "@/lib/session-cookie";
+import { acceptsCookies, cookieHelp, notKept } from "@/lib/session-cookie";
 import { useWhileShown } from "@/lib/while-shown";
 import { OtherLink } from "./other-link";
 import { previewKey, refusals, usePreview, type Known } from "./queries";
@@ -121,7 +121,7 @@ export function Join({
   async function create(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    if (!acceptsSecureCookies()) return setFailure(cookieHelp);
+    if (!acceptsCookies()) return setFailure(cookieHelp);
     const fields = event.currentTarget;
     const field = (name: string) => fields.elements.namedItem(name) as HTMLInputElement;
     const [username, email, password] = [field("username"), field("email"), field("password")];

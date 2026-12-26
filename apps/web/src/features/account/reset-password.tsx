@@ -81,8 +81,8 @@ function Ask() {
       text={
         <>
           Ask an administrator for a link to set a new one. If you’re the only one, run{" "}
-          <code className="font-mono text-xs">just recover-admin</code> on the computer that runs
-          Snowblocks.
+          <code className="font-mono text-xs">snowblocks server recover</code> on the machine that
+          runs Snowblocks.
         </>
       }
     >

@@ -1,9 +1,11 @@
 //! The settings of PostgreSQL and Caddy. Each run writes them again, so nobody edits them. And how
 //! files are written, listed and removed.
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
+
+use rustix::fs::OFlags;
 
 use crate::plan::{Connect, Plan};
 use crate::system::{System, Who};
@@ -161,5 +163,45 @@ pub(crate) fn remove(path: &Path) -> io::Result<()> {
     match removed {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         removed => removed,
+    }
+}
+
+/// The major version of PostgreSQL that made this database. Its folder belongs to the account of
+/// the database, and an administrator reads it.
+///
+/// # Errors
+/// Fails if the file is no short number.
+pub(crate) fn made_by(data: &Path) -> io::Result<String> {
+    // Not through a link, so that nobody makes an administrator read and repeat another file.
+    let file = fs::File::options()
+        .read(true)
+        .custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits().cast_signed())
+        .open(data.join("PG_VERSION"))?;
+    let mut text = String::new();
+    file.take(8).read_to_string(&mut text)?;
+    let major: Option<u32> = text.trim().parse().ok();
+    let major = major.ok_or_else(|| io::Error::other("PG_VERSION is no version of PostgreSQL"))?;
+    Ok(major.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_database_tells_only_which_postgresql_made_it() {
+        use std::os::unix::fs::symlink;
+        let place = std::env::temp_dir().join(format!("snowblocks-made-{}", std::process::id()));
+        fs::create_dir(&place).unwrap();
+        let file = place.join("PG_VERSION");
+        fs::write(&file, "17\n").unwrap();
+        assert_eq!(made_by(&place).unwrap(), "17");
+        fs::write(&file, "a secret of the machine\n").unwrap();
+        assert!(made_by(&place).is_err());
+        fs::remove_file(&file).unwrap();
+        fs::write(place.join("elsewhere"), "17\n").unwrap();
+        symlink(place.join("elsewhere"), &file).unwrap();
+        assert!(made_by(&place).is_err());
+        fs::remove_dir_all(&place).unwrap();
     }
 }

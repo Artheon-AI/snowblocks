@@ -249,7 +249,10 @@ fn how(
                 );
                 ANSWERS[chosen.ok_or_else(stopped)?].0
             }
-            None => return Err(no_answer(here, suggested())),
+            None => {
+                let port = typed.get_one::<u16>("port").copied();
+                return Err(no_answer(here, suggested(), port));
+            }
         },
     };
     let unused = [
@@ -312,13 +315,14 @@ pub(crate) fn stopped() -> Problem {
 }
 
 /// Nobody can be asked here.
-fn no_answer(here: &Here, suggested: How) -> Problem {
-    let example = match suggested {
-        How::Direct => "setup --connect direct --yes",
-        How::Tailscale => "setup --connect tailscale --yes",
-        How::Local => "setup --connect local --yes",
+fn no_answer(here: &Here, suggested: How, port: Option<u16>) -> Problem {
+    let connect = match suggested {
+        How::Direct => "direct",
+        How::Tailscale => "tailscale",
+        How::Local => "local",
     };
-    let example = here.elsewhere(example);
+    let port = port.map_or(String::new(), |port| format!(" --port {port}"));
+    let example = here.elsewhere(&format!("{NAME} --connect {connect}{port} --yes"));
     Problem::new(
         "missing_option",
         "Nothing was changed, because it is not clear how people will connect.",
@@ -433,17 +437,15 @@ fn options(plan: &Plan) -> Vec<String> {
         Connect::Local => vec!["--connect".into(), "local".into()],
         Connect::Tailscale { .. } => {
             let mut words = vec!["--connect".into(), "tailscale".into()];
-            if let Some(port) = plan.tailscale_port().filter(|port| *port != HTTPS) {
+            if let Some(port) = plan.tailscale_port() {
                 words.extend(["--tailscale-port".into(), port.to_string()]);
             }
             words
         }
         Connect::Proxy { address } => vec!["--proxy".into(), address.clone()],
     };
-    if plan.port != DEFAULT_PORT {
-        words.extend(["--port".into(), plan.port.to_string()]);
-    }
-    words.push("--yes".into());
+    // Setup takes what is left out from the server that is here, also when the plan is the usual.
+    words.extend(["--port".into(), plan.port.to_string(), "--yes".into()]);
     words
 }
 
@@ -716,6 +718,21 @@ mod tests {
     }
 
     #[test]
+    fn whoever_is_asked_how_people_connect_keeps_their_port() {
+        let here = Here::named("snowblocks");
+        for (port, line) in [
+            (None, "snowblocks setup --connect local --yes"),
+            (
+                Some(3080),
+                "snowblocks setup --connect local --port 3080 --yes",
+            ),
+        ] {
+            let answer = format!("{:?}", no_answer(&here, How::Local, port));
+            assert!(answer.contains(&format!("\"{line}\"")), "{answer}");
+        }
+    }
+
+    #[test]
     fn a_command_repeats_every_answer() {
         let here = Here::named("snowblocks");
         let proxy = Plan {
@@ -728,10 +745,13 @@ mod tests {
             line(&here, &proxy),
             "snowblocks setup --proxy https://crm.example.com --port 3080 --yes"
         );
-        for (port, option) in [("", ""), (":8443", " --tailscale-port 8443")] {
+        // Also the usual ports, because setup takes one that is left out from the server that is here.
+        for (port, option) in [("", "443"), (":8443", "8443")] {
             assert_eq!(
                 line(&here, &tailscale(port)),
-                format!("snowblocks setup --connect tailscale{option} --yes")
+                format!(
+                    "snowblocks setup --connect tailscale --tailscale-port {option} --port 3001 --yes"
+                )
             );
         }
         let direct = plan(Connect::Direct {
@@ -739,7 +759,7 @@ mod tests {
         });
         assert_eq!(
             line(&here, &direct),
-            "snowblocks setup --connect direct --ip 203.0.113.24 --yes"
+            "snowblocks setup --connect direct --ip 203.0.113.24 --port 3001 --yes"
         );
     }
 }

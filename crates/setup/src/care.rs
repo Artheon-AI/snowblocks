@@ -14,7 +14,7 @@ use crate::copies::{tidy_failed, with_data};
 use crate::files::{inside, remove};
 use crate::plan::{Connect, Plan};
 use crate::progress::Update;
-use crate::reach::{has_certificate, readiness, readiness_at};
+use crate::reach::{Readiness, has_certificate, readiness, readiness_at};
 use crate::steps::{
     PAUSE, STARTING, as_server, finish, log, needs_attention, not_reachable, only_one,
 };
@@ -97,11 +97,8 @@ pub async fn status(system: &dyn System, plan: &Plan) -> Status {
     };
     let parts: Vec<_> = services(plan).into_iter().map(part).collect();
     let answer = readiness(&plan.own_address()).await;
+    let has_account = answer.as_ref().and_then(Readiness::has_account);
     let answer = answer.map(|answer| answer.status);
-    let has_account = match answer.as_deref() {
-        None | Some("starting" | "needs_attention" | "updating") => None,
-        Some(status) => Some(status != "setup_required"),
-    };
     let mut trouble = updating(system).or_else(|| trouble(system, &parts, answer.as_deref()));
     let mut reachable = trouble.is_none();
     if reachable {

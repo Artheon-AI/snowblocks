@@ -422,9 +422,6 @@ pub(crate) async fn list(
     token: &str,
     reset_address: String,
 ) -> Result<Accounts, Failure> {
-    if !person(db, actor, token).await?.instance_admin {
-        return Err(Failure::Forbidden);
-    }
     let accounts = sqlx::query_as!(
         Account,
         r#"SELECT a.id::text AS "id!", a.username AS "username!", a.name AS "name!",
@@ -443,9 +440,10 @@ pub(crate) async fn list(
     )
     .fetch_all(db.pool()?)
     .await?;
-    // Whoever asks has an account too, so without any the session ended in between.
+    // An administrator has an account too, so without any they are none, or the session ended.
     if accounts.is_empty() {
-        return Err(Failure::Unauthorized);
+        person(db, actor, token).await?;
+        return Err(Failure::Forbidden);
     }
     Ok(Accounts {
         reset_address,

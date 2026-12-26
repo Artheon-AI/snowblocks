@@ -130,9 +130,9 @@ lint-web-fast:
 lint-web:
     bun run lint:type-aware
 
-# Check Rust dependency advisories, licenses, bans, and sources with cargo-deny.
-deny-rust:
-    cargo deny --locked check
+# Check Rust dependency advisories, licenses, bans, and sources with cargo-deny, or only what you name.
+deny-rust *what:
+    cargo deny --locked check {{what}}
 
 # Build portable Rust binaries (default workspace members).
 build-rust:

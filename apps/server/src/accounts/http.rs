@@ -24,7 +24,7 @@ use super::terminals::{
 use crate::door::Door;
 use crate::origin::Site;
 use crate::platform::{
-    AccountContext, Database, Failure, json_request, request, session_name, session_token,
+    AccountContext, Database, Failure, json_request, request, session_cookie, session_token,
 };
 
 /// Anyone may ask these, also from another origin that is allowed to.
@@ -94,15 +94,14 @@ async fn submit(
     let instance = database.id().ok_or(ClaimError::Unavailable)?;
     let input = serde_json::from_slice(body).map_err(|_| ClaimError::InvalidRequest)?;
     let token = setup::claim(database, input, &device(headers)).await?;
-    Ok(issued(instance, &token))
+    Ok(issued(instance, headers, &token))
 }
 
-pub(crate) fn issued(instance: &str, token: &str) -> Response {
-    // Keep an expired proof for one extra day to explain why access ended.
-    let cookie = format!(
-        "{}={token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2678400",
-        session_name(instance)
-    );
+/// Keep an expired proof for one extra day to explain why access ended.
+const KEPT: u32 = 31 * 24 * 60 * 60;
+
+pub(crate) fn issued(instance: &str, headers: &HeaderMap, token: &str) -> Response {
+    let cookie = session_cookie(instance, headers, token, KEPT);
     (StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response()
 }
 
@@ -238,7 +237,7 @@ async fn sign_in(
         let current = session_token(instance, &headers);
         let device = device(&headers);
         let token = sessions::sign_in(&database, input, current, &device).await?;
-        Ok::<_, Failure>(issued(instance, &token))
+        Ok::<_, Failure>(issued(instance, &headers, &token))
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)
@@ -296,10 +295,7 @@ async fn revoke_session(
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         let mut response = StatusCode::NO_CONTENT.into_response();
         if sessions::revoke(&database, &input, token).await? {
-            let cookie = format!(
-                "{}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0",
-                session_name(instance)
-            );
+            let cookie = session_cookie(instance, &headers, "", 0);
             response.headers_mut().insert(
                 header::SET_COOKIE,
                 cookie.parse().map_err(|_| Failure::Unavailable)?,

@@ -5,7 +5,8 @@ import { createServer } from "node:net";
 import type { AddressInfo } from "node:net";
 
 import type { Machine } from "./machine.ts";
-import { done, line, type Place } from "./on-machine.ts";
+import { hasNext } from "./next.ts";
+import { done, line, type Place, ruled } from "./on-machine.ts";
 import { command, givesAnotherLink, hasNoServer, refuses as cannot, server } from "./server.ts";
 import { answers, createsTheAccount, instanceStatus, refuses, works } from "./setup.ts";
 import {
@@ -303,6 +304,47 @@ export async function runsOnThisMac(place: Place) {
   await startsByItself(place, again);
   const account = await recovers(place, ines);
   await removes(place, account, port, before);
+}
+
+/** Accounts, services, folders and programs of a server that belongs to the machine. */
+const ofTheMachine = `{ dscl . -list /Users; dscl . -list /Groups; launchctl list
+  ls -A /Library/LaunchDaemons "/Library/Application Support"; ps -Axo user=; } | grep -i snowblocks; :`;
+/**
+ * The same for everybody on the Mac: what only its administrator can do, and what starts before
+ * anybody logs in. The rest of what a server does is tried with one that belongs to a person.
+ */
+export async function runsForTheWholeMac(place: Place) {
+  const { machine, from } = place;
+  assert.equal(await ruled(machine, ofTheMachine), "", "This Mac has a Snowblocks");
+  await done(machine, line(from, "good"));
+  await hasNoServer(place);
+  const { port, close } = await listens();
+  await close();
+  const { link, address } = await works(place, `--connect local --port ${String(port)} --yes`);
+  comeBy(machine, { origin: address!, through: "", run: machine.run, work: machine.work });
+  // Each of these programs is another account, and only its groups let Snowblocks to its database.
+  const accounts = async () => {
+    const said = await ruled(machine, "ps -Axwwo user= | grep snowblocks | sort -u; :");
+    return said.split("\n").map((name) => name.trim());
+  };
+  assert.deepEqual(await accounts(), ["_snowblocks", "_snowblocks_database"]);
+  await createsTheAccount(machine, await givesAnotherLink(place, link!));
+  await well(place);
+  await server(place, "stop");
+  assert.deepEqual(await accounts(), [""], "It says that it stopped, and something runs");
+  await server(place, "start");
+  await well(place);
+  if (hasNext()) {
+    const set = `SNOWBLOCKS_RELEASES=${from("update")}`;
+    const { said } = await server(place, "update", { set });
+    assert.match(said, /"updated": true/);
+    await well(place);
+  }
+  assert.equal(await instanceStatus(machine), "claimed");
+  const gone = await server(place, `uninstall --delete-data --confirm 127.0.0.1:${String(port)}`);
+  assert.deepEqual([gone.data, gone.left], ["none", []], gone.said);
+  assert.equal(await ruled(machine, ofTheMachine), "", "Something of it is left");
+  await hasNoServer(place);
 }
 
 /** With a stand-in for Tailscale. No device can come this way, so that is tried on Linux. */

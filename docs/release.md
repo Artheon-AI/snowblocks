@@ -5,7 +5,7 @@ A tag makes a release. [release.yml](../.github/workflows/release.yml) builds ev
 ## Release a version
 
 1. **Prepare it.** On a new branch from `main`, run `just prepare-release 0.2.0`. The very first one can be `0.1.0`, which the source says already. It gives the source the new number and joins the waiting sentences of [releases/next](../releases/next/README.md) into `releases/0.2.0.md`. Read them as someone who has never seen the code, and correct them there. Merge this as a pull request like any other.
-2. **Rehearse it, if you changed how releases are made.** On GitHub, open **Actions → Release → Run workflow** on `main`. That does everything except signing and publishing, with a key for tests.
+2. **Rehearse it, if you changed how releases are made or how a Mac becomes a server.** On GitHub, open **Actions → Release → Run workflow** on `main`. That does everything except signing and publishing, with a key for tests.
 3. **Tag it.**
 
    ```sh
@@ -27,7 +27,7 @@ A version only goes up, and what is public never changes. If something is wrong 
 | Build, on three systems | The command line, the server, the desktop app and the images. Nothing comes from a cache | A missing license text, a program that needs a newer system or names a folder of the machine that built it |
 | Join the files and list them | Writes `versions.json`, the script and the Compose file | A file that is missing or trusts another key |
 | Sign the list | Signs `versions.json`. It runs none of our code and is the only job that can read the key | Nobody said yes |
-| Try the files, on three systems | Installs and runs exactly these files on clean machines, with Docker Compose and with Homebrew | A failed check |
+| Try the files, on three systems | Installs and runs exactly these files on clean machines, with Docker Compose and with Homebrew. Only here a whole Mac becomes a server, with `sudo`, because GitHub throws it away | A failed check |
 | Publish | Looks through all files again. Then the images, a draft with all files, the attestations, the release, the image `latest` and the tap, in this order | A file or signature that does not fit |
 
 Signing comes before trying because the programs refuse a list that the real key did not sign. A signed list that nobody publishes is harmless: it names only files that we built from `main`.

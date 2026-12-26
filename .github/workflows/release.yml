@@ -268,8 +268,9 @@ jobs:
         include:
           - { system: linux-x86_64, runner: ubuntu-latest }
           - { system: linux-arm64, runner: ubuntu-24.04-arm }
-          # A Mac there has no Docker.
-          - { system: macos-arm64, runner: macos-latest, machines: mac }
+          # A Mac there has no Docker. It is gone after the job, so it also gets a server that belongs
+          # to the machine, which nobody can try on a Mac of their own.
+          - { system: macos-arm64, runner: macos-latest, machines: mac whole-mac }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     env:

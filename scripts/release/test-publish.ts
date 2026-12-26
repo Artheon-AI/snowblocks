@@ -19,6 +19,7 @@ import { pack } from "./archive.ts";
 import { sha256 } from "./download.ts";
 import type { Entry, List, Made } from "./finish.ts";
 import { whatIsNewer } from "./newer.ts";
+import { open, wholeMac } from "./machine.ts";
 import { renumber } from "./notes.ts";
 import { wrongWith } from "./plan.ts";
 import { type SystemName, systemNames, systems } from "./pins.ts";
@@ -378,6 +379,20 @@ function tags() {
   }
 }
 
+/** What changes a whole Mac never starts on one that somebody keeps, also not if GitHub may use it. */
+async function onlyOnAMacOfGitHub() {
+  const before = process.env["RUNNER_ENVIRONMENT"];
+  try {
+    for (const runner of ["", "self-hosted"]) {
+      process.env["RUNNER_ENVIRONMENT"] = runner;
+      await assert.rejects(open(wholeMac), /runs only on a Mac of GitHub/);
+    }
+  } finally {
+    if (before === undefined) delete process.env["RUNNER_ENVIRONMENT"];
+    else process.env["RUNNER_ENVIRONMENT"] = before;
+  }
+}
+
 function notices() {
   const known = { postgres: "17.12", caddy: "2.11.9" };
   assert.deepEqual(whatIsNewer(known, known), []);
@@ -414,6 +429,7 @@ function replacedFiles() {
 try {
   prepare();
   tags();
+  await onlyOnAMacOfGitHub();
   notices();
   notes();
   whatMayNotGoOut();

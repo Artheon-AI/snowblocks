@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 
 use super::work::{agent, call};
-use super::{Access, Door};
+use super::{Access, Door, administers};
 use crate::database_tests::actions::joins;
 use crate::database_tests::{Business, Person};
 use crate::origin::PublicOrigin;
@@ -161,6 +161,22 @@ async fn each_role_gets_its_refusals_with_a_next_step() {
             }
         }
     }
+}
+
+/// Who administers the instance needs no role for what is about it.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_administrator_of_the_instance_hears_which_version_runs() {
+    let door = Door::open().await;
+    let owner = Business::start(&door.db).await.owner;
+    administers(&door.db, &owner).await;
+    let access = agent(&door, &owner).await;
+    let (shown, failed) = call(&door, &access, "version_show", json!({})).await;
+    assert!(!failed, "{shown}");
+    assert_eq!(shown["running"], env!("CARGO_PKG_VERSION"));
+    // This one came from no release, and says so instead of who may.
+    let (checked, _) = call(&door, &access, "version_check", json!({})).await;
+    assert_eq!(checked["error"], "no_updater", "{checked}");
 }
 
 /// It says who may, who the person is here, and what is left to do.

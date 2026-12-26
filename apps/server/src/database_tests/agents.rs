@@ -483,6 +483,16 @@ async fn an_access_works_only_where_agents_work() {
     assert_eq!(answer.status, StatusCode::UNAUTHORIZED);
 }
 
+async fn administers(db: &Database, person: &Person) {
+    sqlx::query!(
+        "UPDATE accounts SET instance_admin = true WHERE id = $1",
+        person.account
+    )
+    .execute(db.pool().unwrap())
+    .await
+    .unwrap();
+}
+
 /// It can do what the person can, and not decide who can sign in as them. That holds inside as
 /// well, for whatever becomes a tool one day.
 #[tokio::test]
@@ -491,6 +501,8 @@ async fn an_agent_lets_nobody_in_and_changes_no_password() {
     let door = Door::open().await;
     let business = Business::start(&door.db).await;
     let owner = &business.owner;
+    // Otherwise some of it would be refused to the person as well.
+    administers(&door.db, owner).await;
     let program = Program::start(&door).await;
     let access = program.connect(owner).await;
     let link = program.link(&[]).await;
@@ -534,7 +546,7 @@ async fn an_agent_lets_nobody_in_and_changes_no_password() {
         ),
         (
             "/api/account/email",
-            json!({ "actor": actor, "password": "x", "email": "other@example.com" }),
+            json!({ "actor": actor, "password": "x", "from": "one@example.com", "email": "other@example.com" }),
         ),
         (
             "/api/accounts/administrators",
@@ -947,13 +959,7 @@ async fn only_the_person_sees_and_disconnects_their_agents() {
     let door = Door::open().await;
     let Business { owner, admin, .. } = Business::start(&door.db).await;
     // Whoever runs the instance is told no more than anyone else.
-    sqlx::query!(
-        "UPDATE accounts SET instance_admin = true WHERE id = $1",
-        admin.account
-    )
-    .execute(door.db.pool().unwrap())
-    .await
-    .unwrap();
+    administers(&door.db, &admin).await;
     let list = async |who: &Person| {
         let answer = door
             .page(HERE, "/api/agents", &who.token, &actor(who))

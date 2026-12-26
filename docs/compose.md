@@ -6,7 +6,7 @@ There is no release to download yet. Until the first one, this runs only in `jus
 
 ## What you need
 
-- Docker with Compose 2.26 or newer, on x86-64 or ARM (64 bit). `docker compose version` says which one you have.
+- Docker Engine 28 or newer with Compose 2.26 or newer, on x86-64 or ARM (64 bit). `docker version` and `docker compose version` say which ones you have. An older engine lets others in your network reach the port that is meant only for this machine.
 - For people who connect over the internet: a public IPv4 address, with the ports 80 and 443 open in the firewall of your provider. You need no domain.
 
 ## Start it

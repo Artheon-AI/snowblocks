@@ -82,6 +82,8 @@ They start with the machine. [Look after it](#look-after-it) shows how to stop t
 
 Nobody else on the machine can read the database, connect to it or read the certificates. There is no password for the database: PostgreSQL asks the system who connects. A PostgreSQL that you have already is neither used nor disturbed.
 
+While Snowblocks does not run, any account on this machine can take its port and answer in its place, also to passwords. So give accounts here only to people you trust with that.
+
 Setup writes these files again whenever it runs. To change a service, use `sudo systemctl edit snowblocks`, which has a file of its own.
 
 ## Look after it

@@ -47,7 +47,7 @@ curl -fsSL https://github.com/Artheon-AI/snowblocks/releases/latest/download/ins
 
 ## Use it from a terminal or an agent
 
-`snowblocks` does in a terminal what people do in the app. People read text, and an agent or a script gets JSON. Install it on a Mac with the first line, and on Linux with the script above:
+`snowblocks` does in a terminal what people do in the app. People read text, and an agent or a script gets JSON. Install it on a Mac with the first line. On Linux, use the script above. It goes on to set up a server, so press Ctrl-C at its first question if you only want the command:
 
 ```sh
 brew install artheon-ai/tap/snowblocks
@@ -595,7 +595,7 @@ Everything except a release runs on standard GitHub-hosted runners with read-onl
   - Runs only on pushes to `main` when Rust/Cargo, toolchain, or Mise inputs change, avoiding full CI reruns on every merge.
   - Warms Cargo registry/git dependencies (`cargo fetch --locked` via `Swatinem/rust-cache` with `cache-targets: "false"` and `cache-bin: "false"` — never `target/` build trees) and Mise tools on `ubuntu-latest` and `macos-latest`. PR jobs restore from this trusted `main` cache read-only (`save-if: "false"`, `cache_save: false`).
 - **Release** ([.github/workflows/release.yml](.github/workflows/release.yml)): builds, tries, signs and publishes a version when somebody pushes its tag. Started by hand, it rehearses that without publishing. It is the only workflow with secrets, one job each, in environments that no pull request reaches. See [Make a release](docs/release.md).
-- **New versions** ([.github/workflows/notice.yml](.github/workflows/notice.yml)): fails once a day while PostgreSQL 17 or Caddy has a newer version than our packages.
+- **New versions** ([.github/workflows/notice.yml](.github/workflows/notice.yml)): fails once a day while PostgreSQL 17 or Caddy has a newer version than our packages, or one of our crates has a known hole.
 
 To reproduce the Linux checks locally, install the PostgreSQL tools and run the portable suite and the browser suites. This runs every journey, and [ci.yml](.github/workflows/ci.yml) names the key ones. On Linux, add `--with-deps` to the install command if the browser system libraries are missing.
 

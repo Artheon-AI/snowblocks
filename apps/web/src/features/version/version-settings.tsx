@@ -66,21 +66,21 @@ export function VersionSettings(props: VersionProps) {
               {describe(version, checked)}
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className={cn("flex shrink-0 items-center gap-2", offered && "max-sm:w-full")}>
             {updating && (
               <LoaderCircle aria-hidden className="size-4 shrink-0 animate-spin text-icon" />
             )}
             {offered && (
               <OutsideLink
                 href={newest.page}
-                className={cn(buttonVariants({ variant: "ghost" }), "max-sm:h-11")}
+                className={cn(buttonVariants({ variant: "ghost" }), "max-sm:h-11 max-sm:flex-1")}
               >
                 What’s new
                 <ArrowUpRight aria-hidden data-icon="inline-end" />
               </OutsideLink>
             )}
             {offered && updated_by === "service" && (
-              <Button className="max-sm:h-11" onClick={() => setAsking(true)}>
+              <Button className="max-sm:h-11 max-sm:flex-1" onClick={() => setAsking(true)}>
                 {failed ? "Try again" : "Update"}
               </Button>
             )}

@@ -374,6 +374,9 @@ pub(crate) fn parts(version: &str) -> Vec<u32> {
     numbers.collect()
 }
 
+/// Waits for a program and ends as it did, also if a signal reaches both.
+const SAYS_HOW_IT_ENDED: &str = r#"trap : HUP INT TERM; "$0" "$@"; exit $?"#;
+
 /// This program as somebody else, for an administrator. It gets all groups of their account and what
 /// is set in its environment. sudo would decide by its own settings what of that stays.
 pub(crate) fn as_account(name: &str, program: &Path) -> Command {
@@ -382,7 +385,9 @@ pub(crate) fn as_account(name: &str, program: &Path) -> Command {
         command = Command::new("/usr/bin/su");
         // `-m` takes the shell of whoever asks, because the accounts of services have none.
         command.env("SHELL", "/bin/sh");
-        command.args(["-m", name, "-c", r#"exec "$0" "$@""#]);
+        // su itself ends well when a signal ends what it started, such as a copy that is cut
+        // short. So the shell stays and says it.
+        command.args(["-m", name, "-c", SAYS_HOW_IT_ENDED]);
     } else {
         command = Command::new("runuser");
         command.args(["-u", name, "--"]);
@@ -394,6 +399,20 @@ pub(crate) fn as_account(name: &str, program: &Path) -> Command {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// su says that all is well if a signal ended the shell, so the shell has to outlive it.
+    #[test]
+    fn a_program_that_a_signal_ended_did_not_work() {
+        let ends = |script: &str| {
+            let mut command = Command::new("/bin/sh");
+            command.args(["-c", SAYS_HOW_IT_ENDED, "/bin/sh", "-c", script]);
+            command.status().unwrap().code()
+        };
+        assert_eq!(ends("exit 0"), Some(0));
+        assert_eq!(ends("exit 3"), Some(3));
+        assert_eq!(ends("kill -KILL $$"), Some(128 + 9));
+        assert_eq!(ends("kill -TERM $PPID $$"), Some(128 + 15));
+    }
 
     /// A person moved the data to a larger disk and left a link at its place.
     #[test]

@@ -218,6 +218,7 @@ async function container(name: string, system: SystemName): Promise<Machine> {
 /**
  * Not another computer, but another home, and nothing in the environment that leads to the real one.
  * A server here belongs to whoever runs this, and never to the machine unless that is `whole`.
+ * The check for that is no protection: it keeps people from starting it on their own Mac by mistake.
  */
 function folder(whole = false): Machine {
   if (whole && !(mac && process.env["RUNNER_ENVIRONMENT"] === "github-hosted"))

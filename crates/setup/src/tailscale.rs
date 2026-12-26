@@ -10,10 +10,11 @@ use std::fs;
 use std::io;
 use std::net::IpAddr;
 use std::path::PathBuf;
-use std::process::{Command, Output, Stdio};
+use std::process::{Child, Command, Output, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use rustix::process::{Pid, Signal, kill_process, kill_process_group};
 use serde::{Deserialize, Serialize};
 
 use crate::Problem;
@@ -229,6 +230,20 @@ impl Tailscale {
     }
 }
 
+/// End what this program started. On a Mac su puts it into a group of its own, where it would go on
+/// and could still change a route after we said that it did not work.
+fn end(program: &Child) {
+    let own = program.id().to_string();
+    let output = Command::new("pgrep").args(["-P", &own]).output();
+    let said = output.map_or_default(|output| output.stdout);
+    for child in String::from_utf8_lossy(&said).lines() {
+        if let Some(child) = child.trim().parse().ok().and_then(Pid::from_raw) {
+            let _ = kill_process_group(child, Signal::KILL);
+            let _ = kill_process(child, Signal::KILL);
+        }
+    }
+}
+
 /// Everything it says, unless it takes too long. It asks a person for some things and waits.
 fn said(mut command: Command) -> io::Result<Output> {
     command
@@ -255,6 +270,7 @@ fn said(mut command: Command) -> io::Result<Output> {
             break status;
         }
         if began.elapsed() > PATIENCE {
+            end(&child);
             let _ = child.kill();
             let _ = child.wait();
             return Err(io::Error::other("it did not answer"));
@@ -587,6 +603,23 @@ pub(crate) fn look(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// With `set -m` a shell puts what it starts into a group of its own, as su does.
+    #[test]
+    fn what_did_not_answer_does_not_go_on() {
+        let mut command = Command::new("/bin/sh");
+        command.args(["-c", "set -m; sleep 60 & echo $!; wait"]);
+        let mut shell = command.stdout(Stdio::piped()).spawn().unwrap();
+        let mut said = [0; 16];
+        let length = io::Read::read(&mut shell.stdout.take().unwrap(), &mut said).unwrap();
+        let sleeps = String::from_utf8_lossy(&said[..length]).trim().parse();
+        let sleeps = Pid::from_raw(sleeps.unwrap()).unwrap();
+        assert!(rustix::process::test_kill_process(sleeps).is_ok());
+        end(&shell);
+        // The shell only ends once what it waits for did.
+        shell.wait().unwrap();
+        assert!(rustix::process::test_kill_process(sleeps).is_err());
+    }
 
     const NAME: &str = "mini.fern-otter.ts.net";
     const OURS: &str = "http://127.0.0.1:3001";

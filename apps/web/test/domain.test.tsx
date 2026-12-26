@@ -118,8 +118,8 @@ it("offers no domain where no IP address could take its record", async () => {
 });
 
 it.each([
-  ["https://aspen.tail1a2b.ts.net", "Only devices in your Tailscale network"],
-  ["https://aspen.tail1a2b.ts.net:8443", "Only devices in your Tailscale network"],
+  ["https://aspen.tail1a2b.ts.net", "Your Tailscale address"],
+  ["https://aspen.tail1a2b.ts.net:8443", "Your Tailscale address"],
   ["https://192.168.1.20", "Only devices in your network"],
   ["https://aspen.local", "Only devices in your network"],
 ])("says who can open %s, which is in a private network", async (address, note) => {

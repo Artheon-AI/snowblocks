@@ -9,9 +9,12 @@ type Actor = components["schemas"]["AccountContext"];
 export type Addresses = components["schemas"]["Addresses"];
 
 const isIp = (host: string) => /^\d+(\.\d+){3}$/.test(host);
-/** What an address is to the people who use it. In a private network it is who can open it. */
+/**
+ * What an address is to the people who use it. In a private network it is who can open it. Whether
+ * Tailscale opens one to the internet too is a setting there, which nobody here knows.
+ */
 export function noteOf(host: string, reach: Addresses["reach"] | undefined) {
-  if (/\.ts\.net(:\d+)?$/.test(host)) return "Only devices in your Tailscale network";
+  if (/\.ts\.net(:\d+)?$/.test(host)) return "Your Tailscale address";
   if (reach === "network") return "Only devices in your network";
   return isIp(host) ? "Your server’s IP address" : "Your domain";
 }

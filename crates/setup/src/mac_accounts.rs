@@ -28,10 +28,13 @@ fn list(kind: &str, field: &str) -> Vec<(String, u32)> {
 
 /// The same before a number is chosen. Every Mac has accounts, so none means that it did not say.
 fn known(kind: &str, field: &str) -> Result<Vec<(String, u32)>, Problem> {
-    let all = list(kind, field);
+    let what = "Reading the accounts of this machine";
+    let path = format!("/{kind}");
+    let output = tool("dscl").args([".", "-list", &path, field]).output();
+    let said = finish(what, output)?;
+    let all = numbers(&said);
     if all.is_empty() {
-        let why = "dscl named none";
-        return Err(Problem::failed("Reading the accounts of this machine", why));
+        return Err(Problem::failed(what, "dscl named none"));
     }
     Ok(all)
 }
@@ -46,9 +49,13 @@ fn numbers(said: &str) -> Vec<(String, u32)> {
     each.collect()
 }
 
+fn of(all: &[(String, u32)], name: &str) -> Option<u32> {
+    let mut all = all.iter();
+    all.find_map(|(known, number)| (known == name).then_some(*number))
+}
+
 fn number(kind: &str, field: &str, name: &str) -> Option<u32> {
-    let mut all = list(kind, field).into_iter();
-    all.find_map(|(known, number)| (known == name).then_some(number))
+    of(&list(kind, field), name)
 }
 
 /// Whether there is such a user or group, also one that is not complete.
@@ -90,7 +97,8 @@ fn free(taken: &[(String, u32)]) -> Option<u32> {
         .find(|number| !taken.iter().any(|(_, known)| known == number))
 }
 
-/// Make whatever our accounts lack. What is there keeps its number.
+/// Make whatever our accounts lack. What is there keeps its number, so nothing asks for it a second
+/// time, when no answer would look as if it was not there.
 pub(crate) fn complete() -> Result<(), Problem> {
     for name in NAMES {
         let what = format!("Making the account {name}");
@@ -101,7 +109,7 @@ pub(crate) fn complete() -> Result<(), Problem> {
         let groups = known("Groups", "PrimaryGroupID")?;
         let all = [&users[..], &groups[..]].concat();
         let none = || Problem::failed(&what, "all numbers for accounts of services are taken");
-        let number = if let Some(number) = group(name) {
+        let number = if let Some(number) = of(&groups, name) {
             number
         } else {
             let number = free(&all).ok_or_else(none)?;
@@ -113,7 +121,7 @@ pub(crate) fn complete() -> Result<(), Problem> {
             run("dscl", &[".", "-create", &path, "PrimaryGroupID", &number_])?;
             number
         };
-        let own = user(name).map(|(user, _)| user);
+        let own = of(&users, name);
         let same = !users.iter().any(|(_, known)| *known == number);
         let own = own.or_else(|| if same { Some(number) } else { free(&all) });
         let path = format!("/Users/{name}");

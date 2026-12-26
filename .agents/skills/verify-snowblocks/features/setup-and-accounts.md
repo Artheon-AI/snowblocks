@@ -70,7 +70,7 @@ just snowblocks address remove --as adam
 
 A checkout opens only on this machine, so `address` and `domain` are null, and the globe is a laptop that says so. Nora is refused with `forbidden`. Adam is refused with `domain_needs_ip`, because only an instance at an IP address can have a domain beside it. In a private network, the globe and **Settings → Snowblocks instance** say under the address who can open it, **Only devices in your network**. At a name of Tailscale they say **Your Tailscale address**, because a server of its own there can also be open to the internet.
 
-A real domain needs HTTPS. `just test-instance-browser domain-browser` follows an administrator from the IP address through the record to the domain and back, with names of its own. Set `SNOWBLOCKS_PICTURES` to a folder and it leaves a picture of each step there.
+A real domain needs HTTPS. `just journey domain-browser` follows an administrator from the IP address through the record to the domain and back, with names of its own. Set `SNOWBLOCKS_PICTURES` to a folder and it leaves a picture of each step there.
 
 ### Without its database
 
@@ -89,7 +89,7 @@ just snowblocks block list -w Tidewell --as adam
 
 While it is away both commands answer `starting`, a page that you open says **Starting instance**, and an open page says that it is out of date. Afterwards the list has no `Lost`, and both pages are as before without **Retry**. The log of the server has one line for each.
 
-`just test-instance-browser recovery restarts-browser` does this in a browser, and `node apps/web/test/instance.mts --only=waiting-commands` in the command line, also in the middle of a save.
+`just test-all recovery restarts-browser` does this in a browser, and `just journey waiting-commands` in the command line, also in the middle of a save.
 
 ### The first account
 

@@ -78,7 +78,7 @@ check_desktop_prereqs() {
   if [ "${#missing[@]}" -gt 0 ]; then
     echo "" >&2
     echo "Missing native desktop (Tauri) prerequisites: ${missing[*]}" >&2
-    echo "Server and browser commands (\`just setup\`, \`just dev\`, \`just server\`, \`just test\`) do not require native desktop SDKs." >&2
+    echo "Server and browser commands (\`just setup\`, \`just dev\`, \`just server\`, \`just check\`) do not require native desktop SDKs." >&2
     echo "Next actions:" >&2
     for hint in "${hints[@]}"; do
       echo "$hint" >&2

@@ -84,7 +84,7 @@ Allow each login in a browser before its `--wait`. The first list ends with `unc
 
 Put `{"instance": "http://127.0.0.1:9"}` into `.snowblocks.json` in an empty folder and run `snowblocks workspace list` there. It ends with `unknown_instance`. With `$TWO` in the file it lists the workspaces there, and `where` names the file.
 
-`just test-snowblocks` tries every step of [the order](../../../../docs/accounts.md#work-at-several-instances), and lets another instance take over an address.
+`just journey instance-commands` tries every step of [the order](../../../../docs/accounts.md#work-at-several-instances), and lets another instance take over an address.
 
 ### Updates
 

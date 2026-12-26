@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { versionIn } from "./version.ts";
+
 // What is new in a release, in one sentence for each pull request. A pull request adds a file to
 // releases/next, so that two of them never change the same one. Preparing a release joins them into
 // releases/VERSION.md. The list of versions, the page of the release and the app show them.
@@ -90,15 +92,9 @@ export function isNewer(version: string, than: string) {
   return at >= 0 && a[at]! > b[at]!;
 }
 
-/** The version of the source in this folder. */
-function currentIn(folder: string) {
-  const manifest = readFileSync(path.join(folder, "Cargo.toml"), "utf8");
-  return /^\[workspace\.package\][^[]*?^version = "(.+?)"/ms.exec(manifest)![1]!;
-}
-
 /** Give the source in this folder another number, wherever it says it. */
 export function renumber(folder: string, version: string) {
-  const current = currentIn(folder);
+  const current = versionIn(folder);
   const replace = (name: string, from: RegExp, to: string) => {
     const file = path.join(folder, name);
     const text = readFileSync(file, "utf8");
@@ -128,7 +124,7 @@ export function renumber(folder: string, version: string) {
 /** Give the source the number of the next version, and make its notes from those that wait. */
 function prepare(version: string) {
   if (!numbers(version)) throw new Error(`${version} is no version like 0.2.0.`);
-  const current = currentIn(".");
+  const current = versionIn(".");
   if (hasNotes(version) || (version !== current && !isNewer(version, current)))
     throw new Error(`The next version has to be higher than ${current}.`);
   const problems = check();

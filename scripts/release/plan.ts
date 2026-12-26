@@ -3,6 +3,7 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 
 import { hasNotes } from "./notes.ts";
 import { testKey } from "./sign.ts";
+import { versionIn } from "./version.ts";
 
 // The first step of .github/workflows/release.yml. A tag makes a release, and everything else only
 // rehearses one with the key for tests. It stops a tag that cannot become a release before anything
@@ -10,9 +11,6 @@ import { testKey } from "./sign.ts";
 
 /** The public half of the release key, as Minisign saves it. It is in Git, so that a change of it is reviewed. */
 export const keyFile = "releases/minisign.pub";
-
-export const versionOf = (manifest: string) =>
-  /^\[workspace\.package\][^[]*?^version = "(.+?)"/ms.exec(manifest)?.[1] ?? "";
 
 type Tag = { tag: string; version: string; key: string; onMain: boolean; notes: boolean };
 /** Why this tag cannot become a release. */
@@ -42,7 +40,7 @@ function isOnMain() {
 }
 
 if (import.meta.main) {
-  const version = versionOf(readFileSync("Cargo.toml", "utf8"));
+  const version = versionIn();
   const [, tag] = /^refs\/tags\/(.+)$/.exec(process.env["GITHUB_REF"] ?? "") ?? [];
   if (!tag) {
     console.log(`A rehearsal of ${version} with the key for tests. It publishes nothing.`);

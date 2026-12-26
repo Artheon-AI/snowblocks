@@ -105,7 +105,7 @@ export const rules: Rule[] = [
   { name: "Desktop app", paths: ["apps/desktop/**", "scripts/desktop*.sh"], run: ["desktop-check", "test-desktop", "test-machine-desktop", "test-app-update"] },
   { name: "snowblocks, the command line", paths: ["apps/cli/**", "apps/cli-dev/**", "apps/web/test/{snowblocks,shell,seed,levels,agent-tools,*-commands}.mts"], run: ["test-snowblocks", "test-launcher", "test-release"] },
   { name: "Actions of the command line and the server", paths: ["crates/actions/**"], run: ["test-snowblocks", "test-launcher", "test-database", "test-release"] },
-  { name: "The signature for tests", paths: ["scripts/release/sign.ts"], run: ["test-release", "test-app-update", "test-desktop", "test-machine-desktop", "updating-browser", "test-snowblocks", "test-launcher"] },
+  { name: "The signature and the versions for tests", paths: ["scripts/release/{sign,version}.ts"], run: ["test-release", "test-app-update", "test-desktop", "test-machine-desktop", "updating-browser", "test-snowblocks", "test-launcher"] },
   { name: "Release files", paths: ["scripts/release/**", "crates/release/**"], run: ["test-release", "test-app-update", "test-desktop", "test-machine-desktop"] },
   { name: "Setting up a server", paths: ["crates/setup/**"], run: ["test-release", "test-machine-desktop"] },
   { name: "Ready-made apps", paths: ["catalog/*.json", "catalog/logos/**", "crates/local/src/catalog.rs", "apps/web/test/logos.mts"], run: ["adding-browser", "logos-browser", "blocks", "block-edits", "test-snowblocks", "test-launcher", "desktop-check"] },

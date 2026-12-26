@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 
 import { done, type Place, ruled } from "./on-machine.ts";
 import { command, hasATeam, server } from "./server.ts";
+import { versionAfter } from "./version.ts";
 import { type Account, visit } from "./visit.ts";
 
 // A server that people use, while it is updated, and how to look at it from the machine.
@@ -77,8 +78,7 @@ export async function uses(place: Place, account: Account): Promise<Used> {
   });
   assert.equal(arranged.status, 200, arranged.text);
   versions.old = (await now(used)).version;
-  const [major, minor] = versions.old.split(".").map(Number);
-  versions.new = `${String(major)}.${String(minor! + 1)}.0`;
+  versions.new = versionAfter(versions.old);
   return used;
 }
 

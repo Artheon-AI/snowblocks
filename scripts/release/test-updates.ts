@@ -24,6 +24,7 @@ import type { Entry, List } from "./finish.ts";
 import { systemNames } from "./pins.ts";
 import { serve } from "./serve.ts";
 import { signForTests } from "./sign.ts";
+import { versionIn } from "./version.ts";
 
 // Updates the command line that was built here, from small releases that are only here, as
 // somebody has it from the script or from Homebrew. It also finds out who hears of a new version.
@@ -31,7 +32,7 @@ import { signForTests } from "./sign.ts";
 
 const built = path.resolve("target/debug/snowblocks");
 const temp = realpathSync(mkdtempSync("/tmp/snowblocks-updates-"));
-const old = /^version = "(.+)"$/m.exec(readFileSync("Cargo.toml", "utf8"))![1]!;
+const old = versionIn();
 const next = "98.0.0";
 
 /** A release of this version with a stand-in for the command line, which says what `says` does. */

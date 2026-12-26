@@ -3,6 +3,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import path from "node:path";
 
 import { filesIn } from "./archive.ts";
+import { versionAfter } from "./version.ts";
 
 // The version that comes after this checkout, which the suite updates a server to. It is made from
 // a copy of the source. Nobody ever gets it.
@@ -37,8 +38,7 @@ END $$;
 
 /** Copy the source, change it and return its version. What is the same as before keeps its time. */
 export function makeNewer(version: string) {
-  const [major = 0, minor = 0] = version.split(".").map(Number);
-  const next = `${String(major)}.${String(minor + 1)}.0`;
+  const next = versionAfter(version);
   const listed = execFileSync(
     "git",
     ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],

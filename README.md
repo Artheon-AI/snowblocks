@@ -600,7 +600,7 @@ This builds what a release would publish into `target/release-files/out`, for Li
 - **`install.sh`**: installs the command line for the user who runs it, without administrator rights.
 - **`compose.yaml`**: runs the server with Docker Compose. The images it uses for x86-64 and ARM are in `target/release-files/images`, each as a file for `docker load`. They have the same server and web app as the package.
 
-[pins.ts](scripts/release/pins.ts) fixes the versions of PostgreSQL and Caddy by checksum. The build stops when something in a package has no license text, needs a newer system or names a folder of your computer.
+[pins.ts](scripts/release/pins.ts) fixes the versions of PostgreSQL and Caddy by checksum. The build stops when something in a package has no license text, needs a newer system or names a folder of your machine.
 
 Without `SNOWBLOCKS_RELEASE_KEY`, programs trust a [key for tests](scripts/release/sign.ts) that everybody has, so these files must never be published. `just check-publishable` says so. `just test-release` installs and runs the packages on clean Debian and Ubuntu servers in containers, sets up a server there and restarts it, does the same with Docker Compose in a Docker of its own, and installs the command line on a Mac in a folder of its own. Name a machine to try only that one, such as `just test-release debian-12`.
 

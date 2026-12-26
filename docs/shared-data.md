@@ -167,6 +167,6 @@ It runs two journeys through the real page against two instances with the same w
 
 Both also break the instance on purpose, and pass only if they notice. `SNOWBLOCKS_SEEDS=100-200 just test-converge` runs other sequences, each from its own seed. A run with a restore judges what was seen before it and after it separately, so nothing is excused because the database went back. A failure prints its seed. Chance also lies in how fast the browsers are, so repeat a seed a few times before you call it fixed.
 
-`just test-pace` runs [pace.mts](../apps/web/test/pace.mts), which measures how long changes take and what a page asks for. It runs only on demand, because a busy computer changes what it measures. Run it when you change how changes are told or how a page asks for them.
+`just test-pace` runs [pace.mts](../apps/web/test/pace.mts), which measures how long changes take and what a page asks for. It runs only on demand, because a busy machine changes what it measures. Run it when you change how changes are told or how a page asks for them.
 
 For a new block, add its records to what `converge.mts` edits and compares, to `follow` in [blocks.mts](../apps/web/test/blocks.mts), and to the places where `apart.mts` looks. Then break its rule for conflicts and its check of access once, and see both fail. `just test-desktop` covers what happens at one instance while another is on screen.

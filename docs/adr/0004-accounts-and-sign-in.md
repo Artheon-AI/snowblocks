@@ -20,7 +20,7 @@ We compared the Rust libraries and eleven self-hosted products, and read NIST SP
 | --- | --- |
 | axum-login with tower-sessions | It has no password change or reset. Its PostgreSQL store needs a second driver, keeps session IDs as they are, and saves with an upsert, so a request that is under way can bring back a session that was ended |
 | JWT | A token cannot be ended without looking it up, and that lookup is all a JWT would save |
-| Another server for sign-in, such as Kanidm or Rauthy | One more thing to run for a founder who has one computer. OpenID Connect can be added beside passwords |
+| Another server for sign-in, such as Kanidm or Rauthy | One more thing to run for a founder who has one machine. OpenID Connect can be added beside passwords |
 | A rate limit crate | They count in memory, so a restart forgets. Most count by network address, which behind a proxy is the same for everyone |
 | A password strength crate | At 15 characters it adds little. A short check refuses the obvious ones |
 
@@ -79,7 +79,7 @@ The first version of this decision sent email through the operator's mail server
 - Every operator had to set up a mail server, and each rule had to work with and without one. The queue, its retries, the codes and their failures were a large part of the code and of what could go wrong.
 - A link that anyone could ask for by name needed care so that it did not tell strangers who has an account. Now **Forgot your password?** is one text for everyone. It sends nothing to the instance.
 
-The cost is that someone waits for a person, and an administrator who works alone needs the computer that runs Snowblocks. No address has to be confirmed, because nothing is sent to one.
+The cost is that someone waits for a person, and an administrator who works alone needs the machine that runs Snowblocks. No address has to be confirmed, because nothing is sent to one.
 
 ### Limits are kept in the database
 

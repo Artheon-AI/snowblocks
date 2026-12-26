@@ -26,7 +26,7 @@ export function readClientRequest(search: string): ClientRequest | undefined {
   return { instance, challenge, state, port };
 }
 
-/** The only destination is this computer. The link chooses just the port. */
+/** The only destination is this machine. The link chooses just the port. */
 function returnToApp(
   { port, state, instance }: ClientRequest,
   answer: { code: string } | { error: "access_denied" },
@@ -80,7 +80,7 @@ export function ApproveClient({
             Sign in to the Snowblocks app
           </h1>
           <p className="wrap-anywhere text-text-2">
-            The app on this computer wants to sign in to {window.location.host} as{" "}
+            The app on this machine wants to sign in to {window.location.host} as{" "}
             <strong className="text-foreground">{called(person)}</strong>.
           </p>
         </header>

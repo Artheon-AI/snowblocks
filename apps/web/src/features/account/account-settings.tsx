@@ -26,7 +26,7 @@ const happened: Record<
   password_reset: (by) =>
     `A new password was set with a link from ${by ? called(by) : "an administrator"}`,
   email_changed: () => "You changed your email address",
-  password_recovered: () => "Your password was replaced on the computer that runs Snowblocks",
+  password_recovered: () => "Your password was replaced on the machine that runs Snowblocks",
   link_made: (by) => `${by ? called(by) : "An administrator"} made a link to set a new password`,
   link_cancelled: (by) =>
     `${by ? called(by) : "An administrator"} cancelled a link to set a new password`,

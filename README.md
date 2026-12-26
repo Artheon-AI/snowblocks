@@ -29,7 +29,7 @@ just setup
 just fresh
 ```
 
-`just fresh` builds Snowblocks, which takes some minutes the first time, and starts it with two example companies. Once it says **Snowblocks dev is ready**, open the address beside **Web client** and sign in as `adam`. The password of all example people is `PASSWORD` in [people.rs](apps/cli-dev/src/seed/people.rs). Everybody can read it there, so keep nothing real in this Snowblocks. Ctrl-C stops it, `just dev` starts it again, and another `just fresh` begins with new data.
+`just fresh` builds Snowblocks, which can take some minutes the first time, and starts it with two example companies. Once it says **Snowblocks dev is ready**, open the address beside **Web client** and sign in as `adam`. The password of all example people is `PASSWORD` in [people.rs](apps/cli-dev/src/seed/people.rs). It is public, so keep nothing real in there. Ctrl-C stops it, and `just dev` starts it again with its data.
 
 For the command line, open a second terminal in the same folder while it runs:
 
@@ -38,19 +38,17 @@ eval "$(mise env -s bash)"    # -s zsh for Zsh
 just snowblocks block list -w Tidewell --as adam
 ```
 
-To let your own agent in while it runs, give it the same address with `/mcp` at the end, and allow it in the browser. In Claude Code:
+Your own agent needs the same address with `/mcp` at the end, and your yes in the browser. In Claude Code:
 
 ```sh
 claude mcp add --transport http snowblocks http://127.0.0.1:5173/mcp
 claude mcp login snowblocks
 ```
 
-[Let an agent work for you](docs/accounts.md#let-an-agent-work-for-you) says what it may do.
-
 ## Learn more
 
 - [Use Snowblocks](docs/using.md): workspaces, teams, blocks and what happens when the connection drops
-- [Accounts, terminals and agents](docs/accounts.md)
+- [Accounts, terminals and agents](docs/accounts.md), also what an agent may do
 - [Run a server](docs/server.md), [with Docker Compose](docs/compose.md), and [restore a copy](docs/restore.md), all from the first release on
 - [Develop Snowblocks](docs/development.md) and [why it is built this way](docs/adr)
 - [Research](research/README.md) on similar products and how they work

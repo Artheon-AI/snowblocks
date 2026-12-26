@@ -53,7 +53,7 @@ export const suites: Record<string, Suite> = {
     servers: 1,
   },
   "desktop-check": { after: ["build-rust", "web-build"], minutes: 30 },
-  "build-desktop-host": { after: ["build-rust"], minutes: 30 },
+  "build-desktop-host": { after: ["build-rust", "web-build"], minutes: 30 },
   "test-desktop": { after: packages.slice(0, 3), servers: 6 },
   "release-files-newer": { after: ["build-rust", "web-build"], minutes: 30 },
   "test-machine-desktop": { after: packages, servers: 1 },
@@ -89,7 +89,7 @@ export const more: [what: string, where: RegExp, run: string][] = [
     "desktop-check test-desktop",
   ],
   [
-    "What the desktop app is built from, or a request that it has to allow,",
+    "What the desktop app builds on",
     /^packages\/api-client\/openapi\.json|^crates\/local\/|^catalog\/apps\.json|^Cargo\.lock/,
     "desktop-check",
   ],

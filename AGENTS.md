@@ -39,7 +39,7 @@ Report what you ran and what stays unchecked.
 | read or change an issue | [issue-tracker.md](docs/agents/issue-tracker.md) |
 | name something or change a decision | [GLOSSARY.md](GLOSSARY.md) and the matching record in `docs/adr` |
 | read, write or migrate saved data | [shared-data.md](docs/shared-data.md) |
-| write a browser journey or review code | [CODING_STANDARDS.md](CODING_STANDARDS.md) |
+| write a test, change what a screen shows or review code | [CODING_STANDARDS.md](CODING_STANDARDS.md) |
 | drive the running app | the `verify-snowblocks` skill |
 | design a screen | the `impeccable` and `shadcn` skills |
 | design a native block | [product-research.md](docs/agents/product-research.md) |

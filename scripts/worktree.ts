@@ -121,6 +121,8 @@ try {
   const [name = "", from = "HEAD"] = process.argv.slice(2);
   await make(name, from);
 } catch (error) {
-  console.error(error instanceof Error ? error.message : "It failed.");
+  // What Git says is enough, without the command that failed.
+  const said = (error as { stderr?: string }).stderr?.trim();
+  console.error(said || (error instanceof Error ? error.message : "It failed."));
   process.exitCode = 1;
 }

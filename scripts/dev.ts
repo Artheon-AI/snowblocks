@@ -17,6 +17,7 @@ import {
   onlyForDevelopment,
   onlyWhileStopped,
   remember,
+  startsAlready,
 } from "./local";
 import { portProblem } from "./ports";
 import { Postgres } from "./postgres";
@@ -119,6 +120,9 @@ async function dev() {
   }
   await checkPort(host, port, "SNOWBLOCKS_PORT");
   if (!serverOnly) await checkPort("127.0.0.1", webPort, "SNOWBLOCKS_WEB_PORT");
+  // A server may start beside it, in place of one that stopped.
+  if (!serverOnly && startsAlready())
+    throw new Error("This checkout is starting already. Wait for it, or run just stop.");
 
   const programs = ["snowblocks-server", ...(fresh ? ["snowblocks-dev"] : [])];
   const build = launch("cargo", ["build", "--locked", ...programs.flatMap((b) => ["--bin", b])]);

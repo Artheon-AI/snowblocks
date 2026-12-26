@@ -1,5 +1,5 @@
 import { ArrowUpRight, LoaderCircle } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { CopyButton } from "@/components/copy";
 import { heldUp } from "@/components/field";
@@ -7,6 +7,7 @@ import { OutsideLink } from "@/components/outside";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import type { Problem } from "@/lib/api";
+import { useHeldFocus } from "@/lib/focus";
 import { cn } from "@/lib/utils";
 import { useVersion, type Version, type VersionProps } from "./queries";
 import { UpdateQuestion } from "./update-question";
@@ -24,6 +25,8 @@ export function VersionSettings(props: VersionProps) {
   /** What they chose, until the instance has it. */
   const [daily, setDaily] = useState<boolean>();
   const [failure, setFailure] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
+  const onFocus = useHeldFocus(heading);
   if (!version) return null;
   const { running, newest, updated_by, updating } = version;
   const offered = !!newest && !updating;
@@ -51,8 +54,8 @@ export function VersionSettings(props: VersionProps) {
     if (why) setFailure(heldUp[why] ?? "Could not confirm that this is saved. Try again.");
   }
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-(--space-3)">
-      <h2 id={id} className="type-title text-lg">
+    <section aria-labelledby={id} className="flex flex-col gap-(--space-3)" onFocus={onFocus}>
+      <h2 ref={heading} id={id} tabIndex={-1} className="type-title w-fit text-lg outline-none">
         Version
       </h2>
       <ul className="surface-card divide-y divide-hair rounded-xl px-(--space-4)">
@@ -154,7 +157,8 @@ function describe({ running, newest, last, updating, updated_by }: Version, chec
   }
   if (newest) return `${newest.version} is available`;
   if (updated_by === "nobody") return undefined;
-  return checked ? "Up to date, checked just now" : "Up to date";
+  // It may have looked never, or long ago.
+  return checked ? "Up to date, checked just now" : "No newer version is known";
 }
 
 const notChecked = (why: Problem) =>

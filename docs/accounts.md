@@ -183,9 +183,9 @@ The Owner and Admins of a workspace cannot do anything to an account. They can r
 
 ## You suspect that someone got in
 
-**One account.** Its owner changes the password under **Settings → You**, or with `snowblocks account password`. If they cannot sign in, make them a link. Either signs out whoever else is there. Then they look at **Recent changes**. Check in each workspace whether invitations are open that nobody knows, and revoke them.
+**One account.** Its owner changes the password under **Settings → You**, or with `snowblocks account password`. If they cannot sign in, make them a link. Either signs out whoever else is there. Then they look at **Recent changes**. Then look in each of their workspaces at who is a member and at the open invitations. Somebody who had the account can have invited a second one, which stays when the first is closed. Remove whoever nobody knows, and revoke the invitations.
 
-**An administrator's account.** Another administrator removes them as administrator first, which also ends the links they made, and then makes them a link. If there is no other one, use `snowblocks server recover` on the machine, or `just recover-admin` in a checkout. Then look under **Accounts** for administrators and links that nobody of you made, remove them, and look at what was done with the account:
+**An administrator's account.** Another administrator removes them as administrator first, which also ends the links they made, and then makes them a link. If there is no other one, use `snowblocks server recover` on the machine, or `just recover-admin` in a checkout. Then look under **Accounts** for administrators and links that nobody of you made, remove them. In their workspaces, look at the members and the open invitations as well. What was done with every account is in the [database](restore.md#open-the-database-while-snowblocks-is-stopped), which can also run for this:
 
 ```sql
 SELECT e.at, a.username, e.what, b.username AS by

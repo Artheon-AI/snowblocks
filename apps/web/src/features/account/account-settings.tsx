@@ -102,6 +102,7 @@ export function AccountSettings({
               data && (
                 <PictureButtons
                   what="photo"
+                  leave={() => heading.current?.focus()}
                   picture={data.photo ?? null}
                   save={({ from, image }) =>
                     ask(

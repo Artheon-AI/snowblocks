@@ -23,7 +23,7 @@ const device = { "user-agent": "Snowblocks/0.1.0 (Macintosh)" };
 
 /** The app takes its session from the answer itself. No browser is there to keep the cookie. */
 function issued(response: Response) {
-  const token = /^__Host-snowblocks-[0-9a-f-]{36}=([0-9a-f]{32});/.exec(
+  const token = /^snowblocks-[0-9a-f-]{36}=([0-9a-f]{32});/.exec(
     response.headers.get("set-cookie") ?? "",
   );
   assert(token, "No session came with the answer");
@@ -91,7 +91,7 @@ export async function checkAppSignIn(database: Postgres) {
     const sessions = (await (await native(url, "sessions", who, token)).json()) as Session[];
     const mine = sessions.find(({ current }) => current);
     assert.equal(mine?.device, "Snowblocks desktop on Mac");
-    const shown = `__Host-snowblocks-${instance_id}=${token}`;
+    const shown = `snowblocks-${instance_id}=${token}`;
     await expect(
       await post(url, "client-authorization/approve", { actor: who, ...approval }, shown),
       401,

@@ -210,7 +210,7 @@ export async function checkEntering<Run extends Host>(database: Postgres, tools:
     const tokens = [atAspen, atBirch].map(tokenAt);
     const own = tokens[1]!;
     assert.equal((await native(running.url, "sessions", actor, own)).status, 200);
-    const cookie = `__Host-snowblocks-${instance_id}=${own}`;
+    const cookie = `snowblocks-${instance_id}=${own}`;
     for (const [operation, body, status] of [
       ["terminal-sign-in/answer", answer, 403],
       ["client-authorization/approve", approval, 401],

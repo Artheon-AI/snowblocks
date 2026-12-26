@@ -92,7 +92,7 @@ export async function refusesFirst(place: Place) {
       place,
       local,
       "needs_administrator",
-      /sudo \S+ setup --connect local --yes/,
+      /sudo \S+ setup --connect local --port 3001 --yes/,
       user,
     );
   await refuses(place, "--connect direct --ip 10.0.0.5 --yes", "no_public_address", /10\.0\.0\.5/);

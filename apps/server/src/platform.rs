@@ -18,7 +18,9 @@ pub(crate) use input::{digest, id, is_secret, secret, stored_name, valid_name, v
 pub(crate) use live::Live;
 #[cfg(test)]
 pub(crate) use migrate::{BEHIND, EARLIER, FOREIGN, LOST, MIGRATOR, NEWER, OTHER_SCRIPTS, Problem};
+#[cfg(test)]
+pub(crate) use request::session_name;
 pub(crate) use request::{
-    inside, is_inside, json_request, readable, request, session_name, session_token,
+    inside, is_inside, json_request, readable, request, session_cookie, session_token,
 };
 pub(crate) use turn::{Change, Operation, Recorded, Taken, Turn, Write};

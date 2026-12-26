@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  writeFileSync,
   realpathSync,
   rmSync,
 } from "node:fs";
@@ -62,6 +63,8 @@ try {
   assert.equal(await run.comes(), old.version);
   await run.says(/No update was taken\. .*not the file that was released/);
   await run.quit();
+  // Whatever else lies there goes too.
+  writeFileSync(path.join(trial.updates, "notes.txt"), "mine");
   for (const [place, why] of [
     ["update-unsigned", /No update was taken\. .*not signed/],
     ["update-signed-by-another", /No update was taken\. .*signature/],

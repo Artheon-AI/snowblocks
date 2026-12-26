@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
 /** Between two questions whether it is over. */
 const PAUSE = 1000;
-/** Without an answer for so long, it is an outage like any other. */
+/** After so long something is wrong, whatever the instance says. It takes about a minute. */
 const LONGEST = 10 * 60_000;
 
 /** Whether one instance is being updated, as its own answers say. */
@@ -12,8 +12,10 @@ class Update {
   /** How many were over since this page is open. */
   over = 0;
   private readonly told = new Set<() => void>();
-  /** When the instance last said that it is updated. */
-  private heard = 0;
+  /** When the instance first said that it is updated. */
+  private began = 0;
+  /** It took too long. From here on people see the outage, until the instance works again. */
+  private late = false;
 
   constructor(client: SnowblocksApiClient) {
     client.use({
@@ -32,9 +34,9 @@ class Update {
   };
 
   private begin(client: SnowblocksApiClient) {
-    this.heard = Date.now();
-    if (this.isOn) return;
+    if (this.isOn || this.late) return;
     this.isOn = true;
+    this.began = Date.now();
     this.told.forEach((tell) => tell());
     void this.follow(client);
   }
@@ -43,7 +45,7 @@ class Update {
   private async follow(client: SnowblocksApiClient) {
     while (this.isOn) {
       await new Promise((resolve) => setTimeout(resolve, PAUSE));
-      if (Date.now() - this.heard > LONGEST) this.end(false);
+      if (Date.now() - this.began > LONGEST) this.end(false);
       if (!this.isOn) return;
       const signal = AbortSignal.timeout(5000);
       // `onResponse` hears the answer.
@@ -52,8 +54,9 @@ class Update {
   }
 
   private end(isBack: boolean) {
-    if (!this.isOn) return;
+    if (!this.isOn && !this.late) return;
     this.isOn = false;
+    this.late = !isBack;
     if (isBack) this.over++;
     this.told.forEach((tell) => tell());
   }

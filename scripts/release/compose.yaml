@@ -26,7 +26,12 @@ services:
     restart: unless-stopped
     # No network at all. The only way in is the socket, in a volume that only Snowblocks shares.
     network_mode: none
-    command: ["postgres", "-c", "listen_addresses=", "-c", "hba_file=/etc/snowblocks/access.conf"]
+    command:
+      - postgres
+      - -clisten_addresses=
+      - -chba_file=/etc/snowblocks/access.conf
+      # Without the details of an error, which name what people wrote.
+      - -clog_error_verbosity=terse
     environment:
       POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C
       # The image asks for a password or for this. It is about the network, and access.conf

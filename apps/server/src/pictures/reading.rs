@@ -82,13 +82,34 @@ fn png(file: &[u8]) -> Result<RgbaImage, Failure> {
 }
 
 fn jpeg(file: &[u8]) -> Result<RgbaImage, Failure> {
-    // The decoder paints what is missing grey. After the last scan has to come the end.
-    let last = |marker: [u8; 2]| file.windows(2).rposition(|at| at == marker);
-    if last([0xff, 0xd9]) < last([0xff, 0xda]) {
+    // The decoder paints what is missing grey.
+    if !ends(file) {
         return Err(Failure::InvalidPicture);
     }
     // It gives up after 100 scans, each of which goes over the whole image.
     square(JpegDecoder::new(Cursor::new(file)).map_err(unreadable)?)
+}
+
+/// Whether the end of a JPEG comes after all of its parts. Other parts can hold a small picture with
+/// an end of its own, and phones put a film behind the photo, so go from one to the next.
+fn ends(file: &[u8]) -> bool {
+    // After the two bytes that begin it.
+    let mut at = 2;
+    while let Some(rest) = file.get(at..) {
+        // Within a scan these belong to the image, and anywhere else to nothing.
+        let next = rest
+            .windows(2)
+            .position(|two| two[0] == 0xff && !matches!(two[1], 0x00 | 0xd0..=0xd7 | 0xff));
+        let Some(next) = next else { return false };
+        match rest[next..] {
+            [_, 0xd9, ..] => return true,
+            // The only other one that says nothing about its length.
+            [_, 0x01, ..] => at += next + 2,
+            [_, _, high, low, ..] => at += next + 2 + usize::from(u16::from_be_bytes([high, low])),
+            _ => return false,
+        }
+    }
+    false
 }
 
 fn webp(file: &[u8]) -> Result<RgbaImage, Failure> {

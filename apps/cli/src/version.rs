@@ -69,8 +69,10 @@ async fn known(work: &mut Work<'_>, id: &str) -> Result<Value, Outcome> {
 
 async fn update(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let mut before = known(work, "getVersion").await?;
-    if before["updated_by"] == "compose" {
-        return Err(with_compose().into());
+    match before["updated_by"].as_str() {
+        Some("compose") => return Err(with_compose().into()),
+        Some("nobody") => return Err(by_nobody().into()),
+        _ => {}
     }
     if before["updating"] != true {
         if before["updated_by"] == "service" && before["newest"].is_null() {
@@ -123,6 +125,13 @@ fn unheard(here: &Here) -> Outcome {
 /// How it went. The service says why it did not work.
 fn ended(before: &Value, after: &Value) -> Result<Value, Outcome> {
     let last = &after["last"];
+    if last["began"] == before["last"]["began"] {
+        return Err(Outcome::Unknown(Problem::new(
+            "no_result",
+            "The update is over, and nothing says how it went.",
+            "Look at the version that runs now, and run it again if it is not the newest.",
+        )));
+    }
     let answer = json!({
         "updated": last["ended"] == "updated", "from": before["running"],
         "version": after["running"],
@@ -180,6 +189,12 @@ fn agree(work: &Work<'_>, before: &Value) -> Result<(), Outcome> {
     )
     .with("next_command", command.into())
     .into())
+}
+
+fn by_nobody() -> Problem {
+    let why = shared::NO_UPDATER;
+    let message = format!("{} Nothing was changed.", why.message);
+    Problem::new(why.reason, message, why.next)
 }
 
 fn with_compose() -> Problem {
@@ -323,7 +338,7 @@ mod tests {
         let why =
             json!({ "error": "no_space", "message": "The disk is full.", "next": "Make room." });
         let after = json!({
-            "running": "0.1.0", "last": { "ended": "returned", "problem": why },
+            "running": "0.1.0", "last": { "ended": "returned", "began": 2, "problem": why },
         });
         let ended = ended(&before, &after).unwrap_err();
         assert_eq!(ended.exit_code(), 1);
@@ -333,5 +348,13 @@ mod tests {
         assert_eq!(answer["version"], "0.1.0");
         let message = answer["message"].as_str().unwrap();
         assert!(message.contains("0.1.0 runs again. Nothing was lost. The disk is full."));
+    }
+
+    #[test]
+    fn it_never_tells_how_the_update_before_went() {
+        let before = json!({ "running": "0.1.0", "last": { "ended": "updated", "began": 1 } });
+        let ended = ended(&before, &before).unwrap_err();
+        assert_eq!(ended.exit_code(), 2);
+        assert_eq!(ended.output(None)["error"], "no_result");
     }
 }

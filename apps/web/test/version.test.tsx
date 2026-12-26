@@ -107,7 +107,8 @@ it("has the commands and no button where only the Compose file can update", asyn
 
 it("looks for a newer version now, or never by itself, and says when nobody answered", async () => {
   const user = settings();
-  await screen.findByText("Up to date");
+  // Nobody looked yet, so nobody knows.
+  await screen.findByText("No newer version is known");
   await user.click(await button("Check now"));
   await screen.findByText("Up to date, checked just now");
   refusal = { path: "version/check", error: "no_releases", status: 409 };
@@ -120,6 +121,16 @@ it("looks for a newer version now, or never by itself, and says when nobody answ
   );
 });
 
+it("hands on the keyboard when a look finds a version and its button goes", async () => {
+  settings();
+  const check = await button("Check now");
+  version = { ...version, newest };
+  check.focus();
+  await userEvent.keyboard("{Enter}");
+  await button("Update");
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Version" }));
+});
+
 it("offers nothing where Snowblocks did not come from a release", async () => {
   version = { ...version, updated_by: "nobody" };
   settings();
@@ -130,15 +141,17 @@ it("offers nothing where Snowblocks did not come from a release", async () => {
 
 it("tells an administrator once about a version, and why settings are worth a look", async () => {
   version = { ...version, newest, notice: "available 0.2.0" };
-  const open = vi.fn();
+  const [open, leave] = [vi.fn(), vi.fn()];
   render(
     <QueryClientProvider client={newCache()}>
-      <VersionNotice {...{ ...props, open }} />
+      <VersionNotice {...{ ...props, open, leave }} />
     </QueryClientProvider>,
   );
   await screen.findByText("Snowblocks 0.2.0 is available");
-  await userEvent.click(await button("Not now"));
+  (await button("Not now")).focus();
+  await userEvent.keyboard("{Enter}");
   await waitFor(() => expect(screen.queryByRole("region")).toBeNull());
+  expect(leave).toHaveBeenCalledOnce();
   expect(asked).toEqual([["version/dismiss", { notice: "available 0.2.0" }]]);
   expect(open).not.toHaveBeenCalled();
 });

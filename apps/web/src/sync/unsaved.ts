@@ -41,10 +41,9 @@ export function unsaved(unfinished: Unfinished) {
   const all = Object.values(unfinished).reduce((sum, n) => sum + n, 0);
   return all ? changes(all) : undefined;
 }
-/** What someone gives up by going on, if there is anything. */
-export function useLosing(cache: QueryClient) {
-  const [unfinished] = useUnfinished([cache]);
-  const all = unsaved(unfinished!);
+/** What someone gives up by going on, if there is anything, in one instance or in several. */
+export function useLosing(caches: QueryClient | QueryClient[]) {
+  const all = unsaved(Object.assign({}, ...useUnfinished([caches].flat())) as Unfinished);
   return all && `${all}. This device forgets ${/^1 /.test(all) ? "it" : "them"} if you go on.`;
 }
 

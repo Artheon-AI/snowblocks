@@ -208,7 +208,7 @@ export async function checkInvitations(database: Postgres) {
     join(second.secret, name, password, "", form);
   const welcome = await sendAgain();
   const cookie = welcome.headers.get("set-cookie")!;
-  assert.match(cookie, /^__Host-snowblocks-.*HttpOnly; Secure; SameSite=Strict/);
+  assert.match(cookie, /^snowblocks-.*HttpOnly; SameSite=Strict/);
   const erin = await joined(welcome);
   assert.deepEqual([erin.joined, erin.workspace.role], [true, "admin"]);
   assert.equal(accounts(), before + 1);

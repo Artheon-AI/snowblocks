@@ -23,7 +23,7 @@ use tokio::time::{Instant, sleep};
 use crate::Problem;
 use crate::care::is_a_version;
 use crate::copies;
-use crate::files::{UPDATE, inside, remove};
+use crate::files::{UPDATE, inside, made_by, remove};
 use crate::look::{check_space, refused};
 use crate::plan::{Connect, Plan};
 use crate::progress::{Reason, Stage, Update, now};
@@ -189,19 +189,24 @@ pub async fn work(
         }
     };
     let asked = is_asked(system.layout());
+    let last = last_update(system);
+    let unfinished = matches!(&last, Ok(Some(update)) if update.is_unfinished());
     let mut work = Work { system, plan, said };
-    let done = match last_update(system) {
+    let done = match last {
         Err(problem) => Err(problem),
         // Whoever asked wanted it to be whole again. They can ask for a newer one after that.
-        Ok(Some(update)) if update.is_unfinished() => work.go_on(update).await,
+        Ok(Some(update)) if unfinished => work.go_on(update).await,
         Ok(_) if asked => work.begin().await,
         Ok(_) => {
             work.tidy();
             Ok(())
         }
     };
-    // Also after a failure, or it would start again at once and forever.
-    forget_requests(system.layout());
+    // Also after a failure, or it would start again at once and forever. A request that came while
+    // it only removed what is old was not answered, so it stays for the next start.
+    if asked || unfinished {
+        forget_requests(system.layout());
+    }
     drop(alone);
     if asked {
         sleep(LEAST.saturating_sub(began.elapsed())).await;
@@ -457,13 +462,18 @@ impl Work<'_> {
 
     async fn bring_back(&self, update: &Update) -> Result<(), Problem> {
         let layout = self.layout();
-        put_back(self.system, update)?;
         // Without the room that these take, the old version may not start either.
-        copies::tidy_failed(layout).map_err(|e| Problem::failed("Making room", e))?;
+        let make_room =
+            || copies::tidy_failed(layout).map_err(|e| Problem::failed("Making room", e));
+        make_room()?;
+        // Before the data, because after a power cut the system starts the version that leads. The
+        // new one would change what was just put back, and that is the only copy.
         lead(
             &layout.current(),
             &version_folder(layout, Some(&update.from)),
         )?;
+        put_back(self.system, update)?;
+        make_room()?;
         // Whether others reach it says nothing about whether it is back.
         bring_up(self.system, self.plan, false).await
     }
@@ -536,16 +546,15 @@ fn check_package(layout: &Layout, folder: &Path, version: &Version) -> Result<()
     let package = installed(folder);
     let package = package.filter(|package| package.version == *version);
     let package = package.ok_or_else(|| Problem::failed(what, "it is another one"))?;
-    let made_by = fs::read_to_string(layout.database().join("PG_VERSION"));
+    let made_by = made_by(&layout.database());
     let made_by = made_by.map_err(|error| Problem::failed("Reading the database", error))?;
-    if made_by.trim() != package.major() {
+    if made_by != package.major() {
         return Err(Problem::new(
             "other_database",
             format!(
                 "Snowblocks {version} has PostgreSQL {}, and the database here is from PostgreSQL \
-                 {}. This version of Snowblocks cannot carry it over.",
-                package.major(),
-                made_by.trim()
+                 {made_by}. This version of Snowblocks cannot carry it over.",
+                package.major()
             ),
             "Nothing was changed. The notes of the release say how to get there.",
         ));

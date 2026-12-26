@@ -90,21 +90,19 @@ export function isNewer(version: string, than: string) {
   return at >= 0 && a[at]! > b[at]!;
 }
 
-/** Give the source the number of the next version, and make its notes from those that wait. */
-function prepare(version: string) {
-  if (!numbers(version)) throw new Error(`${version} is no version like 0.2.0.`);
-  const manifest = readFileSync("Cargo.toml", "utf8");
-  const current = /^\[workspace\.package\][^[]*?^version = "(.+?)"/ms.exec(manifest)![1]!;
-  if (hasNotes(version) || (version !== current && !isNewer(version, current)))
-    throw new Error(`The next version has to be higher than ${current}.`);
-  const problems = check();
-  if (problems.length) throw new Error(problems.join("\n"));
-  const sentences = waiting();
-  if (!sentences.length) throw new Error(`There is no note in ${next}, so nothing is new.`);
+/** The version of the source in this folder. */
+function currentIn(folder: string) {
+  const manifest = readFileSync(path.join(folder, "Cargo.toml"), "utf8");
+  return /^\[workspace\.package\][^[]*?^version = "(.+?)"/ms.exec(manifest)![1]!;
+}
 
-  const replace = (file: string, from: RegExp, to: string) => {
+/** Give the source in this folder another number, wherever it says it. */
+export function renumber(folder: string, version: string) {
+  const current = currentIn(folder);
+  const replace = (name: string, from: RegExp, to: string) => {
+    const file = path.join(folder, name);
     const text = readFileSync(file, "utf8");
-    if (!from.test(text)) throw new Error(`${file} does not say the version ${current}.`);
+    if (!from.test(text)) throw new Error(`${name} does not say the version ${current}.`);
     writeFileSync(file, text.replace(from, to));
   };
   const old = current.replaceAll(".", "\\.");
@@ -125,6 +123,19 @@ function prepare(version: string) {
     new RegExp(`"version": "${old}"`),
     `"version": "${version}"`,
   );
+}
+
+/** Give the source the number of the next version, and make its notes from those that wait. */
+function prepare(version: string) {
+  if (!numbers(version)) throw new Error(`${version} is no version like 0.2.0.`);
+  const current = currentIn(".");
+  if (hasNotes(version) || (version !== current && !isNewer(version, current)))
+    throw new Error(`The next version has to be higher than ${current}.`);
+  const problems = check();
+  if (problems.length) throw new Error(problems.join("\n"));
+  const sentences = waiting();
+  if (!sentences.length) throw new Error(`There is no note in ${next}, so nothing is new.`);
+  renumber(".", version);
 
   mkdirSync("releases", { recursive: true });
   writeFileSync(ofVersion(version), `${sentences.map((one) => `- ${one}`).join("\n")}\n`);

@@ -11,6 +11,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -120,6 +121,16 @@ function home() {
       execFileSync("launchctl", ["list"], { encoding: "utf8" })
         .split("\n")
         .filter((line) => line.includes(name)),
+    /** As if an update could not go back, because something else was wrong with the machine. */
+    isStuck(version: string) {
+      const file = path.join(folder, "settings/update.json");
+      const last = JSON.parse(readFileSync(file, "utf8")) as object;
+      const message = "Going back did not work.";
+      const problem = { error: "not_returned", message, next: "Run snowblocks server update." };
+      const stuck = { stage: "stuck", closed: true, from: version, to: "99.0.0", copy: null };
+      writeFileSync(`${file}.new`, JSON.stringify({ ...last, ...stuck, problem }));
+      renameSync(`${file}.new`, file);
+    },
     /** As when they log out and in again. */
     async logInAgain() {
       endServices(name);
@@ -364,11 +375,20 @@ export async function checkThisMachine({ browser, openApp, start, vault }: Tools
     from.have("update");
     await updates("Try again");
     await page.getByText("Snowblocks is back").waitFor({ timeout: 90_000 });
-    await page.getByText("Up to date", { exact: true }).waitFor();
+    await page.getByText("No newer version is known", { exact: true }).waitFor();
     assert.notEqual(place.version(), running);
     await page.getByText(`Snowblocks ${place.version()}`, { exact: true }).waitFor();
     await relaunch();
     await button(/^Harbour.*Switch workspace$/).waitFor(patience);
+
+    // Something was wrong when an update went back. Whoever has only the app goes on from there.
+    place.isStuck(place.version());
+    await relaunch();
+    await titled("Snowblocks doesn’t run");
+    await says(/^Going back did not work\./);
+    await button("Try again").click();
+    await button(/^Harbour.*Switch workspace$/).waitFor(patience);
+    assert.equal(place.server("status").error, undefined);
 
     // With its data, nothing of it is left.
     await remove(true);

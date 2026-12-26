@@ -22,13 +22,12 @@ use url::{Url, form_urlencoded};
 
 use super::names::mark;
 use super::startup::empty;
-use super::{Business, Person, accounts};
+use super::{Business, Person, accounts, cookie};
 use crate::accounts::tidy;
 use crate::config::ServerConfig;
 use crate::origin::{Origins, PublicOrigin};
 use crate::platform::{
     AccountContext, Database, MIGRATOR, digest, inside as agent_inside, operator, secret,
-    session_name,
 };
 use crate::router::{inside, openapi_document, router};
 use crate::versions::Versions;
@@ -117,7 +116,7 @@ impl Door {
         } else {
             "https"
         };
-        let cookie = format!("{}={session}", session_name(self.db.id().unwrap()));
+        let cookie = cookie(&self.db, host, session);
         let request = Request::post(path)
             .header(header::HOST, host)
             .header(header::ORIGIN, format!("{scheme}://{host}"))
@@ -475,7 +474,7 @@ async fn an_access_works_only_where_agents_work() {
     for token in [&owner.token, &access.renewal, &named, ""] {
         assert!(!works(&door, HERE, token).await);
     }
-    let cookie = format!("{}={}", session_name(door.db.id().unwrap()), access.token);
+    let cookie = cookie(&door.db, HERE, &access.token);
     let request = Request::post("/mcp")
         .header(header::HOST, HERE)
         .header(header::COOKIE, cookie)

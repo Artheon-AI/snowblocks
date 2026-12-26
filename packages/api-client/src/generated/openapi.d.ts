@@ -2655,7 +2655,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description It is no still PNG, JPEG or WebP image, or a damaged one, or it has more than 25 million pixels. */
+            /** @description It is no still PNG, JPEG or WebP image, or a damaged one, or it has more than 25 million pixels or a side longer than 16,384. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6462,7 +6462,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description It is no still PNG, JPEG or WebP image, or a damaged one, or it has more than 25 million pixels. */
+            /** @description It is no still PNG, JPEG or WebP image, or a damaged one, or it has more than 25 million pixels or a side longer than 16,384. */
             422: {
                 headers: {
                     [name: string]: unknown;

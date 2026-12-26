@@ -13,7 +13,7 @@ use snowblocks_cli::{App, Call, Caller, KeptIn, Problem, Program, Session, Store
 use tokio::net::TcpListener;
 use uuid::Uuid;
 
-use super::{Business, Person, account, connect, context, sign_in};
+use super::{Business, Person, account, connect, context, cookie, sign_in};
 use crate::actions::Inside;
 use crate::config::ServerConfig;
 use crate::origin::Origins;
@@ -400,11 +400,7 @@ async fn a_page_from_elsewhere_reaches_nothing_inside_either() {
     let db = connect().await;
     let server = Server::start(&db).await;
     let business = Business::start(&db).await;
-    let cookie = format!(
-        "{}={}",
-        crate::platform::session_name(db.id().unwrap()),
-        business.admin.token
-    );
+    let cookie = cookie(&db, &server.address, &business.admin.token);
     for (origin, refused) in [(None, false), (Some("https://elsewhere.example"), true)] {
         let mut asked = HeaderMap::new();
         asked.insert(header::HOST, server.address.parse().unwrap());

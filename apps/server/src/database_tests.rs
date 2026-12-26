@@ -19,6 +19,7 @@ mod versions;
 
 use std::time::Duration;
 
+use http::{HeaderMap, header};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::time::sleep;
@@ -26,8 +27,14 @@ use uuid::Uuid;
 
 use crate::platform::{
     AccountContext, Change, Database, Failure, Operation, Recorded, Role, Taken, Turn,
-    WorkspaceContext, digest, secret,
+    WorkspaceContext, digest, secret, session_name,
 };
+
+/// What a browser sends to this address for whoever is signed in with this session.
+fn cookie(db: &Database, host: &str, session: &str) -> String {
+    let headers = HeaderMap::from_iter([(header::HOST, host.parse().unwrap())]);
+    format!("{}={session}", session_name(db.id().unwrap(), &headers))
+}
 
 /// Connect like the server does. Each has connections of its own.
 async fn connect() -> Database {

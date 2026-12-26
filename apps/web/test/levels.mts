@@ -30,11 +30,20 @@ const server = "server_too_old";
 /** Stands in front of the instance and changes only what it says of its levels. */
 async function reporting(instance: string, first: Levels) {
   let levels = first;
+  /** Which instance takes over the address, once somebody has sent a session. */
+  let heir: string | undefined;
+  let isGone = false;
   const seen: Seen[] = [];
   const place = await stand(async (request, response) => {
     const { cookie, authorization } = request.headers;
     seen.push({ path: request.url!, proof: !!(cookie ?? authorization) });
     const body = Buffer.concat(await request.toArray());
+    if (heir && !isGone && (cookie ?? authorization)) {
+      isGone = true;
+      response.writeHead(503, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: "updating" }));
+      return;
+    }
     const real = await fetch(instance + request.url!, {
       method: request.method!,
       headers: {
@@ -49,6 +58,8 @@ async function reporting(instance: string, first: Levels) {
       const { status } = JSON.parse(text) as { status: string };
       text = JSON.stringify({ status, ...levels });
     }
+    if (isGone && request.url === "/api/readiness")
+      text = JSON.stringify({ ...JSON.parse(text), instance_id: heir });
     if (response.destroyed) return;
     const session = real.headers.get("set-cookie");
     response.writeHead(real.status, {
@@ -63,6 +74,11 @@ async function reporting(instance: string, first: Levels) {
     /** From now on it is another version. */
     update(next: Levels) {
       levels = next;
+      seen.length = 0;
+    },
+    /** It answers once that it is updated, and another instance comes back. */
+    replace(instance_id: string) {
+      heir = instance_id;
       seen.length = 0;
     },
   };
@@ -162,6 +178,11 @@ export async function checkLevels(database: Postgres) {
   assert.match(old.text, /✗ Snowblocks at http:\S+ is too old for this program/);
   await main.close();
 
+  // Before the lanes, because only one login after the other collects its session.
+  const taken = await reporting(running.url, today);
+  const asked = await login(taken.url, () => Promise.resolve(true));
+  assert.equal(asked.code, 0, asked.output);
+
   // The server is updated while a program waits for it.
   await inLanes(
     {
@@ -202,6 +223,19 @@ export async function checkLevels(database: Postgres) {
         assert.deepEqual(place.seen, [{ path: "/api/health", proof: false }]);
         await place.close();
       },
+      async "another instance after an update"() {
+        taken.replace(crypto.randomUUID());
+        const { code, output } = await run(["block", "list", "-w", "North"], {
+          ...{ url: taken.url, program: released },
+        });
+        assert.equal(taken.seen.filter(({ proof }) => proof).length, 1, output);
+        assert.deepEqual(
+          [code, (JSON.parse(output) as Problem).error],
+          [2, "other_instance"],
+          output,
+        );
+        await taken.close();
+      },
       async "something else at the address"() {
         const seen: string[] = [];
         const other = await stand((request, response) => {
@@ -219,7 +253,7 @@ export async function checkLevels(database: Postgres) {
       },
     },
     (check) => check(),
-    3,
+    4,
   );
   await running.stop();
 }

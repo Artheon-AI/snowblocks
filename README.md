@@ -47,7 +47,7 @@ curl -fsSL https://github.com/Artheon-AI/snowblocks/releases/latest/download/ins
 
 ## Use it from a terminal or an agent
 
-`snowblocks` does in a terminal what people do in the app. People read text, and an agent or a script gets JSON. Install it on a Mac with the first line, and on Linux with the script above:
+`snowblocks` does in a terminal what people do in the app. People read text, and an agent or a script gets JSON. Install it on a Mac with the first line. On Linux, use the script above. It goes on to set up a server, so press Ctrl-C at its first question if you only want the command:
 
 ```sh
 brew install artheon-ai/tap/snowblocks
@@ -137,7 +137,7 @@ Open the web client at the address printed by `just dev`. On the server, run `ju
 
 Open the printed file path privately. Enter its code in the browser or the desktop app, choose a username and a password, enter your email address, and select **Create account**. Nothing is ever sent to that address. It is another name to sign in with. Delete the file after use. A code expires after 30 minutes. Running the command again replaces any unused code. Once an administrator exists, the command cannot reopen registration.
 
-This first account is an administrator, and the next page asks for the name of your workspace. Return in the same browser profile on the same host to resume setup. The session lasts 30 days. Browsers share cookies across all ports of a host, so each instance names its session cookie after its installation ID, and one browser stays signed in to several of them. A browser still sends the cookies of all of them to each one. Use separate browser profiles for instances that should not trust each other. Local setup requires a browser that accepts secure cookies on loopback. If the browser rejects them, use a supported browser such as Chromium. If an administrator was already created, sign in with that account. The browser remembers the public installation ID at this origin when storage is available and asks before using a replacement. This check cannot prevent the browser from sending cookies to the host.
+This first account is an administrator, and the next page asks for the name of your workspace. Return in the same browser profile on the same host to resume setup. The session lasts 30 days. Browsers share cookies across all ports of a host, so each instance names its session cookie after its installation ID, and one browser stays signed in to several of them. A browser still sends the cookies of all of them to each one. Use separate browser profiles for instances that should not trust each other. Any browser works that keeps cookies. If an administrator was already created, sign in with that account. The browser remembers the public installation ID at this origin when storage is available and asks before using a replacement. This check cannot prevent the browser from sending cookies to the host.
 
 ### Take the first steps
 
@@ -268,7 +268,7 @@ With any proxy, point it at `http://127.0.0.1:3001` and check these:
 | [Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) `reverse_proxy 127.0.0.1:3001` | Kept | Nothing to change |
 | [nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html) `proxy_pass http://127.0.0.1:3001;` | Add `proxy_set_header Host $http_host;` and `proxy_set_header X-Forwarded-For $remote_addr;`, by which Snowblocks knows that a request came through the proxy | Nothing to change. `proxy_read_timeout` is 60 seconds |
 
-Each address has its own session in the browser. Give two instances different names. Ports on one name share cookies. A cookie belongs to the exact host and is sent only over HTTPS, so signing in needs the HTTPS address.
+Each address has its own session in the browser. Give two instances different names. Ports on one name share cookies. At the HTTPS address a cookie belongs to the exact host and is sent only over HTTPS. At `http://127.0.0.1:3001` it has another name and stays on this machine.
 
 If the phone cannot connect:
 
@@ -622,7 +622,7 @@ Everything except a release runs on standard GitHub-hosted runners with read-onl
   - Runs only on pushes to `main` when Rust/Cargo, toolchain, or Mise inputs change, avoiding full CI reruns on every merge.
   - Warms Cargo registry/git dependencies (`cargo fetch --locked` via `Swatinem/rust-cache` with `cache-targets: "false"` and `cache-bin: "false"` — never `target/` build trees) and Mise tools on `ubuntu-latest` and `macos-latest`. PR jobs restore from this trusted `main` cache read-only (`save-if: "false"`, `cache_save: false`).
 - **Release** ([.github/workflows/release.yml](.github/workflows/release.yml)): builds, tries, signs and publishes a version when somebody pushes its tag. Started by hand, it rehearses that without publishing. It is the only workflow with secrets, one job each, in environments that no pull request reaches. See [Make a release](docs/release.md).
-- **New versions** ([.github/workflows/notice.yml](.github/workflows/notice.yml)): fails once a day while PostgreSQL 17 or Caddy has a newer version than our packages.
+- **New versions** ([.github/workflows/notice.yml](.github/workflows/notice.yml)): fails once a day while PostgreSQL 17 or Caddy has a newer version than our packages, or one of our crates has a known hole.
 
 To reproduce the Linux checks locally, install the PostgreSQL tools and run the portable suite and the browser suites. This runs every journey, and [ci.yml](.github/workflows/ci.yml) names the key ones. On Linux, add `--with-deps` to the install command if the browser system libraries are missing.
 

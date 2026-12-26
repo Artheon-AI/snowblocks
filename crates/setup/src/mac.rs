@@ -17,7 +17,7 @@ use crate::launchd::{Definition, Launchd, Runs, is_behind, tool};
 use crate::mac_accounts::{self, NAMES, name, user};
 use crate::remnant;
 use crate::steps::finish;
-use crate::system::{Kind, Layout, Service, State, System, Updater, Who, gone, parts};
+use crate::system::{Kind, Layout, Service, State, System, Updater, Who, give, gone, parts};
 
 /// A path to a socket is not longer than this, which the system decides.
 const LONGEST_SOCKET: usize = 103;
@@ -294,7 +294,7 @@ impl System for Mac {
     fn hand_over(&self, folder: &Path, who: Who) -> io::Result<()> {
         if self.is_shared() {
             let missing = || io::Error::other(format!("there is no account {}", name(who)));
-            give(folder, user(name(who)).ok_or_else(missing)?)?;
+            give(tool("chown"), folder, user(name(who)).ok_or_else(missing)?)?;
         }
         fs::set_permissions(folder, fs::Permissions::from_mode(0o700))
     }
@@ -362,7 +362,11 @@ impl System for Mac {
             runs: Runs::Always,
         };
         let by_itself = !self.is_turned_off();
-        self.launchd.define(who.name(), &definition, by_itself)?;
+        if !self.launchd.is_defined(who.name(), &definition) {
+            // Here, because launchd alone would wait until everybody has left the database.
+            self.stop(who)?;
+            self.launchd.define(who.name(), &definition, by_itself)?;
+        }
         let mut files = vec![self.layout.current()];
         files.extend(service.reads.iter().cloned());
         let started = self.launchd.started(who.name());
@@ -474,22 +478,6 @@ const fn database_of(who: Who) -> &'static str {
         Who::Database | Who::Server => name(Who::Database),
         Who::Web => name(Who::Web),
     }
-}
-
-/// Give a folder and all in it to this user and group, unless they have it.
-fn give(folder: &Path, (user, group): (u32, u32)) -> io::Result<()> {
-    use std::os::unix::fs::MetadataExt;
-    let found = fs::metadata(folder)?;
-    if (found.uid(), found.gid()) == (user, group) {
-        return Ok(());
-    }
-    let mut chown = tool("chown");
-    chown.args(["-R", "-h", &format!("{user}:{group}"), "--"]);
-    let output = chown.arg(folder).output()?;
-    if output.status.success() {
-        return Ok(());
-    }
-    Err(io::Error::other(String::from_utf8_lossy(&output.stderr)))
 }
 
 /// Whether a program has this port, at whichever address of the machine. It asks the system for the

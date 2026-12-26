@@ -24,6 +24,15 @@ pub(crate) struct Readiness {
 }
 
 impl Readiness {
+    /// Whether somebody has an account. None if it cannot tell.
+    pub(crate) fn has_account(&self) -> Option<bool> {
+        match self.status.as_str() {
+            "setup_required" => Some(false),
+            "claimed" | "session_ended" => Some(true),
+            _ => None,
+        }
+    }
+
     /// Whether an update keeps everybody out.
     pub(crate) fn is_updating(&self) -> bool {
         self.status == "updating"
@@ -150,6 +159,25 @@ pub fn is_public(address: Ipv4Addr) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_snowblocks_that_works_knows_whether_it_has_an_account() {
+        let says = |status: &str| {
+            let database = None;
+            let status = status.to_owned();
+            Readiness { status, database }.has_account()
+        };
+        assert_eq!(says("setup_required"), Some(false));
+        assert_eq!(says("claimed"), Some(true));
+        for unknown in [
+            "starting",
+            "needs_attention",
+            "updating",
+            "of a later version",
+        ] {
+            assert_eq!(says(unknown), None, "{unknown}");
+        }
+    }
 
     #[test]
     fn an_address_that_others_cannot_reach_is_none() {

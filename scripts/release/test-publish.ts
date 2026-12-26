@@ -19,9 +19,11 @@ import { pack } from "./archive.ts";
 import { sha256 } from "./download.ts";
 import type { Entry, List, Made } from "./finish.ts";
 import { whatIsNewer } from "./newer.ts";
+import { renumber } from "./notes.ts";
 import { wrongWith } from "./plan.ts";
 import { type SystemName, systemNames, systems } from "./pins.ts";
 import { keyFrom, signForTests, testKey } from "./sign.ts";
+import { changed, sums } from "./sums.ts";
 import type { World } from "./stand-in.ts";
 
 // Publishes a small release to stand-ins: what may not go out, in which order the rest does, and
@@ -68,6 +70,8 @@ function prepare() {
     "packages/api-client/openapi.json",
   ])
     cpSync(file, path.join(temp, file));
+  // Whatever ours is by now.
+  renumber(temp, "0.1.0");
   const [bun, standIn] = [process.execPath, path.join(import.meta.dirname, "stand-in.ts")];
   mkdirSync(bin);
   for (const name of ["gh", "docker"])
@@ -385,12 +389,29 @@ function notices() {
   assert.equal(whatIsNewer({ ...known, caddy: "2.9.0" }, { ...known, caddy: "2.11.0" }).length, 1);
 }
 
+/** What a job gets is what the one before made, and nothing beside it. */
+function replacedFiles() {
+  make(own);
+  const folder = path.dirname(out);
+  const before = sums(folder).join("\n");
+  // The signature comes later, and somebody checks it by itself.
+  assert(!before.includes(".minisig"));
+  assert.deepEqual(changed(folder, `\n${before}\n`), []);
+  const file = `out/snowblocks-${version}-linux-x86_64.tar.gz`;
+  put(`target/release-files/${file}`, "another program");
+  put("target/release-files/made/more.json", "{}");
+  rmSync(path.join(out, "install.sh"));
+  assert.deepEqual(changed(folder, before), ["made/more.json", "out/install.sh", file]);
+  rmSync(path.join(folder, "made"), { recursive: true });
+}
+
 try {
   prepare();
   tags();
   notices();
   notes();
   whatMayNotGoOut();
+  replacedFiles();
   goesOut();
   goesOnAfterAnInterruption();
   console.log(

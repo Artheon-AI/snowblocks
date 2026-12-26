@@ -70,7 +70,7 @@ const features: Rule[] = [
   {
     name: "Workspaces",
     paths: [`${web}/workspace/**`],
-    run: ["workspaces-browser", "workspace-name-browser", "founder-browser", "sign-in-browser", "team-browser", "departure-browser", "transfer-browser", "find-browser", "reconnect-browser", "reopen-browser", ...everywhere],
+    run: ["workspaces-browser", "workspace-name-browser", "names-browser", "founder-browser", "sign-in-browser", "team-browser", "departure-browser", "transfer-browser", "find-browser", "reconnect-browser", "reopen-browser", ...everywhere],
   },
   {
     name: "Team",

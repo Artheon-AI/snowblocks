@@ -374,7 +374,7 @@ export async function checkRename(database: Postgres, browser: Browser) {
     const said = JSON.stringify({ ...report, build: undefined });
     for (const secret of [
       ...["North", "South", "CRM", "Taken", "alex", "bea", "cam", "example", "127.0.0.1"],
-      ...["__Host-", "Bearer", workspacePassword],
+      ...["snowblocks-", "Bearer", workspacePassword],
     ])
       assert(!said.includes(secret), "The report repeats private details");
     assert.doesNotMatch(text, new RegExp(uuids.source));

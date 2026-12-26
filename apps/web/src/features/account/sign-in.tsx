@@ -8,7 +8,7 @@ import { choice } from "@/components/landing";
 import { Button } from "@/components/ui/button";
 import { privateRequest } from "@/lib/api";
 import { describeSend, desktopPlatform } from "@/lib/desktop";
-import { acceptsSecureCookies, cookieHelp } from "@/lib/session-cookie";
+import { acceptsCookies, cookieHelp } from "@/lib/session-cookie";
 import { changeSession } from "./session";
 
 export function SignIn({
@@ -29,7 +29,7 @@ export function SignIn({
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
-    if (!acceptsSecureCookies()) {
+    if (!acceptsCookies()) {
       setFailure(cookieHelp);
       return;
     }

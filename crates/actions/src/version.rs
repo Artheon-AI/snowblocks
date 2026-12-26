@@ -8,17 +8,19 @@ use crate::work::Work;
 
 const WHO: &str = "Only an instance administrator can see or change the version.";
 
+pub const NO_UPDATER: Refusal = Refusal {
+    reason: "no_updater",
+    message: "Nothing here can update this instance, because it was not installed with snowblocks \
+              setup.",
+    next: "Ask the person who runs it.",
+};
+
 pub const GROUP: Group = Group {
     name: "version",
     about: "Shows which version the instance runs, and updates the instance.",
     actions: &[SHOW, CHECK, DAILY, UPDATE],
     refusals: &[
-        Refusal {
-            reason: "no_updater",
-            message: "Nothing here can update this instance, because it was not installed with \
-                      snowblocks setup.",
-            next: "Ask the person who runs it.",
-        },
+        NO_UPDATER,
         Refusal {
             reason: "no_releases",
             message: "Nothing answered where the releases are, so nobody knows whether there is a \

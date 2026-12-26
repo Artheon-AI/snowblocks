@@ -237,7 +237,12 @@ impl Updates {
             let keeps = newest.as_ref().is_some_and(|(_, one)| *one == entry.path())
                 || [OPEN, TURN].iter().any(|name| entry.file_name() == *name);
             if !keeps {
-                let _ = fs::remove_dir_all(entry.path());
+                let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+                let _ = if is_folder {
+                    fs::remove_dir_all(entry.path())
+                } else {
+                    fs::remove_file(entry.path())
+                };
             }
         }
         newest

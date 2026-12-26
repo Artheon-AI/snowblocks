@@ -1,8 +1,8 @@
 # Set up a server
 
-`snowblocks setup` installs Snowblocks on a machine that is always on, so that others can open it. It asks one question and ends with a link that creates the first account. You need no domain. If you run your other services with Docker, see [Run Snowblocks with Docker Compose](compose.md).
+> **From the first release on.** There is nothing to download yet, so the commands on this page do not work today. Until then, [try Snowblocks from a checkout](../README.md#try-it).
 
-There is no release to download yet. Until the first one, setup runs only in `just test-release`.
+`snowblocks setup` installs Snowblocks on a machine that is always on, so that others can open it. It asks one question and ends with a link that creates the first account. You need no domain. If you run your other services with Docker, see [Run Snowblocks with Docker Compose](compose.md).
 
 ## What you need
 
@@ -250,7 +250,46 @@ server {
 
 During an [update](#update-it) nothing answers behind the proxy for some seconds. A page that is open waits by itself. Whoever opens the address at that moment sees the error page of your proxy, so tell people to try again after a minute.
 
-[Limit strangers in the proxy](accounts.md#limit-strangers-in-the-proxy) adds a limit for people who try passwords. For a proxy at a public IP address, see [Open an instance from a phone](../README.md#open-an-instance-from-a-phone).
+[Limit strangers in the proxy](accounts.md#limit-strangers-in-the-proxy) adds a limit for people who try passwords.
+
+### At an IP address
+
+Your own Caddy can get a certificate for a public IPv4 address too, from version 2.11.1 on and with the ports 80 and 443 open. This is the whole Caddyfile, with your address in place of `203.0.113.24`:
+
+```caddyfile
+{
+	default_sni 203.0.113.24
+	on_demand_tls {
+		ask http://127.0.0.1:3001/api/address/certificate
+	}
+}
+
+203.0.113.24 {
+	tls {
+		issuer acme {
+			profile shortlived
+		}
+	}
+	reverse_proxy 127.0.0.1:3001
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	reverse_proxy 127.0.0.1:3001
+}
+```
+
+The last part is for [your own domain](#use-your-own-domain). Caddy asks Snowblocks first, which agrees only to its own addresses. So nobody can order certificates for names that they made up.
+
+## Use your own domain
+
+If Snowblocks opens at an IP address, an instance administrator can add a domain under **Settings → Snowblocks instance → Address**. The page names one record to add at your domain provider. Once it is there, choose **Use this domain**. In a terminal it is `snowblocks address use crm.example.com`.
+
+The IP address keeps working. Each address has sessions of its own, so everyone signs in once more at the domain. New links lead to the domain, and older ones keep the address that they have. If you change or remove a domain, the links to it stop working. [ADR 7](adr/0007-addresses.md) says why it works like this.
+
+A name that you gave to `--proxy` is a domain already, so the page offers no other one.
 
 ## When something is wrong
 
@@ -265,6 +304,16 @@ During an [update](#update-it) nothing answers behind the proxy for some seconds
 | Snowblocks is being updated | Wait. `snowblocks server update` shows how far it is |
 | Snowblocks was started and does not answer | The log that it names says why |
 
-Later, `snowblocks server status` says what is wrong.
+Later, `snowblocks server status` says what is wrong. This is what people see:
+
+| What it shows | What to do |
+| --- | --- |
+| The browser cannot open the page, or the app says **Could not reach this address** | Look at the connection of the device, the ports 80 and 443, the proxy, and whether the machine is awake |
+| An error page of the proxy, such as **HTTP 502** | Snowblocks does not run, or not at the port that the proxy uses |
+| **Snowblocks isn’t set up for this address** | The address is not the one from setup or your domain, or the proxy does not keep the header `Host` |
+| The page opens, and signing in is refused or cannot be confirmed | Open the address with `https://`, and keep the header `Host` in the proxy |
+| **Starting instance** | It waits for its database and goes on by itself. If it stays like that, look whether the database runs |
+| **Snowblocks needs attention** | Waiting does not help. `snowblocks server logs` says why. Do what it says, then restart Snowblocks |
+| The server is too old for the app or the command line | [Update it](#update-it) |
 
 [ADR 12](adr/0012-installing-and-updating.md) says why it works like this.

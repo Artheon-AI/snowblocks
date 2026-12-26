@@ -67,7 +67,7 @@ const AWAY: &str = r#"(away) {
 }
 "#;
 
-/// As in the README, and with nobody else on the machine who could change it while it runs.
+/// As in docs/server.md, and with nobody else on the machine who could change it while it runs.
 pub(crate) fn caddyfile(plan: &Plan) -> Option<String> {
     let Connect::Direct { address } = &plan.connect else {
         return None;

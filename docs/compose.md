@@ -1,8 +1,8 @@
 # Run Snowblocks with Docker Compose
 
-If you run your other services with Docker, Snowblocks can run beside them, from one file. If you do not use Docker yet, [`snowblocks setup`](server.md) is less work and looks after more for you.
+> **From the first release on.** There is nothing to download yet, so the commands on this page do not work today. Until then, [try Snowblocks from a checkout](../README.md#try-it).
 
-There is no release to download yet. Until the first one, this runs only in `just test-release docker`.
+If you run your other services with Docker, Snowblocks can run beside them, from one file. If you do not use Docker yet, [`snowblocks setup`](server.md) is less work and looks after more for you.
 
 ## What you need
 
@@ -39,7 +39,7 @@ SNOWBLOCKS_PUBLIC_ORIGIN=https://203.0.113.24
 COMPOSE_PROFILES=direct
 ```
 
-The second line also starts a Caddy at the ports 80 and 443. Let's Encrypt confirms the address and gives a certificate for it, mostly within seconds. `docker compose logs web` says why if it does not. A domain that leads to this machine works in place of the IP address. With the IP address you can also [add a domain later](../README.md#use-your-own-domain), in the app.
+The second line also starts a Caddy at the ports 80 and 443. Let's Encrypt confirms the address and gives a certificate for it, mostly within seconds. `docker compose logs web` says why if it does not. A domain that leads to this machine works in place of the IP address. With the IP address you can also [add a domain later](server.md#use-your-own-domain), in the app.
 
 Docker opens these two ports past the firewall of the machine itself.
 

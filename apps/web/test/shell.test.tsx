@@ -931,7 +931,7 @@ it("takes back that it may be out of date once a question from before the outage
 
 it("keeps a window open until it says what became of a request", async () => {
   const user = open("start");
-  await user.click(await button("Add the apps you use"));
+  await user.click(await button("Browse apps"));
   await user.click(await screen.findByRole("checkbox", { name: "Apollo" }));
   let release = hold();
   await user.click(await button("Add 1 app"));

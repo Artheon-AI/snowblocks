@@ -227,7 +227,7 @@ export function StartPage({
             title={steps.app}
             lead={progress.app.done === false}
             step={progress.app}
-            action={progress.app.done ? "Add another" : steps.app}
+            action={progress.app.done ? "Add another" : "Browse apps"}
             {...{ checking, refresh }}
             act={add}
           />

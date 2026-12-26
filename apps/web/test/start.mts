@@ -102,7 +102,7 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   const { page, button } = alex;
   const apps = page.getByRole("dialog", { name: "Add the apps you use" });
   const tick = (name: string) => apps.getByRole("checkbox", { name, exact: true }).click();
-  await app.button("Add the apps you use").press("Enter");
+  await app.button("Browse apps").press("Enter");
   await tick("Gmail");
   await page.getByText("Just me", { exact: true }).click();
   await button("Add 1 app").tap();
@@ -113,7 +113,7 @@ export async function browserFounder(database: Postgres, browser: Browser) {
 
   // Several at once, for everyone. The last answer is lost after all of them were saved. The page
   // is reloaded and knows.
-  await app.button("Add the apps you use").press("Enter");
+  await app.button("Browse apps").press("Enter");
   await tick("HubSpot");
   await tick("Salesforce");
   await page.getByLabel("Domain").fill("acme");
@@ -131,7 +131,7 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   await page.reload();
   await app.is("done");
   await app.says("3 apps are on the rail.");
-  assert.equal(await app.button("Add the apps you use").count(), 0, "It asks for what is done");
+  assert.equal(await app.button("Browse apps").count(), 0, "It asks for what is done");
   await opens(alex, "HubSpot", "https://app.hubspot.com/");
   await opens(alex, "Salesforce", "https://acme.my.salesforce.com/");
   await opens(alex, "CRM", crm.destination);

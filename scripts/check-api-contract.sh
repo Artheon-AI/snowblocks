@@ -15,7 +15,8 @@ types_committed="$repo_root/packages/api-client/src/generated/openapi.d.ts"
 openapi_fresh="$tmp_dir/openapi.json"
 types_fresh="$tmp_dir/openapi.d.ts"
 
-cargo run --locked --quiet --package snowblocks-server --bin export-openapi -- "$openapi_fresh"
+# Without naming the package, which would compile the server again with other features.
+cargo run --locked --quiet --bin export-openapi -- "$openapi_fresh"
 "$repo_root/node_modules/.bin/openapi-typescript" "$openapi_fresh" -o "$types_fresh" >/dev/null
 
 stale=0

@@ -74,6 +74,7 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
     context.config_mut().identifier.clone_from(&identifier);
     let preset = config.preset();
     let has_profile = config.has_profile();
+    let hidden = config.is_hidden();
     let vault = system_vault()?;
     let settings = settings(&identifier).context("There is no home folder for the settings")?;
     let config = config.clone();
@@ -82,7 +83,11 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
     updates.begin(&vault, &identifier, &settings);
     let ending = updates.clone();
 
-    tauri::Builder::default()
+    #[cfg_attr(
+        not(target_os = "macos"),
+        expect(unused_mut, reason = "only macOS changes it")
+    )]
+    let mut app = tauri::Builder::default()
         .plugin(
             tauri_plugin_window_state::Builder::new()
                 .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
@@ -130,6 +135,8 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
                     .min_inner_size(400.0, 480.0)
                     .center()
                     .resizable(true)
+                    .visible(!hidden)
+                    .focused(!hidden)
                     .initialization_script(DesktopConfig::init_script())
                     .on_navigation(move |url| follow(url, |page| config.open_page(page)))
                     .on_new_window(move |url, _| {
@@ -169,13 +176,18 @@ pub fn run(config: &DesktopConfig) -> anyhow::Result<()> {
             Ok(())
         })
         .build(context)
-        .context("failed to run Snowblocks Tauri application")?
-        .run(move |_, event| {
-            // Before the next run starts, which this one may do itself.
-            if matches!(event, RunEvent::Exit) {
-                ending.end();
-            }
-        });
+        .context("failed to run Snowblocks Tauri application")?;
+    // Before it runs, because it otherwise comes to the front as it starts.
+    #[cfg(target_os = "macos")]
+    if hidden {
+        app.set_activation_policy(tauri::ActivationPolicy::Prohibited);
+    }
+    app.run(move |_, event| {
+        // Before the next run starts, which this one may do itself.
+        if matches!(event, RunEvent::Exit) {
+            ending.end();
+        }
+    });
     Ok(())
 }
 

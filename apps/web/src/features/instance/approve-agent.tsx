@@ -87,8 +87,8 @@ export function ApproveAgent({
           </p>
           <p className="text-pretty text-text-2">
             <bdi>{name}</bdi> is what it calls itself, and nobody checked that. Allow it only if you
-            just started this. It can then do everything you can, except change your password or
-            sign in anyone else. You can disconnect it in Settings.
+            just started this. It can then do everything you can, except change your password, sign
+            in anyone else, or hand over or delete a workspace. You can disconnect it in Settings.
           </p>
         </>
       )}

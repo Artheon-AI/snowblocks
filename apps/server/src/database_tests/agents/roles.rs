@@ -141,25 +141,15 @@ async fn each_role_gets_its_refusals_with_a_next_step() {
                 refused(role, tool, &answer);
             }
         }
-        for tool in ["workspace_transfer", "workspace_delete", "workspace_leave"] {
-            let given = match tool {
-                "workspace_transfer" => json!({ "member": business.owner.membership.to_string() }),
-                _ => json!({}),
-            };
-            // The Owner cannot leave, and what they can do ends their role. So those come apart.
-            let expected = match (tool, *role) {
-                ("workspace_leave", "owner") => "owner_must_transfer",
-                ("workspace_leave", _) => OK,
-                (_, "owner") => continue,
-                _ => NO,
-            };
-            let (answer, _) = call(&door, &access, tool, given).await;
-            let error = answer["error"].as_str().unwrap_or_default();
-            assert_eq!(error, expected, "{role}: {tool} {answer}");
-            if error == NO {
-                refused(role, tool, &answer);
-            }
-        }
+        // It ends their role, so it comes last. The Owner cannot leave.
+        let (left, _) = call(&door, &access, "workspace_leave", json!({})).await;
+        let expected = if *role == "owner" {
+            "owner_must_transfer"
+        } else {
+            OK
+        };
+        let error = left["error"].as_str().unwrap_or_default();
+        assert_eq!(error, expected, "{role}: {left}");
     }
 }
 
@@ -198,27 +188,38 @@ fn refused(role: &str, tool: &str, answer: &Value) {
     assert_eq!(next, format!("{standing}{ask}"), "{role}: {tool}");
 }
 
-/// Handing over and deleting end what the Owner can do, so these come last.
+/// A text that an agent reads can mislead it, and its person could not take these two back alone.
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
-async fn an_owner_hands_a_workspace_over_and_the_new_one_deletes_it() {
+async fn an_agent_says_where_its_person_hands_over_or_deletes_a_workspace() {
     let door = Door::open().await;
     let business = Business::start(&door.db).await;
-    let before = agent(&door, &business.owner).await;
-    let after = agent(&door, &business.admin).await;
-
+    let owner = agent(&door, &business.owner).await;
+    let place = |action: &str| {
+        format!(
+            "the person does it in Settings in the app, or with snowblocks workspace {action} in a \
+             terminal"
+        )
+    };
+    // A program can still know them from before, or guess.
     let to = json!({ "member": business.admin.membership.to_string() });
-    let (handed, failed) = call(&door, &before, "workspace_transfer", to).await;
-    assert!(!failed, "{handed}");
-    assert_eq!(handed["workspace"]["role"], "admin");
-    let (kept, _) = call(&door, &before, "workspace_delete", json!({})).await;
-    assert_eq!(kept["error"], NO);
-    let (gone, failed) = call(&door, &after, "workspace_delete", json!({})).await;
-    assert!(!failed, "{gone}");
-    assert_eq!(gone["deleted"]["name"], "Synthetic");
-    let (none, _) = call(&door, &after, "workspace_list", json!({})).await;
-    assert_eq!(none["workspaces"], json!([]));
-    let (lost, failed) = call(&door, &after, "block_list", json!({})).await;
-    assert!(failed, "{lost}");
-    assert_eq!(lost["error"], "no_workspace");
+    for (action, given) in [("transfer", to), ("delete", json!({}))] {
+        let tool = format!("workspace_{action}");
+        let (answer, failed) = call(&door, &owner, &tool, given).await;
+        assert!(failed, "{answer}");
+        assert_eq!(answer["error"], "only_the_person", "{answer}");
+        let next = answer["next"].as_str().unwrap();
+        assert!(next.contains(&place(action)), "{next}");
+    }
+    let (kept, _) = call(&door, &owner, "workspace_list", json!({})).await;
+    assert_eq!(kept["workspaces"][0]["role"], "owner", "{kept}");
+    // Whatever else leads there says the same, and names no tool that is not there.
+    let own = json!({ "member": business.owner.membership.to_string(), "role": "admin" });
+    for (tool, given) in [("workspace_leave", json!({})), ("member_role", own)] {
+        let (answer, failed) = call(&door, &owner, tool, given).await;
+        assert!(failed, "{answer}");
+        let next = answer["next"].as_str().unwrap();
+        assert!(next.contains(&place("transfer")), "{tool}: {next}");
+        assert!(!next.contains("workspace_"), "{tool}: {next}");
+    }
 }

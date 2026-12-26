@@ -14,7 +14,10 @@ use crate::work::Work;
 const HAVE: &str = "Only someone with an account has workspaces.";
 const OWNER: &str = "Only the Owner of a workspace can hand it over or delete it.";
 const STAYS: &str = "The Owner cannot leave, because a workspace needs one.";
-const HAND_OVER: &str = "Hand it over with {workspace transfer} first, or delete it.";
+const HAND_OVER: &str = "To make someone else the Owner first: {workspace transfer}. To delete it \
+                         instead: {workspace delete}.";
+const ONLY_A_PERSON: &str = "What an agent reads can mislead it, and its person could not take this \
+                             back alone.";
 
 pub const GROUP: Group = Group {
     name: "workspace",
@@ -119,7 +122,7 @@ pub const TRANSFER: Action = Action {
     effect: Effect::CannotBeUndone,
     who: OWNER,
     look: Some("member list"),
-    run: Run::Everywhere(|work| Box::pin(transfer(work))),
+    run: Run::ByAPerson(|work| Box::pin(transfer(work)), ONLY_A_PERSON),
 };
 
 pub const LEAVE: Action = Action {
@@ -148,7 +151,7 @@ pub const DELETE: Action = Action {
     effect: Effect::CannotBeUndone,
     who: OWNER,
     look: Some("workspace list"),
-    run: Run::Everywhere(|work| Box::pin(delete(work))),
+    run: Run::ByAPerson(|work| Box::pin(delete(work)), ONLY_A_PERSON),
 };
 
 const fn name(about: &'static str) -> Argument {

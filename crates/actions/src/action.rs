@@ -62,17 +62,25 @@ pub struct Action {
 pub enum Run {
     /// A person in a terminal and an agent both have it, and both run this. It gives JSON, and
     /// whoever shows that to a person makes a text of it.
-    Everywhere(for<'a, 'b> fn(&'a mut Work<'b>) -> Pending<'a, Result<Value, Outcome>>),
+    Everywhere(Do),
     /// Only the command line has it, and has the code for it too, so no server can run it for an
     /// agent. Says why.
     InATerminal(&'static str),
+    /// Only a person does it, in the app or in a terminal. The command line runs this, and no agent
+    /// gets a tool. The routes behind it refuse an agent as well. Says why.
+    ByAPerson(Do, &'static str),
 }
+
+type Do = for<'a, 'b> fn(&'a mut Work<'b>) -> Pending<'a, Result<Value, Outcome>>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect {
     Reads,
     /// Something is there or different afterwards, and can be changed again.
     Changes,
+    /// Someone can get in or do more afterwards. It can be taken back, but until then they had it.
+    /// The tool is marked, so that the app of an agent can ask its person first.
+    LetsIn,
     /// Something is gone afterwards.
     Removes,
     /// Nobody can take it back, so a person confirms it first.
@@ -203,7 +211,7 @@ impl Action {
     pub const fn without_tool(&self) -> Option<&'static str> {
         match self.run {
             Run::Everywhere(_) => None,
-            Run::InATerminal(why) => Some(why),
+            Run::InATerminal(why) | Run::ByAPerson(_, why) => Some(why),
         }
     }
 
@@ -213,7 +221,7 @@ impl Action {
     /// Gives whatever became of it, if it was not done.
     pub async fn with(&self, work: &mut Work<'_>) -> Result<Value, Outcome> {
         match self.run {
-            Run::Everywhere(run) => run(work).await,
+            Run::Everywhere(run) | Run::ByAPerson(run, _) => run(work).await,
             Run::InATerminal(why) => {
                 let message = "Only a person in a terminal can do this, so nothing was done.";
                 Err(Problem::new("only_in_a_terminal", message, why).into())
@@ -374,9 +382,11 @@ mod tests {
 
     /// A terminal says it when it asks. An agent and its person read only this.
     #[test]
-    fn what_nobody_can_undo_says_what_is_lost() {
+    fn what_a_person_is_asked_first_says_what_it_does() {
         let all = GROUPS.iter().flat_map(|group| group.actions);
-        for action in all.filter(|action| action.effect == Effect::CannotBeUndone) {
+        let asks =
+            |action: &&Action| matches!(action.effect, Effect::CannotBeUndone | Effect::LetsIn);
+        for action in all.filter(asks) {
             assert!(is_sentence(action.more), "{} does not say it", action.name);
         }
     }

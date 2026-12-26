@@ -78,7 +78,11 @@ fn api() -> OpenApiRouter<Database> {
         .route_layer(middleware::from_fn(|request, next| {
             origin::no_native_credential(Failure::Forbidden, request, next)
         }))
-        .merge(accounts::password_routes().route_layer(middleware::from_fn(origin::no_agent)))
+        .merge(
+            accounts::password_routes()
+                .merge(workspaces::owner_routes())
+                .route_layer(middleware::from_fn(origin::no_agent)),
+        )
         .merge(accounts::routes())
         .merge(agents::routes())
         .merge(address::routes())

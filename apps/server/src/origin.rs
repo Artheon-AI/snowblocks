@@ -268,7 +268,8 @@ pub(crate) async fn from_outside(
     }
 }
 
-/// Guards what decides who can sign in as someone. An agent can do everything else for its person.
+/// Guards what decides who can sign in as someone, and what gives or takes a whole workspace away.
+/// An agent can do everything else for its person.
 pub(crate) async fn no_agent(request: Request, next: Next) -> Response {
     let bearer = request.headers().get(header::AUTHORIZATION);
     let token = bearer.and_then(|value| value.to_str().ok()?.strip_prefix("Bearer "));

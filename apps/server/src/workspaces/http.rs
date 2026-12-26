@@ -26,6 +26,13 @@ pub(crate) fn credential_routes() -> OpenApiRouter<Database> {
     OpenApiRouter::new().routes(routes!(join_with_invitation))
 }
 
+/// What no agent does for the Owner, because they could not take it back alone.
+pub(crate) fn owner_routes() -> OpenApiRouter<Database> {
+    OpenApiRouter::new()
+        .routes(routes!(transfer_ownership))
+        .routes(routes!(delete_workspace))
+}
+
 /// The workspaces, who belongs to one, who is invited and who answers for it.
 pub(crate) fn routes() -> OpenApiRouter<Database> {
     OpenApiRouter::new()
@@ -36,9 +43,7 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
         .routes(routes!(list_members))
         .routes(routes!(change_member_role))
         .routes(routes!(remove_member))
-        .routes(routes!(transfer_ownership))
         .routes(routes!(leave_workspace))
-        .routes(routes!(delete_workspace))
         .routes(routes!(list_invitations))
         .routes(routes!(create_invitation))
         .routes(routes!(replace_invitation))

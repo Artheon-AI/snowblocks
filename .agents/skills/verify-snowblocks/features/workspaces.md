@@ -26,9 +26,9 @@ People work in one or more separate workspaces. An instance administrator create
 | `workspace create` | `workspace_create` |
 | `workspace rename` | `workspace_rename` |
 | `workspace picture` | None. It takes a file, and a tool only takes text. |
-| `workspace transfer` | `workspace_transfer` |
+| `workspace transfer` | None. What an agent reads can mislead it, and its person could not take this back alone. |
 | `workspace leave` | `workspace_leave` |
-| `workspace delete` | `workspace_delete` |
+| `workspace delete` | None. What an agent reads can mislead it, and its person could not take this back alone. |
 
 ## Driving it
 

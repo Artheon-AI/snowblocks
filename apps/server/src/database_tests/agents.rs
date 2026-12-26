@@ -493,11 +493,11 @@ async fn administers(db: &Database, person: &Person) {
     .unwrap();
 }
 
-/// It can do what the person can, and not decide who can sign in as them. That holds inside as
-/// well, for whatever becomes a tool one day.
+/// It can do what the person can, and not decide who can sign in as them, nor give or take a whole
+/// workspace away. That holds inside as well, for whatever becomes a tool one day.
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
-async fn an_agent_lets_nobody_in_and_changes_no_password() {
+async fn an_agent_is_refused_what_only_its_person_does() {
     let door = Door::open().await;
     let business = Business::start(&door.db).await;
     let owner = &business.owner;
@@ -519,7 +519,18 @@ async fn an_agent_lets_nobody_in_and_changes_no_password() {
     };
     assert_eq!(send("/api/workspaces", &actor(owner)).await, StatusCode::OK);
     let (actor, form) = (actor(owner), secret().unwrap());
+    let to = business.admin.membership.to_string();
     for (path, body) in [
+        (
+            "/api/workspaces/{workspace_id}/transfer",
+            owner.asks(
+                json!({ "operation_id": secret().unwrap(), "membership_id": to, "from": "admin" }),
+            ),
+        ),
+        (
+            "/api/workspaces/{workspace_id}/delete",
+            owner.asks(json!({ "operation_id": secret().unwrap() })),
+        ),
         (
             "/api/agent-access/answer",
             json!({ "actor": actor, "request": link, "allow": true }),
@@ -559,7 +570,8 @@ async fn an_agent_lets_nobody_in_and_changes_no_password() {
     ] {
         let known = openapi_document().paths.paths.contains_key(path);
         assert!(known, "There is no {path}");
-        assert_eq!(send(path, &body).await, StatusCode::FORBIDDEN, "{path}");
+        let path = path.replace("{workspace_id}", &business.workspace.to_string());
+        assert_eq!(send(&path, &body).await, StatusCode::FORBIDDEN, "{path}");
     }
 }
 

@@ -2,7 +2,7 @@
 //! the one business, their agent does inside the server in the other. Both get the same answer, and
 //! the same people are refused.
 use serde_json::{Value, json};
-use snowblocks_actions::action;
+use snowblocks_actions::action::{self, Run};
 
 use super::{Server, alike, joins};
 use crate::database_tests::{Business, Database, Guest, connect};
@@ -84,7 +84,8 @@ impl Sides {
         let given: Value = serde_json::from_str(&given).unwrap();
         let typed = self.server.typed(&who.typist, &typed).await;
         let action = line[..2].join(" ");
-        assert_eq!(action::find(&action).unwrap().without_tool(), None);
+        let run = action::find(&action).unwrap().run;
+        assert!(!matches!(run, Run::InATerminal(_)), "{action}");
         let inside = self.server.inside(&who.agent, &action, &given).await;
         assert_eq!(anyone(&inside), anyone(&typed), "{line:?}");
         let expected = if refusal.is_empty() {

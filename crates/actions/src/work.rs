@@ -228,7 +228,7 @@ impl<'a> Work<'a> {
         match known {
             // Nobody else may either.
             Some(("owner", name)) => format!(
-                "You are the Owner in {name}. {} hands that over to someone else.",
+                "You are the Owner in {name}. To hand that over to someone else: {}.",
                 self.client.command("workspace transfer NAME", false)
             ),
             Some((role, name)) => format!("You are {} in {name}. {next}", with_article(role)),

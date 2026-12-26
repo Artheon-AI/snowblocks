@@ -235,7 +235,7 @@ mod tests {
     #[test]
     fn what_only_a_terminal_has_is_done_here() {
         for entry in GROUPS.iter().flat_map(|group| group.commands) {
-            let nobody_else = entry.action.without_tool().is_some();
+            let nobody_else = matches!(entry.action.run, action::Run::InATerminal(_));
             let name = entry.action.name;
             assert!(
                 entry.own.is_some() || !nobody_else,

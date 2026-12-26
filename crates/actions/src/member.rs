@@ -45,11 +45,11 @@ pub const ROLE: Action = Action {
     name: "role",
     about: "Gives a member another role.",
     more: "It counts at once. An Admin manages blocks, invitations, Editors and Viewers here, and \
-           is no administrator of the instance. {workspace transfer} makes someone the Owner.",
+           is no administrator of the instance. To make someone the Owner: {workspace transfer}.",
     arguments: &[MEMBER, role("Their new role")],
     in_workspace: true,
     operations: &["changeMemberRole"],
-    effect: Effect::Changes,
+    effect: Effect::LetsIn,
     who: MANAGERS,
     look: Some("member list"),
     run: Run::Everywhere(|work| Box::pin(change(work))),

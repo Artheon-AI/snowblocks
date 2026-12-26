@@ -10,6 +10,7 @@ use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::response::Response;
 use http::{HeaderMap, HeaderValue, Request, header};
+use snowblocks_actions::action::Run;
 use snowblocks_actions::refusal::Asked;
 use snowblocks_actions::{
     Advice, Client, Operation, Outcome, Pending, Problem, Values, Voice, Who, action,
@@ -138,8 +139,14 @@ impl Voice for Tools {
         name.to_owned()
     }
 
+    /// An agent is never sent to a tool that it does not have, but to its person.
     fn action(&self, name: &str) -> String {
-        name.replace(' ', "_")
+        match action::find(name).map(|action| action.run) {
+            Some(Run::ByAPerson(..)) => format!(
+                "the person does it in Settings in the app, or with snowblocks {name} in a terminal"
+            ),
+            _ => name.replace(' ', "_"),
+        }
     }
 
     fn advice(&self) -> Advice {

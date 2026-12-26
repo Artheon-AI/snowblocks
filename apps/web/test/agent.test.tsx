@@ -71,7 +71,11 @@ it("says who asks, for what, and where the access goes", async () => {
   expect(screen.getByText(/The access goes to/).textContent).toBe(
     "The access goes to a program on this machine.",
   );
-  expect(screen.getByText(/except change your password or sign in anyone else/)).toBeTruthy();
+  expect(
+    screen.getByText(
+      /except change your password, sign in anyone else, or hand over or delete a workspace\./,
+    ),
+  ).toBeTruthy();
   expect(answers).toEqual([]);
   await press("Allow");
   expect(await screen.findByText("You allowed it")).toBeTruthy();

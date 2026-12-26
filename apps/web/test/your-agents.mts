@@ -62,6 +62,7 @@ export async function browserYourAgents(database: Postgres, browser: Browser) {
     await button(page, "You").tap();
     await button(page, "Agents").tap();
     await page.getByRole("heading", { name: "Connect an agent" }).waitFor();
+    await page.getByText("It works here as you, but can’t hand over or delete").waitFor();
   }
 
   // The founder has Get started open, and Settings on a phone.

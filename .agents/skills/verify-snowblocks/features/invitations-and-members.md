@@ -8,6 +8,7 @@ The Owner and Admins invite people with a link, give them roles and remove them.
 - **Join** with a new account or the one a person has.
 - **New link** and **Revoke** for an open invitation.
 - **Roles** and **removal**, felt at once on open pages.
+- **From an agent**, the program should ask its person before it invites, renews a link, gives a role or removes someone. The tools are marked for that.
 
 ## How to get to it
 

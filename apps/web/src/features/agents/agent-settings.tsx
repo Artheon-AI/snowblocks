@@ -27,7 +27,9 @@ export function AgentSettings(whose: Whose) {
           <h2 id="connect-agent" className="type-title text-lg">
             Connect an agent
           </h2>
-          <p className="text-text-2">It works here as you.</p>
+          <p className="text-text-2">
+            It works here as you, but can’t hand over or delete a workspace.
+          </p>
         </div>
         <div className="surface-card rounded-xl p-(--space-4)">
           <ConnectAgent addresses={addresses} />

@@ -25,6 +25,7 @@ export async function checkAgentTools(database: Postgres) {
     const program = await connected(url, person, `Agent of ${username}`);
     const client = await program.connect();
     const { tools } = await client.listTools();
+    const says = client.getInstructions() ?? "";
     const offered = new Set(tools.map(({ name }) => name));
     async function answer(name: string, given: object) {
       assert(offered.has(name), `There is no tool ${name}`);
@@ -45,6 +46,19 @@ export async function checkAgentTools(database: Postgres) {
         assert(failed, `${name} was done: ${JSON.stringify(said)}`);
         return said as { error: string; message: string; next: string };
       },
+      /** What it knows of something that it has no tool for: before it tries, and after. */
+      async lacks(name: string, given: object = {}) {
+        assert(!offered.has(name), `There is a tool ${name}`);
+        const { isError, structuredContent } = await client.callTool({
+          name,
+          arguments: { ...given },
+        });
+        assert(isError, `${name} was done`);
+        return { says, next: (structuredContent as { next: string }).next };
+      },
+      asks: tools
+        .filter(({ _meta }) => _meta?.["anthropic/requiresUserInteraction"])
+        .map(({ name }) => name),
       async close() {
         await client.close();
         await program.close();
@@ -146,6 +160,27 @@ export async function checkAgentTools(database: Postgres) {
       ["bea", "editor", undefined],
     ],
   );
+
+  // Two things only Alex does, and it can tell them where.
+  for (const [action, given] of [
+    ["transfer", { member: "bea" }],
+    ["delete", {}],
+  ] as const) {
+    const { says, next } = await alex.lacks(`workspace_${action}`, { ...given, workspace });
+    assert.match(says, /Only the person can hand over or delete a workspace \(Settings in the app/);
+    assert.match(next, new RegExp(`Settings in the app, or with snowblocks workspace ${action} `));
+  }
+  const { workspaces: still } = await alex.use<{ workspaces: object[] }>("workspace_list");
+  assert(still.some((one) => (one as { name: string }).name === workspace));
+  // Its program asks before these, if it knows the mark.
+  assert.deepEqual(alex.asks, [
+    "workspace_leave",
+    "block_share",
+    "member_role",
+    "member_remove",
+    "invite_create",
+    "invite_renew",
+  ]);
 
   for (const agent of [alex, bea]) await agent.close();
   await running.stop();

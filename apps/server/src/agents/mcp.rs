@@ -28,7 +28,7 @@ use snowblocks_actions::{Operation, Outcome};
 use super::access::works;
 use super::answer::answer;
 use super::http::challenge;
-use super::tools::{INSTRUCTIONS, action, tools};
+use super::tools::{INSTRUCTIONS, action, only_the_person, tools};
 use crate::actions::Inside;
 use crate::origin::Site;
 use crate::platform::{Database, Failure, inside};
@@ -178,6 +178,10 @@ impl ServerHandler for Agent {
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
         let Some(action) = action(&request.name) else {
+            // A program may know it from an earlier version.
+            if let Some(problem) = only_the_person(&request.name) {
+                return Ok(self.shown(problem.into(), None).into());
+            }
             let message = format!("There is no tool {}.", request.name);
             return Err(ErrorData::invalid_params(message, None));
         };

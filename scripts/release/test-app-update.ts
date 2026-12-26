@@ -50,6 +50,12 @@ function installed() {
 const files = await serve(path.join(temp, "places"), "127.0.0.1");
 const from = (place: string) => `http://127.0.0.1:${String(files.port)}/${place}`;
 const trial = await appTrial(temp);
+// The app has no window, so nobody would see that it still runs.
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
+  process.on(signal, () => {
+    trial.cleanUp();
+    process.exit(1);
+  });
 const waiting = () => readdirSync(trial.updates).filter((name) => !name.startsWith("."));
 const ready = new RegExp(`${next.version.replaceAll(".", String.raw`\.`)} is ready for the next`);
 try {
@@ -120,7 +126,6 @@ try {
   assert.equal(await run.comes(), old.version);
   await run.says(/by hand/);
   await run.quit();
-  execFileSync("chmod", ["u+w", path.dirname(app)]);
   assert.equal(installed(), old.version);
   assert(!existsSync(path.join(trial.updates, next.version)));
   console.log(
@@ -129,5 +134,7 @@ try {
 } finally {
   trial.cleanUp();
   files.close();
+  // Or nobody can delete it.
+  execFileSync("chmod", ["-R", "u+w", temp]);
   rmSync(temp, { recursive: true, force: true });
 }

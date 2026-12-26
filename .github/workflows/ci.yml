@@ -73,6 +73,10 @@ jobs:
           - name: Types and web lints
             run: just typecheck lint-web
 
+          # They take a second, and guard what a mistake costs others: the release key and saved data.
+          - name: Rules for the release key, saved data and ready-made apps
+            run: just check-ci check-sql check-catalog
+
           - name: Web tests and build
             run: bun run --cwd apps/web test && just web-build
 

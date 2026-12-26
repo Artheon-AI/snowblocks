@@ -1958,9 +1958,7 @@ const journeys = { ...inBrowser, ...inWebKit, ...withoutBrowser };
 
 const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
-async function runJourney(name: string) {
-  const journey = journeys[name];
-  assert(journey, `There is no journey ${name}. See them with --list.`);
+async function runJourney(name: string, journey: Journey | WithTwo) {
   const two = typeof journey !== "function";
   await takeTurn("one instance journey", two ? 2 : 1);
   const databases: Postgres[] = [];
@@ -2008,7 +2006,13 @@ if (process.argv.includes("--list")) {
     servers: typeof journey === "function" ? 1 : 2,
   }));
   console.log(JSON.stringify(list));
-} else
-  await runJourney(
-    process.argv.find((argument) => argument.startsWith("--only="))?.slice("--only=".length) ?? "",
-  );
+} else {
+  const only = process.argv.find((argument) => argument.startsWith("--only="));
+  const name = only?.slice("--only=".length) ?? "";
+  if (Object.hasOwn(journeys, name)) await runJourney(name, journeys[name]!);
+  else {
+    const names = Object.keys(journeys).toSorted().join(", ");
+    console.error(`There is no journey ${name}. The journeys: ${names}`);
+    process.exitCode = 1;
+  }
+}

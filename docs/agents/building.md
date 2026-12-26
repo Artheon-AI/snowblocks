@@ -4,7 +4,7 @@ For whoever runs a spec, delegates a ticket or finishes a pull request.
 
 ## Start
 
-Work in a checkout of your own with a clean `git status`, and note the base commit. Give an implementer pointers: the ticket, the part of the spec it belongs to and the commits it builds on. Tickets that do not block each other run side by side, each in its own worktree. `just worktree NAME` makes one from the current commit, with everything that this checkout has built. So build here first, with `just check`.
+Work in a checkout of your own with a clean `git status`, and note the base commit. Give an implementer pointers: the ticket, the part of the spec it belongs to and the commits it builds on. Tickets that do not block each other run side by side, each in its own worktree. `just worktree NAME` makes one from the current commit, with the dependencies that this checkout has compiled. So build here first, with `just check`.
 
 ## Each ticket
 
@@ -14,7 +14,7 @@ It is done when, after merging the integration branch:
 - the implementer used the change once, as [AGENTS.md](../../AGENTS.md#check-it) describes,
 - a new action has its command, its agent tool and its page in the [feature map](../../.agents/skills/verify-snowblocks/features/README.md), or a written reason for having none.
 
-Remove a worktree once its commits are on the integration branch.
+Once the commits of a worktree are on the integration branch, run `just stop` in it and remove it.
 
 ## Finish
 
@@ -24,4 +24,4 @@ Remove a worktree once its commits are on the integration branch.
 4. **Read the results yourself** on the newest commit. A skipped job proves nothing, and nobody may wake you when it is done. Reproduce a failure with the command it prints.
 5. **Report** the pull request, the commit, what ran, what the review decided and what stays open. Merge if that was asked, then update the issues as [issue-tracker.md](issue-tracker.md) says.
 
-A change without a spec needs only `just test-all`, a review when it touches access or saved data, and steps 4 and 5.
+A change without a spec needs only a review when it touches access or saved data, and steps 3 to 5.

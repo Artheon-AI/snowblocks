@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { execFileSync, spawn } from "node:child_process";
 import {
   closeSync,
@@ -23,10 +24,8 @@ import { all, always, long, more, suites, type Suite } from "./suites.ts";
 //   [NAME…]              everything but what only a few changes need, or the suites and journeys named
 // What needs PostgreSQL first waits for its turn in the queue that all checkouts share.
 
-const started = performance.now();
-const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
-const state = () => git("rev-parse", "HEAD") + (git("status", "--porcelain") && " with changes");
-const tested = state();
+const git = (...args: string[]) =>
+  execFileSync("git", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }).trim();
 
 type Lane = "browser" | "other";
 type Part = Suite & { command: string[]; after: string[]; lane?: Lane };
@@ -86,6 +85,30 @@ if (unknown.length) {
 }
 
 const logs = path.resolve("target/test-all");
+mkdirSync(logs, { recursive: true });
+// One run at a time in a checkout, because all of them write the same programs, web client and logs.
+// SQLite gives the lock back when this process ends for any reason.
+const lock = new Database(path.join(logs, "lock"));
+// Used at the end, or Bun throws it away before, and the lock with it.
+process.on("exit", () => lock.close());
+for (let told = false; ; told = true)
+  try {
+    lock.run("BEGIN EXCLUSIVE");
+    break;
+  } catch (error) {
+    if ((error as { code?: string }).code !== "SQLITE_BUSY") throw error;
+    if (!told) console.log("Waiting for the run of checks that uses this checkout.");
+    await delay(500);
+  }
+
+const started = performance.now();
+/** What is tested, and all of it, to notice when somebody edits meanwhile. */
+const state = () => {
+  const changes = git("status", "--porcelain");
+  const commit = git("rev-parse", "HEAD") + (changes && " with changes");
+  return { commit, all: commit + changes + git("diff", "HEAD") };
+};
+const tested = state();
 /** A copy, because Cargo takes a program away for a moment when it builds. */
 const programs = path.join(logs, "programs");
 mkdirSync(path.join(programs, "examples"), { recursive: true });
@@ -93,8 +116,13 @@ function copyPrograms() {
   for (const name of ["snowblocks-server", "snowblocks", "snowblocks-dev", "examples/host"]) {
     const built = path.join("target/debug", name);
     const copy = path.join(programs, name);
-    rmSync(copy, { force: true });
-    if (existsSync(built)) copyFileSync(built, copy, constants.COPYFILE_FICLONE);
+    if (!existsSync(built)) {
+      rmSync(copy, { force: true });
+      continue;
+    }
+    // At once, because journeys may run while the host of the desktop app is built.
+    copyFileSync(built, `${copy}.new`, constants.COPYFILE_FICLONE);
+    renameSync(`${copy}.new`, copy);
   }
 }
 
@@ -156,6 +184,8 @@ async function runPart(name: string, { command, minutes = 10, unused }: Part, pl
     stdio: ["ignore", file, file],
     env: {
       ...process.env,
+      // Where copyPrograms looks, whatever the shell says.
+      CARGO_TARGET_DIR: path.resolve("target"),
       SNOWBLOCKS_PROGRAMS: programs,
       ...(place && { SNOWBLOCKS_PLACE: String(place) }),
     },
@@ -199,9 +229,7 @@ async function runPart(name: string, { command, minutes = 10, unused }: Part, pl
   const kept = stopping ? log : keep(name, log);
   failed.push({ name, log: kept, why });
   if (stopping) return;
-  console.error(
-    `\nFAILED ${name}: ${why}\n${excerpt(output)}\nAll of it: ${kept}\nRepeat it: ${say(name)}\n`,
-  );
+  console.error(`\nFAILED ${name}: ${why}\n${excerpt(output)}\nAll of it: ${kept}\n`);
 }
 
 const waiting = new Map(parts);
@@ -266,17 +294,15 @@ try {
   throw error;
 }
 
-/** The files that changed since the last commit of any other branch, or since main. */
+/** The files that changed since main. */
 function changed() {
-  const branch = git("branch", "--show-current");
-  const base = checking ? [`--exclude=refs/heads/${branch}`, "--branches"] : ["main"];
   const lines = (...args: string[]) =>
     git(...args)
       .split("\n")
       .filter(Boolean);
   try {
     return new Set([
-      ...lines("log", "--format=", "--name-only", "--no-merges", "HEAD", "--not", ...base),
+      ...lines("log", "--format=", "--name-only", "--no-merges", "main..HEAD"),
       ...lines("diff", "--name-only", "HEAD"),
       ...lines("ls-files", "--others", "--exclude-standard"),
     ]);
@@ -299,7 +325,8 @@ if (!checking && !named.length) {
   );
 }
 const now = state();
-const at = `${tested}${now === tested ? "" : `, which changed meanwhile to ${now}`}`;
+const at = tested.commit;
+const edited = now.all === tested.all ? "" : ". Files changed meanwhile, so run it again";
 if (stopping) {
   console.error(`Interrupted. ${passed.size} of ${parts.size} had passed at ${at}`);
   process.exit(1);
@@ -312,7 +339,7 @@ if (failed.length) {
     const what = names.length > 20 ? `${names.length} others` : names.join(", ");
     console.error(`Did not run, because ${cause} failed: ${what}`);
   }
-  console.error(`Tested ${at} in ${seconds}s`);
+  console.error(`Tested ${at} in ${seconds}s${edited}`);
   process.exit(1);
 }
-console.log(`All ${parts.size} passed in ${seconds}s at ${at}`);
+console.log(`All ${parts.size} passed in ${seconds}s at ${at}${edited}`);

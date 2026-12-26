@@ -18,11 +18,11 @@ check *journeys:
 test-all *names:
     @exec bun run scripts/test-all.ts {{names}}
 
-# Run one journey against an instance of its own. just check lists them if you give it a wrong name.
+# Run one journey against an instance of its own. A wrong name gets you the list.
 journey name: build-rust web-build
     node apps/web/test/instance.mts --only={{name}}
 
-# Make a worktree beside the main checkout, on a new branch and with everything built, from this commit or another one.
+# Make a worktree beside the main checkout, on a new branch and with the dependencies compiled, from this commit or another one.
 [no-exit-message]
 worktree name commit="HEAD":
     @bun scripts/worktree.ts {{quote(name)}} {{quote(commit)}}
@@ -86,7 +86,7 @@ desktop:
     exec ./scripts/desktop.sh
 
 # Run the repeatable native check for the Tauri desktop host (macOS and Linux).
-desktop-check:
+desktop-check: web-build
     ./scripts/desktop-check.sh
 
 # Call GET /api/health on the running server through the generated TypeScript client.

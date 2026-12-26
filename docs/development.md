@@ -42,7 +42,7 @@ To try the first setup, run `just stop`, `just reset-db` and `just dev`, then `j
 
 ### Several checkouts
 
-Each checkout has its own database, and its ports are in its `.env`. In a Git worktree `just setup` chooses two free ports. `just worktree NAME` makes a worktree beside the main checkout, on a new branch and set up. On a Mac it starts with what this checkout has built, so build here first. `git worktree remove` takes it away again. A second clone gets the usual 3001 and 5173, so change `SNOWBLOCKS_PORT` and `SNOWBLOCKS_WEB_PORT` in its `.env` by hand if both should run. A variable in front of a command counts more than `.env`. [.env.example](../.env.example) explains the settings.
+Each checkout has its own database, and its ports are in its `.env`. In a Git worktree `just setup` chooses two free ports. `just worktree NAME` makes a worktree beside the main checkout, on a new branch and set up. On a Mac it starts with the dependencies this checkout has compiled, so build here first. When you no longer need it, run `just stop` in it and then `git worktree remove`. Its branch stays. A second clone gets the usual 3001 and 5173, so change `SNOWBLOCKS_PORT` and `SNOWBLOCKS_WEB_PORT` in its `.env` by hand if both should run. A variable in front of a command counts more than `.env`. [.env.example](../.env.example) explains the settings.
 
 ### PostgreSQL
 
@@ -66,7 +66,7 @@ The proxy [has to do the same](server.md#behind-your-own-proxy) as on a server. 
 ## Check a change
 
 ```sh
-just check leads       # while you build
+just check rename      # while you build
 just test-all          # once, when the change is complete
 ```
 
@@ -74,7 +74,7 @@ just test-all          # once, when the change is complete
 - **`just test-all`** runs all journeys as well, and refuses code that nothing uses. Name suites or journeys to run only those, with what they need built first.
 - **By name only** run the suites for the desktop app, the long sync test (`converge-browser`), the launcher, releases and setup. Both commands say when your change needs one, but do not start it.
 
-A run goes on after a failure and reports all of them, each with its log and the command that repeats only that, such as `just journey rename`. While you edit, `cargo nextest run -p PACKAGE NAME` and `bun run --cwd apps/web test FILE` are faster still.
+One run at a time uses a checkout, and another one waits. A run goes on after a failure and reports all of them, each with its log and the command that repeats only that, such as `just journey rename`. While you edit, `cargo nextest run -p PACKAGE NAME` and `bun run --cwd apps/web test FILE` are faster still.
 
 Suites use databases and ports of their own, so an instance can go on running. [CODING_STANDARDS.md](../CODING_STANDARDS.md) says what makes a good test here.
 

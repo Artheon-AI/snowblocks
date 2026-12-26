@@ -33,7 +33,7 @@ async function checkPort(host: string, port: number, key: string) {
   const problem = await portProblem(host, port);
   if (problem) {
     throw new Error(
-      `${host} port ${String(port)} is ${problem}. Set ${key} in .env to another port (1–65535).`,
+      `${host} port ${String(port)} is ${problem}. If this checkout runs already, use it or run just stop. Otherwise set ${key} in .env to another port (1–65535).`,
     );
   }
 }

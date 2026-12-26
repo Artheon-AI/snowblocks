@@ -70,6 +70,7 @@ When a correction repeats, add its rule here with a check. Drop a rule once its 
 | All checkouts together stay below the PostgreSQL limit of macOS. A suite takes its turn before it starts a database. | `scripts/queue.ts`, `Postgres.disposable()`, `just test-queue` |
 | Suites pass beside a running instance and touch nothing of it. | `just test-all` while it runs, see [handoff.md](docs/agents/handoff.md) |
 | Every suite and journey belongs to a change that runs it. A path without a rule runs everything. | `scripts/affected.ts`, `just test-affected` |
+| No check expects our version as text, which the next release would break. | `just check-versions` for the journeys and scripts, `Versions::of` for the server |
 | A ready-made app that shipped never loses its ID or its logo. | `just check-catalog` |
 | Nothing is killed by name or pattern, which also ends the user's own programs. | `just check-kills` for files, a hook in `.claude/settings.json` for the shell of one agent program, otherwise review |
 | A failure keeps its log, and passing alone does not explain it. | `just test-all` for the log, review for the cause |

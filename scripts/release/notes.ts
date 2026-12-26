@@ -123,7 +123,8 @@ export function renumber(folder: string, version: string) {
 
 /** Give the source the number of the next version, and make its notes from those that wait. */
 function prepare(version: string) {
-  if (!numbers(version)) throw new Error(`${version} is no version like 0.2.0.`);
+  if (!numbers(version))
+    throw new Error(`${version} is no version. It has three numbers with points between them.`);
   const current = versionIn(".");
   if (hasNotes(version) || (version !== current && !isNewer(version, current)))
     throw new Error(`The next version has to be higher than ${current}.`);

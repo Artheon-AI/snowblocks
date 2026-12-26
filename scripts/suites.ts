@@ -69,13 +69,13 @@ export const suites: Record<string, Suite> = {
 /** What `just check` always runs, beside the journeys that begin with sign-in. */
 export const always = [
   ...["check-locked", "build-rust", "web-build", "typecheck", "lint-web-early", "test-web"],
-  ...["check-sql", "check-catalog", "fmt-rust-check", "fmt-web-check", "check-queries"],
+  ...["check-sql", "check-catalog", "check-ci", "fmt-rust-check", "fmt-web-check", "check-queries"],
   ...["test-rust-nextest", "test-database", "lint-rust-early", "check-api", "test-api-client"],
 ];
 /** What `just test-all` runs beside the journeys. It refuses unused code. */
 export const all = [
   ...always.map((name) => name.replace(/-early$/, "")),
-  ...["check-ci", "deny-rust", "test-rust-doc", "test-browser", "test-remote"],
+  ...["deny-rust", "test-rust-doc", "test-browser", "test-remote"],
   "test-remote-webkit",
 ];
 /** Journeys that test-all leaves out, because they take long and find something only when sync changed. */

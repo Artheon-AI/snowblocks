@@ -45,7 +45,7 @@ type How = {
 export const ours = path.join(debugDir, "snowblocks-dev");
 export const released = path.join(debugDir, "snowblocks");
 
-/** Shown in a terminal once the command there is over, with its exit code after it. */
+/** Shown in a terminal once the command there is over, around its exit code. */
 const ended = "\u001e";
 
 /** A command line that a shell takes as these arguments. */
@@ -87,7 +87,7 @@ export function shell(database: Postgres, address: string) {
     child.stdout!.setEncoding("utf8").on("data", (text: string) => {
       output += text;
       onOutput?.(output);
-      if (output.includes(ended)) child.stdin?.end();
+      if (output.split(ended).length > 2) child.kill("SIGKILL");
       if (!lines[0] || !output.includes(lines[0][0])) return;
       const [, line] = lines.shift()!;
       child.stdin!.write(line.at(-1)! < " " ? line : line + "\n");
@@ -128,11 +128,11 @@ export function shell(database: Postgres, address: string) {
   ) {
     const look = colour ? "NO_COLOR= " : "NO_COLOR=1 ";
     const command = `TERM=xterm-256color ${look}${quoted([inside, ...args])}`;
-    // The script of Linux never ends while its input is open, and forgets the exit code once it is
-    // closed. So the shell inside says both.
+    // On a busy computer the script of Linux loses the last words of a shell that ends, or never
+    // ends itself. So the shell says its exit code and stays, and run ends both once it has it.
     const line =
       `stty cols 80 rows 50; ${after ? `trap : INT; ${command}; ${after}` : command}\n` +
-      String.raw`code=$?; printf '\036%s' "$code"; exit "$code"`;
+      String.raw`code=$?; printf '\036%s\036' "$code"; exec sleep 60`;
     const around = jobs ? ["bash", "--norc", "--noprofile", "-ic", line] : ["sh", "-c", line];
     const typescript =
       process.platform === "darwin"

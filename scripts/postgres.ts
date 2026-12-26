@@ -70,13 +70,14 @@ const ownerFile = "disposable-owner";
 export type Owner = { pid: number; started: string };
 
 export function processes() {
-  const listed = spawnSync("ps", ["-Awwo", "pid=,lstart=,command="], {
+  const options = {
     // Ctrl-C reaches the whole group, and whoever asks here still has to clean up then.
     detached: true,
-    encoding: "utf8",
+    encoding: "utf8" as const,
     env: { ...process.env, LC_ALL: "C", TZ: "UTC" },
     maxBuffer: 64 * 1024 * 1024,
-  });
+  };
+  const listed = spawnSync("ps", ["-Awwo", "pid=,lstart=,command="], options);
   if (listed.status !== 0) throw new Error("ps could not list the processes.");
   return listed.stdout.split("\n").flatMap((line) => {
     // The start time has five words, as in Mon Dec 21 19:55:03 2026.

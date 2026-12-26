@@ -6,6 +6,9 @@ type Step = {
   with?: Record<string, unknown>;
   env?: Record<string, string>;
   run?: string;
+  /** Steps that run side by side. */
+  parallel?: Step[];
+  background?: boolean;
 };
 type Job = {
   if?: string;
@@ -23,9 +26,7 @@ const pullRequest = { types: ["opened", "reopened", "ready_for_review", "synchro
 /** What starts each of them. A change of a trigger is a change here too. */
 const triggers: Record<string, unknown> = {
   "ci.yml": { pull_request: pullRequest, workflow_call: null },
-  "desktop.yml": { push: main },
   "cache-refresh.yml": { push: main },
-  "notice.yml": { schedule: [{ cron: "23 6 * * *" }], workflow_dispatch: null },
   "release.yml": { push: { tags: ["v*"] }, workflow_dispatch: null },
 };
 /** The only jobs that may do more than read, and the one step that gets each secret. */
@@ -51,6 +52,8 @@ const protectedJobs: Record<
 
 const secretsIn = (part: unknown) =>
   [...JSON.stringify(part).matchAll(/\bsecrets\s*(?:\.\s*(\w+)|\[|:)/gi)].map(([, name]) => name);
+/** Every step, also those that run side by side. */
+const stepsOf = ({ steps = [] }: Job) => steps.flatMap((step) => step.parallel ?? step);
 const needsOf = ({ needs = [] }: Job) => [needs].flat();
 
 assert.deepEqual(
@@ -63,7 +66,7 @@ for (const [file, on] of Object.entries(triggers)) {
   const pr = file === "ci.yml";
   const saves = file === "cache-refresh.yml";
   const release = file === "release.yml";
-  if (file === "desktop.yml" || saves) {
+  if (saves) {
     assert.deepEqual(Object.keys(workflow.on), ["push"], `${file}: unexpected trigger`);
     const { branches } = workflow.on["push"] as typeof main;
     assert.deepEqual(branches, main.branches, `${file}: run only for main`);
@@ -83,7 +86,7 @@ for (const [file, on] of Object.entries(triggers)) {
     assert.equal(job.environment, known?.environment, `${label}: unexpected environment`);
     // Of one step each, so that nothing else in the job can read them.
     assert.deepEqual(secretsIn(job), known?.secrets ?? [], `${label}: unexpected secret`);
-    const holders = (job.steps ?? []).filter((step) => secretsIn(step.env ?? {}).length);
+    const holders = stepsOf(job).filter((step) => secretsIn(step.env ?? {}).length);
     assert.equal(holders.length, known ? 1 : 0, `${label}: one step gets the secrets`);
     if (known) {
       assert.deepEqual(
@@ -104,7 +107,7 @@ for (const [file, on] of Object.entries(triggers)) {
     if (job.uses)
       assert.equal(job.uses, "./.github/workflows/ci.yml", `${label}: unknown workflow`);
 
-    for (const { uses, with: inputs } of job.steps ?? []) {
+    for (const { uses, with: inputs } of stepsOf(job)) {
       if (!uses) continue;
       assert.match(uses, /@[0-9a-f]{40}$/, `${label}: pin ${uses} to a full commit`);
       if (uses.startsWith("actions/checkout@")) {
@@ -131,6 +134,10 @@ for (const [file, on] of Object.entries(triggers)) {
   }
   if (!release) continue;
   for (const [name, { steps = [] }] of Object.entries(jobs)) {
+    assert(
+      !steps.some((step) => step.parallel || step.background),
+      `${file} / ${name}: a release takes its steps in order`,
+    );
     const got = steps.findIndex(({ uses }) => uses?.startsWith("actions/download-artifact@"));
     if (got < 0) continue;
     // Any job of the run could have replaced the files.

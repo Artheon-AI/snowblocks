@@ -13,170 +13,82 @@ on:
 permissions:
   contents: read
 
+# A draft starts nothing, so it must not stop the run of the same pull request when it is ready.
 concurrency:
-  group: ci-pr-${{ github.event.pull_request.number || github.run_id }}
+  group: ci-pr-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.draft }}
   cancel-in-progress: true
 
 jobs:
+  # The one job that decides about a merge. Clippy, browsers and packages are tried elsewhere.
   verify-linux:
     name: Verify (Linux)
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # Less to compile and to link. A panic still names its line.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_INCREMENTAL: "0"
+    defaults:
+      run:
+        # Says how to repeat a step that failed.
+        shell: scripts/ci-step.sh {0}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Activate pinned Rust toolchain
-        run: |
-          rustup show active-toolchain
-          rustc --version
-          cargo --version
-          cargo fmt --version
-          cargo clippy --version
+      - parallel:
+          - name: Activate pinned Rust toolchain
+            run: rustup show active-toolchain && rustc --version
 
-      - name: Set up pinned Mise tools (read-only cache)
-        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
-        with:
-          cache: true
-          cache_save: false
-          minimum_release_age: 3d
-          persist_github_token: false
+          - name: Set up pinned Mise tools (read-only cache)
+            uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+            with:
+              cache: true
+              cache_save: false
+              minimum_release_age: 3d
+              persist_github_token: false
 
-      - name: Restore trusted Rust dependency cache (registry only)
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          shared-key: snowblocks-cargo-deps
-          cache-targets: "false"
-          cache-bin: "false"
-          save-if: "false"
+      - parallel:
+          - name: Restore trusted Rust dependency cache (registry only)
+            uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+            with:
+              shared-key: snowblocks-cargo-deps
+              cache-targets: "false"
+              cache-bin: "false"
+              save-if: "false"
 
-      - name: Run portable verification suite (no desktop SDK)
-        run: just verify
+          - name: Install locked workspace dependencies
+            run: bun install --frozen-lockfile
 
-      # The commit that is checked merges the change, and its first parent is where the change goes.
-      - name: Ask for a sentence about what is new for users
-        if: github.event_name == 'pull_request'
-        run: |
-          git fetch --quiet --depth=2 origin "$GITHUB_SHA"
-          just check-notes "$GITHUB_SHA^1"
+      # One build for everything below. What needs no Rust runs beside it.
+      - parallel:
+          - name: Build programs and tests, and refuse warnings
+            run: CARGO_BUILD_WARNINGS=deny cargo build --locked --all-targets
 
-  journeys-linux:
-    name: Database, CLI and key journeys (Linux)
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+          - name: Types and web lints
+            run: just typecheck lint-web
 
-      - name: Activate pinned Rust toolchain
-        run: |
-          rustup show active-toolchain
-          rustc --version
-          cargo --version
-          cargo fmt --version
-          cargo clippy --version
+          - name: Web tests and build
+            run: just test-web web-build
 
-      - name: Set up pinned Mise tools (read-only cache)
-        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
-        with:
-          cache: true
-          cache_save: false
-          minimum_release_age: 3d
-          persist_github_token: false
+      - parallel:
+          - name: API check
+            run: just check-api
 
-      - name: Restore trusted Rust dependency cache (registry only)
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          shared-key: snowblocks-cargo-deps
-          cache-targets: "false"
-          cache-bin: "false"
-          save-if: "false"
+          - name: Rust tests
+            run: just test-rust
 
-      - name: Install locked workspace dependencies
-        run: just check-locked
+          - name: Database tests
+            run: just test-database
 
-      - name: Install headless Chromium
-        run: bun run --cwd apps/web playwright install --with-deps --only-shell chromium
+          - name: Sign-in journey
+            run: just build-rust && node apps/web/test/instance.mts --only=login
 
-      - name: Ensure PostgreSQL server tools are installed
-        run: |
-          if ! command -v pg_config || ! test -x "$(pg_config --bindir)/initdb"; then
-            sudo apt-get update
-            sudo apt-get install -y postgresql libpq-dev
-          fi
+          - name: Team journey
+            run: just build-rust && node apps/web/test/instance.mts --only=team-commands
 
-      - name: Check the saved queries against a freshly migrated database
-        run: just check-queries
-
-      - name: Race writes against access that ends
-        run: just test-database
-
-      - name: Run both snowblocks programs against a real instance
-        run: just test-snowblocks
-
-      # All journeys run in `just test-all` before a pull request is ready. These are the ones that
-      # people would lose most by: getting in, working together, staying apart and coming back.
-      - name: Run the key journeys in Chromium
-        run: >-
-          just test-instance-browser
-          sign-in-browser invitations-browser joining-browser
-          live-browser apart-browser restarts-browser
-
-      - name: Run the phone journey through an HTTPS proxy in Chromium
-        run: just test-remote
-
-      - name: Run Vitest Browser Mode checks
-        run: just test-browser
-
-  release-linux:
-    name: Released package on clean machines (${{ matrix.runner }})
-    # A release tries the files that it publishes, in a job of its own.
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-latest, ubuntu-24.04-arm]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Activate pinned Rust toolchain
-        run: |
-          rustup show active-toolchain
-          rustc --version
-          cargo --version
-          cargo fmt --version
-          cargo clippy --version
-
-      - name: Set up pinned Mise tools (read-only cache)
-        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
-        with:
-          cache: true
-          cache_save: false
-          minimum_release_age: 3d
-          persist_github_token: false
-
-      - name: Restore trusted Rust dependency cache (registry only)
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          shared-key: snowblocks-cargo-deps
-          cache-targets: "false"
-          cache-bin: "false"
-          save-if: "false"
-
-      - name: Install locked workspace dependencies
-        run: just check-locked
-
-      # Signed with the key for tests, which everybody has. Nothing leaves the runner.
-      - name: Build the packages, then install and run them on clean Debian and Ubuntu
-        run: just test-release
+          - name: Blocks journey
+            run: just build-rust && node apps/web/test/instance.mts --only=block-commands

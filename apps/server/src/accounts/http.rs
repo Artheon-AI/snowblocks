@@ -53,11 +53,15 @@ pub(crate) fn credential_routes() -> OpenApiRouter<Database> {
         .routes(routes!(reset_password))
 }
 
-/// These decide with which password someone signs in, also someone else.
+/// All that asks for the password again: with what someone signs in, and who administers the
+/// instance.
 pub(crate) fn password_routes() -> OpenApiRouter<Database> {
     OpenApiRouter::new()
         .routes(routes!(change_password))
         .routes(routes!(make_reset_link))
+        .routes(routes!(change_email))
+        .routes(routes!(make_administrator))
+        .routes(routes!(remove_administrator))
 }
 
 /// What someone does with their own account, and an instance administrator with others.
@@ -66,12 +70,9 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
         .routes(routes!(list_sessions))
         .routes(routes!(revoke_session))
         .routes(routes!(get_account))
-        .routes(routes!(change_email))
         .routes(routes!(change_name))
         .routes(routes!(list_accounts))
         .routes(routes!(cancel_reset_link))
-        .routes(routes!(make_administrator))
-        .routes(routes!(remove_administrator))
 }
 
 impl IntoResponse for ClaimError {

@@ -121,22 +121,11 @@ async function withStubHttpServer<T>(
 
 describe("generated TypeScript client against standalone Rust server", () => {
   beforeAll(() => {
-    execFileSync(
-      "cargo",
-      [
-        "build",
-        "--locked",
-        "--quiet",
-        "--package",
-        "snowblocks-server",
-        "--bin",
-        "snowblocks-server",
-      ],
-      {
-        cwd: repoRoot,
-        stdio: "inherit",
-      },
-    );
+    // Without naming the package, which would compile the server again with other features.
+    execFileSync("cargo", ["build", "--locked", "--quiet", "--bin", "snowblocks-server"], {
+      cwd: repoRoot,
+      stdio: "inherit",
+    });
     const binaryName = process.platform === "win32" ? "snowblocks-server.exe" : "snowblocks-server";
     serverBinaryPath = path.join(resolveTargetDir(), "debug", binaryName);
   }, 60_000);

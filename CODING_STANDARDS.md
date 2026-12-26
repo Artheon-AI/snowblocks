@@ -22,4 +22,8 @@ For whoever reviews a change. Formatting, types and lint rules are checked by `j
 
 - A panel or dialog keeps an ID and derives the rest from current data. A copy outlives the change that made it wrong.
 - A control that disappears hands on the keyboard first, with [focus.ts](apps/web/src/lib/focus.ts). Tests wait for the focus instead of reading it once.
+
+## What nobody could tell
+
+- What could not be read is an answer of its own, in all code and in what people see: never no, none, done or up to date.
 - A change without an answer has an unknown outcome, and the screen says so. [refusal.ts](apps/web/src/lib/refusal.ts) decides what counts as a refusal.

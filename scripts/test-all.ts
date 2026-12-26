@@ -89,6 +89,8 @@ mkdirSync(logs, { recursive: true });
 // One run at a time in a checkout, because all of them write the same programs, web client and logs.
 // SQLite gives the lock back when this process ends for any reason.
 const lock = new Database(path.join(logs, "lock"));
+// Used at the end, or Bun throws it away before, and the lock with it.
+process.on("exit", () => lock.close());
 for (let told = false; ; told = true)
   try {
     lock.run("BEGIN EXCLUSIVE");

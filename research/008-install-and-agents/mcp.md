@@ -137,7 +137,7 @@ The CLI [must not depend on the server](../../apps/cli/Cargo.toml). Put a new cr
 - name lookup and ID and version filling, moved from the CLI;
 - a small `Api` trait for transport. The server implements it by calling its own axum router in process; the CLI implements it over HTTP.
 
-In-process calls reuse every access check, turn and history write. The [command table](../../apps/cli/src/table.rs) already has this shape; the work is splitting its run functions from `clap` argument reading. **[S]** Move one group at a time. Do not start by rewriting the CLI.
+In-process calls reuse every access check, turn and history write. The [command table](https://github.com/Artheon-AI/snowblocks/blob/5ea46f35/apps/cli/src/table.rs) already has this shape; the work is splitting its run functions from `clap` argument reading. **[S]** Move one group at a time. Do not start by rewriting the CLI.
 
 ### Conventions
 
@@ -184,7 +184,7 @@ What the server does for this: distinct names with a shared object prefix, searc
 | Read only, chosen on consent | Server refuses every write for that sign-in and lists no write tools | [Windmill](https://www.windmill.dev/docs/core_concepts/mcp), [Linear](https://linear.app/docs/mcp), [Home Assistant](https://www.home-assistant.io/integrations/mcp_server/) |
 | Token only good at `/mcp` | `/api` refuses it, so the tool list is a real boundary | [Audience rule](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) |
 | Forced prompt for the irreversible | [`_meta["anthropic/requiresUserInteraction"]`](https://code.claude.com/docs/en/mcp): Claude Code asks even in bypass mode, and denies headless runs. Others ignore it | Anthropic |
-| `confirm` argument with the object's name | Same five as the CLI's [`--confirm`](../../apps/cli/src/table.rs). A speed bump, since the model can fill it | Our CLI |
+| `confirm` argument with the object's name | Same five as the CLI's [`--confirm`](https://github.com/Artheon-AI/snowblocks/blob/5ea46f35/apps/cli/src/table.rs). A speed bump, since the model can fill it | Our CLI |
 | Visible sign-in | Client name (a claim), last used, expiry, revoke | [n8n](https://docs.n8n.io/connect/connect-to-n8n-mcp-server/), [Stripe](https://docs.stripe.com/mcp) |
 | Audit label | "via Claude Code" in history | [Windmill](https://www.windmill.dev/docs/core_concepts/mcp) |
 | Instance switch | Administrator turns MCP off | [Outline](https://docs.getoutline.com/s/guide/doc/mcp-6j9jtENNKL), [Metabase](https://www.metabase.com/docs/latest/ai/mcp) |

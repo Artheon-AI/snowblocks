@@ -46,7 +46,7 @@ just snowblocks agent disconnect "Claude Code (snowblocks)" --as nora
 
 The first shows one agent and the second none. The third is `unknown_name`, although Adam administers the instance. The last disconnects it, and an open **Agents** page of Nora says **No agent is connected.** without a reload. Only `just fresh` brings it back.
 
-`node apps/web/test/instance.mts --browser --only=your-agents-browser` does it in Settings and Get started with real agents that hold a fresh access, on this machine and behind a name of Tailscale. `--only=agent-commands` does it in a terminal.
+`just journey your-agents-browser` does it in Settings and Get started with real agents that hold a fresh access, on this machine and behind a name of Tailscale. `just journey agent-commands` does it in a terminal.
 
 ### Connect one from Settings
 
@@ -54,9 +54,9 @@ As Adam, choose **Codex** or **Claude Code**, copy the command, and run it as un
 
 ### With the official client
 
-`node apps/web/test/instance.mts --browser --only=agents-browser` connects one on an instance of its own, allows it in a browser, adds a block that a second member sees, and refuses. It needs `just web-build` and a built server.
+`just journey agents-browser` connects one on an instance of its own, allows it in a browser, adds a block that a second member sees, and refuses.
 
-`--only=agent-tools` does the same for the work itself, without a browser: one agent sets up a workspace, invites someone and arranges blocks, the agent of another person joins, and both see who did what.
+`just journey agent-tools` does the same for the work itself, without a browser: one agent sets up a workspace, invites someone and arranges blocks, the agent of another person joins, and both see who did what.
 
 ### By hand, without a program
 

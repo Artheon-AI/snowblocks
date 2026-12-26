@@ -382,6 +382,7 @@ it("creates an account for whoever was invited, and joins with it", async () => 
   };
   await type(user, one, invitation(address) + "{Enter}");
   await screen.findByRole("heading", { name: "Join North" });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Username")));
   await type(user, "Username", "bea");
   await type(user, "Email address", "bea@example.test");
   await type(user, "Password", password);

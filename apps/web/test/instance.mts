@@ -1089,8 +1089,7 @@ async function claimThroughBrowser(database: Postgres, chromiumBrowser: Browser)
       });
       const page = await openPage(context, origin, instance_id);
       const setup = page.getByLabel("Setup code");
-      await page.keyboard.press("Tab");
-      assert(await setup.evaluate((el) => el.matches(":focus-visible")));
+      await setup.and(page.locator(":focus-visible")).waitFor();
       await setup.fill("incorrect");
       await page.keyboard.press("Tab");
       await page.keyboard.type(username);

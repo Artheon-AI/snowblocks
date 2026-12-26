@@ -307,7 +307,11 @@ impl System for Mac {
             every: None,
         };
         let by_itself = !self.is_turned_off();
-        self.launchd.define(who.name(), &definition, by_itself)?;
+        if !self.launchd.is_defined(who.name(), &definition) {
+            // Here, because launchd alone would wait until everybody has left the database.
+            self.stop(who)?;
+            self.launchd.define(who.name(), &definition, by_itself)?;
+        }
         let mut files = vec![self.layout.current()];
         files.extend(service.reads.iter().cloned());
         let started = self.launchd.started(who.name());

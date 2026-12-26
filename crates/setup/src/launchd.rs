@@ -107,6 +107,12 @@ impl Launchd {
         self.definition(name)?.metadata().ok()?.modified().ok()
     }
 
+    /// Whether this is its definition already.
+    pub(crate) fn is_defined(&self, name: &str, definition: &Definition) -> bool {
+        let before = self.definition(name).map(fs::read_to_string);
+        before.is_some_and(|text| text.is_ok_and(|it| it == definition.text(&self.label(name))))
+    }
+
     /// Make the definition this one, and say whether it was another. A service that runs with
     /// another one is stopped before. So whatever runs is always what the file says, also when
     /// this is interrupted.
@@ -116,14 +122,14 @@ impl Launchd {
         definition: &Definition,
         by_itself: bool,
     ) -> Result<bool, Problem> {
+        if self.is_defined(name, definition) {
+            return Ok(false);
+        }
         let text = definition.text(&self.label(name));
         let [starts, rests] = self.places(name);
         let place = self
             .definition(name)
             .unwrap_or(if by_itself { starts } else { rests });
-        if fs::read_to_string(&place).is_ok_and(|before| before == text) {
-            return Ok(false);
-        }
         self.stop(name)?;
         let failed = |error| Problem::failed("Writing the service", error);
         if let Some(folder) = place.parent() {

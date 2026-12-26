@@ -2,7 +2,7 @@
 use std::fs;
 use std::io::{self, Write};
 use std::net::Ipv4Addr;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt, symlink};
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::time::Duration;
@@ -11,7 +11,7 @@ use rustix::fs::FlockOperation;
 use snowblocks_release::{Part, Release, Releases, Version};
 use tokio::time::{Instant, sleep};
 
-use crate::files::{CADDY, MAP, RULES, caddyfile, sign_in_map, sign_in_rules, write};
+use crate::files::{CADDY, MAP, RULES, caddyfile, made_by, sign_in_map, sign_in_rules, write};
 use crate::look::refused;
 use crate::plan::{Connect, Plan};
 use crate::reach::{has_certificate, readiness, readiness_at};
@@ -96,7 +96,7 @@ pub async fn install(
 
 /// Two at once would undo each other. The system ends this with the program, however that ends.
 pub(crate) fn only_one(file: &Path) -> Result<fs::File, Problem> {
-    let lock = fs::File::create(file).map_err(|e| Problem::failed("Making a file", e))?;
+    let lock = private(file).map_err(|error| Problem::failed("Making a file", error))?;
     match rustix::fs::flock(&lock, FlockOperation::NonBlockingLockExclusive) {
         Ok(()) => Ok(lock),
         Err(rustix::io::Errno::WOULDBLOCK) => Err(Problem::new(
@@ -106,6 +106,16 @@ pub(crate) fn only_one(file: &Path) -> Result<fs::File, Problem> {
         )),
         Err(error) => Err(Problem::failed("Waiting for another setup", error)),
     }
+}
+
+/// Open a file that nobody else can, because whoever opens it can keep it locked.
+fn private(file: &Path) -> io::Result<fs::File> {
+    let mut options = fs::File::options();
+    options.write(true).create(true).truncate(false).mode(0o600);
+    let file = options.open(file)?;
+    // An earlier version let others read it.
+    file.set_permissions(fs::Permissions::from_mode(0o600))?;
+    Ok(file)
 }
 
 fn save(file: &Path, text: &str) -> Result<bool, Problem> {
@@ -165,6 +175,8 @@ async fn database(system: &dyn System, new: bool) -> Result<(), Problem> {
             set("unix_socket_permissions", "0770"),
             set("hba_file", &rules.display().to_string()),
             set("ident_file", &map.display().to_string()),
+            // Without the details of an error, which name what people wrote.
+            set("log_error_verbosity", "terse"),
         ]
         .concat(),
         environment: Vec::new(),
@@ -187,7 +199,7 @@ async fn database(system: &dyn System, new: bool) -> Result<(), Problem> {
 
 /// A database is only read by the major version of PostgreSQL that made it.
 fn fits(system: &dyn System, data: &Path) -> Result<(), Problem> {
-    let made_by = fs::read_to_string(data.join("PG_VERSION"));
+    let made_by = made_by(data);
     let made_by = made_by.map_err(|error| Problem::failed("Reading the database", error))?;
     let ours = system
         .layout()
@@ -195,7 +207,7 @@ fn fits(system: &dyn System, data: &Path) -> Result<(), Problem> {
         .map(|installed| installed.postgres);
     let ours = ours.unwrap_or_default();
     let major = ours.split('.').next().unwrap_or_default();
-    if made_by.trim() == major {
+    if made_by == major {
         return Ok(());
     }
     Err(Problem::new(
@@ -203,7 +215,7 @@ fn fits(system: &dyn System, data: &Path) -> Result<(), Problem> {
         format!(
             "The database in {} is from PostgreSQL {}, and this version of Snowblocks has {major}.",
             data.display(),
-            made_by.trim()
+            made_by
         ),
         "Nothing in it was changed. If you do not need it, move the folder away. Otherwise install \
          the version of Snowblocks that made it.",
@@ -462,4 +474,24 @@ pub async fn link(system: &dyn System, plan: &Plan) -> Result<Option<String>, Pr
     let mut asks = as_server(system, plan);
     asks.arg("--setup-link");
     finish("Making the link", asks.output()).map(Some)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nobody_else_can_hold_the_lock_of_setup() {
+        let file = std::env::temp_dir().join(format!("snowblocks-lock-{}", std::process::id()));
+        fs::write(&file, "").unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+        let alone = only_one(&file).unwrap();
+        assert_eq!(
+            fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        assert_eq!(only_one(&file).unwrap_err().error, "setup_runs");
+        drop(alone);
+        fs::remove_file(&file).unwrap();
+    }
 }

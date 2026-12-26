@@ -273,7 +273,7 @@ pub(crate) fn gone(removed: io::Result<()>) -> io::Result<bool> {
 }
 
 /// Give a folder and all in it to this user and group, unless they have it. `chown` is
-/// the program of the system for that.
+/// the program of this system.
 pub(crate) fn give(mut chown: Command, folder: &Path, (user, group): (u32, u32)) -> io::Result<()> {
     let found = fs::metadata(folder)?;
     if (found.uid(), found.gid()) == (user, group) {

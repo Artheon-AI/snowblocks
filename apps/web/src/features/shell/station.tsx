@@ -390,7 +390,11 @@ export default function Station({
         <UnsavedEdits {...{ list, review, reviewed }} workspace={current}>
           {!inDrawer && takenOff}
           {switcher.canCreate && !visible && (
-            <VersionNotice {...people} open={() => settings("Snowblocks instance")} />
+            <VersionNotice
+              {...people}
+              open={() => settings("Snowblocks instance")}
+              leave={() => sheet.current?.focus()}
+            />
           )}
         </UnsavedEdits>
       </div>

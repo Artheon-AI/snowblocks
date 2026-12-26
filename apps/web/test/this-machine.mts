@@ -364,7 +364,7 @@ export async function checkThisMachine({ browser, openApp, start, vault }: Tools
     from.have("update");
     await updates("Try again");
     await page.getByText("Snowblocks is back").waitFor({ timeout: 90_000 });
-    await page.getByText("Up to date", { exact: true }).waitFor();
+    await page.getByText("No newer version is known", { exact: true }).waitFor();
     assert.notEqual(place.version(), running);
     await page.getByText(`Snowblocks ${place.version()}`, { exact: true }).waitFor();
     await relaunch();

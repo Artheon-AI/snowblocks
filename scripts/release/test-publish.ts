@@ -402,7 +402,12 @@ function replacedFiles() {
   put("target/release-files/made/more.json", "{}");
   put("target/release-files/out/more.minisig", "nobody checks this one");
   rmSync(path.join(out, "install.sh"));
-  assert.deepEqual(changed(folder, before), ["made/more.json", "out/install.sh", "out/more.minisig", file]);
+  assert.deepEqual(changed(folder, before), [
+    "made/more.json",
+    "out/install.sh",
+    "out/more.minisig",
+    file,
+  ]);
   rmSync(path.join(folder, "made"), { recursive: true });
 }
 

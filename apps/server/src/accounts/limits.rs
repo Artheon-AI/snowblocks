@@ -92,8 +92,8 @@ pub(crate) const SIGN_INS_OF_TERMINALS: Limit = Limit {
     line: Some(&TERMINALS),
 };
 /// Agents that register, from all of them together, for the same reason. Each registers once for
-/// every connection. One without access is kept for a day, so a flood leaves at most some ninety
-/// thousand short rows.
+/// every connection. One that nobody allowed is kept for a day, so a flood leaves at most some
+/// ninety thousand short rows.
 pub(crate) const REGISTRATIONS_OF_AGENTS: Limit = Limit {
     kind: "agent",
     per_minute: 60,
@@ -277,11 +277,14 @@ async fn forget_old_attempts(db: &Database) -> Result<(), Failure> {
     )
     .execute(db.pool()?)
     .await?;
-    // One with neither access nor a request. It registers again when it needs to.
+    // One with neither access nor a request. A program that had access once keeps its ID, and could
+    // never connect again without its registration. Strangers cannot make many of those.
     sqlx::query!(
         "DELETE FROM agent_clients WHERE id IN (
             SELECT id FROM agent_clients c
             WHERE created_at < clock_timestamp() - interval '1 day'
+                AND (had_access_at IS NULL
+                    OR had_access_at < clock_timestamp() - interval '1 year')
                 AND NOT EXISTS (SELECT FROM agents g WHERE g.client_id = c.id)
                 AND NOT EXISTS (SELECT FROM agent_requests r WHERE r.client_id = c.id)
             FOR UPDATE SKIP LOCKED)"

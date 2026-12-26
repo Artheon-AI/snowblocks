@@ -41,6 +41,7 @@ export async function browserAgents(database: Postgres, browser: Browser) {
   await says(page, `Connect ${name}?`);
   await page.getByText(`It wants to use ${new URL(url).host} as alex.`).waitFor();
   await page.getByText("The access goes to a program on this machine.").waitFor();
+  await page.getByText(`${name} is what it calls itself, and nobody checked that.`).waitFor();
   await fits(page);
   assert.equal(page.url(), question);
   await allow.focus();
@@ -49,6 +50,7 @@ export async function browserAgents(database: Postgres, browser: Browser) {
   await asked.finish();
   await page.goto(question);
   await says(page, "This request was already used");
+  await page.getByText("Settings shows whether your agent is connected.").waitFor();
 
   // It adds a block, and someone else sees that in the app at once.
   const dev = await browser.newContext({
@@ -107,6 +109,7 @@ export async function browserAgents(database: Postgres, browser: Browser) {
   assert.equal(unwanted.tokens(), undefined);
   await page.goto(question.replace(/[0-9a-f]{32}$/, "invalid"));
   await says(page, "This request isn’t valid");
+  await page.getByText("Remove Snowblocks from it, add it again, and connect it.").waitFor();
 
   // A page framing the question could trick a person into allowing it.
   const framed = await unwanted.asks();

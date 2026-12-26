@@ -265,6 +265,22 @@ async fn an_agent_lists_and_disconnects_the_agents_of_its_person() {
     assert!(!super::works(&door, HERE, &access.token).await);
 }
 
+/// Whoever has signed out everywhere still has their agent, and it says so.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_agent_hears_that_its_person_is_signed_in_nowhere() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let access = agent(&door, &business.owner).await;
+    sqlx::query!("DELETE FROM sessions WHERE kind = 'browser'")
+        .execute(door.db.pool().unwrap())
+        .await
+        .unwrap();
+    let (list, failed) = call(&door, &access, "account_sessions", json!({})).await;
+    assert!(!failed, "{list}");
+    assert_eq!(list["sessions"], json!([]));
+}
+
 /// People name blocks, folders, workspaces and themselves, and an agent reads what we say as advice. So the advice never
 /// contains such a name, and is the same whatever someone writes.
 #[tokio::test]

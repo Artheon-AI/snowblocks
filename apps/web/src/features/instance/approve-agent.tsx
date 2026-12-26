@@ -4,16 +4,18 @@ import { leaveFor } from "@/lib/leave-for";
 import { Question, type Answerer } from "./question";
 
 const again = "Go back to your agent and connect it again.";
+const anew =
+  "Your agent may use a connection that is gone. Remove Snowblocks from it, add it again, and connect it.";
 
 /** Why a link asks for nothing any more. */
 const refusals = {
   sign_in_unknown: {
     title: "This request isn’t valid",
-    text: `It doesn’t say where the access should go, so nothing was connected. ${again}`,
+    text: `Nothing was connected. ${anew}`,
   },
   sign_in_used: {
     title: "This request was already used",
-    text: "If you allowed it, your agent is connected. You can disconnect it in Settings.",
+    text: `Settings shows whether your agent is connected. If it isn’t there, ${again.charAt(0).toLowerCase()}${again.slice(1)}`,
   },
   sign_in_refused: {
     title: "This request was refused",
@@ -76,15 +78,16 @@ export function ApproveAgent({
         ),
       })}
     >
-      {({ goes_to: website }) => (
+      {({ name, goes_to: website }) => (
         <>
           <p className="rounded-lg border border-hair bg-secondary p-3 text-pretty wrap-anywhere">
             {website ? "The access goes to " : "The access goes to a program on "}
             <strong className="font-medium">{website ?? "this machine"}</strong>.
           </p>
           <p className="text-pretty text-text-2">
-            Allow it only if you just started this. It can then do everything you can, except change
-            your password or sign in anyone else. You can disconnect it in Settings.
+            <bdi>{name}</bdi> is what it calls itself, and nobody checked that. Allow it only if you
+            just started this. It can then do everything you can, except change your password or
+            sign in anyone else. You can disconnect it in Settings.
           </p>
         </>
       )}

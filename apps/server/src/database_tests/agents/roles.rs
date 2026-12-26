@@ -87,6 +87,8 @@ fn steps(member: &Person, invitations: &[Value]) -> Vec<(&'static str, Value, Ex
         ("address_show", json!({}), EVERYONE),
         ("address_remove", json!({}), NOBODY_HERE),
         ("admin_list", json!({}), NOBODY_HERE),
+        ("version_show", json!({}), NOBODY_HERE),
+        ("version_check", json!({}), NOBODY_HERE),
     ]
 }
 
@@ -167,7 +169,8 @@ fn refused(role: &str, tool: &str, answer: &Value) {
     assert!(message.contains(" can "), "{tool}: {message}");
     let next = answer["next"].as_str().unwrap();
     // What only an instance administrator may do has nothing to do with a role.
-    let of_the_instance = ["workspace_create", "address_remove", "admin_list"].contains(&tool);
+    let of_the_instance = ["workspace_create", "address_remove", "admin_list"].contains(&tool)
+        || tool.starts_with("version_");
     let standing = match role {
         _ if of_the_instance => "",
         "admin" => "You are an Admin in this workspace. ",

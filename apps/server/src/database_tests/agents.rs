@@ -532,6 +532,18 @@ async fn an_agent_lets_nobody_in_and_changes_no_password() {
             "/api/accounts/reset",
             json!({ "actor": actor, "password": "x", "account_id": owner.account.to_string(), "secret": form }),
         ),
+        (
+            "/api/account/email",
+            json!({ "actor": actor, "password": "x", "email": "other@example.com" }),
+        ),
+        (
+            "/api/accounts/administrators",
+            json!({ "actor": actor, "password": "x", "account_id": owner.account.to_string() }),
+        ),
+        (
+            "/api/accounts/administrators/remove",
+            json!({ "actor": actor, "password": "x", "account_id": owner.account.to_string() }),
+        ),
     ] {
         let known = openapi_document().paths.paths.contains_key(path);
         assert!(known, "There is no {path}");
@@ -836,6 +848,13 @@ async fn a_request_ends_clearly_whatever_someone_does() {
     assert_eq!(gone(&program.answer(admin, &link, true).await), used);
     assert!(works(&door, HERE, &held.token).await);
 
+    // This one could not prove that it asked, so nobody says that it is connected.
+    let link = program.link(&[]).await;
+    let code = program.sent_back(owner, &link, true).await.1["code"].clone();
+    let refused = program.exchange(&code, &[("code_verifier", "wrong")]).await;
+    assert_eq!(refusal(&refused), "invalid_grant");
+    assert_eq!(gone(&program.answer(owner, &link, true).await), used);
+
     let unknown = program.preview(owner, &secret().unwrap()).await;
     assert_eq!(
         gone(&unknown),
@@ -1034,9 +1053,14 @@ async fn registrations_and_requests_have_limits_and_old_ones_go() {
     let asked = Program::start(&door).await;
     let link = asked.link(&[]).await;
     let idle = Program::start(&door).await;
+    // Someone disconnected this one. It keeps the ID that it registered with.
+    let ended = Program::start(&door).await;
+    let code = ended.allowed(&owner).await;
+    access(&ended.exchange(&code, &[]).await);
+    ended.exchange(&code, &[]).await;
 
     let about = json!({ "client_name": "Flood", "redirect_uris": [CALLBACK] });
-    let mut made = 3;
+    let mut made = 4;
     let limited = loop {
         let answer = door.register(HERE, &about).await;
         if answer.status != StatusCode::CREATED || made > 60 {
@@ -1047,7 +1071,7 @@ async fn registrations_and_requests_have_limits_and_old_ones_go() {
     assert_eq!(made, 60);
     assert_eq!(limited.status, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(limited.json()["error"], "temporarily_unavailable");
-    let mut made = 2;
+    let mut made = 3;
     let limited = loop {
         let answer = door.get(HERE, &idle.asks(&[])).await;
         if answer.status != StatusCode::SEE_OTHER || made > 60 {
@@ -1088,16 +1112,24 @@ async fn registrations_and_requests_have_limits_and_old_ones_go() {
             .unwrap()
     };
     let started = tokio::time::Instant::now();
-    while left().await.len() > 3 {
+    while left().await.len() > 4 {
         assert!(started.elapsed().as_secs() < 4, "They are still there");
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     }
     tidying.abort();
     let mut left = left().await;
     left.sort();
-    let mut expected = [used.client.clone(), asked.client.clone(), recent.client];
+    let mut expected = [
+        used.client.clone(),
+        asked.client.clone(),
+        recent.client,
+        ended.client.clone(),
+    ];
     expected.sort();
     assert_eq!(left, expected);
     assert!(works(&door, HERE, &held.token).await);
     assert_eq!(asked.preview(&owner, &link).await.status, StatusCode::OK);
+    // So it can connect again with it.
+    let again = ended.connect(&owner).await;
+    assert!(works(&door, HERE, &again.token).await);
 }

@@ -62,6 +62,13 @@ async fn begin(db: &mut PgConnection, agent: Uuid) -> Result<String, Refusal> {
         digest(&inside(&token)),
         f64::from(SECONDS),
     )
+    .execute(&mut *db)
+    .await?;
+    sqlx::query!(
+        "UPDATE agent_clients c SET had_access_at = clock_timestamp()
+        FROM agents g WHERE g.id = $1 AND c.id = g.client_id",
+        agent,
+    )
     .execute(db)
     .await?;
     Ok(token)

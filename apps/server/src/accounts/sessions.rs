@@ -8,6 +8,7 @@ use uuid::Uuid;
 use super::credentials::possible_name;
 use super::hashing::STRANGERS;
 use super::limits::{self, PASSWORDS_FOR_A_NAME, PASSWORDS_FOR_AN_ACCOUNT};
+use super::turn::person;
 use crate::platform::{AccountContext, Database, Failure, digest, id, is_secret, secret};
 use Failure::{InvalidCredentials, Unavailable};
 
@@ -177,8 +178,9 @@ pub(crate) async fn list(
     )
     .fetch_all(db.pool()?)
     .await?;
+    // An agent can ask while the person is signed in nowhere.
     if sessions.is_empty() {
-        return Err(Failure::Unauthorized);
+        person(db, actor, token).await?;
     }
     Ok(sessions)
 }

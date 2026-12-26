@@ -230,7 +230,8 @@ pub(crate) async fn answer(
     }
     let found = sqlx::query!(
         r#"SELECT agent_request_state(r) AS "state!",
-            session_id IS NOT DISTINCT FROM $2 AS "own!"
+            session_id IS NOT DISTINCT FROM $2
+                AND EXISTS (SELECT FROM agents g WHERE g.code_hash = r.code_hash) AS "connected!"
         FROM agent_requests r WHERE link_hash = $1"#,
         link,
         session,
@@ -240,8 +241,9 @@ pub(crate) async fn answer(
     drop(turn);
     match found {
         None => Err(guessed(db, Failure::SignInUnknown).await),
-        // The program was faster than the answer to this page.
-        Some(found) if found.state == "used" && input.allow && found.own => {
+        // The program was faster than the answer to this page. It got nothing if it could not prove
+        // that it had asked.
+        Some(found) if found.state == "used" && input.allow && found.connected => {
             Ok(AnsweredAgent { go_to: None })
         }
         Some(found) => Err(refusal(&found.state)),

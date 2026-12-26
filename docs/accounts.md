@@ -223,7 +223,7 @@ A stranger can therefore keep someone from signing in for as long as they keep t
 
 A stranger who asks for 300 links in a minute keeps other terminals from starting a sign-in for as long as they go on. Nobody else notices: these requests wait in a line of their own, open sessions go on working, people sign in with their password, and a terminal that already has its link still gets its answer. The same limit in the proxy stops a single stranger long before that. Requests are deleted within two hours after they expire.
 
-It is the same with agents. A stranger who uses up their limits keeps new agents from connecting for that long, and those that are connected go on. What an agent said about itself is deleted after a day if nobody allowed it.
+It is the same with agents. A stranger who uses up their limits keeps new agents from connecting for that long, and those that are connected go on. What an agent said about itself is deleted after a day if nobody allowed it, and otherwise a year after it last had access, because it comes back with the same ID.
 
 Checking a password takes memory and processor time on purpose, so only four are checked at once: two for sign-ins, and two for people who have shown a session, a link, an invitation or a setup code that works. In each group up to 64 wait, for at most four seconds. Whoever does not get their turn reads that the instance is busy, nothing happened, and the attempt does not count. Many sign-ins cannot keep someone from changing a password or using a link.
 

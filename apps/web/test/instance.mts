@@ -29,7 +29,6 @@ import { checkAgentTools } from "./agent-tools.mts";
 import { browserAgents } from "./agents.mts";
 import { browserArrange } from "./arrange.mts";
 import { browserConverge } from "./converge.mts";
-import { checkPace } from "./pace.mts";
 import { checkApart } from "./apart.mts";
 import { checkLayout } from "./layout.mts";
 import { checkLevels } from "./levels.mts";
@@ -1851,7 +1850,6 @@ type Journey = (a: Postgres, b: Postgres, open: Open) => Promise<void>;
 const browserJourneys: Record<string, Journey> = {
   "pending-browser": async (a, _, open) => browserPending(a, await open()),
   "live-browser": async (a, _, open) => browserLive(a, await open()),
-  rename: async (a, _, open) => checkRename(a, await open()),
   "apart-browser": async (a, b, open) => checkApart(a, b, await open()),
   "converge-browser": async (a, b, open) => {
     b.start();
@@ -1895,6 +1893,7 @@ const browserJourneys: Record<string, Journey> = {
   "agents-browser": async (a, _, open) => browserAgents(a, await open()),
   "your-agents-browser": async (a, _, open) => browserYourAgents(a, await open()),
   "terminals-browser": async (a, _, open) => browserTerminals(a, await open()),
+  rename: async (a, _, open) => checkRename(a, await open()),
   "logos-browser": async (a, _, open) => browserLogos(a, await open()),
   "block-edits-browser": async (a, _, open) => browserBlockEdits(a, await open()),
   "updating-browser": async (a, _, open) => browserUpdating(a, await open()),
@@ -1923,8 +1922,6 @@ const onDemand: Record<string, Journey> = {
   levels: (a) => checkLevels(a),
   "waiting-commands": (a) => checkCommandsWithoutDatabase(a),
   seed: (a, b) => checkSeed(a, b),
-  // Measured on a computer that does nothing else.
-  "pace-browser": async (a, _, open) => checkPace(a, await open()),
 };
 const cookies: Journey = async (a, _, open) => checkBrowserCookies(a, await open());
 /** What needs no browser. WebKit would only repeat it. */

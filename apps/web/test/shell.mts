@@ -129,10 +129,13 @@ export function shell(database: Postgres, address: string) {
     const look = colour ? "NO_COLOR= " : "NO_COLOR=1 ";
     const command = `TERM=xterm-256color ${look}${quoted([inside, ...args])}`;
     // The script of Linux never ends while its input is open, and forgets the exit code once it is
-    // closed. So the shell inside says both.
+    // closed. So the shell inside says both. It also loses what it has not read yet when that shell
+    // ends, which happens on a busy computer. So the shell stays until its input is closed, which
+    // we do once we have the code.
     const line =
       `stty cols 80 rows 50; ${after ? `trap : INT; ${command}; ${after}` : command}\n` +
-      String.raw`code=$?; printf '\036%s' "$code"; exit "$code"`;
+      String.raw`code=$?; printf '\036%s' "$code"; ` +
+      (types ? `cat > /dev/null; exit "$code"` : `exit "$code"`);
     const around = jobs ? ["bash", "--norc", "--noprofile", "-ic", line] : ["sh", "-c", line];
     const typescript =
       process.platform === "darwin"

@@ -25,8 +25,7 @@ type Place = Owner & {
 
 /** Open it for one step only. A step that writes holds the lock from its start. */
 function step<T>(work: (queue: DatabaseSync) => T) {
-  const file =
-    process.env.SNOWBLOCKS_QUEUE ?? `/tmp/snowblocks-queue-${String(process.getuid?.())}`;
+  const file = `/tmp/snowblocks-queue-${String(process.getuid?.())}`;
   const queue = new DatabaseSync(file, { timeout: 10_000 });
   try {
     queue.exec(`BEGIN IMMEDIATE;

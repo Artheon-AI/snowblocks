@@ -11,7 +11,6 @@
     "vitest.browser.config.ts",
     "test/instance.mts",
     "test/desktop.mts",
-    "test/remote.mts",
-    "test/runner.mts"
+    "test/remote.mts"
   ]
 }

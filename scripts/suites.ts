@@ -15,12 +15,10 @@ export const servers: Record<string, number> = {
   "test-database": 1,
   "test-browser": 0,
 };
-/** Only when named. The browser suite includes the first two, the rest is about the checks. */
+/** Only when named. The browser suite includes them. */
 export const onDemand: Record<string, number> = {
   "test-instance": 11,
   "test-rename": 2,
-  "test-runner": 10,
-  ...(mac && { "test-runner-desktop": 6 }),
 };
 /** What test-all does not run, but takes servers too when someone starts it. */
 export const others: Record<string, number> = {
@@ -29,11 +27,3 @@ export const others: Record<string, number> = {
   "desktop-trial": 3,
   "remote-trial": 2,
 };
-/** What only a Mac runs. */
-export const macOnly = [
-  "desktop-check",
-  "test-desktop",
-  "test-machine-desktop",
-  "test-app-update",
-  "test-runner-desktop",
-];

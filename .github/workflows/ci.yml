@@ -26,7 +26,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      # Less to compile and to link. A panic still names its line.
+      # Less to compile and to link. A panic still names its line. cache-refresh.yml says the same,
+      # because the cache fits only a build with the same settings.
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_INCREMENTAL: "0"
     defaults:
@@ -52,11 +53,10 @@ jobs:
               persist_github_token: false
 
       - parallel:
-          - name: Restore trusted Rust dependency cache (registry only)
+          - name: Restore compiled Rust dependencies (read-only cache)
             uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
             with:
               shared-key: snowblocks-cargo-deps
-              cache-targets: "false"
               cache-bin: "false"
               save-if: "false"
 
@@ -73,9 +73,6 @@ jobs:
 
           - name: Web tests and build
             run: bun run --cwd apps/web test && just web-build
-
-      - name: Trial, the programs
-        run: stat -c '%n %i %z' target/debug/snowblocks target/debug/snowblocks-server; du -sh target ~/.cargo/registry; nproc; uptime
 
       - parallel:
           - name: API check
@@ -98,15 +95,3 @@ jobs:
 
           - name: Blocks journey
             run: just build-rust && node apps/web/test/instance.mts --only=block-commands
-
-      - name: Trial, the programs after
-        run: stat -c '%n %i %z' target/debug/snowblocks target/debug/snowblocks-server; du -sh target ~/.cargo/registry; nproc; uptime
-
-      - name: Trial, the terminal journeys seven times at once
-        run: |
-          failed=0
-          for j in team-commands team-commands team-commands team-commands block-commands block-commands block-commands; do
-            (t=$SECONDS; node apps/web/test/instance.mts --only=$j > /tmp/$j.$RANDOM.log 2>&1 && echo "ok $j $((SECONDS-t))s" || { echo "FAILED $j $((SECONDS-t))s"; exit 1; }) &
-          done
-          for p in $(jobs -p); do wait $p || failed=1; done
-          uptime; exit $failed

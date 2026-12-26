@@ -155,15 +155,15 @@ async fn programs(system: &dyn System, release: Option<&Release>) -> Result<bool
 /// Let this link in the folder of the programs lead to that version, in one step.
 pub(crate) fn lead(link: &Path, version: &Path) -> Result<(), Problem> {
     let to = Path::new("versions").join(version.file_name().unwrap_or_default());
-    if fs::read_link(link).is_ok_and(|before| before == to) {
-        return Ok(());
-    }
     let name = link.file_name().unwrap_or_default().to_string_lossy();
     let new = link.with_file_name(format!(".{name}"));
     let lead = || {
-        remove(&new)?;
-        symlink(&to, &new)?;
-        fs::rename(&new, link)?;
+        if !fs::read_link(link).is_ok_and(|before| before == to) {
+            remove(&new)?;
+            symlink(&to, &new)?;
+            fs::rename(&new, link)?;
+        }
+        // Also if it leads there already, because the run before may have stopped here.
         link.parent().map_or(Ok(()), sync_folder)
     };
     lead().map_err(|error| Problem::failed("Installing the programs", error))
@@ -563,5 +563,22 @@ mod tests {
         assert_eq!(only_one(&file).unwrap_err().error, "setup_runs");
         drop(alone);
         fs::remove_file(&file).unwrap();
+    }
+
+    /// The names in a folder change, and nobody can save which ones. A disk that fails is like this.
+    #[test]
+    fn a_link_leads_there_only_once_that_is_saved() {
+        let place = std::env::temp_dir().join(format!("snowblocks-lead-{}", std::process::id()));
+        fs::create_dir(&place).unwrap();
+        let allow = |mode| fs::set_permissions(&place, fs::Permissions::from_mode(mode)).unwrap();
+        let link = place.join("current");
+        allow(0o300);
+        for _ in 0..2 {
+            assert!(lead(&link, Path::new("versions/1.0.0")).is_err());
+            assert_eq!(fs::read_link(&link).unwrap(), Path::new("versions/1.0.0"));
+        }
+        allow(0o700);
+        lead(&link, Path::new("versions/1.0.0")).unwrap();
+        fs::remove_dir_all(&place).unwrap();
     }
 }

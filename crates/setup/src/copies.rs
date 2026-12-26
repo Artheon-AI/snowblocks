@@ -159,10 +159,14 @@ pub(crate) fn settle(folder: &Path) -> io::Result<()> {
 /// done before.
 pub(crate) fn put_back(layout: &Layout, name: &str) -> Result<(), Problem> {
     let copy = layout.data.join(name);
-    if copy.symlink_metadata().is_err() {
-        return Ok(());
-    }
     let put = || {
+        match copy.symlink_metadata() {
+            // The run before may have stopped before this was saved.
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return sync_folder(&layout.data);
+            }
+            found => found?,
+        };
         let database = layout.database();
         let failed = layout.data.join(FAILED);
         // Not there if this was stopped between the two.
@@ -209,5 +213,36 @@ mod tests {
         for other in ["postgres", "postgres.before-", "postgres.before-mine-7"] {
             assert_eq!(made(other), None, "{other}");
         }
+    }
+
+    #[test]
+    fn a_copy_is_back_only_once_that_is_saved() {
+        use std::os::unix::fs::PermissionsExt;
+        let place = std::env::temp_dir().join(format!("snowblocks-back-{}", std::process::id()));
+        let layout = Layout {
+            programs: place.join("programs"),
+            data: place.clone(),
+            settings: place.join("settings"),
+            socket: place.join("run"),
+            whole: None,
+        };
+        for (name, text) in [("postgres", "new"), ("copy", "old")] {
+            fs::create_dir_all(place.join(name)).unwrap();
+            fs::write(place.join(name).join("data"), text).unwrap();
+        }
+        let allow = |mode| fs::set_permissions(&place, fs::Permissions::from_mode(mode)).unwrap();
+        // Whoever cannot even look does not know that it is gone.
+        allow(0o000);
+        assert!(put_back(&layout, "copy").is_err());
+        // Names can change here, and nobody can save which ones. A disk that fails is like this.
+        allow(0o300);
+        for _ in 0..2 {
+            assert!(put_back(&layout, "copy").is_err());
+        }
+        allow(0o700);
+        put_back(&layout, "copy").unwrap();
+        let data = fs::read_to_string(layout.database().join("data"));
+        assert_eq!(data.unwrap(), "old");
+        fs::remove_dir_all(&place).unwrap();
     }
 }

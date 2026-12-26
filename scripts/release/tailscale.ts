@@ -295,10 +295,10 @@ export async function followsTailscale(place: Place, tailscale: StandIn, port: n
 }
 
 /** Removing the server removes our route, or says how if Tailscale does not answer. */
-export async function leavesTailscale(place: Place, tailscale: StandIn) {
+export async function leavesTailscale(place: Place, tailscale: StandIn, port: number) {
   const gone = await server(place, "uninstall --yes");
   assert.deepEqual([gone.left_route, await tailscale.routes()], [null, theirs], gone.said);
-  await works(place, "--connect tailscale --yes");
+  await works(place, `--connect tailscale --port ${String(port)} --yes`);
   await tailscale.stop();
   const text = await place.machine.terminal(command("uninstall"), [["[Y/n]", "y"]], "script");
   assert.equal(text.status, 0, text.output);
@@ -399,6 +399,6 @@ export async function reachesThroughTailscale(place: Place) {
   assert.equal(await ruled(machine, unit), "not-found");
   await followsTailscale(place, tailscale, 3001);
   await signIn(machine, ines);
-  await leavesTailscale(place, tailscale);
+  await leavesTailscale(place, tailscale, 3001);
   await ruled(machine, "test ! -e /etc/snowblocks");
 }

@@ -359,6 +359,6 @@ export async function servesFromThisMac(place: Place) {
   await marksWhatFits(place, tailscale, port);
   await servesThroughTailscale(place, tailscale, { port, reachable: false });
   await followsTailscale(place, tailscale, port);
-  await leavesTailscale(place, tailscale);
+  await leavesTailscale(place, tailscale, port);
   assert.equal((await answers(place, "--connect tailscale")).status, 2);
 }

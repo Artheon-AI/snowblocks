@@ -99,6 +99,7 @@ export function Show({
   field,
   value = valueOf(data, row, path),
   links = false,
+  plain = false,
 }: {
   data: Data;
   row: Row;
@@ -107,6 +108,8 @@ export function Show({
   value?: Value;
   /** On a record's own page, addresses can be followed. */
   links?: boolean;
+  /** In a button, where nothing else can be pressed. */
+  plain?: boolean;
 }): ReactNode {
   if (field.type === "step") return <Step data={data} row={row} id={value} />;
   if (field.type === "check")
@@ -128,12 +131,12 @@ export function Show({
         </span>
       );
     case "record":
-      return <RecordLink to={String(value)} />;
+      return <RecordLink to={String(value)} plain={plain} />;
     case "records": {
       const refs = Array.isArray(value) ? value : [];
       return (
         <span className="flex min-w-0 items-center gap-1.5">
-          {refs[0] && <RecordLink to={refs[0]} className="shrink" />}
+          {refs[0] && <RecordLink to={refs[0]} plain={plain} className="shrink" />}
           {refs.length > 1 && <span className="shrink-0 text-text-3">+{refs.length - 1}</span>}
         </span>
       );

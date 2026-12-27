@@ -233,6 +233,7 @@ export function Guard({
 }
 
 function BlockPage({ place }: { place: Extract<Place, { kind: "block" }> }) {
+  const phone = useDevice() === "phone";
   const blocks = useBlocks();
   const ws = useProto((s) => s.ws);
   const block = blocks.find((entry) => entry.id === place.block);
@@ -269,7 +270,13 @@ function BlockPage({ place }: { place: Extract<Place, { kind: "block" }> }) {
       <PageHeader
         icon={<BlockIcon block={block} className="text-icon" />}
         crumbs={
-          record ? [block.name, ...(section ? [section.name] : [])] : section ? [block.name] : []
+          crm && phone
+            ? []
+            : record
+              ? [block.name, ...(section ? [section.name] : [])]
+              : section
+                ? [block.name]
+                : []
         }
         title={record ? record.title : (section?.name ?? block.name)}
         inline={crm && !record ? <HeaderViews page={section?.id ?? ""} /> : undefined}

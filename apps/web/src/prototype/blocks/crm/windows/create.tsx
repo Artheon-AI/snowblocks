@@ -73,7 +73,7 @@ export function NewRecordWindow({ kind, ask }: { kind: Kind; ask: Ask }) {
     );
   }, [data, kind, name, email, values.domain]);
   const company = recordIn(data, typeof values.company === "string" ? values.company : undefined);
-  const suggested = kind === "deal" && company ? `${company.name} ` : "";
+  const suggested = kind === "deal" && company ? `${company.name}, pilot` : "";
 
   const save = () => {
     const title = name.trim();
@@ -106,7 +106,7 @@ export function NewRecordWindow({ kind, ask }: { kind: Kind; ask: Ask }) {
           setMissing(false);
         }}
         autoFocus
-        placeholder={kind === "deal" ? `${suggested}pilot`.trim() : ""}
+        placeholder={suggested}
         error={missing && "Give it a name."}
       />
       {FIELDS[kind].map((row) => (

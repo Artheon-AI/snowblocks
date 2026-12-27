@@ -106,6 +106,7 @@ function Chosen({
               placeholder || "None"
             ) : (
               <Show
+                plain
                 data={data}
                 row={{
                   key: "draft",

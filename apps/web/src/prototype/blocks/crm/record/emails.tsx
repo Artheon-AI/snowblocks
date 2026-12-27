@@ -14,6 +14,7 @@ import { dayAndTime, whenLabel } from "../dates";
 import { around } from "../derive";
 import { Actor, firstName } from "../marks";
 import { MY_ID, recordIn, sendEmail, type Data, type Email, type Rec } from "../model";
+import { gistOf } from "../values";
 import { canRead, partyOf } from "./activity";
 
 /** Whom an email from this page goes to: the contact, or those of the company or deal. */
@@ -99,7 +100,7 @@ export function Emails({
                     <span className="truncate text-text-2">
                       {from.name.split(" ")[0]}:{" "}
                       {canRead(last)
-                        ? last.body.replace(/^[^\n]*\n+/, "").replaceAll("\n", " ")
+                        ? gistOf(last.body)
                         : `Only ${firstName(last.mailbox)} can read this email.`}
                     </span>
                   )}

@@ -34,20 +34,20 @@ export function TrashWindow() {
             </span>
             <Button
               type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => told(`${rec.name} is back`, restoreRecords([rec.ref]))}
+            >
+              Restore
+            </Button>
+            <Button
+              type="button"
               variant="ghost"
               size="sm"
               className="text-text-2"
               onClick={() => setErase(rec)}
             >
               Erase now
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => told(`${rec.name} is back`, restoreRecords([rec.ref]))}
-            >
-              Restore
             </Button>
           </li>
         ))}

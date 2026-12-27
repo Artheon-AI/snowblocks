@@ -22,7 +22,7 @@ export function Stages({ data, rec }: { data: Data; rec: Rec }) {
       <div
         role="radiogroup"
         aria-label="Stage"
-        className="no-scrollbar flex overflow-x-auto rounded-lg border border-hair-2 bg-card shadow-(--sh-card)"
+        className="flex @max-lg:hidden rounded-lg border border-hair-2 bg-card shadow-(--sh-card)"
       >
         {stages.map((stage, index) => {
           const on = index === at;
@@ -48,6 +48,29 @@ export function Stages({ data, rec }: { data: Data; rec: Rec }) {
             </button>
           );
         })}
+      </div>
+      <div role="radiogroup" aria-label="Stage" className="flex gap-1 @lg:hidden">
+        {stages
+          .filter((stage) => !stage.end)
+          .map((stage, index) => (
+            <button
+              key={stage.id}
+              type="button"
+              role="radio"
+              aria-checked={index === at}
+              aria-label={stage.name}
+              title={stage.name}
+              onClick={() => moveDeals([rec.ref], stage.id)}
+              className="group/stage flex h-6 flex-1 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span
+                className={cn(
+                  "h-1.5 w-full rounded-full bg-(--wash-press) group-hover/stage:bg-text-3",
+                  (index <= at || now?.end === "won") && !(now?.end === "lost") && "bg-foreground/70",
+                )}
+              />
+            </button>
+          ))}
       </div>
       <p className="flex min-h-6 flex-wrap items-center gap-x-3 text-text-2">
         {paused ? (
@@ -85,6 +108,21 @@ export function Stages({ data, rec }: { data: Data; rec: Rec }) {
                 : `${String(days)} ${days === 1 ? "day" : "days"} in ${now?.name ?? "this stage"}`}
             </span>
             <span className="tabular-nums">{now?.chance}% chance</span>
+            <span className="ml-auto flex gap-1.5 @lg:hidden">
+              {stages
+                .filter((stage) => stage.end)
+                .map((stage) => (
+                  <Button
+                    key={stage.id}
+                    variant="outline"
+                    size="xs"
+                    onClick={() => moveDeals([rec.ref], stage.id)}
+                  >
+                    <Dot tone={stage.tone} />
+                    {stage.name}
+                  </Button>
+                ))}
+            </span>
           </>
         )}
       </p>

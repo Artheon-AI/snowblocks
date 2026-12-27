@@ -143,15 +143,25 @@ export function RecordMark({ rec, size = "sm" }: { rec: Rec; size?: MarkSize }) 
 export function RecordLink({
   to,
   mark = true,
+  plain = false,
   className,
 }: {
   to: string;
   mark?: boolean;
+  /** Only its mark and name, inside something that is pressed for another reason. */
+  plain?: boolean;
   className?: string;
 }) {
   const data = useCrm();
   const rec = recordIn(data, to);
   if (!rec) return null;
+  if (plain)
+    return (
+      <span className={cn("inline-flex min-w-0 items-center gap-1.5", className)}>
+        {mark && <RecordMark rec={rec} size="xs" />}
+        <span className="truncate">{rec.name}</span>
+      </span>
+    );
   return (
     <button
       type="button"

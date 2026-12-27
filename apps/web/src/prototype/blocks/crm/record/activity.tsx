@@ -22,7 +22,7 @@ import {
   type Who,
 } from "../model";
 import { fieldAt } from "../schema";
-import { textOf } from "../values";
+import { gistOf, textOf } from "../values";
 
 type Item =
   | { kind: "email"; at: string; id: string; email: Email }
@@ -84,7 +84,7 @@ export function Activity({
         <div
           role="group"
           aria-label="What shows"
-          className="-mx-2 flex flex-wrap gap-0.5 pb-(--space-2)"
+          className="-mx-2 flex flex-wrap gap-0.5 pb-(--space-5)"
         >
           {FILTERS.map(([id, name]) => (
             <button
@@ -206,9 +206,7 @@ function ItemLine({
   const excerpt = (title: string, text: string) => (
     <>
       <span className="font-medium">{title}</span>
-      <span className="line-clamp-2 text-pretty text-text-2">
-        {text.replace(/^(Hi|Hello|Dear|Morning)[^\n]*\n+/, "").replaceAll("\n", " ")}
-      </span>
+      <span className="line-clamp-2 text-pretty text-text-2">{gistOf(text)}</span>
     </>
   );
   // On a company, say which of its contacts or deals it is about.

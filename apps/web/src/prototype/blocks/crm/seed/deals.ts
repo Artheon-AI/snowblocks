@@ -27,9 +27,11 @@ export type DealSeed = {
   /** Days from today of `pausedUntil` and `tryAgain`. */
   paused?: number;
   again?: number;
+  /** How many stages a lost deal went through, three unless said. */
+  got?: number;
 };
 
-type Rest = Partial<Pick<DealSeed, "type" | "source" | "extra" | "paused" | "again">>;
+type Rest = Partial<Pick<DealSeed, "type" | "source" | "extra" | "paused" | "again" | "got">>;
 const deal = (
   id: string,
   name: string,
@@ -328,7 +330,7 @@ export const DEALS: DealSeed[] = [
     [33, 80, -33],
     monthly(120),
     "jonas",
-    { extra: { lostReason: "Price" } },
+    { extra: { lostReason: "Price" }, got: 2 },
   ),
   deal(
     "lindqvist-drivers",
@@ -361,7 +363,7 @@ export const DEALS: DealSeed[] = [
     [70, 110, -70],
     monthly(330),
     "jonas",
-    { type: "Renewal", extra: { lostReason: "Missing feature" } },
+    { type: "Renewal", extra: { lostReason: "Missing feature" }, got: 4 },
   ),
 ];
 
@@ -383,9 +385,9 @@ export const TASKS: [
   ["Agree which shifts the pilot covers", ["deal:vintergatan-pilot"], 6, "jonas"],
   ["Send the price for 14 night teams", ["deal:meridian-nights"], 5, "mara"],
   ["Find out how they plan the second site", ["deal:nordhavn-second"], -1, "mara"],
-  ["Prepare the visit in Oxford", ["deal:bramble-rota"], 12, "priya"],
+  ["Prepare the visit in Oxford", ["deal:bramble-rota"], 21, "priya"],
   ["Send two references from care homes", ["deal:stonecroft-pool"], -5, "priya"],
-  ["Call the head nurse about the rota", ["deal:halcyon-practices"], 9, "priya"],
+  ["Call the head nurse about the rota", ["deal:halcyon-practices"], 7, "priya"],
   ["Pick it up again after the season", ["deal:solvang-export"], 26, "jonas"],
   // About companies and contacts
   ["Write up what Ruben asked about billing", ["company:halden", "person:ruben"], 0, "mara"],

@@ -52,7 +52,16 @@ export function RecordsPage({
   const names = KIND_NAME[kind];
   const label = list ? list.name : names.many;
 
-  const refs = useMemo(() => rows.map((row) => row.rec.ref), [rows]);
+  const refs = useMemo(() => {
+    if (view.layout !== "board") return rows.map((row) => row.rec.ref);
+    // On a board the next one is under the last one, and what has ended is not on it.
+    const stages = list ? list.stages : data.config.all.stages.filter((stage) => !stage.end);
+    return stages.flatMap((stage) =>
+      rows
+        .filter((row) => (row.entry?.stage ?? row.rec.values.stage) === stage.id)
+        .map((row) => row.rec.ref),
+    );
+  }, [rows, view.layout, list, data.config.all.stages]);
   const title = list?.name ?? `${names.many.charAt(0).toUpperCase()}${names.many.slice(1)}`;
   useEffect(() => {
     // The record page has its own place, and leaves this order as it was.
@@ -67,7 +76,6 @@ export function RecordsPage({
   const path = list ? "list.stage" : "stage";
   const lanes: Lane[] = stages.map((stage) => {
     const own = rows.filter((row) => valueOf(data, row, path) === stage.id);
-    // Of what is over, only this month counts on the board.
     const sum = own.reduce((all, row) => all + total(row.rec.values.value), 0);
     return { stage, rows: own, ...(kind === "deal" && sum > 0 ? { sum: euroShort(sum) } : {}) };
   });
@@ -123,7 +131,7 @@ export function RecordsPage({
           <p className="text-text-2">
             {search
               ? `Nothing here says “${search}”.`
-              : `No ${list ? "records" : names.many} fit this view.`}
+              : `No ${names.many} fit this view.`}
           </p>
           <Button
             variant="outline"

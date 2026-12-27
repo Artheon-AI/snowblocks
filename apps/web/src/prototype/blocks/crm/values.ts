@@ -192,3 +192,13 @@ export function readValue(field: Field, text: string): Value {
 }
 
 export const isLate = (day: string | undefined): boolean => day !== undefined && daysTo(day) < 0;
+
+/** The gist of an email or a note on one line, without the greeting and the name under it. */
+export function gistOf(body: string): string {
+  const [first = "", ...rest] = body.trim().split(/\n+/);
+  const greeting = /^(Hi|Hello|Dear|Good morning)\b.*,$/.test(first);
+  const lines = greeting ? rest : [first, ...rest];
+  if (lines.length > 1 && /^\S+$/.test(lines.at(-1) ?? "")) lines.pop();
+  const text = lines.join(" ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}

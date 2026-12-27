@@ -78,11 +78,11 @@ export function Head({
             )}
           />
           {(company ?? title) && (
-            <p className="flex min-w-0 items-center gap-1.5 text-text-2">
-              {title && <span className="truncate">{title}</span>}
-              {title && company && <span className="shrink-0">at</span>}
+            <p className="text-pretty text-text-2">
+              {title}
+              {title && company && " at "}
               {company && (
-                <RecordLink to={company} mark={false} className="shrink-0 text-foreground" />
+                <RecordLink to={company} mark={false} className="inline text-foreground" />
               )}
             </p>
           )}

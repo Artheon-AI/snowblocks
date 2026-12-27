@@ -74,6 +74,16 @@ export function useCrmKeys(section: string): void {
       } else if (key === "e" && ref) {
         done();
         tell("email");
+      } else if (
+        (key === "j" || key === "k" || event.key.startsWith("Arrow")) &&
+        !onRecord &&
+        document.activeElement === document.body
+      ) {
+        // Nothing has the focus yet, so the first row or card gets it.
+        const first = document.querySelector<HTMLElement>("main [role=grid], main [data-card]");
+        if (!first) return;
+        done();
+        first.focus();
       } else if ((key === "j" || key === "k") && onRecord && !store.get().peek) {
         const trail = getTrail();
         const at = trail && ref ? trail.refs.indexOf(ref) : -1;

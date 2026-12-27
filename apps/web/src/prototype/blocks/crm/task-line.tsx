@@ -75,7 +75,7 @@ export function TaskLine({
           type="button"
           aria-label={`Delete ${task.title}`}
           onClick={() => told(`${task.title} is deleted`, deleteTask(task.id))}
-          className="grid size-6 place-items-center rounded-md text-icon opacity-0 outline-none group-hover/task:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring"
+          className="hidden size-6 place-items-center rounded-md text-icon outline-none group-focus-within/task:grid group-hover/task:grid hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           <X className="size-3.5" />
         </button>

@@ -174,7 +174,16 @@ export function strengthOf(data: Data, ref: Ref): Strength {
   const score =
     emails.filter((mail) => recent(mail.at)).length +
     3 * meetings.filter((meeting) => recent(meeting.start)).length;
-  return score === 0 ? "None" : score < 4 ? "Weak" : score < 10 ? "Good" : "Strong";
+  // A conversation that has gone cold counts for less every month.
+  const last = Math.min(
+    91,
+    ...emails.filter((mail) => recent(mail.at)).map((mail) => daysSince(mail.at)),
+    ...meetings
+      .filter((meeting) => recent(meeting.start))
+      .map((meeting) => daysSince(meeting.start)),
+  );
+  const warmth = score / (1 + last / 12);
+  return score === 0 ? "None" : warmth < 2.5 ? "Weak" : warmth < 7 ? "Good" : "Strong";
 }
 
 export const daysInStage = (deal: Rec): number => daysSince(deal.stageSince ?? deal.created);

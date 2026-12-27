@@ -315,15 +315,18 @@ function labs(): Data {
             : "They plan in spreadsheets and lose a day a week to it. Interested, not in a hurry.",
         );
     }
-    if (company.next !== undefined)
+    if (company.next !== undefined) {
+      // Nobody meets between Christmas and the first days of January.
+      const next = company.next >= 8 && company.next <= 18 ? company.next + 12 : company.next;
       build.meet(
         `Call with ${name}, ${company.name}`,
-        at(company.next, "10:30"),
+        at(next, "10:30"),
         30,
         [owner, first],
         "Video",
         [`company:${company.id}`],
       );
+    }
   }
 
   const order = ["new", "meeting", "proposal", "negotiation"];
@@ -363,7 +366,7 @@ function labs(): Data {
     const reached = order.indexOf(deal.stage);
     const path =
       reached === -1
-        ? [...order.slice(0, deal.stage === "won" ? 4 : 3), deal.stage]
+        ? [...order.slice(0, deal.stage === "won" ? 4 : (deal.got ?? 3)), deal.stage]
         : order.slice(0, reached + 1);
     for (let step = 1; step < path.length; step += 1) {
       const share = (path.length - 1 - step) / Math.max(1, path.length - 1);

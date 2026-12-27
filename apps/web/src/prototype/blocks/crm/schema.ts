@@ -204,7 +204,7 @@ const by = (path: string, dir: Sort["dir"] = "up"): Sort[] => [{ field: path, di
 const SUMS: Record<string, Calc> = { name: "count", value: "sum" };
 
 const COMPANY = ["name", "status", "owner", "value", "last", "next", "strength", "industry"];
-const PERSON = ["name", "title", "company", "company.status", "email", "last", "strength", "owner"];
+const PERSON = ["name", "title", "company", "status", "email", "last", "strength", "owner"];
 const DEAL = ["name", "stage", "value", "step", "close", "owner", "days", "type"];
 const OPEN = where("stage", "not", ["won", "lost"]);
 
@@ -228,7 +228,7 @@ export const READY_VIEWS: View[] = [
   }),
   view("contacts", "all", "All contacts", PERSON, { sort: by("last", "down") }),
   view("contacts", "customers", "At customers", PERSON, {
-    filters: [where("company.status", "is", ["customer"])],
+    filters: [where("status", "is", ["customer"])],
     sort: by("company"),
   }),
   view("contacts", "quiet", "Not heard from in 60 days", PERSON, {

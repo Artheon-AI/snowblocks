@@ -6,7 +6,7 @@ Date: 2026-12-27. Status: accepted.
 
 [Native blocks](../../GLOSSARY.md) were meant to be independent apps that hand each other data by copy and paste, import and links. That lets a team take one and leave the rest. It also means that Booking, Outreach and Projects would each need their own idea of who a customer is, and that a founder has to connect them. Saving that work is why a small team buys a suite.
 
-Nothing of this is built yet. This record guides the first native blocks, and it can change with what we learn from them.
+Nothing of this is built yet. This record guides the first native blocks, and it can change with what we learn from them. [ADR 14](0014-groundwork-of-native-blocks.md) says how it works underneath.
 
 ## Decision
 

@@ -85,6 +85,7 @@ export function RunLine({ of: ref }: { of?: string }) {
       </Button>
       {!working && (
         <Button
+          data-changes
           variant={ref ? "ghost" : "outline"}
           size="sm"
           onClick={() =>
@@ -179,6 +180,7 @@ export function RunWindow({ id, refs }: { id: string | undefined; refs: string[]
         <DialogFooter>
           {!run.undone && !refs && (
             <Button
+              data-changes
               variant="outline"
               onClick={() => {
                 takeBack(run);
@@ -195,7 +197,7 @@ export function RunWindow({ id, refs }: { id: string | undefined; refs: string[]
               closeOverlay();
             }}
           >
-            {refs || run.undone ? "Done" : "Keep them"}
+            {refs || run.undone ? "Done" : "Keep the changes"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -237,6 +239,7 @@ function Changed({ data, rec, entries }: { data: Data; rec: Rec; entries: Entry[
                   <span className="shrink-0 text-text-3">Changed since</span>
                 ) : (
                   <button
+                    data-changes
                     type="button"
                     aria-label={`Undo ${field.name.toLowerCase()} of ${rec.name}`}
                     onClick={() =>

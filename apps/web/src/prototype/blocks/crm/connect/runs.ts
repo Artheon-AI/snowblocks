@@ -18,11 +18,11 @@ export type Run = {
   undone: boolean;
 };
 
-const known = new WeakMap<Data["history"], Run[]>();
+const known = new WeakMap<Data["history"], { tasks: unknown; notes: unknown; runs: Run[] }>();
 /** The newest first. */
 export function runsIn(data: Data): Run[] {
   const cached = known.get(data.history);
-  if (cached) return cached;
+  if (cached?.tasks === data.tasks && cached.notes === data.notes) return cached.runs;
   const runs = new Map<string, Run>();
   for (const entry of Object.values(data.history)) {
     const { run } = entry.who;
@@ -52,7 +52,7 @@ export function runsIn(data: Data): Run[] {
     if (one) one.added += 1;
   }
   const all = [...runs.values()].sort((a, b) => b.at.localeCompare(a.at));
-  known.set(data.history, all);
+  known.set(data.history, { tasks: data.tasks, notes: data.notes, runs: all });
   return all;
 }
 

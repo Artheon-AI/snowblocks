@@ -231,7 +231,7 @@ function Body({ data, rec, mode }: { data: Data; rec: Rec; mode: Mode }) {
       </div>
       <div className="flex min-h-0 flex-1">
         <div className="@container flex min-w-0 flex-1 flex-col">
-          <TabRow tabs={tabs} tab={tab} onTab={setTab} />
+          <TabRow tabs={tabs} tab={tab} onTab={setTab} wide />
           <div className="relative min-h-0 flex-1 overflow-y-auto px-(--space-6) pt-(--space-5) pb-(--space-10)">
             <div className="mx-auto flex max-w-3xl flex-col gap-(--space-5)">
               <RunLine of={rec.ref} />
@@ -253,7 +253,17 @@ function Body({ data, rec, mode }: { data: Data; rec: Rec; mode: Mode }) {
   );
 }
 
-function TabRow({ tabs, tab, onTab }: { tabs: Tab[]; tab: string; onTab: (id: string) => void }) {
+function TabRow({
+  tabs,
+  tab,
+  onTab,
+  wide = false,
+}: {
+  tabs: Tab[];
+  tab: string;
+  onTab: (id: string) => void;
+  wide?: boolean;
+}) {
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => {
     row.current
@@ -273,7 +283,10 @@ function TabRow({ tabs, tab, onTab }: { tabs: Tab[]; tab: string; onTab: (id: st
         onTab(next.id);
         row.current?.querySelector<HTMLElement>(`[data-tab="${next.id}"]`)?.focus();
       }}
-      className="no-scrollbar sticky top-0 z-10 flex h-[calc(var(--ctl-lg)+4px)] shrink-0 items-stretch gap-(--space-4) overflow-x-auto border-b border-hair bg-panel px-(--space-6) @max-2xl:px-(--space-4)"
+      className={cn(
+        "no-scrollbar sticky top-0 z-10 flex h-[calc(var(--ctl-lg)+4px)] shrink-0 items-stretch gap-(--space-4) overflow-x-auto border-b border-hair bg-panel",
+        wide ? "px-(--space-6)" : "px-(--space-4)",
+      )}
     >
       {tabs.map((entry) => {
         const on = entry.id === tab;

@@ -40,18 +40,20 @@ export function RowMenu({
         <>
           <ContextMenuGroup>
             <OpenItems of={first.rec.ref} />
-            <ContextMenuItem
-              onClick={() =>
-                void navigator.clipboard?.writeText(first.rec.name).catch(() => undefined)
-              }
-            >
-              <Copy /> Copy name
-            </ContextMenuItem>
           </ContextMenuGroup>
-          <ContextMenuSeparator data-changes />
+          <ContextMenuSeparator />
         </>
       )}
       <ContextMenuGroup>
+        {single && (
+          <ContextMenuItem
+            onClick={() =>
+              void navigator.clipboard?.writeText(first.rec.name).catch(() => undefined)
+            }
+          >
+            <Copy /> Copy name
+          </ContextMenuItem>
+        )}
         <ContextMenuSub>
           <ContextMenuSubTrigger data-changes>
             <ListPlus /> Add{what} to a list

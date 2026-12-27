@@ -292,6 +292,7 @@ export function DealCard({
   };
   const before = rec.lostBefore;
   const names = "line-clamp-2 text-pretty wrap-break-word";
+  const monthly = has("value") && isMoney(value) ? value.monthly : 0;
   return (
     <ContextMenu>
       <ContextMenuTrigger
@@ -347,18 +348,24 @@ export function DealCard({
                 </span>
               )}
             </span>
-            <span className="flex min-h-5 items-start gap-2">
-              <span className={cn("min-w-0 flex-1 text-text-2", names)} title={rest}>
-                {rest}
-              </span>
-              <span className="relative flex h-5 shrink-0 items-center justify-end">
-                <span className={cn("flex items-center gap-1.5", AWAY)}>
-                  {has("value") && isMoney(value) && value.monthly > 0 && (
-                    <span className="text-xs text-text-3 tabular-nums">
-                      {euro(value.monthly)} a month
-                    </span>
-                  )}
+            {/* What does not fit beside the rest of the name stands under it. */}
+            <span
+              className={cn(
+                "flex min-h-5 flex-wrap items-start gap-x-2",
+                !rest && !monthly && "sm:pointer-fine:-mt-5",
+              )}
+            >
+              {rest && (
+                <span className={cn("min-w-0 grow text-text-2", names)} title={rest}>
+                  {rest}
                 </span>
+              )}
+              <span className="relative ml-auto flex h-5 shrink-0 items-center justify-end">
+                {monthly > 0 && (
+                  <span className={cn("text-xs text-text-3 tabular-nums", AWAY)}>
+                    {euro(monthly)} a month
+                  </span>
+                )}
                 <span
                   className={cn(
                     "absolute -right-1.5 bg-card pointer-coarse:static pointer-coarse:-mr-1.5 pointer-coarse:ml-1 pointer-coarse:bg-transparent max-sm:static max-sm:bg-transparent max-sm:-mr-1.5 max-sm:ml-1",
@@ -392,7 +399,7 @@ export function DealCard({
         )}
         {before && !stage?.end && (
           <p className="flex items-start gap-2 text-text-2">
-            <RotateCcw className="mx-0.5 mt-[3px] size-3 shrink-0 text-icon" aria-hidden />
+            <RotateCcw className="mx-1 mt-[3px] size-3 shrink-0 text-icon" aria-hidden />
             <span className="line-clamp-2">
               Lost before{before.reason ? `: ${before.reason.toLowerCase()}` : ""}
             </span>

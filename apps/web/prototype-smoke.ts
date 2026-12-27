@@ -1771,7 +1771,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     steps: [
       (page) => page.locator('[data-view]:has-text("Won")').click({ button: "right" }),
       click('[role=menuitem]:has-text("Duplicate")'),
-      expectVisible('[data-view] [aria-current=page]:has-text("Won, copy")'),
+      expectVisible('[data-view] [aria-current=true]:has-text("Won, copy")'),
       async (page) => {
         const from = await page.locator('[data-view]:has-text("Won, copy")').boundingBox();
         const to = await page.locator('[data-view]:has-text("Pipeline")').boundingBox();

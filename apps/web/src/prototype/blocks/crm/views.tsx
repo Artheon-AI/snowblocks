@@ -96,7 +96,7 @@ function AllViews({ state }: { state: ViewState }) {
       >
         <ChevronDown />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-60">
+      <DropdownMenuContent align="end" className="w-72">
         {groupsOf(state.views).map((group, index) => (
           <DropdownMenuGroup key={group.name ?? ""}>
             {index > 0 && <DropdownMenuSeparator />}
@@ -116,7 +116,7 @@ function AllViews({ state }: { state: ViewState }) {
 }
 
 const TAB =
-  "relative flex h-full max-w-56 min-w-0 items-center gap-1.5 rounded-sm text-text-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_svg]:shrink-0 [&_svg]:text-icon";
+  "relative flex h-full max-w-56 min-w-0 scroll-mx-10 items-center gap-1.5 rounded-sm text-text-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_svg]:shrink-0 [&_svg]:text-icon";
 
 /**
  * The views as a row of tabs over the table. The open one has its menu under its name, and each has
@@ -136,7 +136,7 @@ function ViewTabs({ page, state }: { page: PageId; state: ViewState }) {
 
   useEffect(() => {
     strip.current
-      ?.querySelector("[aria-current=page]")
+      ?.querySelector("[aria-current=true]")
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [saved.id, names]);
   useLayoutEffect(() => {
@@ -256,7 +256,7 @@ function ViewTabs({ page, state }: { page: PageId; state: ViewState }) {
                       render={
                         <button
                           type="button"
-                          aria-current="page"
+                          aria-current="true"
                           title={view.name}
                           className={cn(
                             TAB,

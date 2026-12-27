@@ -157,7 +157,7 @@ export function Head({
           Log a call
         </Button>
       )}
-      <More data={data} rec={rec} mode={mode} onDo={onDo} />
+      <More data={data} rec={rec} mode={mode} onDo={onDo} wide={wide} />
     </div>
   );
   return (
@@ -194,11 +194,14 @@ function More({
   rec,
   mode,
   onDo,
+  wide,
 }: {
   data: Data;
   rec: Rec;
   mode: "peek" | "page" | "modal";
   onDo: (what: Do) => void;
+  /** There is room for a call beside the menu. */
+  wide: boolean;
 }) {
   const { ws } = store.get();
   const kind = KIND_NAME[rec.kind];
@@ -213,10 +216,12 @@ function More({
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem data-changes onClick={() => onDo("call")}>
-            <PhoneCall />
-            Log a call
-          </DropdownMenuItem>
+          {!wide && (
+            <DropdownMenuItem data-changes onClick={() => onDo("call")}>
+              <PhoneCall />
+              Log a call
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             onClick={() =>
               copyText(`${window.location.origin}/${ws}/crm/${kind.page}/${rec.ref}`, "Link copied")

@@ -23,6 +23,13 @@
       "source": "anthropics/skills",
       "sourceType": "github"
     },
+    "icon-design": {
+      "commit": "da41f91f2d72e467571eb4332a8c0d113279b795",
+      "computedHash": "8f4b81d2f4f1f1638abcec337bbc277f897fc92dab14424eea80eda49ab55f34",
+      "skillPath": "skills/icon-design/SKILL.md",
+      "source": "Jaksenc/icon-design",
+      "sourceType": "github"
+    },
     "impeccable": {
       "commit": "c4e8ace6101d33025a047676096752e8d470cc74",
       "computedHash": "b8aa2b17eacffd2d44122e1fe104c456d1998e3a8272a8ad33329980e9b2113a",

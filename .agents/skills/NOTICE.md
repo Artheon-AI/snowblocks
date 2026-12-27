@@ -2,6 +2,8 @@
 
 For the skills in this folder that come from other projects. [skills.md](../../docs/agents/skills.md) says which these are and where they come from.
 
+`icon-design` is licensed under the [MIT License](icon-design-LICENSE.txt).
+
 `impeccable` and `frontend-design` are licensed under the Apache License, Version 2.0. The full text is in [frontend-design/LICENSE.txt](frontend-design/LICENSE.txt).
 
 `shadcn`, `correct`, `create-verification-skill` and `maintain-verification-skill` are licensed under the MIT License. The notice below applies to all four, the first copyright line to `shadcn` and the second to the others.

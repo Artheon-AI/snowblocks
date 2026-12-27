@@ -95,7 +95,7 @@ function Today() {
           return task ? <TaskLine key={id} task={task} /> : null;
         })}
       </ul>
-      <Button variant="ghost" className="self-start" onClick={() => go("b/crm/tasks")}>
+      <Button variant="ghost" className="-ml-2.5 self-start" onClick={() => go("b/crm/tasks")}>
         All tasks
         <ArrowRight data-icon="inline-end" />
       </Button>

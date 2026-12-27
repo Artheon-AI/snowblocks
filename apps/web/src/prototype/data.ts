@@ -696,10 +696,10 @@ const RECORDS: RecordItem[] = [
     [
       ["Fit", "Strong, 88"],
       ["List", "Warehouse operators, Nordics"],
-      ["Status", "To review"],
+      ["Status", "In CRM"],
     ],
     [],
-    { status: "To review", updated: "Today" },
+    { status: "In CRM", updated: "Today" },
   ),
   rec(
     "labs",
@@ -712,10 +712,10 @@ const RECORDS: RecordItem[] = [
     [
       ["Fit", "Good, 74"],
       ["List", "Food distribution, UK"],
-      ["Status", "To review"],
+      ["Status", "In CRM"],
     ],
     [],
-    { status: "To review", updated: "Today" },
+    { status: "In CRM", updated: "Today" },
   ),
   rec(
     "labs",
@@ -728,10 +728,10 @@ const RECORDS: RecordItem[] = [
     [
       ["Fit", "Weak, 41"],
       ["List", "Seed-stage fintech"],
-      ["Status", "To review"],
+      ["Status", "In CRM"],
     ],
     [],
-    { status: "To review", updated: "Yesterday" },
+    { status: "In CRM", updated: "Yesterday" },
   ),
   // ---- outreach, booking, projects, knowledge, automations
   rec(

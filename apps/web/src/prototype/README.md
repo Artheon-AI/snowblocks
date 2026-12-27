@@ -9,8 +9,8 @@ The shell borrows its layout from Discord. Blocks stand in a rail where Discord 
 Open [all nine blocks beside external apps](http://127.0.0.1:5173/prototype?panel=icons&scenario=suite) or choose **Icons** in the bottom bar. The [original comparison](https://github.com/Artheon-AI/snowblocks/commit/2a33bda741f69ddfb2a6b1b9fac34a42d09ed9ca) preserves all 42 sets.
 
 - The [marks](../../public/marks) are filled silhouettes with transparent cutouts. A white sign fills 60% of a solid Station tile with the standard corners and raised edge. Tabs and small rows keep the plate.
-- Home, Inbox and Settings use filled signs. CRM stays below Inbox on a plain button and uses its blue plate elsewhere. Leads uses the search glass, Automations the repeat arrows and Outreach the envelope. Content uses the pen and Knowledge the open book.
-- Pick a Projects icon. Each row previews one design at rail, compact and tab sizes. **Pin look** remembers the icon until reload. **Swap** exchanges it with the current icon. Press **0** to flip themes. Copy the address to share the current choices.
+- Home, Inbox and Settings use filled signs. CRM stays below Inbox on a plain button and uses its blue plate elsewhere. Leads uses the search glass, Automations the repeat arrows and Outreach the envelope. Content uses the pen, Knowledge the open book and Projects the checklist.
+- Pick an icon each for Booking and Advertising. Each row previews one design at rail, compact and tab sizes. **Pin look** remembers the pair until reload. **Swap** exchanges it with the current pair. Press **0** to flip themes. Copy the address to share the current choices.
 
 ## The live app and what comes next
 

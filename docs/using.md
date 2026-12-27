@@ -14,7 +14,8 @@ If the address begins with `http://127.0.0.1`, Snowblocks runs only for that mac
 
 | Role | What it adds |
 | --- | --- |
-| Viewer and Editor | Open the blocks of the workspace, arrange their own rail, and add personal blocks. Both can do the same today, until there are blocks with content to edit |
+| Viewer | Open the blocks of the workspace, see its contacts, arrange their own rail, and add personal blocks |
+| Editor | Add and change contacts |
 | Admin | Add, edit and remove blocks for everyone, rename the workspace, and invite, change and remove Editors and Viewers |
 | Owner | Everything, also with Admins. Hands over or deletes the workspace. There is always exactly one |
 
@@ -28,6 +29,14 @@ A block stands for an app that your team uses. It opens the app in a new tab and
 - **Sharing is for good.** The Owner and Admins can give a personal block of theirs to everyone. It never becomes personal again.
 - **Your rail is yours.** Order, folders and what you take off it change nothing for others, and follow you to each device.
 - **Removing a block** takes it away from everyone. The app and its data stay as they are.
+
+## Contacts
+
+A workspace keeps the people it knows. Today you reach them in a terminal and through your agent, and a screen for them follows. `snowblocks record --help` shows the commands.
+
+- **Several people can edit one contact.** Different fields are all saved. If somebody changed the same field after you read it, nothing of yours is saved, and you see both values.
+- **An email address belongs to one contact.** Another one with it is refused, and you hear who has it.
+- **The history stays.** It names who changed what, and which agent did it for them. Every member of the workspace can read it.
 
 ## Invite people
 
@@ -45,7 +54,7 @@ All three are at the end of **Settings → Workspace**.
 
 - **Transfer.** The new Owner has everything at once, and the former one becomes an Admin. Only the new Owner can give it back. Open invitations for Admins stop working until the new Owner replaces them.
 - **Leave.** You lose access at once, together with your rail and your personal blocks. Blocks that you added for everyone stay. The Owner has to transfer the workspace first, or delete it.
-- **Delete.** Blocks, rails, memberships and invitations are gone for good. Accounts, other workspaces and the apps behind the blocks stay. An earlier [copy of the database](restore.md) still has the workspace.
+- **Delete.** Blocks, contacts with their history, rails, memberships and invitations are gone for good. Accounts, other workspaces and the apps behind the blocks stay. An earlier [copy of the database](restore.md) still has the workspace.
 
 ## Changes by several people
 

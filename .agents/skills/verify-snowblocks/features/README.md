@@ -12,6 +12,7 @@
 | [Invitations and members](invitations-and-members.md) | Inviting, joining, roles, removing someone |
 | [Adding apps](adding-apps.md) | The window behind the plus: several apps at once, their own app, what is off the rail |
 | [Blocks and personal layouts](blocks-and-layouts.md) | Adding, opening, editing and removing blocks, folders and order, live changes |
+| [Contacts](contacts.md) | Adding, editing, listing and following the people a workspace knows, and who changed them |
 | [Connecting the desktop app](desktop-connection.md) | Approving the app, its session, several instances |
 | [Snowblocks on this machine](this-machine.md) | Setting it up from the desktop app, starting at login, stopping and removing it |
 | [Agents](agents.md) | Letting a program work as its person, what it can do and what ends that |

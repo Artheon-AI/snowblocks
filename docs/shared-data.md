@@ -139,7 +139,7 @@ A page needs no code of its own for any of these. It has to use the two files ab
 
 The sync engine is for the records of every block, as [ADR 3](adr/0003-synchronize-working-data.md) says. Today it only knows lists that a page holds whole, with one position for all changes in a workspace. 100 blocks are about 15 KB. Contacts, leads and messages do not fit that yet, for three reasons: changes in a workspace are written one at a time, each one wakes everyone who has it open, and a page that is more than 200 changes behind reads everything again.
 
-So the engine grows with the CRM, in two steps. None of it is built.
+So the engine grows with the CRM, in two steps. The server has the saves, the history, the list by name and the news of a change. The page has none of it yet.
 
 **First, lists of any size.** This comes with the first screens of the CRM.
 
@@ -147,6 +147,17 @@ So the engine grows with the CRM, in two steps. None of it is built.
 - An edit shows at once and follows the same rules as today. It names its operation, and for each field the value that it replaces.
 - Every kind of record has [one way to be saved](adr/0018-how-records-are-saved.md), for people, agents, imports and automations. It takes a revision and no position, and does not hold up anyone who changes something else.
 - An open list follows the changes of others, and holds still while someone selects or edits in it.
+
+### Add a kind of record to the CRM
+
+[records](../apps/server/src/records.rs) is the engine. It saves, lists, tells and remembers every kind the same way, and names none. [contacts.rs](../apps/server/src/crm/contacts.rs) is the example to copy for what a kind brings along:
+
+1. Its table, with `version`, and its `Kind`: the names of its fields and what they accept, which of them identify somebody, and the SQL that locks, reads, writes and lists it. Lock with `FOR NO KEY UPDATE`, in the order of the IDs.
+2. Its place in [crm.rs](../apps/server/src/crm.rs), which gives the engine all kinds. Their order there is the order of the locks.
+3. The kind in `record.rs` of [crates/actions](../crates/actions/src/record.rs), which is one group of commands and tools for all of them.
+4. Its writers in [race/records.rs](../apps/server/src/database_tests/race/records.rs), and what it does while a workspace is deleted in [overlap.rs](../apps/server/src/database_tests/overlap.rs).
+
+Never write `record_revisions`, `record_changes` or `changed_records` yourself. `just check-sql` lets only [save.rs](../apps/server/src/records/save.rs) do that, and refuses an engine that names a kind. The history has the ID of another record and never its name.
 
 **Later, a copy on the device** of what stays small enough, such as contacts, companies and deals. Lists then open at once, also on a bad connection. Leads, messages and timelines stay with the server, except for what was opened. Measure with the real CRM before building it.
 

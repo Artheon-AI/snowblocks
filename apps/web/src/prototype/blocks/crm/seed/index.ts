@@ -366,6 +366,28 @@ function labs(): Data {
         ...(links ? { links } : {}),
       },
     );
+    const made = build.data.records[ref];
+    if (made && deal.roles)
+      made.roles = Object.fromEntries(
+        Object.entries(deal.roles).map(([who, role]) => [`person:${who}`, role]),
+      );
+    if (made && deal.before) {
+      const { reason, note, days } = deal.before;
+      made.lostBefore = { reason, note, on: at(-days), from: "meeting" };
+      const turn = (day: number, from: string, to: string) =>
+        build.log({
+          ref,
+          at: at(-day, "11:05"),
+          who: member(deal.owner),
+          what: "changed",
+          field: "stage",
+          from,
+          to,
+        });
+      turn(deal.added - 12, "new", "meeting");
+      turn(days, "meeting", "lost");
+      turn(deal.since, "lost", deal.stage);
+    }
     // The way it came, one stage after another.
     const reached = order.indexOf(deal.stage);
     const path =

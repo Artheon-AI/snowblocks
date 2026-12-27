@@ -161,33 +161,36 @@ export function useCardDrag({
   );
 
   /** One step of the board and the column near their edges, for as long as a card is held there. */
-  const drift = useCallback(() => {
-    const state = now.current;
-    if (!state.held || state.landing) return;
-    const speed = (near: number) => Math.ceil((Math.min(EDGE, EDGE - near) / EDGE) ** 1.6 * 16);
-    const board = box.current;
-    if (board) {
-      const edge = board.getBoundingClientRect();
-      const before = board.scrollLeft;
-      if (state.x > edge.right - EDGE) board.scrollLeft += speed(edge.right - state.x);
-      else if (state.x < edge.left + EDGE) board.scrollLeft -= speed(state.x - edge.left);
-      const list = state.over
-        ? board.querySelector<HTMLElement>(
-            `[data-lane="${CSS.escape(state.over.lane)}"] [data-cards]`,
-          )
-        : null;
-      let moved = board.scrollLeft !== before;
-      if (list) {
-        const rect = list.getBoundingClientRect();
-        const top = list.scrollTop;
-        if (state.y > rect.bottom - EDGE) list.scrollTop += speed(rect.bottom - state.y);
-        else if (state.y < rect.top + EDGE / 2) list.scrollTop -= speed(state.y - rect.top);
-        moved ||= list.scrollTop !== top;
+  const drift = useCallback(
+    function again() {
+      const state = now.current;
+      if (!state.held || state.landing) return;
+      const speed = (near: number) => Math.ceil((Math.min(EDGE, EDGE - near) / EDGE) ** 1.6 * 16);
+      const board = box.current;
+      if (board) {
+        const edge = board.getBoundingClientRect();
+        const before = board.scrollLeft;
+        if (state.x > edge.right - EDGE) board.scrollLeft += speed(edge.right - state.x);
+        else if (state.x < edge.left + EDGE) board.scrollLeft -= speed(state.x - edge.left);
+        const list = state.over
+          ? board.querySelector<HTMLElement>(
+              `[data-lane="${CSS.escape(state.over.lane)}"] [data-cards]`,
+            )
+          : null;
+        let moved = board.scrollLeft !== before;
+        if (list) {
+          const rect = list.getBoundingClientRect();
+          const top = list.scrollTop;
+          if (state.y > rect.bottom - EDGE) list.scrollTop += speed(rect.bottom - state.y);
+          else if (state.y < rect.top + EDGE / 2) list.scrollTop -= speed(state.y - rect.top);
+          moved ||= list.scrollTop !== top;
+        }
+        if (moved) look();
       }
-      if (moved) look();
-    }
-    state.frame = requestAnimationFrame(drift);
-  }, [look]);
+      state.frame = requestAnimationFrame(again);
+    },
+    [look],
+  );
 
   const lift = useCallback(() => {
     const state = now.current;

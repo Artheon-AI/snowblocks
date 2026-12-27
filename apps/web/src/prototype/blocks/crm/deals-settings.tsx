@@ -1,7 +1,7 @@
 // PROTOTYPE ONLY. The pipeline's set-up: its stages with their chance and how long a deal should stay,
 // and the reasons for losing. The settings of the CRM show it, and a window over the board.
 import { Plus, X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -129,22 +129,23 @@ export function DealsSettings({
   const data = useCrm();
   const { stages, lostReasons } = data.config.all;
   const [going, setGoing] = useState<Going | null>(null);
-  const [focus, setFocus] = useState<string | null>(start ?? null);
+  const focus = useRef<string | null>(start ?? null);
   const box = useRef<HTMLDivElement>(null);
   const deals = recordsOf(data, "deal");
   const open = stages.filter((stage) => !stage.end);
   const ends = stages.filter((stage) => stage.end);
   const inStage = (id: string) => deals.filter((deal) => deal.values.stage === id).length;
   const because = (id: string) => deals.filter((deal) => deal.values.lostReason === id).length;
-  useEffect(() => {
-    if (!focus) return;
-    const input = box.current?.querySelector<HTMLInputElement>(
-      `[data-line="${CSS.escape(focus)}"]`,
-    );
-    input?.focus();
-    input?.select();
-    setFocus(null);
-  }, [focus]);
+  useLayoutEffect(() => {
+    const id = focus.current;
+    const input = id
+      ? box.current?.querySelector<HTMLInputElement>(`[data-line="${CSS.escape(id)}"]`)
+      : undefined;
+    if (!input) return;
+    input.focus();
+    input.select();
+    focus.current = null;
+  });
 
   const setStages = (next: Stage[]) =>
     setConfig("Changed the stages", { stages: [...next, ...ends] });
@@ -182,12 +183,12 @@ export function DealsSettings({
         chance: last?.chance ?? 50,
       },
     ]);
-    setFocus(id);
+    focus.current = id;
   };
   const addReason = () => {
     const id = newId("reason");
     setReasons([...lostReasons, { id, name: "New reason" }]);
-    setFocus(id);
+    focus.current = id;
   };
   const take = (what: Going) => {
     const name = (what.of === "stage" ? stages : lostReasons).find(
@@ -204,7 +205,7 @@ export function DealsSettings({
   const pipeline = (
     <>
       <div className="flex items-center gap-1.5 pt-(--space-3) pb-1 text-xs text-text-2">
-        <span className="flex-1">Stage</span>
+        <span className="flex-1" />
         <span className="w-19 shrink-0 pl-1">Chance</span>
         <span className="w-19 shrink-0 pl-1">At most</span>
         <span className="w-7 shrink-0" />

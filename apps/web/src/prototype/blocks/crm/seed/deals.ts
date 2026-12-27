@@ -27,11 +27,17 @@ export type DealSeed = {
   /** Days from today of `pausedUntil` and `tryAgain`. */
   paused?: number;
   again?: number;
+  /** It was lost before, so many days ago, and is open again. */
+  before?: { reason: string; note: string; days: number };
+  /** Contacts and what they do in the deal. */
+  roles?: Record<string, string>;
   /** How many stages a lost deal went through, three unless said. */
   got?: number;
 };
 
-type Rest = Partial<Pick<DealSeed, "type" | "source" | "extra" | "paused" | "again" | "got">>;
+type Rest = Partial<
+  Pick<DealSeed, "type" | "source" | "extra" | "paused" | "again" | "got" | "before" | "roles">
+>;
 const deal = (
   id: string,
   name: string,
@@ -77,9 +83,10 @@ export const DEALS: DealSeed[] = [
     "tarn",
     [],
     "new",
-    [6, 6, 89],
+    [6, 210, 89],
     monthly(280),
     "mara",
+    { before: { reason: "Timing", note: "The second hall opened later than planned.", days: 150 } },
   ),
   deal(
     "bramble-rota",
@@ -187,7 +194,7 @@ export const DEALS: DealSeed[] = [
     [6, 22, 35],
     once(18_000),
     "mara",
-    { source: "Leads" },
+    { source: "Leads", roles: { ines: "Decides", ruben: "Uses it" } },
   ),
   deal(
     "ashgrove-seats",
@@ -320,6 +327,72 @@ export const DEALS: DealSeed[] = [
     monthly(620, 900),
     "jonas",
   ),
+  deal(
+    "tidemill-plants",
+    "Tidemill Laundry, two plants",
+    "tidemill",
+    [],
+    "won",
+    [28, 88, -28],
+    monthly(410),
+    "priya",
+    { source: "Outreach" },
+  ),
+  deal(
+    "corran-ferries",
+    "Corran Marine, ferry crews",
+    "corran",
+    [],
+    "won",
+    [78, 150, -78],
+    monthly(560),
+    "jonas",
+    { source: "Referral" },
+  ),
+  deal(
+    "pellworm-nights",
+    "Pellworm Dairy, night crew",
+    "pellworm",
+    [],
+    "won",
+    [104, 170, -104],
+    monthly(480, 600),
+    "priya",
+    { source: "Outreach" },
+  ),
+  deal(
+    "rivetworks-line",
+    "Rivetworks, second line",
+    "rivetworks",
+    [],
+    "won",
+    [131, 176, -131],
+    monthly(390),
+    "mara",
+    { type: "Expansion", source: "Event" },
+  ),
+  deal(
+    "tessel-islands",
+    "Tessel Bakeries, island shops",
+    "tessel",
+    [],
+    "won",
+    [172, 230, -172],
+    monthly(270),
+    "priya",
+    { source: "Event" },
+  ),
+  deal(
+    "brightwater-first",
+    "Brightwater Health, first three clinics",
+    "brightwater",
+    [],
+    "won",
+    [236, 300, -236],
+    monthly(900),
+    "priya",
+    { source: "Referral" },
+  ),
   // ---- Lost
   deal(
     "marlow-studio",
@@ -352,7 +425,13 @@ export const DEALS: DealSeed[] = [
     [20, 50, -20],
     monthly(1400),
     "jonas",
-    { source: "Leads", extra: { lostReason: "Chose another product" } },
+    {
+      source: "Leads",
+      extra: {
+        lostReason: "Chose another product",
+        lostNote: "They wanted the gates and the shifts from one supplier.",
+      },
+    },
   ),
   deal(
     "copperline-return",
@@ -364,6 +443,63 @@ export const DEALS: DealSeed[] = [
     monthly(330),
     "jonas",
     { type: "Renewal", extra: { lostReason: "Missing feature" }, got: 4 },
+  ),
+  deal(
+    "marisol-homes",
+    "Marisol Limpieza, holiday homes",
+    "marisol",
+    [],
+    "lost",
+    [37, 70, -37],
+    monthly(240),
+    "mara",
+    {
+      source: "Import",
+      extra: {
+        lostReason: "Price",
+        lostNote: "A shared calendar costs them nothing. Ask again before the summer season.",
+      },
+      again: 75,
+    },
+  ),
+  deal(
+    "cinderford-cutters",
+    "Cinderford Tiles, cutting shop",
+    "cinderford",
+    [],
+    "lost",
+    [41, 73, -41],
+    monthly(190),
+    "jonas",
+    { source: "Import", extra: { lostReason: "No answer" }, got: 2 },
+  ),
+  deal(
+    "kingfisher-runs",
+    "Kingfisher Coaches, school runs",
+    "kingfisher",
+    [],
+    "lost",
+    [48, 74, -48],
+    monthly(380),
+    "jonas",
+    {
+      source: "Import",
+      extra: {
+        lostReason: "Price",
+        lostNote: "Two of the five coordinators wanted it, the owner did not.",
+      },
+    },
+  ),
+  deal(
+    "hexham-crews",
+    "Hexham Joinery, site crews",
+    "hexham",
+    [],
+    "lost",
+    [118, 160, -118],
+    monthly(210),
+    "mara",
+    { source: "Referral", extra: { lostReason: "Timing" }, got: 1 },
   ),
 ];
 

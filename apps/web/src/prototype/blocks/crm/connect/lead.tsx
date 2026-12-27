@@ -19,7 +19,16 @@ import { fieldAt, isMoney, NO_MONEY } from "../schema";
 import { Understood } from "../step-input";
 import { MoneyFields } from "../value-fields";
 import { WhoField } from "../who-field";
-import { addLead, companyNamed, contactOf, moveLead, openDealOf, type Person } from "./leads";
+import {
+  addLead,
+  companyNamed,
+  contactOf,
+  leadRef,
+  moveLead,
+  moveLeads,
+  openDealOf,
+  type Person,
+} from "./leads";
 
 const text = (value: Value) => (typeof value === "string" ? value : "");
 
@@ -154,6 +163,50 @@ export function LeadWindow({ ask }: { ask: Ask }) {
           </>
         )}
       </div>
+    </FormWindow>
+  );
+}
+
+/** Several leads become contacts, each at their company. */
+export function LeadsWindow({ ask }: { ask: Ask }) {
+  const data = useCrm();
+  const [owner, setOwner] = useState<Value>(MY_ID);
+  const ownerField = fieldAt(data, "person", "owner");
+  const leads = ask.leads ?? [];
+  return (
+    <FormWindow
+      title={`Add ${String(leads.length)} leads to the CRM`}
+      submit={`Add ${String(leads.length)} contacts`}
+      close={closeOverlay}
+      onSubmit={() => {
+        moveLeads(leads, owner);
+        closeOverlay();
+      }}
+    >
+      <ul className="max-h-72 divide-y divide-hair overflow-y-auto rounded-xl border border-hair">
+        {leads.map((lead) => {
+          const company = companyNamed(data, lead.company);
+          return (
+            <li
+              key={leadRef(lead)}
+              className="flex min-w-0 items-center gap-(--space-3) px-(--space-3) py-(--space-2)"
+            >
+              <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                <span className="truncate font-medium">{lead.name}</span>
+                <span className="truncate text-text-2">{lead.title}</span>
+              </span>
+              <span className="flex min-w-0 items-center gap-1.5">
+                {company && <RecordMark rec={company} size="xs" />}
+                <span className="truncate">{company?.name ?? lead.company}</span>
+                {!company && <span className="shrink-0 text-text-3">New</span>}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {ownerField && (
+        <FormField kind="person" field={ownerField} value={owner} onChange={setOwner} />
+      )}
     </FormWindow>
   );
 }

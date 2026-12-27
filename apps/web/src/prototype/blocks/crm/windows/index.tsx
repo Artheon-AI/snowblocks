@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { takeAsk } from "../actions";
-import { LeadWindow } from "../connect/lead";
+import { LeadsWindow, LeadWindow } from "../connect/lead";
 import { RunWindow } from "../connect/run-parts";
 import { ConnectWindow } from "../connect/window";
 import { ImportWindow } from "../import";
@@ -67,6 +67,8 @@ function Open({ name }: { name: string }) {
       return <RunWindow id={ask.name} refs={ask.refs} />;
     case "lead":
       return <LeadWindow ask={ask} />;
+    case "leads":
+      return <LeadsWindow ask={ask} />;
     case "view":
       return <ViewWindow ask={ask} />;
     case "trash":

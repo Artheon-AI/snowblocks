@@ -1,12 +1,14 @@
 // PROTOTYPE ONLY. Leads: leads to review, lists, research and imports. Synthetic data.
-import { FileUp, Telescope } from "lucide-react";
+import { FileUp, Plus, Telescope, X } from "lucide-react";
+import { useState } from "react";
 
 import { recordsIn, type RecordItem } from "../data";
-import { openRecord } from "../nav";
+import { openRecord, useBlocks } from "../nav";
 import { InCrm } from "./crm/connect/lead";
-import { contactOf, type Person } from "./crm/connect/leads";
+import { addLeads, contactOf, type Person } from "./crm/connect/leads";
 import { useCrm } from "./crm/model";
 import { Button } from "../ui/button";
+import { Checkbox } from "../ui/checkbox";
 import { TableCell } from "../ui/table";
 import {
   Count,
@@ -191,6 +193,10 @@ function AllLeads() {
     contact: contactOf(crm, personOf(lead)),
     status: lead.status === "In CRM" ? "To review" : lead.status,
   }));
+  const [ticked, setTicked] = useState<string[]>([]);
+  const open = rows.filter((lead) => !lead.contact);
+  const chosen = open.filter((lead) => ticked.includes(lead.key));
+  const hasCrm = useBlocks().some((block) => block.id === "crm");
   const review = 27 + rows.filter((lead) => !lead.contact && lead.status === "To review").length;
   return (
     <>
@@ -208,6 +214,17 @@ function AllLeads() {
       <DataTable
         head={
           <>
+            {hasCrm && (
+              <Th className="w-4 pr-0">
+                <Checkbox
+                  aria-label="Tick every lead that is not in the CRM"
+                  checked={open.length > 0 && chosen.length === open.length}
+                  indeterminate={chosen.length > 0 && chosen.length < open.length}
+                  disabled={open.length === 0}
+                  onCheckedChange={(on) => setTicked(on ? open.map((lead) => lead.key) : [])}
+                />
+              </Th>
+            )}
             <Th>Name</Th>
             <Th className="@max-2xl:hidden">Company</Th>
             <Th className="text-right">Fit</Th>
@@ -222,6 +239,19 @@ function AllLeads() {
       >
         {rows.map((row) => (
           <Row key={row.key} record={row.record} className="group/line">
+            {hasCrm && (
+              <TableCell className="w-4 pr-0" onClick={(event) => event.stopPropagation()}>
+                {!row.contact && (
+                  <Checkbox
+                    aria-label={`Tick ${row.name}`}
+                    checked={ticked.includes(row.key)}
+                    onCheckedChange={(on) =>
+                      setTicked(on ? [...ticked, row.key] : ticked.filter((one) => one !== row.key))
+                    }
+                  />
+                )}
+              </TableCell>
+            )}
             <TableCell className="max-w-64 @max-2xl:max-w-48">
               <Stack
                 title={<Primary record={row.record}>{row.name}</Primary>}
@@ -270,6 +300,31 @@ function AllLeads() {
           </Row>
         ))}
       </DataTable>
+      {chosen.length > 0 && (
+        <div className="pointer-events-none sticky bottom-0 z-10 flex p-3 max-sm:justify-center">
+          <div
+            role="toolbar"
+            aria-label="Selected leads"
+            className="pointer-events-auto flex items-center gap-1 rounded-xl surface-pop p-1 pop-in"
+          >
+            <span className="px-2 font-medium whitespace-nowrap tabular-nums">
+              {chosen.length} selected
+            </span>
+            <Button size="sm" onClick={() => addLeads(chosen.map(personOf))}>
+              <Plus data-icon="inline-start" />
+              Add to CRM
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Clear the selection"
+              onClick={() => setTicked([])}
+            >
+              <X />
+            </Button>
+          </div>
+        </div>
+      )}
     </>
   );
 }

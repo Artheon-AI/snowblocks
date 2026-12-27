@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
 import { openOverlay } from "../../nav";
+import type { Person } from "./connect/leads";
 import type { Row } from "./derive";
 import { nextStep } from "./derive";
 import {
@@ -75,6 +76,8 @@ export type Ask = {
   page?: string;
   /** Lines or a file that were chosen before the window opened. */
   text?: string;
+  /** Several leads that become contacts together. */
+  leads?: Person[];
 };
 let asked: Ask = {};
 /** Open one of the CRM's windows, see windows.tsx. `ask` is what it starts from. */

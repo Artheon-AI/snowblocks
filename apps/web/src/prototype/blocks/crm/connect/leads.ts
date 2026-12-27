@@ -72,6 +72,43 @@ export const askFor = (person: Person): Ask => ({
 });
 export const addLead = (person: Person): void => openWindow("lead", askFor(person));
 
+/** Several at once, without a deal, because each deal is about something of its own. */
+export const addLeads = (leads: Person[]): void => {
+  const [one] = leads;
+  if (one && leads.length === 1) addLead(one);
+  else if (one) openWindow("leads", { leads });
+};
+export function moveLeads(leads: Person[], owner: Value): void {
+  const id = commit(`Added ${String(leads.length)} contacts`, (change) => {
+    // A company that comes with two of them is made once.
+    const made = new Map<string, Ref>();
+    for (const lead of leads) {
+      const source = FROM[lead.from];
+      const { company = "" } = lead;
+      const at =
+        companyNamed(change.data, company)?.ref ??
+        made.get(plainName(company)) ??
+        (company
+          ? make(change, { kind: "company", name: company, values: { owner, source } })
+          : undefined);
+      if (at) made.set(plainName(company), at);
+      const ref = make(change, {
+        kind: "person",
+        name: lead.name,
+        links: [leadRef(lead)],
+        values: {
+          owner,
+          source,
+          ...(lead.title ? { title: lead.title } : {}),
+          ...(at ? { company: at } : {}),
+        },
+      });
+      change.log({ ref, what: "block", text: `brought the lead over from ${source}` });
+    }
+  });
+  told(`${String(leads.length)} leads are in the CRM`, id);
+}
+
 const FROM = { leads: "Leads", outreach: "Outreach", booking: "Booking" } as const;
 
 /** One step for everything the window made, so one undo. */

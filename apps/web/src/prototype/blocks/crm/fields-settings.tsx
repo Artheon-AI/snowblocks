@@ -13,7 +13,7 @@ import {
 } from "../../ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "../../ui/toggle-group";
-import { DeleteField, FieldForm, typeName, useOf } from "./field-form";
+import { DeleteField, FieldForm, typeName, usedIn } from "./field-form";
 import { FieldIcon } from "./field-list";
 import { KIND_NAME, useCrm, type Data, type Field, type Kind } from "./model";
 import { fieldsOf } from "./schema";
@@ -109,7 +109,7 @@ function OwnField({
 }) {
   const [editing, setEditing] = useState(false);
   const [asking, setAsking] = useState(false);
-  const { filled, of } = useOf(data, kind, field);
+  const { filled, of } = usedIn(data, kind, field);
   return (
     <>
       <ListRow

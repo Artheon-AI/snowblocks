@@ -1,5 +1,5 @@
 // PROTOTYPE ONLY. The page Deals: the pipeline as a board, and the same deals as a table.
-import { Handshake, MoreHorizontal, Plus, Settings2, ChartColumn, Trash2 } from "lucide-react";
+import { Handshake, MoreHorizontal, Plus, Settings2, ChartColumn } from "lucide-react";
 
 import { go } from "../../nav";
 import { Button } from "../../ui/button";

@@ -23,7 +23,6 @@ import {
   setCells,
   useCrm,
   type Data,
-  type Kind,
   type PageId,
   type Value,
   type View,

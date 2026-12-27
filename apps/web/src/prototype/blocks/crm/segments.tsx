@@ -23,10 +23,10 @@ export function Segments<T extends string>({
             role="radio"
             aria-checked={value === option.id}
             onClick={() => onChange(option.id)}
-            className="flex h-[calc(var(--ctl)-4px)] min-w-0 flex-1 items-center justify-center gap-2 rounded-md px-2 text-text-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-checked:bg-card aria-checked:font-medium aria-checked:text-foreground aria-checked:shadow-(--sh-card) [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-icon"
+            className="flex min-h-[calc(var(--ctl)-4px)] min-w-0 flex-1 items-center justify-center gap-2 rounded-md px-2 text-text-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-checked:bg-card aria-checked:font-medium aria-checked:text-foreground aria-checked:shadow-(--sh-card) [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-icon"
           >
             {option.icon}
-            <span className="truncate">{option.name}</span>
+            <span className="py-1 leading-tight text-balance">{option.name}</span>
           </button>
         ))}
       </div>

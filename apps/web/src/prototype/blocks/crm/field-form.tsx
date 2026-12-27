@@ -74,7 +74,7 @@ const WIDTH: Partial<Record<FieldType, number>> = {
 const hasOptions = (type: FieldType) => type === "select" || type === "multi";
 
 /** How much would go with a field: the records that say something, and the views that show it. */
-export function useOf(data: Data, place: FieldPlace, field: Field) {
+export function usedIn(data: Data, place: FieldPlace, field: Field) {
   const list = typeof place === "string" ? undefined : data.lists[place.list];
   const values =
     typeof place === "string"
@@ -126,7 +126,7 @@ export function FieldForm({
   const [here, setHere] = useState(list !== undefined);
   const [wrong, setWrong] = useState<string | false>(false);
   const place: FieldPlace = list && here ? { list: list.id } : kind;
-  const use = field ? useOf(data, place, field) : undefined;
+  const use = field ? usedIn(data, place, field) : undefined;
   const { many } = KIND_NAME[kind];
   const save = () => {
     const title = name.trim();
@@ -252,7 +252,7 @@ export function DeleteField({
   close: () => void;
 }) {
   const data = useCrm();
-  const { filled, views } = useOf(data, place, field);
+  const { filled, views } = usedIn(data, place, field);
   const kind = typeof place === "string" ? place : (data.lists[place.list]?.of ?? "company");
   const { one, many } = KIND_NAME[kind];
   return (

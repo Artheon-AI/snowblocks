@@ -103,6 +103,9 @@ The CRM is the one block that works for real in memory. It lives in `blocks/crm/
 - `seed/` holds the invented data. `bridge.ts` hands records and page counts to the shell. These files never import from `data.ts`, which reads them.
 - `fields.tsx` shows and edits every type of value, `values.ts` compares, filters and sums it, and `pickers.tsx` chooses it. A new type of field starts there.
 - `table.tsx` and `board.tsx` are the only table and board. `records-page.tsx` puts views, filters and ticked rows around them.
+- A table draws only the rows in sight, from `use-window.ts`. Rows keep their place while somebody edits, from `hold.ts`, until "Update rows" is pressed. On the name, letters are commands, and on a value they are what is typed. [A table of 5,000 companies](http://127.0.0.1:5173/prototype?at=b/crm/companies&crmData=large) has no option in the panel.
+- A list has stages and fields of its own, which `table-head.tsx` puts under "Only in this list". A view only looks at records, a list holds them, and leaving a list deletes nothing.
+- `duplicates.ts` says when two records are one, for creating, pasting, importing and merging. `import/read.ts` plans an import before anything changes, and the whole import is one commit.
 - `actions.ts` has what a page may do, with the toast that follows. A window opens with `openWindow("lost", { refs })` and is listed in `windows/index.tsx`.
 - `crmView` and `crmTab` in the address name the open view and tab. The `crm…` tweaks show in the panel while the CRM is open, with buttons that lead to the start of its longer moments, from `connect/moments.ts`.
 - A deal changes stage only through `moveDeals`. It asks why for Lost, celebrates Won and can be undone. The order of the cards in a column is `rank`, and any other sort switches it off.
@@ -124,7 +127,7 @@ To work on several parts at once, stay in your own files:
 | --- | --- |
 | Deals and Results | `deals.tsx`, `deals-board.tsx`, `board.tsx`, `drag.ts`, `deal-card.tsx`, `card-fields.tsx`, `quick-deal.tsx`, `new-deal.ts`, `step-input.tsx`, `who-field.tsx`, `value-fields.tsx`, `money.ts`, `won.tsx`, `deals-settings.tsx`, `results.tsx`, `results-data.ts`, `windows/{deal,lost,pipeline}.tsx`, `record/stages.tsx`, `seed/deals.ts` |
 | Record page, Tasks, Notes | the rest of `record/`, `tasks.tsx`, `task-line.tsx`, `walk.tsx`, `when.ts`, `notes.tsx`, `note-paper.tsx`, `rich-editor.tsx`, `rich-text.ts`, `about-picker.tsx`, `windows/quick.tsx`, `agent.ts`, `seed/stories.ts` |
-| Tables, views, lists, import | `companies.tsx`, `contacts.tsx`, `list.tsx`, `records-page.tsx`, `table.tsx`, `views.tsx`, `view-state.ts`, `filters.tsx`, `field-list.tsx`, `query.ts`, `bulk.tsx`, `import/`, `windows/{create,lists,merge,trash}.tsx`, `form.tsx`, `seed/lists.ts` |
+| Tables, views, lists, import | `companies.tsx`, `contacts.tsx`, `list.tsx`, `list-templates.ts`, `records-page.tsx`, `record-card.tsx`, `page-more.tsx`, `table.tsx`, `table-head.tsx`, `table-lines.tsx`, `add-line.tsx`, `row-menu.tsx`, `use-window.ts`, `hold.ts`, `grouping.tsx`, `views.tsx`, `view-actions.tsx`, `view-state.ts`, `segments.tsx`, `filters.tsx`, `field-list.tsx`, `field-form.tsx`, `fields-settings.tsx`, `options-editor.tsx`, `query.ts`, `bulk.tsx`, `duplicates.ts`, `naming.ts`, `lines.ts`, `import/`, `windows/{add-to-list,create,duplicates,lists,merge,paste,trash,view}.tsx`, `form.tsx`, `seed/lists.ts` |
 | Connections, settings, search, first run | `connect/`, `empty.tsx`, `header.tsx`, `page-list.tsx`, `keys.ts`, `bridge.ts` |
 
 Shared by all are `model.ts`, `schema.ts`, `derive.ts`, `fields.tsx`, `values.ts`, `pickers.tsx`, `marks.tsx`, `actions.ts`, `windows/index.tsx`, `tweaks.ts` and `data.ts`. Add to them in small edits, and leave what is there as it is.

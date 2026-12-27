@@ -561,7 +561,7 @@ function Look({
               >
                 {one.rows.length.toLocaleString("en-GB")}
               </span>
-              <span className="truncate text-xs">{one.name}</span>
+              <span className="text-xs leading-tight text-balance">{one.name}</span>
             </button>
           ))}
         </div>

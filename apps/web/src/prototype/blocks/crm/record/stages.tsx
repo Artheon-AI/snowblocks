@@ -49,14 +49,16 @@ export function Stages({ data, rec }: { data: Data; rec: Rec }) {
             const note =
               on || (been && count !== undefined)
                 ? days(count ?? 0)
-                : `${String(stage.chance ?? 0)}%`;
+                : now?.end
+                  ? "–"
+                  : `${String(stage.chance ?? 0)}%`;
             return (
               <button
                 key={stage.id}
                 type="button"
                 role="radio"
                 aria-checked={on}
-                aria-label={`${stage.name}, ${on || been ? note : `chance ${note}`}`}
+                aria-label={`${stage.name}, ${on || been ? note : now?.end ? "skipped" : `chance ${note}`}`}
                 title={
                   stage.target !== undefined && (on || been)
                     ? `${days(count ?? 0)}, at most ${String(stage.target)} is the target`

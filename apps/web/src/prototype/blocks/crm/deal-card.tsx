@@ -244,7 +244,7 @@ export function DealMenu({
 const TOOLS =
   "opacity-0 group-focus-within/card:opacity-100 group-hover/card:opacity-100 has-aria-expanded:opacity-100 pointer-coarse:opacity-100 max-sm:opacity-100";
 const AWAY =
-  "group-focus-within/card:opacity-0 group-hover/card:opacity-0 pointer-coarse:opacity-0 max-sm:opacity-0";
+  "pointer-fine:sm:group-focus-within/card:opacity-0 pointer-fine:sm:group-hover/card:opacity-0";
 
 function Days({ data, rec, quiet = false }: { data: Data; rec: Rec; quiet?: boolean }) {
   const days = daysInStage(rec);
@@ -379,7 +379,12 @@ export function DealCard({
                     )
                   : !has("days") && !paused && !stage?.end && <Days data={data} rec={rec} quiet />}
               </span>
-              <span className={cn("absolute -right-1.5 bg-card", TOOLS)}>
+              <span
+                className={cn(
+                  "absolute -right-1.5 bg-card pointer-coarse:static pointer-coarse:-mr-1.5 pointer-coarse:ml-1 pointer-coarse:bg-transparent max-sm:static max-sm:bg-transparent max-sm:-mr-1.5 max-sm:ml-1",
+                  TOOLS,
+                )}
+              >
                 <DealMenu rec={rec} onStep={() => setWriting(true)} />
               </span>
             </span>

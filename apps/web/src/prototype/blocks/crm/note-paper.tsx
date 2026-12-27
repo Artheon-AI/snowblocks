@@ -9,8 +9,10 @@ import { About } from "./about-picker";
 import { told } from "./actions";
 import { agoLabel, dayLabel, fullDate } from "./dates";
 import { Actor, whoName } from "./marks";
-import { deleteNote, setNote, useCrm, type Note } from "./model";
+import { deleteNote, dropEmptyNote, setNote, useCrm, type Note } from "./model";
 import { RichEditor, type EditorHandle } from "./rich-editor";
+
+const leaving = new Map<string, ReturnType<typeof setTimeout>>();
 
 export function NotePaper({
   note,
@@ -35,6 +37,17 @@ export function NotePaper({
     if (title.current?.value) editor.current?.focus();
     else title.current?.focus();
   }, [autoFocus]);
+  const { id } = note;
+  useEffect(() => {
+    clearTimeout(leaving.get(id));
+    return () => {
+      // The last words are saved while it is left, so look a moment later.
+      leaving.set(
+        id,
+        setTimeout(() => dropEmptyNote(id), 100),
+      );
+    };
+  }, [id]);
   return (
     <article
       className="group/note @container flex min-w-0 flex-col gap-(--space-2)"

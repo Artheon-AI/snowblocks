@@ -4,15 +4,17 @@ import { useState } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { parseAt } from "../../../nav";
+import { openRecord, parseAt } from "../../../nav";
 import { store } from "../../../state";
+import { setTweak } from "../../../tweaks";
 import { Button } from "../../../ui/button";
 import { whenLabel } from "../dates";
-import { around } from "../derive";
+import { around, openDeals } from "../derive";
 import { Actor, whoName } from "../marks";
-import { addNote, type Data, type Meeting, type Note, type Rec } from "../model";
+import { addNote, crm, recordIn, type Data, type Meeting, type Note, type Rec } from "../model";
 import { NotePaper } from "../note-paper";
 import { gistOf } from "../values";
+import { isContact } from "./who";
 
 /** The note that was just started, which opens with the title ready for typing. */
 let fresh: string | null = null;
@@ -32,9 +34,23 @@ export function startNote(rec: Rec): string {
 }
 /** Notes for a meeting, about everybody and everything the meeting was about. */
 export function noteFor(rec: Rec, meeting: Meeting): string {
+  const there = Object.values(crm().notes).find((note) => note.meeting === meeting.id);
+  if (there) return (fresh = there.id);
   const about = [...new Set([rec.ref, ...(meeting.about ?? [])])];
   fresh = addNote({ title: meeting.title, body: "", about, meeting: meeting.id });
   return fresh;
+}
+
+/** From the day: the notes stand on the deal the meeting is about, or on whoever comes. */
+export function takeNotes(data: Data, meeting: Meeting): void {
+  const guest = recordIn(data, meeting.with.find(isContact));
+  const company = recordIn(data, String(guest?.values.company ?? ""));
+  const [deal] = [company, guest].flatMap((one) => (one ? openDeals(data, one.ref) : []));
+  const rec = deal ?? company ?? guest;
+  if (!rec) return;
+  noteFor(rec, meeting);
+  setTweak("crmTab", "notes");
+  openRecord(rec.ref);
 }
 
 /** One line of a note, which opens into the whole of it. */

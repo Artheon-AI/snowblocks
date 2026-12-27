@@ -1,4 +1,4 @@
-// PROTOTYPE ONLY. The page Tasks: what is late, today, coming up and without a day, for you or
+// PROTOTYPE ONLY. The page Tasks: what is late, today, coming up and without a date, for you or
 // for everyone. Several can be ticked and changed at once, and those of today gone through one
 // after another with their record beside them.
 import { CalendarClock, Check, ListChecks, Play, Trash2, UserRound, X } from "lucide-react";
@@ -16,6 +16,7 @@ import { firstName } from "./marks";
 import { deleteTasks, MY_ID, setTasks, stamp, useCrm, type Task } from "./model";
 import { memberChoices, Pick, PickDay } from "./pickers";
 import { MeetingLine, meetingsToday } from "./record/brief";
+import { takeNotes } from "./record/notes";
 import { AddTask, TaskLine } from "./task-line";
 import { Walk } from "./walk";
 
@@ -125,9 +126,9 @@ export function Tasks() {
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="Tick several"
+              aria-label="Select several"
               aria-pressed={picking}
-              title="Tick several"
+              title="Select several"
               className={cn(
                 "ml-auto @lg:hidden",
                 shown.length < 2 && "hidden",
@@ -149,14 +150,19 @@ export function Tasks() {
                 onClick={() => setWalking(now.map((task) => task.id))}
               >
                 <Play data-icon="inline-start" />
-                Go through {now.length === 1 ? "it" : `these ${String(now.length)}`}
+                Go through {now.length === 1 ? "it" : String(now.length)}
               </Button>
             )}
           </div>
           {meetings.length > 0 && (
             <div className="flex flex-col gap-(--space-2) pb-(--space-3)">
               {meetings.map((meeting) => (
-                <MeetingLine key={meeting.id} data={data} meeting={meeting} />
+                <MeetingLine
+                  key={meeting.id}
+                  data={data}
+                  meeting={meeting}
+                  onNotes={() => takeNotes(data, meeting)}
+                />
               ))}
             </div>
           )}
@@ -174,7 +180,7 @@ export function Tasks() {
                       onClick={() => setDone(!done)}
                       className="rounded-sm text-text-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      {done ? "Hide what is done" : "Show what is done"}
+                      {done ? "Hide done" : "Show done"}
                     </button>
                   ) : (
                     <span className={cn(name === "Overdue" && "text-destructive")}>{name}</span>
@@ -244,10 +250,12 @@ function Bar({ ids, clear }: { ids: string[]; clear: () => void }) {
     <div className="@container pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-3">
       <div
         role="toolbar"
-        aria-label="Ticked tasks"
+        aria-label="Selected tasks"
         className="surface-pop pop-in pointer-events-auto flex max-w-full items-center gap-0.5 rounded-xl p-1"
       >
-        <span className="px-2 font-medium whitespace-nowrap tabular-nums">{ids.length} ticked</span>
+        <span className="px-2 font-medium whitespace-nowrap tabular-nums">
+          {ids.length} selected
+        </span>
         <span aria-hidden className="mx-1 h-4 w-px bg-hair-2" />
         <Button
           variant="ghost"
@@ -270,7 +278,7 @@ function Bar({ ids, clear }: { ids: string[]; clear: () => void }) {
                 close();
                 clear();
                 told(
-                  day ? `${many} moved to ${dayLabel(day)}` : `${many} without a day`,
+                  day ? `${many} moved to ${dayLabel(day)}` : `${many} without a date`,
                   setTasks(ids, { due: day ?? undefined }),
                 );
               }}
@@ -285,7 +293,7 @@ function Bar({ ids, clear }: { ids: string[]; clear: () => void }) {
               onPick={([id]) => {
                 close();
                 clear();
-                if (id) told(`${many} given to ${firstName(id)}`, setTasks(ids, { owner: id }));
+                if (id) told(`${many} assigned to ${firstName(id)}`, setTasks(ids, { owner: id }));
               }}
             />
           )}
@@ -304,7 +312,7 @@ function Bar({ ids, clear }: { ids: string[]; clear: () => void }) {
           <span className="@max-lg:hidden">Delete</span>
         </Button>
         <span aria-hidden className="mx-1 h-4 w-px bg-hair-2" />
-        <Button variant="ghost" size="icon-sm" aria-label="Untick all" onClick={clear}>
+        <Button variant="ghost" size="icon-sm" aria-label="Clear the selection" onClick={clear}>
           <X />
         </Button>
       </div>

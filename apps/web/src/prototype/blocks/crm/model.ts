@@ -1060,6 +1060,22 @@ export const setNote = (
 export const deleteNote = (id: string): string =>
   commit("Deleted a note", (change) => change.drop("notes", id));
 
+/** A note that was started and left without a word was never there, and there is nothing to undo. */
+export function dropEmptyNote(id: string): void {
+  const book = bookOf(bookKey(shell.get()));
+  const note = book.data.notes[id];
+  if (!note || note.body.trim()) return;
+  if (note.title && note.title !== book.data.meetings[note.meeting ?? ""]?.title) return;
+  const mine = book.commits.filter((entry) =>
+    entry.patches.some(({ at, key }) => at === "notes" && key === id),
+  );
+  if (!mine.some(({ patches }) => patches.some(({ key, before }) => key === id && !before))) return;
+  for (const entry of mine) entry.undone = true;
+  const { [id]: _empty, ...notes } = book.data.notes;
+  book.data = { ...book.data, notes };
+  tell();
+}
+
 export const addFile = (file: Pick<FileItem, "name" | "size" | "about" | "url">): string =>
   commit(`Added ${file.name}`, (change) => {
     const id = newId("file");

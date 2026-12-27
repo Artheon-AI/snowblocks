@@ -60,6 +60,20 @@ for (const at of [
 cases.push("scenario=first&device=phone");
 // The search window, open: over a block, over a record in the dark, and on a phone.
 cases.push("at=b/crm/companies&o=palette");
+// Where connections are, in every place they can be, and what the CRM shows without a mailbox.
+for (const [where, set] of [
+  ["places", "you/connections"],
+  ["places", "workspace/connections"],
+  ["page", "connections/all"],
+  ["blocks", "blocks/crm/mail"],
+  ["blocks", "blocks/automations/servers"],
+]) {
+  cases.push(`at=b/crm/companies&crmConnections=${where}&set=${set}`);
+  cases.push(`at=b/crm/companies&crmConnections=${where}&set=${set}&crmMail=unset&device=phone`);
+}
+for (const mail of ["lost", "off", "unset"]) cases.push(`at=b/crm/companies&crmMail=${mail}`);
+cases.push("at=b/crm/companies&crmData=empty", "at=b/crm/companies&crmData=empty&device=phone");
+for (const look of ["line", "switch"]) cases.push(`at=b/crm/companies&o=palette&crmSearch=${look}`);
 cases.push("at=b/crm/companies&peek=company:halden&o=palette&theme=dark");
 cases.push("at=home&o=palette&device=phone");
 for (const set of [
@@ -1271,15 +1285,15 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     query: "at=b/crm/companies",
     steps: [
       press("Meta+,"),
-      expectText("Add a lead as a contact"),
+      expectText("A lead becomes a contact"),
       click('nav[aria-label="Settings scope"] button[aria-current="true"]'),
       click('[role=menuitemradio]:has-text("Outreach")'),
       expectText("Stop when a meeting is booked"),
       press("Escape"),
       click('button:has-text("CRM"):has(svg.lucide-chevron-down)'),
       click('[role=menuitem]:text-is("Settings")'),
-      click('[role=dialog] nav[aria-label="CRM pages"] button:has-text("Deals")'),
-      expectText("Create a deal when a meeting is booked"),
+      click('[role=dialog] nav[aria-label="CRM pages"] button:has-text("Mail and calendar")'),
+      expectText("Becomes a contact"),
     ],
   },
   {
@@ -1564,6 +1578,26 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     ],
   },
   {
+    name: "a mailbox that lost its permission is connected again from the Inbox",
+    query: "at=inbox/crm-google&crmMail=lost",
+    steps: [
+      click("button:has-text('Connect again')"),
+      click("[role=dialog] button:has-text('Allow')"),
+      expectGone("text=Connect Google again"),
+    ],
+  },
+  {
+    name: "a lead becomes a contact, and undo makes it a lead again",
+    query: "at=b/leads/leads",
+    steps: [
+      click('[aria-label="Add Signe Toft to the CRM"]'),
+      click("[role=dialog] button:has-text('Add contact')"),
+      expectVisible('[aria-label="Open Signe Toft in the CRM"]'),
+      click("[data-sonner-toast] button:has-text('Undo')"),
+      expectGone('[aria-label="Open Signe Toft in the CRM"]'),
+    ],
+  },
+  {
     name: "search previews the highlighted result and filters by kind",
     query: "at=b/crm/companies",
     steps: [
@@ -1571,7 +1605,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       type("hal"),
       expectVisible('aside :text("Warehousing, Rotterdam")'),
       click('button[aria-pressed]:has-text("Pages")'),
-      expectText("No matches"),
+      expectText("Nothing in CRM for"),
     ],
   },
   {

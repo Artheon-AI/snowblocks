@@ -22,23 +22,24 @@ export function agentEdit(ref: Ref): void {
   const data = crm();
   const rec = recordIn(data, ref);
   if (!rec) return;
+  const who: Who = { ...AGENT, run: newId("run"), asked: `Look up ${rec.name}` };
   if (rec.kind === "deal") {
     const step = nextStep(data, ref);
-    if (step) setTask(step.id, { due: at(0) }, AGENT);
-    else addTask({ title: "Ask who decides", due: at(1), about: [ref] }, AGENT);
-    setField(ref, "close", at(28), AGENT);
+    if (step) setTask(step.id, { due: at(0) }, who);
+    else addTask({ title: "Ask who decides", due: at(1), about: [ref] }, who);
+    setField(ref, "close", at(28), who);
     return;
   }
   if (rec.kind === "company")
-    setField(ref, "employees", Number(rec.values.employees ?? 100) + 15, AGENT);
-  else setField(ref, "title", "Director of Operations", AGENT);
+    setField(ref, "employees", Number(rec.values.employees ?? 100) + 15, who);
+  else setField(ref, "title", "Director of Operations", who);
   addNote(
     {
       title: "What changed this week",
       body: "They posted two more openings for shift planners, and the team page lists 15 more people than before.",
       about: [ref],
     },
-    AGENT,
+    who,
   );
 }
 

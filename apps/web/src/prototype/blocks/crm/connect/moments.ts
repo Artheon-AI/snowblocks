@@ -53,7 +53,7 @@ const STEPS: { label: string; run: () => void }[] = [
     label: "A member leaves",
     run: () => {
       at("b/crm/companies");
-      openSettings("workspace/people");
+      openSettings("workspace/general");
     },
   },
   {

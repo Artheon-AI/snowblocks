@@ -58,7 +58,7 @@ Station takes its look from a polar research station: matte steel, off-white and
 - The title bar is the same in the browser and the desktop app. In the desktop app the window's own buttons come first in it, and the rail starts under the bar in both.
 - Your account sits at the foot of the rail in every view: a settings cog above your avatar. The avatar opens the account menu, which has no settings entry because the cog opens them. Nothing sits under a block's page list. The workspace switcher is Home's header, and the account menu holds it too.
 - Home is one view in the middle of the page: "Welcome back" and your username, a search box, and six small cards for what you opened last. The greeting is the same on every visit. Home has no blocks, numbers or activity of its own. The rail beside it lists the blocks.
-- Search is one window with a preview beside the results. It opens in the same place from `⌘K`, the title bar and Home's box. It finds places and records, and it holds the commands that create a record. It does not hand a question to your agent.
+- Search is one window with a preview beside the results. It opens in the same place from `⌘K`, the title bar and Home's box. It finds places and records, and it holds the commands that create a record. It does not hand a question to your agent. Inside the CRM it looks in the CRM first, and Backspace in the empty field looks everywhere. Tab lists what can be done to the marked record.
 - The address is a globe beside Help in the title bar, in every view. Its menu copies your own domain and the server's IP address. Administrators also reach the address settings from it. A phone has no title bar, so its account menu holds the address.
 - The first screen asks where Snowblocks should run: on a server, which it recommends, on this machine, or somewhere it already runs.
 - A server is open to others from the start. It starts at its IP address. Your own domain is set in one place, Settings, and the third step of Get started leads there. The IP address keeps working.
@@ -104,10 +104,15 @@ The CRM is the one block that works for real in memory. It lives in `blocks/crm/
 - `fields.tsx` shows and edits every type of value, `values.ts` compares, filters and sums it, and `pickers.tsx` chooses it. A new type of field starts there.
 - `table.tsx` and `board.tsx` are the only table and board. `records-page.tsx` puts views, filters and ticked rows around them.
 - `actions.ts` has what a page may do, with the toast that follows. A window opens with `openWindow("lost", { refs })` and is listed in `windows/index.tsx`.
-- `crmView` and `crmTab` in the address name the open view and tab. The five `crm…` tweaks show in the panel while the CRM is open.
+- `crmView` and `crmTab` in the address name the open view and tab. The `crm…` tweaks show in the panel while the CRM is open, with buttons that lead to the start of its longer moments, from `connect/moments.ts`.
 - A deal changes stage only through `moveDeals`. It asks why for Lost, celebrates Won and can be undone. The order of the cards in a column is `rank`, and any other sort switches it off.
 - `StepInput` reads "Send proposal, Friday" wherever a next step is typed. `finish` asks for the next one where the last was ticked, on the card or on the record.
 - `results-data.ts` counts and `results.tsx` draws. Each number opens Deals with the filters that give the same number, so a new figure needs a link to its deals. With wins in fewer than three months it lists them instead of drawing a chart.
+
+- `connect/store.ts` holds every account, the company's Google app and the MCP servers, so each place that shows a connection shows the same one. `placeOf` in `connect/parts.tsx` says where that place is for the tweak `crmConnections`. The first reading of a mailbox really adds contacts, companies, mail and meetings.
+- `connect/leads.ts` is where a lead, a reply or a guest meets a contact. They stay two records with a link, and a deal is only made when somebody asks for one.
+- What an agent does for one request carries the same `run`. `connect/runs.ts` counts it, the table marks its cells, and `undoRun` takes all of it back except what somebody changed afterwards.
+- `connect/inbox.ts` puts into the Inbox what the CRM needs from you: a lost permission, a colleague who asks to read a conversation, and today's tasks in one line.
 
 To work on several parts at once, stay in your own files:
 

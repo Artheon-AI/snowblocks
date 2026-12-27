@@ -65,6 +65,14 @@ const GROUPS: { title: string; rows: Row[] }[] = [
     ],
   },
   {
+    title: "In the search",
+    rows: [
+      ["Open it in a new tab", { keys: ["⌘", "↵"] }],
+      ["See what you can do with it", { keys: ["Tab"] }],
+      ["Search everywhere", { keys: ["⌫"] }],
+    ],
+  },
+  {
     title: "On a tab",
     rows: [
       ["Go to the tab beside it", { keys: ["←", "→"], between: "or" }],
@@ -93,8 +101,8 @@ const GROUPS: { title: string; rows: Row[] }[] = [
       ["Search the page", { keys: ["⌘", "F"] }],
       ["Filter the page", { keys: ["/"] }],
       ["Add a company, contact or deal", { keys: ["N"] }],
-      ["Tick the selected row", { keys: ["X"] }],
-      ["Tick every row", { keys: ["⌘", "A"] }],
+      ["Select a row", { keys: ["X"] }],
+      ["Select every row", { keys: ["⌘", "A"] }],
       ["Change the selected cell", { keys: ["↵"] }],
       ["Copy the selected cells", { keys: ["⌘", "C"] }],
       ["Paste into cells", { keys: ["⌘", "V"] }],
@@ -103,6 +111,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
       ["Add a task", { keys: ["T"] }],
       ["Write a note", { keys: ["C"] }],
       ["Write an email", { keys: ["E"] }],
+      ["Finish the task you are at", { keys: ["D"] }],
       ["Undo", { keys: ["⌘", "Z"] }],
     ],
   },

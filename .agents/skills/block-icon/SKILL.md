@@ -10,7 +10,7 @@ A block should be recognizable by its silhouette when the rail has no labels. Th
 ## Choose a silhouette
 
 1. Read the block's name and principal job. Find its nearest neighbour in the rail. Name the visible feature that will distinguish them even if both use the same colour. Keep a supplied app logo or a person's chosen picture. For a block without artwork, preserve the existing letter or glyph fallback.
-2. Open the [CRM](examples/crm.svg), [Booking](examples/booking.svg) and [Projects](examples/projects.svg) specimens beside the current set. Use [icon-design](../icon-design/SKILL.md) for drawing and optical checks. When the subject is open, try two or three different objects for the job. Compare their silhouettes without labels before choosing one. For a revision, include the current icon beside the candidates.
+2. Open the [CRM](examples/crm.svg), [Booking](examples/booking.svg) and [Advertising](examples/advertising.svg) specimens beside the current set. Use [icon-design](../icon-design/SKILL.md) for drawing and optical checks. When the subject is open, try two or three different objects for the job. Compare their silhouettes without labels before choosing one. For a revision, include the current icon beside the candidates.
 
 ## Draw the sign
 

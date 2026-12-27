@@ -280,7 +280,7 @@ export function pageGroups(block: Block): PageGroup[] {
 
 /** What "New" in a block's header offers. */
 const CREATES: Record<string, string[]> = {
-  leads: ["Prospect", "List", "Import"],
+  leads: ["Lead", "List", "Import"],
   outreach: ["Sequence", "Template"],
   crm: ["Company", "Person", "Deal", "Task"],
   booking: ["Meeting", "Meeting type"],

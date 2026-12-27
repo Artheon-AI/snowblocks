@@ -82,6 +82,7 @@ Station takes its look from a polar research station: matte steel, off-white and
 - Settings, Workspace, Blocks lists what the workspace has. Folders are personal.
 - A change that was refused, or whose outcome nobody knows, is told in the corner and stays until it is dealt with. When the connection is lost, a line under the page header says that the page may be out of date.
 - Settings open in a window. A switch at the top moves between You, Workspace and Snowblocks instance, and each page is a stack of cards. The server is the backend as a whole. An instance is one deployment of it on some machine.
+- A native block has settings for the whole workspace. They are one more tab in Settings, which carries the name of a block and lists the others when it is pressed. Settings open there from inside a block, and at your account from anywhere else. The Owner and Admins change them. An Editor and a Viewer see them locked. The rows in `pages/settings-blocks.tsx` are samples.
 - A click on an external block selects it. A preference under Settings opens it straight away instead.
 - Inbox is a list with a reading pane, with no tray in the title bar. Its filters are All, Unread and one Source menu. On a phone the list fills the screen, and an open item gets one header with Back and a stepper.
 - On a phone, the page fills the screen and one drawer holds the navigation. In a block the drawer is the rail, with your account at its foot, and the block's pages. On Home and Inbox it is the rail alone. The page stays in view beside it, blurred. Open tabs are behind a button in the header.
@@ -127,7 +128,7 @@ External launches, invitations, imports and agent connections are simulated. The
 With Vite running, run these commands from the repository root. Set `SNOWBLOCKS_WEB_PORT` if the server uses another port.
 
 ```sh
-bun apps/web/prototype-smoke.ts
+bun apps/web/prototype-smoke.ts --part 1/2 & bun apps/web/prototype-smoke.ts --part 2/2 & wait
 bun apps/web/prototype-shot.ts "at=inbox&device=phone" /tmp/shell.png --size 1280x660
 bun apps/web/prototype-shot.ts "at=home&theme=dark" /tmp/home.png --app --scale 2
 ```

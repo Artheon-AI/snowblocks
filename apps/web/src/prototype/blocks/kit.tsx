@@ -81,7 +81,7 @@ export function Spacer() {
   return <div className="flex-1" />;
 }
 
-/** A count at the end of a toolbar, e.g. "148 prospects". */
+/** A count at the end of a toolbar, e.g. "148 leads". */
 export function Count({ children }: { children: ReactNode }) {
   return <span className="text-xs text-faint tabular-nums @max-2xl:hidden">{children}</span>;
 }

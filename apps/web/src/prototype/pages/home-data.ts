@@ -33,7 +33,7 @@ export const RECENTS: Record<string, Recent[]> = {
       where: "List in Leads",
       note: "12 of 30 reviewed",
       when: "20 min ago",
-      jump: place("b/leads/prospects"),
+      jump: place("b/leads/leads"),
     },
     {
       block: "outreach",

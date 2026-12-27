@@ -559,8 +559,17 @@ export function switchWorkspace(id: string): void {
   store.set((next) => withTabs(next, at, false));
 }
 
-/** Open settings at "scope/page", for example "workspace/blocks". */
-export function openSettings(path = "you/account"): void {
+/** Where Settings open: at the native block somebody is in, or at their account. */
+function settingsHere(): string {
+  const s = store.get();
+  const place = parseAt(s.at);
+  const block =
+    place.kind === "block" ? blocksOf(s).find((entry) => entry.id === place.block) : undefined;
+  return block?.kind === "native" ? `blocks/${block.id}` : "you/account";
+}
+
+/** Open settings at "scope/page", for example "workspace/blocks" or "blocks/crm". */
+export function openSettings(path = settingsHere()): void {
   store.set({ settings: path, overlay: null });
 }
 

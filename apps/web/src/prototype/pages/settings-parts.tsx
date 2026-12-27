@@ -181,6 +181,7 @@ export function SettingRow({
   children,
   wide = false,
   roomy = false,
+  inline = false,
 }: {
   /** Id of the control, so the label points at it. Omit for groups such as a segmented control. */
   id?: string;
@@ -192,11 +193,14 @@ export function SettingRow({
   wide?: boolean;
   /** One of the few choices that change how all of it looks. */
   roomy?: boolean;
+  /** Keep a small control such as a switch beside a long name on a phone. */
+  inline?: boolean;
 }) {
   return (
     <li
       className={cn(
-        "flex min-h-(--item-h) flex-wrap items-center justify-between gap-x-6 gap-y-(--space-2)",
+        "flex min-h-(--item-h) items-center justify-between gap-x-6 gap-y-(--space-2)",
+        !inline && "flex-wrap",
         roomy ? "py-(--space-4)" : "py-(--space-2-5)",
       )}
     >

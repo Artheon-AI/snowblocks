@@ -126,6 +126,11 @@ for (const window of [
   cases.push(window, `${window}&look=compact&theme=dark`);
   cases.push(`${window}&device=tablet`, `${window}&device=phone`);
 }
+// A block's settings.
+for (const set of ["blocks/crm", "blocks/outreach", "blocks/knowledge"]) {
+  cases.push(`set=${set}`, `set=${set}&role=viewer`);
+  cases.push(`set=${set}&device=phone&theme=dark`);
+}
 // Whatever opens over Settings takes its place.
 for (const overlay of ["add", "edit-block:linear", "remove-block:crm"])
   cases.push(`set=workspace/blocks&o=${overlay}`);
@@ -276,7 +281,12 @@ async function check(page: Page, query: string) {
 // `--only <text>` runs the journeys whose name holds the text, for a quick answer while editing.
 const onlyAt = process.argv.indexOf("--only");
 const only = onlyAt > 0 ? process.argv[onlyAt + 1] : undefined;
-const queue = only ? [] : [...cases];
+// `--part 1/2` takes every second state and journey, so two runs side by side cover them all.
+const partAt = process.argv.indexOf("--part");
+const [part = 1, parts = 1] =
+  partAt > 0 ? (process.argv[partAt + 1] ?? "1/1").split("/").map(Number) : [];
+const mine = (_: unknown, index: number) => index % parts === part - 1;
+const queue = only ? [] : cases.filter(mine);
 await Promise.all(
   Array.from({ length: 8 }, async () => {
     const page = await browser.newPage();
@@ -1199,7 +1209,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
   },
   {
     name: "a block may file pages under a plain heading",
-    query: "at=b/leads/prospects",
+    query: "at=b/leads/leads",
     steps: [
       expectVisible('nav[aria-label="Leads pages"] :text("Sources")'),
       click("button:has-text('Research')"),
@@ -1240,6 +1250,22 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     name: "open settings with the keyboard",
     query: "at=home",
     steps: [press("Meta+,"), expectText("Theme on this device"), expectVisible("[role=dialog]")],
+  },
+  {
+    name: "settings open on the block you are in, and its menu leads there too",
+    query: "at=b/crm/companies",
+    steps: [
+      press("Meta+,"),
+      expectText("Add a lead as a contact"),
+      click('nav[aria-label="Settings scope"] button[aria-current="true"]'),
+      click('[role=menuitemradio]:has-text("Outreach")'),
+      expectText("Stop when a meeting is booked"),
+      press("Escape"),
+      click('button:has-text("CRM"):has(svg.lucide-chevron-down)'),
+      click('[role=menuitem]:text-is("Settings")'),
+      click('[role=dialog] nav[aria-label="CRM pages"] button:has-text("Deals")'),
+      expectText("Create a deal when a meeting is booked"),
+    ],
   },
   {
     name: "drag a block above another, then onto one to make a folder",
@@ -1678,7 +1704,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
   },
   {
     name: "Settings and the Look tweak are one choice, and it is drawn at once",
-    query: "at=b/crm/companies",
+    query: "at=home",
     steps: [
       press("Meta+,"),
       async (page) => {
@@ -1743,7 +1769,7 @@ for (const journey of JOURNEYS.filter(({ name }) => /^(drag a block|a dragged bl
     query: `${journey.query}&look=compact`,
   });
 let journeys = 0;
-const journeyQueue = JOURNEYS.filter(({ name }) => !only || name.includes(only));
+const journeyQueue = JOURNEYS.filter(({ name }) => !only || name.includes(only)).filter(mine);
 await Promise.all(
   Array.from({ length: 6 }, async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });

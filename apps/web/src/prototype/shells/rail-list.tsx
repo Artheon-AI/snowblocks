@@ -151,6 +151,11 @@ function BlockMenu({ block, trigger }: { block: Block; trigger: ReactElement }) 
           <DropdownMenuItem onClick={() => openSettings("you/notifications")}>
             Notifications
           </DropdownMenuItem>
+          {block.kind === "native" && (
+            <DropdownMenuItem onClick={() => openSettings(`blocks/${block.id}`)}>
+              Settings
+            </DropdownMenuItem>
+          )}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>

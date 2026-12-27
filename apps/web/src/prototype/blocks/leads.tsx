@@ -1,4 +1,4 @@
-// PROTOTYPE ONLY. Leads: prospects to review, lists, research and imports. Synthetic data.
+// PROTOTYPE ONLY. Leads: leads to review, lists, research and imports. Synthetic data.
 import { FileUp, Telescope } from "lucide-react";
 
 import { recordsIn, type RecordItem } from "../data";
@@ -26,7 +26,7 @@ import {
   type Tone,
 } from "./kit";
 
-type Prospect = {
+type Lead = {
   key: string;
   record?: RecordItem;
   name: string;
@@ -39,7 +39,7 @@ type Prospect = {
   status: string;
 };
 
-const FILLER: Prospect[] = [
+const FILLER: Lead[] = [
   [
     "Mikkel Aas",
     "Head of Warehouse, Nordhavn Cold Chain",
@@ -134,7 +134,7 @@ const FILLER: Prospect[] = [
   };
 });
 
-function fromRecord(record: RecordItem): Prospect {
+function fromRecord(record: RecordItem): Lead {
   const [role, company] = record.subtitle.split(", ");
   const fit = Number((field(record, "Fit") ?? "0").replace(/\D+/g, ""));
   return {
@@ -169,20 +169,20 @@ function Fit({ value }: { value: number }) {
   );
 }
 
-function Prospects() {
+function AllLeads() {
   const ws = useWs();
-  const rows = [...recordsIn(ws, "leads", "prospects").map(fromRecord), ...FILLER];
+  const rows = [...recordsIn(ws, "leads", "leads").map(fromRecord), ...FILLER];
   return (
     <>
       <Toolbar>
-        <SearchField placeholder="Search prospects" />
+        <SearchField placeholder="Search leads" />
         <Filter label="List" value="All lists" />
         <Filter label="Status" value="Any" />
         <Spacer />
-        <Count>148 prospects, 31 to review</Count>
+        <Count>148 leads, 31 to review</Count>
         <Button size="sm">
           <Telescope data-icon="inline-start" />
-          Find prospects
+          Find leads
         </Button>
       </Toolbar>
       <DataTable
@@ -257,7 +257,7 @@ function Lists() {
         head={
           <>
             <Th>List</Th>
-            <Th className="text-right">Prospects</Th>
+            <Th className="text-right">Leads</Th>
             <Th>Reviewed</Th>
             <Th className="text-right @max-2xl:hidden">New this week</Th>
             <Th className="@max-4xl:hidden">Source</Th>
@@ -345,7 +345,7 @@ function Research() {
         head={
           <>
             <Th>Question</Th>
-            <Th className="@max-2xl:hidden">Prospect</Th>
+            <Th className="@max-2xl:hidden">Lead</Th>
             <Th>Result</Th>
             <Th className="text-right @max-4xl:hidden">Sources</Th>
             <Th className="@max-4xl:hidden">Run by</Th>
@@ -353,10 +353,10 @@ function Research() {
           </>
         }
       >
-        {RESEARCH.map(([question, prospect, result, by, when, sources]) => (
+        {RESEARCH.map(([question, lead, result, by, when, sources]) => (
           <Row key={question}>
             <TableCell className="max-w-80 truncate font-medium">{question}</TableCell>
-            <TableCell className="@max-2xl:hidden">{prospect}</TableCell>
+            <TableCell className="@max-2xl:hidden">{lead}</TableCell>
             <TableCell>
               <Status tone={RESEARCH_TONE[result] ?? "muted"}>{result}</Status>
             </TableCell>
@@ -424,5 +424,5 @@ export default function Leads({ section }: { section: string }) {
   if (section === "lists") return <Lists />;
   if (section === "research") return <Research />;
   if (section === "imports") return <Imports />;
-  return <Prospects />;
+  return <AllLeads />;
 }

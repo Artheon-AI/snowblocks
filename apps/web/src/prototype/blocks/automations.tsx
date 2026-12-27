@@ -50,8 +50,8 @@ const auto = (
 const FILLER: Automation[] = [
   auto(
     "New lead research",
-    "Researches each new prospect and files it",
-    "When a prospect is added",
+    "Researches each new lead and files it",
+    "When a lead is added",
     ["Leads", "CRM"],
     "Today 08:40",
     "Waiting for you",
@@ -211,7 +211,7 @@ const RUNS = [
     "Today 02:04",
     "Nightly enrichment",
     "automation:nightly-enrichment",
-    "38 prospects enriched, 2 failed",
+    "38 leads enriched, 2 failed",
     "warning",
     "4 min",
   ],
@@ -228,7 +228,7 @@ const RUNS = [
     "Yesterday 02:05",
     "Nightly enrichment",
     "automation:nightly-enrichment",
-    "41 prospects enriched",
+    "41 leads enriched",
     "success",
     "5 min",
   ],

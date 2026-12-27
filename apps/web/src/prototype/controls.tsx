@@ -361,6 +361,14 @@ const BLOCK_STATES: { label: string; run: () => void }[] = [
     label: "Blocks in Settings",
     run: () => at("owner", "plain", () => openSettings("workspace/blocks")),
   },
+  {
+    label: "Settings of a block",
+    run: () => at("owner", "plain", () => openSettings("blocks/crm")),
+  },
+  {
+    label: "The same as an Editor",
+    run: () => at("editor", "plain", () => openSettings("blocks/crm")),
+  },
 ];
 
 /** The first visit to a workspace with a name, with one of its windows open. */
@@ -384,12 +392,12 @@ function at(role: string, rail: string, then: () => void) {
 /** One-click starts for the journeys the issue asks to compare in every shell. */
 const JOURNEYS: { label: string; note: string; run: () => void }[] = [
   {
-    label: "Review prospects",
+    label: "Review leads",
     note: "Six months in, mid-task in Leads.",
     run: () => {
       setTweak("scenario", "mix");
       switchWorkspace("labs");
-      go("b/leads/prospects");
+      go("b/leads/leads");
     },
   },
   {
@@ -402,7 +410,7 @@ const JOURNEYS: { label: string; note: string; run: () => void }[] = [
     note: "From a lead to its company in CRM, then back.",
     run: () => {
       switchWorkspace("labs");
-      go("b/leads/prospects", { peek: "lead:ines" });
+      go("b/leads/leads", { peek: "lead:ines" });
     },
   },
   {

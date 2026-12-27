@@ -1,18 +1,44 @@
-// PROTOTYPE ONLY. The settings window: a scope switch (You, Workspace, Snowblocks instance) above
+// PROTOTYPE ONLY. The settings window: a scope switch (You, Workspace, one block, Snowblocks instance) above
 // the pages of the scope you are in. Pages marked `later` wait for native blocks or V2 and show only
 // with the tweak "Later too". Their bodies are in settings-you.tsx, settings-workspace.tsx,
 // settings-team.tsx, settings-address.tsx and settings-instance.tsx, built from settings-parts.tsx.
-import { Laptop, Server, Settings as SettingsIcon, X } from "lucide-react";
-import { useEffect, useMemo, useRef, type ComponentType, type ReactNode } from "react";
+import { ChevronDown, Laptop, Server, Settings as SettingsIcon, X } from "lucide-react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 
 import { cn } from "@/lib/utils";
 
-import { closeSettings, openSettings, useAdministrator, useManages, useWorkspace } from "../nav";
+import type { Block } from "../data";
+import {
+  closeSettings,
+  openSettings,
+  useAdministrator,
+  useBlocks,
+  useManages,
+  usePlace,
+  useWorkspace,
+} from "../nav";
+import { BlockIcon } from "../shared/identity";
 import { useProto } from "../state";
 import { useTweak } from "../tweaks";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu";
 import { AgentsPage } from "./settings-agents";
+import { BlockSettings, partsOf } from "./settings-blocks";
 import {
   AccessPage,
   BackupsPage,
@@ -25,7 +51,7 @@ import { AccountPage, NotificationsPage, PreferencesPage } from "./settings-you"
 
 // ---------------------------------------------------------------- navigation model
 
-type ScopeId = "you" | "workspace" | "instance";
+type ScopeId = "you" | "workspace" | "blocks" | "instance";
 
 type PageDef = {
   /** "scope/page", the value of `settings` in the store. */
@@ -36,7 +62,7 @@ type PageDef = {
   later?: boolean;
 };
 
-const PAGES: Record<ScopeId, PageDef[]> = {
+const PAGES: Record<Exclude<ScopeId, "blocks">, PageDef[]> = {
   you: [
     { path: "you/account", label: "Account", Body: AccountPage },
     { path: "you/preferences", label: "Preferences", Body: PreferencesPage, later: true },
@@ -63,7 +89,32 @@ const PARTS: Record<string, string> = {
   "instance/version": "instance/overview",
 };
 
-type ScopeView = { id: ScopeId; label: string; mark: ReactNode; pages: PageDef[] };
+type ScopeView = {
+  id: ScopeId;
+  label: string;
+  mark: ReactNode;
+  pages: PageDef[];
+  /** The scope is one block at a time, and this is the block and those to switch to. */
+  switches?: { block: Block; blocks: Block[] };
+};
+
+/** The pages of one block: its parts, or a single page when it has no more than that. */
+function pagesOfBlock(block: Block, blocks: Block[]): PageDef[] {
+  const parts = partsOf(block, blocks);
+  if (parts.length === 0)
+    return [
+      {
+        path: `blocks/${block.id}`,
+        label: block.name,
+        Body: () => <BlockSettings block={block} />,
+      },
+    ];
+  return parts.map((part) => ({
+    path: `blocks/${block.id}/${part.id}`,
+    label: part.title,
+    Body: () => <BlockSettings block={block} part={part.id} />,
+  }));
+}
 
 const MARK =
   "grid size-4 shrink-0 place-items-center text-[9px] font-semibold uppercase max-sm:hidden";
@@ -76,6 +127,21 @@ function useSettingsNav() {
   const lastByScope = useRef<Partial<Record<ScopeId, string>>>({});
   const path = PARTS[stored ?? ""] ?? stored;
   const later = useTweak("pages") === "later";
+  const allBlocks = useBlocks();
+  // CRM is the base of every workspace, so it comes first.
+  const native = useMemo(
+    () =>
+      allBlocks
+        .filter((block) => block.kind === "native")
+        .toSorted((a, b) => Number(b.id === "crm") - Number(a.id === "crm")),
+    [allBlocks],
+  );
+  // The block these settings are about: the one in the address, the last one, or where you are.
+  const place = usePlace();
+  const inPath = path?.startsWith("blocks/") ? path.split("/")[1] : undefined;
+  const [last, setLast] = useState(place.kind === "block" ? place.block : undefined);
+  if (inPath && inPath !== last) setLast(inPath);
+  const block = native.find((entry) => entry.id === (inPath ?? last)) ?? native[0];
   const { name } = workspace;
   const { kind, account } = instance;
 
@@ -104,6 +170,17 @@ function useSettingsNav() {
         // An Editor or Viewer sees who is here. The rest is for whoever manages the workspace.
         pages: manages ? now(PAGES.workspace) : PAGES.workspace.slice(0, 1),
       },
+      ...(block
+        ? [
+            {
+              id: "blocks" as const,
+              label: block.name,
+              mark: <BlockIcon block={block} className="max-sm:hidden" />,
+              pages: pagesOfBlock(block, allBlocks),
+              switches: { block, blocks: native },
+            },
+          ]
+        : []),
       {
         id: "instance",
         label: "Snowblocks instance",
@@ -111,7 +188,7 @@ function useSettingsNav() {
         pages: administrator ? now(PAGES.instance) : PAGES.instance.slice(0, 1),
       },
     ];
-  }, [name, kind, account.username, administrator, manages, later]);
+  }, [name, kind, account.username, administrator, manages, later, native, block, allBlocks]);
 
   const first = scopes[0] as ScopeView;
   const scope =
@@ -132,11 +209,46 @@ function useSettingsNav() {
 
 // ---------------------------------------------------------------- the window
 
+/** The blocks to switch to, behind the tab of the open one. */
+function BlockSwitcher({
+  switches: { block, blocks },
+  trigger,
+}: {
+  switches: { block: Block; blocks: Block[] };
+  trigger: ReactElement;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={trigger} />
+      <DropdownMenuContent align="start" className="min-w-52">
+        <DropdownMenuRadioGroup
+          value={block.id}
+          onValueChange={(id: string) => openSettings(`blocks/${id}`)}
+        >
+          {blocks.map((entry) => (
+            <DropdownMenuRadioItem key={entry.id} value={entry.id} closeOnClick>
+              <BlockIcon block={entry} />
+              {entry.name}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 /** A scope's pages: a column beside the page, or a strip above it where there is no room. */
 function Pages({ scope, current }: { scope: ScopeView; current: string }) {
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    nav.current
+      ?.querySelector('[aria-current="page"]')
+      ?.scrollIntoView({ inline: "nearest", block: "nearest" });
+  }, [current]);
   if (scope.pages.length < 2) return null;
   return (
     <nav
+      ref={nav}
       aria-label={`${scope.label} pages`}
       className="flex shrink-0 gap-0.5 overflow-x-auto border-hair px-3 py-(--space-1-5) no-scrollbar max-md:border-b md:w-52 md:flex-col md:overflow-y-auto md:border-r md:px-2 md:py-(--space-3)"
     >
@@ -192,18 +304,29 @@ export default function SettingsWindow() {
           aria-label="Settings scope"
           className="flex shrink-0 items-center overflow-x-auto border-b border-hair px-[calc(var(--space-4)-8px)] no-scrollbar"
         >
-          {scopes.map((entry) => (
-            <button
-              key={entry.id}
-              type="button"
-              aria-current={entry.id === scope.id}
-              onClick={() => select(entry)}
-              className="relative flex h-(--strip-h) shrink-0 items-center gap-1.5 px-2.5 text-text-2 hover:text-foreground aria-[current=true]:font-medium aria-[current=true]:text-foreground aria-[current=true]:after:absolute aria-[current=true]:after:inset-x-2.5 aria-[current=true]:after:bottom-0 aria-[current=true]:after:h-0.5 aria-[current=true]:after:bg-foreground max-sm:px-1.5 max-sm:aria-[current=true]:after:inset-x-1.5"
-            >
-              {entry.mark}
-              {entry.label}
-            </button>
-          ))}
+          {scopes.map((entry) => {
+            const on = entry.id === scope.id;
+            // Pressed while it is open, the tab of one block lists the others.
+            const switches = on ? entry.switches : undefined;
+            const tab = (
+              <button
+                key={entry.id}
+                type="button"
+                aria-current={on}
+                {...(switches ? {} : { onClick: () => select(entry) })}
+                className="relative flex h-(--strip-h) shrink-0 items-center gap-1.5 px-2.5 text-text-2 hover:text-foreground aria-[current=true]:font-medium aria-[current=true]:text-foreground aria-[current=true]:after:absolute aria-[current=true]:after:inset-x-2.5 aria-[current=true]:after:bottom-0 aria-[current=true]:after:h-0.5 aria-[current=true]:after:bg-foreground max-sm:px-1.5 max-sm:aria-[current=true]:after:inset-x-1.5"
+              >
+                {entry.mark}
+                {entry.label}
+                {entry.switches && <ChevronDown aria-hidden className="size-3.5 text-icon" />}
+              </button>
+            );
+            return switches ? (
+              <BlockSwitcher key={entry.id} switches={switches} trigger={tab} />
+            ) : (
+              tab
+            );
+          })}
         </nav>
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <Pages scope={scope} current={page.path} />

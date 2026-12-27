@@ -7,7 +7,7 @@ const TYPE_LABELS: Record<string, string> = {
   company: "Company",
   person: "Person",
   deal: "Deal",
-  lead: "Prospect",
+  lead: "Lead",
   sequence: "Sequence",
   meeting: "Meeting",
   project: "Project",
@@ -64,7 +64,7 @@ const EXTRA: Record<string, RecordEvent[]> = {
     },
     {
       who: { type: "automation", name: "New lead research" },
-      text: "linked the prospect Ines Castell",
+      text: "linked the lead Ines Castell",
       when: "Monday",
     },
     {
@@ -76,7 +76,7 @@ const EXTRA: Record<string, RecordEvent[]> = {
   "labs/lead:ines": [
     {
       who: { type: "automation", name: "New lead research" },
-      text: "asked which Halden this prospect belongs to",
+      text: "asked which Halden this lead belongs to",
       when: "08:40",
     },
     {

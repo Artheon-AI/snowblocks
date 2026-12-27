@@ -38,7 +38,7 @@ import {
 } from "lucide-react";
 
 const icons: Record<string, LucideIcon> = {
-  prospects: ContactRound,
+  leads: ContactRound,
   lists: List,
   research: Search,
   imports: FileInput,

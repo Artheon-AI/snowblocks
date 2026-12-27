@@ -613,7 +613,7 @@ const TYPE = [
     spec: "12px, line height 1.4",
     use: "Counts, times, table headers, hints.",
     className: "text-xs text-text-2",
-    sample: "148 prospects, 31 to review",
+    sample: "148 leads, 31 to review",
   },
   {
     role: "Micro",

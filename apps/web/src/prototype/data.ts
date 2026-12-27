@@ -260,9 +260,9 @@ export const NATIVE_BLOCKS: Record<string, Block> = {
     kind: "native",
     icon: Telescope,
     hue: 200,
-    about: "Find, research and qualify prospects.",
+    about: "Find, research and qualify leads.",
     sections: [
-      { id: "prospects", name: "Prospects", count: 148 },
+      { id: "leads", name: "All leads", count: 148 },
       { id: "lists", name: "Lists", count: 6 },
       { id: "research", name: "Research", under: "Sources" },
       { id: "imports", name: "Imports", under: "Sources" },
@@ -382,7 +382,7 @@ export const NATIVE_BLOCKS: Record<string, Block> = {
 
 /** What a native block does in a few words, for search and for a screen reader. */
 export const BRIEF: Record<string, string> = {
-  leads: "Find and qualify prospects",
+  leads: "Find and qualify leads",
   outreach: "Email, calls and follow-ups",
   crm: "Companies, people and deals",
   booking: "Share times and get booked",
@@ -875,7 +875,7 @@ export const RECORDS: RecordItem[] = [
   rec(
     "labs",
     "leads",
-    "prospects",
+    "leads",
     "lead",
     "ines",
     "Ines Castell",
@@ -892,7 +892,7 @@ export const RECORDS: RecordItem[] = [
   rec(
     "labs",
     "leads",
-    "prospects",
+    "leads",
     "lead",
     "tomas",
     "Tomás Ferreira",
@@ -909,7 +909,7 @@ export const RECORDS: RecordItem[] = [
   rec(
     "labs",
     "leads",
-    "prospects",
+    "leads",
     "lead",
     "sofie",
     "Sofie Lindahl",
@@ -925,7 +925,7 @@ export const RECORDS: RecordItem[] = [
   rec(
     "labs",
     "leads",
-    "prospects",
+    "leads",
     "lead",
     "arjun",
     "Arjun Mehta",
@@ -941,7 +941,7 @@ export const RECORDS: RecordItem[] = [
   rec(
     "labs",
     "leads",
-    "prospects",
+    "leads",
     "lead",
     "greta",
     "Greta Holm",
@@ -1312,18 +1312,18 @@ export const INBOX: InboxItem[] = [
     block: "automations",
     from: { type: "automation", name: "Nightly enrichment" },
     title: "Nightly enrichment",
-    summary: "38 prospects enriched, 2 failed.",
+    summary: "38 leads enriched, 2 failed.",
     body: ["One row per automation. Open it to see each update from this run and earlier ones."],
     when: "02:04",
     day: "Today",
     unread: false,
     record: "automation:nightly-enrichment",
     updates: [
-      { when: "Today 02:04", text: "Finished. 38 prospects enriched, 2 failed." },
+      { when: "Today 02:04", text: "Finished. 38 leads enriched, 2 failed." },
       { when: "Today 02:03", text: "Could not find a website for Pilotfish Couriers." },
       { when: "Today 02:01", text: "Could not read the careers page for Corvid Foods." },
-      { when: "Yesterday 02:05", text: "Finished. 41 prospects enriched." },
-      { when: "Monday 02:04", text: "Finished. 29 prospects enriched, 1 failed." },
+      { when: "Yesterday 02:05", text: "Finished. 41 leads enriched." },
+      { when: "Monday 02:04", text: "Finished. 29 leads enriched, 1 failed." },
     ],
   },
   {
@@ -1472,7 +1472,7 @@ export const ACTIVITY: ActivityItem[] = [
     id: "act-5",
     ws: "labs",
     who: { type: "automation", name: "Nightly enrichment" },
-    text: "enriched 38 prospects",
+    text: "enriched 38 leads",
     block: "leads",
     when: "02:04",
   },
@@ -1489,7 +1489,7 @@ export const ACTIVITY: ActivityItem[] = [
     id: "act-7",
     ws: "labs",
     who: { type: "agent", name: AGENT.name },
-    text: "added 6 prospects to Warehouse operators, Nordics",
+    text: "added 6 leads to Warehouse operators, Nordics",
     block: "leads",
     when: "Yesterday",
   },

@@ -201,9 +201,11 @@ export const euro = (value: number): string =>
   `${currency}${Math.round(value).toLocaleString("en-GB")}`;
 /** For the head of a column, where a whole number would crowd: €85.2k. */
 export const euroShort = (value: number): string =>
-  value >= 10_000
-    ? `${currency}${(value / 1000).toFixed(value % 1000 < 50 ? 0 : 1)}k`
-    : euro(value);
+  value >= 1_000_000
+    ? `${currency}${(value / 1_000_000).toFixed(1).replace(/\.0$/, "")}m`
+    : value >= 10_000
+      ? `${currency}${(value / 1000).toFixed(value % 1000 < 50 ? 0 : 1)}k`
+      : euro(value);
 
 // ---------------------------------------------------------------- ready-made views
 
@@ -287,7 +289,7 @@ export const READY_VIEWS: View[] = [
   ),
   view("deals", "quiet", "Gone quiet", ["name", "last", "step", "stage", "value", "owner"], {
     calcs: SUMS,
-    filters: [OPEN, where("last", "before", -21), where("pausedUntil", "empty")],
+    filters: [OPEN, where("last", "before", -14), where("pausedUntil", "empty")],
     sort: by("last"),
   }),
   view("deals", "won", "Won", ["name", "value", "closed", "company", "owner", "type"], {
@@ -333,7 +335,9 @@ export const viewsOf = (data: Data, page: PageId): View[] => {
   // A ready-made view that was changed or saved again is stored under the same id.
   const { gone = [] } = data.config.all;
   return [
-    ...ready.filter((entry) => !gone.includes(entry.id)).map((entry) => saved.find((one) => one.id === entry.id) ?? entry),
+    ...ready
+      .filter((entry) => !gone.includes(entry.id))
+      .map((entry) => saved.find((one) => one.id === entry.id) ?? entry),
     ...saved.filter((entry) => !ready.some((one) => one.id === entry.id)),
   ].sort((a, b) => a.order - b.order);
 };

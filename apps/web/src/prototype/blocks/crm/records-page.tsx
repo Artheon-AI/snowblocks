@@ -62,7 +62,9 @@ function useFinds(data: Data, view: View, rows: Row[], search: string) {
     for (const row of rows) {
       const here = view.columns.flatMap(({ field: path }) => {
         const field = fieldAt(data, row.rec.kind, path, row.list?.id);
-        const said = field ? textOf(data, field, valueOf(data, row, path)) : "";
+        const value = valueOf(data, row, path);
+        // What the cell leaves empty is not found.
+        const said = field && value !== "None" ? textOf(data, field, value) : "";
         return said.toLowerCase().includes(words) ? [path] : [];
       });
       if (here.length === 0) continue;
@@ -142,11 +144,13 @@ export function RecordsPage({
     [lanes, rows],
   );
   const title = list?.name ?? `${names.many.charAt(0).toUpperCase()}${names.many.slice(1)}`;
+  // Stepping through records says which view they come from, since that is what it counts.
+  const from = list?.name ?? state.saved.name;
   useEffect(() => {
     // The record page has its own place, and leaves this order as it was.
     if (at.split("/").length <= 3 && !(ownBoard && onBoard))
-      setTrail({ name: title, at: `b/crm/${page}`, refs });
-  }, [title, page, refs, at, ownBoard, onBoard]);
+      setTrail({ name: from, at: `b/crm/${page}`, refs });
+  }, [from, page, refs, at, ownBoard, onBoard]);
 
   if (rowsOn(data, page).length === 0) return empty;
 
@@ -201,6 +205,13 @@ export function RecordsPage({
     setTicked(next);
   };
 
+  // For these two views nothing to show is the good news.
+  const allGood = state.dirty
+    ? undefined
+    : {
+        "deals-nostep": "Every open deal has a next step.",
+        "deals-quiet": "No open deal has gone quiet.",
+      }[state.saved.id];
   return (
     <div className="@container relative flex min-h-0 flex-1 flex-col">
       <Toolbar
@@ -242,17 +253,21 @@ export function RecordsPage({
       {rows.length === 0 && !onBoard ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-(--space-3) p-6 text-center">
           <p className="text-text-2">
-            {hides ? `Nothing here says “${hides}”.` : `No ${names.many} fit this view.`}
+            {hides
+              ? `Nothing here says “${hides}”.`
+              : (allGood ?? `No ${names.many} fit this view.`)}
           </p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              hides ? (state.setSearch(""), state.setOnly(false)) : state.change({ filters: [] })
-            }
-          >
-            {hides ? "Clear the search" : "Remove the filters"}
-          </Button>
+          {(hides || !allGood) && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                hides ? (state.setSearch(""), state.setOnly(false)) : state.change({ filters: [] })
+              }
+            >
+              {hides ? "Clear the search" : "Remove the filters"}
+            </Button>
+          )}
         </div>
       ) : onBoard && ownBoard ? (
         ownBoard({ data, state, rows, ticked, setTicked, label })

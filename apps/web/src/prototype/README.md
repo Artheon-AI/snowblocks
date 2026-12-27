@@ -105,12 +105,15 @@ The CRM is the one block that works for real in memory. It lives in `blocks/crm/
 - `table.tsx` and `board.tsx` are the only table and board. `records-page.tsx` puts views, filters and ticked rows around them.
 - `actions.ts` has what a page may do, with the toast that follows. A window opens with `openWindow("lost", { refs })` and is listed in `windows/index.tsx`.
 - `crmView` and `crmTab` in the address name the open view and tab. The five `crm…` tweaks show in the panel while the CRM is open.
+- A deal changes stage only through `moveDeals`. It asks why for Lost, celebrates Won and can be undone. The order of the cards in a column is `rank`, and any other sort switches it off.
+- `StepInput` reads "Send proposal, Friday" wherever a next step is typed. `finish` asks for the next one where the last was ticked, on the card or on the record.
+- `results-data.ts` counts and `results.tsx` draws. Each number opens Deals with the filters that give the same number, so a new figure needs a link to its deals. With wins in fewer than three months it lists them instead of drawing a chart.
 
 To work on several parts at once, stay in your own files:
 
 | Part | Files |
 | --- | --- |
-| Deals and Results | `deals.tsx`, `board.tsx`, `deal-card.tsx`, `results.tsx`, `windows/lost.tsx`, `record/stages.tsx`, `seed/deals.ts` |
+| Deals and Results | `deals.tsx`, `deals-board.tsx`, `board.tsx`, `drag.ts`, `deal-card.tsx`, `card-fields.tsx`, `quick-deal.tsx`, `new-deal.ts`, `step-input.tsx`, `who-field.tsx`, `value-fields.tsx`, `money.ts`, `won.tsx`, `deals-settings.tsx`, `results.tsx`, `results-data.ts`, `windows/{deal,lost,pipeline}.tsx`, `record/stages.tsx`, `seed/deals.ts` |
 | Record page, Tasks, Notes | the rest of `record/`, `tasks.tsx`, `task-line.tsx`, `notes.tsx`, `note-paper.tsx`, `windows/quick.tsx`, `agent.ts`, `seed/stories.ts` |
 | Tables, views, lists, import | `companies.tsx`, `contacts.tsx`, `list.tsx`, `records-page.tsx`, `table.tsx`, `views.tsx`, `view-state.ts`, `filters.tsx`, `field-list.tsx`, `query.ts`, `bulk.tsx`, `import/`, `windows/{create,lists,merge,trash}.tsx`, `form.tsx`, `seed/lists.ts` |
 | Connections, settings, search, first run | `connect/`, `empty.tsx`, `header.tsx`, `page-list.tsx`, `keys.ts`, `bridge.ts` |

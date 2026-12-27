@@ -41,7 +41,7 @@ paysail|Paysail|Pays freelancers on the day they work.|London|United Kingdom|Fin
 rheinhafen|Rheinhafen Logistik|Inland port with its own warehouses.|Duisburg|Germany|Warehousing|380|prospect|jonas|Leads|52|20|
 vistula|Vistula Express|Parcels between Warsaw and the coast.|Warsaw|Poland|Freight|205|prospect|jonas|Leads|44|24|
 pilotfish|Pilotfish Couriers|Courier start-up with nine vans.|Hamburg|Germany|Freight|18|prospect|mara|Leads|8|-|
-larkspur|Larkspur Garden Centres|Garden centres with weekend staff.|Norwich|United Kingdom|Retail|140|prospect|jonas|Website|37|12|13
+larkspur|Larkspur Garden Centres|Garden centres with weekend staff.|Norwich|United Kingdom|Retail|140|prospect|jonas|Website|37|19|13
 monteiro|Monteiro Azeites|Presses and bottles olive oil.|Évora|Portugal|Food|47|prospect|mara|Event|61|29|
 vesterbro|Vesterbro Brewing|Brewery with a taproom and a van fleet.|Copenhagen|Denmark|Food|36|prospect|jonas|Website|22|5|
 cinderford|Cinderford Tiles|Tiles, cut to order.|Gloucester|United Kingdom|Manufacturing|73|prospect|jonas|Import|75|41|
@@ -55,7 +55,7 @@ solvang|Solvang Fisk|Fish market and export.|Stavanger|Norway|Food|61|prospect|j
 altmark|Altmark Druck|Printers of packaging.|Magdeburg|Germany|Manufacturing|108|prospect|mara|Import|75|-|
 juniper|Juniper Lane Hotels|Country hotels with a shared kitchen team.|Galway|Ireland|Services|118|prospect|priya|Event|58|26|
 tarn|Tarn Outdoor|Climbing halls and a web shop.|Innsbruck|Austria|Retail|67|prospect|mara|Website|14|5|
-westerly|Westerly Ambulance|Patient transport, day and night.|Exeter|United Kingdom|Healthcare|240|prospect|jonas|Referral|45|10|20
+westerly|Westerly Ambulance|Patient transport, day and night.|Exeter|United Kingdom|Healthcare|240|prospect|jonas|Referral|45|17|20
 marisol|Marisol Limpieza|Cleaning for holiday homes.|Málaga|Spain|Services|87|prospect|mara|Import|75|38|
 dunmore|Dunmore Quarries|Stone and gravel from three quarries.|Kilkenny|Ireland|Manufacturing|134|prospect|jonas|Import|75|-|
 ovesen|Ovesen Tea|Tea rooms and a packing line.|Odense|Denmark|Food|33|prospect|priya|Website|11|9|

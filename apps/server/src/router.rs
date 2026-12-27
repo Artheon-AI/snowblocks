@@ -16,11 +16,12 @@ use utoipa_axum::router::OpenApiRouter;
 
 use crate::accounts::{self, ClaimError};
 use crate::config::ServerConfig;
+use crate::crm;
 use crate::door::{self, Door};
 use crate::origin::{self, Origins};
 use crate::platform::{Database, Failure};
 use crate::versions::{self, Versions};
-use crate::{address, agents, blocks, health, pictures, web, workspaces};
+use crate::{address, agents, blocks, health, pictures, records, web, workspaces};
 
 async fn trace_request(request: Request, next: Next) -> Response {
     static NEXT_ID: AtomicU64 = AtomicU64::new(1);
@@ -90,6 +91,9 @@ fn api() -> OpenApiRouter<Database> {
         .merge(workspaces::routes())
         .merge(blocks::routes())
         .merge(pictures::routes())
+        .merge(records::routes())
+        // For the routes of records, and for whoever waits for changes to them.
+        .layer(Extension(crm::KINDS))
         .route_layer(middleware::from_fn(|request, next| {
             origin::same_origin(Failure::InvalidRequest, request, next)
         }));

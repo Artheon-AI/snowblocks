@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.workspace_id AS \"workspace?\", r.revision AS \"revision!\",\n                    r.mark AS \"mark?\", page.ids AS \"ids!\", page.last AS \"last?\"\n                FROM record_reader($1,$2,$3,$4,$5) r\n                CROSS JOIN LATERAL (SELECT coalesce(array_agg(one.id), '{}') AS ids,\n                    (array_agg(one.name))[$9] AS last\n                    FROM (SELECT c.id, c.name FROM contacts c\n                        WHERE c.workspace_id = r.workspace_id\n                            AND (c.name = '', c.name, c.id) > ($8, $6, $7)\n                        ORDER BY c.name = '', c.name, c.id LIMIT $9 + 1) one) page",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "workspace?",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "revision!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "mark?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "ids!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "last?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid",
+        "Bool",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "0c63e73cf41dafaf826e6af99c5bc4f76149b7d7b604c6328c7c11966de142c6"
+}

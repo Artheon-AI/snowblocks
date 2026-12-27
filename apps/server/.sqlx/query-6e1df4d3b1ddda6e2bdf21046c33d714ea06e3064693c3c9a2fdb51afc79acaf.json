@@ -1,0 +1,145 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.workspace_id AS \"workspace?\", h.revision AS \"revision?\", h.at AS \"at?\",\n            h.username AS \"username?\", h.name AS \"name?\", h.agent AS \"agent?\",\n            h.source AS \"source?\", h.run AS \"run?\", h.what AS \"what?\", h.version AS \"version?\",\n            h.fields AS \"fields?\"\n        FROM record_reader($1,$2,$3,$4,$5) r\n        LEFT JOIN LATERAL (SELECT c.revision, a.username, a.name, c.agent, c.source, c.run, one.what,\n                one.version, one.fields,\n                to_char(c.at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS at\n            FROM changed_records one\n            JOIN record_changes c ON c.workspace_id = one.workspace_id AND c.revision = one.revision\n            JOIN accounts a ON a.id = c.account_id\n            WHERE one.workspace_id = r.workspace_id AND one.record_id = $6 AND one.revision < $7\n            ORDER BY one.revision DESC LIMIT $8) h ON true\n        ORDER BY h.revision DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "workspace?",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "revision?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "at?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "username?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "agent?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "agent"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "source?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "run?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "run"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "what?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "what"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "version?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "fields?",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "fields"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      null,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "6e1df4d3b1ddda6e2bdf21046c33d714ea06e3064693c3c9a2fdb51afc79acaf"
+}

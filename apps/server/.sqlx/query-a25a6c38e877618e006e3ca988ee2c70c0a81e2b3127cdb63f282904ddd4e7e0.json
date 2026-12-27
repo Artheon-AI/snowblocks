@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO identities (workspace_id, type, key, written, kind, record_id)\n        SELECT $1, c.type, c.key, c.key, c.kind, c.record_id\n        FROM unnest($2::text[], $3::text[], $4::text[], $5::uuid[])\n            AS c (type, key, kind, record_id)\n        ORDER BY c.type COLLATE \"C\", c.key COLLATE \"C\"\n        ON CONFLICT (workspace_id, type, key) DO UPDATE SET key = excluded.key WHERE false\n        RETURNING type, key",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identities",
+            "name": "type"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identities",
+            "name": "key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "a25a6c38e877618e006e3ca988ee2c70c0a81e2b3127cdb63f282904ddd4e7e0"
+}

@@ -141,7 +141,7 @@ pub(crate) async fn follow(db: Database, origins: Origins) {
             if let Ok(pool) = db.pool() {
                 let _ = learn(pool, &origins).await;
             }
-            waiting.hint([id, id]).await;
+            waiting.hint(&[id]).await;
         }
     };
     tokio::select! {

@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.workspace_id AS \"workspace?\", r.revision AS \"revision!\",\n                    r.mark AS \"mark?\",\n                    (SELECT count(*) FROM contacts c\n                        WHERE c.workspace_id = r.workspace_id) AS \"count!\",\n                    ARRAY(SELECT contact_row(c) FROM contacts c\n                        WHERE c.workspace_id = r.workspace_id\n                            AND (c.name = '', c.name, c.id) > ($8, $6, $7)\n                        ORDER BY c.name = '', c.name, c.id LIMIT $9) AS \"rows!: Vec<Json<Row>>\"\n                FROM record_reader($1,$2,$3,$4,$5) r",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "workspace?",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "revision!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "mark?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "rows!: Vec<Json<Row>>",
+        "type_info": "JsonbArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid",
+        "Bool",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "bd246521d7e200ad6c5c7fda5343f8cf0bd434fbe558f0cd5cf3a642e4f5e2dc"
+}

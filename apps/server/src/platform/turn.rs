@@ -1,6 +1,7 @@
 //! How everything is written. A change to a workspace takes a turn: the workspace is locked,
 //! access is checked under that lock, the feature makes its change, and the turn commits it.
 //! `docs/adr/0005-database-access-and-writes.md` says why, `docs/shared-data.md` how to use it.
+//! Records are saved beside turns, see `records/save.rs`.
 //!
 //! Nothing else begins or commits a transaction or writes to `changes`. Clippy and
 //! `just check-sql` see to that. No function in the database writes.
@@ -22,7 +23,7 @@ use super::input::digest;
 
 /// How long a write may hold a workspace. It takes a few milliseconds, and everyone else who
 /// changes that workspace waits for it.
-const LONGEST: &str = "2s";
+pub(crate) const LONGEST: &str = "2s";
 /// A write that takes longer than this is worth a look.
 const SLOW: Duration = Duration::from_millis(500);
 
@@ -59,13 +60,33 @@ impl Write {
         })
     }
 
-    async fn in_line(db: &Database, workspace: &str) -> Result<Self, Failure> {
+    /// For one of the few writes of this line that may run at once.
+    pub(crate) async fn in_line(db: &Database, line: &str) -> Result<Self, Failure> {
         // Before the connection, or those who wait would use them up.
-        let place = db.line(workspace).await?;
+        let place = db.line(line).await?;
         Ok(Self {
             _place: Some(place),
             ..Self::begin(db).await?
         })
+    }
+
+    /// Several reads of one moment, for what does not fit into one statement. Drop it at the end.
+    pub(crate) async fn reading(db: &Database) -> Result<Self, Failure> {
+        #[expect(clippy::disallowed_methods, reason = "it writes nothing")]
+        let transaction = db
+            .pool()?
+            .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            .await?;
+        Ok(Self {
+            transaction,
+            watch: Watch(Instant::now()),
+            _place: None,
+        })
+    }
+
+    /// The statement that ends the wait for others has run, so what is slow from now on is ours.
+    pub(crate) fn waited(&mut self) {
+        self.watch.0 = Instant::now();
     }
 
     /// Hold a workspace for someone who has no membership to take a turn with, such as whoever
@@ -83,14 +104,14 @@ impl Write {
         )
         .fetch_optional(write.db())
         .await?;
-        write.watch.0 = Instant::now();
+        write.waited();
         Ok(held.map(|_| write))
     }
 
     /// What `LONGEST` limits. The statement that locks the workspace sets it, so it counts from
     /// then on and not during the wait. PostgreSQL 16 can only limit each statement, and each
     /// pause in between as `db.rs` asks.
-    fn limit(&mut self) -> &'static str {
+    pub(crate) fn limit(&mut self) -> &'static str {
         match self.db().server_version_num() {
             Some(170_000..) => "transaction_timeout",
             _ => "statement_timeout",
@@ -111,7 +132,7 @@ impl Write {
     }
 
     /// Only right after a statement that succeeded.
-    async fn finish(self) -> Result<(), Failure> {
+    pub(crate) async fn finish(self) -> Result<(), Failure> {
         #[expect(clippy::disallowed_methods, reason = "every write ends here")]
         let ended = self.transaction.commit().await;
         Ok(ended?)
@@ -228,7 +249,7 @@ impl Turn {
         .fetch_optional(write.db())
         .await?
         .ok_or(Failure::Unauthorized)?;
-        write.watch.0 = Instant::now();
+        write.waited();
         let membership = waited.membership.ok_or(Failure::Forbidden)?;
 
         // A statement of its own, because only a new one sees what was committed during the

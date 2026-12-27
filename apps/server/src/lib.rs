@@ -4,6 +4,7 @@ mod address;
 mod agents;
 mod blocks;
 mod config;
+mod crm;
 #[cfg(test)]
 mod database_tests;
 mod door;
@@ -11,6 +12,7 @@ mod health;
 mod origin;
 mod pictures;
 mod platform;
+mod records;
 mod router;
 mod versions;
 mod web;

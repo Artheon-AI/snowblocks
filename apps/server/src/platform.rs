@@ -24,4 +24,4 @@ pub(crate) use request::{
     inside, is_inside, json_request, readable, request, says_inside, session_cookie, session_token,
     set_plain,
 };
-pub(crate) use turn::{Change, Operation, Recorded, Taken, Turn, Write};
+pub(crate) use turn::{Change, LONGEST, Operation, Recorded, Taken, Turn, Write};

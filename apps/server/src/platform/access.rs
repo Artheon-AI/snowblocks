@@ -29,6 +29,11 @@ impl Role {
         matches!(self, Self::Owner | Self::Admin)
     }
 
+    /// Whether they add and change records.
+    pub(crate) const fn edits(self) -> bool {
+        !matches!(self, Self::Viewer)
+    }
+
     /// The roles they may give someone who has the role `target`. Whoever can give a member no
     /// role cannot remove them either, which protects the Owner from everyone. PostgreSQL has
     /// the same rule in `assignable_roles`, for reads.

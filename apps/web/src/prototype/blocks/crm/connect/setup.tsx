@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 import { appOf } from "../../../apps";
-import { openSettings, useAdministrator, useBlocks, useManages } from "../../../nav";
+import { openSettings, useBlocks, useManages } from "../../../nav";
 import { AppIcon } from "../../../shared/identity";
 import { Button } from "../../../ui/button";
 import { Progress } from "../../../ui/progress";
@@ -15,7 +15,7 @@ import { openWindow, told } from "../actions";
 import { createMany, recordsOf, useCrm, type Data } from "../model";
 import { useConnect } from "./mailbox";
 import { readNames, recordsFor } from "./paste";
-import { placeOf } from "./parts";
+import { connectForCrm } from "./parts";
 import { change, connections, useConnections, useMailbox } from "./store";
 
 export const isEmpty = (data: Data): boolean =>
@@ -187,27 +187,16 @@ type Step = { id: string; name: string; done: boolean; run: () => void };
 export function useSteps(): Step[] {
   const data = useCrm();
   const own = useMailbox();
-  const administrator = useAdministrator();
   const manages = useManages();
   const { seen, setupClosed } = useConnections();
   if (setupClosed) return [];
   const has = (kind: "company" | "person" | "deal") => recordsOf(data, kind).length > 0;
   const steps: Step[] = [
-    ...(administrator
-      ? [
-          {
-            id: "app",
-            name: "Add the Google app",
-            done: own !== "unset",
-            run: () => openSettings(placeOf("app")),
-          },
-        ]
-      : []),
     {
       id: "google",
       name: "Connect Google",
       done: own === "connected" || own === "lost",
-      run: () => (own === "off" ? openWindow("connect") : openSettings(placeOf("mine"))),
+      run: connectForCrm,
     },
     {
       id: "records",

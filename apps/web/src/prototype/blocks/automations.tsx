@@ -4,6 +4,7 @@ import { ArrowRight, Plus } from "lucide-react";
 
 import { NATIVE_BLOCKS, recordsIn, type RecordItem } from "../data";
 import { go } from "../nav";
+import { openWindow } from "./crm/actions";
 import { BlockIcon, ActorAvatar } from "../shared/identity";
 import { Button } from "../ui/button";
 import { TableCell } from "../ui/table";
@@ -140,7 +141,7 @@ function All() {
         <Filter label="Status" value="Any" />
         <Spacer />
         <Count>2 waiting for you</Count>
-        <Button size="sm">
+        <Button size="sm" onClick={() => openWindow("tools")}>
           <Plus data-icon="inline-start" />
           New automation
         </Button>

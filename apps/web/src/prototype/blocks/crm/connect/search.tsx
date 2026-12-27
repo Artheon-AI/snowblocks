@@ -42,7 +42,7 @@ import {
 import { viewsOf } from "../schema";
 import { gistOf } from "../values";
 import { rememberView } from "../view-state";
-import { placeOf } from "./parts";
+import { IN_CRM } from "./parts";
 
 type Draft = Omit<Entry, "text"> & { more?: string };
 
@@ -192,10 +192,10 @@ export function crmCommands(manages: boolean): Draft[] {
     ...(looksOnly() ? [] : change),
     command(
       "mail",
-      "Mail and calendar",
-      "Your Google account and what colleagues see",
+      "Connections",
+      "The account whose mail and calendar the CRM reads",
       <Plug />,
-      () => openSettings(placeOf("mine")),
+      () => openSettings(IN_CRM),
     ),
     ...(manages
       ? [

@@ -1,4 +1,4 @@
-// PROTOTYPE ONLY. The settings window: a scope switch (You, Workspace, one block, Snowblocks instance) above
+// PROTOTYPE ONLY. The settings window: a scope switch (You, Workspace, one block, Connections, Snowblocks instance) above
 // the pages of the scope you are in. Pages marked `later` wait for native blocks or V2 and show only
 // with the tweak "Later too". Their bodies are in settings-you.tsx, settings-workspace.tsx,
 // settings-team.tsx, settings-address.tsx and settings-instance.tsx, built from settings-parts.tsx.
@@ -37,7 +37,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
-import { AllConnections, WorkspaceConnections, YourConnections } from "../blocks/crm/connect/pages";
+import { ConnectionsPage, GoogleAppPage } from "../blocks/crm/connect/pages";
 import { AgentsPage } from "./settings-agents";
 import { BlockSettings, partsOf } from "./settings-blocks";
 import {
@@ -61,8 +61,6 @@ type PageDef = {
   Body: ComponentType;
   /** Not part of the workspace polish. */
   later?: boolean;
-  /** Where the tweak "Where connections are" has to stand for it. */
-  connections?: string;
 };
 
 const PAGES: Record<Exclude<ScopeId, "blocks">, PageDef[]> = {
@@ -70,22 +68,18 @@ const PAGES: Record<Exclude<ScopeId, "blocks">, PageDef[]> = {
     { path: "you/account", label: "Account", Body: AccountPage },
     { path: "you/preferences", label: "Preferences", Body: PreferencesPage, later: true },
     { path: "you/notifications", label: "Notifications", Body: NotificationsPage, later: true },
-    { path: "you/connections", label: "Connections", Body: YourConnections, connections: "places" },
     { path: "you/agents", label: "Agents", Body: AgentsPage },
   ],
   workspace: [
     { path: "workspace/general", label: "General", Body: GeneralPage },
     { path: "workspace/blocks", label: "Blocks", Body: BlocksPage },
-    {
-      path: "workspace/connections",
-      label: "Connections",
-      Body: WorkspaceConnections,
-      connections: "places",
-    },
     { path: "workspace/plugins", label: "Plugins", Body: PluginsPage, later: true },
     { path: "workspace/automations", label: "Automations", Body: AutomationsPage, later: true },
   ],
-  connections: [{ path: "connections/all", label: "Connections", Body: AllConnections }],
+  connections: [
+    { path: "connections/all", label: "Connections", Body: ConnectionsPage },
+    { path: "connections/app", label: "Google app", Body: GoogleAppPage },
+  ],
   instance: [
     { path: "instance/overview", label: "Overview", Body: OverviewPage },
     { path: "instance/access", label: "Access", Body: AccessPage, later: true },
@@ -94,14 +88,6 @@ const PAGES: Record<Exclude<ScopeId, "blocks">, PageDef[]> = {
     { path: "instance/backups", label: "Backups", Body: BackupsPage, later: true },
   ],
 };
-/** The page of connections that is open follows the tweak "Where connections are". */
-function connectionsAt(path: string, where: string): string {
-  if (!["you/connections", "workspace/connections", "connections/all"].includes(path)) return path;
-  if (where === "page") return "connections/all";
-  if (where === "blocks") return "blocks/crm/mail";
-  return path === "connections/all" ? "you/connections" : path;
-}
-
 /** Links to a part of a page. */
 const PARTS: Record<string, string> = {
   "instance/address": "instance/overview",
@@ -118,8 +104,8 @@ type ScopeView = {
 };
 
 /** The pages of one block: its parts, or a single page when it has no more than that. */
-function pagesOfBlock(block: Block, blocks: Block[], inBlocks: boolean): PageDef[] {
-  const parts = partsOf(block, blocks, inBlocks);
+function pagesOfBlock(block: Block, blocks: Block[]): PageDef[] {
+  const parts = partsOf(block, blocks);
   if (parts.length === 0)
     return [
       {
@@ -145,8 +131,7 @@ function useSettingsNav() {
   const manages = useManages();
   const lastByScope = useRef<Partial<Record<ScopeId, string>>>({});
   const later = useTweak("pages") === "later";
-  const where = useTweak("crmConnections");
-  const path = PARTS[stored ?? ""] ?? (stored && connectionsAt(stored, where));
+  const path = PARTS[stored ?? ""] ?? stored;
   const allBlocks = useBlocks();
   // CRM is the base of every workspace, so it comes first.
   const native = useMemo(
@@ -166,10 +151,7 @@ function useSettingsNav() {
   const { kind, account } = instance;
 
   const scopes = useMemo((): ScopeView[] => {
-    const now = (pages: PageDef[]) =>
-      pages.filter(
-        (page) => (later || !page.later) && (!page.connections || page.connections === where),
-      );
+    const now = (pages: PageDef[]) => pages.filter((page) => later || !page.later);
     const InstanceIcon = kind === "local" ? Laptop : Server;
     return [
       {
@@ -193,27 +175,23 @@ function useSettingsNav() {
         // An Editor or Viewer sees who is here. The rest is for whoever manages the workspace.
         pages: manages ? now(PAGES.workspace) : PAGES.workspace.slice(0, 1),
       },
-      ...(where === "page"
-        ? [
-            {
-              id: "connections" as const,
-              label: "Connections",
-              mark: <Plug aria-hidden className="size-4 max-sm:hidden" />,
-              pages: PAGES.connections,
-            },
-          ]
-        : []),
       ...(block
         ? [
             {
               id: "blocks" as const,
               label: block.name,
               mark: <BlockIcon block={block} className="max-sm:hidden" />,
-              pages: pagesOfBlock(block, allBlocks, where === "blocks"),
+              pages: pagesOfBlock(block, allBlocks),
               switches: { block, blocks: native },
             },
           ]
         : []),
+      {
+        id: "connections",
+        label: "Connections",
+        mark: <Plug aria-hidden className="size-4 max-sm:hidden" />,
+        pages: administrator ? PAGES.connections : PAGES.connections.slice(0, 1),
+      },
       {
         id: "instance",
         label: "Snowblocks instance",
@@ -221,25 +199,17 @@ function useSettingsNav() {
         pages: administrator ? now(PAGES.instance) : PAGES.instance.slice(0, 1),
       },
     ];
-  }, [
-    name,
-    kind,
-    account.username,
-    administrator,
-    manages,
-    later,
-    where,
-    native,
-    block,
-    allBlocks,
-  ]);
+  }, [name, kind, account.username, administrator, manages, later, native, block, allBlocks]);
 
   const first = scopes[0] as ScopeView;
   const scope =
     scopes.find((entry) => entry.pages.some((page) => page.path === path)) ??
     scopes.find((entry) => path?.startsWith(`${entry.id}/`)) ??
     first;
-  const page = scope.pages.find((entry) => entry.path === path) ?? (scope.pages[0] as PageDef);
+  // A page can have pages of its own, such as one connection.
+  const page =
+    scope.pages.find((entry) => entry.path === path || path?.startsWith(`${entry.path}/`)) ??
+    (scope.pages[0] as PageDef);
   useEffect(() => {
     lastByScope.current[scope.id] = page.path;
   }, [scope.id, page.path]);
@@ -248,7 +218,7 @@ function useSettingsNav() {
     const known = target.pages.some((entry) => entry.path === last);
     openSettings(known && last ? last : (target.pages[0] as PageDef).path);
   };
-  return { scopes, scope, page, select };
+  return { scopes, scope, page, path, select };
 }
 
 // ---------------------------------------------------------------- the window
@@ -312,7 +282,7 @@ function Pages({ scope, current }: { scope: ScopeView; current: string }) {
 }
 
 export default function SettingsWindow() {
-  const { scopes, scope, page, select } = useSettingsNav();
+  const { scopes, scope, page, path, select } = useSettingsNav();
   const strip = useRef<HTMLElement>(null);
   useEffect(() => {
     strip.current
@@ -375,7 +345,7 @@ export default function SettingsWindow() {
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <Pages scope={scope} current={page.path} />
           <div
-            key={page.path}
+            key={path}
             className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-(--space-6) sm:py-(--space-7)"
           >
             <article

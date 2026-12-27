@@ -6,7 +6,7 @@ import { setTweak } from "../../../tweaks";
 import { openWindow } from "../actions";
 import { agentEdit, agentRun } from "../agent";
 import { addLead } from "./leads";
-import { placeOf } from "./parts";
+import { ALL, IN_CRM } from "./parts";
 import { change } from "./store";
 
 function at(page: string, tweaks: Record<string, string> = {}): void {
@@ -27,7 +27,7 @@ const STEPS: { label: string; run: () => void }[] = [
     run: () => {
       at("b/crm/companies", { crmMail: "unset" });
       change({ app: { id: "", secret: "" } });
-      openSettings(placeOf("app"));
+      openWindow("connect");
     },
   },
   {
@@ -43,10 +43,24 @@ const STEPS: { label: string; run: () => void }[] = [
   },
   { label: "Google took its permission back", run: () => at("inbox", { crmMail: "lost" }) },
   {
-    label: "See or end your connection",
+    label: "Choose the account the CRM reads",
     run: () => {
       at("b/crm/companies");
-      openSettings(placeOf("mine"));
+      openSettings(IN_CRM);
+    },
+  },
+  {
+    label: "See every connection",
+    run: () => {
+      at("b/crm/companies");
+      openSettings(ALL);
+    },
+  },
+  {
+    label: "Choose connections in an automation",
+    run: () => {
+      at("b/automations", { crmApps: "all" });
+      openWindow("tools");
     },
   },
   {

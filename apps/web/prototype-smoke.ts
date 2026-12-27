@@ -60,17 +60,24 @@ for (const at of [
 cases.push("scenario=first&device=phone");
 // The search window, open: over a block, over a record in the dark, and on a phone.
 cases.push("at=b/crm/companies&o=palette");
-// Where connections are, in every place they can be, and what the CRM shows without a mailbox.
-for (const [where, set] of [
-  ["places", "you/connections"],
-  ["places", "workspace/connections"],
-  ["page", "connections/all"],
-  ["blocks", "blocks/crm/mail"],
-  ["blocks", "blocks/automations/servers"],
-]) {
-  cases.push(`at=b/crm/companies&crmConnections=${where}&set=${set}`);
-  cases.push(`at=b/crm/companies&crmConnections=${where}&set=${set}&crmMail=unset&device=phone`);
+// The page of connections in each of its forms, one connection, what each block uses, and what the
+// CRM shows without a mailbox.
+for (const page of ["rows", "both", "cards"]) {
+  const query = `at=b/crm/companies&crmConnections=${page}&set=connections/all`;
+  cases.push(query, `${query}&crmApps=google`, `${query}&crmMail=unset&device=phone`);
 }
+for (const set of [
+  "connections/all/mara",
+  "connections/all/app-gmail",
+  "connections/app",
+  "blocks/crm/connections",
+  "blocks/booking/connections",
+  "blocks/outreach/connections",
+]) {
+  cases.push(`at=b/crm/companies&set=${set}`);
+  cases.push(`at=b/crm/companies&set=${set}&crmMail=lost&device=phone`);
+}
+cases.push("at=b/crm/companies&crmAccount=needs", "at=b/automations&o=crm/tools");
 for (const mail of ["lost", "off", "unset"]) cases.push(`at=b/crm/companies&crmMail=${mail}`);
 cases.push("at=b/crm/companies&crmData=empty", "at=b/crm/companies&crmData=empty&device=phone");
 cases.push("at=b/crm/companies&peek=company:halden&o=palette&theme=dark");
@@ -1229,7 +1236,9 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       click("button:has-text('Contacts')"),
       expectUrl("at=b/crm/contacts"),
       async (page: Page) => {
-        const active = page.locator('button[aria-current="page"]').filter({ hasText: "Contacts" });
+        const active = page
+          .locator('nav[aria-label="CRM pages"] button[aria-current="page"]')
+          .filter({ hasText: "Contacts" });
         if (!(await active.isVisible()) || (await active.locator("svg").count()) !== 1)
           throw new Error("Missing active page or its icon");
       },
@@ -1284,15 +1293,62 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     query: "at=b/crm/companies",
     steps: [
       press("Meta+,"),
-      expectText("A lead becomes a contact"),
+      expectText("From mail and calendar"),
       click('nav[aria-label="Settings scope"] button[aria-current="true"]'),
       click('[role=menuitemradio]:has-text("Outreach")'),
       expectText("Stop when a meeting is booked"),
       press("Escape"),
       click('button:has-text("CRM"):has(svg.lucide-chevron-down)'),
       click('[role=menuitem]:text-is("Settings")'),
-      click('[role=dialog] nav[aria-label="CRM pages"] button:has-text("Mail and calendar")'),
-      expectText("Who becomes a contact"),
+      click('[role=dialog] nav[aria-label="CRM pages"] button:has-text("Connections")'),
+      expectText("Your mail and calendar"),
+    ],
+  },
+  {
+    name: "the CRM reads another account, and the page of connections says so",
+    query: "at=b/crm/companies",
+    steps: [
+      async (page) =>
+        page.goto(
+          `http://127.0.0.1:${port}/prototype?at=b/crm/companies&set=blocks/crm/connections&bare=1`,
+        ),
+      click("#crm-account"),
+      click('[role=menuitemradio]:has-text("mara.voss@mail.example")'),
+      click('[role=alertdialog] button:text-is("Change account")'),
+      expectVisible('#crm-account:has-text("mara.voss@mail.example")'),
+      click('nav[aria-label="Settings scope"] button:has-text("Connections")'),
+      click('[role=dialog] button:has-text("mara.voss@mail.example")'),
+      expectText("Reads your mail and calendar"),
+    ],
+  },
+  {
+    name: "connect Google from the CRM without leaving it",
+    query: "at=b/crm/companies&crmMail=off",
+    steps: [
+      async (page) =>
+        page.goto(
+          `http://127.0.0.1:${port}/prototype?at=b/crm/companies&crmMail=off&set=blocks/crm/connections&bare=1`,
+        ),
+      click("#crm-account"),
+      click('[role=dialog] button:has-text("mara@tidewater.example")'),
+      click('button:text-is("Allow")'),
+      click('button:has-text("Read my mailbox")'),
+      click('[role=dialog] button:text-is("Close")'),
+      expectVisible('#crm-account:has-text("mara@tidewater.example")'),
+    ],
+  },
+  {
+    name: "an automation uses the account you choose, and Google asks for what is missing",
+    query: "at=b/automations",
+    steps: [
+      click('button:has-text("New automation")'),
+      click('button:has-text("Add a tool")'),
+      click('[role=menuitem]:has-text("Google Drive")'),
+      click('[aria-label^="Account for Google Drive"]'),
+      click('[role=menuitemradio]:has-text("mara@tidewater.example")'),
+      expectText("See your files in Google Drive"),
+      click('button:text-is("Allow")'),
+      expectVisible('[aria-label="Account for Google Drive: mara@tidewater.example"]'),
     ],
   },
   {
@@ -1686,6 +1742,68 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
           .first()
           .click({ modifiers: ["ControlOrMeta"] }),
       expectUrl("at=b/crm/companies/company:"),
+    ],
+  },
+  {
+    name: "a record opens in a new tab from the menu of a row and of a card",
+    query: "at=b/crm/companies",
+    steps: [
+      (page) =>
+        page
+          .locator('button:text-is("Northgate Freight")')
+          .first()
+          .click({ button: "right", timeout: 4000 }),
+      click('[role=menuitem]:text-is("Open in new tab")'),
+      expectUrl("at=b/crm/companies/company:"),
+      click('nav button:has-text("Deals")'),
+      (page) =>
+        page.locator('[data-card]:has-text("Stonecroft Homes")').click({
+          button: "right",
+          timeout: 4000,
+        }),
+      click('[role=menuitem]:text-is("Open in new tab")'),
+      expectUrl("at=b/crm/deals/deal:"),
+    ],
+  },
+  {
+    name: "a view is copied from the menu of its tab and dragged to the front",
+    query: "at=b/crm/deals",
+    steps: [
+      (page) => page.locator('[data-view]:has-text("Won")').click({ button: "right" }),
+      click('[role=menuitem]:has-text("Duplicate")'),
+      expectVisible('[data-view] [aria-current=page]:has-text("Won, copy")'),
+      async (page) => {
+        const from = await page.locator('[data-view]:has-text("Won, copy")').boundingBox();
+        const to = await page.locator('[data-view]:has-text("Pipeline")').boundingBox();
+        if (!from || !to) throw new Error("A tab is missing");
+        await page.mouse.move(from.x + 10, from.y + 15);
+        await page.mouse.down();
+        await page.mouse.move(to.x + 2, from.y + 15, { steps: 8 });
+        await page.mouse.up();
+      },
+      expectVisible('[data-view]:first-child:has-text("Won, copy")'),
+    ],
+  },
+  {
+    name: "a file of connections brings the address of each profile",
+    query: "at=b/crm/contacts",
+    steps: [
+      click('[aria-label^="More for"]:visible'),
+      click('[role=menuitem]:has-text("Import a file")'),
+      (page) =>
+        page.locator("[role=dialog] input[type=file]").setInputFiles({
+          name: "Connections.csv",
+          mimeType: "text/csv",
+          buffer: Buffer.from(
+            "First Name,Last Name,URL,Email Address,Company,Position,Connected On\nOda,Lindqvist,https://linkedin.example/in/oda,,Brennholt,Planner,04 Dec 2026\n",
+          ),
+        }),
+      click('[role=dialog] button:text-is("Continue")'),
+      click('[role=dialog] button:text-is("Import 1 contact")'),
+      click('[role=dialog] button:text-is("Show it")'),
+      click('button:text-is("Oda Lindqvist")'),
+      click('button:text-is("Details"):visible'),
+      expectVisible(':text("linkedin.example/in/oda"):visible'),
     ],
   },
   {

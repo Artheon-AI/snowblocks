@@ -5,12 +5,12 @@ import { useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { openSettings, useAdministrator } from "../../../nav";
+import { useAdministrator } from "../../../nav";
 import { Button } from "../../../ui/button";
 import { Progress } from "../../../ui/progress";
 import { openWindow } from "../actions";
 import { recordsOf, useCrm } from "../model";
-import { placeOf } from "./parts";
+import { connectForCrm } from "./parts";
 import { endReading, useConnections, useMailbox } from "./store";
 
 export { useMailbox, type Mailbox } from "./store";
@@ -25,22 +25,19 @@ export function useConnect(): { text: string; action: string; run: () => void } 
     case "lost":
       return null;
     case "unset":
-      return administrator
-        ? {
-            text: "Add your company’s Google app once, so that everyone can connect their mail.",
-            action: "Set up Google",
-            run: () => openSettings(placeOf("app")),
-          }
-        : {
-            text: "An administrator has to add your company’s Google app before you can connect your mail.",
-            action: "",
-            run: () => undefined,
-          };
+      if (!administrator)
+        return {
+          text: "An administrator has to add your company’s Google app before you can connect your mail.",
+          action: "",
+          run: () => undefined,
+        };
+    // An administrator adds it on the way.
+    // falls through
     case "off":
       return {
         text: "Connect your Google account to see mail and meetings here.",
         action: "Connect Google",
-        run: () => openWindow("connect"),
+        run: connectForCrm,
       };
   }
 }

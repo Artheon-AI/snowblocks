@@ -1,47 +1,55 @@
-// PROTOTYPE ONLY. What a workspace is connected to: the company's Google app, everybody's Google
-// account, accounts the team shares, and MCP servers. One store, so that every place which shows
-// a connection shows the same one. Whether your own account works is the tweak "Mailbox".
+// PROTOTYPE ONLY. Every connection of a workspace in one list: a sign-in at one app, by one person,
+// for them or for the team. Blocks and automations choose from it. The company's own Google app and
+// the rules for reading a mailbox stand beside it. Whether the account of the CRM works is the
+// tweak "Mailbox".
 import { useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
+import { appOf } from "../../../apps";
 import { store as shell, useProto, type ProtoState } from "../../../state";
 import { getTweak, setTweak, useTweak } from "../../../tweaks";
 import { NOW } from "../dates";
-import { commit, crm, MY_ID, recordIn, shareEmails, stamp, type Data, type Who } from "../model";
+import {
+  commit,
+  crm,
+  MY_ID,
+  newId,
+  recordIn,
+  shareEmails,
+  stamp,
+  type Data,
+  type Who,
+} from "../model";
 import { seedFor } from "../seed";
 
 export type Mailbox = "connected" | "lost" | "off" | "unset";
 /** What uses an account. Inbox is a page and no block, but it reads the same mail. */
-export type Use = "crm" | "inbox" | "outreach" | "booking" | "automations";
+export type Use = "crm" | "inbox" | "outreach" | "booking";
+/** What Google was asked for. More can be added to the same account later. */
+export type Can = "mail" | "calendar" | "drive";
 /** What colleagues see of your mail: who and when, the subject too, or all of it. */
 export type Share = "who" | "subject" | "all";
 /** Who becomes a contact out of a mailbox. */
 export type Becomes = "met" | "writes" | "nobody";
 
-export type Account = {
+export type Connection = {
   id: string;
-  /** In apps.ts, for its logo. */
+  /** In apps.ts, for its logo and name. */
   app: string;
-  /** What it is known by there: an address, or the name of a workspace. */
+  /** What the account is called there: an address, or the name of a workspace. */
   name: string;
-  /** The member who connected it. */
+  /** The member who signed in. */
   by: string;
+  /** Who can use it: whoever signed in, everyone, or these members. */
+  open: "me" | "all" | string[];
   uses: Use[];
+  /** Automations that use it, by name. */
+  automations: string[];
+  can?: Can[];
+  /** How many tools it brings to automations. */
+  tools?: number;
   state: "works" | "lost";
   since: string;
-  /** Members who may use a shared account. Everyone, unless it says so. */
-  only?: string[];
-};
-export type Server = {
-  id: string;
-  app?: string;
-  name: string;
-  url: string;
-  by: string;
-  tools: number;
-  automations: number;
-  state: "works" | "lost";
-  only?: string[];
 };
 export type Reading = {
   /** 0 to 100. */
@@ -61,59 +69,77 @@ export type Connections = {
   never: string[];
   neverAll: string[];
   becomes: Becomes;
-  addCompany: boolean;
-  uses: Use[];
+  list: Connection[];
+  /** The account whose mail and calendar the CRM reads. */
+  crm: string;
+  /** Your accounts that stay when the CRM uses none of them. */
+  kept: string[];
   since: string;
   /** It was connected here, where the CRM started empty. */
   here: boolean;
   reading: Reading | null;
-  members: Account[];
-  shared: Account[];
-  servers: Server[];
   /** The list of first steps was put away. */
   setupClosed: boolean;
   /** Steps that leave nothing behind to tell by. */
   seen: string[];
 };
 
+/** You, as in the model, which is not loaded yet when this list is made. */
+const ME = "mara";
+const MINE: Connection = {
+  id: "mara",
+  app: "gmail",
+  name: "mara@tidewater.example",
+  by: ME,
+  open: "me",
+  uses: ["booking"],
+  automations: [],
+  can: ["mail", "calendar"],
+  state: "works",
+  since: "2026-06-18",
+};
 const FULL: Connections = {
   app: { id: "", secret: "" },
   share: "subject",
   never: ["family.example"],
   neverAll: ["payroll.example", "legal@brack-hale.example"],
   becomes: "met",
-  addCompany: true,
-  uses: ["crm", "inbox", "booking"],
+  crm: "mara",
+  kept: [],
   since: "2026-06-18",
   here: false,
   reading: null,
-  members: [
+  list: [
+    MINE,
     {
-      id: "jonas",
-      app: "gmail",
-      name: "jonas@tidewater.example",
-      by: "jonas",
-      uses: ["crm", "inbox", "outreach", "booking"],
+      ...MINE,
+      id: "voss",
+      name: "mara.voss@mail.example",
+      uses: [],
+      can: ["calendar"],
+      since: "2026-08-04",
+    },
+    {
+      id: "linear",
+      app: "linear",
+      name: "Tidewater Labs",
+      by: ME,
+      open: "me",
+      uses: [],
+      automations: ["New lead research"],
+      tools: 21,
       state: "works",
-      since: "2026-06-18",
+      since: "2026-09-21",
     },
-    {
-      id: "priya",
-      app: "gmail",
-      name: "priya@tidewater.example",
-      by: "priya",
-      uses: ["crm", "booking"],
-      state: "lost",
-      since: "2026-09-02",
-    },
-  ],
-  shared: [
     {
       id: "hello",
       app: "gmail",
       name: "hello@tidewater.example",
       by: "priya",
+      open: "all",
       uses: ["inbox", "outreach"],
+      automations: [],
+      can: ["mail"],
       state: "works",
       since: "2026-09-02",
     },
@@ -122,33 +148,24 @@ const FULL: Connections = {
       app: "slack",
       name: "Tidewater Labs",
       by: "jonas",
-      uses: ["automations"],
+      open: ["mara", "jonas"],
+      uses: [],
+      automations: ["Weekly follow-up", "Renewal reminders"],
+      tools: 11,
       state: "works",
       since: "2026-10-11",
-      only: ["mara", "jonas"],
-    },
-  ],
-  servers: [
-    {
-      id: "linear",
-      app: "linear",
-      name: "Linear",
-      url: "https://mcp.linear.app",
-      by: "mara",
-      tools: 21,
-      automations: 2,
-      state: "works",
     },
     {
       id: "notion",
       app: "notion",
-      name: "Notion",
-      url: "https://mcp.notion.com",
+      name: "Tidewater Labs",
       by: "jonas",
+      open: "all",
+      uses: [],
+      automations: ["Meeting follow-up"],
       tools: 14,
-      automations: 1,
       state: "lost",
-      only: ["jonas"],
+      since: "2026-10-14",
     },
   ],
   setupClosed: true,
@@ -158,10 +175,7 @@ const FRESH: Connections = {
   ...FULL,
   never: [],
   neverAll: [],
-  uses: ["crm", "inbox", "booking"],
-  members: [],
-  shared: [],
-  servers: [],
+  list: [],
   setupClosed: false,
 };
 
@@ -187,10 +201,10 @@ const bookOf = (key: string): Connections => {
     book = key.endsWith("/new")
       ? FRESH
       : key.endsWith("/imported")
-        ? { ...FULL, members: [], shared: [], servers: [], setupClosed: false }
+        ? { ...FULL, list: [MINE], setupClosed: false }
         : key.startsWith("labs/")
           ? FULL
-          : { ...FULL, members: [], shared: [], servers: [], never: [], neverAll: [] };
+          : { ...FULL, list: [MINE], never: [], neverAll: [] };
     books.set(key, book);
   }
   return book;
@@ -226,20 +240,80 @@ export function useMailbox(): Mailbox {
 export const mailbox = (): Mailbox =>
   stateOf(getTweak("crmMail"), startsEmpty(shell.get()), connections().here);
 
-/** Without the company's Google app no Google account is there. */
-export function useAccounts(): Pick<Connections, "members" | "shared"> {
-  const { members, shared } = useConnections();
-  const unset = useMailbox() === "unset";
-  return unset
-    ? { members: [], shared: shared.filter((one) => one.app !== "gmail") }
-    : { members, shared };
+/** The account the CRM reads, as long as it reads one. */
+const mailboxOf = (all: Connections): Connection =>
+  all.list.find((one) => one.id === all.crm) ?? MINE;
+
+/** What there is in the list for you, the way it stands now. */
+function listOf(all: Connections, own: Mailbox, googleOnly: boolean): Connection[] {
+  const reads = own === "connected" || own === "lost";
+  const crm = mailboxOf(all);
+  const list = reads && !all.list.includes(crm) ? [crm, ...all.list] : all.list;
+  return list.flatMap((one): Connection[] => {
+    const yours = one.by === MY_ID && one.open === "me";
+    if (googleOnly && one.app !== "gmail") return [];
+    if (one.app === "gmail" && own === "unset") return [];
+    // Somebody else's own account is nobody's business.
+    if (one.open === "me" && !yours) return [];
+    if (one.app === "gmail" && yours && !reads && !all.kept.includes(one.id)) return [];
+    const uses = one.uses.filter((use) => use !== "crm");
+    return one === crm && reads
+      ? [{ ...one, uses: ["crm", ...uses], state: own === "lost" ? "lost" : "works" }]
+      : [{ ...one, uses }];
+  });
+}
+export function useList(): Connection[] {
+  const googleOnly = useTweak("crmApps") === "google";
+  return listOf(useConnections(), useMailbox(), googleOnly);
+}
+export function useCrmAccount(): Connection | undefined {
+  return useList().find((one) => one.uses.includes("crm"));
 }
 
-/** How many people's accounts go through the company's Google app. */
+export const isYours = (one: Connection): boolean => one.by === MY_ID && one.open === "me";
+export function changeOne(id: string, patch: Partial<Connection>): void {
+  const { list } = connections();
+  const all = list.some((one) => one.id === id) ? list : [mailboxOf(connections()), ...list];
+  change({ list: all.map((one) => (one.id === id ? { ...one, ...patch } : one)) });
+}
+export function setUse(one: Connection, use: Use, on: boolean): void {
+  const rest = one.uses.filter((entry) => entry !== use && entry !== "crm");
+  changeOne(one.id, { uses: on ? [...rest, use] : rest });
+}
+/** Somebody signed in at an app. The same account twice is one connection. */
+export function addConnection(app: string, name: string, patch: Partial<Connection> = {}): string {
+  const now = connections();
+  const known = now.list.find((one) => one.app === app && one.name === name);
+  const id = known?.id ?? newId("connection");
+  const kept = [...now.kept, id];
+  if (known) {
+    change({ kept });
+    changeOne(id, { state: "works", ...patch });
+  } else
+    change({
+      kept,
+      list: [
+        ...now.list,
+        {
+          id,
+          app,
+          name,
+          by: MY_ID,
+          open: "me",
+          uses: [],
+          automations: [],
+          state: "works",
+          since: NOW.slice(0, 10),
+          ...patch,
+        },
+      ],
+    });
+  return id;
+}
+
+/** How many accounts go through the company's Google app. */
 export const usersOf = (all: Connections, own: Mailbox): number =>
-  all.members.length +
-  all.shared.filter((one) => one.app === "gmail").length +
-  (own === "connected" || own === "lost" ? 1 : 0);
+  listOf(all, own, false).filter((one) => one.app === "gmail").length;
 
 // ---------------------------------------------------------------- never read
 
@@ -388,12 +462,12 @@ function harvest(settings: Connections): {
     if (settings.becomes !== "nobody")
       for (const [id, company, domain, name, email, subject] of NEWCOMERS) {
         if (isNever(email, never)) continue;
-        if (settings.addCompany) add(`company:${id}`, "company", company, { domain });
+        add(`company:${id}`, "company", company, { domain });
         const ref = `person:${email.split("@")[0] ?? ""}-${id}`;
         const known = now.records[ref] !== undefined;
         add(ref, "person", name, {
           email,
-          ...(settings.addCompany ? { company: `company:${id}` } : {}),
+          company: `company:${id}`,
         });
         if (known) continue;
         mails += 1;
@@ -421,13 +495,10 @@ function harvest(settings: Connections): {
       if (now.records[ref]) return true;
       if (settings.becomes === "nobody" || (settings.becomes === "met" && !met)) return false;
       const company = seed.records[String(rec.values.company ?? "")];
-      if (company && settings.addCompany)
-        add(company.ref, "company", company.name, { domain: company.values.domain });
+      if (company) add(company.ref, "company", company.name, { domain: company.values.domain });
       add(ref, "person", rec.name, {
         email: rec.values.email,
-        ...(company && (settings.addCompany || now.records[company.ref])
-          ? { company: company.ref }
-          : {}),
+        ...(company ? { company: company.ref } : {}),
       });
       return true;
     };
@@ -514,18 +585,24 @@ export function startReading(): void {
 }
 export const endReading = (): void => change({ reading: null });
 
-/** Google said yes. The mailbox is still to be read, unless it only lost its permission. */
-export function connected(): void {
-  change({ here: true, since: NOW.slice(0, 10) });
+/** Google said yes. The mailbox is still to be read. */
+export function connected(address: string): void {
+  const own = mailbox();
+  const before = mailboxOf(connections());
+  // The CRM reads one account of yours, so another one takes the place of the last.
+  if ((own === "connected" || own === "lost") && before.name !== address) takeOut();
+  const id = addConnection("gmail", address, { can: ["mail", "calendar"] });
+  change({ crm: id, here: true, since: NOW.slice(0, 10) });
   setTweak("crmMail", "connected");
 }
 export function connectAgain(): void {
-  connected();
+  change({ here: true, since: NOW.slice(0, 10) });
+  setTweak("crmMail", "connected");
   toast("Google is connected again", { description: "Mail since yesterday is read now." });
 }
 
-/** Everything that came out of the mailbox and calendar goes, contacts and companies stay. */
-export function disconnect(): void {
+/** Mail and meetings of the account go out of the CRM. Contacts and companies stay. */
+function takeOut(): string {
   const key = keyOf(shell.get());
   const data = crm();
   const emails = Object.fromEntries(
@@ -543,11 +620,42 @@ export function disconnect(): void {
   });
   clearInterval(running.get(key));
   put(key, { reading: null, here: false });
-  setTweak("crmMail", "off");
-  toast("Google is disconnected", {
-    description: `${String(Object.keys(emails).length)} emails and ${String(Object.keys(meetings).length)} meetings left the CRM.`,
-  });
+  return `${String(Object.keys(emails).length)} emails and ${String(Object.keys(meetings).length)} meetings left the CRM.`;
 }
+
+/** The CRM reads this account from now on, or none. The accounts themselves stay connected. */
+export function readFrom(next: Connection | undefined): void {
+  const own = mailbox();
+  const yours = listOf(connections(), own, false)
+    .filter(isYours)
+    .map((one) => one.id);
+  const left = own === "connected" || own === "lost" ? takeOut() : undefined;
+  change({ kept: yours });
+  if (!next) {
+    setTweak("crmMail", "off");
+    toast("The CRM reads no mail now", { ...(left ? { description: left } : {}) });
+    return;
+  }
+  if (next.can && !next.can.includes("mail")) changeOne(next.id, { can: ["mail", ...next.can] });
+  change({ crm: next.id, here: true, since: NOW.slice(0, 10) });
+  setTweak("crmMail", "connected");
+  startReading();
+}
+
+/** The sign-in ends, for everything that used it. */
+export function disconnect(one: Connection): void {
+  const name = nameOf(one.app);
+  const kept = listOf(connections(), mailbox(), false)
+    .filter((entry) => isYours(entry) && entry.id !== one.id)
+    .map((entry) => entry.id);
+  const left = one.uses.includes("crm") ? takeOut() : undefined;
+  change({ kept, list: connections().list.filter((entry) => entry.id !== one.id) });
+  if (left) setTweak("crmMail", "off");
+  toast(`${name} is disconnected`, { description: left ?? one.name });
+}
+export const nameOf = (app: string): string =>
+  app === "gmail" ? "Google" : (appOf(app)?.name ?? "MCP server");
+
 /** What disconnecting would take out, for the question before it. */
 export function held(data: Data): { emails: number; meetings: number } {
   return {
@@ -575,13 +683,12 @@ export function removeApp(): void {
   change({
     app: { id: "", secret: "" },
     here: false,
-    members: [],
-    shared: connections().shared.filter((one) => one.app !== "gmail"),
+    list: connections().list.filter((one) => one.app !== "gmail"),
   });
   setTweak("crmMail", "unset");
 }
 /** The app is there from the start wherever the mailbox can be connected. */
-export const appOf = (all: Connections): { id: string; secret: string } =>
+export const googleApp = (all: Connections): { id: string; secret: string } =>
   all.app.id
     ? all.app
     : { id: "704118332561-tidewater.apps.googleusercontent.com", secret: "prototype" };
@@ -606,11 +713,11 @@ export function leaver(member: string, heir: string, keep: Leaves): void {
         work.set("emails", mail.id, { ...mail, shared: "subject" });
     }
   });
-  const { members, shared } = connections();
+  // What was theirs alone goes, and what the team uses stays with whoever takes over.
   change({
-    members: members.filter((one) => one.by !== member),
-    // A shared account stays with whoever takes over.
-    shared: shared.map((one) => (one.by === member ? { ...one, by: heir } : one)),
+    list: connections().list.flatMap((one) =>
+      one.by !== member ? [one] : one.open === "me" ? [] : [{ ...one, by: heir }],
+    ),
   });
 }
 /** How much of a member is in the CRM. */

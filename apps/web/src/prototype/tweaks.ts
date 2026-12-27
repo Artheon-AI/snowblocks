@@ -117,13 +117,41 @@ export const TWEAKS: TweakDef[] = [
     ],
   },
   {
-    id: "crmConnections",
-    label: "Where connections are",
+    id: "crmApps",
+    label: "Apps to connect",
     group: "crm",
     options: [
-      { value: "places", label: "You and Workspace" },
-      { value: "page", label: "One page" },
-      { value: "blocks", label: "In each block" },
+      { value: "all", label: "With automations" },
+      { value: "google", label: "First version" },
+    ],
+  },
+  {
+    id: "crmConnections",
+    label: "Connections page",
+    hint: "In Settings, after the tab of the block.",
+    group: "crm",
+    options: [
+      { value: "rows", label: "Your accounts" },
+      { value: "both", label: "Accounts, then apps" },
+      { value: "cards", label: "Apps as cards" },
+    ],
+  },
+  {
+    id: "crmConnect",
+    label: "Connecting from the CRM",
+    group: "crm",
+    options: [
+      { value: "here", label: "Right there" },
+      { value: "page", label: "Through the Connections page" },
+    ],
+  },
+  {
+    id: "crmAccount",
+    label: "Your account in the CRM",
+    group: "crm",
+    options: [
+      { value: "foot", label: "Under the pages" },
+      { value: "needs", label: "Only when it needs you" },
     ],
   },
 

@@ -4,12 +4,15 @@
 import { useSyncExternalStore, type ComponentType } from "react";
 
 import { General, ImportExport, Statuses } from "../blocks/crm/connect/crm-settings";
-import { AutomationServers, BlockAccounts, CrmMail } from "../blocks/crm/connect/pages";
+import {
+  BookingConnections,
+  CrmConnections,
+  OutreachConnections,
+} from "../blocks/crm/connect/block-page";
 import { DealsSettings } from "../blocks/crm/deals-settings";
 import { FieldsSettings } from "../blocks/crm/fields-settings";
 import type { Block } from "../data";
 import { useBlocks, useManages } from "../nav";
-import { useTweak } from "../tweaks";
 import { Switch } from "../ui/switch";
 import { List, Nothing, Pick, Section, SettingRow } from "./settings-parts";
 
@@ -26,8 +29,6 @@ export type SettingsPart = {
   title: string;
   rows?: Row[];
   Body?: ComponentType<{ locked: boolean }>;
-  /** Only while connections stand in the settings of each block. */
-  connections?: boolean;
 };
 
 const BLOCK_SETTINGS: Record<string, SettingsPart[]> = {
@@ -36,8 +37,8 @@ const BLOCK_SETTINGS: Record<string, SettingsPart[]> = {
     { id: "pipeline", title: "Pipeline", Body: DealsSettings },
     { id: "fields", title: "Fields", Body: FieldsSettings },
     { id: "statuses", title: "Statuses", Body: Statuses },
-    { id: "mail", title: "Mail and calendar", Body: CrmMail },
     { id: "data", title: "Import and export", Body: ImportExport },
+    { id: "connections", title: "Connections", Body: CrmConnections },
   ],
   leads: [
     {
@@ -79,12 +80,7 @@ const BLOCK_SETTINGS: Record<string, SettingsPart[]> = {
         },
       ],
     },
-    {
-      id: "accounts",
-      title: "Accounts",
-      connections: true,
-      Body: () => <BlockAccounts use="outreach" />,
-    },
+    { id: "connections", title: "Connections", Body: OutreachConnections },
   ],
   booking: [
     {
@@ -105,15 +101,7 @@ const BLOCK_SETTINGS: Record<string, SettingsPart[]> = {
         },
       ],
     },
-    {
-      id: "accounts",
-      title: "Accounts",
-      connections: true,
-      Body: () => <BlockAccounts use="booking" />,
-    },
-  ],
-  automations: [
-    { id: "servers", title: "Accounts and servers", connections: true, Body: AutomationServers },
+    { id: "connections", title: "Connections", Body: BookingConnections },
   ],
   projects: [
     {
@@ -127,10 +115,9 @@ const BLOCK_SETTINGS: Record<string, SettingsPart[]> = {
 };
 
 /** The parts of a block's settings that make sense in this workspace. */
-export function partsOf(block: Block, blocks: Block[], inBlocks = false): SettingsPart[] {
+export function partsOf(block: Block, blocks: Block[]): SettingsPart[] {
   const has = (id: string) => blocks.some((entry) => entry.id === id);
   return (BLOCK_SETTINGS[block.id] ?? []).flatMap((part) => {
-    if (part.connections && !inBlocks) return [];
     if (part.Body) return [part];
     const rows = (part.rows ?? []).filter((row) => (row.needs ?? []).every(has));
     return rows.length > 0 ? [{ ...part, rows }] : [];
@@ -153,8 +140,7 @@ function change(key: string, value: string | boolean) {
 export function BlockSettings({ block, part }: { block: Block; part?: string | undefined }) {
   const blocks = useBlocks();
   const manages = useManages();
-  const inBlocks = useTweak("crmConnections") === "blocks";
-  const parts = partsOf(block, blocks, inBlocks).filter((entry) => !part || entry.id === part);
+  const parts = partsOf(block, blocks).filter((entry) => !part || entry.id === part);
   if (parts.length === 0)
     return (
       <Section title={block.name}>
@@ -180,7 +166,7 @@ export function BlockSettings({ block, part }: { block: Block; part?: string | u
   );
 }
 /** Parts in which everybody looks after something of their own. */
-const PERSONAL = new Set(["mail", "accounts"]);
+const PERSONAL = new Set(["connections"]);
 
 function Rows({ block, part, locked }: { block: Block; part: SettingsPart; locked: boolean }) {
   const values = useSyncExternalStore(watch, () => changed);

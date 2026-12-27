@@ -25,6 +25,7 @@ import {
 import { OptionsEditor } from "../options-editor";
 import { CURRENCIES, fieldsOf } from "../schema";
 import { exportOf } from "../values";
+import { change, useConnections, type Becomes } from "./store";
 
 type Part = { locked: boolean };
 
@@ -34,6 +35,7 @@ export function General({ locked }: Part) {
   const { all } = useCrm().config;
   const has = (id: string) => blocks.some((block) => block.id === id);
   const blocks = useBlocks();
+  const { becomes } = useConnections();
   const rules = { ...RULES, ...all.rules };
   const set = (patch: Partial<typeof RULES>) =>
     setConfig("Changed the settings of the CRM", { rules: { ...rules, ...patch } });
@@ -58,51 +60,63 @@ export function General({ locked }: Part) {
               onCheckedChange={(on) => set({ wonMakesCustomer: on })}
             />
           </SettingRow>
+          {has("booking") && (
+            <SettingRow id="crm-booked" label="A booked meeting starts a deal" inline>
+              <Switch
+                id="crm-booked"
+                checked={rules.bookedStartsDeal}
+                disabled={locked}
+                onCheckedChange={(on) => set({ bookedStartsDeal: on })}
+              />
+            </SettingRow>
+          )}
         </List>
       </Section>
-      {(has("leads") || has("booking")) && (
-        <Section title="From other blocks">
-          <List>
-            {has("leads") && (
-              <SettingRow id="crm-leads" label="A lead becomes a contact">
-                <Pick
-                  id="crm-leads"
-                  value={rules.leads}
-                  disabled={locked}
-                  onChange={(leads) => set({ leads })}
-                  options={[
-                    { value: "reply", label: "After a reply or booking" },
-                    { value: "hand", label: "Only by hand" },
-                  ]}
-                />
-              </SettingRow>
-            )}
-            {has("booking") && (
-              <>
-                <SettingRow id="crm-booked" label="A booked meeting starts a deal" inline>
-                  <Switch
-                    id="crm-booked"
-                    checked={rules.bookedStartsDeal}
-                    disabled={locked}
-                    onCheckedChange={(on) => set({ bookedStartsDeal: on })}
-                  />
-                </SettingRow>
-                <SettingRow id="crm-host" label="The host owns the new contact" inline>
-                  <Switch
-                    id="crm-host"
-                    checked={rules.hostOwns}
-                    disabled={locked}
-                    onCheckedChange={(on) => set({ hostOwns: on })}
-                  />
-                </SettingRow>
-              </>
-            )}
-          </List>
-        </Section>
-      )}
+      <Section title="New contacts">
+        <List>
+          <SettingRow id="crm-mail" label="From mail and calendar">
+            <Pick
+              id="crm-mail"
+              value={becomes}
+              disabled={locked}
+              onChange={(next) => change({ becomes: next as Becomes })}
+              options={BECOMES}
+            />
+          </SettingRow>
+          {has("leads") && (
+            <SettingRow id="crm-leads" label="From Leads">
+              <Pick
+                id="crm-leads"
+                value={rules.leads}
+                disabled={locked}
+                onChange={(leads) => set({ leads })}
+                options={[
+                  { value: "reply", label: "After a reply or booking" },
+                  { value: "hand", label: "Only by hand" },
+                ]}
+              />
+            </SettingRow>
+          )}
+          {has("booking") && (
+            <SettingRow id="crm-host" label="Whoever is booked owns the contact" inline>
+              <Switch
+                id="crm-host"
+                checked={rules.hostOwns}
+                disabled={locked}
+                onCheckedChange={(on) => set({ hostOwns: on })}
+              />
+            </SettingRow>
+          )}
+        </List>
+      </Section>
     </>
   );
 }
+const BECOMES: { value: Becomes; label: string }[] = [
+  { value: "met", label: "Everyone we wrote to or met" },
+  { value: "writes", label: "Everyone who writes to us" },
+  { value: "nobody", label: "Only by hand" },
+];
 /** How the CRM behaves before somebody changes it. */
 export const RULES = {
   wonMakesCustomer: true,

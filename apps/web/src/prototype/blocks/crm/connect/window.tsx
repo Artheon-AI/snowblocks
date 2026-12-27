@@ -1,12 +1,16 @@
-// PROTOTYPE ONLY. Connecting Google from start to end in one window: Google asks (simulated), then
-// you choose what colleagues see, and the mailbox is read for the first time.
-import { Calendar, Check, Lock, Mail, Send } from "lucide-react";
+// PROTOTYPE ONLY. Connecting an app from start to end in one window. For the CRM: the company's Google
+// app if it is missing, Google asks (simulated), what colleagues see, and the first reading. For
+// anything else: choose the app, and the app asks.
+import { Calendar, Check, FolderOpen, Lock, Mail, Send, Wrench } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 
-import { closeOverlay, go } from "../../../nav";
+import { closeOverlay, go, openSettings, useAdministrator } from "../../../nav";
+import { store as shell } from "../../../state";
+import { FormWindow, TextField } from "../../../shared/form-window";
+import { useTweak } from "../../../tweaks";
 import { Button } from "../../../ui/button";
 import {
   Dialog,
@@ -19,32 +23,213 @@ import {
 import { Input } from "../../../ui/input";
 import { Progress } from "../../../ui/progress";
 import { RadioGroup, RadioGroupItem } from "../../../ui/radio-group";
-import type { Ask } from "../actions";
+import { openWindow, type Ask } from "../actions";
 import { MemberMark } from "../marks";
-import { MY_ID, newId } from "../model";
-import { MY_ADDRESS, RemoveButton, Uses, WhoCan } from "./parts";
+import { MY_ID } from "../model";
+import { CAN, CONNECTABLE, connectable } from "./catalog";
+import { EnterApp, Guide } from "./google-app";
+import { RemoveButton } from "./never";
+import { AppGrid, FindApp, findApps } from "./pages";
+import { ALL, IN_CRM, pageOf } from "./parts";
 import {
+  addConnection,
   change,
+  changeOne,
   connectAgain,
   connected,
   connections,
   endReading,
+  isYours,
+  nameOf,
   readAddress,
   startReading,
   useConnections,
+  useList,
+  useMailbox,
+  type Can,
+  type Connection,
   type Reading,
   type Share,
-  type Use,
 } from "./store";
 
-type Step = "google" | "sees" | "reading" | "shared";
+// ---------------------------------------------------------------- which window
+
+/** What happens with the new connection. Without it, its own page opens. */
+let then: ((one: Connection) => void) | undefined;
+/** Connect an account of one app, for something that is going to use it. */
+export function openConnect(app: string, next?: (one: Connection) => void): void {
+  then = next;
+  openWindow("connect", { name: `add:${app}` });
+}
+function finish(app: string, name: string, patch: Partial<Connection>): void {
+  const id = addConnection(app, name, patch);
+  const one = connections().list.find((entry) => entry.id === id);
+  const next = then;
+  then = undefined;
+  if (one && next) next(one);
+  closeOverlay();
+  if (!next) openSettings(pageOf({ id }));
+  toast(`${nameOf(app)} is connected`, { description: name });
+}
 
 export function ConnectWindow({ ask }: { ask: Ask }) {
+  const [what, setWhat] = useState(ask.name ?? "");
+  const list = useList();
   const { reading } = useConnections();
-  const shared = ask.name === "shared";
-  const again = ask.name === "again";
-  const [step, setStep] = useState<Step>(reading ? "reading" : "google");
-  const [address, setAddress] = useState(MY_ADDRESS);
+  const setup = useMailbox() === "unset";
+  const administrator = useAdministrator();
+  const [verb, id = ""] = what.split(":");
+  if (what === "server") return <AddServer />;
+  if (what === "add") return <Choose onPick={(app) => setWhat(`add:${app}`)} />;
+  // An account at Google needs the company's app, whatever it is for.
+  if (setup && (!what || what === "add:gmail"))
+    return (
+      <Frame>
+        <SetUp allowed={administrator} />
+      </Frame>
+    );
+  if (verb === "add") return <Add app={id} />;
+  if (verb === "again") {
+    const one = list.find((entry) => (id ? entry.id === id : entry.uses.includes("crm")));
+    return one ? <AgainWindow one={one} /> : null;
+  }
+  return <ForCrm reading={reading} />;
+}
+
+export function ConsentWindow({ close, children }: { close: () => void; children: ReactNode }) {
+  return (
+    <Frame bare close={close}>
+      {children}
+    </Frame>
+  );
+}
+function Frame({
+  bare = false,
+  close = closeOverlay,
+  children,
+}: {
+  /** The app's own page, which has no cross of ours. */
+  bare?: boolean;
+  close?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Dialog open onOpenChange={(open) => !open && close()}>
+      <DialogContent
+        showCloseButton={!bare}
+        className="max-h-[calc(100dvh-1rem)] max-w-[calc(100%-1rem)] overflow-y-auto sm:max-w-lg"
+      >
+        {children}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Choose({ onPick }: { onPick: (app: string) => void }) {
+  const [query, setQuery] = useState("");
+  const apps = useTweak("crmApps") === "google" ? CONNECTABLE.slice(0, 1) : CONNECTABLE;
+  return (
+    <Frame>
+      <DialogHeader>
+        <DialogTitle>Connect an app</DialogTitle>
+        <DialogDescription className="sr-only">Choose the app</DialogDescription>
+      </DialogHeader>
+      <FindApp query={query} onChange={setQuery} autoFocus className="w-full" />
+      <div className="-mx-1 flex min-h-80 flex-col gap-(--space-2) p-1">
+        <AppGrid apps={findApps(apps, query)} query={query} onPick={(app) => onPick(app.id)} />
+      </div>
+    </Frame>
+  );
+}
+
+/** Once for the whole company, by an administrator, on the way to the first account. */
+function SetUp({ allowed }: { allowed: boolean }) {
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Your company’s Google app</DialogTitle>
+        <DialogDescription>
+          {allowed
+            ? "Needed once. After that everyone connects with one click."
+            : "Ask an administrator to add it. After that you connect with one click."}
+        </DialogDescription>
+      </DialogHeader>
+      {allowed ? (
+        <>
+          <div className="-mb-(--space-3)">
+            <Guide />
+          </div>
+          <EnterApp there={false} />
+        </>
+      ) : (
+        <DialogFooter>
+          <Button
+            onClick={() => {
+              closeOverlay();
+              toast("The administrators were asked", { description: "It is in their Inbox." });
+            }}
+          >
+            Ask them
+          </Button>
+        </DialogFooter>
+      )}
+    </>
+  );
+}
+
+const isYoursAtGoogle = (one: Connection) => one.app === "gmail" && isYours(one);
+const MINE = ["mara@tidewater.example", "mara.voss@mail.example"];
+const TEAM = ["hello@tidewater.example", "sales@tidewater.example"];
+
+function Add({ app }: { app: string }) {
+  const list = useList();
+  const google = app === "gmail";
+  const known = connectable(app);
+  if (!known) return null;
+  const free = [...MINE, ...TEAM].filter((address) => !list.some((one) => one.name === address));
+  return (
+    <Frame bare>
+      <Consent
+        app={app}
+        accounts={google ? free : ["Tidewater Labs"]}
+        wishes={
+          google ? (["mail", "calendar"] as const).flatMap((can) => CAN[can].wishes) : undefined
+        }
+        cancel={closeOverlay}
+        allow={(name) => finish(app, name, google ? { can: ["mail", "calendar"] } : { tools: 14 })}
+      />
+    </Frame>
+  );
+}
+
+function AgainWindow({ one }: { one: Connection }) {
+  return (
+    <Frame bare>
+      <Consent
+        app={one.app}
+        accounts={[one.name]}
+        chosen
+        wishes={one.can?.flatMap((can) => CAN[can].wishes)}
+        cancel={closeOverlay}
+        allow={() => {
+          if (one.uses.includes("crm")) connectAgain();
+          else {
+            changeOne(one.id, { state: "works" });
+            toast(`${nameOf(one.app)} is connected again`, { description: one.name });
+          }
+          closeOverlay();
+        }}
+      />
+    </Frame>
+  );
+}
+
+function ForCrm({ reading }: { reading: Reading | null }) {
+  const [step, setStep] = useState<"google" | "sees" | "reading">(reading ? "reading" : "google");
+  const list = useList();
+  const free = [...MINE, "mara@vossworks.example"].filter(
+    (address) => !list.some((one) => one.name === address),
+  );
   const close = () => {
     // Allowed and closed in the middle: what was chosen so far counts, and the reading starts.
     if (step === "sees") startReading();
@@ -52,79 +237,80 @@ export function ConnectWindow({ ask }: { ask: Ask }) {
     closeOverlay();
   };
   return (
-    <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent
-        showCloseButton={step !== "google"}
-        className="max-h-[calc(100dvh-1rem)] max-w-[calc(100%-1rem)] overflow-y-auto sm:max-w-lg"
-      >
-        {step === "google" ? (
-          <Google
-            addresses={
-              shared ? ["hello@tidewater.example", "sales@tidewater.example"] : [MY_ADDRESS]
-            }
-            again={again}
-            cancel={closeOverlay}
-            allow={(chosen) => {
-              setAddress(chosen);
-              if (again) {
-                connectAgain();
-                closeOverlay();
-              } else if (shared) setStep("shared");
-              else {
-                connected();
-                setStep("sees");
-              }
-            }}
-          />
-        ) : step === "sees" ? (
-          <Sees
-            next={() => {
-              startReading();
-              setStep("reading");
-            }}
-          />
-        ) : step === "shared" ? (
-          <NewShared address={address} />
-        ) : (
-          <FirstReading reading={reading} />
-        )}
-      </DialogContent>
-    </Dialog>
+    <Frame bare={step === "google"} close={close}>
+      {step === "google" ? (
+        <Consent
+          app="gmail"
+          accounts={list.some(isYoursAtGoogle) ? free : MINE}
+          wishes={[...CAN.mail.wishes, ...CAN.calendar.wishes]}
+          cancel={closeOverlay}
+          allow={(address) => {
+            connected(address);
+            // Back to where the CRM asked for it.
+            if (shell.get().settings?.startsWith(ALL)) shell.set({ settings: IN_CRM });
+            setStep("sees");
+          }}
+        />
+      ) : step === "sees" ? (
+        <Sees
+          next={() => {
+            startReading();
+            setStep("reading");
+          }}
+        />
+      ) : (
+        <FirstReading reading={reading} />
+      )}
+    </Frame>
   );
 }
 
-// ---------------------------------------------------------------- what Google shows
+// ---------------------------------------------------------------- what the app shows
 
-function Google({
-  addresses,
-  again,
+const HOST: Record<string, string> = { gmail: "accounts.google.com" };
+const WISH: [RegExp, ReactNode][] = [
+  [/^Read/, <Mail key="mail" />],
+  [/^Send/, <Send key="send" />],
+  [/calendar/, <Calendar key="calendar" />],
+  [/files/, <FolderOpen key="files" />],
+];
+
+/** The page of the app itself: whose account it is, and what we ask for. */
+export function Consent({
+  app,
+  accounts,
+  chosen = false,
+  wishes = [`Use ${nameOf(app)} as you`],
   cancel,
   allow,
 }: {
-  addresses: string[];
-  again: boolean;
+  app: string;
+  accounts: string[];
+  /** The account is known, and only the permission is asked for. */
+  chosen?: boolean;
+  wishes?: string[] | undefined;
   cancel: () => void;
-  allow: (address: string) => void;
+  allow: (account: string) => void;
 }) {
-  const [chosen, setChosen] = useState(again ? addresses[0] : undefined);
+  const [account, setAccount] = useState(chosen || accounts.length === 1 ? accounts[0] : undefined);
   return (
     <>
       <p className="-m-(--space-4) mb-0 flex items-center justify-center gap-1.5 border-b border-hair bg-(--wash) p-(--space-2) text-xs text-text-2">
         <Lock aria-hidden className="size-3 text-icon" />
-        accounts.google.com, in your browser
+        {HOST[app] ?? `${app}.com`}, in your browser
       </p>
-      {chosen === undefined ? (
+      {account === undefined ? (
         <>
           <DialogHeader className="items-center py-(--space-2) text-center">
             <DialogTitle>Choose an account</DialogTitle>
             <DialogDescription>to continue to Snowblocks</DialogDescription>
           </DialogHeader>
           <ul className="divide-y divide-hair rounded-xl border border-hair">
-            {addresses.map((address) => (
+            {accounts.map((address) => (
               <li key={address}>
                 <button
                   type="button"
-                  onClick={() => setChosen(address)}
+                  onClick={() => setAccount(address)}
                   className="flex w-full items-center gap-3 px-(--space-3) py-(--space-2-5) text-left hover:bg-(--wash-hover) focus-visible:outline-2 focus-visible:-outline-offset-2"
                 >
                   <span
@@ -148,18 +334,24 @@ function Google({
         <>
           <DialogHeader className="items-center py-(--space-2) text-center">
             <DialogTitle>Snowblocks wants to use your account</DialogTitle>
-            <DialogDescription>{chosen}</DialogDescription>
+            <DialogDescription>{account}</DialogDescription>
           </DialogHeader>
           <ul className="divide-y divide-hair rounded-xl border border-hair px-(--space-3)">
-            <Wish icon={<Mail />}>Read your email</Wish>
-            <Wish icon={<Send />}>Send email as you</Wish>
-            <Wish icon={<Calendar />}>See and change your calendar</Wish>
+            {wishes.map((wish) => (
+              <li
+                key={wish}
+                className="flex items-center gap-2.5 py-(--space-2-5) [&_svg]:size-4 [&_svg]:text-icon"
+              >
+                {WISH.find(([test]) => test.test(wish))?.[1] ?? <Wrench />}
+                {wish}
+              </li>
+            ))}
           </ul>
           <DialogFooter>
             <Button variant="outline" onClick={cancel}>
               Cancel
             </Button>
-            <Button autoFocus onClick={() => allow(chosen)}>
+            <Button autoFocus onClick={() => allow(account)}>
               Allow
             </Button>
           </DialogFooter>
@@ -168,12 +360,76 @@ function Google({
     </>
   );
 }
-const Wish = ({ icon, children }: { icon: ReactNode; children: ReactNode }) => (
-  <li className="flex items-center gap-2.5 py-(--space-2-5) [&_svg]:size-4 [&_svg]:text-icon">
-    {icon}
-    {children}
-  </li>
-);
+
+/** Google asks once more, only for what is new. The account stays the same connection. */
+export function MoreWindow({
+  one,
+  can,
+  close,
+  done,
+}: {
+  one: Connection;
+  can: Can;
+  close: () => void;
+  done: () => void;
+}) {
+  return (
+    <Frame bare close={close}>
+      <Consent
+        app={one.app}
+        accounts={[one.name]}
+        chosen
+        wishes={CAN[can].wishes}
+        cancel={close}
+        allow={() => {
+          changeOne(one.id, { can: [...(one.can ?? []), can] });
+          done();
+        }}
+      />
+    </Frame>
+  );
+}
+
+/** An app that is not in the list, by the address of its MCP server. */
+function AddServer() {
+  const [url, setUrl] = useState("");
+  const [name, setName] = useState("");
+  const [key, setKey] = useState("");
+  const [wrong, setWrong] = useState("");
+  const parsed = URL.parse(url.trim().includes("://") ? url.trim() : `https://${url.trim()}`);
+  const host = parsed?.host.includes(".") ? parsed.host : "";
+  return (
+    <FormWindow
+      title="Connect another app"
+      submit="Connect"
+      close={closeOverlay}
+      onSubmit={() => {
+        if (!host) return setWrong("Type the address of the MCP server.");
+        finish("mcp", name.trim() || host, { tools: 8 });
+      }}
+    >
+      <TextField
+        label="MCP address"
+        value={url}
+        onChange={(next) => {
+          setUrl(next);
+          setWrong("");
+        }}
+        placeholder="https://mcp.example.com"
+        autoFocus
+        error={wrong}
+      />
+      <TextField label="Name" value={name} onChange={setName} placeholder={host} />
+      <TextField
+        label="Key"
+        type="password"
+        value={key}
+        onChange={setKey}
+        hint="Only if the server asks for one"
+      />
+    </FormWindow>
+  );
+}
 
 // ---------------------------------------------------------------- what colleagues see
 
@@ -391,62 +647,5 @@ function FirstReading({ reading }: { reading: Reading | null }) {
         )}
       </DialogFooter>
     </>
-  );
-}
-
-// ---------------------------------------------------------------- an account for the team
-
-function NewShared({ address }: { address: string }) {
-  const [only, setOnly] = useState<string[]>();
-  const [uses, setUses] = useState<Use[]>(["inbox"]);
-  return (
-    <form
-      className="flex min-w-0 flex-col gap-(--space-5)"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const others = connections().shared.filter((one) => one.name !== address);
-        change({
-          shared: [
-            ...others,
-            {
-              id: newId("account"),
-              app: "gmail",
-              name: address,
-              by: MY_ID,
-              uses,
-              state: "works",
-              since: "2026-12-16",
-              ...(only ? { only } : {}),
-            },
-          ],
-        });
-        closeOverlay();
-        toast(`${address} is connected`);
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>{address}</DialogTitle>
-        <DialogDescription>Who may use it, and for what?</DialogDescription>
-      </DialogHeader>
-      <div className="flex flex-col divide-y divide-hair rounded-xl border border-hair px-(--space-3)">
-        <div className="flex min-h-(--item-h) items-center justify-between gap-4">
-          Who can use it
-          <WhoCan name={address} only={only} onChange={setOnly} />
-        </div>
-        <div className="flex min-h-(--item-h) flex-wrap items-center justify-between gap-x-4 gap-y-2 py-(--space-2-5)">
-          Used by
-          <Uses
-            of={uses}
-            label="Used by"
-            toggle={(use, on) =>
-              setUses((all) => (on ? [...all, use] : all.filter((one) => one !== use)))
-            }
-          />
-        </div>
-      </div>
-      <DialogFooter>
-        <Button type="submit">Add the account</Button>
-      </DialogFooter>
-    </form>
   );
 }

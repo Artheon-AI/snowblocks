@@ -21,7 +21,8 @@ import { Fragment, type MouseEvent, type ReactElement, type ReactNode } from "re
 
 import { cn } from "@/lib/utils";
 
-import { placeOf } from "../blocks/crm/connect/parts";
+import { CrmAccount } from "../blocks/crm/connect/foot";
+import { IN_CRM } from "../blocks/crm/connect/parts";
 import { AfterPages, UnderPage } from "../blocks/crm/page-list";
 import type { Block } from "../data";
 import {
@@ -102,13 +103,22 @@ function Heading({ children }: { children: ReactNode }) {
 
 // ---------------------------------------------------------------- frame
 
-function Frame({ header, children }: { header: ReactNode; children: ReactNode }) {
+function Frame({
+  header,
+  foot,
+  children,
+}: {
+  header: ReactNode;
+  foot?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
       {header}
       <div className="hover-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-(--space-2) pb-3">
         {children}
       </div>
+      {foot}
     </div>
   );
 }
@@ -169,9 +179,7 @@ function BlockMenu({ block, trigger }: { block: Block; trigger: ReactElement }) 
           </DropdownMenuItem>
           {block.id === "crm" && (
             <>
-              <DropdownMenuItem onClick={() => openSettings(placeOf("mine"))}>
-                Mail and calendar
-              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => openSettings(IN_CRM)}>Connections</DropdownMenuItem>
               <DropdownMenuItem onClick={() => openOverlay("crm/trash")}>Trash</DropdownMenuItem>
             </>
           )}
@@ -280,6 +288,7 @@ function BlockList({ block }: { block: Block }) {
           end={<NewMenu block={block} />}
         />
       }
+      foot={block.id === "crm" && <CrmAccount />}
     >
       {block.sections.length > 0 && (
         <nav aria-label={`${block.name} pages`} className="flex flex-col gap-px">

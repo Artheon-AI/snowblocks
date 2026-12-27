@@ -5,6 +5,7 @@ import { useState } from "react";
 import { takeAsk } from "../actions";
 import { LeadsWindow, LeadWindow } from "../connect/lead";
 import { RunWindow } from "../connect/run-parts";
+import { NewAutomation } from "../connect/tools";
 import { ConnectWindow } from "../connect/window";
 import { ImportWindow } from "../import";
 import { ImportsWindow } from "../import/history";
@@ -63,6 +64,8 @@ function Open({ name }: { name: string }) {
       return <ImportWindow ask={ask} />;
     case "connect":
       return <ConnectWindow ask={ask} />;
+    case "tools":
+      return <NewAutomation />;
     case "run":
       return <RunWindow id={ask.name} refs={ask.refs} />;
     case "lead":

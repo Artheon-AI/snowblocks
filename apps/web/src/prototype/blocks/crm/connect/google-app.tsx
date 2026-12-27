@@ -5,7 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { appOf as knownApp } from "../../../apps";
-import { closeSettings, useAdministrator, useWorkspace } from "../../../nav";
+import { useAdministrator, useWorkspace } from "../../../nav";
 import { useMembers } from "../../../pages/people";
 import {
   CopyButton,
@@ -19,10 +19,17 @@ import {
 import { Question, TextField } from "../../../shared/form-window";
 import { AppIcon } from "../../../shared/identity";
 import { Button } from "../../../ui/button";
-import { openWindow } from "../actions";
 import { firstName } from "../marks";
 import { MY_ID } from "../model";
-import { appOf, removeApp, saveApp, testApp, useConnections, useMailbox, usersOf } from "./store";
+import {
+  googleApp,
+  removeApp,
+  saveApp,
+  testApp,
+  useConnections,
+  useMailbox,
+  usersOf,
+} from "./store";
 
 const accounts = (count: number) => `${String(count)} ${count === 1 ? "account" : "accounts"}`;
 
@@ -37,7 +44,7 @@ export function GoogleApp() {
         there && !changing ? (
           <Works change={() => setChanging(true)} />
         ) : (
-          <Enter
+          <EnterApp
             there={there}
             done={() => setChanging(false)}
             {...(there ? { cancel: () => setChanging(false) } : {})}
@@ -50,7 +57,7 @@ export function GoogleApp() {
   );
 }
 
-function Guide() {
+export function Guide() {
   return (
     <Button
       variant="link"
@@ -100,7 +107,7 @@ function Works({ change }: { change: () => void }) {
         }
         description={
           <span className="flex flex-col">
-            <span className="wrap-anywhere">{appOf(all).id}</span>
+            <span className="wrap-anywhere">{googleApp(all).id}</span>
             <span>{used > 0 ? `Used by ${accounts(used)}` : "No account uses it yet"}</span>
           </span>
         }
@@ -133,10 +140,19 @@ function Works({ change }: { change: () => void }) {
   );
 }
 
-function Enter({ there, done, cancel }: { there: boolean; done: () => void; cancel?: () => void }) {
+/** The two values Google gives, tested before they are saved. */
+export function EnterApp({
+  there,
+  done,
+  cancel,
+}: {
+  there: boolean;
+  done?: () => void;
+  cancel?: () => void;
+}) {
   const { instance } = useWorkspace();
   const all = useConnections();
-  const [id, setId] = useState(there ? appOf(all).id : "");
+  const [id, setId] = useState(there ? googleApp(all).id : "");
   const [secret, setSecret] = useState("");
   const [state, setState] = useState<"still" | "testing">("still");
   const [wrong, setWrong] = useState("");
@@ -156,21 +172,8 @@ function Enter({ there, done, cancel }: { there: boolean; done: () => void; canc
           const answer = testApp(id, secret);
           if (answer) return setWrong(answer);
           saveApp(id, secret);
-          toast("The Google app works", {
-            description: "Everyone can connect their account now.",
-            ...(there
-              ? {}
-              : {
-                  action: {
-                    label: "Connect yours",
-                    onClick: () => {
-                      closeSettings();
-                      openWindow("connect");
-                    },
-                  },
-                }),
-          });
-          done();
+          if (done) toast("The Google app works");
+          done?.();
         }, 700);
       }}
     >

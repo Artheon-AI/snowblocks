@@ -16,6 +16,7 @@ Maintainers track internal planning in Artheon’s **Issues** database in Notion
 ## From decision to delivery
 
 - `/to-spec` creates a separate top-level issue named `Spec: <topic>`. Keep the spec in **What to do**, acceptance checks in **Done when** and reciprocal links to the decision in **Links**. Local drafts belong in `.scratch/<feature>/spec.md`.
+- An issue on the roadmap of a native block becomes the spec itself. `/to-spec` rewrites it, keeps its links and what the block needs from it, and `/to-tickets` creates the phases under it. The roadmap then shows the state of the build.
 - `/to-tickets` creates phases, the tickets of the spec, under it. Each phase delivers one observable result and fits a fresh session. A phase that builds a feature names its command, its agent tool and its page in the feature map in **Done when**. Use the [label](triage-labels.md) `ready-for-agent` on agent-ready specs and phases. Track dependencies between specs separately from dependencies between decisions.
 - The last phase of every spec finishes it, as [building.md](building.md#finish) describes. It is blocked by all the others. The session that runs `/implement-spec` does it itself, because it starts the reviewers and the agent that uses the app.
 - Check the map and the project’s delivery guide for adoption requirements. They become a phase after the last one. Verify the outcome before closing the spec.

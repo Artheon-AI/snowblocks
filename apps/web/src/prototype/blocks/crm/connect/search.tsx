@@ -39,6 +39,7 @@ import {
   type Rec,
   type Ref,
 } from "../model";
+import { emailsOf, phonesOf } from "../many";
 import { viewsOf } from "../schema";
 import { gistOf } from "../values";
 import { rememberView } from "../view-state";
@@ -57,8 +58,10 @@ const canSee = (mail: Email) => mail.mailbox === MY_ID || mail.shared === "all";
 export function wordsOf(data: Data, ref: Ref): string {
   const rec = recordIn(data, ref);
   if (!rec) return "";
-  const { email, phone, domain, title, industry, place } = rec.values;
-  return [email, phone, domain, title, industry, place].filter(Boolean).join(" ");
+  const { domain, title, industry, place } = rec.values;
+  return [...emailsOf(rec), ...phonesOf(rec), domain, title, industry, place]
+    .filter(Boolean)
+    .join(" ");
 }
 export function markOf(data: Data, ref: Ref): ReactNode {
   const rec = recordIn(data, ref);

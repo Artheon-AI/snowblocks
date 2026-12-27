@@ -7,6 +7,12 @@ const monthly = (amount: number, setup = 0, months = 12): Money => ({
   monthly: amount,
   months,
 });
+/** The rate is only there on a deal that is won or lost. */
+const pounds = (value: Money, rate?: number): Money => ({
+  ...value,
+  currency: "GBP",
+  ...(rate ? { rate } : {}),
+});
 
 export type DealSeed = {
   id: string;
@@ -224,7 +230,7 @@ export const DEALS: DealSeed[] = [
     [],
     "proposal",
     [9, 27, 40],
-    monthly(450, 1200),
+    pounds(monthly(450, 1200)),
     "priya",
     { type: "Expansion", source: "Referral" },
   ),
@@ -345,7 +351,7 @@ export const DEALS: DealSeed[] = [
     [],
     "won",
     [78, 150, -78],
-    monthly(560),
+    pounds(monthly(560), 1.17),
     "jonas",
     { source: "Referral" },
   ),

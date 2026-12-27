@@ -2,7 +2,9 @@
 // company through its contacts and deals, last and next contact, the next step, and the value of
 // any field of any record. Everything is worked out once for each state of the data.
 import { daysSince, NOW } from "./dates";
+import { companiesOf, inOrder, MANY } from "./many";
 import {
+  endOf,
   recordIn,
   recordsOf,
   stageOf,
@@ -20,7 +22,7 @@ import {
   type Value,
 } from "./model";
 import { mentionsIn } from "./rich-text";
-import { total } from "./schema";
+import { isMoney, ours, TITLE_AT, total } from "./schema";
 
 /** Everything that hangs on one record. A company also has what belongs to its people and deals. */
 export type Around = {
@@ -65,7 +67,7 @@ function indexOf(data: Data): Index {
     return entry;
   };
   for (const person of recordsOf(data, "person"))
-    if (typeof person.values.company === "string") at(person.values.company).contacts.push(person);
+    for (const company of companiesOf(person)) at(company).contacts.push(person);
   for (const deal of recordsOf(data, "deal")) {
     if (typeof deal.values.company === "string") at(deal.values.company).deals.push(deal);
     const { contacts } = deal.values;
@@ -150,6 +152,9 @@ export function around(data: Data, ref: Ref): Around {
     ...result.meetings.map((meeting) => meeting.start),
   ].filter((time) => time.slice(0, 16) <= NOW);
   const ahead = result.meetings.map((meeting) => meeting.start).filter((time) => time > NOW);
+  // Mail that left with a member still says when the last contact was.
+  for (const one of [record, ...(record?.kind === "person" ? [] : result.contacts)])
+    if (one?.met && (record?.kind !== "deal" || one.met >= record.created)) past.push(one.met);
   result.last = past.sort().at(-1);
   result.next = ahead.sort()[0];
   of.set(ref, result);
@@ -240,6 +245,8 @@ export function valueOf(data: Data, row: Row, path: string): Value {
         ? entry?.added.slice(0, 10)
         : entry?.values[id];
   }
+  if (path in MANY && rec.kind === "person") return inOrder(rec.values, path);
+  if (path.startsWith(TITLE_AT)) return rec.titles?.[path.slice(TITLE_AT.length)];
   const dot = path.indexOf(".");
   if (dot !== -1) {
     const via = rec.values[path.slice(0, dot)];
@@ -267,11 +274,16 @@ export function valueOf(data: Data, row: Row, path: string): Value {
       return stageOf(data, rec.values.stage)?.end === "lost" ? lostIn(data, rec.ref) : undefined;
     case "step":
       return nextStep(data, rec.ref)?.id;
-    case "weighted":
-      return (total(rec.values.value) * (stageOf(data, rec.values.stage)?.chance ?? 0)) / 100;
+    case "ends":
+      return endOf(data, rec);
+    case "weighted": {
+      const { value, stage } = rec.values;
+      const once = (total(value) * (stageOf(data, stage)?.chance ?? 0)) / 100;
+      return { ...(isMoney(value) ? value : {}), once, monthly: 0, months: 12 };
+    }
     case "value":
       return rec.kind === "company"
-        ? openDeals(data, rec.ref).reduce((sum, deal) => sum + total(deal.values.value), 0)
+        ? openDeals(data, rec.ref).reduce((sum, deal) => sum + ours(deal.values.value), 0)
         : rec.values.value;
     default:
       return rec.values[path];

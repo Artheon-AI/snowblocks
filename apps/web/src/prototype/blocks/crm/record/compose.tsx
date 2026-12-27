@@ -1,7 +1,7 @@
 // PROTOTYPE ONLY. Writing to one person or a few, and answering. What was begun waits until it is
 // sent or thrown away, also when somebody leaves the page. A sent email can be taken back for a
 // moment and opens again as it was. Templates and sequences belong to Outreach.
-import { FileText, LayoutTemplate, Paperclip, Plus, X } from "lucide-react";
+import { ChevronDown, FileText, LayoutTemplate, Paperclip, Plus, X } from "lucide-react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -9,9 +9,17 @@ import { cn } from "@/lib/utils";
 
 import { go, useBlocks } from "../../../nav";
 import { Button } from "../../../ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "../../../ui/dropdown-menu";
 import { Input } from "../../../ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../ui/popover";
 import { told } from "../actions";
+import { emailsOf } from "../many";
 import { RecordMark } from "../marks";
 import {
   MY_ID,
@@ -36,6 +44,8 @@ type Draft = {
   subject: string;
   body: string;
   files: { name: string; size: string }[];
+  /** The address of somebody who has several, where it is not the main one. */
+  at?: Record<Ref, string>;
 };
 /** What is begun, by record and conversation. */
 const drafts = new Map<string, Draft>();
@@ -68,6 +78,8 @@ function Recipients({
   label,
   value,
   near,
+  at = {},
+  onAt,
   onChange,
   children,
 }: {
@@ -75,6 +87,8 @@ function Recipients({
   label: string;
   value: Ref[];
   near: Rec[];
+  at?: Record<Ref, string> | undefined;
+  onAt: (ref: Ref, address: string) => void;
   onChange: (refs: Ref[]) => void;
   children?: ReactNode;
 }) {
@@ -100,10 +114,38 @@ function Recipients({
         return rec ? (
           <span
             key={ref}
-            title={address(rec)}
+            title={at[ref] ?? address(rec)}
             className="flex h-(--ctl-xs) min-w-0 items-center gap-1 rounded-md bg-(--wash-on) pl-1.5"
           >
             <span className="truncate">{rec.name}</span>
+            {emailsOf(rec).length > 1 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <button
+                      type="button"
+                      aria-label={`Address of ${rec.name}`}
+                      className="flex h-(--ctl-xs) min-w-0 items-center gap-0.5 rounded-md px-1 text-text-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                    />
+                  }
+                >
+                  <span className="truncate">{at[ref] ?? address(rec)}</span>
+                  <ChevronDown className="size-3 shrink-0 text-icon" aria-hidden />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-auto">
+                  <DropdownMenuRadioGroup
+                    value={at[ref] ?? address(rec)}
+                    onValueChange={(next) => onAt(ref, String(next))}
+                  >
+                    {emailsOf(rec).map((one) => (
+                      <DropdownMenuRadioItem key={one} value={one}>
+                        {one}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             <button
               type="button"
               aria-label={`Remove ${rec.name}`}
@@ -214,6 +256,7 @@ export function Compose({
       drafts.set(key, next);
       return next;
     });
+  const onAt = (ref: Ref, one: string) => change({ at: { ...draft.at, [ref]: one } });
   const missing = draft.to
     .map((ref) => recordIn(data, ref))
     .find((person) => person && !address(person));
@@ -236,14 +279,20 @@ export function Compose({
       body: now.body,
       ...(now.cc?.length ? { cc: now.cc } : {}),
       ...(now.files.length ? { files: now.files } : {}),
+      ...(now.at ? { addresses: now.at } : {}),
       ...(thread?.[0] ? { thread: thread[0].thread } : {}),
     });
     drafts.delete(key);
     close();
-    told(`Sent to ${namesOf(data, now.to)}`, id, undefined, () => {
-      drafts.set(key, now);
-      reopen();
-    });
+    told(
+      `Sent to ${namesOf(data, now.to)}`,
+      id,
+      Object.values(now.at ?? {}).join(", ") || undefined,
+      () => {
+        drafts.set(key, now);
+        reopen();
+      },
+    );
   };
   return (
     <form
@@ -281,6 +330,8 @@ export function Compose({
         label="To"
         value={draft.to}
         near={near}
+        at={draft.at}
+        onAt={onAt}
         onChange={(to) => change({ to })}
       >
         {draft.cc === null && (
@@ -295,6 +346,8 @@ export function Compose({
           label="Cc"
           value={draft.cc}
           near={near}
+          at={draft.at}
+          onAt={onAt}
           onChange={(cc) => change({ cc })}
         />
       )}

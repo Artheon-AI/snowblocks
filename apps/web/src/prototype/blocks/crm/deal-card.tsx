@@ -61,7 +61,7 @@ import {
 import { memberChoices } from "./pickers";
 import { moneyInWords } from "./money";
 import { OpenItems } from "./open-items";
-import { euro, fieldAt, fieldsOf, isMoney, total } from "./schema";
+import { currencyIn, euro, fieldAt, fieldsOf, isMoney, price, total } from "./schema";
 import { StepInput } from "./step-input";
 
 /** "Halden Robotics, pilot" says the company twice beside its logo, so the card splits it. */
@@ -344,7 +344,7 @@ export function DealCard({
               </span>
               {has("value") && total(value) > 0 && (
                 <span className="shrink-0 leading-5 tabular-nums" title={moneyInWords(value)}>
-                  {euro(total(value))}
+                  {price(value)}
                 </span>
               )}
             </span>
@@ -363,7 +363,7 @@ export function DealCard({
               <span className="relative ml-auto flex h-5 shrink-0 items-center justify-end">
                 {monthly > 0 && (
                   <span className={cn("text-xs text-text-3 tabular-nums", AWAY)}>
-                    {euro(monthly)} a month
+                    {euro(monthly, currencyIn(value))} a month
                   </span>
                 )}
                 <span

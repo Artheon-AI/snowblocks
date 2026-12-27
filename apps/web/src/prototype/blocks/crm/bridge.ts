@@ -4,8 +4,9 @@
 import type { RecordItem, Section } from "../../data";
 import { agoLabel, dayAndTime, dayLabel } from "./dates";
 import { around, nextStep, openDeals, statusOf } from "./derive";
+import { companiesOf, emailsOf, phonesOf } from "./many";
 import { crmOf, recordIn, recordsOf, stageOf, type Data, type Rec } from "./model";
-import { euro, showCurrency, total } from "./schema";
+import { euro, ours, price, showCurrency } from "./schema";
 
 const PAGE = { company: "companies", person: "contacts", deal: "deals" } as const;
 const TYPE = { company: "company", person: "contact", deal: "deal" } as const;
@@ -40,7 +41,7 @@ function itemOf(ws: string, data: Data, rec: Rec): RecordItem {
             "Open deals",
             openDeals(data, rec.ref).length
               ? euro(
-                  openDeals(data, rec.ref).reduce((sum, deal) => sum + total(deal.values.value), 0),
+                  openDeals(data, rec.ref).reduce((sum, deal) => sum + ours(deal.values.value), 0),
                 )
               : undefined,
           ],
@@ -49,16 +50,21 @@ function itemOf(ws: string, data: Data, rec: Rec): RecordItem {
         ]
       : rec.kind === "person"
         ? [
-            ["Email", text(values.email)],
-            ["Phone", text(values.phone)],
-            ["Company", company?.name],
+            ["Email", emailsOf(rec).join(", ")],
+            ["Phone", phonesOf(rec).join(", ")],
+            [
+              "Company",
+              companiesOf(rec)
+                .flatMap((ref) => recordIn(data, ref)?.name ?? [])
+                .join(", "),
+            ],
             ["Status", status],
             ["Owner", MEMBERS[owner]],
             ["Last contact", near.last && agoLabel(near.last)],
           ]
         : [
             ["Stage", stage],
-            ["Value", euro(total(values.value))],
+            ["Value", price(values.value)],
             [
               "Next step",
               step
@@ -80,7 +86,7 @@ function itemOf(ws: string, data: Data, rec: Rec): RecordItem {
         ? [text(values.industry), text(values.place).split(",")[0]].filter(Boolean).join(", ")
         : rec.kind === "person"
           ? [text(values.title), company?.name].filter(Boolean).join(", ")
-          : `${stage}, ${euro(total(values.value))}`,
+          : `${stage}, ${price(values.value)}`,
     fields: fields.filter((field): field is [string, string] => !!field[1]),
     links: [
       ...(company ? [company.ref] : []),
@@ -120,7 +126,7 @@ const open = (data: Data) =>
 /** The CRM's pages. An empty CRM has no counts, because a column of zeros says nothing. */
 export function crmSections(ws: string): Section[] {
   const data = crmOf(ws);
-  showCurrency(data.config.all.currency);
+  showCurrency(data.config.all);
   const page = (id: string, name: string, count: number): Section =>
     count > 0 ? { id, name, count } : { id, name };
   return [
@@ -146,6 +152,6 @@ export function crmSections(ws: string): Section[] {
 /** "19 open, €142,000", for the card on Home. */
 export function openDealsLine(ws: string): string {
   const deals = open(crmOf(ws));
-  const sum = deals.reduce((all, deal) => all + total(deal.values.value), 0);
+  const sum = deals.reduce((all, deal) => all + ours(deal.values.value), 0);
   return deals.length > 0 ? `${String(deals.length)} open, ${euro(sum)}` : "None open";
 }

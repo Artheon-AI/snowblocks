@@ -14,6 +14,7 @@ import {
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
+import { looksOnly } from "../../nav";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover";
@@ -34,8 +35,9 @@ import {
   type Money,
   type Value,
 } from "./model";
+import { inOrder, manyOf } from "./many";
 import { memberChoices, optionChoices, Pick, PickDay, PickMoney, PickRecord } from "./pickers";
-import { fieldAt, NO_MONEY } from "./schema";
+import { currencyIn, fieldAt, NO_MONEY } from "./schema";
 import { exportOf, readValue } from "./values";
 
 const count = (kind: Kind, many: number) =>
@@ -252,6 +254,12 @@ function EditField({
   );
 }
 
+/** An amount needs its currency in a column of its own, because deals can have different ones. */
+const currencyBeside = (path: string) =>
+  path === "value" || path === "weighted"
+    ? [{ path, name: path === "value" ? "Currency" : "Weighted currency", field: undefined }]
+    : [];
+
 /** A CSV of what the table shows. */
 export function exportRows(
   data: Data,
@@ -260,16 +268,28 @@ export function exportRows(
   kind: Kind,
   name: string,
 ): void {
+  // Whoever only looks takes nothing out.
+  if (looksOnly()) return;
   const fields = columns.flatMap(({ field: path }) => {
     const field = fieldAt(data, kind, path, rows[0]?.list?.id);
-    return field ? [{ path, field }] : [];
+    return field ? [{ path, name: field.name, field }, ...currencyBeside(path)] : [];
   });
   const quote = (text: string) => (/[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text);
   const lines = [
-    fields.map(({ field }) => quote(field.name)).join(","),
+    fields.map((one) => quote(one.name)).join(","),
     ...rows.map((row) =>
       fields
-        .map(({ path, field }) => quote(exportOf(data, field, valueOf(data, row, path))))
+        .map(({ path, field }) => {
+          const value = valueOf(data, row, path);
+          if (!field) return currencyIn(value);
+          // Every address and number of a contact, the main one first.
+          const many = kind === "person" ? manyOf(path) : undefined;
+          return quote(
+            many && many !== "companies"
+              ? inOrder(row.rec.values, many).join(", ")
+              : exportOf(data, field, value),
+          );
+        })
         .join(","),
     ),
   ];
@@ -415,6 +435,7 @@ export function BulkBar({
           </Button>
         )}
         <Button
+          data-changes
           variant="ghost"
           size="sm"
           className={plain}

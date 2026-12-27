@@ -12,7 +12,7 @@ import { agoLabel, dayAndTime, daysTo, NOW, timeOf } from "../dates";
 import { around, nextStep, openDeals, sortTasks } from "../derive";
 import { Actor, OptionMark, RecordLink } from "../marks";
 import { recordIn, stageOf, type Data, type Email, type Meeting, type Rec } from "../model";
-import { euro, total } from "../schema";
+import { price } from "../schema";
 import { TaskLine } from "../task-line";
 import { gistOf } from "../values";
 import { canRead, isContact, partyOf } from "./who";
@@ -142,7 +142,7 @@ export function Brief({ data, meeting }: { data: Data; meeting: Meeting }) {
                     <RecordLink to={deal.ref} className="font-medium" />
                     {stage && <OptionMark option={stage} className="shrink-0 text-text-2" />}
                     <span className="ml-auto shrink-0 tabular-nums">
-                      {euro(total(deal.values.value))}
+                      {price(deal.values.value)}
                     </span>
                   </span>
                   {!step && <span className="text-text-3">No next step</span>}

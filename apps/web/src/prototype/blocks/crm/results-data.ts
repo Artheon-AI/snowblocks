@@ -2,7 +2,7 @@
 import { addDays, daysSince, daysTo, TODAY } from "./dates";
 import { lostIn } from "./derive";
 import { isOpen, recordsOf, stageOf, type Data, type Filter, type Rec, type Stage } from "./model";
-import { isMoney, total, viewsOf } from "./schema";
+import { isMoney, ours, viewsOf } from "./schema";
 import { periodDays } from "./values";
 import { openViewWith } from "./view-state";
 
@@ -14,13 +14,20 @@ export const PERIOD_CHOICES = [
 ];
 
 export const worth = (deals: Rec[]): number =>
-  deals.reduce((sum, deal) => sum + total(deal.values.value), 0);
+  deals.reduce((sum, deal) => sum + ours(deal.values.value), 0);
 export const monthlyOf = (deals: Rec[]): number =>
-  deals.reduce((sum, { values }) => sum + (isMoney(values.value) ? values.value.monthly : 0), 0);
+  deals.reduce(
+    (sum, { values }) =>
+      sum +
+      (isMoney(values.value)
+        ? ours({ ...values.value, once: values.value.monthly, monthly: 0 })
+        : 0),
+    0,
+  );
 export const expectedOf = (data: Data, deals: Rec[]): number =>
   deals.reduce(
     (sum, { values }) =>
-      sum + (total(values.value) * (stageOf(data, values.stage)?.chance ?? 0)) / 100,
+      sum + (ours(values.value) * (stageOf(data, values.stage)?.chance ?? 0)) / 100,
     0,
   );
 export const closedOn = (deal: Rec): string =>

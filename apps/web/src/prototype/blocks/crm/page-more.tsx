@@ -6,7 +6,7 @@ import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator } from "../.
 import { openWindow } from "./actions";
 import { exportRows } from "./bulk";
 import { pairsIn } from "./duplicates";
-import { KIND_NAME, kindOnPage, useCrm, type PageId } from "./model";
+import { inTrash, KIND_NAME, kindOnPage, useCrm, type PageId } from "./model";
 import { rowsFor } from "./query";
 import { useView } from "./view-state";
 
@@ -21,7 +21,7 @@ export function PageMore({ page }: { page: PageId }) {
   const list = page.startsWith("list-") ? page.slice(5) : undefined;
   const { many } = KIND_NAME[kind];
   const twins = kind === "deal" || list ? [] : pairsIn(data).filter((pair) => pair.a.kind === kind);
-  const gone = Object.values(data.records).filter((rec) => rec.deleted && !rec.merged).length;
+  const gone = inTrash(data);
   const ask = { kind, ...(list ? { list } : {}) };
   return (
     <>
@@ -33,6 +33,7 @@ export function PageMore({ page }: { page: PageId }) {
           <ClipboardPaste /> Paste several
         </DropdownMenuItem>
         <DropdownMenuItem
+          data-changes
           onClick={() =>
             exportRows(
               data,
@@ -48,7 +49,7 @@ export function PageMore({ page }: { page: PageId }) {
       </DropdownMenuGroup>
       {!list && (
         <DropdownMenuGroup>
-          <DropdownMenuSeparator />
+          <DropdownMenuSeparator data-changes />
           {kind !== "deal" && (
             <DropdownMenuItem data-changes onClick={() => openWindow("duplicates", { kind })}>
               <Copy /> Duplicates

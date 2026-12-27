@@ -29,7 +29,7 @@ import {
   worth,
   type Month,
 } from "./results-data";
-import { euro, euroShort, total } from "./schema";
+import { euro, euroShort, price } from "./schema";
 import { isLate } from "./values";
 
 const deals = (count: number) => `${String(count)} ${count === 1 ? "deal" : "deals"}`;
@@ -466,7 +466,7 @@ function Lines({ data, list, day }: { data: Data; list: Rec[]; day: "close" | "c
                 {dayLabel(on)}
               </span>
               <span className="w-18 shrink-0 text-right tabular-nums">
-                {euro(total(deal.values.value))}
+                {price(deal.values.value)}
               </span>
             </button>
           </li>

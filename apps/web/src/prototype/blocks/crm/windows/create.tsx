@@ -139,7 +139,9 @@ export function NewRecordWindow({
             <RecordMark rec={twin.rec} size="md" />
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate font-medium">{twin.rec.name}</span>
-              <span className="truncate text-text-2">Already here. {twin.why}</span>
+              <span className="truncate text-text-2">
+                {twin.sure ? "Already here" : "Might be the same"}. {twin.why}
+              </span>
             </span>
             <Button type="button" variant="outline" size="sm" onClick={() => open(twin.rec.ref)}>
               Open

@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover";
 import { RecordMark, SelectChevron } from "./marks";
 import { recordIn, recordsOf, useCrm, type Data, type Kind } from "./model";
+import { companiesOf } from "./many";
 import { isRef, nameIn } from "./new-deal";
 import { Pick, type Choice } from "./pickers";
 
@@ -32,7 +33,7 @@ export function useWho(kind: "company" | "person", company?: string): Choice[] {
           name: rec.name,
           mark: <RecordMark rec={rec} />,
           note: kind === "person" ? nameIn(data, String(rec.values.company ?? "")) : "",
-          near: company !== undefined && rec.values.company === company,
+          near: company !== undefined && companiesOf(rec).includes(company),
         }))
         .sort((a, b) => Number(b.near) - Number(a.near) || a.name.localeCompare(b.name))
         .map(({ near: _near, ...choice }) => choice),

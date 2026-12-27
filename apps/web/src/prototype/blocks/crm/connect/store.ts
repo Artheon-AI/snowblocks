@@ -20,6 +20,7 @@ import {
   type Data,
   type Who,
 } from "../model";
+import { emailsOf, inOrder } from "../many";
 import { seedFor } from "../seed";
 
 export type Mailbox = "connected" | "lost" | "off" | "unset";
@@ -345,7 +346,7 @@ export function neverRead(value: string, everyone: boolean): void {
     (mail) =>
       (everyone || mail.mailbox === MY_ID) &&
       [mail.from, ...mail.to].some((who) =>
-        isNever(String(recordIn(data, who)?.values.email ?? ""), [value]),
+        inOrder(recordIn(data, who)?.values ?? {}, "emails").some((one) => isNever(one, [value])),
       ),
   );
   if (gone.length > 0)
@@ -491,7 +492,7 @@ function harvest(settings: Connections): {
     const takes = (ref: string, met: boolean): boolean => {
       const rec = seed.records[ref];
       if (!rec || rec.kind !== "person" || rec.deleted) return false;
-      if (isNever(String(rec.values.email ?? ""), never)) return false;
+      if (emailsOf(rec).some((one) => isNever(one, never))) return false;
       if (now.records[ref]) return true;
       if (settings.becomes === "nobody" || (settings.becomes === "met" && !met)) return false;
       const company = seed.records[String(rec.values.company ?? "")];
@@ -708,8 +709,14 @@ export function leaver(member: string, heir: string, keep: Leaves): void {
       if (task.owner === member && !task.done) work.set("tasks", task.id, { ...task, owner: heir });
     for (const mail of Object.values(work.all("emails"))) {
       if (mail.mailbox !== member) continue;
-      if (keep === "nothing") work.drop("emails", mail.id);
-      else if (keep === "who" && mail.shared === "all")
+      if (keep === "nothing") {
+        work.drop("emails", mail.id);
+        // The day of the last contact stays, because the team still needs to know it.
+        for (const ref of [mail.from, ...mail.to]) {
+          const rec = work.all("records")[ref];
+          if (rec && (rec.met ?? "") < mail.at) work.set("records", ref, { ...rec, met: mail.at });
+        }
+      } else if (keep === "who" && mail.shared === "all")
         work.set("emails", mail.id, { ...mail, shared: "subject" });
     }
   });

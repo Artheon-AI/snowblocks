@@ -5,11 +5,22 @@ import { useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
+import { looksOnly } from "../../../nav";
 import { told } from "../actions";
 import { fullDate, whenLabel } from "../dates";
 import { valueOf } from "../derive";
 import { Actor, RecordLink, whoName } from "../marks";
-import { KIND_NAME, recordIn, same, undoEntry, type Data, type Entry, type Rec } from "../model";
+import {
+  canUnmerge,
+  KIND_NAME,
+  recordIn,
+  same,
+  undoEntry,
+  unmerge,
+  type Data,
+  type Entry,
+  type Rec,
+} from "../model";
 import { fieldAt } from "../schema";
 import { textOf } from "../values";
 
@@ -101,16 +112,35 @@ export function Sentence({ data, rec, entry }: { data: Data; rec: Rec; entry: En
 /** Only what still says the same can go back on its own. */
 export function Back({ data, entry, className }: { data: Data; entry: Entry; className?: string }) {
   const rec = data.records[entry.ref];
+  if (canUnmerge(data, entry) && !looksOnly())
+    return (
+      <Again
+        className={className}
+        run={() => {
+          const other = entry.text ?? "The other one";
+          told(`${other} is a record of its own again`, unmerge(entry.id));
+        }}
+      />
+    );
   if (entry.what !== "changed" || entry.undone || !entry.field || !rec) return null;
   if (!same(valueOf(data, { key: rec.ref, rec }, entry.field), entry.to)) return null;
   return (
-    <button
-      type="button"
-      onClick={() => {
+    <Again
+      className={className}
+      run={() => {
         const commit = undoEntry(entry.id);
         const field = fieldAt(data, rec.kind, entry.field ?? "");
         if (commit) told(`${field?.name ?? "The field"} is back to what it was`, commit);
       }}
+    />
+  );
+}
+
+function Again({ run, className }: { run: () => void; className?: string | undefined }) {
+  return (
+    <button
+      type="button"
+      onClick={run}
       className={cn(
         "flex shrink-0 items-center gap-1 rounded-sm text-xs text-text-2 opacity-0 outline-none group-hover/item:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:opacity-100",
         className,

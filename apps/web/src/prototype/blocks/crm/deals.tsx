@@ -53,7 +53,7 @@ export function Deals() {
                   Results
                 </DropdownMenuItem>
               </DropdownMenuGroup>
-              <DropdownMenuSeparator />
+              <DropdownMenuSeparator data-changes />
               <PageMore page="deals" />
             </DropdownMenuContent>
           </DropdownMenu>

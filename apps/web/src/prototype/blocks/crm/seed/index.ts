@@ -1,11 +1,11 @@
 // PROTOTYPE ONLY. The CRM a workspace starts with. `state` is the "Records" tweak: "months" is a
 // team that has used it for half a year, "imported" an hour after a first import, "empty" nothing.
-import { at, TODAY } from "../dates";
+import { addMonths, at, TODAY } from "../dates";
 import type { CrmList, Data, Entry, Kind, Rec, Task, Value, Who } from "../model";
 import { CONFIG, READY_VIEWS } from "../schema";
 import { ADVISORY } from "./advisory";
 import { COMPANIES } from "./companies";
-import { CONTACTS } from "./contacts";
+import { CONTACTS, MORE } from "./contacts";
 import { DEALS, TASKS } from "./deals";
 import { LISTS } from "./lists";
 import { FILES, LINES, MAILS, MEETINGS, NOTES, type MailMore } from "./stories";
@@ -29,6 +29,7 @@ export const emptyData = (): Data => ({
   lists: {},
   views: {},
   imports: {},
+  trash: {},
   config: { all: CONFIG },
 });
 
@@ -317,6 +318,27 @@ function labs(): Data {
     );
   }
 
+  for (const [id, { emails, phones, also }] of Object.entries(MORE)) {
+    const rec = data.records[`person:${id}`];
+    if (!rec) continue;
+    const { email, phone, company } = rec.values;
+    const all = (first: Value, rest: string[]) => [String(first), ...rest];
+    const refs = also?.map((one) => `company:${one.company}`);
+    data.records[rec.ref] = {
+      ...rec,
+      values: {
+        ...rec.values,
+        ...(emails ? { emails: all(email, emails) } : {}),
+        ...(phones ? { phones: all(phone, phones) } : {}),
+        ...(refs ? { companies: all(company, refs) } : {}),
+      },
+      ...(also
+        ? {
+            titles: Object.fromEntries(also.map((one) => [`company:${one.company}`, one.title])),
+          }
+        : {}),
+    };
+  }
   twice(data);
   for (const mail of MAILS) build.mail(...mail);
   for (const meeting of MEETINGS) build.meet(...meeting);
@@ -461,6 +483,13 @@ function labs(): Data {
     }
   }
   for (const task of TASKS) build.task(...task);
+  // Won for twelve months, so a month before it ends its owner is asked to renew it.
+  const line = data.records["deal:rivetworks-line"];
+  if (line) {
+    const renew = build.task(`Renew: ${line.name}`, [line.ref], 1, "mara");
+    const won = String(line.values.closed);
+    Object.assign(renew, { renew: true, due: addMonths(won, 11), created: `${won}T15:13` });
+  }
   for (const note of NOTES) build.note(...note);
   for (const file of FILES) build.file(...file);
   for (const [ref, when, who, what] of LINES)
@@ -491,6 +520,24 @@ function labs(): Data {
   );
   const test = data.records["company:test-company"];
   if (test) data.records[test.ref] = { ...test, deleted: at(-4, "17:05") };
+  data.trash["note-old"] = {
+    id: "note-old",
+    at: "notes",
+    name: "Questions for the spring event",
+    deleted: at(-2, "09:20"),
+    thing: {
+      id: "note-old",
+      title: "Questions for the spring event",
+      body: "Who speaks first, and how many chairs do we need?",
+      about: [],
+      by: member("mara"),
+      created: at(-12, "14:00"),
+      updated: at(-12, "14:00"),
+    },
+  };
+  data.config = {
+    all: { ...data.config.all, currencies: [{ id: "GBP" }, { id: "USD", rate: 0.9 }] },
+  };
   // The one view somebody made for themselves.
   const ready = READY_VIEWS.find((view) => view.id === "companies-prospects");
   if (ready)

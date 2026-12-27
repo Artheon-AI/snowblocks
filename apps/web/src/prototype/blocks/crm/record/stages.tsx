@@ -12,7 +12,7 @@ import { dayLabel, daysSince, fullDate } from "../dates";
 import { daysInStage, isPaused, lostIn, stageDays } from "../derive";
 import { Dot } from "../marks";
 import { pauseDeal, stageOf, type Data, type Rec, type Stage } from "../model";
-import { euro, total } from "../schema";
+import { currencyIn, euro, total } from "../schema";
 import { StartProject } from "../won";
 
 const days = (count: number) => `${String(count)} ${count === 1 ? "day" : "days"}`;
@@ -293,7 +293,7 @@ function Now({
             <span className="tabular-nums @max-lg:hidden">
               {now?.chance ?? 0}% chance
               {total(rec.values.value) > 0 &&
-                `, ${euro((total(rec.values.value) * (now?.chance ?? 0)) / 100)} expected`}
+                `, ${euro((total(rec.values.value) * (now?.chance ?? 0)) / 100, currencyIn(rec.values.value))} expected`}
             </span>
             {slow && (
               <span className="text-(--yellow) tabular-nums @max-lg:hidden">

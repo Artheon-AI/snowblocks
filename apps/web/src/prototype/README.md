@@ -108,6 +108,11 @@ The CRM is the one block that works for real in memory. It lives in `blocks/crm/
 - `open-items.tsx` is the start of every menu of a record: Open, Open in new tab and Open beside.
 - A list has stages and fields of its own, which `table-head.tsx` puts under "Only in this list". A view only looks at records, a list holds them, and leaving a list deletes nothing.
 - `duplicates.ts` says when two records are one, for creating, pasting, importing and merging. `import/read.ts` plans an import before anything changes, and the whole import is one commit.
+- `many.ts` is for what a contact has several of: email addresses, phone numbers and companies. The main one stands in the field every table shows, and the full list beside it only when there are more. `record/several.tsx` draws the others under it. Search, import, duplicates and the menu of a recipient look at all of them.
+- Only an email address, a profile or a website says that two records are the same. A name or a phone number shows as "Might be the same" and makes a new record, unless somebody chooses otherwise in `import/same.tsx`.
+- An amount may have a currency of its own. `price` in `schema.ts` shows it in that, and `ours` turns it into the workspace's, in which everything is added up. The rates are in `connect/currencies.tsx`, and that of a deal is fixed once it is won or lost.
+- A won deal with a monthly amount gets the task "Renew: …" a month before it ends, from `settle` in `model.ts`. A renewal is a type of deal, and the view "Renewals" shows them.
+- The trash keeps records, lists, notes, tasks and files for 30 days. "Erase now" takes a record out everywhere. A merge goes back from its toast or from the history, until somebody changes the record.
 - `actions.ts` has what a page may do, with the toast that follows. A window opens with `openWindow("lost", { refs })` and is listed in `windows/index.tsx`.
 - `crmView` and `crmTab` in the address name the open view and tab. The `crm…` tweaks show in the panel while the CRM is open, with buttons that lead to the start of its longer moments, from `connect/moments.ts`.
 - A deal changes stage only through `moveDeals`. It asks why for Lost, celebrates Won and can be undone. The order of the cards in a column is `rank`, and any other sort switches it off.

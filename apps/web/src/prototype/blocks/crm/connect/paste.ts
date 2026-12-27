@@ -1,5 +1,6 @@
 // PROTOTYPE ONLY. Names somebody pastes on their first visit: one a line, with an email address, a
 // company, both or neither.
+import { emailsOf } from "../many";
 import { recordsOf, type Data, type NewRecord } from "../model";
 
 export type Person = { name: string; email: string; company: string; domain: string };
@@ -38,7 +39,7 @@ export function readNames(text: string): Person[] {
 /** What has to be made for them, without those who are there already. */
 export function recordsFor(data: Data, people: Person[]): NewRecord[] {
   const companies = recordsOf(data, "company");
-  const emails = new Set(recordsOf(data, "person").map((rec) => rec.values.email));
+  const emails = new Set(recordsOf(data, "person").flatMap(emailsOf));
   const made: NewRecord[] = [];
   const places = new Map<string, string>();
   for (const { name, email, company, domain } of people) {

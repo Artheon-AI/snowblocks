@@ -19,7 +19,16 @@ import { Progress } from "../../../ui/progress";
 import { openWindow, type Ask } from "../actions";
 import { pairsIn } from "../duplicates";
 import { FormField } from "../form";
-import { createMany, crm, KIND_NAME, undoImport, useCrm, type Field, type Kind } from "../model";
+import {
+  createMany,
+  crm,
+  KIND_NAME,
+  recordIn,
+  undoImport,
+  useCrm,
+  type Field,
+  type Kind,
+} from "../model";
 import { viewsOf } from "../schema";
 import { Segments } from "../segments";
 import { openViewWith } from "../view-state";
@@ -37,6 +46,7 @@ import {
   type Plan,
   type Sheet,
 } from "./read";
+import { SamePick, toggled } from "./same";
 import { SAMPLES } from "./sample";
 import { Target } from "./target";
 
@@ -76,14 +86,15 @@ export function ImportWindow({ ask }: { ask: Ask }) {
   );
   const [fresh, setFresh] = useState<Field[]>([]);
   const [mode, setMode] = useState<Mode>("fill");
+  const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set());
   const [into, setInto] = useState<string | null>(list?.id ?? null);
   const [done, setDone] = useState(0);
   const listId = list?.id ?? into ?? undefined;
   const over = step === "done";
   const plan = useMemo(
     // What it did is in the result. The plan would only find what the import made itself.
-    () => (sheet && !over ? planOf(data, kind, sheet, columns, mode, listId, fresh) : null),
-    [over, data, kind, sheet, columns, mode, listId, fresh],
+    () => (sheet && !over ? planOf(data, kind, sheet, columns, mode, listId, fresh, chosen) : null),
+    [over, data, kind, sheet, columns, mode, listId, fresh, chosen],
   );
   const [result, setResult] = useState<{ plan: Plan; id: string; twins: number } | null>(null);
 
@@ -94,6 +105,7 @@ export function ImportWindow({ ask }: { ask: Ask }) {
     setSheet(read);
     setKind(next);
     setFresh([]);
+    setChosen(new Set());
     setColumns(guess(data, next, read.head, list?.id));
     setStep("columns");
   };
@@ -199,6 +211,7 @@ export function ImportWindow({ ask }: { ask: Ask }) {
             onKind={(next) => {
               setKind(next);
               setFresh([]);
+              setChosen(new Set());
               setColumns(guess(data, next, sheet.head));
             }}
             onColumns={setColumns}
@@ -207,7 +220,8 @@ export function ImportWindow({ ask }: { ask: Ask }) {
         )}
         {step === "check" && plan && (
           <Look
-            {...{ kind, plan, mode, into }}
+            {...{ kind, plan, mode, into, chosen }}
+            onChosen={setChosen}
             onMode={setMode}
             onInto={list ? undefined : setInto}
             sheet={sheet}
@@ -479,6 +493,8 @@ function Look({
   plan,
   mode,
   into,
+  chosen,
+  onChosen,
   onMode,
   onInto,
   sheet,
@@ -487,6 +503,8 @@ function Look({
   plan: Plan;
   mode: Mode;
   into: string | null;
+  chosen: ReadonlySet<number>;
+  onChosen: (rows: ReadonlySet<number>) => void;
   onMode: (mode: Mode) => void;
   onInto: ((list: string | null) => void) | undefined;
   sheet: Sheet | null;
@@ -591,6 +609,38 @@ function Look({
           </div>
         )}
       </div>
+      {plan.maybe.length > 0 && (
+        <section aria-label="Might be the same" className="flex shrink-0 flex-col gap-1">
+          <h3 className="flex items-baseline gap-2 font-medium">
+            Might be the same
+            <span className="font-normal text-text-3 tabular-nums">{plan.maybe.length}</span>
+          </h3>
+          <ul className="divide-y divide-hair border-y border-hair">
+            {plan.maybe.slice(0, 50).map((one) => (
+              <li key={one.row} className="flex min-h-(--line-h) items-center gap-3 py-1">
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate font-medium">{one.name}</span>
+                  <span className="truncate text-xs text-text-2">
+                    {one.why} as{" "}
+                    {[
+                      one.rec.name,
+                      recordIn(data, String(one.rec.values.company ?? ""))?.name ??
+                        one.rec.values.domain,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </span>
+                </span>
+                <SamePick
+                  name={one.name}
+                  same={chosen.has(one.row)}
+                  onChange={(same) => onChosen(toggled(chosen, one.row, same))}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {notes.length > 0 && (
         <ul className="flex flex-col gap-1 text-pretty text-text-2">
           {notes.map((note, index) => (

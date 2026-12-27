@@ -9,10 +9,11 @@ import { FormWindow } from "../../../shared/form-window";
 import { Button } from "../../../ui/button";
 import { Textarea } from "../../../ui/textarea";
 import { openWindow, told, type Ask } from "../actions";
+import { SamePick, toggled } from "../import/same";
 import { guess, readSheet } from "../import/read";
 import { planLines, readLines } from "../lines";
 import { createMany, KIND_NAME, useCrm, type Kind } from "../model";
-import { euro } from "../schema";
+import { price } from "../schema";
 
 const EXAMPLE: Record<Kind, string> = {
   company: "Fjellpost\nmarrowby.example\nOsterlund Pack, osterlund.example",
@@ -27,7 +28,14 @@ export function PasteWindow({ ask }: { ask: Ask }) {
   const list = ask.list ? data.lists[ask.list] : undefined;
   const { one, many } = KIND_NAME[kind];
   const [text, setText] = useState(ask.text ?? "");
-  const lines = useMemo(() => readLines(data, kind, text), [data, kind, text]);
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  const lines = useMemo(
+    () =>
+      readLines(data, kind, text).map((line) =>
+        line.maybe && chosen.has(line.name) ? { ...line, there: line.maybe } : line,
+      ),
+    [data, kind, text, chosen],
+  );
   const plan = useMemo(() => planLines(data, kind, lines), [data, kind, lines]);
   const columns = useMemo(() => {
     const sheet = readSheet(text);
@@ -108,26 +116,32 @@ export function PasteWindow({ ask }: { ask: Ask }) {
                   <span className={cn("truncate", !quiet && "font-medium")}>{line.name}</span>
                   <span className={cn("truncate text-xs", !quiet && "text-text-2")}>
                     {[
-                      kind === "deal" && line.values.value
-                        ? euro(Number(line.detail.replaceAll(",", "")))
-                        : line.detail,
-                      line.company,
+                      kind === "deal" && line.values.value ? price(line.values.value) : line.detail,
+                      line.maybe ? `Same name as ${line.maybe.name}` : line.company,
                     ]
                       .filter(Boolean)
                       .join(", ")}
                   </span>
                 </span>
-                <span className="shrink-0 text-xs text-text-2">
-                  {line.not
-                    ? line.not
-                    : listed
-                      ? "In the list already"
-                      : line.there
-                        ? list
-                          ? "Known"
-                          : "Already here"
-                        : "New"}
-                </span>
+                {line.maybe && !line.not ? (
+                  <SamePick
+                    name={line.name}
+                    same={line.there !== undefined}
+                    onChange={(same) => setChosen(toggled(chosen, line.name, same))}
+                  />
+                ) : (
+                  <span className="shrink-0 text-xs text-text-2">
+                    {line.not
+                      ? line.not
+                      : listed
+                        ? "In the list already"
+                        : line.there
+                          ? list
+                            ? "Known"
+                            : "Already here"
+                          : "New"}
+                  </span>
+                )}
               </li>
             );
           })}

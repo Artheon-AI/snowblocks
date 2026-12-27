@@ -2,6 +2,7 @@
 // what was typed in the page's search.
 import { daysTo } from "./dates";
 import { valueOf, type Row } from "./derive";
+import { emailsOf, manyOf, phonesOf } from "./many";
 import { compareValues, periodDays, textOf } from "./values";
 import {
   blank,
@@ -16,7 +17,7 @@ import {
   type View,
   kindOnPage,
 } from "./model";
-import { fieldAt, isMoney, total } from "./schema";
+import { fieldAt, isMoney, ours } from "./schema";
 
 /** Everything a page can show, before any filter. */
 export function rowsOn(data: Data, page: PageId): Row[] {
@@ -29,7 +30,7 @@ export function rowsOn(data: Data, page: PageId): Row[] {
   return recordsOf(data, kindOnPage(page, data)).map((rec) => ({ key: rec.ref, rec }));
 }
 
-const number = (value: Value) => (isMoney(value) ? total(value) : Number(value));
+const number = (value: Value) => (isMoney(value) ? ours(value) : Number(value));
 const TEST: Record<Op, (value: Value, wanted: Value, text: string) => boolean> = {
   is: (value, wanted) =>
     Array.isArray(wanted)
@@ -86,7 +87,9 @@ export const passes = (data: Data, row: Row, filter: Filter): boolean => {
   if (filter.parts) return passesAll(data, row, filter.parts, filter.match);
   const field = fieldAt(data, row.rec.kind, filter.field, row.list?.id);
   if (!field) return true;
-  const value = valueOf(data, row, filter.field);
+  // A contact is found by any of their addresses, numbers and companies.
+  const many = row.rec.kind === "person" && ["is", "not", "has"].includes(filter.op);
+  const value = valueOf(data, row, (many && manyOf(filter.field)) || filter.field);
   if (filter.orEmpty && blank(value)) return true;
   return TEST[filter.op](
     value,
@@ -97,7 +100,7 @@ export const passes = (data: Data, row: Row, filter: Filter): boolean => {
 
 /** What a search on the page looks through: the name and everything the columns say. */
 function said(data: Data, row: Row, paths: string[]): string {
-  return [row.rec.name, row.rec.values.email, row.rec.values.domain]
+  return [row.rec.name, ...emailsOf(row.rec), ...phonesOf(row.rec), row.rec.values.domain]
     .concat(
       paths.map((path) => {
         const field = fieldAt(data, row.rec.kind, path, row.list?.id);

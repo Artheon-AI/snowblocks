@@ -52,6 +52,7 @@ export const CONFIG: Config = {
     id: name,
     name,
   })),
+  // A renewal is a deal of this type, and the view "Renewals" shows them.
   dealTypes: ["New business", "Expansion", "Renewal"].map((name) => ({ id: name, name })),
   lostReasons: ["Price", "Timing", "Chose another product", "No answer", "Missing feature"].map(
     (name) => ({ id: name, name }),
@@ -129,11 +130,24 @@ const FIELDS: Record<Kind, (config: Config) => Field[]> = {
     }),
     field("tryAgain", "Try again on", "date", { width: 120 }),
     field("closed", "Closed", "date", { computed: true, width: 112 }),
+    field("ends", "Runs until", "date", { computed: true, width: 112 }),
     ...CONTACT_DATES.slice(0, 2),
     CREATED,
     ADDED_BY,
   ],
 };
+
+/**
+ * What a contact has several of, each with the first as the main one. The main one stands in the
+ * field of its own ("email"), and these paths are the whole list, for the history and the details.
+ */
+const LISTS: Record<string, Field> = {
+  emails: field("emails", "Email addresses", "text"),
+  phones: field("phones", "Phone numbers", "text"),
+  companies: field("companies", "Companies", "records", { to: "company" }),
+};
+/** "title@company:kestrel" is the job title at a company that is not the main one. */
+export const TITLE_AT = "title@";
 
 const known = new WeakMap<Config, Record<Kind, Field[]>>();
 /** The fields of a kind in the order the CRM lists them, with the team's own at the end. */
@@ -156,6 +170,11 @@ export function fieldsOf(data: Data, kind: Kind): Field[] {
  * "list.stage" or "list.<id>" belong to the list the page shows.
  */
 export function fieldAt(data: Data, kind: Kind, path: string, listId?: string): Field | undefined {
+  if (path.startsWith(TITLE_AT)) {
+    const company = data.records[path.slice(TITLE_AT.length)];
+    return { id: path, name: `Job title at ${company?.name ?? "a company"}`, type: "text" };
+  }
+  if (kind === "person" && LISTS[path]) return LISTS[path];
   if (path.startsWith("list.")) {
     const list = listId ? data.lists[listId] : undefined;
     const id = path.slice(5);
@@ -181,9 +200,10 @@ export function fieldAt(data: Data, kind: Kind, path: string, listId?: string): 
 export const NO_MONEY: Money = { once: 0, monthly: 0, months: 12 };
 export const isMoney = (value: unknown): value is Money =>
   typeof value === "object" && value !== null && "monthly" in value;
+/** What an amount comes to, in the currency it is in. */
 export const total = (value: unknown): number =>
   isMoney(value) ? value.once + value.monthly * value.months : Number(value) || 0;
-/** One currency for the whole CRM, chosen in its settings. */
+
 export const CURRENCIES = [
   { id: "EUR", name: "Euro", sign: "€" },
   { id: "USD", name: "US dollar", sign: "$" },
@@ -191,21 +211,69 @@ export const CURRENCIES = [
   { id: "CHF", name: "Swiss franc", sign: "CHF " },
   { id: "CZK", name: "Czech koruna", sign: "Kč " },
 ];
-let currency = "€";
-/** Every amount after this is shown in the currency of the CRM that is open. */
-export function showCurrency(id: string | undefined): void {
-  currency = CURRENCIES.find((entry) => entry.id === id)?.sign ?? "€";
+/** What one of each is worth in euros today. In the product these come in every day. */
+const DAILY: Record<string, number> = { EUR: 1, USD: 0.86, GBP: 1.15, CHF: 1.07, CZK: 0.041 };
+
+type Rates = Pick<Config, "currency" | "currencies">;
+export const currencyOf = (config: Rates): string => config.currency ?? "EUR";
+/** The rate of the day, in the currency of the workspace. */
+export const dailyRate = (id: string, base: string): number =>
+  Number(((DAILY[id] ?? 1) / (DAILY[base] ?? 1)).toPrecision(4));
+/** What one of a currency is worth in the workspace's: as somebody typed it, or that of the day. */
+export const rateOf = (config: Rates, id: string): number =>
+  id === currencyOf(config)
+    ? 1
+    : (config.currencies?.find((one) => one.id === id)?.rate ?? dailyRate(id, currencyOf(config)));
+
+let shown: Rates = {};
+/** Every amount after this is shown, and added up, in the currency of the CRM that is open. */
+export function showCurrency(config: Rates): void {
+  shown = config;
 }
-export const sign = (): string => currency.trim();
-export const euro = (value: number): string =>
-  `${currency}${Math.round(value).toLocaleString("en-GB")}`;
+export const ourCurrency = (): string => currencyOf(shown);
+/** The workspace's currency and the others the team uses. */
+export const usedCurrencies = (): string[] => [
+  ourCurrency(),
+  ...(shown.currencies ?? []).map((one) => one.id),
+];
+/** The currency of a deal, which is the workspace's unless it says another. */
+export const currencyIn = (value: unknown): string =>
+  (isMoney(value) ? value.currency : undefined) ?? ourCurrency();
+export const isForeign = (value: unknown): boolean => currencyIn(value) !== ourCurrency();
+/** The rate of a deal: that of today, or the one it was won or lost at. */
+export const rateNow = (value: Money): number => value.rate ?? rateOf(shown, currencyIn(value));
+/** In the currency of the workspace, in which everything is added up. */
+export const ours = (value: unknown): number =>
+  isForeign(value) && isMoney(value) ? total(value) * rateNow(value) : total(value);
+
+const signOf = (id: string) => CURRENCIES.find((entry) => entry.id === id)?.sign ?? `${id} `;
+export const euro = (value: number, currency = ourCurrency()): string =>
+  `${signOf(currency)}${Math.round(value).toLocaleString("en-GB")}`;
+/** What a deal is worth, in its own currency. */
+export const price = (value: unknown): string => euro(total(value), currencyIn(value));
+const SAID: [RegExp, string][] = [
+  [/€|\beur(os?)?\b/i, "EUR"],
+  [/\$|\busd\b/i, "USD"],
+  [/£|\bgbp\b/i, "GBP"],
+  [/\bchf\b/i, "CHF"],
+  [/kč|\bczk\b/i, "CZK"],
+];
+/** Which currency somebody typed beside an amount, and the text without it. */
+export function currencySaid(text: string): { currency?: string; rest: string } {
+  const [mark, id] = SAID.find(([test]) => test.test(text)) ?? [];
+  if (!mark || !id) return { rest: text };
+  const rest = text.replace(new RegExp(mark.source, "gi"), " ").trim();
+  return id === ourCurrency() ? { rest } : { currency: id, rest };
+}
 /** For the head of a column, where a whole number would crowd: €85.2k. */
-export const euroShort = (value: number): string =>
-  value >= 1_000_000
-    ? `${currency}${(value / 1_000_000).toFixed(1).replace(/\.0$/, "")}m`
+export const euroShort = (value: number): string => {
+  const sign = signOf(ourCurrency());
+  return value >= 1_000_000
+    ? `${sign}${(value / 1_000_000).toFixed(1).replace(/\.0$/, "")}m`
     : value >= 1000
-      ? `${currency}${(value / 1000).toFixed(1).replace(/\.0$/, "")}k`
+      ? `${sign}${(value / 1000).toFixed(1).replace(/\.0$/, "")}k`
       : euro(value);
+};
 
 // ---------------------------------------------------------------- ready-made views
 
@@ -291,6 +359,11 @@ export const READY_VIEWS: View[] = [
     calcs: SUMS,
     filters: [OPEN, where("last", "before", -14), where("pausedUntil", "empty")],
     sort: by("last"),
+  }),
+  view("deals", "renewals", "Renewals", DEAL, {
+    calcs: SUMS,
+    filters: [OPEN, where("type", "is", ["Renewal"])],
+    sort: by("close"),
   }),
   view("deals", "won", "Won", ["name", "value", "closed", "company", "owner", "type"], {
     calcs: SUMS,

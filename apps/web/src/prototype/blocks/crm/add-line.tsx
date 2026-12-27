@@ -53,7 +53,9 @@ export function AddLine({ kind, values }: { kind: Kind; values: Record<string, V
   const input = useRef<HTMLInputElement>(null);
   const { one } = KIND_NAME[kind];
   const read = readRecord(kind, text);
-  const twin = read && twinOf(data, kind, read.name, read.values)?.rec;
+  // Only an address or a website says for sure that it is there. A name may be somebody else's.
+  const found = read && twinOf(data, kind, read.name, read.values);
+  const twin = found?.sure ? found.rec : undefined;
   const add = () => {
     if (!read || twin) return;
     const domain = companyDomain(String(read.values.email ?? ""));
@@ -109,29 +111,28 @@ export function AddLine({ kind, values }: { kind: Kind; values: Record<string, V
         }}
         className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-faint"
       />
-      {twin ? (
+      {found && (
         <button
           type="button"
-          onClick={() => openRecord(twin.ref)}
+          onClick={() => openRecord(found.rec.ref)}
           className="flex min-w-0 shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-text-2 outline-none hover:bg-(--wash-on) focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <RecordMark rec={twin} />
-          <span className="truncate">Already here</span>
+          <RecordMark rec={found.rec} />
+          <span className="truncate">{found.sure ? "Already here" : "Might be the same"}</span>
           <span className="font-medium text-foreground">Open</span>
         </button>
-      ) : (
-        read && (
-          <button
-            type="button"
-            onClick={() => {
-              add();
-              input.current?.focus();
-            }}
-            className="shrink-0 rounded-md px-2 py-1 font-medium text-foreground outline-none hover:bg-(--wash-on) focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            Add {read.name === text.trim() ? "" : read.name}
-          </button>
-        )
+      )}
+      {!twin && read && (
+        <button
+          type="button"
+          onClick={() => {
+            add();
+            input.current?.focus();
+          }}
+          className="shrink-0 rounded-md px-2 py-1 font-medium text-foreground outline-none hover:bg-(--wash-on) focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          Add {read.name === text.trim() ? "" : read.name}
+        </button>
       )}
     </div>
   );

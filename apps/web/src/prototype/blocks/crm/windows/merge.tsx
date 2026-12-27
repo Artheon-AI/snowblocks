@@ -15,6 +15,7 @@ import { around } from "../derive";
 import { Show } from "../fields";
 import { FormField } from "../form";
 import { RecordMark } from "../marks";
+import { manyOf } from "../many";
 import {
   blank,
   kindOf,
@@ -180,7 +181,10 @@ export function MergeWindow({ ask }: { ask: Ask }) {
                       "flex min-h-(--ctl) min-w-0 items-center gap-2 rounded-lg px-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       on
                         ? "bg-(--wash-press) font-medium"
-                        : "text-text-3 line-through decoration-text-3/50 hover:bg-(--wash-hover)",
+                        : // A contact keeps both, and the chosen one is the main one.
+                          kind === "person" && manyOf(field.id)
+                          ? "text-text-2 hover:bg-(--wash-hover)"
+                          : "text-text-3 line-through decoration-text-3/50 hover:bg-(--wash-hover)",
                     )}
                   >
                     {said(side === "kept" ? kept : gone, field)}

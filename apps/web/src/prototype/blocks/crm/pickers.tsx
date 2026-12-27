@@ -27,7 +27,8 @@ import {
   type Money,
   type Option,
 } from "./model";
-import { euro, total } from "./schema";
+import { euro, isForeign, ours, price, rateNow } from "./schema";
+import { CurrencyPick } from "./value-fields";
 
 export type Choice = { id: string; name: string; mark?: ReactNode; note?: string | undefined };
 
@@ -332,7 +333,7 @@ export function PickMoney({
   onChange: (value: Money) => void;
   onDone: () => void;
 }) {
-  const field = (key: keyof Money, label: string, focus = false) => (
+  const field = (key: "once" | "monthly" | "months", label: string, focus = false) => (
     <label className="flex items-center justify-between gap-3">
       <span className="text-text-2">{label}</span>
       <Input
@@ -356,13 +357,23 @@ export function PickMoney({
   );
   return (
     <div className="flex flex-col gap-2">
-      {field("once", "One-off €", value.monthly === 0)}
-      {field("monthly", "Monthly €", value.monthly > 0)}
+      {field("once", "One-off", value.monthly === 0)}
+      {field("monthly", "Monthly", value.monthly > 0)}
       {value.monthly > 0 && field("months", "For months")}
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-text-2">Currency</span>
+        <CurrencyPick value={value} onChange={onChange} size="sm" className="w-28" />
+      </div>
       <p className="flex justify-between gap-3 border-t border-hair pt-2 font-medium">
         <span>Value</span>
-        <span className="tabular-nums">{euro(total(value))}</span>
+        <span className="tabular-nums">{price(value)}</span>
       </p>
+      {isForeign(value) && (
+        <p className="flex justify-between gap-3 text-text-2 tabular-nums">
+          <span>At {Number(rateNow(value).toPrecision(4))}</span>
+          {euro(ours(value))}
+        </p>
+      )}
     </div>
   );
 }

@@ -30,10 +30,10 @@ import type { Data, Stage, Value } from "./model";
 import { rowsFor } from "./query";
 import { QuickDeal } from "./quick-deal";
 import type { OwnBoard } from "./records-page";
-import { euroShort, total } from "./schema";
+import { euroShort, ours } from "./schema";
 import { setTrail } from "./trail";
 
-const sumOf = (rows: Row[]) => rows.reduce((all, { rec }) => all + total(rec.values.value), 0);
+const sumOf = (rows: Row[]) => rows.reduce((all, { rec }) => all + ours(rec.values.value), 0);
 const closed = (row: Row) => String(row.rec.values.closed ?? "");
 
 const isNew = (rec: Row["rec"]) => daysSince(rec.created) === 0;

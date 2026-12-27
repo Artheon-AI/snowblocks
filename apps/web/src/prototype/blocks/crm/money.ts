@@ -1,18 +1,24 @@
 // PROTOTYPE ONLY. The value of a deal as somebody types it, "18,000", "600 a month" or
 // "1,500 + 600/month for 24 months", and in words again.
 import type { Money, Value } from "./model";
-import { euro, isMoney } from "./schema";
+import { currencyIn, currencySaid, euro, isMoney } from "./schema";
 
-const PART = /^€?\s*(\d[\d,.\s]*)(k)?\s*(?:€|eur|euros?)?\s*(.*)$/i;
+const PART = /^(\d[\d,.\s]*)(k)?\s*(.*)$/i;
 
 /** Nothing when it does not read as an amount. */
 export function readMoney(text: string): Money | undefined {
-  let said = text.trim().toLowerCase();
+  const { currency, rest: plain } = currencySaid(text);
+  let said = plain.trim().toLowerCase();
   if (!said) return undefined;
   const span = /(?:\bfor|[x×*])\s*(\d{1,3})\s*(months?|m|years?|y)?\s*$/.exec(said);
   const months = span ? Number(span[1]) * (span[2]?.startsWith("y") ? 12 : 1) : 12;
   if (span) said = said.slice(0, span.index);
-  const result: Money = { once: 0, monthly: 0, months: months || 12 };
+  const result: Money = {
+    once: 0,
+    monthly: 0,
+    months: months || 12,
+    ...(currency ? { currency } : {}),
+  };
   for (const part of said.split(/\s*(?:\+|\band\b|\bplus\b)\s*/).filter(Boolean)) {
     const found = PART.exec(part.trim());
     if (!found) return undefined;
@@ -30,10 +36,11 @@ export function readMoney(text: string): Money | undefined {
 /** "€600 a month for 12 months, €1,500 one-off". */
 export const moneyInWords = (value: Value): string => {
   if (!isMoney(value)) return "";
+  const said = (amount: number) => euro(amount, currencyIn(value));
   return [
     value.monthly > 0 &&
-      `${euro(value.monthly)} a month for ${String(value.months)} ${value.months === 1 ? "month" : "months"}`,
-    value.once > 0 && `${euro(value.once)} one-off`,
+      `${said(value.monthly)} a month for ${String(value.months)} ${value.months === 1 ? "month" : "months"}`,
+    value.once > 0 && `${said(value.once)} one-off`,
   ]
     .filter(Boolean)
     .join(", ");

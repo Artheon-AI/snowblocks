@@ -22,7 +22,7 @@ export default function Crm({ section }: { section: string }) {
   useCrmKeys(section);
   const data = useCrm();
   const looks = useTweak("role") === "viewer";
-  showCurrency(data.config.all.currency);
+  showCurrency(data.config.all);
   const first =
     isEmpty(data) && ["companies", "contacts", "deals"].includes(section || "companies");
   return (

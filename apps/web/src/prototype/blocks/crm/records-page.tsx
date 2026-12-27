@@ -31,7 +31,7 @@ import { PageMore } from "./page-more";
 import { rowsFor, rowsOn } from "./query";
 import { RecordCard } from "./record-card";
 import { RowMenu } from "./row-menu";
-import { euroShort, fieldAt, total } from "./schema";
+import { euroShort, fieldAt, ours } from "./schema";
 import { Table } from "./table";
 import { setTrail } from "./trail";
 import { textOf } from "./values";
@@ -120,7 +120,7 @@ export function RecordsPage({
   const lanes = useMemo<Lane[]>(() => {
     if (!onBoard || ownBoard || !laneField) return [];
     return groupRows(data, rows, lanePath, laneField, true).map((group) => {
-      const sum = group.rows.reduce((all, row) => all + total(valueOf(data, row, "value")), 0);
+      const sum = group.rows.reduce((all, row) => all + ours(valueOf(data, row, "value")), 0);
       return {
         stage: group.option
           ? {
@@ -236,6 +236,7 @@ export function RecordsPage({
           <>
             <DropdownMenu>
               <DropdownMenuTrigger
+                data-changes
                 render={<Button variant="ghost" size="icon-sm" aria-label={`More for ${label}`} />}
               >
                 <MoreHorizontal />

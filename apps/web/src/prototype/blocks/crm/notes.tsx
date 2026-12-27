@@ -15,6 +15,7 @@ import { Actor, RecordMark, whoName } from "./marks";
 import { addNote, recordIn, useCrm, type Data, type Note, type Ref } from "./model";
 import { NotePaper } from "./note-paper";
 import { Pick } from "./pickers";
+import { companiesOf } from "./many";
 import { mentionsIn, wordsOf } from "./rich-text";
 import { gistOf } from "./values";
 
@@ -60,9 +61,10 @@ export function Notes() {
       // The notes of a company are also those of its contacts and deals.
       if (
         about &&
-        ![...note.about, ...mentionsIn(note.body)].some(
-          (ref) => ref === about || recordIn(data, ref)?.values.company === about,
-        )
+        ![...note.about, ...mentionsIn(note.body)].some((ref) => {
+          const rec = recordIn(data, ref);
+          return ref === about || (rec !== undefined && companiesOf(rec).includes(about));
+        })
       )
         return false;
       if (words.length === 0) return true;

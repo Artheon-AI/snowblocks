@@ -19,7 +19,6 @@ import { openWindow, told } from "./actions";
 import { Nothing } from "./empty";
 import {
   addToList,
-  blank,
   deleteList,
   KIND_NAME,
   recordIn,
@@ -96,17 +95,14 @@ function AddTo({
 function DeleteList({ list, close }: { list: CrmList; close: () => void }) {
   const { one, many } = KIND_NAME[list.of];
   const count = list.entries.length;
-  const filled = list.fields.filter((field) =>
-    list.entries.some((entry) => !blank(entry.values[field.id])),
-  );
   return (
     <Question
       destructive
       title={`Delete the list ${list.name}?`}
       text={
         count === 0
-          ? "Nothing is in it."
-          : `Its stages${filled.length > 0 ? ` and ${filled.map((field) => `“${field.name}”`).join(", ")}` : ""} are lost. The ${String(count)} ${count === 1 ? one : many} stay in the CRM.`
+          ? "It stays in the trash for 30 days."
+          : `It stays in the trash for 30 days, with everything in it. The ${String(count)} ${count === 1 ? one : many} stay in the CRM.`
       }
       action="Delete list"
       close={close}
@@ -137,6 +133,7 @@ export function ListPage({ id }: { id: string }) {
   const menu = (
     <DropdownMenu>
       <DropdownMenuTrigger
+        data-changes
         render={<Button variant="ghost" size="icon-sm" aria-label="More for this list" />}
       >
         <MoreHorizontal />

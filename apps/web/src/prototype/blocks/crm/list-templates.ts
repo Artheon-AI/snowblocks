@@ -1,5 +1,5 @@
 // PROTOTYPE ONLY. What a new list can start from: stages and fields that fit a job many teams have.
-import { CalendarClock, HeartHandshake, Landmark, ListPlus, Ticket, Undo2 } from "lucide-react";
+import { HeartHandshake, Landmark, ListPlus, Ticket, Undo2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import type { Field, FieldType, Kind, Option, Stage, Tone } from "./model";
@@ -123,18 +123,5 @@ export const TEMPLATES: ListTemplate[] = [
       ),
       field("left", "Left on", "date", 116),
     ],
-  },
-  {
-    id: "renewals",
-    name: "Renewals",
-    of: "deal",
-    icon: CalendarClock,
-    stages: stages(
-      ["To check", "slate"],
-      ["Talked", "blue"],
-      ["At risk", "red"],
-      ["Agreed", "green"],
-    ),
-    fields: [field("until", "Runs until", "date", 116)],
   },
 ];

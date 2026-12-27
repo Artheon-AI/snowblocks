@@ -2,6 +2,7 @@
 // would do before anything is done.
 import { readCell } from "../cells";
 import { twinOf } from "../duplicates";
+import { inOrder, listOf, MANY, manyOf } from "../many";
 import {
   blank,
   newId,
@@ -293,6 +294,8 @@ export type Plan = {
   /** Choices that own fields get. */
   added: { field: string; names: string[] }[];
   entries: { ref: string; values: Record<string, Value> }[];
+  /** Rows that look like a record that is there. Each is a new one unless somebody says otherwise. */
+  maybe: { row: number; name: string; note: string; rec: Rec; why: string }[];
 };
 
 /** The CRM as it will be: with the fields that are made for columns, and choices nobody had yet. */
@@ -368,6 +371,8 @@ export function planOf(
   mode: Mode,
   listId?: string,
   fresh: Field[] = [],
+  /** The rows of `maybe` that somebody said are the same. */
+  chosen: ReadonlySet<number> = new Set(),
 ): Plan {
   const { data, added } = grown(
     before,
@@ -388,6 +393,7 @@ export function planOf(
     lost: [],
     added,
     entries: [],
+    maybe: [],
   };
   const fields = columns.map((path) =>
     path && path !== FIRST && path !== LAST ? fieldAt(data, kind, path, listId) : undefined,
@@ -431,11 +437,14 @@ export function planOf(
       else if (path === "name") name = text;
       else if (path === "company") company = text;
       else if (field) {
-        // Several addresses in one cell are common in exports. The first one counts.
-        const said =
+        // Several addresses in one cell are common in exports. The first is the main one.
+        const many = kind === "person" ? manyOf(path) : undefined;
+        const [said = "", ...others] =
           field.type === "email" || field.id === "phone"
-            ? (text.split(/\s*(?::::|[,;])\s*/)[0] ?? "")
-            : text;
+            ? text.split(/\s*(?::::|[,;])\s*/).filter(Boolean)
+            : [text];
+        const more = others.flatMap((one) => listOf(readCell(data, field, one)));
+        if (many && more.length > 0) values[many] = more;
         const value =
           field.id === "domain" ? (domainIn(said) ?? undefined) : readCell(data, field, said);
         if (value === undefined) {
@@ -445,6 +454,7 @@ export function planOf(
         else values[path] = value;
       }
     });
+    for (const many of ["emails", "phones"]) if (values[many]) values[many] = inOrder(values, many);
     const email = String(values.email ?? "");
     name ||= [first, last].filter(Boolean).join(" ");
     name ||= email ? nameOfEmail(email) : nameOfDomain(String(values.domain ?? ""));
@@ -464,19 +474,29 @@ export function planOf(
     else if (kind === "person" && domain && domains.has(domain))
       values.company = domains.get(domain);
     const twin = twinOf(data, kind, name, values);
-    // The same name is enough for a company, and for a contact who has no address to tell by.
-    const found: Rec | undefined =
-      twin && (twin.sure || (twin.why === "Same name" && (kind !== "person" || !email)))
-        ? twin.rec
-        : undefined;
-    const key =
-      found?.ref ??
-      (email || String(values.domain ?? "") || `${plainName(name)}@${plainName(company)}`);
-    if (seen.has(key)) {
+    // Only an address, a profile or a website says for sure that it is the same one. A name or a phone
+    // number only looks like it, and then somebody decides.
+    if (twin && !twin.sure)
+      plan.maybe.push({
+        row: index,
+        name,
+        note: email || String(values.domain ?? "") || company,
+        rec: twin.rec,
+        why: twin.why,
+      });
+    const found = twin && (twin.sure || chosen.has(index)) ? twin.rec : undefined;
+    const signs = [
+      ...(found ? [found.ref] : []),
+      ...inOrder(values, "emails"),
+      ...listOf(values.domain),
+      ...listOf(values.linkedin),
+    ].map((sign) => sign.toLowerCase());
+    const keys = signs.length > 0 ? signs : [row.join("\n")];
+    if (keys.some((key) => seen.has(key))) {
       plan.left.push({ name, note: "Twice in the file" });
       return;
     }
-    seen.add(key);
+    for (const key of keys) seen.add(key);
     // Only for a value that is kept is it sure that somebody needs the company.
     const real = (all: Record<string, Value>): Record<string, Value> => {
       const said = all.company;
@@ -497,7 +517,19 @@ export function planOf(
       return;
     }
     if (listId) plan.entries.push({ ref: found.ref, values: own });
+    // Addresses and numbers are added to those that are there, so none is lost.
+    const several = (kind === "person" ? ["emails", "phones"] : []).flatMap(
+      (many): [string, Value][] => {
+        const now = inOrder(found.values, many);
+        const more = inOrder(values, many).filter((one) => !now.includes(one));
+        return more.length > 0 && (mode === "overwrite" || (mode === "fill" && now.length === 0))
+          ? [[many, [...now, ...more]]]
+          : [];
+      },
+    );
     const news = Object.entries(mode === "leave" ? {} : values).filter(([field, value]) => {
+      if (kind === "person" && (field in MANY || field === "email" || field === "phone"))
+        return false;
       const now = found.values[field];
       return (
         field !== "source" &&
@@ -506,6 +538,7 @@ export function planOf(
         (mode === "overwrite" || blank(now))
       );
     });
+    news.push(...several);
     if (news.length > 0)
       plan.changed.push({
         ref: found.ref,

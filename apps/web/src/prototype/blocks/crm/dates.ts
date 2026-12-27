@@ -26,6 +26,12 @@ const utc = (iso: string) => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
 const isoOf = (time: number) => new Date(time).toISOString().slice(0, 10);
 
 export const addDays = (iso: string, days: number): string => isoOf(utc(iso) + days * DAY);
+/** The same day some months on, or the last one of a shorter month. */
+export function addMonths(iso: string, months: number): string {
+  const [year = 2026, month = 1, day = 1] = iso.slice(0, 10).split("-").map(Number);
+  const last = new Date(Date.UTC(year, month + months, 0)).getUTCDate();
+  return isoOf(Date.UTC(year, month - 1 + months, Math.min(day, last)));
+}
 /** A day counted from today. `at(-3, "09:15")` is three days ago at 09:15. */
 export const at = (days: number, time?: string): string =>
   `${addDays(TODAY, days)}${time ? `T${time}` : ""}`;

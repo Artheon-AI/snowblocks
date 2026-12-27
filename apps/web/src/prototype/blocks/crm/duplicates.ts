@@ -1,5 +1,6 @@
 // PROTOTYPE ONLY. Records that are there twice. The same email address, website or profile makes two
 // of them the same. The same name or phone number only suggests it, and somebody decides.
+import { inOrder } from "./many";
 import { recordIn, recordsOf, type Data, type Kind, type Rec, type Ref, type Value } from "./model";
 import { plainName } from "./naming";
 
@@ -21,12 +22,14 @@ function signsOf(kind: Kind, name: string, values: Record<string, Value>): Sign[
   const add = (key: string, said: string, sure: boolean, why: string) => {
     if (said) signs.push({ key: `${key}:${said}`, sure, why });
   };
-  if (kind === "person") add("email", text(values.email), true, "Same email address");
+  if (kind === "person")
+    for (const email of inOrder(values, "emails"))
+      add("email", text(email), true, "Same email address");
   if (kind === "company") add("domain", text(values.domain), true, "Same website");
   if (kind !== "deal") {
     add("profile", profile(values.linkedin), true, "Same profile");
-    const number = phone(values.phone);
-    if (number.length >= 7) add("phone", number, false, "Same phone number");
+    for (const number of inOrder(values, "phones").map(phone))
+      if (number.length >= 7) add("phone", number, false, "Same phone number");
   }
   // Two deals with one name are the same only at the same company.
   const where = kind === "deal" ? `@${text(values.company)}` : "";
@@ -52,8 +55,15 @@ function indexOf(data: Data, kind: Kind): Index {
 }
 
 /** Two contacts of one name at two companies are two people. */
-const elsewhere = (kind: Kind, a: Value, b: Value) =>
-  kind === "person" && typeof a === "string" && typeof b === "string" && a !== b;
+const elsewhere = (kind: Kind, a: Rec["values"], b: Rec["values"]) => {
+  const [here, there] = [inOrder(a, "companies"), inOrder(b, "companies")];
+  return (
+    kind === "person" &&
+    here.length > 0 &&
+    there.length > 0 &&
+    !here.some((one) => there.includes(one))
+  );
+};
 
 /** The record that is there already, if one fits. What is sure comes first. */
 export function twinOf(
@@ -67,9 +77,7 @@ export function twinOf(
   for (const { key, sure, why } of signsOf(kind, name, values)) {
     const rec = index
       .get(key)
-      ?.find(
-        (one) => one.ref !== not && (sure || !elsewhere(kind, one.values.company, values.company)),
-      );
+      ?.find((one) => one.ref !== not && (sure || !elsewhere(kind, one.values, values)));
     if (rec) return { rec, sure, why };
   }
   return undefined;
@@ -91,7 +99,7 @@ export function pairsIn(data: Data): Pair[] {
           for (const b of recs.slice(at + 1)) {
             const sign = signsOf(kind, a.name, a.values).find((one) => one.key === key);
             if (!sign || a.ref === b.ref) continue;
-            if (!sign.sure && elsewhere(kind, a.values.company, b.values.company)) continue;
+            if (!sign.sure && elsewhere(kind, a.values, b.values)) continue;
             const known = seen.get(pairKey(a.ref, b.ref));
             if (known?.sure || (known && !sign.sure)) continue;
             // The older one is kept unless somebody turns it round.

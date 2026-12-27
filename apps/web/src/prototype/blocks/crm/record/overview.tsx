@@ -9,7 +9,7 @@ import { around, daysInStage, openDeals, strengthOf, type Around } from "../deri
 import { StrengthMark } from "../fields";
 import { Actor } from "../marks";
 import { stageOf, type Data, type Rec } from "../model";
-import { euro, isMoney, total } from "../schema";
+import { currencyIn, euro, isForeign, isMoney, ours, price, total } from "../schema";
 import { Activity } from "./activity";
 import { lastSaid, saidBy } from "./brief";
 import { Part } from "./details";
@@ -74,21 +74,27 @@ function moneyFigure(data: Data, rec: Rec): Figure {
   if (rec.kind === "deal") {
     const money = rec.values.value;
     if (total(money) === 0) return { name: "Value", value: "Not set" };
+    const said = (amount: number) => euro(amount, currencyIn(money));
     return {
       name: "Value",
-      value: euro(total(money)),
-      note:
+      value: price(money),
+      note: [
         isMoney(money) && money.monthly
-          ? `${euro(money.monthly)} a month${money.once ? ` and ${euro(money.once)} once` : `, ${String(money.months)} months`}`
-          : "One-off",
+          ? `${said(money.monthly)} a month${money.once ? ` and ${said(money.once)} once` : `, ${String(money.months)} months`}`
+          : isForeign(money)
+            ? ""
+            : "One-off",
+        isForeign(money) && `${euro(ours(money))} for us`,
+      ]
+        .filter(Boolean)
+        .join(", "),
     };
   }
   const open = openDeals(data, rec.ref);
   const won = around(data, rec.ref).deals.filter(
     (deal) => stageOf(data, deal.values.stage)?.end === "won",
   );
-  const sum = (deals: Rec[]) =>
-    euro(deals.reduce((all, deal) => all + total(deal.values.value), 0));
+  const sum = (deals: Rec[]) => euro(deals.reduce((all, deal) => all + ours(deal.values.value), 0));
   return {
     name: "Open deals",
     value: open.length ? sum(open) : "None",

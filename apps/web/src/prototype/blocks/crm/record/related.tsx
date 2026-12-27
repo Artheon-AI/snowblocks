@@ -20,6 +20,7 @@ import { openWindow, told } from "../actions";
 import { agoLabel } from "../dates";
 import { around, nextStep } from "../derive";
 import { OptionMark, RecordMark } from "../marks";
+import { companiesOf, titleAt } from "../many";
 import {
   recordIn,
   setField,
@@ -32,7 +33,7 @@ import {
 } from "../model";
 import { OpenItems } from "../open-items";
 import { Pick, PickRecord } from "../pickers";
-import { euro, total } from "../schema";
+import { euro, ours, price } from "../schema";
 
 const refsOf = (value: Value): string[] => (Array.isArray(value) ? value : []);
 
@@ -122,12 +123,16 @@ export function RelatedLine({
   const stage = stageOf(data, rec.values.stage);
   const step = rec.kind === "deal" && !stage?.end ? nextStep(data, rec.ref) : undefined;
   const { last } = around(data, rec.ref);
-  // In a deal, somebody from another company than the deal's.
+  // What they do there, and in a deal the name of another company than the deal's.
+  const at = beside?.kind === "company" ? beside.ref : String(beside?.values.company ?? "");
+  const known = companiesOf(rec).includes(at);
   const elsewhere =
-    beside?.kind === "deal" && rec.values.company !== beside.values.company
+    beside?.kind === "deal" && !known
       ? recordIn(data, String(rec.values.company ?? ""))?.name
       : undefined;
-  const title = [String(rec.values.title ?? ""), elsewhere].filter(Boolean).join(" at ");
+  const title = [known ? titleAt(rec, at) : String(rec.values.title ?? ""), elsewhere]
+    .filter(Boolean)
+    .join(" at ");
   return (
     <ContextMenu>
       <ContextMenuTrigger
@@ -157,7 +162,7 @@ export function RelatedLine({
             </span>
           </span>
           {rec.kind === "deal" ? (
-            <span className="shrink-0 tabular-nums">{euro(total(rec.values.value))}</span>
+            <span className="shrink-0 tabular-nums">{price(rec.values.value)}</span>
           ) : (
             <span className="shrink-0 text-xs text-text-3 @max-sm:hidden" title="Last contact">
               {last ? agoLabel(last) : ""}
@@ -222,7 +227,7 @@ export function Related({
             : kind === "person"
               ? `${String(list.length)} ${list.length === 1 ? "contact" : "contacts"}`
               : open.length
-                ? `${String(open.length)} open, ${euro(open.reduce((sum, deal) => sum + total(deal.values.value), 0))}`
+                ? `${String(open.length)} open, ${euro(open.reduce((sum, deal) => sum + ours(deal.values.value), 0))}`
                 : "None open"}
         </span>
         {kind === "person" ? (

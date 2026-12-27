@@ -11,10 +11,12 @@ import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover";
 import { addLine, addOption, canEdit, finish, lineOf, saveValue, setLine } from "./actions";
 import { agoLabel, dayAndTime, dayLabel, daysTo, fullDate } from "./dates";
 import { STRENGTHS, valueOf, type Row, type Strength } from "./derive";
+import { inOrder, manyOf } from "./many";
 import { firstName, MemberMark, OptionMark, RecordLink } from "./marks";
 import { blank, stageOf, type Data, type Field, type Money, type Task, type Value } from "./model";
 import { memberChoices, optionChoices, Pick, PickDay, PickMoney, PickRecord } from "./pickers";
-import { euro, isMoney, NO_MONEY, total } from "./schema";
+import { moneyInWords } from "./money";
+import { euro, isForeign, isMoney, NO_MONEY, ours, price, total } from "./schema";
 import { isLate, optionOf, readValue } from "./values";
 
 // ---------------------------------------------------------------- showing
@@ -111,7 +113,24 @@ const href = (type: Field["type"], value: string) =>
       : `https://${value.replace(/^https?:\/\//, "")}`;
 
 /** A value as it stands in a cell or a line. `path` only matters for days, which read as "ago". */
-export function Show({
+export function Show(props: Parameters<typeof One>[0]): ReactNode {
+  const { row, path, links, plain } = props;
+  // A cell has room for the main address, and says how many more there are.
+  const many = row.rec.kind === "person" && !links && !plain ? manyOf(path) : undefined;
+  const more = many ? inOrder(row.rec.values, many).length - 1 : 0;
+  return more > 0 ? (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span className="min-w-0 truncate">
+        <One {...props} />
+      </span>
+      <span className="shrink-0 text-text-3">+{more}</span>
+    </span>
+  ) : (
+    <One {...props} />
+  );
+}
+
+function One({
   data,
   row,
   path,
@@ -176,12 +195,14 @@ export function Show({
         <span
           className="tabular-nums"
           title={
-            isMoney(value) && value.monthly
-              ? `${euro(value.monthly)} a month for ${String(value.months)} months${value.once ? `, ${euro(value.once)} one-off` : ""}`
+            isMoney(value) && (value.monthly || isForeign(value))
+              ? [moneyInWords(value), isForeign(value) && `${euro(ours(value))} for us`]
+                  .filter(Boolean)
+                  .join(", ")
               : undefined
           }
         >
-          {euro(total(value))}
+          {price(value)}
         </span>
       );
     case "date": {
@@ -190,7 +211,16 @@ export function Show({
       const late = end === "close" && isLate(day) && !stageOf(data, row.rec.values.stage)?.end;
       return (
         <span title={fullDate(day)} className={cn("tabular-nums", late && "text-destructive")}>
-          {end === "last" ? agoLabel(day) : end === "next" ? dayAndTime(day) : dayLabel(day)}
+          {
+            // Always with its year, or it reads like the day it was won.
+            end === "ends"
+              ? `${dayLabel(day).replace(/ \d{4}$/, "")} ${day.slice(0, 4)}`
+              : end === "last"
+                ? agoLabel(day)
+                : end === "next"
+                  ? dayAndTime(day)
+                  : dayLabel(day)
+          }
         </span>
       );
     }
@@ -474,12 +504,15 @@ export function Fact({
   path,
   field,
   className,
+  add = "Add",
 }: {
   data: Data;
   row: Row;
   path: string;
   field: Field;
   className?: string;
+  /** The words where nothing is filled in. */
+  add?: string;
 }) {
   const [editing, setEditing] = useState(false);
   const button = useRef<HTMLDivElement>(null);
@@ -524,7 +557,7 @@ export function Fact({
           {editable ? (
             <>
               <Plus className="size-3 opacity-0 group-hover/fact:opacity-100" aria-hidden />
-              <span className="-ml-4.5 group-hover/fact:ml-0">Add</span>
+              <span className="-ml-4.5 group-hover/fact:ml-0">{add}</span>
             </>
           ) : (
             "None"

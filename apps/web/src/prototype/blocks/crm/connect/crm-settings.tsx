@@ -4,27 +4,28 @@ import { Download, FileInput } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { useBlocks } from "../../../nav";
+import { looksOnly, useBlocks } from "../../../nav";
 import { List, ListRow, Nothing, Pick, Section, SettingRow } from "../../../pages/settings-parts";
 import { Question } from "../../../shared/form-window";
 import { Button } from "../../../ui/button";
 import { Switch } from "../../../ui/switch";
 import { openWindow } from "../actions";
+import { exportRows } from "../bulk";
 import { agoLabel } from "../dates";
 import { statusOf } from "../derive";
 import {
+  inTrash,
   KIND_NAME,
   recordsOf,
   setConfig,
   undoImport,
   useCrm,
-  type Data,
   type ImportRun,
   type Kind,
 } from "../model";
 import { OptionsEditor } from "../options-editor";
-import { CURRENCIES, fieldsOf } from "../schema";
-import { exportOf } from "../values";
+import { fieldsOf } from "../schema";
+import { CurrencySection } from "./currencies";
 import { change, useConnections, type Becomes } from "./store";
 
 type Part = { locked: boolean };
@@ -41,17 +42,9 @@ export function General({ locked }: Part) {
     setConfig("Changed the settings of the CRM", { rules: { ...rules, ...patch } });
   return (
     <>
+      <CurrencySection locked={locked} />
       <Section title="Deals">
         <List>
-          <SettingRow id="crm-currency" label="Currency">
-            <Pick
-              id="crm-currency"
-              value={all.currency ?? "EUR"}
-              disabled={locked}
-              onChange={(currency) => setConfig("Changed the currency", { currency })}
-              options={CURRENCIES.map(({ id, name }) => ({ value: id, label: `${name} (${id})` }))}
-            />
-          </SettingRow>
           <SettingRow id="crm-won" label="Won makes the company a customer" inline>
             <Switch
               id="crm-won"
@@ -173,35 +166,11 @@ const KINDS: Kind[] = ["company", "person", "deal"];
 const count = (kind: Kind, of: number) =>
   `${of.toLocaleString("en-GB")} ${of === 1 ? KIND_NAME[kind].one : KIND_NAME[kind].many}`;
 
-/** Every field of every record of a kind, the way a spreadsheet reads it. */
-function csvOf(data: Data, kind: Kind): string {
-  const fields = fieldsOf(data, kind);
-  const quote = (text: string) => (/[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text);
-  return [
-    fields.map((field) => quote(field.name)).join(","),
-    ...recordsOf(data, kind).map((rec) =>
-      fields
-        .map((field) =>
-          quote(field.id === "name" ? rec.name : exportOf(data, field, rec.values[field.id])),
-        )
-        .join(","),
-    ),
-  ].join("\n");
-}
-function save(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
 export function ImportExport({ locked }: Part) {
   const data = useCrm();
   const [back, setBack] = useState<ImportRun>();
   const runs = Object.values(data.imports).sort((a, b) => b.at.localeCompare(a.at));
-  const trash = Object.values(data.records).filter((rec) => rec.deleted && !rec.merged).length;
+  const trash = inTrash(data);
   return (
     <>
       <Section
@@ -239,40 +208,47 @@ export function ImportExport({ locked }: Part) {
           </List>
         )}
       </Section>
-      <Section title="Export">
-        <List label="Export">
-          {KINDS.map((kind) => {
-            const many = recordsOf(data, kind).length;
-            const name = KIND_NAME[kind].many;
-            return (
-              <ListRow
-                key={kind}
-                inline
-                title={`${name.charAt(0).toUpperCase()}${name.slice(1)}`}
-                note={count(kind, many)}
-              >
-                <Button
-                  variant="outline"
-                  aria-label={`Export ${name}`}
-                  disabled={many === 0}
-                  onClick={() => {
-                    save(`${name}.csv`, csvOf(data, kind));
-                    toast(`${count(kind, many)} exported`, { description: `${name}.csv` });
-                  }}
+      {!looksOnly() && (
+        <Section title="Export">
+          <List label="Export">
+            {KINDS.map((kind) => {
+              const many = recordsOf(data, kind).length;
+              const name = KIND_NAME[kind].many;
+              return (
+                <ListRow
+                  key={kind}
+                  inline
+                  title={`${name.charAt(0).toUpperCase()}${name.slice(1)}`}
+                  note={count(kind, many)}
                 >
-                  <Download data-icon="inline-start" />
-                  CSV
-                </Button>
-              </ListRow>
-            );
-          })}
-        </List>
-      </Section>
+                  <Button
+                    variant="outline"
+                    aria-label={`Export ${name}`}
+                    disabled={many === 0}
+                    onClick={() => {
+                      exportRows(
+                        data,
+                        recordsOf(data, kind).map((rec) => ({ key: rec.ref, rec })),
+                        fieldsOf(data, kind).map((field) => ({ field: field.id })),
+                        kind,
+                        name,
+                      );
+                    }}
+                  >
+                    <Download data-icon="inline-start" />
+                    CSV
+                  </Button>
+                </ListRow>
+              );
+            })}
+          </List>
+        </Section>
+      )}
       <Section title="Trash">
         <List>
           <ListRow
             inline
-            title={trash === 0 ? "Empty" : `${String(trash)} ${trash === 1 ? "record" : "records"}`}
+            title={trash === 0 ? "Empty" : `${String(trash)} ${trash === 1 ? "thing" : "things"}`}
             note="Kept for 30 days"
           >
             <Button variant="outline" disabled={trash === 0} onClick={() => openWindow("trash")}>

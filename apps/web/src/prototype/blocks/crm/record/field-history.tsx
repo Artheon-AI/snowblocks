@@ -1,8 +1,7 @@
 // PROTOTYPE ONLY. What stands behind one value: who or what filled it in, what it was before, and
 // what can be done with it. It opens from the dots beside the value, or with a right click on it.
-import { Calculator, Copy, Eraser, MoreHorizontal, RotateCcw } from "lucide-react";
+import { Calculator, Copy, Eraser, MoreHorizontal, Plus, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
-import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 
@@ -11,6 +10,7 @@ import { canEdit, saveValue, told } from "../actions";
 import { agoLabel, fullDate, NOW } from "../dates";
 import { around, valueOf, type Row } from "../derive";
 import { Actor, whoName } from "../marks";
+import { manyOf } from "../many";
 import {
   blank,
   same,
@@ -23,18 +23,16 @@ import {
 } from "../model";
 import { isMoney, total } from "../schema";
 import { textOf } from "../values";
-
-export function copyText(text: string, said: string): void {
-  // The prototype runs in a frame, where the clipboard may be refused.
-  void navigator.clipboard?.writeText(text).catch(() => undefined);
-  toast(said, { id: "copied" });
-}
+import { copyText } from "./copy";
 
 /** The changes of one field, newest first. A line that only took another back is not one. */
 export const changesOf = (data: Data, rec: Rec, path: string): Entry[] =>
   around(data, rec.ref).history.filter(
     (entry) =>
-      entry.ref === rec.ref && entry.what === "changed" && entry.field === path && !entry.undoes,
+      entry.ref === rec.ref &&
+      entry.what === "changed" &&
+      (entry.field === path || (rec.kind === "person" && entry.field === manyOf(path))) &&
+      !entry.undoes,
   );
 
 const HOW: Record<Who["type"], string> = {
@@ -53,6 +51,7 @@ function sourceOf(who: Who, changed: boolean): string {
 }
 const WORKED: Record<string, string> = {
   value: "The sum of its open deals",
+  ends: "The day it was won and the months it runs for",
   created: "The day it was added",
   closed: "The day it was won or lost",
   lostIn: "The stage it stood in before",
@@ -87,6 +86,7 @@ export function FieldMenu({
   field,
   open,
   onOpen,
+  another,
 }: {
   data: Data;
   row: Row;
@@ -94,6 +94,8 @@ export function FieldMenu({
   field: Field;
   open: boolean;
   onOpen: (open: boolean) => void;
+  /** Adding one more, where a contact can have several. */
+  another?: { name: string; run: () => void } | undefined;
 }) {
   const { rec, entry } = row;
   const value = valueOf(data, row, path);
@@ -115,6 +117,8 @@ export function FieldMenu({
     (one, index) =>
       !blank(one.from) &&
       !same(one.from, value) &&
+      // What a contact has several of goes back in the history as a whole.
+      one.field === path &&
       all.findIndex((other) => same(other.from, one.from)) === index,
   );
   const close = () => onOpen(false);
@@ -170,6 +174,17 @@ export function FieldMenu({
                 }}
               >
                 Copy
+              </Line>
+            )}
+            {another && (
+              <Line
+                icon={<Plus />}
+                onClick={() => {
+                  close();
+                  another.run();
+                }}
+              >
+                {another.name}
               </Line>
             )}
             {editable && !empty && field.type !== "status" && (

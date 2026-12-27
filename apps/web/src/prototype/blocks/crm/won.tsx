@@ -13,7 +13,7 @@ import { daysSince } from "./dates";
 import { statusOf } from "./derive";
 import { crm, moveStage, projectOf, recordIn, startProject, undo, useCrm, type Ref } from "./model";
 import { moneyInWords } from "./money";
-import { euro, total } from "./schema";
+import { euro, ours, price, total } from "./schema";
 
 const days = (count: number) => `${String(count)} ${count === 1 ? "day" : "days"}`;
 
@@ -32,7 +32,7 @@ export function winDeals(refs: Ref[], stage: string): void {
   const commit = moveStage(refs, stage);
   const now = recordIn(crm(), company?.ref);
   const became = deals.length === 1 && was !== "customer" && now?.values.status === "customer";
-  const sum = deals.reduce((all, deal) => all + total(deal.values.value), 0);
+  const sum = deals.reduce((all, deal) => all + ours(deal.values.value), 0);
   toast.custom(
     (id) => (
       <Won
@@ -41,7 +41,7 @@ export function winDeals(refs: Ref[], stage: string): void {
             ? `${(company ?? contact ?? first).name} said yes`
             : `${String(deals.length)} deals won`
         }
-        worth={sum > 0 ? euro(sum) : undefined}
+        worth={sum > 0 ? (deals.length === 1 ? price(first.values.value) : euro(sum)) : undefined}
         words={
           deals.length === 1 && total(first.values.value) > 0
             ? moneyInWords(first.values.value)

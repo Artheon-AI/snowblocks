@@ -62,6 +62,18 @@ const KNOWN = [
   known("rhona", "Rhona Blake", "Partner", "wainwright", "+44 121 555 0119"),
 ];
 
+/** What some of them have besides the main address, number and company. */
+export const MORE: Record<
+  string,
+  { emails?: string[]; phones?: string[]; also?: { company: string; title: string }[] }
+> = {
+  ines: { emails: ["ines.castell@mail.example"], phones: ["+31 6 5550 0142"] },
+  dalia: { emails: ["dalia.okonkwo@mail.example"] },
+  gareth: { phones: ["+44 7700 900118"] },
+  rhona: { also: [{ company: "northgate", title: "Adviser to the board" }] },
+  elin: { also: [{ company: "pilotfish", title: "Board member" }] },
+};
+
 /** Without a company: an angel, two people met at an event and somebody between jobs. */
 const ALONE: ContactSeed[] = [
   {

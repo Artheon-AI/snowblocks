@@ -1,6 +1,8 @@
-// PROTOTYPE ONLY. What was deleted in the last 30 days. It comes back as it was, with everything
-// that hung on it, or goes for good once its name was typed.
-import { useState } from "react";
+// PROTOTYPE ONLY. What was deleted in the last 30 days: records, lists, notes, tasks and files. It
+// comes back as it was, with everything that hung on it. A record can be erased at once and
+// everywhere, once its name was typed.
+import { Check, FileText, List as ListIcon, NotebookPen } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
@@ -11,20 +13,82 @@ import { Button } from "../../../ui/button";
 import { Input } from "../../../ui/input";
 import { told } from "../actions";
 import { daysSince } from "../dates";
-import { around } from "../derive";
 import { RecordMark } from "../marks";
-import { eraseRecord, KIND_NAME, restoreRecords, useCrm, type Data, type Rec } from "../model";
+import {
+  bringBack,
+  eraseGone,
+  eraseRecord,
+  KIND_NAME,
+  restoreRecords,
+  useCrm,
+  type Gone,
+} from "../model";
 
 const KEPT = 30;
+const KINDS: Record<Gone["at"], { name: string; mark: ReactNode }> = {
+  lists: { name: "List", mark: <ListIcon /> },
+  notes: { name: "Note", mark: <NotebookPen /> },
+  tasks: { name: "Task", mark: <Check /> },
+  files: { name: "File", mark: <FileText /> },
+};
+
+type Item = {
+  id: string;
+  name: string;
+  kind: string;
+  mark: ReactNode;
+  deleted: string;
+  /** A record, whose name is typed before it is erased. */
+  record: boolean;
+  restore: () => string;
+  erase: () => void;
+};
 
 export function TrashWindow() {
   const data = useCrm();
-  const [erase, setErase] = useState<Rec | null>(null);
+  const [erase, setErase] = useState<Item | null>(null);
   const [text, setText] = useState("");
-  const gone = Object.values(data.records)
-    .filter((rec) => rec.deleted && !rec.merged && daysSince(rec.deleted) <= KEPT)
-    .sort((a, b) => (b.deleted ?? "").localeCompare(a.deleted ?? ""));
-  const shown = gone.filter((rec) => rec.name.toLowerCase().includes(text.trim().toLowerCase()));
+  const records = Object.values(data.records).flatMap((rec): Item[] => {
+    const { one } = KIND_NAME[rec.kind];
+    return rec.deleted && !rec.merged
+      ? [
+          {
+            id: rec.ref,
+            name: rec.name,
+            kind: `${one.charAt(0).toUpperCase()}${one.slice(1)}`,
+            mark: <RecordMark rec={rec} size="md" />,
+            deleted: rec.deleted,
+            record: true,
+            restore: () => restoreRecords([rec.ref]),
+            erase: () => eraseRecord(rec.ref),
+          },
+        ]
+      : [];
+  });
+  const others = Object.values(data.trash).map((gone): Item => {
+    const { name, mark } = KINDS[gone.at];
+    return {
+      id: gone.id,
+      name: gone.name,
+      kind: name,
+      mark: (
+        <span
+          aria-hidden
+          className="grid size-7 shrink-0 place-items-center text-icon [&>svg]:size-4"
+        >
+          {mark}
+        </span>
+      ),
+      deleted: gone.deleted,
+      record: false,
+      restore: () => bringBack(gone.id),
+      erase: () => eraseGone(gone.id),
+    };
+  });
+  const gone = [...records, ...others]
+    .filter((item) => daysSince(item.deleted) <= KEPT)
+    .sort((a, b) => b.deleted.localeCompare(a.deleted));
+  const shown = gone.filter((item) => item.name.toLowerCase().includes(text.trim().toLowerCase()));
   return (
     <FormWindow title="Trash" close={closeOverlay}>
       {gone.length === 0 && <p className="text-text-2">Nothing is in the trash.</p>}
@@ -38,16 +102,15 @@ export function TrashWindow() {
       )}
       {gone.length > 0 && (
         <ul className="flex max-h-[60dvh] flex-col divide-y divide-hair overflow-y-auto">
-          {shown.slice(0, 200).map((rec) => {
-            const left = KEPT - daysSince(rec.deleted ?? "");
+          {shown.slice(0, 200).map((item) => {
+            const left = KEPT - daysSince(item.deleted);
             return (
-              <li key={rec.ref} className="flex min-h-(--item-h) items-center gap-2.5 py-1.5">
-                <RecordMark rec={rec} size="md" />
+              <li key={item.id} className="flex min-h-(--item-h) items-center gap-2.5 py-1.5">
+                {item.mark}
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate font-medium">{rec.name}</span>
+                  <span className="truncate font-medium">{item.name}</span>
                   <span className="truncate text-text-2">
-                    {KIND_NAME[rec.kind].one.charAt(0).toUpperCase()}
-                    {KIND_NAME[rec.kind].one.slice(1)},{" "}
+                    {item.kind},{" "}
                     <span className={cn("tabular-nums", left <= 3 && "text-destructive")}>
                       {left === 1 ? "1 day left" : `${String(left)} days left`}
                     </span>
@@ -58,15 +121,15 @@ export function TrashWindow() {
                   variant="ghost"
                   size="sm"
                   className="font-normal"
-                  onClick={() => setErase(rec)}
+                  onClick={() => setErase(item)}
                 >
-                  Erase
+                  Erase now
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => told(`${rec.name} is back`, restoreRecords([rec.ref]))}
+                  onClick={() => told(`${item.name} is back`, item.restore())}
                 >
                   Restore
                 </Button>
@@ -79,46 +142,42 @@ export function TrashWindow() {
       <Button type="button" className="self-end" onClick={closeOverlay}>
         Done
       </Button>
-      {erase && <Erase data={data} rec={erase} close={() => setErase(null)} />}
+      {erase && <Erase item={erase} close={() => setErase(null)} />}
     </FormWindow>
   );
 }
 
-function Erase({ data, rec, close }: { data: Data; rec: Rec; close: () => void }) {
+function Erase({ item, close }: { item: Item; close: () => void }) {
   const [typed, setTyped] = useState("");
-  const { notes, tasks, files } = around(data, rec.ref);
-  // Only what hangs on nothing else goes too.
-  const alone = (items: { about: string[] }[]) =>
-    items.filter((item) => item.about.length === 1 && item.about[0] === rec.ref).length;
-  const parts = [
-    [alone(notes), "note", "notes"],
-    [alone(tasks), "task", "tasks"],
-    [alone(files), "file", "files"],
-  ] as const;
-  const said = parts
-    .filter(([count]) => count > 0)
-    .map(([count, one, many]) => `${String(count)} ${count === 1 ? one : many}`);
   return (
     <Question
-      title={`Erase ${rec.name} for good?`}
-      text={`${said.length > 0 ? `${said.join(", ")} and the history go` : "The history goes"} with it. This cannot be undone.`}
-      action="Erase for good"
+      title={`Erase ${item.name} now?`}
+      text={
+        item.kind === "Contact"
+          ? "They go from everywhere: their emails, their history and what was written only about them. If they opted out, only their address is kept, so that nobody writes to them again. This cannot be undone."
+          : item.record
+            ? "It goes from everywhere, with its history and what was written only about it. This cannot be undone."
+            : "This cannot be undone."
+      }
+      action="Erase now"
       destructive
-      disabled={typed.trim().toLowerCase() !== rec.name.toLowerCase()}
+      disabled={item.record && typed.trim().toLowerCase() !== item.name.toLowerCase()}
       over
       close={close}
       onConfirm={() => {
-        eraseRecord(rec.ref);
-        toast(`${rec.name} is erased`);
+        item.erase();
+        toast(`${item.name} is erased`);
         close();
       }}
     >
-      <TextField
-        label={`Type ${rec.name} to confirm`}
-        value={typed}
-        onChange={setTyped}
-        autoFocus
-      />
+      {item.record && (
+        <TextField
+          label={`Type ${item.name} to confirm`}
+          value={typed}
+          onChange={setTyped}
+          autoFocus
+        />
+      )}
     </Question>
   );
 }

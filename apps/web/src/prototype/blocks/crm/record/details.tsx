@@ -16,6 +16,7 @@ import { NOW } from "../dates";
 import { around, valueOf, type Row } from "../derive";
 import { AddField } from "../field-form";
 import { Fact } from "../fields";
+import { manyOf } from "../many";
 import {
   addToList,
   blank,
@@ -28,6 +29,7 @@ import {
 import { Pick } from "../pickers";
 import { fieldAt, fieldsOf, total } from "../schema";
 import { changesOf, FieldMenu } from "./field-history";
+import { addWords, Several } from "./several";
 
 const QUIET =
   "self-start rounded-sm py-1 text-text-3 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
@@ -85,10 +87,12 @@ function FactLine({
 }) {
   const [menu, setMenu] = useState(false);
   const [last] = path.startsWith("list.") ? [] : changesOf(data, row.rec, path);
+  const [adding, setAdding] = useState(false);
+  const another = addWords(row.rec, path);
   const fresh = last?.who.type === "agent" && last.at.startsWith(NOW) && !last.undone;
   return (
     <div
-      className="group/fact grid grid-cols-[6.5rem_minmax(0,1fr)] items-start gap-1"
+      className="group/fact grid grid-cols-[6.5rem_minmax(0,1fr)] items-start gap-x-1"
       onContextMenu={(event) => {
         // A right click inside a text that is being changed is the browser's.
         if (event.target instanceof HTMLInputElement) return;
@@ -115,8 +119,21 @@ function FactLine({
             <Bot className="size-3.5" aria-label={`Changed by ${last.who.name}, just now`} />
           </span>
         )}
-        <FieldMenu data={data} row={row} path={path} field={field} open={menu} onOpen={setMenu} />
+        <FieldMenu
+          data={data}
+          row={row}
+          path={path}
+          field={field}
+          open={menu}
+          onOpen={setMenu}
+          another={another ? { name: another, run: () => setAdding(true) } : undefined}
+        />
       </dd>
+      {row.rec.kind === "person" && manyOf(path) && (
+        <dd className="col-start-2 min-w-0 empty:hidden">
+          <Several data={data} rec={row.rec} field={field} adding={adding} onAdding={setAdding} />
+        </dd>
+      )}
     </div>
   );
 }
@@ -134,6 +151,7 @@ export function Details({ data, rec }: { data: Data; rec: Rec }) {
     if (["lostReason", "lostNote", "lostIn", "tryAgain"].includes(field.id))
       return ended === "lost";
     if (field.id === "closed") return ended !== undefined;
+    if (field.id === "ends") return !blank(valueOf(data, row, "ends"));
     if (field.id === "pausedUntil") return !blank(rec.values.pausedUntil);
     return true;
   });

@@ -30,7 +30,7 @@ import { deleteAll, openWindow } from "../actions";
 import { RecordLink, RecordMark } from "../marks";
 import { isOpen, KIND_NAME, setField, type Data, type Rec } from "../model";
 import { OpenItems } from "../open-items";
-import { copyText } from "./field-history";
+import { copyText } from "./copy";
 
 export type Do = "email" | "note" | "task" | "call";
 

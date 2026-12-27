@@ -12,7 +12,8 @@ import type { Row } from "./derive";
 import { recordIn, stageOf, type Data, type Rec, type Value } from "./model";
 import { isRef, nameIn, useNewDeal } from "./new-deal";
 import { moneyInWords, readMoney } from "./money";
-import { euro, total } from "./schema";
+import { NO_MONEY, currencySaid, ourCurrency, price, total } from "./schema";
+import { CurrencyPick, withCurrency } from "./value-fields";
 import { useWho, whoMark } from "./who-field";
 
 const FIELD =
@@ -36,7 +37,7 @@ export function Twins({ data, deals }: { data: Data; deals: Rec[] }) {
               <span className="shrink-0 text-text-2">
                 {[
                   stageOf(data, deal.values.stage)?.name,
-                  total(deal.values.value) ? euro(total(deal.values.value)) : "",
+                  total(deal.values.value) ? price(deal.values.value) : "",
                 ]
                   .filter(Boolean)
                   .join(", ")}
@@ -68,7 +69,11 @@ export function QuickDeal({
   const box = useRef<HTMLFormElement>(null);
   const companies = useWho("company");
   const contacts = useWho("person");
-  const money = readMoney(value);
+  const [currency, setCurrency] = useState<string>();
+  const read = readMoney(value);
+  // What is typed with the amount counts before what is chosen beside it.
+  const said = read?.currency ?? currency;
+  const money = read && said ? withCurrency(read, said) : read;
   const shown = useMemo(() => {
     const words = text.toLowerCase().split(/\s+/).filter(Boolean);
     if (words.length === 0) return [];
@@ -245,24 +250,47 @@ export function QuickDeal({
             onChange={(event) => change({ about: event.target.value })}
             className={FIELD}
           />
-          <input
-            data-field="value"
-            aria-label="Value"
-            aria-invalid={(value.trim() !== "" && !money) || undefined}
-            placeholder="Value: 18,000 or 600 a month"
-            autoComplete="off"
-            value={value}
-            onChange={(event) => {
-              setValue(event.target.value);
-              change({
-                values: { ...draft.values, value: readMoney(event.target.value) ?? null },
-              });
-            }}
-            className={cn(FIELD, "tabular-nums")}
-          />
+          <div className="flex gap-1.5">
+            <input
+              data-field="value"
+              aria-label="Value"
+              aria-invalid={(value.trim() !== "" && !money) || undefined}
+              placeholder="Value: 18,000 or 600 a month"
+              autoComplete="off"
+              value={value}
+              onChange={(event) => {
+                setValue(event.target.value);
+                const typed = readMoney(event.target.value);
+                const its = typed?.currency ?? currency;
+                change({
+                  values: {
+                    ...draft.values,
+                    value: typed ? (its ? withCurrency(typed, its) : typed) : null,
+                  },
+                });
+              }}
+              className={cn(FIELD, "flex-1 tabular-nums")}
+            />
+            <CurrencyPick
+              size="sm"
+              className="shrink-0 max-sm:h-11"
+              value={money ?? withCurrency(NO_MONEY, currency ?? ourCurrency())}
+              onChange={(next) => {
+                const its = next.currency ?? ourCurrency();
+                setCurrency(its);
+                // Another one chosen here replaces what was typed.
+                const { rest } = currencySaid(value);
+                setValue(rest);
+                const typed = readMoney(rest);
+                change({
+                  values: { ...draft.values, value: typed ? withCurrency(typed, its) : null },
+                });
+              }}
+            />
+          </div>
           {money && money.monthly > 0 && (
             <p className="px-2 text-xs text-text-2 tabular-nums">
-              {euro(total(money))}, {moneyInWords(money)}
+              {price(money)}, {moneyInWords(money)}
             </p>
           )}
         </>

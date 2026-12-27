@@ -14,7 +14,7 @@ import {
   type Value,
 } from "./model";
 import { wordsOf } from "./rich-text";
-import { euro, isMoney, total } from "./schema";
+import { currencySaid, euro, isMoney, ours, price, total } from "./schema";
 
 export const optionOf = (field: Field, id: Value) =>
   field.options?.find((option) => option.id === id);
@@ -41,7 +41,7 @@ export function textOf(data: Data, field: Field, value: Value): string {
         .join(", ");
     case "money":
     case "value":
-      return euro(total(value));
+      return price(value);
     case "date":
       return dayLabel(String(value));
     case "step":
@@ -55,7 +55,7 @@ export function textOf(data: Data, field: Field, value: Value): string {
     case "days":
       return `${String(value)} ${value === 1 ? "day" : "days"}`;
     default:
-      return String(value);
+      return Array.isArray(value) ? value.join(", ") : String(value);
   }
 }
 
@@ -77,7 +77,7 @@ export function compareValues(data: Data, field: Field, a: Value, b: Value): num
     case "value":
     case "days":
     case "rating":
-      return total(a) - total(b);
+      return ours(a) - ours(b);
     case "check":
       return Number(a === true) - Number(b === true);
     case "status":
@@ -153,7 +153,7 @@ export function calculate(field: Field, calc: Calc, values: Value[]): string {
   if (calc === "share")
     return `${String(values.length ? Math.round((filled.length / values.length) * 100) : 0)}% filled in`;
   if (calc === "filled") return `${String(filled.length)} filled`;
-  const sum = filled.reduce<number>((all, value) => all + total(value), 0);
+  const sum = filled.reduce<number>((all, value) => all + ours(value), 0);
   const result = calc === "sum" ? sum : filled.length ? sum / filled.length : 0;
   return field.type === "money" || field.type === "value"
     ? euro(result)
@@ -242,7 +242,7 @@ export const relativeDay = (value: Value): string =>
         : `in ${String(value)} days`;
 
 const amount = (text: string) => {
-  const clean = text.replace(/[€\s,]/g, "").toLowerCase();
+  const clean = currencySaid(text).rest.replace(/[\s,]/g, "").toLowerCase();
   const found = /^(\d+(?:\.\d+)?)(k)?$/.exec(clean);
   return found ? Number(found[1]) * (found[2] ? 1000 : 1) : undefined;
 };
@@ -268,7 +268,10 @@ export function readValue(field: Field, text: string): Value {
           : undefined;
     case "value": {
       const found = amount(said);
-      return found === undefined ? undefined : { once: found, monthly: 0, months: 12 };
+      const { currency } = currencySaid(said);
+      return found === undefined
+        ? undefined
+        : { once: found, monthly: 0, months: 12, ...(currency ? { currency } : {}) };
     }
     case "date":
       return readDate(said);

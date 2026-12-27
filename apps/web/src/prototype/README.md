@@ -107,6 +107,10 @@ The CRM is the one block that works for real in memory. It lives in `blocks/crm/
 - `crmView` and `crmTab` in the address name the open view and tab. The `crm…` tweaks show in the panel while the CRM is open, with buttons that lead to the start of its longer moments, from `connect/moments.ts`.
 - A deal changes stage only through `moveDeals`. It asks why for Lost, celebrates Won and can be undone. The order of the cards in a column is `rank`, and any other sort switches it off.
 - `StepInput` reads "Send proposal, Friday" wherever a next step is typed. `finish` asks for the next one where the last was ticked, on the card or on the record.
+- `record/index.tsx` draws the three forms of `crmRecord` from the same parts, as a page, a side panel, a window and on a phone. It measures its own width, so a narrow place has one column. In the form with the conversation in the middle, `record/conversation.tsx` holds everything that was said and the writing box, and a wide page needs no tabs.
+- `record/timeline.ts` puts mail, meetings, notes, tasks and changes in one order and folds long runs. The conversation and Activity both read it. `record/field-history.tsx` is the menu of one value: who filled it in, what it was, and the way back.
+- `rich-editor.tsx` is the one place to write a note or an email. It saves light Markdown, and a mention is a link to its record. `when.ts` finds the day and the record in a typed line.
+- Tasks are ticked with `X`, moved together, and gone through one after another with their record in `walk.tsx`.
 - `results-data.ts` counts and `results.tsx` draws. Each number opens Deals with the filters that give the same number, so a new figure needs a link to its deals. With wins in fewer than three months it lists them instead of drawing a chart.
 
 - `connect/store.ts` holds every account, the company's Google app and the MCP servers, so each place that shows a connection shows the same one. `placeOf` in `connect/parts.tsx` says where that place is for the tweak `crmConnections`. The first reading of a mailbox really adds contacts, companies, mail and meetings.
@@ -119,7 +123,7 @@ To work on several parts at once, stay in your own files:
 | Part | Files |
 | --- | --- |
 | Deals and Results | `deals.tsx`, `deals-board.tsx`, `board.tsx`, `drag.ts`, `deal-card.tsx`, `card-fields.tsx`, `quick-deal.tsx`, `new-deal.ts`, `step-input.tsx`, `who-field.tsx`, `value-fields.tsx`, `money.ts`, `won.tsx`, `deals-settings.tsx`, `results.tsx`, `results-data.ts`, `windows/{deal,lost,pipeline}.tsx`, `record/stages.tsx`, `seed/deals.ts` |
-| Record page, Tasks, Notes | the rest of `record/`, `tasks.tsx`, `task-line.tsx`, `notes.tsx`, `note-paper.tsx`, `windows/quick.tsx`, `agent.ts`, `seed/stories.ts` |
+| Record page, Tasks, Notes | the rest of `record/`, `tasks.tsx`, `task-line.tsx`, `walk.tsx`, `when.ts`, `notes.tsx`, `note-paper.tsx`, `rich-editor.tsx`, `rich-text.ts`, `about-picker.tsx`, `windows/quick.tsx`, `agent.ts`, `seed/stories.ts` |
 | Tables, views, lists, import | `companies.tsx`, `contacts.tsx`, `list.tsx`, `records-page.tsx`, `table.tsx`, `views.tsx`, `view-state.ts`, `filters.tsx`, `field-list.tsx`, `query.ts`, `bulk.tsx`, `import/`, `windows/{create,lists,merge,trash}.tsx`, `form.tsx`, `seed/lists.ts` |
 | Connections, settings, search, first run | `connect/`, `empty.tsx`, `header.tsx`, `page-list.tsx`, `keys.ts`, `bridge.ts` |
 

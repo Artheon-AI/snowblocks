@@ -87,6 +87,7 @@ export function TaskLine({
   about = true,
   picked,
   onPick,
+  picking = false,
   className,
 }: {
   task: Task;
@@ -95,6 +96,8 @@ export function TaskLine({
   /** Where several can be ticked at once. */
   picked?: boolean;
   onPick?: (event: MouseEvent) => void;
+  /** Where there is no room beside the line, the boxes stand there only while somebody ticks. */
+  picking?: boolean;
   className?: string;
 }) {
   const [editing, setEditing] = useState(false);
@@ -114,6 +117,7 @@ export function TaskLine({
           className={cn(
             "grid shrink-0 place-items-center @lg:absolute @lg:inset-y-0 @lg:-left-8 @lg:w-8 @lg:opacity-0 @lg:group-focus-within/task:opacity-100 @lg:group-hover/task:opacity-100 @lg:group-focus/task:opacity-100",
             picked && "@lg:opacity-100",
+            !picking && "@max-lg:hidden",
           )}
         >
           <Checkbox checked={picked ?? false} aria-label={`Tick ${task.title}`} onClick={onPick} />
@@ -144,27 +148,40 @@ export function TaskLine({
           className="h-(--ctl-sm) min-w-0 flex-1 rounded-md bg-popover px-1.5 outline-2 outline-ring outline-solid"
         />
       ) : (
+        <span
+          className={cn(
+            "flex min-w-0 items-center gap-x-(--space-2-5)",
+            // On the page of all tasks a narrow line still says what it is about.
+            onPick && "@max-lg:flex-col @max-lg:items-start @max-lg:py-(--space-2)",
+          )}
+        >
         <button
           type="button"
           onClick={() => setEditing(true)}
           title={task.title}
           className={cn(
-            "min-w-0 truncate rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "max-w-full min-w-0 truncate rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
             done && "text-text-3 line-through",
           )}
         >
           {task.title}
         </button>
+        {about && first && (
+          <span
+            className={cn(
+              "flex max-w-full min-w-16 shrink-[2] items-center gap-1 text-text-2",
+              !onPick && "@max-lg:hidden",
+            )}
+          >
+            <RecordLink to={first} />
+            {more.length > 0 && <span className="shrink-0 text-text-3">+{more.length}</span>}
+          </span>
+        )}
+        </span>
       )}
       {!editing && task.by.type !== "person" && (
         <span className="shrink-0" title={`Added by ${task.by.name}`}>
           <Actor who={task.by} />
-        </span>
-      )}
-      {!editing && about && first && (
-        <span className="flex min-w-16 shrink-[2] items-center gap-1 text-text-2 @max-lg:hidden">
-          <RecordLink to={first} />
-          {more.length > 0 && <span className="shrink-0 text-text-3">+{more.length}</span>}
         </span>
       )}
       {!editing && about && !first && !done && (
@@ -277,7 +294,11 @@ export function AddTask({
         value={text}
         aria-label={label}
         placeholder={
-          placeholder ?? (about ? "Send proposal, Friday" : "Send proposal to Halden, Friday")
+          placeholder ??
+          // Where Halden is not known, its name would only puzzle.
+          (about || !data.records["company:halden"]
+            ? "Send proposal, Friday"
+            : "Send proposal to Halden, Friday")
         }
         onChange={(event) => {
           setText(event.target.value);

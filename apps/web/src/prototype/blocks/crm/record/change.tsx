@@ -9,7 +9,7 @@ import { told } from "../actions";
 import { fullDate, whenLabel } from "../dates";
 import { valueOf } from "../derive";
 import { Actor, RecordLink, whoName } from "../marks";
-import { recordIn, same, undoEntry, type Data, type Entry, type Rec } from "../model";
+import { KIND_NAME, recordIn, same, undoEntry, type Data, type Entry, type Rec } from "../model";
 import { fieldAt } from "../schema";
 import { textOf } from "../values";
 
@@ -72,7 +72,7 @@ export function Sentence({ data, rec, entry }: { data: Data; rec: Rec; entry: En
   return (
     <>
       <span className={cn(entry.undone && "line-through decoration-text-3")}>
-        <b>{whoName(entry.who)}</b> {whatIt(data, entry, other || "it")}
+        <b>{whoName(entry.who)}</b> {whatIt(data, entry, other || `this ${KIND_NAME[rec.kind].one}`)}
         {other && joined && !entry.text?.includes(name) && (
           <>
             {" "}

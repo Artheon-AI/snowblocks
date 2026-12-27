@@ -264,8 +264,9 @@ function Body({ data, rec, mode }: { data: Data; rec: Rec; mode: Mode }) {
   if (compact)
     return talking ? (
       <div ref={box} className="@container flex min-h-0 flex-1 flex-col">
-        <div className="px-(--space-4) py-(--space-3)">
+        <div className="flex flex-col gap-(--space-2) px-(--space-4) py-(--space-3)">
           <Head data={data} rec={rec} onDo={act} form="line" />
+          {stages}
         </div>
         <TabRow tabs={tabs} tab={tab} onTab={setTab} />
         {conversation}

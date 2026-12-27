@@ -1,7 +1,7 @@
 // PROTOTYPE ONLY. The page Tasks: what is late, today, coming up and without a day, for you or
 // for everyone. Several can be ticked and changed at once, and those of today gone through one
 // after another with their record beside them.
-import { CalendarClock, Check, Play, Trash2, UserRound, X } from "lucide-react";
+import { CalendarClock, Check, ListChecks, Play, Trash2, UserRound, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
@@ -32,6 +32,8 @@ export function Tasks() {
   const [whose, setWhose] = useState<"mine" | "all">("mine");
   const [done, setDone] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
+  // On a phone the boxes come with a press, beside a wide line they are always near.
+  const [picking, setPicking] = useState(false);
   const [walking, setWalking] = useState<string[] | null>(null);
   const from = useRef<string | null>(null);
   const page = useRef<HTMLDivElement>(null);
@@ -120,11 +122,25 @@ export function Tasks() {
                 </button>
               ))}
             </span>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Tick several"
+              aria-pressed={picking}
+              title="Tick several"
+              className={cn("ml-auto @lg:hidden", shown.length < 2 && "hidden", picking && "bg-(--wash-on)")}
+              onClick={() => {
+                setPicking(!picking);
+                setPicked([]);
+              }}
+            >
+              <ListChecks />
+            </Button>
             {now.length > 0 && (
               <Button
                 variant="outline"
                 size="sm"
-                className="ml-auto"
+                className={cn("@lg:ml-auto", shown.length < 2 && "ml-auto")}
                 title="One after another, with the record beside each"
                 onClick={() => setWalking(now.map((task) => task.id))}
               >
@@ -167,6 +183,7 @@ export function Tasks() {
                       <TaskLine
                         key={task.id}
                         task={task}
+                        picking={picking || ticked.length > 0}
                         picked={ticked.includes(task.id)}
                         onPick={(event) => pick(task.id, event.shiftKey)}
                         className="px-(--space-2)"

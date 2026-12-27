@@ -950,7 +950,7 @@ const Line = memo(function Line({
                   tabIndex={-1}
                   onClick={(event) => {
                     event.stopPropagation();
-                    openRecord(rec.ref);
+                    openRecord(rec.ref, { newTab: event.metaKey || event.ctrlKey });
                   }}
                   className="min-w-0 truncate rounded-sm text-left outline-none hover:underline hover:decoration-foreground/40 hover:underline-offset-[3px]"
                 >

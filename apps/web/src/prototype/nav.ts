@@ -489,11 +489,12 @@ function recordAt(record: RecordItem): string {
  * A link followed from an open record stays in the same form: a peek shows the linked record
  * and remembers where it came from, a page goes to the linked record's page.
  * `force: "page"` is for explicit "Open as a page" and "Open in CRM" buttons.
+ * `newTab` is for a link clicked with `⌘`.
  * `reveal` is for search: a peek opens over the record's own list, not over wherever you were.
  */
 export function openRecord(
   ref: string,
-  options: { force?: "page" | "peek"; reveal?: boolean } = {},
+  options: { force?: "page" | "peek"; reveal?: boolean; newTab?: boolean } = {},
 ): void {
   const s = store.get();
   const record = findRecord(s.ws, ref);
@@ -502,9 +503,9 @@ export function openRecord(
   // A record of a block this workspace lacks can only peek.
   const peekOnly = !block;
   const mode = options.force ?? (s.peek ? s.peekMode : (s.viewDefaults[viewKey(s)] ?? "peek"));
-  const asPage = !peekOnly && mode === "page";
+  const asPage = !peekOnly && (mode === "page" || options.newTab);
   if (asPage) {
-    go(recordAt(record));
+    go(recordAt(record), { newTab: options.newTab ?? false });
     return;
   }
   if (options.reveal && !peekOnly) {

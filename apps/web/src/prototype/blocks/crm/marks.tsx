@@ -168,7 +168,7 @@ export function RecordLink({
       type="button"
       onClick={(event: MouseEvent) => {
         event.stopPropagation();
-        openRecord(rec.ref);
+        openRecord(rec.ref, { newTab: event.metaKey || event.ctrlKey });
       }}
       className={cn(
         "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm text-left outline-none hover:underline hover:decoration-foreground/40 hover:underline-offset-[3px] focus-visible:ring-2 focus-visible:ring-ring",

@@ -67,6 +67,48 @@ export function PickTone({
   );
 }
 
+/** Lines that change places by a grip, with the pointer or the arrow keys. */
+export function useReorder(ids: string[], place: (id: string, to: number) => void) {
+  const list = useRef<HTMLUListElement>(null);
+  const [held, setHeld] = useState<string | null>(null);
+  const move = (id: string, to: number) => {
+    const at = Math.max(0, Math.min(ids.length - 1, to));
+    if (ids[at] !== id) place(id, at);
+  };
+  const grip = (id: string, name: string) => (
+    <button
+      type="button"
+      aria-label={`Move ${name} with the arrow keys`}
+      title="Drag to move"
+      onKeyDown={(event) => {
+        const by = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+        if (!by) return;
+        event.preventDefault();
+        event.stopPropagation();
+        move(id, ids.indexOf(id) + by);
+      }}
+      onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        setHeld(id);
+      }}
+      onPointerMove={(event) => {
+        if (held !== id) return;
+        const to = Array.from(list.current?.children ?? []).findIndex((line) => {
+          const box = line.getBoundingClientRect();
+          return event.clientY >= box.top && event.clientY <= box.bottom;
+        });
+        if (to !== -1) move(id, to);
+      }}
+      onPointerUp={() => setHeld(null)}
+      onPointerCancel={() => setHeld(null)}
+      className="grid h-(--ctl-sm) w-5 shrink-0 cursor-grab touch-none place-items-center rounded-md text-icon outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+    >
+      <GripVertical className="size-3.5" />
+    </button>
+  );
+  return { list, held, grip };
+}
+
 export function OptionsEditor<T extends Stage>({
   options,
   onChange,
@@ -87,20 +129,19 @@ export function OptionsEditor<T extends Stage>({
   keepUsed?: boolean;
   least?: number;
 }) {
-  const list = useRef<HTMLUListElement>(null);
-  const [held, setHeld] = useState<string | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
+  const { list, held, grip } = useReorder(
+    options.map((one) => one.id),
+    (id, to) => {
+      const from = options.findIndex((one) => one.id === id);
+      const one = options[from];
+      if (one) onChange(options.toSpliced(from, 1).toSpliced(to, 0, one));
+    },
+  );
   useEffect(() => {
     if (!focus) return;
     list.current?.querySelector<HTMLInputElement>(`[data-option="${CSS.escape(focus)}"]`)?.focus();
-  }, [focus]);
-  const place = (id: string, to: number) => {
-    const from = options.findIndex((one) => one.id === id);
-    const at = Math.max(0, Math.min(options.length - 1, to));
-    const one = options[from];
-    if (!one || from === at) return;
-    onChange(options.toSpliced(from, 1).toSpliced(at, 0, one));
-  };
+  }, [focus, list]);
   const more = (after = options.length, names = [""]) => {
     const fresh = names.map(
       (name, index) =>
@@ -128,35 +169,7 @@ export function OptionsEditor<T extends Stage>({
                 held === option.id && "bg-(--wash-on)",
               )}
             >
-              <button
-                type="button"
-                aria-label={`Move ${option.name || "this one"} with the arrow keys`}
-                title="Drag to move"
-                onKeyDown={(event) => {
-                  const by = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
-                  if (!by) return;
-                  event.preventDefault();
-                  place(option.id, index + by);
-                }}
-                onPointerDown={(event) => {
-                  event.currentTarget.setPointerCapture(event.pointerId);
-                  setHeld(option.id);
-                }}
-                onPointerMove={(event) => {
-                  if (held !== option.id) return;
-                  const lines = Array.from(list.current?.children ?? []);
-                  const to = lines.findIndex((line) => {
-                    const box = line.getBoundingClientRect();
-                    return event.clientY >= box.top && event.clientY <= box.bottom;
-                  });
-                  if (to !== -1) place(option.id, to);
-                }}
-                onPointerUp={() => setHeld(null)}
-                onPointerCancel={() => setHeld(null)}
-                className="grid h-(--ctl) w-5 shrink-0 cursor-grab touch-none place-items-center rounded-md text-icon outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
-              >
-                <GripVertical className="size-3.5" />
-              </button>
+              {grip(option.id, option.name || "this one")}
               <PickTone
                 value={option.tone}
                 label={option.name || "this one"}

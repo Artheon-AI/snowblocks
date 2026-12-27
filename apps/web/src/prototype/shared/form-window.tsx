@@ -32,9 +32,12 @@ export function FormWindow({
   close,
   onSubmit,
   submit,
+  wide = false,
   children,
 }: {
   title: string;
+  /** Room for two things side by side. */
+  wide?: boolean;
   description?: ReactNode;
   close: () => void;
   onSubmit?: () => void;
@@ -46,7 +49,10 @@ export function FormWindow({
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent
         showCloseButton={false}
-        className="max-h-[calc(100dvh-1rem)] max-w-[calc(100%-1rem)] overflow-y-auto sm:max-w-md"
+        className={cn(
+          "max-h-[calc(100dvh-1rem)] max-w-[calc(100%-1rem)] overflow-y-auto",
+          wide ? "sm:max-w-2xl" : "sm:max-w-md",
+        )}
       >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

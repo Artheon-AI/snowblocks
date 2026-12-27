@@ -104,7 +104,8 @@ export function CompanyMark({ rec, size = "sm" }: { rec: Rec; size?: MarkSize })
         {Array.from(rec.name)[0]?.toUpperCase()}
       </span>
     );
-  const seed = hash(rec.ref);
+  // One that was just made takes its logo from its website, so it is the same before and after.
+  const seed = hash(/:draft-|-\d+$/.test(rec.ref) ? String(rec.values.domain) : rec.ref);
   return (
     <span aria-hidden className={cn("plate grid shrink-0 place-items-center", BOX[size])}>
       <svg

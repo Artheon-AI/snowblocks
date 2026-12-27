@@ -36,6 +36,10 @@ export type Who = {
   name: string;
   /** The block it came from, by id, when another block did it. */
   block?: string;
+  /** What an agent did for one request belongs together, so it can go back together. */
+  run?: string;
+  /** What it was asked to do. */
+  asked?: string;
 };
 
 export type Rec = {
@@ -368,6 +372,7 @@ function seenWith(data: Data, mailbox: string): Data {
   const seen: Data = {
     ...data,
     emails: only(data.emails, (mail) => mail.mailbox !== MY_ID && mailbox === "off"),
+    history: only(data.history, (entry) => entry.who.type !== "mailbox"),
     meetings: only(
       data.meetings,
       (one) => one.logged !== undefined || one.booking !== undefined || colleagues(one.with),
@@ -476,17 +481,43 @@ export function undo(id?: string): string | undefined {
       );
   if (!found) return undefined;
   found.undone = true;
-  const data = { ...book.data } as Record<keyof Data, Record<string, unknown>>;
-  for (const { at, key, before, after } of found.patches) {
+  book.data = rewound(book.data, found.patches);
+  tell();
+  return found.label;
+}
+
+function rewound(from: Data, patches: Patch[]): Data {
+  const data = { ...from } as Record<keyof Data, Record<string, unknown>>;
+  for (const { at, key, before, after } of patches) {
     const table = { ...data[at] };
     const back = rewind(table[key], before, after);
     if (back === undefined) delete table[key];
     else table[key] = back;
     data[at] = table;
   }
-  book.data = data as unknown as Data;
-  tell();
-  return found.label;
+  return data as unknown as Data;
+}
+
+/**
+ * Take back everything an agent did for one request. What somebody changed after it stays, the lines
+ * in the history stay and say so, and it is a change like any other, so it can be undone too.
+ */
+export function undoRun(run: string): string {
+  const book = bookOf(bookKey(shell.get()));
+  const mine = book.commits.filter((entry) => entry.who.run === run && !entry.undone);
+  const back = mine.reduceRight((data, entry) => rewound(data, entry.patches), book.data);
+  return commit("Took back what an agent did", (change) => {
+    for (const name of Object.keys(back) as (keyof Data)[]) {
+      if (name === "history" || name === "config") continue;
+      const [now, then] = [change.all(name), back[name]];
+      for (const key of new Set([...Object.keys(now), ...Object.keys(then)]))
+        if (then[key] === undefined) change.drop(name, key);
+        else if (now[key] !== then[key]) change.set(name, key, then[key]);
+    }
+    for (const line of Object.values(change.all("history")))
+      if (line.who.run === run && !line.undone)
+        change.set("history", line.id, { ...line, undone: true, undoneBy: change.who });
+  });
 }
 
 // ---------------------------------------------------------------- records
@@ -572,9 +603,14 @@ const slug = (name: string) =>
     .replace(/^-|-$/g, "")
     .slice(0, 32);
 
-export type NewRecord = { kind: Kind; name: string; values?: Record<string, Value> };
+export type NewRecord = {
+  kind: Kind;
+  name: string;
+  values?: Record<string, Value>;
+  links?: string[];
+};
 
-function make(change: Change, { kind, name, values = {} }: NewRecord): Ref {
+export function make(change: Change, { kind, name, values = {}, links }: NewRecord): Ref {
   const ref = `${kind}:${slug(name) || "new"}-${newId("n").slice(2)}`;
   const stage = values.stage ?? change.all("config").all.stages[0]?.id;
   change.set("records", ref, {
@@ -589,6 +625,7 @@ function make(change: Change, { kind, name, values = {} }: NewRecord): Ref {
     },
     created: stamp(),
     by: change.who,
+    ...(links ? { links } : {}),
     ...(kind === "deal" ? { stageSince: TODAY } : {}),
   });
   change.log({ ref, what: "created" });
@@ -613,6 +650,8 @@ export function createMany(
     who?: Who;
     run?: { file: string } & Partial<Pick<ImportRun, "kind" | "list" | "skipped" | "failed">>;
     changes?: { ref: Ref; values: Record<string, Value> }[];
+    /** Done first in the same change, such as fields the records need. */
+    before?: (change: Change) => void;
     /** What goes into lists with it, with the values of the list. */
     lists?: Record<string, { ref: Ref; values?: Record<string, Value> }[]>;
   } = {},
@@ -622,6 +661,7 @@ export function createMany(
   const id = commit(
     label,
     (change) => {
+      options.before?.(change);
       // "#3" as a value is the fourth of the records made here, such as a contact's new company.
       const real = (value: Value): Value =>
         typeof value === "string" && /^#\d+$/.test(value) ? refs[Number(value.slice(1))] : value;
@@ -789,7 +829,11 @@ function step(change: Change, ref: Ref, stage: string, extra: Record<string, Val
     };
   }
   if (target?.end) values.closed = TODAY;
-  else delete values.closed;
+  else {
+    delete values.closed;
+    // Open again, so the day it was expected before says nothing any more.
+    if (before?.end && typeof values.close === "string" && values.close < TODAY) delete values.close;
+  }
   if (target?.end !== "lost") {
     delete values.lostReason;
     delete values.lostNote;
@@ -936,7 +980,7 @@ export const pauseDeal = (ref: Ref, until: string | null, who?: Who): string =>
 
 export type NewTask = { title: string; due?: string | undefined; about: Ref[]; owner?: string };
 
-function addTo(change: Change, { title, due, about, owner = MY_ID }: NewTask): string {
+export function addTo(change: Change, { title, due, about, owner = MY_ID }: NewTask): string {
   const id = newId("task");
   change.set("tasks", id, { id, title, due, about, owner, created: stamp(), by: change.who });
   return id;
@@ -965,6 +1009,18 @@ export const finishTask = (id: string, done = true, who?: Who): string =>
     },
     who,
   );
+/** Many tasks at once, such as those somebody ticked. It is one change, so one undo. */
+export const setTasks = (ids: string[], patch: Partial<Task>): string =>
+  commit(`Changed ${String(ids.length)} tasks`, (change) => {
+    for (const id of ids) {
+      const task = change.all("tasks")[id];
+      if (task) change.set("tasks", id, { ...task, ...patch });
+    }
+  });
+export const deleteTasks = (ids: string[]): string =>
+  commit(`Deleted ${String(ids.length)} tasks`, (change) => {
+    for (const id of ids) change.drop("tasks", id);
+  });
 export const deleteTask = (id: string): string =>
   commit("Deleted a task", (change) => change.drop("tasks", id));
 
@@ -1078,6 +1134,20 @@ export function undoEntry(id: string): string | undefined {
     change.set("history", id, { ...entry, undone: true, undoneBy: change.who });
   });
 }
+
+/** Take back several lines at once, such as what an agent did to one record. */
+export const undoEntries = (ids: string[]): string =>
+  commit("Took changes back", (change) => {
+    for (const id of ids) {
+      const entry = change.all("history")[id];
+      if (!entry?.field || entry.undone) continue;
+      const before = change.all("history");
+      write(change, entry.ref, entry.field, entry.from);
+      for (const line of Object.values(change.all("history")))
+        if (!before[line.id]) change.set("history", line.id, { ...line, undoes: id });
+      change.set("history", id, { ...entry, undone: true, undoneBy: change.who });
+    }
+  });
 
 /** What another block, an automation or an agent did, as a line in the timeline. */
 export const logFrom = (ref: Ref, text: string, who: Who): string =>

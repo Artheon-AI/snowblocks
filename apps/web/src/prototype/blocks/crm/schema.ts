@@ -70,6 +70,8 @@ const CONTACT_DATES = [
   field("strength", "Relationship", "strength", { computed: true, width: 120 }),
 ];
 const CREATED = field("created", "Created", "date", { computed: true, width: 112 });
+/** A person, or the file of an import. */
+const ADDED_BY = field("by", "Added by", "text", { computed: true, width: 140 });
 
 const FIELDS: Record<Kind, (config: Config) => Field[]> = {
   company: ({ statuses, sources }) => [
@@ -87,6 +89,7 @@ const FIELDS: Record<Kind, (config: Config) => Field[]> = {
     field("value", "Open deals", "money", { computed: true, width: 116 }),
     ...CONTACT_DATES,
     CREATED,
+    ADDED_BY,
   ],
   person: ({ statuses, sources }) => [
     field("name", "Contact", "text", { width: 220 }),
@@ -101,6 +104,7 @@ const FIELDS: Record<Kind, (config: Config) => Field[]> = {
     field("source", "Source", "select", { options: sources, width: 112 }),
     ...CONTACT_DATES,
     CREATED,
+    ADDED_BY,
   ],
   deal: ({ stages, sources, dealTypes, lostReasons }) => [
     field("name", "Deal", "text", { width: 260 }),
@@ -127,6 +131,7 @@ const FIELDS: Record<Kind, (config: Config) => Field[]> = {
     field("closed", "Closed", "date", { computed: true, width: 112 }),
     ...CONTACT_DATES.slice(0, 2),
     CREATED,
+    ADDED_BY,
   ],
 };
 
@@ -309,7 +314,7 @@ export function listViews(id: string, of: Kind, fields: string[] = []): View[] {
   const own = fields.map((entry) => `list.${entry}`);
   const after =
     of === "deal" ? ["value", "owner"] : of === "person" ? ["company", "last"] : ["status", "last"];
-  const columns = ["name", "list.stage", ...own, ...after, "list.added"];
+  const columns = ["name", "list.stage", ...own, "list.added", ...after];
   return [
     view(page, "table", "Table", columns),
     view(page, "board", "Board", columns, { layout: "board", order: 1 }),
@@ -326,8 +331,9 @@ export const viewsOf = (data: Data, page: PageId): View[] => {
       )
     : READY_VIEWS.filter((entry) => entry.page === page);
   // A ready-made view that was changed or saved again is stored under the same id.
+  const { gone = [] } = data.config.all;
   return [
-    ...ready.map((entry) => saved.find((one) => one.id === entry.id) ?? entry),
+    ...ready.filter((entry) => !gone.includes(entry.id)).map((entry) => saved.find((one) => one.id === entry.id) ?? entry),
     ...saved.filter((entry) => !ready.some((one) => one.id === entry.id)),
   ].sort((a, b) => a.order - b.order);
 };

@@ -181,6 +181,20 @@ function BlockMenu({ block, trigger }: { block: Block; trigger: ReactElement }) 
             </DropdownMenuItem>
           )}
         </DropdownMenuGroup>
+        {block.id === "crm" && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem onClick={() => openOverlay("crm/import")}>
+                Import a file
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => openOverlay("crm/duplicates")}>
+                Duplicates
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => openOverlay("crm/trash")}>Trash</DropdownMenuItem>
+            </DropdownMenuGroup>
+          </>
+        )}
         {block.id !== "crm" && (
           <>
             {" "}

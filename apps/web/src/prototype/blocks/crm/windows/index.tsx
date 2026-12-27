@@ -3,14 +3,20 @@
 import { useState } from "react";
 
 import { takeAsk } from "../actions";
+import { LeadWindow } from "../connect/lead";
+import { RunWindow } from "../connect/run-parts";
 import { ConnectWindow } from "../connect/window";
 import { ImportWindow } from "../import";
+import { ImportsWindow } from "../import/history";
+import { AddToListWindow } from "./add-to-list";
 import { NewRecordWindow } from "./create";
 import { NewDealWindow } from "./deal";
+import { DuplicatesWindow } from "./duplicates";
 import { ListWindow } from "./lists";
 import { LostWindow, PauseWindow } from "./lost";
 import { MergeWindow } from "./merge";
 import { NewNoteWindow, NewTaskWindow } from "./quick";
+import { PasteWindow } from "./paste";
 import { PipelineWindow } from "./pipeline";
 import { TrashWindow } from "./trash";
 import { ViewWindow } from "./view";
@@ -37,6 +43,14 @@ function Open({ name }: { name: string }) {
     case "new-list":
     case "edit-list":
       return <ListWindow ask={ask} />;
+    case "add-to-list":
+      return <AddToListWindow ask={ask} />;
+    case "paste":
+      return <PasteWindow ask={ask} />;
+    case "imports":
+      return <ImportsWindow />;
+    case "duplicates":
+      return <DuplicatesWindow ask={ask} />;
     case "lost":
       return <LostWindow ask={ask} />;
     case "pipeline":
@@ -49,6 +63,10 @@ function Open({ name }: { name: string }) {
       return <ImportWindow ask={ask} />;
     case "connect":
       return <ConnectWindow ask={ask} />;
+    case "run":
+      return <RunWindow id={ask.name} refs={ask.refs} />;
+    case "lead":
+      return <LeadWindow ask={ask} />;
     case "view":
       return <ViewWindow ask={ask} />;
     case "trash":

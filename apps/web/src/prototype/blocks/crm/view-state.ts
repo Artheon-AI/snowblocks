@@ -14,8 +14,10 @@ type State = {
   /** Views as they were changed here, by workspace and view. */
   drafts: Record<string, View>;
   search: Record<string, string>;
+  /** Pages whose search hides what it does not find. */
+  only: Record<string, boolean>;
 };
-let state: State = { open: {}, drafts: {}, search: {} };
+let state: State = { open: {}, drafts: {}, search: {}, only: {} };
 const listeners = new Set<() => void>();
 const set = (patch: Partial<State>) => {
   state = { ...state, ...patch };
@@ -35,9 +37,18 @@ const without = <T>(all: Record<string, T>, key: string) => {
   return rest;
 };
 
-const SAME: (keyof View)[] = ["filters", "sort", "columns", "calcs", "layout"];
+const SAME: (keyof View)[] = [
+  "filters",
+  "match",
+  "sort",
+  "columns",
+  "calcs",
+  "layout",
+  "group",
+  "card",
+];
 export const changed = (a: View, b: View): boolean =>
-  SAME.some((key) => JSON.stringify(a[key]) !== JSON.stringify(b[key]));
+  SAME.some((key) => JSON.stringify(a[key] ?? null) !== JSON.stringify(b[key] ?? null));
 
 export type ViewState = {
   views: View[];
@@ -46,10 +57,12 @@ export type ViewState = {
   view: View;
   dirty: boolean;
   search: string;
+  only: boolean;
   change: (patch: Partial<View>) => void;
   discard: () => void;
   open: (id: string) => void;
   setSearch: (text: string) => void;
+  setOnly: (only: boolean) => void;
 };
 
 const FALLBACK = (page: PageId): View => ({
@@ -69,11 +82,12 @@ export function useView(page: PageId): ViewState {
   const data: Data = useCrm();
   const ws = useProto((s) => s.ws);
   const linked = useProto((s) => s.tweaks.crmView);
-  const { open, drafts, search } = useViews();
+  const { open, drafts, search, only } = useViews();
   return useMemo(() => {
     const views = viewsOf(data, page);
     const pick = (id: string | undefined) => views.find((view) => view.id === id);
-    const saved = pick(linked) ?? pick(open[`${ws}/${page}`]) ?? views[0] ?? FALLBACK(page);
+    const first = pick(data.config.all.first?.[page]) ?? views[0];
+    const saved = pick(linked) ?? pick(open[`${ws}/${page}`]) ?? first ?? FALLBACK(page);
     const key = `${ws}/${saved.id}`;
     const view = drafts[key] ?? saved;
     return {
@@ -82,16 +96,28 @@ export function useView(page: PageId): ViewState {
       view,
       dirty: changed(view, saved),
       search: search[`${ws}/${page}`] ?? "",
+      only: only[`${ws}/${page}`] ?? false,
       change: (patch) =>
         set({ drafts: { ...state.drafts, [key]: { ...(state.drafts[key] ?? saved), ...patch } } }),
       discard: () => set({ drafts: without(state.drafts, key) }),
       open: (id) => {
         set({ open: { ...state.open, [`${ws}/${page}`]: id } });
-        setTweak("crmView", id === views[0]?.id ? "" : id);
+        setTweak("crmView", id === first?.id ? "" : id);
       },
       setSearch: (text) => set({ search: { ...state.search, [`${ws}/${page}`]: text } }),
+      setOnly: (on) => set({ only: { ...state.only, [`${ws}/${page}`]: on } }),
     };
-  }, [data, page, ws, linked, open, drafts, search]);
+  }, [data, page, ws, linked, open, drafts, search, only]);
+}
+
+/** Open a view with other filters, as Results does. It can be kept or discarded like any change. */
+export function openViewWith(view: View, patch: Partial<View>): void {
+  const key = `${store.get().ws}/${view.id}`;
+  set({
+    drafts: { ...state.drafts, [key]: { ...view, ...patch } },
+    search: without(state.search, `${store.get().ws}/${view.page}`),
+  });
+  rememberView(view.page, view.id);
 }
 
 /** Open a page at one of its views, from the page list or from Results. */

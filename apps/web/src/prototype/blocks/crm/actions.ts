@@ -63,6 +63,11 @@ export type Ask = {
   /** A next step that is typed already. */
   line?: string;
   list?: string;
+  /** A saved view, and the page a new one is for. */
+  view?: string;
+  page?: string;
+  /** Lines or a file that were chosen before the window opened. */
+  text?: string;
 };
 let asked: Ask = {};
 /** Open one of the CRM's windows, see windows.tsx. `ask` is what it starts from. */

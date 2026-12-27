@@ -1,7 +1,8 @@
-// PROTOTYPE ONLY. The one table of the CRM. Companies, contacts, deals, lists and the related
-// records of a page all draw it. One cell is active at a time and has the keys: the arrows and
-// J and K move, Enter changes a value or opens the name, Space opens beside the page, X ticks.
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, EyeOff, Filter, Plus } from "lucide-react";
+// PROTOTYPE ONLY. The one table of the CRM. Companies, contacts, deals and lists draw it. It works
+// as a spreadsheet does: one cell is active, Shift marks a block of them, typing writes into a
+// value, and a block can be copied, pasted, emptied and filled down. On the name the letters are
+// commands instead: J and K move, X ticks, Space opens beside the page.
+import { ChevronRight, PanelRight } from "lucide-react";
 import {
   memo,
   useCallback,
@@ -12,6 +13,7 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent,
+  type PointerEvent,
   type ReactNode,
 } from "react";
 
@@ -20,26 +22,20 @@ import { cn } from "@/lib/utils";
 import { openRecord, useDevice } from "../../nav";
 import { useProto } from "../../state";
 import { Checkbox } from "../../ui/checkbox";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "../../ui/dropdown-menu";
-import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover";
-import { canEdit, saveValue } from "./actions";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../../ui/context-menu";
+import { CellMark } from "./connect/run-parts";
+import { saveValue } from "./actions";
+import { clearCells, copyCells, fillDown, pasteCells, writable } from "./cells";
 import { valueOf, type Row } from "./derive";
 import { Editor, Show, type Close } from "./fields";
-import { FieldList } from "./field-list";
+import { GroupName, groupRows, type RowGroup } from "./grouping";
 import { RecordMark } from "./marks";
-import type { Calc, Column, Data, Field, Kind, Sort } from "./model";
+import type { Calc, Column, Data, Kind, Sort } from "./model";
 import { fieldAt } from "./schema";
-import { alignsRight, CALC_NAME, calcsFor, calculate } from "./values";
+import { AddColumn, Band, Foot, Head, Sum, type Col, type HeadActs } from "./table-head";
+import { Lines } from "./table-lines";
+import { useWindow } from "./use-window";
+import { alignsRight } from "./values";
 
 export type TableProps = {
   data: Data;
@@ -51,18 +47,28 @@ export type TableProps = {
   sort?: Sort[];
   onSort?: ((sort: Sort[]) => void) | undefined;
   onFilter?: ((path: string) => void) | undefined;
+  /** The rows stand under headings by this field. */
+  group?: string | undefined;
+  onGroup?: ((path: string | undefined) => void) | undefined;
   calcs?: Record<string, Calc>;
   onCalcs?: ((calcs: Record<string, Calc>) => void) | undefined;
   /** Ticked rows by record. Without it there is nothing to tick. */
   ticked?: Set<string>;
   onTick?: ((refs: Set<string>) => void) | undefined;
+  /** Cells the search found, by row, and the one it stands on. */
+  found?:
+    | { cells: Map<string, string>; at?: { key: string; path: string } | undefined }
+    | undefined;
+  /** What a right press on some rows offers. */
+  menu?: (rows: Row[]) => ReactNode;
   label: string;
-  /** Under the last row, such as "Add a company". */
+  /** Under the last row, such as "New company". */
   after?: ReactNode;
 };
 
-type Col = { path: string; field: Field; width: number };
 type Spot = { row: number; col: number };
+/** One line of what is drawn: the heading of a group or a row, with its place among the rows. */
+type Item = { group: RowGroup } | { row: Row; index: number };
 
 const TICK = 36;
 const ADD = 40;
@@ -72,11 +78,17 @@ export function Table(props: TableProps) {
   return phone ? <Lines {...props} /> : <Grid {...props} />;
 }
 
-// ---------------------------------------------------------------- the grid
+const between = (at: number, a: number, b: number) => Math.max(a, Math.min(b, at));
+const spotOf = (target: EventTarget | null): Spot | undefined => {
+  const cell = target instanceof Element ? target.closest<HTMLElement>("[data-c]") : null;
+  return cell ? { row: Number(cell.dataset.r), col: Number(cell.dataset.c) } : undefined;
+};
+const inside = (target: EventTarget | null, what: string) =>
+  target instanceof Element && target.closest(what) !== null;
 
 function Grid({
   data,
-  rows,
+  rows: given,
   kind,
   listId,
   columns,
@@ -84,18 +96,31 @@ function Grid({
   sort = [],
   onSort,
   onFilter,
+  group,
+  onGroup,
   calcs,
   onCalcs,
   ticked,
   onTick,
+  found,
+  menu,
   label,
   after,
 }: TableProps) {
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
+  const probe = useRef<HTMLSpanElement>(null);
+  const head = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<Spot | null>(null);
-  const [editing, setEditing] = useState(false);
-  const [dragged, setDragged] = useState<{ path: string; width: number } | null>(null);
+  /** The other corner of a marked block. */
+  const [far, setFar] = useState<Spot | null>(null);
+  const [editing, setEditing] = useState<{ typed?: string } | null>(null);
+  const [width, setWidth] = useState<{ path: string; width: number } | null>(null);
+  const [drop, setDrop] = useState<number | null>(null);
+  const [folded, setFolded] = useState<Set<string>>(new Set());
+  /** The last row a drag of the little square would fill. */
+  const [fill, setFill] = useState<number | null>(null);
+  const [pressed, setPressed] = useState<Row[]>([]);
   const peek = useProto((s) => s.peek);
 
   const cols = useMemo<Col[]>(
@@ -103,12 +128,29 @@ function Grid({
       columns.flatMap((column) => {
         const field = fieldAt(data, kind, column.field, listId);
         if (!field) return [];
-        const width =
-          dragged?.path === column.field ? dragged.width : (column.width ?? field.width ?? 140);
-        return [{ path: column.field, field, width }];
+        const wide = width?.path === column.field ? width.width : (column.width ?? field.width);
+        return [{ path: column.field, field, width: wide ?? 140 }];
       }),
-    [columns, data, kind, listId, dragged],
+    [columns, data, kind, listId, width],
   );
+  const by = group ? fieldAt(data, kind, group, listId) : undefined;
+  const { items, rows } = useMemo(() => {
+    if (!group || !by)
+      return { items: given.map((row, index): Item => ({ row, index })), rows: given };
+    const all: Item[] = [];
+    const inOrder: Row[] = [];
+    for (const one of groupRows(data, given, group, by)) {
+      all.push({ group: one });
+      if (folded.has(one.id)) continue;
+      for (const row of one.rows) {
+        all.push({ row, index: inOrder.length });
+        inOrder.push(row);
+      }
+    }
+    return { items: all, rows: inOrder };
+  }, [data, given, group, by, folded]);
+  const seen = useWindow(box, probe, items.length);
+
   const lead = ticked ? TICK : 0;
   const template = [
     ...(ticked ? [`${String(TICK)}px`] : []),
@@ -121,75 +163,177 @@ function Grid({
   const least = lead + cols.reduce((sum, col) => sum + col.width, 0) + (onColumns ? ADD : 0);
   const style = { "--cols": template, minWidth: least } as CSSProperties;
 
-  const move = useCallback(
-    (to: Spot) => {
-      const next = {
-        row: Math.max(0, Math.min(rows.length - 1, to.row)),
-        col: Math.max(0, Math.min(cols.length - 1, to.col)),
-      };
-      setActive(next);
-      const cell = document.getElementById(`${id}-${String(next.row)}-${String(next.col)}`);
-      cell?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const end = far ?? active;
+  const block =
+    active && end
+      ? {
+          top: Math.min(active.row, end.row),
+          bottom: Math.max(active.row, end.row),
+          left: Math.min(active.col, end.col),
+          right: Math.max(active.col, end.col),
+        }
+      : null;
+  const marked = far !== null && block !== null;
+
+  /** Bring a cell into sight, also one that is not drawn yet. */
+  const reveal = useCallback(
+    (spot: Spot) => {
+      const el = box.current;
+      if (!el) return;
+      const at = group
+        ? items.findIndex((item) => "index" in item && item.index === spot.row)
+        : spot.row;
+      const top = at * seen.size;
+      const over = head.current?.offsetHeight ?? 0;
+      const under = calcs ? 40 : 8;
+      if (top < el.scrollTop) el.scrollTop = top;
+      else if (top + seen.size > el.scrollTop + el.clientHeight - over - under)
+        el.scrollTop = top + seen.size - el.clientHeight + over + under;
+      const cell = document.getElementById(`${id}-h-${String(spot.col)}`);
+      const name = document.getElementById(`${id}-h-0`);
+      if (!cell || !name || spot.col === 0) return;
+      const [frame, own] = [el.getBoundingClientRect(), cell.getBoundingClientRect()];
+      const from = frame.left + lead + name.offsetWidth;
+      if (own.left < from) el.scrollLeft -= from - own.left;
+      else if (own.right > frame.left + el.clientWidth)
+        el.scrollLeft += own.right - frame.left - el.clientWidth;
     },
-    [rows.length, cols.length, id],
+    [group, items, seen.size, calcs, id, lead],
   );
+  const held = (spot: Spot): Spot => ({
+    row: between(spot.row, 0, rows.length - 1),
+    col: between(spot.col, 0, cols.length - 1),
+  });
+  const move = (to: Spot) => {
+    const next = held(to);
+    setActive(next);
+    setFar(null);
+    reveal(next);
+  };
   const canType = (spot: Spot) => {
     const [row, col] = [rows[spot.row], cols[spot.col]];
-    return row !== undefined && col !== undefined && canEdit(row.rec, col.path, col.field);
+    return row !== undefined && col !== undefined && writable(data, row, col.path, col.field);
   };
-  const tick = (ref: string) => {
+
+  // Ticking with Shift takes every row since the last one.
+  const lastTick = useRef<string | null>(null);
+  const tick = (ref: string, stretch: boolean) => {
     if (!ticked || !onTick) return;
     const next = new Set(ticked);
-    if (!next.delete(ref)) next.add(ref);
+    const on = !ticked.has(ref);
+    const [from, to] = [lastTick.current, ref].map((one) =>
+      rows.findIndex((row) => row.rec.ref === one),
+    );
+    const refs =
+      stretch && from !== undefined && to !== undefined && from !== -1
+        ? rows.slice(Math.min(from, to), Math.max(from, to) + 1).map((row) => row.rec.ref)
+        : [ref];
+    for (const one of refs)
+      if (on) next.add(one);
+      else next.delete(one);
+    lastTick.current = ref;
     onTick(next);
   };
-  const edit = (spot: Spot) => {
+  const edit = (spot: Spot, typed?: string) => {
     if (!canType(spot)) return;
     const [row, col] = [rows[spot.row], cols[spot.col]];
     setActive(spot);
+    setFar(null);
     if (row && col?.field.type === "check")
       saveValue(row, col.path, valueOf(data, row, col.path) !== true);
-    else setEditing(true);
+    else setEditing(typed === undefined ? {} : { typed });
   };
+  const focus = () => box.current?.focus({ preventScroll: true });
   const close: Close = (to) => {
-    setEditing(false);
-    box.current?.focus({ preventScroll: true });
+    setEditing(null);
+    focus();
     if (!active) return;
     if (to === "down") move({ ...active, row: active.row + 1 });
     if (to === "right") move({ ...active, col: active.col + 1 });
     if (to === "left") move({ ...active, col: active.col - 1 });
   };
+  const marking = () =>
+    block
+      ? {
+          rows: rows.slice(block.top, block.bottom + 1),
+          cols: cols.slice(block.left, block.right + 1),
+        }
+      : { rows: [], cols: [] };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.target !== event.currentTarget || event.metaKey || event.ctrlKey || event.altKey)
-      return;
+    if (event.target !== event.currentTarget || event.altKey) return;
     const at = active ?? { row: -1, col: 0 };
     const row = active ? rows[active.row] : undefined;
+    const command = event.metaKey || event.ctrlKey;
     const done = () => {
       event.preventDefault();
       event.stopPropagation();
     };
-    const by: Record<string, Spot> = {
-      ArrowDown: { row: at.row + 1, col: at.col },
-      j: { row: at.row + 1, col: at.col },
-      ArrowUp: { row: at.row - 1, col: at.col },
-      k: { row: at.row - 1, col: at.col },
-      ArrowRight: { row: Math.max(0, at.row), col: at.col + 1 },
-      ArrowLeft: { row: Math.max(0, at.row), col: at.col - 1 },
-      Home: { row: 0, col: at.col },
-      End: { row: rows.length - 1, col: at.col },
+    const from = event.shiftKey && far ? far : at;
+    const far1 = command ? Infinity : 1;
+    const typing = active !== null && active.col > 0 && canType(active);
+    const page = Math.max(1, Math.floor((box.current?.clientHeight ?? 0) / seen.size) - 2);
+    const steps: Record<string, Spot> = {
+      ArrowDown: { row: from.row + far1, col: from.col },
+      ArrowUp: { row: from.row - far1, col: from.col },
+      ArrowRight: { row: Math.max(0, from.row), col: from.col + far1 },
+      ArrowLeft: { row: Math.max(0, from.row), col: from.col - far1 },
+      PageDown: { row: from.row + page, col: from.col },
+      PageUp: { row: from.row - page, col: from.col },
+      Home: { row: command ? 0 : Math.max(0, from.row), col: 0 },
+      End: { row: command ? Infinity : Math.max(0, from.row), col: Infinity },
+      ...(typing || command
+        ? {}
+        : {
+            j: { row: at.row + 1, col: at.col },
+            k: { row: at.row - 1, col: at.col },
+          }),
     };
-    const to = by[event.key];
+    const to = steps[event.key];
     if (to) {
       done();
+      if (event.shiftKey && active && event.key.length > 1) {
+        const next = held(to);
+        setFar(next);
+        reveal(next);
+        return;
+      }
       move(to);
-      const next = rows[Math.max(0, Math.min(rows.length - 1, to.row))];
+      const next = rows[held(to).row];
       // A record that is open beside the table follows the keys.
       if (peek && next && to.row !== at.row) openRecord(next.rec.ref);
       return;
     }
-    if (!row || !active) return;
-    if (event.key === "Enter") {
+    if (command && event.key === "a" && onTick) {
+      done();
+      onTick(new Set(rows.map((one) => one.rec.ref)));
+      return;
+    }
+    if (command && event.key === "d" && block) {
+      done();
+      // One row is filled from the row over it, a block from its first row.
+      const start = marked && block.top < block.bottom ? block.top : Math.max(0, block.top - 1);
+      fillDown(rows.slice(start, block.bottom + 1), marking().cols, 1);
+      return;
+    }
+    if (event.key === "Escape" && (active || ticked?.size)) {
+      done();
+      if (far) setFar(null);
+      else if (ticked?.size) onTick?.(new Set());
+      else setActive(null);
+      return;
+    }
+    if (command || !row || !active) return;
+    if (event.key === "Tab") {
+      const next = event.shiftKey ? active.col - 1 : active.col + 1;
+      // At either end the next row goes on, and after the last cell the focus leaves the table.
+      if (next >= 0 && next < cols.length) move({ ...active, col: next });
+      else if (event.shiftKey && active.row > 0) move({ row: active.row - 1, col: Infinity });
+      else if (!event.shiftKey && active.row < rows.length - 1)
+        move({ row: active.row + 1, col: 0 });
+      else return;
+      done();
+    } else if (event.key === "Enter") {
       done();
       if (active.col === 0) openRecord(row.rec.ref);
       else edit(active);
@@ -199,52 +343,278 @@ function Grid({
     } else if (event.key === " ") {
       done();
       openRecord(row.rec.ref, { force: "peek" });
-    } else if (event.key === "x" && ticked) {
+    } else if (event.key === "Backspace" || event.key === "Delete") {
       done();
-      tick(row.rec.ref);
-    } else if (
-      (event.key === "Backspace" || event.key === "Delete") &&
-      active.col > 0 &&
-      canType(active)
-    ) {
-      const col = cols[active.col];
-      if (!col || col.field.type === "status" || col.field.type === "step") return;
+      const what = marking();
+      clearCells(what.rows, what.cols);
+    } else if (event.key.toLowerCase() === "x" && !typing && ticked) {
       done();
-      saveValue(row, col.path, null);
+      if (!marked || !block) return tick(row.rec.ref, event.shiftKey);
+      onTick?.(new Set([...ticked, ...marking().rows.map((one) => one.rec.ref)]));
+    } else if (event.key.length === 1 && typing) {
+      done();
+      edit(active, event.key);
     }
   };
 
-  const latest = useRef({ move, edit, tick, close, active });
+  // ---------------------------------------------------------------- the pointer
+
+  const drag = useRef<{ from: Spot; again: boolean; moved: boolean } | null>(null);
+  const onPointerDown = (event: PointerEvent) => {
+    if (event.button !== 0 || inside(event.target, "button, input, a, [role=checkbox], [data-own]"))
+      return;
+    const spot = spotOf(event.target);
+    if (!spot) return;
+    if (editing) return;
+    if (event.pointerType !== "mouse") {
+      // A finger scrolls. Only a press without moving chooses, see onClick.
+      drag.current = { from: spot, again: false, moved: true };
+      return;
+    }
+    event.preventDefault();
+    focus();
+    if (event.shiftKey && active) {
+      setFar(spot);
+      return;
+    }
+    const again = !far && active?.row === spot.row && active.col === spot.col;
+    setActive(spot);
+    setFar(null);
+    drag.current = { from: spot, again, moved: false };
+    const onMove = (next: globalThis.PointerEvent) => {
+      const over = spotOf(document.elementFromPoint(next.clientX, next.clientY));
+      const now = drag.current;
+      if (!over || !now) return;
+      if (!now.moved && over.row === spot.row && over.col === spot.col) return;
+      now.moved = true;
+      setFar(over.row === spot.row && over.col === spot.col ? null : over);
+      latest.current.reveal(over);
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      if (drag.current?.again && !drag.current.moved) latest.current.edit(spot);
+      drag.current = null;
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  };
+  const startFill = (event: PointerEvent) => {
+    if (!block) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const { top, bottom, left, right } = block;
+    let to = bottom;
+    const onMove = (next: globalThis.PointerEvent) => {
+      const over = spotOf(document.elementFromPoint(next.clientX, next.clientY));
+      if (!over) return;
+      to = Math.max(bottom, over.row);
+      setFill(to);
+      latest.current.reveal({ row: over.row, col: right });
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      setFill(null);
+      if (to <= bottom) return;
+      fillDown(
+        latest.current.rows.slice(top, to + 1),
+        cols.slice(left, right + 1),
+        bottom - top + 1,
+      );
+      setActive({ row: top, col: left });
+      setFar({ row: to, col: right });
+      focus();
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  const latest = useRef({ edit, tick, close, reveal, rows, startFill, marking, block, canType });
   useEffect(() => {
-    latest.current = { move, edit, tick, close, active };
+    latest.current = { edit, tick, close, reveal, rows, startFill, marking, block, canType };
   });
   // The same functions for every row, so that a row draws again only when it changes itself.
   const act = useMemo<RowActs>(
     () => ({
-      press: (row, col) => {
-        const { active: now, edit: change, move: go } = latest.current;
-        if (now?.row === row && now.col === col) change({ row, col });
-        else go({ row, col });
-        box.current?.focus({ preventScroll: true });
-      },
-      edit: (row, col) => latest.current.edit({ row, col }),
-      tick: (ref) => latest.current.tick(ref),
+      tick: (ref, stretch) => latest.current.tick(ref, stretch),
       close: (to) => latest.current.close(to),
+      fill: (event) => latest.current.startFill(event),
     }),
     [],
   );
 
+  // Copying goes through the browser's own events, so that other programs understand the cells.
+  useEffect(() => {
+    const here = () => document.activeElement === box.current && latest.current.block !== null;
+    const take = (event: ClipboardEvent, cut: boolean) => {
+      if (!here()) return;
+      event.preventDefault();
+      const what = latest.current.marking();
+      event.clipboardData?.setData("text/plain", copyCells(data, what.rows, what.cols));
+      if (cut) clearCells(what.rows, what.cols);
+    };
+    const onCopy = (event: ClipboardEvent) => take(event, false);
+    const onCut = (event: ClipboardEvent) => take(event, true);
+    const onPaste = (event: ClipboardEvent) => {
+      const { block: at } = latest.current;
+      const text = event.clipboardData?.getData("text/plain");
+      if (!here() || !at || !text) return;
+      event.preventDefault();
+      const size = pasteCells(text, latest.current.rows, cols, {
+        row: at.top,
+        col: at.left,
+        rows: at.bottom - at.top + 1,
+        cols: at.right - at.left + 1,
+      });
+      if (!size) return;
+      setActive({ row: at.top, col: at.left });
+      setFar({
+        row: Math.min(latest.current.rows.length, at.top + size.rows) - 1,
+        col: Math.min(cols.length, at.left + size.cols) - 1,
+      });
+    };
+    document.addEventListener("copy", onCopy);
+    document.addEventListener("cut", onCut);
+    document.addEventListener("paste", onPaste);
+    return () => {
+      document.removeEventListener("copy", onCopy);
+      document.removeEventListener("cut", onCut);
+      document.removeEventListener("paste", onPaste);
+    };
+  }, [data, cols]);
+
+  // The search stands on a cell: it is brought into sight, and the keys go on from there.
+  const { key: foundKey, path: foundPath } = found?.at ?? {};
+  useEffect(() => {
+    if (!foundKey) return;
+    const spot = {
+      row: latest.current.rows.findIndex((row) => row.key === foundKey),
+      col: Math.max(
+        0,
+        cols.findIndex((col) => col.path === foundPath),
+      ),
+    };
+    if (spot.row === -1) return;
+    setActive(spot);
+    setFar(null);
+    latest.current.reveal(spot);
+    // Only a step of the search moves it.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [foundKey, foundPath]);
+
   const all =
-    ticked !== undefined && rows.length > 0 && rows.every((row) => ticked.has(row.rec.ref));
-  const some = ticked !== undefined && rows.some((row) => ticked.has(row.rec.ref));
+    ticked !== undefined && given.length > 0 && given.every((row) => ticked.has(row.rec.ref));
+  const some = ticked !== undefined && ticked.size > 0;
+  const acts: HeadActs = {
+    onSort,
+    onFilter,
+    onGroup,
+    onColumns,
+    onCalc:
+      calcs && onCalcs
+        ? (path, calc) => {
+            const { [path]: _old, ...rest } = calcs;
+            onCalcs(calc ? { ...rest, [path]: calc } : rest);
+          }
+        : undefined,
+  };
+  const list = listId ? data.lists[listId] : undefined;
+  const typing = active !== null && active.col > 0 && !editing && canType(active);
+
+  const body = (
+    <div
+      role="rowgroup"
+      className="flex-1 select-none"
+      onPointerDown={onPointerDown}
+      onClick={(event) => {
+        const pressedOn = drag.current;
+        drag.current = null;
+        const spot = spotOf(event.target);
+        if (!pressedOn || !spot || inside(event.target, "button, a")) return;
+        if (active?.row === spot.row && active.col === spot.col) edit(spot);
+        else move(spot);
+      }}
+      onDoubleClick={(event) => {
+        const spot = spotOf(event.target);
+        if (spot && !editing && !inside(event.target, "button, a, input")) edit(spot);
+      }}
+      onContextMenu={(event) => {
+        const spot = spotOf(event.target);
+        const row = spot && rows[spot.row];
+        if (!spot || !row) return;
+        const many = ticked?.has(row.rec.ref) ? given.filter((one) => ticked.has(one.rec.ref)) : [];
+        setPressed(many.length > 0 ? many : [row]);
+        if (!block || spot.row < block.top || spot.row > block.bottom) move(spot);
+      }}
+    >
+      {seen.before > 0 && <div aria-hidden style={{ height: seen.before }} />}
+      {items.slice(seen.from, seen.to).map((item) => {
+        if ("group" in item)
+          return (
+            <GroupLine
+              key={`group-${item.group.id}`}
+              data={data}
+              field={by}
+              group={item.group}
+              cols={cols}
+              calcs={calcs}
+              lead={lead}
+              ticked={ticked}
+              onTick={onTick}
+              folded={folded.has(item.group.id)}
+              onFold={() => {
+                const next = new Set(folded);
+                if (!next.delete(item.group.id)) next.add(item.group.id);
+                setFolded(next);
+                setActive(null);
+                setFar(null);
+              }}
+            />
+          );
+        const { row, index } = item;
+        const here = active?.row === index;
+        const within = marked && index >= block.top && index <= block.bottom;
+        const filling = fill !== null && block !== null && index > block.bottom && index <= fill;
+        return (
+          <Line
+            key={row.key}
+            data={data}
+            row={row}
+            index={index}
+            id={id}
+            cols={cols}
+            lead={lead}
+            act={act}
+            col={here ? active.col : -1}
+            left={within || filling ? (block?.left ?? -1) : -1}
+            right={within || filling ? (block?.right ?? -1) : -1}
+            corner={block?.bottom === index && fill === null && !editing ? block.right : -1}
+            editing={editing !== null && here}
+            typed={here ? editing?.typed : undefined}
+            found={found?.cells.get(row.key)}
+            open={peek === row.rec.ref}
+            tick={ticked ? ticked.has(row.rec.ref) : undefined}
+            ticking={some}
+          />
+        );
+      })}
+      {seen.after > 0 && <div aria-hidden style={{ height: seen.after }} />}
+      {after}
+    </div>
+  );
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      <span ref={probe} aria-hidden className="invisible absolute h-(--line-h) w-0" />
       <div
         ref={box}
         role="grid"
         tabIndex={0}
         aria-label={label}
+        aria-multiselectable={ticked ? true : undefined}
         aria-rowcount={rows.length + 1}
         aria-colcount={cols.length}
         aria-activedescendant={
@@ -261,74 +631,81 @@ function Grid({
         }}
         className="group/grid min-h-0 flex-1 overflow-auto overscroll-none text-sm outline-none"
         data-crm-grid=""
+        // Letters belong to the cell here, see keys.ts.
+        data-typing={typing ? "" : undefined}
       >
         <div className="flex min-h-full flex-col" style={style}>
-          <div
-            role="row"
-            className="sticky top-0 z-20 grid h-(--th-h) grid-cols-(--cols) border-b border-hair bg-panel text-xs text-text-2"
-          >
-            {ticked && (
-              <div
-                role="columnheader"
-                className="sticky left-0 z-10 grid place-items-center bg-panel pl-1.5"
-              >
-                <Checkbox
-                  aria-label="Tick every row"
-                  checked={all}
-                  indeterminate={some && !all}
-                  onCheckedChange={() =>
-                    onTick?.(new Set(all ? [] : rows.map((row) => row.rec.ref)))
-                  }
-                />
-              </div>
-            )}
-            {cols.map((col, index) => (
-              <Head
-                key={col.path}
-                col={col}
-                index={index}
-                lead={lead}
-                count={cols.length}
-                columns={columns}
-                sort={sort}
-                onSort={onSort}
-                onFilter={onFilter}
-                onColumns={onColumns}
-                onDrag={setDragged}
-              />
-            ))}
-            {onColumns && (
-              <AddColumn
-                kind={kind}
-                listId={listId}
-                columns={columns}
-                onColumns={onColumns}
-                data={data}
-              />
-            )}
-          </div>
-          <div role="rowgroup" className="flex-1">
-            {rows.map((row, index) => (
-              <Line
-                key={row.key}
-                data={data}
-                row={row}
-                index={index}
-                id={id}
+          <div ref={head} className="sticky top-0 z-20 bg-panel">
+            {list && cols.some((col) => col.path.startsWith("list.")) && (
+              <Band
                 cols={cols}
+                kind={kind}
                 lead={lead}
-                act={act}
-                col={active?.row === index ? active.col : -1}
-                editing={editing && active?.row === index}
-                open={peek === row.rec.ref}
-                tick={ticked ? ticked.has(row.rec.ref) : undefined}
-                ticking={some}
-                far={rows.length > 100}
+                ticks={ticked !== undefined}
+                adds={onColumns !== undefined}
               />
-            ))}
-            {after}
+            )}
+            <div
+              role="row"
+              className="grid h-(--th-h) grid-cols-(--cols) border-b border-hair text-xs text-text-2"
+            >
+              {ticked && (
+                <div
+                  role="columnheader"
+                  className="sticky left-0 z-10 grid place-items-center bg-panel pl-1.5"
+                >
+                  <Checkbox
+                    aria-label="Tick every row"
+                    checked={all}
+                    indeterminate={some && !all}
+                    onCheckedChange={() =>
+                      onTick?.(new Set(all ? [] : given.map((row) => row.rec.ref)))
+                    }
+                  />
+                </div>
+              )}
+              {cols.map((col, index) => (
+                <Head
+                  key={col.path}
+                  id={id}
+                  kind={kind}
+                  listId={listId}
+                  col={col}
+                  index={index}
+                  lead={lead}
+                  count={cols.length}
+                  columns={columns}
+                  sort={sort}
+                  group={group}
+                  calc={calcs?.[col.path]}
+                  drop={drop}
+                  onDrop={setDrop}
+                  onDrag={setWidth}
+                  acts={acts}
+                />
+              ))}
+              {onColumns && (
+                <AddColumn
+                  kind={kind}
+                  listId={listId}
+                  columns={columns}
+                  onColumns={onColumns}
+                  data={data}
+                />
+              )}
+            </div>
           </div>
-          {calcs && onCalcs && rows.length > 0 && (
+          {menu ? (
+            <ContextMenu>
+              <ContextMenuTrigger className="flex flex-1 flex-col">{body}</ContextMenuTrigger>
+              <ContextMenuContent className="w-52">
+                {pressed.length > 0 && menu(pressed)}
+              </ContextMenuContent>
+            </ContextMenu>
+          ) : (
+            body
+          )}
+          {calcs && onCalcs && given.length > 0 && (
             <div
               role="row"
               className="sticky bottom-0 z-20 grid h-(--th-h) grid-cols-(--cols) border-t border-hair bg-panel text-xs text-text-2"
@@ -340,12 +717,9 @@ function Grid({
                   col={col}
                   first={index === 0}
                   lead={lead}
-                  values={calcs[col.path] ? rows.map((row) => valueOf(data, row, col.path)) : []}
+                  values={calcs[col.path] ? given.map((row) => valueOf(data, row, col.path)) : []}
                   calc={calcs[col.path]}
-                  onCalc={(calc) => {
-                    const { [col.path]: _old, ...rest } = calcs;
-                    onCalcs(calc ? { ...rest, [col.path]: calc } : rest);
-                  }}
+                  onCalc={(calc) => acts.onCalc?.(col.path, calc)}
                 />
               ))}
               {onColumns && <div />}
@@ -357,18 +731,118 @@ function Grid({
   );
 }
 
+// ---------------------------------------------------------------- the heading of a group
+
+function GroupLine({
+  data,
+  field,
+  group,
+  cols,
+  calcs,
+  lead,
+  ticked,
+  onTick,
+  folded,
+  onFold,
+}: {
+  data: Data;
+  field: Col["field"] | undefined;
+  group: RowGroup;
+  cols: Col[];
+  calcs: Record<string, Calc> | undefined;
+  lead: number;
+  ticked: Set<string> | undefined;
+  onTick: TableProps["onTick"];
+  folded: boolean;
+  onFold: () => void;
+}) {
+  const refs = group.rows.map((row) => row.rec.ref);
+  const on = ticked !== undefined && refs.every((ref) => ticked.has(ref));
+  const some = ticked !== undefined && refs.some((ref) => ticked.has(ref));
+  if (!field) return null;
+  return (
+    <div
+      role="row"
+      className="group/row grid h-(--line-h) grid-cols-(--cols) border-b border-hair bg-(--wash)"
+    >
+      {ticked && (
+        <div className="sticky left-0 z-10 grid place-items-center bg-panel bg-[linear-gradient(var(--wash),var(--wash))] pl-1.5">
+          <Checkbox
+            tabIndex={-1}
+            aria-label={`Tick ${group.name}`}
+            checked={on}
+            indeterminate={some && !on}
+            onCheckedChange={() => {
+              const next = new Set(ticked);
+              for (const ref of refs)
+                if (on) next.delete(ref);
+                else next.add(ref);
+              onTick?.(next);
+            }}
+            className={cn(!some && "opacity-0 group-hover/row:opacity-100")}
+          />
+        </div>
+      )}
+      <div
+        role="rowheader"
+        style={{ left: lead }}
+        className="sticky z-10 flex min-w-0 border-r border-hair bg-panel bg-[linear-gradient(var(--wash),var(--wash))]"
+      >
+        <button
+          type="button"
+          aria-expanded={!folded}
+          onClick={onFold}
+          className="flex min-w-0 flex-1 items-center gap-2 px-2 text-left font-medium outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        >
+          <ChevronRight
+            className={cn(
+              "size-3.5 shrink-0 text-icon transition-transform",
+              !folded && "rotate-90",
+            )}
+          />
+          <span className="flex min-w-0 items-center">
+            <GroupName data={data} field={field} group={group} />
+          </span>
+          <span className="font-normal text-text-2 tabular-nums">{group.rows.length}</span>
+        </button>
+      </div>
+      {cols.slice(1).map((col) => {
+        const calc = calcs?.[col.path];
+        return (
+          <div
+            key={col.path}
+            role="gridcell"
+            className={cn(
+              "flex min-w-0 items-center gap-1.5 px-2 text-text-2",
+              alignsRight(col.field) && "justify-end",
+            )}
+          >
+            {calc && calc !== "count" && (
+              <Sum
+                field={col.field}
+                calc={calc}
+                values={group.rows.map((row) => valueOf(data, row, col.path))}
+              />
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- a row
 
 type RowActs = {
-  press: (row: number, col: number) => void;
-  edit: (row: number, col: number) => void;
-  tick: (ref: string) => void;
+  tick: (ref: string, stretch: boolean) => void;
   close: Close;
+  fill: (event: PointerEvent) => void;
 };
 
 // A cell that stays in place while the rest scrolls has to be solid, with the wash drawn over it.
 const FILL =
   "bg-panel group-hover/row:bg-[linear-gradient(var(--wash-hover),var(--wash-hover))] group-data-on/row:bg-[linear-gradient(var(--wash-on),var(--wash-on))]";
+const MARKED = "bg-[linear-gradient(var(--acc-soft),var(--acc-soft))]!";
 
 const Line = memo(function Line({
   data,
@@ -379,11 +853,15 @@ const Line = memo(function Line({
   lead,
   act,
   col: activeCol,
+  left,
+  right,
+  corner,
   editing,
+  typed,
+  found,
   open,
   tick,
   ticking,
-  far,
 }: {
   data: Data;
   row: Row;
@@ -393,35 +871,41 @@ const Line = memo(function Line({
   lead: number;
   act: RowActs;
   col: number;
+  /** The marked cells of this row, from the first to the last. */
+  left: number;
+  right: number;
+  /** The cell with the little square that fills the rows under it. */
+  corner: number;
   editing: boolean;
+  typed: string | undefined;
+  /** The cells the search found here, by path. */
+  found: string | undefined;
   open: boolean;
   tick: boolean | undefined;
   ticking: boolean;
-  far: boolean;
 }) {
   const { rec } = row;
+  const shift = useRef(false);
+  const hits = found?.split("|");
   return (
     <div
       role="row"
       aria-rowindex={index + 2}
       aria-selected={tick}
       data-on={open || tick ? "" : undefined}
-      className={cn(
-        "group/row grid h-(--line-h) grid-cols-(--cols) border-b border-hair hover:bg-(--wash-hover) data-on:bg-(--wash-on)",
-        // Rows far out of sight are not laid out, which keeps long tables quick.
-        far && "[contain-intrinsic-size:auto_var(--line-h)] [content-visibility:auto]",
-      )}
+      className="group/row grid h-(--line-h) grid-cols-(--cols) border-b border-hair hover:bg-(--wash-hover) data-on:bg-(--wash-on)"
     >
       {tick !== undefined && (
         <div
           role="gridcell"
+          onPointerDownCapture={(event) => (shift.current = event.shiftKey)}
           className={cn("sticky left-0 z-10 grid place-items-center pl-1.5", FILL)}
         >
           <Checkbox
             tabIndex={-1}
             aria-label={`Tick ${rec.name}`}
             checked={tick}
-            onCheckedChange={() => act.tick(rec.ref)}
+            onCheckedChange={() => act.tick(rec.ref, shift.current)}
             className={cn(!ticking && !tick && "opacity-0 group-hover/row:opacity-100")}
           />
         </div>
@@ -429,20 +913,25 @@ const Line = memo(function Line({
       {cols.map((col, at) => {
         const here = at === activeCol;
         const name = at === 0;
+        const marked = at >= left && at <= right;
         return (
           <div
             key={col.path}
             id={`${id}-${String(index)}-${String(at)}`}
+            data-r={index}
+            data-c={at}
             role={name ? "rowheader" : "gridcell"}
+            aria-selected={marked || here || undefined}
             style={name ? { left: lead } : undefined}
-            onClick={() => act.press(index, at)}
-            onDoubleClick={() => act.edit(index, at)}
             className={cn(
-              "relative flex min-w-0 items-center overflow-hidden px-2",
-              name && "sticky z-10 gap-2 border-r border-hair font-medium",
+              "relative flex min-w-0 cursor-default items-center px-2",
+              name && "group/name sticky z-10 gap-2 border-r border-hair font-medium",
               name && FILL,
               name && lead === 0 && "pl-(--space-4)",
               alignsRight(col.field) && "justify-end",
+              hits?.includes(col.path) &&
+                "bg-[linear-gradient(color-mix(in_oklab,var(--mk-amber)_22%,transparent),color-mix(in_oklab,var(--mk-amber)_22%,transparent))]!",
+              marked && MARKED,
               here &&
                 !editing &&
                 "rounded-(--r-sm) group-focus/grid:outline-2 group-focus/grid:-outline-offset-2 group-focus/grid:outline-ring group-focus/grid:outline-solid",
@@ -456,19 +945,55 @@ const Line = memo(function Line({
                   tabIndex={-1}
                   onClick={(event) => {
                     event.stopPropagation();
-                    act.press(index, -1);
                     openRecord(rec.ref);
                   }}
                   className="min-w-0 truncate rounded-sm text-left outline-none hover:underline hover:decoration-foreground/40 hover:underline-offset-[3px]"
                 >
                   {rec.name}
                 </button>
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label={`Open ${rec.name} beside the table`}
+                  title="Open beside the table  Space"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    openRecord(rec.ref, { force: "peek" });
+                  }}
+                  className="ml-auto grid size-6 shrink-0 place-items-center rounded-md text-icon opacity-0 outline-none group-hover/row:opacity-100 hover:bg-(--wash-on) hover:text-foreground"
+                >
+                  <PanelRight className="size-3.5" />
+                </button>
               </>
             ) : (
-              <Show data={data} row={row} path={col.path} field={col.field} />
+              <span
+                className={cn(
+                  "flex min-w-0 flex-1 items-center overflow-hidden",
+                  alignsRight(col.field) && "justify-end",
+                )}
+              >
+                <Show data={data} row={row} path={col.path} field={col.field} />
+              </span>
             )}
             {here && editing && (
-              <Editor data={data} row={row} path={col.path} field={col.field} close={act.close} />
+              <Editor
+                data={data}
+                row={row}
+                path={col.path}
+                field={col.field}
+                close={act.close}
+                {...(typed === undefined ? {} : { typed })}
+              />
+            )}
+            <CellMark data={data} rec={rec} path={col.path} />
+            {corner === at && !name && (
+              <span
+                data-own=""
+                aria-hidden
+                title="Drag down to fill"
+                onPointerDown={act.fill}
+                className="absolute -right-1 -bottom-1 z-10 hidden size-2 cursor-crosshair touch-none rounded-[2px] border border-panel bg-ring group-focus/grid:block after:absolute after:-inset-1.5"
+              />
             )}
           </div>
         );
@@ -476,344 +1001,3 @@ const Line = memo(function Line({
     </div>
   );
 });
-
-// ---------------------------------------------------------------- the head
-
-function Head({
-  col,
-  index,
-  lead,
-  count,
-  columns,
-  sort,
-  onSort,
-  onFilter,
-  onColumns,
-  onDrag,
-}: {
-  col: Col;
-  index: number;
-  lead: number;
-  count: number;
-  columns: Column[];
-  sort: Sort[];
-  onSort: TableProps["onSort"];
-  onFilter: TableProps["onFilter"];
-  onColumns: TableProps["onColumns"];
-  onDrag: (drag: { path: string; width: number } | null) => void;
-}) {
-  const { path, field } = col;
-  const name = index === 0;
-  const sorting = sort.find((entry) => entry.field === path);
-  const place = (to: number) => {
-    const next = columns.filter((column) => column.field !== path);
-    const own = columns.find((column) => column.field === path);
-    if (own) onColumns?.(next.toSpliced(to, 0, own));
-  };
-  const widen = (width: number) =>
-    onColumns?.(
-      columns.map((column) =>
-        column.field === path ? { ...column, width: Math.max(72, Math.round(width)) } : column,
-      ),
-    );
-  const start = useRef({ x: 0, width: 0 });
-  const label = (
-    <>
-      <span className="truncate">{field.name}</span>
-      {sorting &&
-        (sorting.dir === "up" ? (
-          <ArrowUp className="size-3 shrink-0" aria-label="Sorted up" />
-        ) : (
-          <ArrowDown className="size-3 shrink-0" aria-label="Sorted down" />
-        ))}
-    </>
-  );
-  return (
-    <div
-      role="columnheader"
-      aria-sort={sorting ? (sorting.dir === "up" ? "ascending" : "descending") : undefined}
-      style={name ? { left: lead } : undefined}
-      className={cn(
-        "group/head relative flex min-w-0 items-center",
-        name && "sticky z-10 border-r border-hair bg-panel",
-      )}
-    >
-      {onSort ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <button
-                type="button"
-                className={cn(
-                  "flex h-full w-full min-w-0 items-center gap-1 px-2 text-left outline-none hover:bg-(--wash-hover) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-expanded:bg-(--wash-on) aria-expanded:text-foreground",
-                  alignsRight(field) && "justify-end",
-                )}
-              />
-            }
-          >
-            {label}
-          </DropdownMenuTrigger>
-          <DropdownMenuContent className="w-48">
-            <DropdownMenuGroup>
-              <DropdownMenuItem onClick={() => onSort([{ field: path, dir: "up" }])}>
-                <ArrowUp /> Sort up
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onSort([{ field: path, dir: "down" }])}>
-                <ArrowDown /> Sort down
-              </DropdownMenuItem>
-              {onFilter && (
-                <DropdownMenuItem onClick={() => onFilter(path)}>
-                  <Filter /> Filter
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuGroup>
-            {!name && onColumns && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuGroup>
-                  <DropdownMenuItem disabled={index <= 1} onClick={() => place(index - 1)}>
-                    <ArrowLeft /> Move left
-                  </DropdownMenuItem>
-                  <DropdownMenuItem disabled={index >= count - 1} onClick={() => place(index + 1)}>
-                    <ArrowRight /> Move right
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => onColumns(columns.filter((column) => column.field !== path))}
-                  >
-                    <EyeOff /> Hide
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : (
-        <span
-          className={cn(
-            "flex w-full min-w-0 items-center gap-1 px-2",
-            name && lead === 0 && "pl-(--space-4)",
-            alignsRight(field) && "justify-end",
-          )}
-        >
-          {label}
-        </span>
-      )}
-      {onColumns && (
-        <span
-          role="separator"
-          aria-orientation="vertical"
-          aria-label={`Width of ${field.name}`}
-          aria-valuenow={col.width}
-          tabIndex={0}
-          onKeyDown={(event) => {
-            if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-            event.preventDefault();
-            event.stopPropagation();
-            widen(col.width + (event.key === "ArrowLeft" ? -16 : 16));
-          }}
-          onPointerDown={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            event.currentTarget.setPointerCapture(event.pointerId);
-            // The name can be wider than it asks for, and is dragged from what it is.
-            start.current = {
-              x: event.clientX,
-              width: event.currentTarget.parentElement?.offsetWidth ?? col.width,
-            };
-          }}
-          onPointerMove={(event) => {
-            if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-            onDrag({
-              path,
-              width: Math.max(72, start.current.width + event.clientX - start.current.x),
-            });
-          }}
-          onPointerUp={(event) => {
-            event.currentTarget.releasePointerCapture(event.pointerId);
-            const by = event.clientX - start.current.x;
-            onDrag(null);
-            if (by !== 0) widen(start.current.width + by);
-          }}
-          className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize outline-none after:absolute after:inset-y-1.5 after:left-1/2 after:w-px after:bg-hair-3 after:opacity-0 group-hover/head:after:opacity-100 focus-visible:after:w-0.5 focus-visible:after:bg-ring focus-visible:after:opacity-100"
-        />
-      )}
-    </div>
-  );
-}
-
-function AddColumn({
-  data,
-  kind,
-  listId,
-  columns,
-  onColumns,
-}: {
-  data: Data;
-  kind: Kind;
-  listId?: string | undefined;
-  columns: Column[];
-  onColumns: (columns: Column[]) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="grid place-items-center">
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger
-          render={
-            <button
-              type="button"
-              aria-label="Add a column"
-              title="Add a column"
-              className="grid size-6 place-items-center rounded-md text-icon outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on) [&_svg]:size-3.5"
-            />
-          }
-        >
-          <Plus />
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-60 p-1">
-          <FieldList
-            data={data}
-            kind={kind}
-            listId={listId}
-            hide={columns.map((column) => column.field)}
-            onPick={(path) => {
-              onColumns([...columns, { field: path }]);
-              setOpen(false);
-            }}
-          />
-        </PopoverContent>
-      </Popover>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------- the foot
-
-function Foot({
-  col,
-  first,
-  lead,
-  values,
-  calc,
-  onCalc,
-}: {
-  col: Col;
-  first: boolean;
-  lead: number;
-  values: Parameters<typeof calculate>[2];
-  calc: Calc | undefined;
-  onCalc: (calc: Calc | undefined) => void;
-}) {
-  return (
-    <div
-      style={first ? { left: lead } : undefined}
-      className={cn("min-w-0", first && "sticky z-10 border-r border-hair bg-panel")}
-    >
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <button
-              type="button"
-              aria-label={`Foot of ${col.field.name}`}
-              className={cn(
-                "group/foot flex h-full w-full min-w-0 items-center gap-1.5 px-2 outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-expanded:bg-(--wash-on)",
-                alignsRight(col.field) && "justify-end",
-              )}
-            />
-          }
-        >
-          {calc ? (
-            <>
-              {(calc === "count" || calc === "average") && (
-                <span className="text-text-3">{CALC_NAME[calc]}</span>
-              )}
-              <span className="truncate font-medium text-foreground tabular-nums">
-                {calculate(col.field, calc, values)}
-              </span>
-            </>
-          ) : (
-            <span className="text-text-3 opacity-0 group-hover/foot:opacity-100 group-focus-visible/foot:opacity-100">
-              Calculate
-            </span>
-          )}
-        </DropdownMenuTrigger>
-        <DropdownMenuContent className="w-40" side="top">
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>{col.field.name}</DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={calc ?? "none"}
-              onValueChange={(next) => onCalc(next === "none" ? undefined : (next as Calc))}
-            >
-              {calcsFor(col.field).map((one) => (
-                <DropdownMenuRadioItem key={one} value={one} closeOnClick>
-                  {CALC_NAME[one]}
-                </DropdownMenuRadioItem>
-              ))}
-              <DropdownMenuRadioItem value="none" closeOnClick>
-                Nothing
-              </DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------- on a phone
-
-/** A phone shows a line for each record: its name, and what the first columns say under it. */
-function Lines({ data, rows, columns, kind, listId, label, after }: TableProps) {
-  const cols = columns.slice(1).flatMap(({ field: path }) => {
-    const field = fieldAt(data, kind, path, listId);
-    return field ? [{ path, field }] : [];
-  });
-  const money = cols.find(({ field }) => field.type === "value" || field.type === "money");
-  const under = cols
-    .filter((col) => col !== money && col.field.type !== "step" && col.field.type !== "email")
-    .slice(0, 2);
-  const step = cols.find(({ field }) => field.type === "step");
-  return (
-    <ul aria-label={label} className="min-h-0 flex-1 overflow-y-auto">
-      {rows.map((row) => (
-        <li key={row.key} className="border-b border-hair">
-          <button
-            type="button"
-            onClick={() => openRecord(row.rec.ref)}
-            className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-          >
-            <RecordMark rec={row.rec} size="md" />
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="flex items-baseline gap-2">
-                <span className="min-w-0 flex-1 truncate text-base font-medium">
-                  {row.rec.name}
-                </span>
-                {money && <Show data={data} row={row} path={money.path} field={money.field} />}
-              </span>
-              <span className="flex min-w-0 items-center gap-3 text-text-2">
-                {under.map(({ path, field }) => {
-                  const value = valueOf(data, row, path);
-                  return value ? (
-                    <span key={path} className="flex min-w-0 shrink-0 items-center last:shrink">
-                      {field.type === "record" ? (
-                        <span className="truncate">{data.records[String(value)]?.name}</span>
-                      ) : (
-                        <Show data={data} row={row} path={path} field={field} />
-                      )}
-                    </span>
-                  ) : null;
-                })}
-              </span>
-              {step && (
-                <span className="truncate text-text-2">
-                  {data.tasks[String(valueOf(data, row, step.path) ?? "")]?.title ?? ""}
-                </span>
-              )}
-            </span>
-          </button>
-        </li>
-      ))}
-      {after}
-    </ul>
-  );
-}

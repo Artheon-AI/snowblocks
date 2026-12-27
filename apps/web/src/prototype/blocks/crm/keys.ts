@@ -1,6 +1,6 @@
-// PROTOTYPE ONLY. The keys of the CRM: / and ⌘F search the page, N adds what the page holds, T a
-// task, C a note, E an email, and ⌘Z takes the last change back. A field that is being typed in
-// keeps its keys.
+// PROTOTYPE ONLY. The keys of the CRM: ⌘F searches the page and / filters it, N adds what the page
+// holds, T a task, C a note, E an email, and ⌘Z takes the last change back. A field that is being
+// typed in keeps its keys.
 import { useEffect } from "react";
 
 import { store } from "../../state";
@@ -12,13 +12,19 @@ import { openRecord, parseAt } from "../../nav";
 const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable ||
+    // In a cell of a table that can be changed, letters are the new value.
+    target.closest("[data-typing]") !== null ||
     target.closest("input:not([type=checkbox]), textarea, [cmdk-input]") !== null);
 
 /** The record in front: in the panel, or the page itself. */
 const inFront = (): string | undefined => {
   const { at, peek } = store.get();
   const place = parseAt(at);
-  const ref = peek ?? (place.kind === "block" ? place.record : undefined);
+  const ref =
+    peek ??
+    (place.kind === "block" ? place.record : undefined) ??
+    // Going through the day's tasks has a record beside them.
+    document.querySelector<HTMLElement>("[data-front]")?.dataset.front;
   return ref && /^(company|person|deal):/.test(ref) ? ref : undefined;
 };
 
@@ -28,6 +34,8 @@ const tell = (what: string) => window.dispatchEvent(new CustomEvent("crm-do", { 
 export function useCrmKeys(section: string): void {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      // A record over a page listens too, and one of them is enough.
+      if (event.defaultPrevented) return;
       const { overlay, settings } = store.get();
       if (overlay !== null || settings !== null) return;
       const command = event.metaKey || event.ctrlKey;
@@ -36,7 +44,8 @@ export function useCrmKeys(section: string): void {
         event.preventDefault();
         event.stopPropagation();
       };
-      if (command && key === "z" && !event.shiftKey && !typing(event.target)) {
+      const inCell = event.target instanceof HTMLElement && event.target.matches("[data-crm-grid]");
+      if (command && key === "z" && !event.shiftKey && (inCell || !typing(event.target))) {
         done();
         undoLast();
         return;
@@ -53,16 +62,15 @@ export function useCrmKeys(section: string): void {
       if (command || event.altKey || typing(event.target)) return;
       if (event.key === "/" && searches) {
         done();
-        window.dispatchEvent(new Event("crm-search"));
+        window.dispatchEvent(new Event("crm-filter"));
       } else if (key === "n") {
         done();
-        openWindow(
-          section === "tasks"
-            ? "new-task"
-            : section === "notes"
-              ? "new-note"
-              : `new-${KIND_NAME[kindOnPage(section, crm())].one}`,
-        );
+        // These two have their own place for a new one, right on the page.
+        if ((section === "tasks" || section === "notes") && !ref)
+          window.dispatchEvent(new Event("crm-new"));
+        else if (section === "tasks" || section === "notes")
+          openWindow(section === "tasks" ? "new-task" : "new-note");
+        else openWindow(`new-${KIND_NAME[kindOnPage(section, crm())].one}`);
       } else if (key === "t") {
         done();
         if (ref) tell("task");
@@ -70,7 +78,7 @@ export function useCrmKeys(section: string): void {
       } else if (key === "c") {
         done();
         if (ref) tell("note");
-        else openWindow("new-note");
+        else openWindow("new-note", section.startsWith("list-") ? { list: section.slice(5) } : {});
       } else if (key === "e" && ref) {
         done();
         tell("email");
@@ -80,7 +88,9 @@ export function useCrmKeys(section: string): void {
         document.activeElement === document.body
       ) {
         // Nothing has the focus yet, so the first row or card gets it.
-        const first = document.querySelector<HTMLElement>("main [role=grid], main [data-card]");
+        const first = document.querySelector<HTMLElement>(
+          "main [role=grid], main [data-card], main [data-task-row]",
+        );
         if (!first) return;
         done();
         first.focus();

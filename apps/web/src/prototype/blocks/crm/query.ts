@@ -88,6 +88,7 @@ export const passes = (data: Data, row: Row, filter: Filter): boolean => {
   const field = fieldAt(data, row.rec.kind, filter.field, row.list?.id);
   if (!field) return true;
   const value = valueOf(data, row, filter.field);
+  if (filter.orEmpty && blank(value)) return true;
   return TEST[filter.op](
     value,
     filter.value,

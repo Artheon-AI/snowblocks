@@ -251,6 +251,8 @@ export function valueOf(data: Data, row: Row, path: string): Value {
       return rec.name;
     case "created":
       return rec.created.slice(0, 10);
+    case "by":
+      return rec.by.name;
     case "last":
       return around(data, rec.ref).last;
     case "next":

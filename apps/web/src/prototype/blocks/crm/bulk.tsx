@@ -1,10 +1,12 @@
-// PROTOTYPE ONLY. The bar over the foot of a table once rows are ticked.
+// PROTOTYPE ONLY. The bar over the foot of a table once rows are ticked. Everything on it says for
+// how many records it is, and every change is one, so one undo.
 import {
   Download,
   GitMerge,
   ListPlus,
   ListX,
   PencilLine,
+  Plus,
   Trash2,
   UserRound,
   X,
@@ -13,28 +15,31 @@ import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Button } from "../../ui/button";
+import { Input } from "../../ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover";
 import { deleteAll, moveDeals, openWindow, told } from "./actions";
+import { changeOf, writable } from "./cells";
 import { valueOf, type Row } from "./derive";
+import { FieldList, pathsOf } from "./field-list";
+import { Stars } from "./fields";
 import {
   addToList,
   KIND_NAME,
   removeFromList,
-  setFieldOfMany,
-  setListValue,
+  setCells,
   type Column,
   type Data,
+  type Field,
   type Kind,
+  type Money,
   type Value,
 } from "./model";
-import { memberChoices, optionChoices, Pick, PickDay, PickRecord, type Choice } from "./pickers";
-import { fieldAt, fieldsOf } from "./schema";
-import { exportOf } from "./values";
-import { Input } from "../../ui/input";
-import { readValue } from "./values";
+import { memberChoices, optionChoices, Pick, PickDay, PickMoney, PickRecord } from "./pickers";
+import { fieldAt, NO_MONEY } from "./schema";
+import { exportOf, readValue } from "./values";
 
 const count = (kind: Kind, many: number) =>
-  `${String(many)} ${many === 1 ? KIND_NAME[kind].one : KIND_NAME[kind].many}`;
+  `${many.toLocaleString("en-GB")} ${many === 1 ? KIND_NAME[kind].one : KIND_NAME[kind].many}`;
 
 function Tool({
   icon,
@@ -49,104 +54,200 @@ function Tool({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
-        render={<Button variant="ghost" size="sm" aria-label={label} className="font-normal" />}
+        render={
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={label}
+            title={label}
+            className="font-normal max-sm:size-10"
+          />
+        }
       >
         {icon}
         <span className="@max-3xl:hidden">{label}</span>
       </PopoverTrigger>
-      <PopoverContent side="top" align="start" className="w-60 p-1">
+      <PopoverContent side="top" align="start" className="w-64 p-1">
         {children(() => setOpen(false))}
       </PopoverContent>
     </Popover>
   );
 }
 
+/** Asks for one value of a field, the same way a cell does. */
+function NewValue({ field, save }: { field: Field; save: (value: Value) => void }) {
+  const [text, setText] = useState("");
+  const [wrong, setWrong] = useState(false);
+  const [many, setMany] = useState<string[]>([]);
+  const [money, setMoney] = useState<Money>(NO_MONEY);
+  const done = (
+    <div className="flex justify-end p-1.5">
+      <Button size="sm" onClick={() => save(many)}>
+        Change
+      </Button>
+    </div>
+  );
+  switch (field.type) {
+    case "date":
+      return (
+        <div className="p-1.5">
+          <PickDay value={undefined} onPick={save} />
+        </div>
+      );
+    case "user":
+    case "select":
+    case "status":
+      return (
+        <Pick
+          choices={field.type === "user" ? memberChoices() : optionChoices(field.options)}
+          value={[]}
+          clear={
+            field.type === "status" ? undefined : field.type === "user" ? "Nobody" : "Leave empty"
+          }
+          onPick={([id]) => save(id ?? null)}
+        />
+      );
+    case "check":
+      return (
+        <Pick
+          choices={[
+            { id: "yes", name: "Yes" },
+            { id: "no", name: "No" },
+          ]}
+          value={[]}
+          onPick={([id]) => save(id === "yes")}
+        />
+      );
+    case "rating":
+      return (
+        <Pick
+          choices={[1, 2, 3, 4, 5].map((stars) => ({
+            id: String(stars),
+            name: "",
+            mark: <Stars value={stars} />,
+          }))}
+          value={[]}
+          clear="Leave empty"
+          onPick={([id]) => save(Number(id) || null)}
+        />
+      );
+    case "multi":
+      return (
+        <>
+          <Pick many choices={optionChoices(field.options)} value={many} onPick={setMany} />
+          {done}
+        </>
+      );
+    case "record":
+      return (
+        <PickRecord
+          kind={field.to ?? "company"}
+          value={[]}
+          onPick={(refs) => save(refs[0] ?? null)}
+        />
+      );
+    case "records":
+      return (
+        <>
+          <PickRecord many kind={field.to ?? "person"} value={many} onPick={setMany} />
+          {done}
+        </>
+      );
+    case "value":
+      return (
+        <div className="p-1.5">
+          <PickMoney value={money} onChange={setMoney} onDone={() => save(money)} />
+        </div>
+      );
+    default:
+      return (
+        <form
+          className="flex gap-2 p-1.5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const value = readValue(field, text);
+            if (value === undefined) setWrong(true);
+            else save(value);
+          }}
+        >
+          <Input
+            autoFocus
+            aria-label={field.name}
+            aria-invalid={wrong || undefined}
+            placeholder={field.name}
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value);
+              setWrong(false);
+            }}
+          />
+          <Button type="submit">{text.trim() ? "Change" : "Empty"}</Button>
+        </form>
+      );
+  }
+}
+
 /** One field first, then its new value for every ticked record. */
 function EditField({
   data,
   kind,
-  refs,
+  rows,
   listId,
   close,
 }: {
   data: Data;
   kind: Kind;
-  refs: string[];
+  rows: Row[];
   listId?: string | undefined;
   close: () => void;
 }) {
   const [path, setPath] = useState<string | null>(null);
-  const [text, setText] = useState("");
-  const list = listId ? data.lists[listId] : undefined;
-  const paths = [
-    ...(list ? ["list.stage", ...list.fields.map((entry) => `list.${entry.id}`)] : []),
-    ...fieldsOf(data, kind)
-      .filter((entry) => !entry.computed && entry.id !== "name")
-      .map((entry) => entry.id),
-  ];
   const field = path ? fieldAt(data, kind, path, listId) : undefined;
-  const save = (value: Value) => {
-    if (!path || !field || value === undefined) return;
-    close();
-    if (path === "stage") return moveDeals(refs, String(value));
-    const commit =
-      path.startsWith("list.") && list
-        ? setListValue(list.id, refs, path.slice(5), value)
-        : setFieldOfMany(refs, path, value);
-    told(`${field.name} changed for ${count(kind, refs.length)}`, commit);
-  };
-  if (!field)
+  if (!path || !field)
     return (
-      <Pick
-        search
+      <FieldList
+        data={data}
+        kind={kind}
+        listId={listId}
         placeholder="Which field"
-        choices={paths.flatMap((id): Choice[] => {
-          const found = fieldAt(data, kind, id, listId);
-          return found ? [{ id, name: found.name }] : [];
-        })}
-        value={[]}
-        onPick={([id]) => id && setPath(id)}
+        hide={pathsOf(data, kind, listId)
+          .filter(
+            ({ path: one, field: known }) =>
+              known.computed || one === "name" || (one.includes(".") && !one.startsWith("list.")),
+          )
+          .map((one) => one.path)}
+        onPick={setPath}
       />
     );
-  if (field.type === "date")
-    return (
-      <div className="p-1.5">
-        <PickDay value={undefined} onPick={save} />
-      </div>
+  const save = (value: Value) => {
+    if (value === undefined) return;
+    close();
+    if (path === "stage")
+      return moveDeals(
+        rows.map((row) => row.rec.ref),
+        String(value),
+      );
+    const can = rows.filter((row) => writable(data, row, path, field));
+    const left = rows.length - can.length;
+    const commit = setCells(
+      `Changed ${field.name.toLowerCase()} of ${count(kind, can.length)}`,
+      can.map((row) => changeOf(data, row, path, value)),
     );
-  if (field.type === "user" || field.type === "select" || field.type === "status")
-    return (
-      <Pick
-        choices={field.type === "user" ? memberChoices() : optionChoices(field.options)}
-        value={[]}
-        onPick={([id]) => save(id ?? null)}
-      />
+    told(
+      `${field.name} changed for ${count(kind, can.length)}`,
+      commit,
+      left > 0
+        ? `${count(kind, left)} have the ${field.name.toLowerCase()} of the company`
+        : undefined,
     );
-  if (field.type === "record" || field.type === "records")
-    return (
-      <PickRecord
-        kind={field.to ?? "company"}
-        value={[]}
-        onPick={(picked) => save(field.type === "records" ? picked : (picked[0] ?? null))}
-      />
-    );
+  };
   return (
-    <form
-      className="flex gap-2 p-1.5"
-      onSubmit={(event) => {
-        event.preventDefault();
-        save(readValue(field, text));
-      }}
-    >
-      <Input
-        autoFocus
-        aria-label={field.name}
-        placeholder={field.name}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-      />
-      <Button type="submit">Change</Button>
-    </form>
+    <>
+      <p className="px-2 py-1.5 text-text-2">
+        {field.name} of {count(kind, rows.length)}
+      </p>
+      <NewValue field={field} save={save} />
+    </>
   );
 }
 
@@ -184,6 +285,8 @@ export function BulkBar({
   data,
   kind,
   rows,
+  all = [],
+  onAll,
   columns,
   listId,
   name,
@@ -193,6 +296,9 @@ export function BulkBar({
   kind: Kind;
   /** The ticked ones. */
   rows: Row[];
+  /** Everything the view shows, of which all can be ticked at once. */
+  all?: Row[];
+  onAll?: () => void;
   columns: Column[];
   listId?: string | undefined;
   name: string;
@@ -201,20 +307,26 @@ export function BulkBar({
   if (rows.length === 0) return null;
   const refs = rows.map((row) => row.rec.ref);
   const lists = Object.values(data.lists).filter((list) => list.of === kind && list.id !== listId);
+  const plain = "font-normal max-sm:size-10";
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-(--th-h) z-30 flex justify-center px-3 pb-3">
       <div
         role="toolbar"
         aria-label="Ticked rows"
-        className="surface-pop pop-in pointer-events-auto flex max-w-full items-center gap-0.5 rounded-xl p-1"
+        className="surface-pop pop-in pointer-events-auto flex max-w-full items-center gap-0.5 rounded-xl p-1 max-sm:flex-wrap max-sm:justify-center"
       >
         <span className="px-2 font-medium whitespace-nowrap tabular-nums">
-          {rows.length} ticked
+          {rows.length.toLocaleString("en-GB")} ticked
         </span>
+        {onAll && rows.length > 1 && rows.length < all.length && (
+          <Button variant="ghost" size="sm" className="font-normal text-text-2" onClick={onAll}>
+            Tick all {all.length.toLocaleString("en-GB")}
+          </Button>
+        )}
         <span aria-hidden className="mx-1 h-4 w-px bg-hair-2" />
         <Tool icon={<PencilLine />} label="Edit a field">
           {(close) => (
-            <EditField data={data} kind={kind} refs={refs} listId={listId} close={close} />
+            <EditField data={data} kind={kind} rows={rows} listId={listId} close={close} />
           )}
         </Tool>
         <Tool icon={<UserRound />} label="Assign">
@@ -222,45 +334,78 @@ export function BulkBar({
             <Pick
               choices={memberChoices()}
               value={[]}
+              clear="Nobody"
               onPick={([id]) => {
                 close();
-                if (id)
-                  told(`${count(kind, refs.length)} assigned`, setFieldOfMany(refs, "owner", id));
+                told(
+                  id
+                    ? `${count(kind, refs.length)} assigned`
+                    : `${count(kind, refs.length)} without an owner`,
+                  setCells(
+                    `Assigned ${count(kind, refs.length)}`,
+                    refs.map((ref) => ({ ref, field: "owner", value: id ?? null })),
+                  ),
+                );
               }}
             />
           )}
         </Tool>
         <Tool icon={<ListPlus />} label="Add to a list">
-          {(close) =>
-            lists.length > 0 ? (
-              <Pick
-                choices={lists.map((list) => ({ id: list.id, name: list.name }))}
-                value={[]}
-                onPick={([id]) => {
-                  close();
-                  if (id) told(`Added to ${data.lists[id]?.name ?? ""}`, addToList(id, refs));
-                }}
-              />
-            ) : (
+          {(close) => (
+            <>
+              {lists.length > 0 && (
+                <Pick
+                  choices={lists.map((list) => {
+                    const there = list.entries.filter((entry) => refs.includes(entry.ref)).length;
+                    return {
+                      id: list.id,
+                      name: list.name,
+                      note: there ? `${String(there)} there` : "",
+                    };
+                  })}
+                  value={[]}
+                  onPick={([id]) => {
+                    const list = id ? data.lists[id] : undefined;
+                    close();
+                    if (!list) return;
+                    const has = new Set(list.entries.map((entry) => entry.ref));
+                    const fresh = refs.filter((ref) => !has.has(ref));
+                    if (fresh.length === 0) {
+                      toast(`All of them are in ${list.name} already`);
+                      return;
+                    }
+                    told(
+                      `${count(kind, fresh.length)} added to ${list.name}`,
+                      addToList(list.id, fresh),
+                      fresh.length < refs.length
+                        ? `${String(refs.length - fresh.length)} were there already`
+                        : undefined,
+                    );
+                  }}
+                />
+              )}
               <Button
                 variant="ghost"
-                className="justify-start font-normal"
+                size="sm"
+                className="w-full justify-start font-normal"
                 onClick={() => {
                   close();
                   openWindow("new-list", { kind, refs });
                 }}
               >
+                <Plus data-icon="inline-start" />
                 New list of these
               </Button>
-            )
-          }
+            </>
+          )}
         </Tool>
         {refs.length === 2 && kind !== "deal" && (
           <Button
             variant="ghost"
             size="sm"
-            className="font-normal"
+            className={plain}
             aria-label="Merge"
+            title="Merge"
             onClick={() => openWindow("merge", { refs })}
           >
             <GitMerge />
@@ -270,36 +415,41 @@ export function BulkBar({
         <Button
           variant="ghost"
           size="sm"
-          className="font-normal"
+          className={plain}
           aria-label="Export"
+          title="Export"
           onClick={() => exportRows(data, rows, columns, kind, name)}
         >
           <Download />
           <span className="@max-3xl:hidden">Export</span>
         </Button>
-        {listId ? (
+        {listId && (
           <Button
             variant="ghost"
             size="sm"
-            className="font-normal"
+            className={plain}
             aria-label="Remove from this list"
+            title="Remove from this list"
             onClick={() => {
               clear();
               told(
-                `Removed from ${data.lists[listId]?.name ?? "the list"}`,
+                `${count(kind, refs.length)} left ${data.lists[listId]?.name ?? "the list"}`,
                 removeFromList(listId, refs),
+                "Still in the CRM.",
               );
             }}
           >
             <ListX />
             <span className="@max-3xl:hidden">Remove from list</span>
           </Button>
-        ) : (
+        )}
+        {!listId && (
           <Button
             variant="ghost"
             size="sm"
-            className="font-normal"
+            className={plain}
             aria-label="Delete"
+            title="Delete"
             onClick={() => {
               clear();
               deleteAll(refs);
@@ -310,7 +460,13 @@ export function BulkBar({
           </Button>
         )}
         <span aria-hidden className="mx-1 h-4 w-px bg-hair-2" />
-        <Button variant="ghost" size="icon-sm" aria-label="Untick all" onClick={clear}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Untick all"
+          title="Untick all  Esc"
+          onClick={clear}
+        >
           <X />
         </Button>
       </div>

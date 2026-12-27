@@ -1,12 +1,18 @@
-// PROTOTYPE ONLY. Two records become one. Where they differ, a press chooses which value wins.
-import { useState } from "react";
+// PROTOTYPE ONLY. Two records become one. They stand side by side: the first is kept, and where the
+// two differ a press chooses which value stays. What comes along is counted before it happens.
+import { ArrowLeftRight } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
 import { closeOverlay, openRecord } from "../../../nav";
 import { FormWindow } from "../../../shared/form-window";
 import { store } from "../../../state";
-import { told, type Ask } from "../actions";
+import { Button } from "../../../ui/button";
+import { openWindow, told, type Ask } from "../actions";
+import { fullDate } from "../dates";
+import { around } from "../derive";
+import { Show } from "../fields";
 import { FormField } from "../form";
 import { RecordMark } from "../marks";
 import {
@@ -17,35 +23,72 @@ import {
   recordIn,
   same,
   useCrm,
+  type Field,
+  type Rec,
   type Value,
 } from "../model";
 import { fieldsOf } from "../schema";
-import { textOf } from "../values";
+
+const GRID = "grid grid-cols-2 gap-x-1.5 sm:grid-cols-[7.5rem_1fr_1fr]";
 
 export function MergeWindow({ ask }: { ask: Ask }) {
   const data = useCrm();
-  const [first, second] = ask.refs ?? [];
-  const [other, setOther] = useState<Value>(second);
+  const [refs, setRefs] = useState<(string | undefined)[]>(ask.refs ?? []);
   const [picked, setPicked] = useState<Record<string, "kept" | "gone">>({});
-  const kept = recordIn(data, first);
-  const gone = recordIn(data, typeof other === "string" ? other : undefined);
+  const kept = recordIn(data, refs[0]);
+  const other = recordIn(data, refs[1]);
+  const gone = other && other.ref !== kept?.ref ? other : undefined;
   if (!kept) return null;
   const kind = kindOf(kept.ref);
+  const { one, many } = KIND_NAME[kind];
+  const at = (rec: Rec, id: string): Value => (id === "name" ? rec.name : rec.values[id]);
   const fields = fieldsOf(data, kind).filter((field) => !field.computed);
-  const at = (rec: typeof kept, id: string): Value => (id === "name" ? rec.name : rec.values[id]);
-  const differ = gone
-    ? fields.filter((field) => {
-        const [a, b] = [at(kept, field.id), at(gone, field.id)];
-        return !blank(a) && !blank(b) && !same(a, b);
-      })
+  // Both say something else, or only the one that goes says anything at all.
+  const differ = fields.filter(
+    (field) =>
+      gone &&
+      !blank(at(kept, field.id)) &&
+      !blank(at(gone, field.id)) &&
+      !same(at(kept, field.id), at(gone, field.id)),
+  );
+  const filled = fields.filter(
+    (field) => gone && blank(at(kept, field.id)) && !blank(at(gone, field.id)),
+  );
+  const theirs = gone && around(data, gone.ref);
+  const lists = theirs?.lists.map(({ list }) => list.name) ?? [];
+  const along = theirs
+    ? (
+        [
+          [theirs.contacts.length, "contact", "contacts"],
+          [theirs.deals.length, "deal", "deals"],
+          [theirs.emails.length, "email", "emails"],
+          [theirs.meetings.length, "meeting", "meetings"],
+          [theirs.notes.length, "note", "notes"],
+          [theirs.tasks.length, "task", "tasks"],
+          [theirs.files.length, "file", "files"],
+        ] as const
+      )
+        .filter(([count]) => count > 0)
+        .map(([count, single, several]) => `${String(count)} ${count === 1 ? single : several}`)
     : [];
+  const leave = () => {
+    if (ask.name === "duplicates") openWindow("duplicates", { kind });
+    else closeOverlay();
+  };
+  const said = (rec: Rec, field: Field): ReactNode =>
+    field.id === "name" ? (
+      <span className="truncate">{rec.name}</span>
+    ) : (
+      <Show plain data={data} row={{ key: rec.ref, rec }} path={field.id} field={field} />
+    );
   return (
     <FormWindow
-      title={`Merge ${KIND_NAME[kind].many}`}
+      wide
+      title={`Merge two ${many}`}
       submit="Merge"
-      close={closeOverlay}
+      close={leave}
       onSubmit={() => {
-        if (!gone || gone.ref === kept.ref) return;
+        if (!gone) return;
         const values = Object.fromEntries(
           differ
             .filter((field) => picked[field.id] === "gone" && field.id !== "name")
@@ -54,70 +97,112 @@ export function MergeWindow({ ask }: { ask: Ask }) {
         const commit = mergeRecords(
           kept.ref,
           gone.ref,
-          values,
+          // What the kept one lacks comes from the other.
+          {
+            ...Object.fromEntries(filled.map((field) => [field.id, gone.values[field.id]])),
+            ...values,
+          },
           picked.name === "gone" ? gone.name : kept.name,
         );
         const open = store.get().peek === gone.ref;
-        closeOverlay();
+        leave();
         if (open) openRecord(kept.ref);
         told(`${gone.name} is part of ${kept.name} now`, commit);
       }}
     >
-      {!second && (
+      {ask.refs?.[1] === undefined && (
         <FormField
           kind="deal"
           field={{ id: "with", name: `Merge ${kept.name} with`, type: "record", to: kind }}
-          value={other}
-          onChange={setOther}
-          placeholder={`Choose a ${KIND_NAME[kind].one}`}
+          value={refs[1]}
+          onChange={(ref) => setRefs([kept.ref, typeof ref === "string" ? ref : undefined])}
+          placeholder={`Choose a ${one}`}
         />
       )}
-      {gone && gone.ref === kept.ref && <p className="text-destructive">Choose another one.</p>}
-      {gone && gone.ref !== kept.ref && (
-        <div className="flex max-h-[50dvh] flex-col overflow-y-auto">
-          {differ.length === 0 && (
-            <p className="text-text-2">Nothing differs. What one lacks comes from the other.</p>
-          )}
+      {other && !gone && (
+        <p role="alert" className="text-destructive">
+          Choose another one.
+        </p>
+      )}
+      {gone && (
+        <div className="flex max-h-[62dvh] flex-col overflow-y-auto">
+          <div className={cn(GRID, "sticky top-0 z-10 items-end bg-popover pb-(--space-2)")}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="-ml-2 justify-self-start font-normal text-text-2 max-sm:col-span-2"
+              onClick={() => {
+                setRefs([gone.ref, kept.ref]);
+                setPicked({});
+              }}
+            >
+              <ArrowLeftRight data-icon="inline-start" />
+              Swap
+            </Button>
+            {[kept, gone].map((rec, index) => (
+              <div key={rec.ref} className="flex min-w-0 items-center gap-2 px-2">
+                <RecordMark rec={rec} size="md" />
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate font-medium">
+                    {index === 0 ? "Stays" : "Goes into it"}
+                  </span>
+                  <span className="truncate text-xs text-text-2">
+                    Since {fullDate(rec.created)}
+                  </span>
+                </span>
+              </div>
+            ))}
+          </div>
           {differ.map((field) => (
             <div
               key={field.id}
               role="radiogroup"
               aria-label={field.name}
-              className="flex flex-col gap-1 border-b border-hair py-(--space-2) first:pt-0"
+              className={cn(GRID, "items-center border-t border-hair py-1")}
             >
-              <span className="text-text-2">
-                {field.name === KIND_NAME[kind].one ? "Name" : field.name}
+              <span className="truncate text-text-2 max-sm:col-span-2 max-sm:px-2 max-sm:text-xs">
+                {field.id === "name" ? "Name" : field.name}
               </span>
-              <div className="grid grid-cols-2 gap-1.5">
-                {(["kept", "gone"] as const).map((side) => {
-                  const rec = side === "kept" ? kept : gone;
-                  const on = (picked[field.id] ?? "kept") === side;
-                  return (
-                    <button
-                      key={side}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
-                      onClick={() => setPicked({ ...picked, [field.id]: side })}
-                      className={cn(
-                        "flex min-h-(--ctl) min-w-0 items-center gap-2 rounded-lg px-2 text-left outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring",
-                        on
-                          ? "bg-(--wash-press) font-medium hover:bg-(--wash-press)"
-                          : "text-text-2",
-                      )}
-                    >
-                      {field.id === "name" && <RecordMark rec={rec} />}
-                      <span className="truncate">
-                        {field.id === "name" ? rec.name : textOf(data, field, at(rec, field.id))}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+              {(["kept", "gone"] as const).map((side) => {
+                const on = (picked[field.id] ?? "kept") === side;
+                return (
+                  <button
+                    key={side}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => setPicked({ ...picked, [field.id]: side })}
+                    className={cn(
+                      "flex min-h-(--ctl) min-w-0 items-center gap-2 rounded-lg px-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      on
+                        ? "bg-(--wash-press) font-medium"
+                        : "text-text-3 line-through decoration-text-3/50 hover:bg-(--wash-hover)",
+                    )}
+                  >
+                    {said(side === "kept" ? kept : gone, field)}
+                  </button>
+                );
+              })}
             </div>
           ))}
-          <p className="pt-(--space-3) text-pretty text-text-2">
-            Emails, notes, tasks, files and deals of both come together.
+          {filled.map((field) => (
+            <div key={field.id} className={cn(GRID, "items-center border-t border-hair py-1")}>
+              <span className="truncate text-text-2 max-sm:col-span-2 max-sm:px-2 max-sm:text-xs">
+                {field.name}
+              </span>
+              <span className="px-2 text-text-3">Empty</span>
+              <span className="flex min-h-(--ctl) min-w-0 items-center rounded-lg bg-(--wash-press) px-2 font-medium">
+                {said(gone, field)}
+              </span>
+            </div>
+          ))}
+          <p className="border-t border-hair pt-(--space-3) text-pretty text-text-2">
+            {differ.length + filled.length === 0 && "The two say the same. "}
+            {along.length > 0
+              ? `${along.join(", ")} ${along.length === 1 && along[0]?.startsWith("1 ") ? "comes" : "come"} along.`
+              : `Nothing else hangs on ${gone.name}.`}
+            {lists.length > 0 && ` It keeps its place in ${lists.join(" and ")}.`}
           </p>
         </div>
       )}

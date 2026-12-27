@@ -1,8 +1,10 @@
 // PROTOTYPE ONLY. The page of one list: some companies, contacts or deals that go through stages
 // of the list's own.
-import { List, MoreHorizontal, Plus } from "lucide-react";
+import { ClipboardPaste, List, MoreHorizontal, PencilLine, Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
 
 import { go } from "../../nav";
+import { Question } from "../../shared/form-window";
 import { Button } from "../../ui/button";
 import {
   DropdownMenu,
@@ -14,63 +16,33 @@ import {
 } from "../../ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover";
 import { openWindow, told } from "./actions";
-import { valueOf, type Row } from "./derive";
 import { Nothing } from "./empty";
-import { Show } from "./fields";
-import { RecordMark } from "./marks";
-import { addToList, deleteList, KIND_NAME, removeFromList, useCrm, type CrmList } from "./model";
+import {
+  addToList,
+  blank,
+  deleteList,
+  KIND_NAME,
+  recordIn,
+  removeFromList,
+  useCrm,
+  type CrmList,
+} from "./model";
+import { PageMore } from "./page-more";
 import { PickRecord } from "./pickers";
 import { RecordsPage } from "./records-page";
-import { fieldAt } from "./schema";
-
-function ListCard({ row }: { row: Row }) {
-  const data = useCrm();
-  const { rec, list } = row;
-  const company = rec.kind === "person" ? fieldAt(data, "person", "company") : undefined;
-  const shown = (list?.fields ?? []).flatMap((entry) => {
-    const path = `list.${entry.id}`;
-    const field = fieldAt(data, rec.kind, path, list?.id);
-    const value = valueOf(data, row, path);
-    return field && value ? [{ path, field, name: entry.name }] : [];
-  });
-  return (
-    <>
-      <div className="flex items-center gap-2">
-        <RecordMark rec={rec} />
-        <span className="min-w-0 flex-1 truncate font-medium">{rec.name}</span>
-      </div>
-      {company && valueOf(data, row, "company") ? (
-        <span className="flex min-w-0 text-text-2">
-          <Show data={data} row={row} path="company" field={company} />
-        </span>
-      ) : null}
-      {shown.length > 0 && (
-        <dl className="flex flex-col gap-1">
-          {shown.map(({ path, field, name }) => (
-            <div key={path} className="flex min-w-0 gap-2">
-              <dt className="shrink-0 text-text-2">{name}</dt>
-              <dd className="flex min-w-0 items-center">
-                <Show data={data} row={row} path={path} field={field} />
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
-    </>
-  );
-}
 
 function AddTo({ list }: { list: CrmList }) {
+  const data = useCrm();
+  const [open, setOpen] = useState(false);
   const has = list.entries.map((entry) => entry.ref);
+  const { many } = KIND_NAME[list.of];
   return (
-    <Popover>
-      <PopoverTrigger
-        render={<Button size="sm" aria-label={`Add ${KIND_NAME[list.of].many}`} className="ml-1" />}
-      >
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger render={<Button size="sm" aria-label={`Add ${many}`} className="ml-1" />}>
         <Plus data-icon="inline-start" />
-        <span className="@max-lg:hidden">Add {KIND_NAME[list.of].many}</span>
+        <span className="@max-lg:hidden">Add {many}</span>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 p-1">
+      <PopoverContent align="end" className="w-72 gap-0 p-1">
         <PickRecord
           kind={list.of}
           many
@@ -79,16 +51,61 @@ function AddTo({ list }: { list: CrmList }) {
             const added = refs.filter((ref) => !has.includes(ref));
             const gone = has.filter((ref) => !refs.includes(ref));
             if (added.length > 0) addToList(list.id, added);
-            if (gone.length > 0) removeFromList(list.id, gone);
+            if (gone.length > 0)
+              told(
+                `${recordIn(data, gone[0])?.name ?? ""} left ${list.name}`,
+                removeFromList(list.id, gone),
+                "Still in the CRM.",
+              );
           }}
         />
+        <div className="mt-1 border-t border-hair pt-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-full justify-start font-normal"
+            onClick={() => openWindow("paste", { kind: list.of, list: list.id })}
+          >
+            <ClipboardPaste data-icon="inline-start" />
+            Paste several
+          </Button>
+        </div>
       </PopoverContent>
     </Popover>
   );
 }
 
+/** Says what goes with a list, and what does not. */
+function DeleteList({ list, close }: { list: CrmList; close: () => void }) {
+  const { one, many } = KIND_NAME[list.of];
+  const count = list.entries.length;
+  const filled = list.fields.filter((field) =>
+    list.entries.some((entry) => !blank(entry.values[field.id])),
+  );
+  return (
+    <Question
+      destructive
+      title={`Delete the list ${list.name}?`}
+      text={
+        count === 0
+          ? "Nothing is in it."
+          : `Its stages${filled.length > 0 ? ` and ${filled.map((field) => `“${field.name}”`).join(", ")}` : ""} are lost. The ${String(count)} ${count === 1 ? one : many} stay in the CRM.`
+      }
+      action="Delete list"
+      close={close}
+      onConfirm={() => {
+        close();
+        const commit = deleteList(list.id);
+        go(`b/crm/${KIND_NAME[list.of].page}`);
+        told(`${list.name} is deleted`, commit);
+      }}
+    />
+  );
+}
+
 export function ListPage({ id }: { id: string }) {
   const data = useCrm();
+  const [asking, setAsking] = useState(false);
   const list = data.lists[id];
   if (!list)
     return (
@@ -98,50 +115,52 @@ export function ListPage({ id }: { id: string }) {
         </Button>
       </Nothing>
     );
+  const { many } = KIND_NAME[list.of];
+  const menu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={<Button variant="ghost" size="icon-sm" aria-label="More for this list" />}
+      >
+        <MoreHorizontal />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        <DropdownMenuGroup>
+          <DropdownMenuItem onClick={() => openWindow("edit-list", { list: id })}>
+            <PencilLine /> Name and stages
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <PageMore page={`list-${id}`} />
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onClick={() => setAsking(true)}>
+          <Trash2 /> Delete the list
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
   return (
-    <RecordsPage
-      key={id}
-      page={`list-${id}`}
-      card={(row) => <ListCard row={row} />}
-      actions={
-        <>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={<Button variant="ghost" size="icon-sm" aria-label="More for this list" />}
-            >
-              <MoreHorizontal />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-44">
-              <DropdownMenuGroup>
-                <DropdownMenuItem onClick={() => openWindow("edit-list", { list: id })}>
-                  Name and stages
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                variant="destructive"
-                onClick={() => {
-                  const commit = deleteList(id);
-                  go("b/crm/companies");
-                  told(`${list.name} is deleted`, commit, "Its records stay in the CRM.");
-                }}
-              >
-                Delete the list
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <AddTo list={list} />
-        </>
-      }
-      empty={
-        <Nothing
-          icon={<List />}
-          title={`Nobody is in ${list.name} yet`}
-          text="Add records here, or tick rows in a table and choose Add to a list."
-        >
-          <AddTo list={list} />
-        </Nothing>
-      }
-    />
+    <>
+      <RecordsPage
+        key={id}
+        page={`list-${id}`}
+        actions={
+          <>
+            {menu}
+            <AddTo list={list} />
+          </>
+        }
+        empty={
+          <Nothing
+            icon={<List />}
+            title={`${list.name} is empty`}
+            text={`Pick ${many} for it. They stay in ${many.charAt(0).toUpperCase()}${many.slice(1)} too.`}
+          >
+            <AddTo list={list} />
+            {menu}
+          </Nothing>
+        }
+      />
+      {asking && <DeleteList list={list} close={() => setAsking(false)} />}
+    </>
   );
 }

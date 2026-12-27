@@ -11,7 +11,6 @@ import {
   type Filter,
   type Op,
   type PageId,
-  type Rec,
   type Sort,
   type Value,
   type View,
@@ -143,7 +142,3 @@ export function rowsFor(data: Data, view: View, search = ""): Row[] {
   );
   return sorted(data, rows, view.sort);
 }
-
-/** Records by name, for a picker. */
-export const namedLike = (records: Rec[], query: string): Rec[] =>
-  records.filter((rec) => rec.name.toLowerCase().includes(query.trim().toLowerCase()));

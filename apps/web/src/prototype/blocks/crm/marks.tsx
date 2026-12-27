@@ -8,16 +8,7 @@ import { cn } from "@/lib/utils";
 import { KNOWN_BLOCKS, PEOPLE } from "../../data";
 import { openRecord } from "../../nav";
 import { ActorAvatar, BlockIcon } from "../../shared/identity";
-import {
-  recordIn,
-  stageOf,
-  useCrm,
-  type Data,
-  type Option,
-  type Rec,
-  type Tone,
-  type Who,
-} from "./model";
+import { recordIn, useCrm, type Option, type Rec, type Tone, type Who } from "./model";
 
 // ---------------------------------------------------------------- colour
 
@@ -219,9 +210,6 @@ export function Actor({ who, size = "sm" }: { who: Who; size?: "sm" | "md" }) {
     </span>
   );
 }
-
-export const stageMark = (data: Data, rec: Rec): Option | undefined =>
-  stageOf(data, rec.values.stage);
 
 /** At the end of a button that opens a choice. */
 export const SelectChevron = () => (

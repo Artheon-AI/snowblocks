@@ -1598,6 +1598,98 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     ],
   },
   {
+    name: "two leads go into the CRM together, and one undo takes both back",
+    query: "at=b/leads/leads",
+    steps: [
+      (page) => page.getByRole("checkbox", { name: "Select Signe Toft" }).click({ timeout: 4000 }),
+      (page) =>
+        page
+          .getByRole("row")
+          .filter({ has: page.locator('[aria-label$="to the CRM"]') })
+          .filter({ hasNotText: "Signe Toft" })
+          .getByRole("checkbox")
+          .first()
+          .click({ timeout: 4000 }),
+      click('[aria-label="Selected leads"] button:has-text("Add to CRM")'),
+      click('[role=dialog] button:text-is("Add 2 contacts")'),
+      expectVisible('[aria-label="Open Signe Toft in the CRM"]'),
+      click("[data-sonner-toast] button:has-text('Undo')"),
+      expectGone('[aria-label="Open Signe Toft in the CRM"]'),
+    ],
+  },
+  {
+    name: "a deal is lost, opened again and won, and its project starts",
+    query: "at=b/crm/deals",
+    steps: [
+      click('[data-card]:has-text("Stonecroft Homes")'),
+      click('aside button:text-is("Lost"):visible'),
+      click('[role=dialog] label:has-text("Timing")'),
+      click('[role=dialog] button:text-is("Move to Lost")'),
+      click('aside button:text-is("Reopen"):visible'),
+      click('aside button:text-is("Won"):visible'),
+      click('button:text-is("Start a project")'),
+      click('[data-block="projects"]'),
+      expectVisible('main :text("Stonecroft Homes")'),
+    ],
+  },
+  {
+    name: "a Viewer reads the CRM and is offered no change",
+    query: "at=b/crm/companies&role=viewer",
+    steps: [
+      expectVisible('button:text-is("Halden Robotics")'),
+      expectGone('button:has-text("New company")'),
+      press("n"),
+      expectGone("[role=dialog]"),
+      click('button:text-is("Halden Robotics")'),
+      expectText("Last conversation"),
+      expectGone('button:text-is("Note")'),
+    ],
+  },
+  {
+    name: "what your agent changed in many records is undone at once",
+    query: "at=b/crm/companies",
+    steps: [
+      (page) =>
+        page.evaluate(() => {
+          window.postMessage({ moment: "Your agent changes many companies" }, location.origin);
+        }),
+      (page) => page.locator('button:text-is("Undo all")').click({ timeout: 15_000 }),
+      expectGone('button:text-is("Undo all")'),
+    ],
+  },
+  {
+    name: "a file goes into a list, and one undo takes it out",
+    query: "at=b/crm/list-event-march",
+    steps: [
+      click('[aria-label="More for this list"]'),
+      click('[role=menuitem]:has-text("Import a file")'),
+      (page) =>
+        page.locator("[role=dialog] input[type=file]").setInputFiles({
+          name: "guests.csv",
+          mimeType: "text/csv",
+          buffer: Buffer.from("Name,Email\nOda Lindqvist,oda@brennholt.example\n"),
+        }),
+      click('[role=dialog] button:text-is("Continue")'),
+      click('[role=dialog] button:text-is("Import 1 contact")'),
+      click('[role=dialog] button:text-is("Show it")'),
+      expectVisible('main :text-is("Oda Lindqvist")'),
+      press("Meta+z"),
+      expectGone('main :text-is("Oda Lindqvist")'),
+    ],
+  },
+  {
+    name: "a held key opens a record in a new tab",
+    query: "at=b/crm/companies",
+    steps: [
+      (page) =>
+        page
+          .locator('button:text-is("Northgate Freight")')
+          .first()
+          .click({ modifiers: ["ControlOrMeta"] }),
+      expectUrl("at=b/crm/companies/company:"),
+    ],
+  },
+  {
     name: "search previews the highlighted result and filters by kind",
     query: "at=b/crm/companies",
     steps: [

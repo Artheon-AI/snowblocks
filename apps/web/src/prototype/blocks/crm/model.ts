@@ -3,7 +3,7 @@
 //
 // This file, schema.ts, derive.ts, dates.ts, bridge.ts and seed/ never import from ../../data.ts,
 // because data.ts reads the CRM's records from bridge.ts.
-import { useMemo, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 
 import { looksOnly } from "../../nav";
 import { store as shell, useProto, type ProtoState } from "../../state";
@@ -609,14 +609,6 @@ export const setCells = (label: string, cells: CellChange[], who?: Who): string 
     who,
   );
 
-/** Change one field of many records at once. It is one change, so one undo. */
-export const setFieldOfMany = (refs: Ref[], field: string, value: Value, who?: Who): string =>
-  commit(
-    `Changed ${String(refs.length)} records`,
-    (change) => refs.forEach((ref) => write(change, ref, field, value)),
-    who,
-  );
-
 const nameOf = (ref: Ref) => recordIn(crm(), ref)?.name ?? "a record";
 const slug = (name: string) =>
   name
@@ -1219,10 +1211,6 @@ export const startProject = (ref: Ref): string =>
     change.log({ ref, what: "block", text: "started a project for it" });
   });
 
-/** What another block, an automation or an agent did, as a line in the timeline. */
-export const logFrom = (ref: Ref, text: string, who: Who): string =>
-  commit(text, (change) => change.log({ ref, what: "block", text }), who);
-
 // ---------------------------------------------------------------- lists
 
 const LIST_STAGES: Stage[] = [
@@ -1341,8 +1329,6 @@ export function addView(view: Omit<View, "id" | "order" | "ready">): string {
   });
   return id;
 }
-export const deleteView = (id: string): string =>
-  commit(`Deleted the view ${crm().views[id]?.name ?? ""}`, (change) => change.drop("views", id));
 
 /** Stages, statuses, reasons and the team's own fields. */
 export const setConfig = (label: string, patch: Partial<Config>): string =>
@@ -1404,9 +1390,4 @@ export function undoImport(id: string): void {
   commit(`Took back ${run.file}`, (change) =>
     change.set("imports", id, { ...run, undone: stamp() }),
   );
-}
-/** Work something out of the CRM's data. `work` must not depend on anything but its argument. */
-export function useDerived<T>(work: (data: Data) => T): T {
-  const data = useCrm();
-  return useMemo(() => work(data), [data, work]);
 }

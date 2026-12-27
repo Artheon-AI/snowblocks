@@ -99,7 +99,7 @@ Station takes its look from a polar research station: matte steel, off-white and
 
 The CRM is the one block that works for real in memory. It lives in `blocks/crm/` and keeps one store, so a change shows in the tables, the board, the record, search, Home and the counts at once. Reloading starts over.
 
-- `model.ts` has the types, the store and every action. All of them go through `commit`, which names who did it and can be undone. `schema.ts` lists the fields and the ready-made views, `derive.ts` works out what follows from the data, and `dates.ts` fixes today at 16 December 2026.
+- `model.ts` has the types, the store and every action. All of them go through `commit`, which names who did it, can be undone and refuses a Viewer. `schema.ts` lists the fields and the ready-made views, `derive.ts` works out what follows from the data, and `dates.ts` fixes today at 16 December 2026.
 - `seed/` holds the invented data. `bridge.ts` hands records and page counts to the shell. These files never import from `data.ts`, which reads them.
 - `fields.tsx` shows and edits every type of value, `values.ts` compares, filters and sums it, and `pickers.tsx` chooses it. A new type of field starts there.
 - `table.tsx` and `board.tsx` are the only table and board. `records-page.tsx` puts views, filters and ticked rows around them.
@@ -117,7 +117,9 @@ The CRM is the one block that works for real in memory. It lives in `blocks/crm/
 - `results-data.ts` counts and `results.tsx` draws. Each number opens Deals with the filters that give the same number, so a new figure needs a link to its deals. With wins in fewer than three months it lists them instead of drawing a chart.
 
 - `connect/store.ts` holds every account, the company's Google app and the MCP servers, so each place that shows a connection shows the same one. `placeOf` in `connect/parts.tsx` says where that place is for the tweak `crmConnections`. The first reading of a mailbox really adds contacts, companies, mail and meetings.
-- `connect/leads.ts` is where a lead, a reply or a guest meets a contact. They stay two records with a link, and a deal is only made when somebody asks for one.
+- `connect/leads.ts` is where a lead, a reply or a guest meets a contact. They stay two records with a link, and a deal is only made when somebody asks for one. Several ticked leads go in together, as one change.
+- Mark what only an Editor may do with `data-changes`, and a value nobody may press with `data-fixed`. `theme.css` hides the first from a Viewer and holds the second still, and `looksOnly` in `nav.ts` is for keys and menus.
+- `useLinked` in `nav.ts` says whether the workspace has another block. Ask it before you point to one.
 - What an agent does for one request carries the same `run`. `connect/runs.ts` counts it, the table marks its cells, and `undoRun` takes all of it back except what somebody changed afterwards.
 - `connect/inbox.ts` puts into the Inbox what the CRM needs from you: a lost permission, a colleague who asks to read a conversation, and today's tasks in one line.
 

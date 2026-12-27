@@ -218,7 +218,7 @@ function AllLeads() {
               <Th className="w-4 pr-0">
                 <Checkbox
                   data-changes
-                  aria-label="Tick every lead that is not in the CRM"
+                  aria-label="Select every lead that is not in the CRM"
                   checked={open.length > 0 && chosen.length === open.length}
                   indeterminate={chosen.length > 0 && chosen.length < open.length}
                   disabled={open.length === 0}
@@ -245,7 +245,7 @@ function AllLeads() {
                 {!row.contact && (
                   <Checkbox
                     data-changes
-                    aria-label={`Tick ${row.name}`}
+                    aria-label={`Select ${row.name}`}
                     checked={ticked.includes(row.key)}
                     onCheckedChange={(on) =>
                       setTicked(on ? [...ticked, row.key] : ticked.filter((one) => one !== row.key))

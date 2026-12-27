@@ -94,6 +94,14 @@ const PAGES: Record<Exclude<ScopeId, "blocks">, PageDef[]> = {
     { path: "instance/backups", label: "Backups", Body: BackupsPage, later: true },
   ],
 };
+/** The page of connections that is open follows the tweak "Where connections are". */
+function connectionsAt(path: string, where: string): string {
+  if (!["you/connections", "workspace/connections", "connections/all"].includes(path)) return path;
+  if (where === "page") return "connections/all";
+  if (where === "blocks") return "blocks/crm/mail";
+  return path === "connections/all" ? "you/connections" : path;
+}
+
 /** Links to a part of a page. */
 const PARTS: Record<string, string> = {
   "instance/address": "instance/overview",
@@ -136,9 +144,9 @@ function useSettingsNav() {
   const administrator = useAdministrator();
   const manages = useManages();
   const lastByScope = useRef<Partial<Record<ScopeId, string>>>({});
-  const path = PARTS[stored ?? ""] ?? stored;
   const later = useTweak("pages") === "later";
   const where = useTweak("crmConnections");
+  const path = PARTS[stored ?? ""] ?? (stored && connectionsAt(stored, where));
   const allBlocks = useBlocks();
   // CRM is the base of every workspace, so it comes first.
   const native = useMemo(

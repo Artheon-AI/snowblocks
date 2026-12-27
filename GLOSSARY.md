@@ -195,6 +195,9 @@ _Avoid_: Audit log, versions
 The **changes** that an **agent**, an import or an **automation** made in one go. A person can look through them and undo them together.
 _Avoid_: Session, batch
 
+**Duplicate**:
+A second **record** for somebody who is there already. The same email address, profile or web domain is certain, and nobody can add it twice. The same name or phone number is only a hint.
+
 **Trash**:
 Where a deleted **record** waits for 30 days. It can be brought back from there with everything it had.
 _Avoid_: Archive, bin

@@ -14,7 +14,7 @@ Date: 2026-12-27. Status: accepted.
 
 **A choice saves the ID of its option.** Options are rows with a name, a colour and an order, so renaming one changes no record. An option can have a meaning that Snowblocks knows, such as the status that a won deal gives. That one can be renamed and not removed.
 
-**Teams can add fields in a later version.** The column and both tables are there from the start. A test adds a field to the database, and sorts, filters, saves and undoes with it.
+**Teams can add fields and change the options of ours in a later version**, with one editor for both. The column and both tables are there from the start, and so are our options, as rows of each workspace. Until then a test adds a field to the database, and sorts, filters, saves and undoes with it.
 
 ### Values
 

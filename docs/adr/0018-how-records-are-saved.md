@@ -50,7 +50,9 @@ The first records set the pattern for all blocks, so we tried this against Postg
 
 **Undo is a change of its own.** Every Editor can undo what anyone did, and undo the undo. A field goes back only if it still has the value that the change gave it, and the answer says which fields stayed. A record that was added goes to the trash, unless something about it changed since. A deleted one comes back.
 
-**A run is undone change by change, from the newest.** Its person first sees what is in it, and can take back single changes instead.
+**A run is undone change by change, from the newest.** Whoever does it first sees what is in it, and can take back single changes instead.
+
+**One request undoes a part of a run and says what is left.** It goes on until it has touched 500 records, and does at least one change. Each change is undone in a save of its own. So a request that stops halfway leaves whole changes behind, and repeating it goes on with the next one that is still in force. An undo that found nothing to put back is written down too, or the next request would try it again. An undo never belongs to the run that it takes back, also when the same agent does it.
 
 **Undo compares values and not who wrote them.** Somebody sets a field from A to B, somebody else to C, and a third person to B again. Undoing the first change then sets it to A, although the third person wanted B. We accept that. A stricter rule would undo a change only while it is the last one of its field. Then a run that changed one field twice could not be undone: taking back its second change is itself a newer change, and would block the first.
 

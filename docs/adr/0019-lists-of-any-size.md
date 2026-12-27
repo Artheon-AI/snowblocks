@@ -28,6 +28,12 @@ We measured on a server with two processors and 100,000 contacts in 20,000 compa
 
 **A changed record shows at once, and its place and the count follow.** The page runs the list again at the earliest after two seconds, and after ten times as long as the last run took. So an expensive list costs little while an import runs.
 
+**Nothing moves under the hands of a person.** While somebody has a cell selected, rows ticked or a menu open, the order waits until they ask for it. Without that it follows by itself, and the first row they see stays in its place. A record that they just added stands at the top until then, also where the order or the filter would hide it.
+
+**Of two answers about one record, the one with the higher version counts**, however late the other arrives.
+
+**What a device keeps names a record by its kind and ID.** Tabs, recent places and links take the name from the record each time. So a new name is right everywhere, and no name stays behind on the device after a record was erased or an access ended.
+
 **A list says which kinds of records it depends on.** The description of a field names the kinds that it reads. The answer collects them from its filter, order and search. A list of contacts that is sorted by company runs again when a company changes, and one that is sorted by job title does not.
 
 **A value that Snowblocks works out tells pages without filling the history.** The last contact with somebody will change with each mail. Such a save takes a revision and leaves a row that says only that the record was touched. The next one takes its place, so there is at most one for each record. Nobody sees it in the history.
@@ -41,9 +47,22 @@ We measured on a server with two processors and 100,000 contacts in 20,000 compa
 | The order of the language of the team | Each language needs an index of its own. It can still come as a setting |
 | All records on the device | [Later](../shared-data.md#when-there-is-a-lot-of-it), once we have measured the real CRM |
 
+## What counts as fast enough
+
+With 100,000 contacts, 20,000 companies and the load described below, on a server and a PostgreSQL that share two processors and 4 GB, 19 of 20 answers over HTTP take less than this:
+
+| Request | Limit |
+| --- | --- |
+| The first rows and the count | 100 ms |
+| 10,000 IDs in any order | 250 ms |
+| A search | 150 ms |
+| Save an edit, or open a record | 50 ms |
+
+In a browser on the same machine rows show within 300 ms after a click or the last key of a search. An edit shows in the next frame, no frame takes longer than 50 ms while somebody scrolls, and a colleague sees a change within 1.5 seconds. A script measures it by hand. In CI it would fail by chance. A limit that cannot be met is reported with its numbers and does not move.
+
 ## Consequences
 
 - Beyond 10,000 a page loads more IDs when somebody scrolls there.
 - A list by a field without an index reads all records of the workspace. With 100,000 that takes about 40 ms, and with a million it would not do.
 - With 29 requests a second and an import of 2,500 contacts a second beside them, the slowest one in twenty took 16 ms for the first rows and the count, 47 ms for 10,000 IDs sorted by company, 34 ms for a search and 3 ms for an edit. That is the time in PostgreSQL alone.
-- Our own package of PostgreSQL needs `pg_trgm`, `unaccent` and ICU. The test of a release has to notice when one is missing.
+- Our own package of PostgreSQL needs `pg_trgm`, `unaccent` and ICU. It has them on Linux with both processors and on a Mac, and the account of Snowblocks may create them without being an administrator of the database. The test of a release starts the server on that package, so a missing one stops it.

@@ -24,7 +24,7 @@ None of it is built. Each part arrives with the first feature that uses it, so i
 
 **Work in the background waits in a table in PostgreSQL.** An instance needs no other service for it. The table comes with the first job that somebody waits for, a change of many records at once. What only has to happen some time, such as emptying the trash, is done once an hour as today.
 
-**The timeline of a contact points to records.** Each block keeps the content, so a message or a meeting exists once and its own rules of access apply. Until the first block has something to point to, the timeline is the [history](0018-how-records-are-saved.md#one-history-for-all-blocks). It is told from the start as a mixed list in the order of time, where each entry says what it is. The timeline of a company has the entries of its contacts too.
+**The timeline of a contact points to records.** Each block keeps the content, so a message or a meeting exists once and its own rules of access apply. Until the first block has something to point to, the timeline is the [history](0018-how-records-are-saved.md#one-history-for-all-blocks). It is told from the start as a mixed list in the order of time, where each entry says what it is. The timeline of a company has the entries of the contacts that are linked to it now too.
 
 **A block has its own folder and stays out of the others.** It has a part in Rust and a part for the web client, and a check stops it from reaching into the code of another block. What all blocks need to keep records, such as saving, history, lists and fields, is in a folder `records` that knows none of them. Its settings are saved for each workspace.
 

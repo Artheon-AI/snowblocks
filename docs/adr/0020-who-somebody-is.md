@@ -16,7 +16,9 @@ People type somebody in, an agent adds them, an import brings them, and later a 
 
 **Some domains identify nobody.** These are free mail services, and hosts that many companies share, such as a social network or a site builder. One list in the code names them, each with its reason.
 
-**A phone number or a name only suggests a duplicate.** Numbers are in a table of their own and can repeat.
+**A phone number or a name only suggests a duplicate.** Numbers are in a table of their own and can repeat. They are alike when their last nine digits are the same. Names are compared without accents, capital letters and legal forms such as Ltd. Two contacts with the same name at different companies are no duplicates.
+
+**A person is warned before, an agent is told after.** Somebody with an address that is taken cannot be added, whoever asks, and the answer names the record that has it. If somebody only looks alike, or is in the trash, a person sees it in the window and decides. For an agent and the command line the record is added, and the answer lists the similar ones, each with its ID and why it is alike. An argument to add it anyway would soon be passed every time, and an addition can be undone.
 
 ### What the trash does
 
@@ -26,7 +28,7 @@ A contact keeps the link to a company in the trash, and does not show it. When t
 
 ### The company of a new contact
 
-**A new contact is linked to the company with the domain of their email address, always.** If there is none, Snowblocks creates it. A switch in the settings of the CRM turns off only the creating, and it starts on. Whoever adds somebody can also say that this one has no company. It works the same for people, agents and the command line, and the answer says what happened.
+**A new contact is linked to the company with the domain of their email address, always.** If there is none, Snowblocks creates it. A switch in the settings of the CRM turns off only the creating, and it starts on. Whoever adds somebody can also say that this one has no company. It works the same for people, agents and the command line, and the answer says what happened. An address that a contact gets later links nothing.
 
 | Alternative | Why not |
 | --- | --- |

@@ -16,6 +16,10 @@ The rule for people is short: what you can win or lose for money is a deal, and 
 
 **Won and Lost are always there.** Snowblocks knows what they mean, so results are right without any setup. A team names the stages before them. Neither is final: a lost deal can be opened again and keeps its history and the reason. It can carry a date to try again, and its owner gets a task on that day.
 
+**A deal can be in another currency than the workspace.** It shows its own, and every sum is in the one of the workspace. The rate comes once a day from the [European Central Bank](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html), and a team can type its own. It stays as it is when the deal is won or lost, so that results of the past do not move.
+
+**A won deal that ends reminds its owner.** A month before the last of its months, they get a task to renew it.
+
 | Alternative | Why not |
 | --- | --- |
 | Several pipelines | Thirty guests of a dinner are not thirty deals. Groups picked by hand would need something else beside it |
@@ -26,4 +30,5 @@ The rule for people is short: what you can win or lose for money is a deal, and 
 
 - There are three things to tell apart: a list is picked by hand, a view is a filter, and a pipeline is for deals. The app has to make that clear without explaining it.
 - A note or a task that somebody adds from a list belongs to the record and says which list it came from.
+- Currencies that the bank does not list, and an instance without internet, need a rate that somebody types.
 - A team that runs two kinds of sale with different stages has to share one set. If many need that, we look at this again.

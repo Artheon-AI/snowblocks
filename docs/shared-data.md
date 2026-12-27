@@ -145,6 +145,7 @@ So the engine grows with the CRM, in two steps. None of it is built.
 
 - The page holds each record once, whichever lists show it, and has those that are open or about to be. Searching, sorting, filtering and counting happen in PostgreSQL, with the same check of access in the same statement.
 - An edit shows at once and follows the same rules as today. It names its operation, the version it was made from and the values it replaces.
+- Such a record has a version of its own and no position in the history of the workspace. A change says which records to read again, and a page that missed one asks for what it has open.
 - An open list follows the changes of others, and holds still while someone selects or edits in it.
 - Every kind of record has one way to be saved, for people, agents, imports and automations. A save does not lock the workspace, and an import saves in batches that each announce themselves once.
 

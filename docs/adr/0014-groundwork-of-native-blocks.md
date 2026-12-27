@@ -16,7 +16,7 @@ None of it is built. Each part arrives with the first feature that uses it, so i
 
 **Our fields are columns, and a team's own fields sit beside them.** The values of its own fields are in one JSON column of the record, and one table describes the fields. Every block does it the same way. A team cannot make its own kinds of records yet.
 
-**An email address or a LinkedIn profile says who somebody is.** A person can have several addresses, and each belongs to one contact or company. A company is found by its web domain, never by that of a free mail service. The same phone number or name only suggests a duplicate.
+**An email address or a LinkedIn profile says who somebody is.** A person can have several addresses, and each belongs to one contact or company. A company is found by its web domain, never by that of a free mail service. The same phone number or name only suggests a duplicate, also in an import. A contact can belong to several companies, each with its own job title. One of them is the main one.
 
 **What a person typed wins.** Information that arrives by itself fills empty fields and updates what the same source wrote before. Someone who starts an import can choose to overwrite.
 
@@ -30,7 +30,7 @@ None of it is built. Each part arrives with the first feature that uses it, so i
 
 | Alternative | Why not |
 | --- | --- |
-| A ready-made sync engine, such as Zero | One more service for everyone who hosts Snowblocks, and no edits while offline |
+| A ready-made sync engine, such as Zero | One more service for everyone who hosts Snowblocks |
 | One record for a person, as a lead and as a contact | Thousands of strangers in every list, search and permission of the CRM, or a filter that nobody may forget |
 | Two copies of a person that keep each other up to date | They come to differ, and nobody knows which one is right |
 | A table or a column for each field that a team adds | The database changes while people work, in every workspace differently |
@@ -38,11 +38,11 @@ None of it is built. Each part arrives with the first feature that uses it, so i
 
 ## Taking something back
 
-The history of a record names the person, agent, import or block behind each change.
+The history of a record names the person, import or block behind each change. If an agent did it for a person, it names both.
 
 - **A change** can be undone, one or a whole bulk edit or import at a time. What somebody changed since stays.
-- **Merging** keeps one record, and links to the other lead there. A preview shows which values win, and a filled value beats an empty one. There is no button to take a merge apart. We keep what the records were, so that it can be repaired by hand.
-- **Deleting** moves a record to the trash for 30 days. The same person can be added again meanwhile. "Erase now" is for privacy requests. It removes the person from every block at once, and keeps only the address of someone who opted out, so that nobody writes to them again.
+- **Merging** keeps one record, and links to the other lead there. A preview shows which values win, and a filled value beats an empty one. A merge can be undone until somebody changes the record that was kept. After that nobody can say to whom the newer values belong, and undoing it would lose them.
+- **Deleting** moves something to the trash for 30 days, also a list, a note, a task or a file. The same person can be added again meanwhile. "Erase now" is for privacy requests. It removes the person from every block at once, and keeps only the address of someone who opted out, so that nobody writes to them again.
 
 When two people change the same field, the second one sees both values and chooses, as today.
 

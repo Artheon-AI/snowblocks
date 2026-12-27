@@ -124,7 +124,7 @@ The **block** for initiating conversations and following up across email, phone,
 The **block** for managing relationships, **deals** and customer follow-ups. It holds the **contacts** and **companies** that every other **native block** works with. It is in every **workspace**, and nobody removes it or takes it off their rail.
 
 **Contact**:
-Someone outside the team that the team has a relationship with, such as a customer, a partner or somebody who replied. One timeline shows what happened with them in every **native block**. A contact has one current **company**, or none.
+Someone outside the team that the team has a relationship with, such as a customer, a partner or somebody who replied. One timeline shows what happened with them in every **native block**. A contact can belong to several **companies**, each with a job title. One of them is the main one.
 _Avoid_: Person
 
 **Company**:
@@ -136,7 +136,7 @@ What a **company** is to the team: a prospect, a customer, a former customer or 
 _Avoid_: Lifecycle stage
 
 **Deal**:
-A possible sale to a **contact** or **company** that a team follows until it is won or lost. A lost deal can be opened again and keeps its history.
+A possible sale to a **contact** or **company** that a team follows until it is won or lost. It can be in another currency than the **workspace**. A lost deal can be opened again and keeps its history.
 _Avoid_: Opportunity
 
 **Pipeline**:
@@ -161,6 +161,10 @@ The **block** for planning, preparing, publishing and measuring organic content.
 
 **Booking**:
 The **block** for sharing availability, scheduling meetings and sending invitations.
+
+**Connection**:
+An account at another service that a member allowed Snowblocks to use, such as their Gmail. It belongs to that member until they share it, and each **block** chooses which one it uses. Not to be confused with an **instance connection**.
+_Avoid_: Integration, linked account
 
 ## Company operations
 

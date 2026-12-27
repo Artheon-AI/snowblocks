@@ -16,6 +16,8 @@ Nothing of this is built yet.
 
 **A mailbox belongs to a member, and every block can use it.** It is connected once. The CRM reads mail and meetings, and later blocks use the same account for conversations, sequences and free times. What a block does with it is a setting of that block.
 
+**One page in Settings holds all connections.** It shows each app once, with its accounts behind it. A member who has none can connect where they need it, such as in the CRM, and it appears on that page too. A connection belongs to the member who made it until they share it. Automations will choose from the same page. A block shows its account only when something is wrong with it.
+
 **A member can write to a contact from the CRM.** The message goes out from their own mailbox. Templates and mail to many people belong to Outreach, and shared conversations to the Inbox.
 
 **Only people that a member wrote to or met become contacts.** The Owner and Admins can change that to everyone or to nobody. Newsletters would otherwise fill the CRM.

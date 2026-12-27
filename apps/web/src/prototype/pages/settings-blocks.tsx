@@ -5,24 +5,13 @@ import { useSyncExternalStore, type ComponentType } from "react";
 
 import { General, ImportExport, Statuses } from "../blocks/crm/connect/crm-settings";
 import { AutomationServers, BlockAccounts, CrmMail } from "../blocks/crm/connect/pages";
+import { DealsSettings } from "../blocks/crm/deals-settings";
 import { FieldsSettings } from "../blocks/crm/fields-settings";
 import type { Block } from "../data";
 import { useBlocks, useManages } from "../nav";
 import { useTweak } from "../tweaks";
 import { Switch } from "../ui/switch";
 import { List, Nothing, Pick, Section, SettingRow } from "./settings-parts";
-
-const pipeline = import.meta.glob<{ DealsSettings: ComponentType<{ locked: boolean }> }>(
-  "../blocks/crm/deals-settings.tsx",
-  { eager: true },
-);
-const DealsSettings =
-  Object.values(pipeline)[0]?.DealsSettings ??
-  (() => (
-    <Section title="Pipeline">
-      <Nothing>It is on its way.</Nothing>
-    </Section>
-  ));
 
 type Row = {
   id: string;

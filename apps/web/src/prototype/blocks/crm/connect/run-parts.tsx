@@ -68,7 +68,7 @@ export function RunLine({ of: ref }: { of?: string }) {
       )}
     >
       <Bot aria-hidden className={cn("size-4 shrink-0 text-icon", working && "animate-pulse")} />
-      <p className="min-w-0 flex-1 truncate tabular-nums">
+      <p className="min-w-0 flex-1 text-pretty tabular-nums">
         <span className="font-medium">{whoName(run.who)}</span>{" "}
         {ref
           ? `changed ${count(mine.length, "value")} here`

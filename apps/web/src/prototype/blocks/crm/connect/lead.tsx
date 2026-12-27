@@ -195,7 +195,7 @@ export function InCrm({
         )}
       >
         <Plus data-icon="inline-start" />
-        Add to CRM
+        <span className={cn(quiet && "@max-2xl:sr-only")}>Add to CRM</span>
       </Button>
     );
   const open = deal ? openDealOf(data, contact) : undefined;

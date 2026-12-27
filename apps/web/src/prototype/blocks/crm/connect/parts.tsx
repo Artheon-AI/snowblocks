@@ -253,7 +253,7 @@ export function MyAccount({
         {own === "lost" && (
           <Button onClick={() => openWindow("connect", { name: "again" })}>Connect again</Button>
         )}
-        <Button variant="outline" onClick={() => setAsking(true)}>
+        <Button variant="outline" className="max-sm:flex-none!" onClick={() => setAsking(true)}>
           Disconnect
         </Button>
       </Row>
@@ -373,7 +373,11 @@ export function MemberAccounts({ use }: { use?: Use }) {
             </Button>
           )}
           {manages && (
-            <Button variant="ghost" onClick={() => setEnding(account)}>
+            <Button
+              variant="outline"
+              className="max-sm:flex-none!"
+              onClick={() => setEnding(account)}
+            >
               Disconnect
             </Button>
           )}
@@ -446,7 +450,11 @@ export function SharedAccounts({ use }: { use?: Use }) {
           below={<Uses of={account.uses} label={`What uses ${account.name}`} />}
         >
           {manages && (
-            <Button variant="outline" onClick={() => setEnding(account)}>
+            <Button
+              variant="outline"
+              className="max-sm:flex-none!"
+              onClick={() => setEnding(account)}
+            >
               Disconnect
             </Button>
           )}

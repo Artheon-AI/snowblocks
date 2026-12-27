@@ -214,7 +214,7 @@ function AllLeads() {
             <Th className="@max-4xl:hidden">List</Th>
             <Th className="@max-5xl:hidden">Signal</Th>
             <Th>Status</Th>
-            <Th className="@max-2xl:hidden">
+            <Th>
               <span className="sr-only">CRM</span>
             </Th>
           </>
@@ -264,7 +264,7 @@ function AllLeads() {
                 <Status tone={STATUS_TONE[row.status] ?? "muted"}>{row.status}</Status>
               )}
             </TableCell>
-            <TableCell className="w-36 text-right @max-2xl:hidden">
+            <TableCell className="w-36 text-right @max-2xl:w-8 @max-2xl:pl-0">
               {!row.contact && <InCrm person={personOf(row)} quiet />}
             </TableCell>
           </Row>

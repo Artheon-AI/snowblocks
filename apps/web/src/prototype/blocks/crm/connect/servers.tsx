@@ -89,7 +89,11 @@ export function Servers() {
                 </Button>
               )}
               {manages && (
-                <Button variant="ghost" onClick={() => setEnding(server)}>
+                <Button
+                  variant="outline"
+                  className="max-sm:flex-none!"
+                  onClick={() => setEnding(server)}
+                >
                   Disconnect
                 </Button>
               )}

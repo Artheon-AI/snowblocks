@@ -361,6 +361,8 @@ const without = new WeakMap<Data, Map<string, Data>>();
 /** Without your mailbox there is no mail and no calendar of yours, only what was written down. */
 function seenWith(data: Data, mailbox: string): Data {
   if (mailbox === "connected") return data;
+  // What was read before the permission was lost is still there, and only the last day is missing.
+  const before = (when: string) => mailbox === "lost" && when < NOW.replace("-16T", "-15T");
   const kept = without.get(data) ?? new Map<string, Data>();
   without.set(data, kept);
   const found = kept.get(mailbox);
@@ -371,11 +373,18 @@ function seenWith(data: Data, mailbox: string): Data {
     Object.fromEntries(Object.entries(all).filter(([, one]) => test(one)));
   const seen: Data = {
     ...data,
-    emails: only(data.emails, (mail) => mail.mailbox !== MY_ID && mailbox === "off"),
+    emails: only(
+      data.emails,
+      (mail) => before(mail.at) || (mail.mailbox !== MY_ID && mailbox !== "unset"),
+    ),
     history: only(data.history, (entry) => entry.who.type !== "mailbox"),
     meetings: only(
       data.meetings,
-      (one) => one.logged !== undefined || one.booking !== undefined || colleagues(one.with),
+      (one) =>
+        mailbox === "lost" ||
+        one.logged !== undefined ||
+        one.booking !== undefined ||
+        colleagues(one.with),
     ),
   };
   kept.set(mailbox, seen);
@@ -832,7 +841,8 @@ function step(change: Change, ref: Ref, stage: string, extra: Record<string, Val
   else {
     delete values.closed;
     // Open again, so the day it was expected before says nothing any more.
-    if (before?.end && typeof values.close === "string" && values.close < TODAY) delete values.close;
+    if (before?.end && typeof values.close === "string" && values.close < TODAY)
+      delete values.close;
   }
   if (target?.end !== "lost") {
     delete values.lostReason;

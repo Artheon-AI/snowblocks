@@ -114,6 +114,11 @@ async fn a_person_and_an_agent_change_one_contact() {
     assert_eq!(same["replaced"], json!([]));
     assert_eq!(same["record"]["version"], 4);
     let told = typed(&["record", "history", id]).await;
+    says_who_did_it(&told);
+}
+
+/// The agent did the last two in one go, and the person in the terminal the first two.
+fn says_who_did_it(told: &Value) {
     let [last, before, renamed, added] = &told["entries"].as_array().unwrap()[..] else {
         panic!("Only what was saved is in it: {told}");
     };

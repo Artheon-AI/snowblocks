@@ -310,7 +310,10 @@ async fn no_function_but_a_trigger_is_volatile() {
     let volatile = sqlx::query_scalar!(
         r#"SELECT p.proname::text AS "name!" FROM pg_proc p
         WHERE p.pronamespace = 'public'::regnamespace AND p.provolatile = 'v'
-          AND p.prorettype <> 'trigger'::regtype"#
+          AND p.prorettype <> 'trigger'::regtype
+          -- Those of an extension are not ours.
+          AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass
+              AND d.objid = p.oid AND d.deptype = 'e')"#
     )
     .fetch_all(db.pool().unwrap())
     .await

@@ -148,6 +148,8 @@ So the engine grows with the CRM, in two steps. The server has the saves, the hi
 - Every kind of record has [one way to be saved](adr/0018-how-records-are-saved.md), for people, agents, imports and automations. It takes a revision and no position, and does not hold up anyone who changes something else.
 - An open list follows the changes of others, and holds still while someone selects or edits in it.
 
+**Later, a copy on the device** of what stays small enough, such as contacts, companies and deals. Lists then open at once, also on a bad connection. Leads, messages and timelines stay with the server, except for what was opened. Measure with the real CRM before building it.
+
 ### Add a kind of record to the CRM
 
 [records](../apps/server/src/records.rs) is the engine. It saves, lists, tells and remembers every kind the same way, and names none. [contacts.rs](../apps/server/src/crm/contacts.rs) is the example to copy for what a kind brings along:
@@ -158,8 +160,6 @@ So the engine grows with the CRM, in two steps. The server has the saves, the hi
 4. Its writers in [race/records.rs](../apps/server/src/database_tests/race/records.rs), and what it does while a workspace is deleted in [overlap.rs](../apps/server/src/database_tests/overlap.rs).
 
 Never write `record_revisions`, `record_changes` or `changed_records` yourself. `just check-sql` lets only [save.rs](../apps/server/src/records/save.rs) do that, and refuses an engine that names a kind. The history has the ID of another record and never its name.
-
-**Later, a copy on the device** of what stays small enough, such as contacts, companies and deals. Lists then open at once, also on a bad connection. Leads, messages and timelines stay with the server, except for what was opened. Measure with the real CRM before building it.
 
 ## Prove it
 

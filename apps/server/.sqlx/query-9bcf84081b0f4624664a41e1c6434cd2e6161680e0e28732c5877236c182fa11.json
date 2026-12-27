@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.proname::text AS \"name!\" FROM pg_proc p\n        WHERE p.pronamespace = 'public'::regnamespace AND p.provolatile = 'v'\n          AND p.prorettype <> 'trigger'::regtype\n          -- Those of an extension are not ours.\n          AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass\n              AND d.objid = p.oid AND d.deptype = 'e')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9bcf84081b0f4624664a41e1c6434cd2e6161680e0e28732c5877236c182fa11"
+}

@@ -10,7 +10,7 @@ import { FormWindow } from "../../../shared/form-window";
 import { store } from "../../../state";
 import { Button } from "../../../ui/button";
 import { openWindow, told, type Ask } from "../actions";
-import { fullDate } from "../dates";
+import { dayLabel, fullDate } from "../dates";
 import { around } from "../derive";
 import { Show } from "../fields";
 import { FormField } from "../form";
@@ -107,7 +107,12 @@ export function MergeWindow({ ask }: { ask: Ask }) {
         const open = store.get().peek === gone.ref;
         leave();
         if (open) openRecord(kept.ref);
-        told(`${gone.name} is part of ${kept.name} now`, commit);
+        told(
+          gone.name === kept.name
+            ? `The two ${kept.name} are one now`
+            : `${gone.name} is part of ${kept.name} now`,
+          commit,
+        );
       }}
     >
       {ask.refs?.[1] === undefined && (
@@ -144,11 +149,9 @@ export function MergeWindow({ ask }: { ask: Ask }) {
               <div key={rec.ref} className="flex min-w-0 items-center gap-2 px-2">
                 <RecordMark rec={rec} size="md" />
                 <span className="flex min-w-0 flex-col">
-                  <span className="truncate font-medium">
-                    {index === 0 ? "Stays" : "Goes into it"}
-                  </span>
-                  <span className="truncate text-xs text-text-2">
-                    Since {fullDate(rec.created)}
+                  <span className="truncate font-medium">{rec.name}</span>
+                  <span className="truncate text-xs text-text-2" title={fullDate(rec.created)}>
+                    {index === 0 ? "Stays" : "Goes into it"}, added {dayLabel(rec.created)}
                   </span>
                 </span>
               </div>

@@ -102,7 +102,7 @@ function Erase({ data, rec, close }: { data: Data; rec: Rec; close: () => void }
   return (
     <Question
       title={`Erase ${rec.name} for good?`}
-      text={`${said.length > 0 ? `${said.join(", ")} and its` : "Its"} history go with it. Nobody can bring it back, and there is no undo.`}
+      text={`${said.length > 0 ? `${said.join(", ")} and the history go` : "The history goes"} with it. Nobody can bring it back, and there is no undo.`}
       action="Erase for good"
       destructive
       disabled={typed.trim().toLowerCase() !== rec.name.toLowerCase()}

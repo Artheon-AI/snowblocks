@@ -322,6 +322,25 @@ export function listViews(id: string, of: Kind, fields: string[] = []): View[] {
     view(page, "board", "Board", columns, { layout: "board", order: 1 }),
   ];
 }
+const EARLY: Record<string, string[]> = {
+  companies: ["name", "status", "owner", "domain", "place", "by", "created"],
+  contacts: ["name", "title", "company", "status", "email", "phone", "owner", "by"],
+};
+/**
+ * Before the first email or meeting there is no last contact, so a table of them would be half
+ * empty. Until then the views show what an import brings.
+ */
+const early = (data: Data, view: View): View => {
+  const columns = EARLY[view.page];
+  if (!columns || Object.keys(data.emails).length + Object.keys(data.meetings).length > 0)
+    return view;
+  return {
+    ...view,
+    columns: columns.map((field) => ({ field })),
+    sort: view.sort.some((one) => one.field === "last") ? by("name") : view.sort,
+  };
+};
+
 export const viewsOf = (data: Data, page: PageId): View[] => {
   const saved = Object.values(data.views).filter((entry) => entry.page === page);
   const list = page.startsWith("list-") ? data.lists[page.slice(5)] : undefined;
@@ -337,7 +356,7 @@ export const viewsOf = (data: Data, page: PageId): View[] => {
   return [
     ...ready
       .filter((entry) => !gone.includes(entry.id))
-      .map((entry) => saved.find((one) => one.id === entry.id) ?? entry),
+      .map((entry) => saved.find((one) => one.id === entry.id) ?? early(data, entry)),
     ...saved.filter((entry) => !ready.some((one) => one.id === entry.id)),
   ].sort((a, b) => a.order - b.order);
 };

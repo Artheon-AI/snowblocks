@@ -90,9 +90,15 @@ const GROUPS: { title: string; rows: Row[] }[] = [
   {
     title: "In the CRM",
     rows: [
-      ["Search the page", { keys: ["/"] }],
+      ["Search the page", { keys: ["⌘", "F"] }],
+      ["Filter the page", { keys: ["/"] }],
       ["Add a company, contact or deal", { keys: ["N"] }],
       ["Tick the selected row", { keys: ["X"] }],
+      ["Tick every row", { keys: ["⌘", "A"] }],
+      ["Change the selected cell", { keys: ["↵"] }],
+      ["Copy the selected cells", { keys: ["⌘", "C"] }],
+      ["Paste into cells", { keys: ["⌘", "V"] }],
+      ["Fill the cells below", { keys: ["⌘", "D"] }],
       ["Move a deal to the next stage", { keys: ["Shift", "→"] }],
       ["Add a task", { keys: ["T"] }],
       ["Write a note", { keys: ["C"] }],

@@ -93,7 +93,7 @@ export function PasteWindow({ ask }: { ask: Ask }) {
         >
           {lines.slice(0, 200).map((line, index) => {
             const listed = line.there !== undefined && has.has(line.there.ref);
-            const quiet = line.again || (list ? listed : line.there !== undefined);
+            const quiet = line.not !== undefined || (list ? listed : line.there !== undefined);
             return (
               <li
                 // Two lines can say the same.
@@ -118,8 +118,8 @@ export function PasteWindow({ ask }: { ask: Ask }) {
                   </span>
                 </span>
                 <span className="shrink-0 text-xs text-text-2">
-                  {line.again
-                    ? "Twice"
+                  {line.not
+                    ? line.not
                     : listed
                       ? "In the list already"
                       : line.there

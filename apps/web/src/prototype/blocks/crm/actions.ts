@@ -12,6 +12,7 @@ import {
   deleteRecords,
   finishTask,
   isOpen,
+  KIND_NAME,
   moveStage,
   placeDeals,
   recordIn,
@@ -152,11 +153,11 @@ export function moveDeals(refs: Ref[], stage: string, order?: Ref[]): void {
 }
 
 export function deleteAll(refs: Ref[]): void {
-  const name = recordIn(crm(), refs[0])?.name ?? "";
+  const first = recordIn(crm(), refs[0]);
   told(
     refs.length === 1
-      ? `${name} is in the trash`
-      : `${String(refs.length)} records are in the trash`,
+      ? `${first?.name ?? ""} is in the trash`
+      : `${String(refs.length)} ${KIND_NAME[first?.kind ?? "company"].many} are in the trash`,
     deleteRecords(refs),
   );
 }

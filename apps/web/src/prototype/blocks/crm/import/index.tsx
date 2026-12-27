@@ -517,7 +517,7 @@ function Look({
       .slice(0, 4)
       .map(
         (one) =>
-          `${one.field} does not know “${one.text}”, so it stays empty${one.count > 1 ? ` in ${String(one.count)} rows` : ""}.`,
+          `“${one.text}” does not fit ${one.field}, which stays empty${one.count > 1 ? ` in ${String(one.count)} rows` : ""}.`,
       ),
   ].filter(Boolean);
   return (

@@ -8,11 +8,13 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../../ui/dropdown-menu";
 import { openWindow } from "./actions";
 import { DealsBoard, valuesFor } from "./deals-board";
 import { Nothing } from "./empty";
+import { PageMore } from "./page-more";
 import { RecordsPage } from "./records-page";
 import { useView } from "./view-state";
 
@@ -37,7 +39,7 @@ export function Deals() {
             >
               <MoreHorizontal />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuGroup>
                 <DropdownMenuItem onClick={() => openWindow("pipeline")}>
                   <Settings2 />
@@ -47,11 +49,9 @@ export function Deals() {
                   <ChartColumn />
                   Results
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => openWindow("trash")}>
-                  <Trash2 />
-                  Trash
-                </DropdownMenuItem>
               </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <PageMore page="deals" />
             </DropdownMenuContent>
           </DropdownMenu>
           <Button size="sm" aria-label="New deal" className="ml-1" onClick={start}>

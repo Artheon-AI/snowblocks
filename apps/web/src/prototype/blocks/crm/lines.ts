@@ -12,8 +12,8 @@ export type ReadLine = {
   domain: string;
   values: Record<string, Value>;
   there?: Rec;
-  /** The same as a line above it. */
-  again?: boolean;
+  /** Why it is not added: the same as a line above it, or an address that is not one. */
+  not?: "Twice" | "Cannot be read" | undefined;
 };
 
 const AMOUNT = /^[^\d\s]{0,3}\s?\d[\d\s.,]*k?\s?[^\d\s]{0,3}$/;
@@ -77,7 +77,8 @@ export function readLines(data: Data, kind: Kind, text: string): ReadLine[] {
     const again = seen.has(key);
     seen.add(key);
     const there = twinOf(data, kind, name, values)?.rec;
-    return { name, detail, company, domain, values, ...(there ? { there } : {}), again };
+    const not = again ? "Twice" : name.includes("@") ? "Cannot be read" : undefined;
+    return { name, detail, company, domain, values, ...(there ? { there } : {}), not };
   }
 }
 
@@ -94,7 +95,7 @@ export function planLines(
   const refs: string[] = [];
   let companies = 0;
   for (const line of lines) {
-    if (line.again) continue;
+    if (line.not) continue;
     if (line.there) {
       refs.push(line.there.ref);
       continue;

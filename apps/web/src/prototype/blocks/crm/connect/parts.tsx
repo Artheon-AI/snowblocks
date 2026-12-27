@@ -10,7 +10,6 @@ import { appOf } from "../../../apps";
 import { openSettings, useBlocks } from "../../../nav";
 import { useMembers } from "../../../pages/people";
 import { AppIcon, BlockIcon } from "../../../shared/identity";
-import { getTweak } from "../../../tweaks";
 import { Button } from "../../../ui/button";
 import {
   DropdownMenu,
@@ -27,18 +26,15 @@ import {
 import { openWindow } from "../actions";
 import { firstName, SelectChevron } from "../marks";
 import { MY_ID } from "../model";
-import { isYours, nameOf, type Connection, type Use } from "./store";
+import { isYours, type Connection, type Use } from "./store";
 
 export const ALL = "connections/all";
 export const APP = "connections/app";
 export const IN_CRM = "blocks/crm/connections";
 export const pageOf = (one: Pick<Connection, "id">): string => `${ALL}/${one.id}`;
 
-/** Connect the account the CRM reads, there or on the page of connections, as the tweak says. */
-export function connectForCrm(): void {
-  if (getTweak("crmConnect") === "page") openSettings(`${ALL}/for-crm`);
-  else openWindow("connect");
-}
+/** Connect the account the CRM reads, right where somebody is. It then shows in Connections too. */
+export const connectForCrm = (): void => openWindow("connect");
 
 export function ConnectionIcon({
   app,
@@ -135,12 +131,11 @@ export function Again({ one, size }: { one: Connection; size?: "sm" }) {
   );
 }
 
-/** The app, the account, and what uses it. All else is on its own page, one click away. */
+/** The account and what uses it, on the page of its app. All else is on its own page, one click away. */
 export function ConnectionLine({ one }: { one: Connection }) {
   const uses = useUses().filter((use) => one.uses.includes(use.id as Use));
   const automations = useAutomationsMark();
   const used = useUsedBy(one);
-  const name = nameOf(one.app);
   return (
     <li className="group relative -mx-(--space-4) flex min-h-(--item-h) items-center gap-3 px-(--space-4) py-(--space-2-5) first:rounded-t-xl last:rounded-b-xl hover:bg-(--wash-hover)">
       <ConnectionIcon app={one.app} />
@@ -149,11 +144,8 @@ export function ConnectionLine({ one }: { one: Connection }) {
         onClick={() => openSettings(pageOf(one))}
         className="flex min-w-0 flex-1 flex-col text-left outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid"
       >
-        <span className="font-medium">{name}</span>
-        <span className="truncate text-text-2">
-          {one.name}
-          {one.by !== MY_ID && `, shared by ${firstName(one.by)}`}
-        </span>
+        <span className="max-w-full truncate font-medium">{one.name}</span>
+        {one.by !== MY_ID && <span className="text-text-2">Shared by {firstName(one.by)}</span>}
         {one.state === "lost" && <span className="text-destructive">Permission lost</span>}
         {used && <span className="sr-only">, used by {used}</span>}
       </button>

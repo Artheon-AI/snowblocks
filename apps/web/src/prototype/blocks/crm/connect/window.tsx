@@ -8,9 +8,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 import { closeOverlay, go, openSettings, useAdministrator } from "../../../nav";
-import { store as shell } from "../../../state";
 import { FormWindow, TextField } from "../../../shared/form-window";
-import { useTweak } from "../../../tweaks";
 import { Button } from "../../../ui/button";
 import {
   Dialog,
@@ -26,11 +24,10 @@ import { RadioGroup, RadioGroupItem } from "../../../ui/radio-group";
 import { openWindow, type Ask } from "../actions";
 import { MemberMark } from "../marks";
 import { MY_ID } from "../model";
-import { CAN, CONNECTABLE, connectable } from "./catalog";
+import { CAN, connectable } from "./catalog";
 import { EnterApp, Guide } from "./google-app";
 import { RemoveButton } from "./never";
-import { AppGrid, FindApp, findApps } from "./pages";
-import { ALL, IN_CRM, pageOf } from "./parts";
+import { pageOf } from "./parts";
 import {
   addConnection,
   change,
@@ -73,14 +70,13 @@ function finish(app: string, name: string, patch: Partial<Connection>): void {
 }
 
 export function ConnectWindow({ ask }: { ask: Ask }) {
-  const [what, setWhat] = useState(ask.name ?? "");
+  const what = ask.name ?? "";
   const list = useList();
   const { reading } = useConnections();
   const setup = useMailbox() === "unset";
   const administrator = useAdministrator();
   const [verb, id = ""] = what.split(":");
   if (what === "server") return <AddServer />;
-  if (what === "add") return <Choose onPick={(app) => setWhat(`add:${app}`)} />;
   // An account at Google needs the company's app, whatever it is for.
   if (setup && (!what || what === "add:gmail"))
     return (
@@ -122,23 +118,6 @@ function Frame({
         {children}
       </DialogContent>
     </Dialog>
-  );
-}
-
-function Choose({ onPick }: { onPick: (app: string) => void }) {
-  const [query, setQuery] = useState("");
-  const apps = useTweak("crmApps") === "google" ? CONNECTABLE.slice(0, 1) : CONNECTABLE;
-  return (
-    <Frame>
-      <DialogHeader>
-        <DialogTitle>Connect an app</DialogTitle>
-        <DialogDescription className="sr-only">Choose the app</DialogDescription>
-      </DialogHeader>
-      <FindApp query={query} onChange={setQuery} autoFocus className="w-full" />
-      <div className="-mx-1 flex min-h-80 flex-col gap-(--space-2) p-1">
-        <AppGrid apps={findApps(apps, query)} query={query} onPick={(app) => onPick(app.id)} />
-      </div>
-    </Frame>
   );
 }
 
@@ -246,8 +225,6 @@ function ForCrm({ reading }: { reading: Reading | null }) {
           cancel={closeOverlay}
           allow={(address) => {
             connected(address);
-            // Back to where the CRM asked for it.
-            if (shell.get().settings?.startsWith(ALL)) shell.set({ settings: IN_CRM });
             setStep("sees");
           }}
         />

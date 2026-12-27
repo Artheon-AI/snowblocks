@@ -60,12 +60,14 @@ for (const at of [
 cases.push("scenario=first&device=phone");
 // The search window, open: over a block, over a record in the dark, and on a phone.
 cases.push("at=b/crm/companies&o=palette");
-// The page of connections in each of its forms, one connection, what each block uses, and what the
-// CRM shows without a mailbox.
-for (const page of ["rows", "both", "cards"]) {
-  const query = `at=b/crm/companies&crmConnections=${page}&set=connections/all`;
-  cases.push(query, `${query}&crmApps=google`, `${query}&crmMail=unset&device=phone`);
-}
+// The page of connections, one connection, what each block uses, and what the CRM shows without a
+// mailbox.
+const connections = "at=b/crm/companies&set=connections/all";
+cases.push(
+  connections,
+  `${connections}&crmApps=google`,
+  `${connections}&crmMail=unset&device=phone`,
+);
 for (const set of [
   "connections/all/mara",
   "connections/all/app-gmail",
@@ -77,7 +79,7 @@ for (const set of [
   cases.push(`at=b/crm/companies&set=${set}`);
   cases.push(`at=b/crm/companies&set=${set}&crmMail=lost&device=phone`);
 }
-cases.push("at=b/crm/companies&crmAccount=needs", "at=b/automations&o=crm/tools");
+cases.push("at=b/automations&o=crm/tools");
 for (const mail of ["lost", "off", "unset"]) cases.push(`at=b/crm/companies&crmMail=${mail}`);
 cases.push("at=b/crm/companies&crmData=empty", "at=b/crm/companies&crmData=empty&device=phone");
 cases.push("at=b/crm/companies&peek=company:halden&o=palette&theme=dark");
@@ -1317,6 +1319,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       click('[role=alertdialog] button:text-is("Change account")'),
       expectVisible('#crm-account:has-text("mara.voss@mail.example")'),
       click('nav[aria-label="Settings scope"] button:has-text("Connections")'),
+      click('[role=dialog] button:has-text("Google"):has-text("3 accounts")'),
       click('[role=dialog] button:has-text("mara.voss@mail.example")'),
       expectText("Reads your mail and calendar"),
     ],

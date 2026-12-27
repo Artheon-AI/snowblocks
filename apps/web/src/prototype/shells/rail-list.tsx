@@ -2,11 +2,26 @@
 // A block gets a header with its own menu, then its pages one under another. A block may file
 // pages under a plain heading. Help has a list too, without a menu. Home, Inbox and the page of an
 // external block are places of their own and have none.
-import { BookOpen, ChevronDown, Flag, Keyboard, Newspaper, Plus } from "lucide-react";
+import {
+  BookOpen,
+  Building2,
+  CheckSquare,
+  ChevronDown,
+  FileInput,
+  Flag,
+  Handshake,
+  Keyboard,
+  List,
+  Newspaper,
+  Plus,
+  StickyNote,
+  UserRound,
+} from "lucide-react";
 import { Fragment, type MouseEvent, type ReactElement, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
+import { placeOf } from "../blocks/crm/connect/parts";
 import { AfterPages, UnderPage } from "../blocks/crm/page-list";
 import type { Block } from "../data";
 import {
@@ -30,9 +45,10 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
-import { create, createsOf, pageGroups, returnToRail, useRail } from "./rail-model";
+import { create, CREATE_KEYS, createsOf, pageGroups, returnToRail, useRail } from "./rail-model";
 
 // ---------------------------------------------------------------- rows
 
@@ -151,6 +167,14 @@ function BlockMenu({ block, trigger }: { block: Block; trigger: ReactElement }) 
           <DropdownMenuItem onClick={() => openSettings("you/notifications")}>
             Notifications
           </DropdownMenuItem>
+          {block.id === "crm" && (
+            <>
+              <DropdownMenuItem onClick={() => openSettings(placeOf("mine"))}>
+                Mail and calendar
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => openOverlay("crm/trash")}>Trash</DropdownMenuItem>
+            </>
+          )}
           {block.kind === "native" && (
             <DropdownMenuItem onClick={() => openSettings(`blocks/${block.id}`)}>
               Settings
@@ -185,7 +209,17 @@ function BlockMenu({ block, trigger }: { block: Block; trigger: ReactElement }) 
 }
 
 /** "New" in the block's header. A chat app has no such button; every GTM tool we mapped does. */
+const NEW_ICON: Record<string, ReactNode> = {
+  Company: <Building2 />,
+  Contact: <UserRound />,
+  Deal: <Handshake />,
+  Task: <CheckSquare />,
+  Note: <StickyNote />,
+  List: <List />,
+  Import: <FileInput />,
+};
 function NewMenu({ block }: { block: Block }) {
+  const crm = block.id === "crm";
   const creates = createsOf(block.id);
   if (creates.length === 0) return null;
   return (
@@ -201,9 +235,16 @@ function NewMenu({ block }: { block: Block }) {
         <DropdownMenuGroup>
           <DropdownMenuLabel>New in {block.name}</DropdownMenuLabel>
           {creates.map((thing) => (
-            <DropdownMenuItem key={thing} onClick={() => create(block.id, thing)}>
-              {thing}
-            </DropdownMenuItem>
+            <Fragment key={thing}>
+              {crm && thing === "Import" && <DropdownMenuSeparator />}
+              <DropdownMenuItem onClick={() => create(block.id, thing)}>
+                {crm && NEW_ICON[thing]}
+                {crm && thing === "Import" ? "Import a file" : thing}
+                {crm && CREATE_KEYS[thing] && (
+                  <DropdownMenuShortcut>{CREATE_KEYS[thing]}</DropdownMenuShortcut>
+                )}
+              </DropdownMenuItem>
+            </Fragment>
           ))}
         </DropdownMenuGroup>
       </DropdownMenuContent>

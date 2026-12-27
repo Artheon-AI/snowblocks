@@ -285,7 +285,7 @@ export function pageGroups(block: Block): PageGroup[] {
 const CREATES: Record<string, string[]> = {
   leads: ["Lead", "List", "Import"],
   outreach: ["Sequence", "Template"],
-  crm: ["Company", "Contact", "Deal", "Task", "Note", "List"],
+  crm: ["Company", "Contact", "Deal", "Task", "Note", "List", "Import"],
   booking: ["Meeting", "Meeting type"],
   content: ["Draft"],
   advertising: ["Campaign"],
@@ -294,13 +294,17 @@ const CREATES: Record<string, string[]> = {
   automations: ["Automation"],
 };
 
+/** Keys that start one in the CRM, wherever in it somebody is. */
+export const CREATE_KEYS: Record<string, string> = { Task: "T", Note: "C" };
+
 export function createsOf(block: string): string[] {
   return CREATES[block] ?? [];
 }
 
 /** Start one. The CRM has its windows, and the other blocks stop here. */
 export function create(block: string, thing: string): void {
-  if (block === "crm") return openOverlay(`crm/new-${thing.toLowerCase()}`);
+  if (block === "crm")
+    return openOverlay(thing === "Import" ? "crm/import" : `crm/new-${thing.toLowerCase()}`);
   toast(`New ${thing.toLowerCase()}`, {
     description: "The prototype stops here. The form belongs to the block.",
     id: "new",

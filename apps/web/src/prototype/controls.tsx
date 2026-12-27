@@ -441,7 +441,10 @@ function StatesPanel() {
   const shell = useProto((s) => s.shell);
   const tweaks = tweaksFor(shell);
   const inCrm = useProto(
-    (s) => s.at === "b/crm" || s.at.startsWith("b/crm/") || s.settings === "blocks/crm",
+    (s) =>
+      s.at === "b/crm" ||
+      s.at.startsWith("b/crm/") ||
+      /^blocks\/crm|connections/.test(s.settings ?? ""),
   );
   const group = (id: TweakDef["group"]) => tweaks.filter((tweak) => tweak.group === id);
   return (

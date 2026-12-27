@@ -36,7 +36,7 @@ export function Notes() {
     <div className="flex min-h-0 flex-1">
       {!(phone && note) && (
         <div className="flex w-80 shrink-0 flex-col border-r border-hair max-sm:w-full max-sm:border-r-0">
-          <div className="flex min-h-(--head-h) shrink-0 items-center justify-between border-b border-hair pr-2 pl-(--space-4) text-text-2">
+          <div className="flex min-h-[calc(var(--line-h)+4px)] shrink-0 items-center justify-between border-b border-hair pr-2 pl-(--space-4) text-text-2">
             {notes.length} notes
             <Button size="sm" variant="ghost" onClick={add}>
               <Plus data-icon="inline-start" />

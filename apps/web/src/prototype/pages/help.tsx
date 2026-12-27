@@ -88,6 +88,19 @@ const GROUPS: { title: string; rows: Row[] }[] = [
     ],
   },
   {
+    title: "In the CRM",
+    rows: [
+      ["Search the page", { keys: ["/"] }],
+      ["Add a company, contact or deal", { keys: ["N"] }],
+      ["Tick the selected row", { keys: ["X"] }],
+      ["Move a deal to the next stage", { keys: ["Shift", "→"] }],
+      ["Add a task", { keys: ["T"] }],
+      ["Write a note", { keys: ["C"] }],
+      ["Write an email", { keys: ["E"] }],
+      ["Undo", { keys: ["⌘", "Z"] }],
+    ],
+  },
+  {
     title: "Between blocks and workspaces",
     rows: [
       ["The next or previous block", { keys: ["⌘", "⌥", "↓"] }],

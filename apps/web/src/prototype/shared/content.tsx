@@ -281,7 +281,7 @@ function BlockPage({ place }: { place: Extract<Place, { kind: "block" }> }) {
         title={record ? record.title : (section?.name ?? block.name)}
         inline={crm && !record ? <HeaderViews page={section?.id ?? ""} /> : undefined}
       >
-        {record ? crm && <Stepper of={record.ref} page /> : <ViewDefaultMenu />}
+        {record ? crm && <Stepper of={record.ref} page /> : !(crm && phone) && <ViewDefaultMenu />}
       </PageHeader>
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">
         <Guard name={`${block.id}-${place.record ?? section?.id ?? ""}`}>

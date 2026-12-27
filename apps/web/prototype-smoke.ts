@@ -52,6 +52,8 @@ for (const at of [
   "inbox/n-question-halden",
   "inbox/n-auto-enrichment",
   "b/crm/companies/company:halden",
+  "b/crm/contacts/person:ines",
+  "b/crm/deals/deal:halden-pilot",
   "b/outreach",
 ])
   cases.push(`at=${at}&device=phone`);
@@ -1199,7 +1201,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       click("text=Northgate Freight"),
       expectUrl("pm=c"),
       press("Escape"),
-      click("button:has-text('People')"),
+      click("button:has-text('Contacts')"),
       click('[aria-label="View settings"]'),
       async (page) =>
         page
@@ -1211,10 +1213,10 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     name: "switch CRM pages, each with its icon",
     query: "at=b/crm/companies",
     steps: [
-      click("button:has-text('People')"),
-      expectUrl("at=b/crm/people"),
+      click("button:has-text('Contacts')"),
+      expectUrl("at=b/crm/contacts"),
       async (page: Page) => {
-        const active = page.locator('button[aria-current="page"]').filter({ hasText: "People" });
+        const active = page.locator('button[aria-current="page"]').filter({ hasText: "Contacts" });
         if (!(await active.isVisible()) || (await active.locator("svg").count()) !== 1)
           throw new Error("Missing active page or its icon");
       },
@@ -1567,7 +1569,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     steps: [
       press("Meta+k"),
       type("hal"),
-      expectVisible('aside :text("Warehouse automation, Rotterdam")'),
+      expectVisible('aside :text("Warehousing, Rotterdam")'),
       click('button[aria-pressed]:has-text("Pages")'),
       expectText("No matches"),
     ],
@@ -1580,7 +1582,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       type("new deal"),
       expectVisible('[cmdk-group-heading]:has-text("Commands")'),
       press("Enter"),
-      expectText("The prototype stops here"),
+      expectVisible('[role=dialog] :text-is("New deal")'),
     ],
   },
   {
@@ -1697,7 +1699,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     query: "at=b/crm/companies",
     steps: [
       press("Alt+ArrowDown"),
-      expectUrl("at=b/crm/people"),
+      expectUrl("at=b/crm/contacts"),
       press("Alt+ArrowUp"),
       expectUrl("at=b/crm/companies"),
       press("Meta+Alt+ArrowDown"),

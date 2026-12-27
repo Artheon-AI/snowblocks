@@ -1,5 +1,5 @@
 // PROTOTYPE ONLY. ⌘K: one window that searches the workspace and runs commands. Filters, results
-// and a preview pane beside the list, as Notion's search has them; typing also lists commands.
+// and a preview pane beside the list; typing also lists commands.
 import { Command as CommandPrimitive } from "cmdk";
 import {
   BookOpen,
@@ -547,7 +547,10 @@ function Previewed() {
   const others = entries.filter(
     (candidate) => !["record", "elsewhere", "create", "page"].includes(candidate.kind),
   );
-  const shown = searching ? [...hits, ...commands] : [...recents, ...others];
+  // Whoever types "new deal" wants the command more than a deal about something new.
+  const first = commands.some((one) => one.title.toLowerCase().startsWith(term.toLowerCase()));
+  const found = first ? [...commands, ...hits] : [...hits, ...commands];
+  const shown = searching ? found : [...recents, ...others];
   const highlighted = shown.find((candidate) => candidate.id === active);
   const inBlock = blocks.find((block) => block.id === within);
   const pick = (chosen: Entry, newTab = false) => {
@@ -661,10 +664,11 @@ function Previewed() {
             <CommandEmpty>No matches</CommandEmpty>
             {searching ? (
               <>
-                {hits.length > 0 && <CommandGroup>{hits.map(line)}</CommandGroup>}
+                {!first && hits.length > 0 && <CommandGroup>{hits.map(line)}</CommandGroup>}
                 {commands.length > 0 && (
                   <CommandGroup heading="Commands">{commands.map(line)}</CommandGroup>
                 )}
+                {first && hits.length > 0 && <CommandGroup>{hits.map(line)}</CommandGroup>}
               </>
             ) : (
               <>

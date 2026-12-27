@@ -61,7 +61,7 @@ export default function CrmRecord({ recordRef, mode }: { recordRef: string; mode
   if (!rec) return null;
   if (mode === "page") return <Body data={data} rec={rec} mode={mode} />;
   return (
-    <div className={cn("flex flex-col", phone ? "h-[88dvh] flex-none" : "min-h-0 flex-1")}>
+    <div className={cn("flex flex-col bg-panel", phone ? "h-[88dvh] flex-none" : "min-h-0 flex-1")}>
       <div className="flex h-(--head-h) shrink-0 items-center gap-1 border-b border-hair pr-2 pl-(--space-2)">
         <PeekHistory />
         <Stepper of={rec.ref} />

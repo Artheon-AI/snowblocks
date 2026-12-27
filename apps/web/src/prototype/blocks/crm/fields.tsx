@@ -179,7 +179,7 @@ export function Show({
       );
     }
     case "strength":
-      return <StrengthMark value={value as Strength} />;
+      return value === "None" ? null : <StrengthMark value={value as Strength} />;
     case "number":
       return <span className="tabular-nums">{Number(value).toLocaleString("en-GB")}</span>;
     case "email":

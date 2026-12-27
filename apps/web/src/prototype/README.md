@@ -95,6 +95,28 @@ Station takes its look from a polar research station: matte steel, off-white and
 - Inbox is a list with a reading pane, with no tray in the title bar. Its filters are All, Unread and one Source menu. On a phone the list fills the screen, and an open item gets one header with Back and a stepper.
 - On a phone, the page fills the screen and one drawer holds the navigation. In a block the drawer is the rail, with your account at its foot, and the block's pages. On Home and Inbox it is the rail alone. The page stays in view beside it, blurred. Open tabs are behind a button in the header.
 
+## The CRM
+
+The CRM is the one block that works for real in memory. It lives in `blocks/crm/` and keeps one store, so a change shows in the tables, the board, the record, search, Home and the counts at once. Reloading starts over.
+
+- `model.ts` has the types, the store and every action. All of them go through `commit`, which names who did it and can be undone. `schema.ts` lists the fields and the ready-made views, `derive.ts` works out what follows from the data, and `dates.ts` fixes today at 16 December 2026.
+- `seed/` holds the invented data. `bridge.ts` hands records and page counts to the shell. These files never import from `data.ts`, which reads them.
+- `fields.tsx` shows and edits every type of value, `values.ts` compares, filters and sums it, and `pickers.tsx` chooses it. A new type of field starts there.
+- `table.tsx` and `board.tsx` are the only table and board. `records-page.tsx` puts views, filters and ticked rows around them.
+- `actions.ts` has what a page may do, with the toast that follows. A window opens with `openWindow("lost", { refs })` and is listed in `windows/index.tsx`.
+- `crmView` and `crmTab` in the address name the open view and tab. The five `crm…` tweaks show in the panel while the CRM is open.
+
+To work on several parts at once, stay in your own files:
+
+| Part | Files |
+| --- | --- |
+| Deals and Results | `deals.tsx`, `board.tsx`, `deal-card.tsx`, `results.tsx`, `windows/lost.tsx`, `record/stages.tsx`, `seed/deals.ts` |
+| Record page, Tasks, Notes | the rest of `record/`, `tasks.tsx`, `task-line.tsx`, `notes.tsx`, `note-paper.tsx`, `windows/quick.tsx`, `agent.ts`, `seed/stories.ts` |
+| Tables, views, lists, import | `companies.tsx`, `contacts.tsx`, `list.tsx`, `records-page.tsx`, `table.tsx`, `views.tsx`, `view-state.ts`, `filters.tsx`, `field-list.tsx`, `query.ts`, `bulk.tsx`, `import/`, `windows/{create,lists,merge,trash}.tsx`, `form.tsx`, `seed/lists.ts` |
+| Connections, settings, search, first run | `connect/`, `empty.tsx`, `header.tsx`, `page-list.tsx`, `keys.ts`, `bridge.ts` |
+
+Shared by all are `model.ts`, `schema.ts`, `derive.ts`, `fields.tsx`, `values.ts`, `pickers.tsx`, `marks.tsx`, `actions.ts`, `windows/index.tsx`, `tweaks.ts` and `data.ts`. Add to them in small edits, and leave what is there as it is.
+
 ## Ways in
 
 [Open the app for the first time](http://127.0.0.1:5173/prototype?o=entry/where&host=app&domain=ip), [sign in](http://127.0.0.1:5173/prototype?o=entry/signin&host=app), [join with an invitation](http://127.0.0.1:5173/prototype?o=entry/join&host=app) and [set a new password](http://127.0.0.1:5173/prototype?o=entry/reset&host=app). Every other step and dead end has an address of the same form, such as [a spent invitation](http://127.0.0.1:5173/prototype?o=entry/join-used), [connections](http://127.0.0.1:5173/prototype?o=entry/connections&host=app), [no workspaces yet](http://127.0.0.1:5173/prototype?o=entry/no-workspaces) and [an app that is too old](http://127.0.0.1:5173/prototype?o=entry/app-too-old&host=app). `prototype-smoke.ts` lists them all. Add `login=code` or `login=google` for what an administrator can turn on. `just prototype-desktop` shows the prototype in the real desktop window.

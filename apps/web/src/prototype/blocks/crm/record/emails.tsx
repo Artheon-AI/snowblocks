@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 import { Button } from "../../../ui/button";
-import { Input } from "../../../ui/input";
 import { Textarea } from "../../../ui/textarea";
 import { useConnect } from "../connect/mailbox";
 import { dayAndTime, whenLabel } from "../dates";
@@ -250,13 +249,13 @@ function Compose({ data, rec, close }: { data: Data; rec: Rec; close: () => void
           );
         })}
       </div>
-      <Input
+      <input
         ref={field}
         aria-label="Subject"
         placeholder="Subject"
         value={subject}
         onChange={(event) => setSubject(event.target.value)}
-        className="h-(--line-h) rounded-none border-0 border-b border-hair bg-transparent px-3 font-medium shadow-none hover:border-hair focus-visible:border-hair focus-visible:bg-transparent"
+        className="h-(--line-h) border-b border-hair bg-transparent px-3 font-medium outline-none placeholder:font-normal placeholder:text-faint"
       />
       <textarea
         aria-label="Email"

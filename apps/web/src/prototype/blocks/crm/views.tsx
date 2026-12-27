@@ -433,7 +433,7 @@ export function Toolbar({
   return (
     <>
       {place === "tabs" && <ViewTabs page={page} />}
-      <div className="flex min-h-(--head-h) shrink-0 items-center gap-1 border-b border-hair py-(--space-1-5) pr-3 pl-(--space-2)">
+      <div className="flex min-h-[calc(var(--line-h)+4px)] shrink-0 items-center gap-1 border-b border-hair py-(--space-1-5) pr-3 pl-(--space-2)">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
           <Filters
             data={data}

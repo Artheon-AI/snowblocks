@@ -6,9 +6,10 @@ import { closeOverlay, go } from "../../../nav";
 import { FormWindow, TextField } from "../../../shared/form-window";
 import { Textarea } from "../../../ui/textarea";
 import { addLine, type Ask } from "../actions";
-import { dayLabel, readTask } from "../dates";
+import { dayLabel } from "../dates";
 import { FormField } from "../form";
 import { addNote, MY_ID, type Field, type Value } from "../model";
+import { readLine } from "../when";
 
 const ABOUT: Field = { id: "company", name: "Company", type: "record", to: "company" };
 const DEAL: Field = { id: "deal", name: "Deal", type: "record", to: "deal" };
@@ -36,7 +37,7 @@ export function NewTaskWindow({ ask }: { ask: Ask }) {
   const [owner, setOwner] = useState<Value>(MY_ID);
   const [missing, setMissing] = useState(false);
   const { refs, fields } = useAbout(ask);
-  const { due } = readTask(text);
+  const { due } = readLine(text);
   return (
     <FormWindow
       title="New task"

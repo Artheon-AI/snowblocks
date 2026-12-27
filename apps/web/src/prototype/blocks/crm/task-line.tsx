@@ -7,10 +7,11 @@ import { cn } from "@/lib/utils";
 
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover";
 import { addLine, setLine, lineOf, told } from "./actions";
-import { dayLabel, fullDate, readTask } from "./dates";
+import { dayLabel, fullDate } from "./dates";
 import { Due, Tick } from "./fields";
 import { MemberMark, RecordLink } from "./marks";
 import { deleteTask, setTask, type Ref, type Task } from "./model";
+import { readLine } from "./when";
 import { memberChoices, Pick, PickDay } from "./pickers";
 
 export function TaskLine({
@@ -153,7 +154,7 @@ export function AddTask({
 }) {
   const [text, setText] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  const read = readTask(text);
+  const read = readLine(text);
   return (
     <form
       onSubmit={(event) => {

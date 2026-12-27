@@ -24,7 +24,7 @@ import {
   type Ref,
   type Value,
 } from "./model";
-import { readTask, dayLabel } from "./dates";
+import { readLine } from "./when";
 
 /** Say what happened, with Undo beside it. */
 export function told(text: string, commit: string, description?: string): void {
@@ -132,12 +132,12 @@ export function deleteAll(refs: Ref[]): void {
 
 /** "Send proposal, Friday" for a deal, a company or a contact. */
 export function addLine(line: string, about: Ref[], owner?: string): string | undefined {
-  const { title, due } = readTask(line);
+  const { title, due } = readLine(line);
   return title ? addTask({ title, due, about, ...(owner ? { owner } : {}) }) : undefined;
 }
 /** The line somebody typed over a task that is there. */
 export function setLine(id: string, line: string): void {
-  const { title, due } = readTask(line);
+  const { title, due } = readLine(line);
   if (title) setTask(id, { title, ...(due ? { due } : {}) });
 }
 export function finish(id: string, done = true): void {
@@ -146,5 +146,4 @@ export function finish(id: string, done = true): void {
   const commit = finishTask(id, done);
   if (done) told(`Done: ${task.title}`, commit);
 }
-export const lineOf = (title: string, due?: string): string =>
-  due ? `${title}, ${dayLabel(due)}` : title;
+export { lineOf } from "./when";

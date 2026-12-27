@@ -145,22 +145,3 @@ function build(day: number, month: number, year?: string): string | undefined {
   const thisYear = make(Number(TODAY.slice(0, 4)));
   return daysTo(thisYear) < -30 ? make(Number(TODAY.slice(0, 4)) + 1) : thisYear;
 }
-
-/** "Send proposal, Friday" is a task called "Send proposal" that is due on Friday. */
-export function readTask(line: string): { title: string; due?: string } {
-  const text = line.trim();
-  const words = text.split(/\s+/);
-  // The longest ending that reads as a date wins, so "in 3 days" is not taken for "days".
-  for (let from = Math.max(1, words.length - 4); from < words.length; from += 1) {
-    const due = readDate(words.slice(from).join(" "));
-    if (!due) continue;
-    const title = words
-      .slice(0, from)
-      .join(" ")
-      .replace(/[,;:]$/, "")
-      .replace(/\s(on|by|due|until)$/i, "")
-      .replace(/,$/, "");
-    if (title) return { title, due };
-  }
-  return { title: text };
-}

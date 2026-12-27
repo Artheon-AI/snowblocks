@@ -30,7 +30,7 @@ export type Stage = Option & {
 
 /** Who changed something. An agent acts for its person, an import is named after its file. */
 export type Who = {
-  type: "person" | "agent" | "import" | "block" | "automation";
+  type: "person" | "agent" | "import" | "block" | "automation" | "mailbox";
   name: string;
   /** The block it came from, by id, when another block did it. */
   block?: string;
@@ -71,6 +71,8 @@ export type Note = {
   about: Ref[];
   /** The list it was written from. */
   list?: string;
+  /** The meeting it was written for. */
+  meeting?: string;
   created: string;
   updated: string;
   by: Who;
@@ -83,10 +85,14 @@ export type Email = {
   /** Usernames of members or refs of contacts. */
   from: string;
   to: string[];
+  cc?: string[];
+  files?: { name: string; size: string }[] | undefined;
   at: string;
   /** The member whose mailbox it is in, and what colleagues see of it. */
   mailbox: string;
   shared: "all" | "subject";
+  /** Colleagues who asked to read it. */
+  asked?: string[];
 };
 export type Meeting = {
   id: string;
@@ -99,6 +105,8 @@ export type Meeting = {
   summary?: string;
   /** The record of the Booking block it belongs to. */
   booking?: string;
+  /** Somebody wrote it down by hand, so it is in no calendar. */
+  logged?: "call" | "meeting";
 };
 export type FileItem = {
   id: string;
@@ -107,6 +115,8 @@ export type FileItem = {
   about: Ref[];
   at: string;
   by: Who;
+  /** What was dropped here, for a look at it. */
+  url?: string;
 };
 /** One line of history. `field` with `from` and `to` is a change that can be taken back. */
 export type Entry = {
@@ -122,6 +132,9 @@ export type Entry = {
   text?: string;
   list?: string;
   undone?: boolean;
+  undoneBy?: Who;
+  /** This line only took that one back. */
+  undoes?: string;
 };
 
 export type FieldType =
@@ -727,7 +740,7 @@ export const deleteTask = (id: string): string =>
   commit("Deleted a task", (change) => change.drop("tasks", id));
 
 export function addNote(
-  note: { title: string; body: string; about: Ref[]; list?: string },
+  note: { title: string; body: string; about: Ref[]; list?: string; meeting?: string },
   who?: Who,
 ): string {
   const id = newId("note");
@@ -752,7 +765,7 @@ export const setNote = (
 export const deleteNote = (id: string): string =>
   commit("Deleted a note", (change) => change.drop("notes", id));
 
-export const addFile = (file: Pick<FileItem, "name" | "size" | "about">): string =>
+export const addFile = (file: Pick<FileItem, "name" | "size" | "about" | "url">): string =>
   commit(`Added ${file.name}`, (change) => {
     const id = newId("file");
     change.set("files", id, { ...file, id, at: stamp(), by: change.who });
@@ -766,6 +779,8 @@ export const sendEmail = (mail: {
   subject: string;
   body: string;
   thread?: string;
+  cc?: Ref[];
+  files?: Email["files"];
 }): string =>
   commit(`Sent “${mail.subject}”`, (change) => {
     const id = newId("mail");
@@ -776,9 +791,40 @@ export const sendEmail = (mail: {
       from: MY_ID,
       at: stamp(),
       mailbox: MY_ID,
-      shared: "subject",
+      // A conversation that is open to the team stays open, and so does one with an open contact.
+      shared: sharesNew(change.all("emails"), mail) ? "all" : "subject",
     });
   });
+const sharesNew = (emails: Data["emails"], mail: { to: Ref[]; thread?: string }): boolean => {
+  const all = Object.values(emails).filter((one) => one.mailbox === MY_ID);
+  const near = mail.thread
+    ? all.filter((one) => one.thread === mail.thread)
+    : all.filter((one) => [one.from, ...one.to].some((who) => mail.to.includes(who)));
+  return near.length > 0 && near.every((one) => one.shared === "all");
+};
+/** Ask a colleague to open an email, or answer such a question. */
+export const askForEmails = (ids: string[], who: string, asks: boolean): string =>
+  commit(asks ? "Asked to read emails" : "Answered a question", (change) => {
+    for (const id of ids) {
+      const mail = change.all("emails")[id];
+      if (!mail) continue;
+      const others = (mail.asked ?? []).filter((one) => one !== who);
+      change.set("emails", id, { ...mail, asked: asks ? [...others, who] : others });
+    }
+  });
+/** Write down a call or a meeting that is in no calendar. */
+export const logMeeting = (meeting: Omit<Meeting, "id">): string =>
+  commit(meeting.logged === "call" ? "Logged a call" : "Logged a meeting", (change) => {
+    const id = newId("meet");
+    change.set("meetings", id, { ...meeting, id });
+  });
+export const setMeeting = (id: string, patch: Partial<Omit<Meeting, "id">>): string =>
+  commit("Changed a meeting", (change) => {
+    const meeting = change.all("meetings")[id];
+    if (meeting) change.set("meetings", id, { ...meeting, ...patch });
+  });
+export const deleteMeeting = (id: string): string =>
+  commit("Deleted a meeting", (change) => change.drop("meetings", id));
 /** What colleagues see of a member's email. */
 export const shareEmails = (ids: string[], shared: Email["shared"]): string =>
   commit("Changed who sees emails", (change) => {
@@ -796,8 +842,11 @@ export function undoEntry(id: string): string | undefined {
   if (!entry?.field || entry.undone) return undefined;
   const { ref, field, from } = entry;
   return commit(`Changed ${nameOf(ref)} back`, (change) => {
+    const before = change.all("history");
     write(change, ref, field, from);
-    change.set("history", id, { ...entry, undone: true });
+    for (const line of Object.values(change.all("history")))
+      if (!before[line.id]) change.set("history", line.id, { ...line, undoes: id });
+    change.set("history", id, { ...entry, undone: true, undoneBy: change.who });
   });
 }
 

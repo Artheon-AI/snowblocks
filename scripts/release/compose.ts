@@ -6,11 +6,13 @@ import path from "node:path";
 import { readPasted } from "../../apps/web/src/lib/invitation.ts";
 import { type List, output } from "./finish.ts";
 import { imageFile, images } from "./image.ts";
+import { contacts } from "./contacts.ts";
 import { address, connect } from "./internet.ts";
 import { type Machine, say } from "./machine.ts";
 import { hasNext } from "./next.ts";
 import { done, type Place, ruled } from "./on-machine.ts";
 import { POSTGRES, systems } from "./pins.ts";
+import { hasATeam } from "./server.ts";
 import { createsTheAccount, instanceStatus } from "./setup.ts";
 import { type Account, origin, signIn, until, visit } from "./visit.ts";
 
@@ -164,11 +166,13 @@ async function keepsTheDatabasePrivate(machine: Machine) {
 }
 
 /** It answers again after its containers, its database and the whole machine were away. */
-async function keepsItsData(machine: Machine, ines: Account) {
+async function keepsItsData({ machine, from }: Place, ines: Account) {
   await compose(machine, "stop database");
   assert.equal(await instanceStatus(machine), "starting");
   await compose(machine, "up --detach --wait");
   await signIn(machine, ines);
+  const { cookies, workspace } = await hasATeam({ machine, from }, ines);
+  const listed = await contacts(machine, cookies.ines, workspace);
 
   const ids = () => compose(machine, "ps --quiet --no-trunc");
   const before = await ids();
@@ -177,6 +181,7 @@ async function keepsItsData(machine: Machine, ines: Account) {
   const replaced = (await ids()).split("\n");
   assert(!replaced.some((id) => before.includes(id)), "It kept a container");
   await signIn(machine, ines);
+  assert.deepEqual(await contacts(machine, cookies.ines, workspace), listed);
 
   await machine.restart();
   const answers = `[ "$(${asks("/api/readiness")} 2>/dev/null | grep -c claimed)" = 1 ]`;
@@ -260,6 +265,6 @@ export async function runsWithCompose(place: Place) {
   assert.match((await caddyAsks(crm)).output, /404 Not Found/);
   assert.equal((await visit(machine, question(address))).status, 404);
   await saysWhatIsNew(machine, ines);
-  await keepsItsData(machine, ines);
+  await keepsItsData(place, ines);
   await behindAProxy(machine);
 }

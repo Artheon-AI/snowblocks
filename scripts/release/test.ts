@@ -184,7 +184,7 @@ async function serverRuns(place: Place) {
     look() { if command -v curl >/dev/null; then curl -fsS "$1"; else wget -qO- "$1"; fi; }
     tries=0
     until look http://127.0.0.1:${String(port)}/api/readiness >/dev/null 2>&1; do
-      tries=$((tries + 1)); [ $tries -lt 100 ] || { cat ${machine.work}/server.log; exit 1; }; sleep 0.2
+      tries=$((tries + 1)); [ $tries -lt 100 ] || { cat ${machine.work}/log ${machine.work}/server.log; exit 1; }; sleep 0.2
     done
     look http://127.0.0.1:${String(port)}/ | grep -o '<div id="root">'
     $pg/pg_dump -h $sockets -U snowblocks -Fc snowblocks >copy

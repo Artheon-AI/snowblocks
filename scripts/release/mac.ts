@@ -7,7 +7,14 @@ import type { AddressInfo } from "node:net";
 import type { Machine } from "./machine.ts";
 import { hasNext } from "./next.ts";
 import { done, line, type Place, ruled } from "./on-machine.ts";
-import { command, givesAnotherLink, hasNoServer, refuses as cannot, server } from "./server.ts";
+import {
+  command,
+  givesAnotherLink,
+  hasATeam,
+  hasNoServer,
+  refuses as cannot,
+  server,
+} from "./server.ts";
 import { answers, createsTheAccount, instanceStatus, refuses, works } from "./setup.ts";
 import {
   followsTailscale,
@@ -287,6 +294,7 @@ export async function runsOnThisMac(place: Place) {
   assert.equal(address, origin);
   comeBy(machine, { origin, through: "", run: machine.run, work: machine.work });
   const ines = await createsTheAccount(machine, await givesAnotherLink(place, link!));
+  await hasATeam(place, ines);
   await well(place);
   const text = await machine.terminal(command("status"));
   assert.match(shown(text.output), new RegExp(`✓ Snowblocks \\S+ runs at ${origin}\\n`));
@@ -328,7 +336,7 @@ export async function runsForTheWholeMac(place: Place) {
     return said.split("\n").map((name) => name.trim());
   };
   assert.deepEqual(await accounts(), ["_snowblocks", "_snowblocks_database"]);
-  await createsTheAccount(machine, await givesAnotherLink(place, link!));
+  await hasATeam(place, await createsTheAccount(machine, await givesAnotherLink(place, link!)));
   await well(place);
   await server(place, "stop");
   assert.deepEqual(await accounts(), [""], "It says that it stopped, and something runs");

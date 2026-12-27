@@ -61,6 +61,8 @@ function DialogContent({
           "data-nested-dialog-open:invisible",
           away && "invisible",
           className,
+          // On a phone every window comes from below, like the one for blocks.
+          "max-sm:top-auto max-sm:bottom-0 max-sm:max-h-[92dvh] max-sm:max-w-full max-sm:translate-y-0 max-sm:rounded-b-none",
         )}
         {...props}
       >

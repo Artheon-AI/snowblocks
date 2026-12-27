@@ -82,7 +82,7 @@ function Role({ data, deal, contact }: { data: Data; deal: Rec; contact: Rec }) 
             type="button"
             aria-label={`What ${contact.name} does in the deal`}
             className={cn(
-              "flex h-(--ctl-xs) w-28 shrink-0 items-center gap-1 rounded-md px-1.5 text-text-2 outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on)",
+              "flex h-(--ctl-xs) w-28 shrink-0 @max-sm:w-auto items-center gap-1 rounded-md px-1.5 text-text-2 outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on)",
               !role &&
                 "text-text-3 opacity-0 group-focus-within/related:opacity-100 group-hover/related:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100",
             )}

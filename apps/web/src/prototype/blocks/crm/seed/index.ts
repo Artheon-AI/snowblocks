@@ -188,22 +188,22 @@ const maker = (source: string, owner: string): Who =>
 const THREADS: [subject: string, ours: string, theirs: string][] = [
   [
     "Rotas and overtime",
-    "Hi {name},\n\nthank you for your time. I have written down what we said about overtime and who approves it. Did I miss anything?",
-    "Hi,\n\nthat is all of it. I will show it to the others this week and come back to you.",
+    "Hi {name},\n\nThank you for your time. I have written down what we said about overtime and who approves it. Did I miss anything?",
+    "Hi,\n\nThat is all of it. I will show it to the others this week and come back to you.",
   ],
   [
     "Prices for your team",
-    "Hi {name},\n\nhere are the prices for the number of people you named. It gets cheaper from 50 on.",
+    "Hi {name},\n\nHere are the prices for the number of people you named. It gets cheaper from 50 on.",
     "Thank you. That is about what we expected. Let me check it with Finance.",
   ],
   [
     "How others plan nights",
-    "Hi {name},\n\nyou asked how others plan nights and weekends. The short answer: with a fixed pattern and swaps on top of it.",
+    "Hi {name},\n\nYou asked how others plan nights and weekends. The short answer: with a fixed pattern and swaps on top of it.",
     "Good to know. Could we see that with our own shifts?",
   ],
   [
     "Moving over from spreadsheets",
-    "Hi {name},\n\nwe can read your spreadsheet as it is, so nobody has to type anything twice.",
+    "Hi {name},\n\nWe can read your spreadsheet as it is, so nobody has to type anything twice.",
     "That would help a lot. I will send you last month's file.",
   ],
 ];

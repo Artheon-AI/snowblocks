@@ -219,7 +219,7 @@ export function ADVISORY(builder: Builder): Data {
     "mara",
     ["person:anneke"],
     at(-2, "10:15"),
-    "Hi Anneke,\n\nhere is a first agenda for the review in January. The new depots stand at the top.\n\nMara",
+    "Hi Anneke,\n\nHere is a first agenda for the review in January. The new depots stand at the top.\n\nMara",
   );
   build.mail(
     "halden-group",
@@ -235,7 +235,7 @@ export function ADVISORY(builder: Builder): Data {
     "person:harriet",
     ["mara"],
     at(-3, "15:10"),
-    "Dear Mara,\n\nwe would like to start with the assistants and not with the lawyers. Can the offer say so?\n\nHarriet",
+    "Dear Mara,\n\nWe would like to start with the assistants and not with the lawyers. Can the offer say so?\n\nHarriet",
   );
   build.mail(
     "sable",

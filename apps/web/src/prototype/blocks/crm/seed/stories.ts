@@ -29,7 +29,7 @@ export const MAILS: Mail[] = [
     "mara",
     ["person:ines"],
     at(-23, "09:12"),
-    "Hi Ines,\n\nyou are hiring three shift planners, which usually means the spreadsheets have stopped coping. We make a planner for warehouses like yours. Would twenty minutes next week be useful?\n\nMara",
+    "Hi Ines,\n\nYou are hiring three shift planners, which usually means the spreadsheets have stopped coping. We make a planner for warehouses like yours. Would twenty minutes next week be useful?\n\nMara",
     "all",
   ],
   [
@@ -38,7 +38,7 @@ export const MAILS: Mail[] = [
     "person:ines",
     ["mara"],
     at(-22, "14:40"),
-    "Hi Mara,\n\nyou guessed right. We run three warehouses around Rotterdam and the roster is one large file that only Fenna dares to touch. Tuesday at 11 works for me.\n\nInes",
+    "Hi Mara,\n\nYou guessed right. We run three warehouses around Rotterdam and the roster is one large file that only Fenna dares to touch. Tuesday at 11 works for me.\n\nInes",
     "all",
   ],
   [
@@ -56,7 +56,7 @@ export const MAILS: Mail[] = [
     "person:ines",
     ["mara"],
     at(-12, "16:21"),
-    "Hi Mara,\n\nthe team liked it. We would start with one warehouse and 25 people, six weeks, before the roster changes in January. Can you put that in writing with a price?\n\nInes",
+    "Hi Mara,\n\nThe team liked it. We would start with one warehouse and 25 people, six weeks, before the roster changes in January. Can you put that in writing with a price?\n\nInes",
     "all",
   ],
   [
@@ -65,7 +65,7 @@ export const MAILS: Mail[] = [
     "mara",
     ["person:ines", "person:ruben"],
     at(-6, "10:02"),
-    "Hi Ines, hi Ruben,\n\nattached is the proposal: six weeks, one warehouse, 25 seats, €18,000 including the import of your rosters.\n\nWhat we would need from you:\n\n- one person for two hours a week\n- last month's roster of warehouse two\n- a yes by 18 December\n\nMara",
+    "Hi Ines, hi Ruben,\n\nAttached is the proposal: six weeks, one warehouse, 25 seats, €18,000 including the import of your rosters.\n\nWhat we would need from you:\n\n- one person for two hours a week\n- last month's roster of warehouse two\n- a yes by 18 December\n\nMara",
     "all",
     { files: [{ name: "Halden pilot proposal.pdf", size: "412 KB" }] },
   ],
@@ -75,7 +75,7 @@ export const MAILS: Mail[] = [
     "person:ruben",
     ["mara", "person:ines"],
     at(-5, "11:47"),
-    "Hello Mara,\n\ntwo things from Finance. Could we pay per quarter, and can the number of seats be capped during the pilot? I would like to avoid a surprise in February.\n\nRuben",
+    "Hello Mara,\n\nTwo things from Finance. Could we pay per quarter, and can the number of seats be capped during the pilot? I would like to avoid a surprise in February.\n\nRuben",
     "subject",
     { asked: ["priya"] },
   ],
@@ -93,7 +93,7 @@ export const MAILS: Mail[] = [
     "mara",
     ["person:tomas"],
     at(-8, "08:55"),
-    "Hi Tomás,\n\ncongratulations on the round. Support teams tend to double after one, and so does the time spent on rosters. Can I show you how others handled it?\n\nMara",
+    "Hi Tomás,\n\nCongratulations on the round. Support teams tend to double after one, and so does the time spent on rosters. Can I show you how others handled it?\n\nMara",
   ],
   [
     "kestrel-1",
@@ -101,7 +101,7 @@ export const MAILS: Mail[] = [
     "person:tomas",
     ["mara"],
     at(-4, "18:12"),
-    "Hi Mara,\n\nwe are 14 people on support now and will be 25 in spring. Beatriz runs the roster, I am adding her here. Is our data kept in Europe?\n\nTomás",
+    "Hi Mara,\n\nWe are 14 people on support now and will be 25 in spring. Beatriz runs the roster, I am adding her here. Is our data kept in Europe?\n\nTomás",
   ],
   [
     "kestrel-1",
@@ -109,7 +109,7 @@ export const MAILS: Mail[] = [
     "mara",
     ["person:tomas", "person:beatriz"],
     at(-1, "09:40"),
-    "Hi both,\n\nyes, it stays on your own server, so in Europe if that is where the server is. I have written down how we handle access as well.\n\nMara",
+    "Hi both,\n\nYes, it stays on your own server, so in Europe if that is where the server is. I have written down how we handle access as well.\n\nMara",
     "subject",
     { files: [{ name: "Access and data.pdf", size: "164 KB" }] },
   ],
@@ -135,7 +135,7 @@ export const MAILS: Mail[] = [
     "jonas",
     ["person:dalia"],
     at(-28, "09:20"),
-    "Hi Dalia,\n\nglad to hear it. The same price per seat, €40 a month, so €800 more. If we sign it together with the renewal in March I can hold that for two years.\n\nJonas",
+    "Hi Dalia,\n\nGlad to hear it. The same price per seat, €40 a month, so €800 more. If we sign it together with the renewal in March I can hold that for two years.\n\nJonas",
   ],
   [
     "northgate-1",
@@ -143,7 +143,7 @@ export const MAILS: Mail[] = [
     "person:sunita",
     ["jonas", "person:dalia"],
     at(-10, "15:33"),
-    "Hello Jonas,\n\nplease send the offer to me as well. We decide on budgets in the second week of January.\n\nSunita",
+    "Hello Jonas,\n\nPlease send the offer to me as well. We decide on budgets in the second week of January.\n\nSunita",
   ],
   [
     "northgate-2",
@@ -151,7 +151,7 @@ export const MAILS: Mail[] = [
     "person:gareth",
     ["jonas"],
     at(-3, "07:48"),
-    "Morning Jonas,\n\nthe overtime report leaves out the night crew in Hull. Is that us or you?\n\nGareth",
+    "Morning Jonas,\n\nThe overtime report leaves out the night crew in Hull. Is that us or you?\n\nGareth",
   ],
   [
     "northgate-2",
@@ -159,7 +159,7 @@ export const MAILS: Mail[] = [
     "jonas",
     ["person:gareth"],
     at(-3, "09:15"),
-    "Morning Gareth,\n\nus. Shifts that cross midnight were counted on the wrong day. It is fixed, the report is right again from today.\n\nJonas",
+    "Morning Gareth,\n\nUs. Shifts that cross midnight were counted on the wrong day. It is fixed, the report is right again from today.\n\nJonas",
   ],
   [
     "lumen-1",
@@ -167,7 +167,7 @@ export const MAILS: Mail[] = [
     "jonas",
     ["person:callum", "person:astrid"],
     at(-15, "11:00"),
-    "Hi Callum, hi Astrid,\n\nhere is the annual plan for all 14 shops and the bakery, €2,000 a month.\n\nJonas",
+    "Hi Callum, hi Astrid,\n\nHere is the annual plan for all 14 shops and the bakery, €2,000 a month.\n\nJonas",
     "subject",
     { files: [{ name: "Annual plan, 14 shops.pdf", size: "318 KB" }] },
   ],
@@ -177,7 +177,7 @@ export const MAILS: Mail[] = [
     "person:callum",
     ["jonas"],
     at(0, "07:58"),
-    "Hi Jonas,\n\nwe are fine with the price. Our board wants to pay per quarter. If that works we can sign before the holidays.\n\nCallum",
+    "Hi Jonas,\n\nWe are fine with the price. Our board wants to pay per quarter. If that works we can sign before the holidays.\n\nCallum",
   ],
 ];
 

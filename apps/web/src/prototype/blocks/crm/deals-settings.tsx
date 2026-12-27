@@ -52,7 +52,17 @@ function Kept({
     setText(null);
   };
   return (
-    <span className={cn("relative flex", number ? "w-19 shrink-0" : "min-w-0 flex-1")}>
+    <span
+      className={cn(
+        "relative flex",
+        number
+          ? // On a phone the numbers of a stage stand under its name.
+            "w-19 shrink-0 max-sm:order-1 max-sm:w-auto max-sm:flex-1"
+          : "min-w-0 flex-1 max-sm:min-w-[55%]",
+        unit === "%" && "max-sm:ml-[calc(var(--ctl-xs)+--spacing(8))]",
+        unit === "days" && "max-sm:mr-[calc(var(--ctl-sm)+6px)]",
+      )}
+    >
       <Input
         {...rest}
         aria-label={label}
@@ -204,15 +214,26 @@ export function DealsSettings({
   const line = "flex items-center gap-1.5 rounded-lg";
   const pipeline = (
     <>
-      <div className="flex items-center gap-1.5 pt-(--space-3) pb-1 text-xs text-text-2">
+      <div className="flex items-center gap-1.5 pt-(--space-3) pb-1 text-xs text-text-2 max-sm:hidden">
         <span className="flex-1" />
         <span className="w-19 shrink-0 pl-1">Chance</span>
         <span className="w-19 shrink-0 pl-1">At most</span>
         <span className="w-7 shrink-0" />
       </div>
-      <ul ref={lines.list} aria-label="Stages" className="flex flex-col gap-1.5">
+      <ul
+        ref={lines.list}
+        aria-label="Stages"
+        className="flex flex-col gap-1.5 max-sm:pt-(--space-3)"
+      >
         {open.map((stage) => (
-          <li key={stage.id} className={cn(line, lines.held === stage.id && "bg-(--wash-on)")}>
+          <li
+            key={stage.id}
+            className={cn(
+              line,
+              "max-sm:flex-wrap max-sm:pb-(--space-2)",
+              lines.held === stage.id && "bg-(--wash-on)",
+            )}
+          >
             {!locked && lines.grip(stage.id, stage.name)}
             <PickTone
               value={stage.tone}
@@ -264,7 +285,7 @@ export function DealsSettings({
         {ends.map((stage) => (
           <li key={stage.id} className={line}>
             {!locked && <span className="w-5 shrink-0" />}
-            <span className="grid size-6 shrink-0 place-items-center">
+            <span className="grid size-(--ctl-xs) shrink-0 place-items-center">
               <Dot tone={stage.tone} className="size-2" />
             </span>
             <Kept
@@ -273,8 +294,8 @@ export function DealsSettings({
               disabled={locked}
               onKeep={(name) => setStage(stage.id, { name })}
             />
-            <span className="w-[calc(--spacing(19)*2+6px)] shrink-0" />
-            <span className="w-7 shrink-0" />
+            <span className="w-[calc(--spacing(19)*2+6px)] shrink-0 max-sm:hidden" />
+            <span className="w-(--ctl-sm) shrink-0" />
           </li>
         ))}
       </ul>

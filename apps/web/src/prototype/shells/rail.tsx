@@ -38,7 +38,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../ui/pop
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "../ui/sheet";
 import { AccountRow, HelpButton, TitleBar } from "./rail-chrome";
 import { PageList, useHasList } from "./rail-list";
-import { Rail } from "./rail-tiles";
+import { Rail, RailRule } from "./rail-tiles";
 
 export default function RailShell() {
   return useDevice() === "phone" ? <PhoneDrawer /> : <DesktopShell />;
@@ -52,7 +52,7 @@ const LIST_MAX = 360;
 function RailFoot({ help }: { help?: ReactNode }) {
   return (
     <div className="flex shrink-0 flex-col items-center [--under:var(--frame)]">
-      <span aria-hidden className="h-px w-(--rail-rule) rounded-full bg-hair-2" />
+      <RailRule />
       <AccountRow help={help} />
     </div>
   );

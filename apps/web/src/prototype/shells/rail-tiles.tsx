@@ -783,6 +783,10 @@ function TopTiles() {
 
 // ---------------------------------------------------------------- the rail
 
+export function RailRule() {
+  return <span aria-hidden className="h-px w-(--rail-rule) rounded-full bg-hair-2" />;
+}
+
 export function Rail({
   foot,
   className,
@@ -885,6 +889,7 @@ export function Rail({
               blocks between them scroll. */}
           <div className="flex shrink-0 flex-col items-center gap-(--rail-gap) pt-(--rail-top)">
             <TopTiles />
+            <RailRule />
           </div>
           <div className="relative flex min-h-0 flex-1 flex-col">
             <div

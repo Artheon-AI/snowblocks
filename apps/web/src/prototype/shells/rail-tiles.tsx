@@ -18,8 +18,6 @@ import {
   FolderOutput,
   FolderPlus,
   FoldVertical,
-  Home,
-  Inbox,
   Move as MoveIcon,
   Pencil,
   Plus,
@@ -46,7 +44,6 @@ import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 
-import { useTweak } from "../tweaks";
 import { Sign, useArtwork } from "../artwork";
 import type { Block } from "../data";
 import {
@@ -689,8 +686,6 @@ function FolderRows({
  * Home, Inbox and CRM stay above the scrolling list. Get started sits above Home during setup.
  */
 function TopTiles() {
-  const filled = useTweak("navigation") === "filled";
-  const plain = useTweak("crmRail") === "plain";
   const crm = useBlocks().find((block) => block.id === "crm");
   const place = usePlace();
   const manages = useManages();
@@ -731,7 +726,7 @@ function TopTiles() {
           onClick={open("home")}
           className={cn(TILE, atHome ? PLACE_ON : PLACE)}
         >
-          {filled ? <Sign name="home" /> : <Home className="size-[1.125rem]" />}
+          <Sign name="home" />
         </button>
       </Row>
       <Row
@@ -748,7 +743,7 @@ function TopTiles() {
           onClick={open("inbox")}
           className={cn(TILE, atInbox ? PLACE_ON : PLACE)}
         >
-          {filled ? <Sign name="inbox" /> : <Inbox className="size-[1.125rem]" />}
+          <Sign name="inbox" />
           {needsYou.length > 0 && <Count>{needsYou.length}</Count>}
         </button>
       </Row>
@@ -776,9 +771,9 @@ function TopTiles() {
             data-block="crm"
             data-on={atCrm ? "" : undefined}
             onClick={(event) => openBlock(crm, { newTab: event.metaKey || event.ctrlKey })}
-            className={cn(TILE, plain ? (atCrm ? PLACE_ON : PLACE) : "tile-rail tile")}
+            className={cn(TILE, atCrm ? PLACE_ON : PLACE)}
           >
-            {plain ? <Sign name="crm" /> : <Glyph block={crm} />}
+            <Sign name="crm" />
           </button>
         </Row>
       )}

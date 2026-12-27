@@ -27,7 +27,7 @@ import {
   switchWorkspace,
 } from "./nav";
 import { nameWorkspace, restartFirstRun } from "./pages/start-model";
-import { Artwork, subjects, fixedIcons, iconTweaks } from "./artwork";
+import { Artwork, iconTweaks } from "./artwork";
 import { store, useProto } from "./state";
 import { setTweak, tweaksFor, useDark, useTweak, type TweakDef } from "./tweaks";
 
@@ -551,13 +551,7 @@ function IconsPanel() {
         </BarButton>
       </div>
       <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-3">
-        {fixedIcons.map((tweak) => (
-          <Segmented key={tweak.id} tweak={tweak} />
-        ))}
-        <div className="border-t border-neutral-800 pt-3 text-xs text-neutral-400">
-          The first icon in each row is the original.
-        </div>
-        {subjects.map(({ id, label, options }) => (
+        {iconTweaks.map(({ id, label, options }) => (
           <fieldset key={id}>
             <legend className="mb-1.5 font-medium text-neutral-200">{label}</legend>
             <div className="grid grid-cols-4 gap-1 rounded-lg bg-neutral-950/70 p-1">
@@ -570,7 +564,7 @@ function IconsPanel() {
                   onClick={() => setTweak(id, value)}
                   className="flex flex-col items-center gap-1 rounded-md py-1.5 text-[11px] text-neutral-400 hover:bg-neutral-800 aria-pressed:bg-neutral-700 aria-pressed:text-white"
                 >
-                  <span className="size-8 rounded-[5px]">
+                  <span className="size-10 rounded-[6px]">
                     <Artwork id={id} variant={value} />
                   </span>
                   {name}
@@ -579,6 +573,27 @@ function IconsPanel() {
             </div>
           </fieldset>
         ))}
+        <div className="grid grid-cols-4 items-center justify-items-center gap-y-2 border-t border-neutral-800 pt-3 text-xs text-neutral-400">
+          <span className="justify-self-start">Size</span>
+          {iconTweaks.map(({ id, label }) => (
+            <span key={id}>{label}</span>
+          ))}
+          {["Rail", "Compact", "Tab"].map((size, i) => (
+            <div className="contents" key={size}>
+              <span className="justify-self-start">{size}</span>
+              {iconTweaks.map(({ id }) => (
+                <span
+                  key={id}
+                  className={
+                    ["size-10 rounded-[6px]", "size-8 rounded-[5px]", "size-4 rounded-[3px]"][i]
+                  }
+                >
+                  <Artwork id={id} variant={tweaks[id]} />
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
         <div className="flex items-center justify-between border-t border-neutral-800 pt-2 text-xs">
           <BarButton
             label="Show all nine and external apps"

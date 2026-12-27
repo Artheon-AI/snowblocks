@@ -12,17 +12,11 @@ function choice(id: string, label: string, options: string[]): TweakDef {
     options: options.map((name) => ({ value: name.toLowerCase(), label: name })),
   };
 }
-export const fixedIcons = [
-  choice("navigation", "Home, Inbox and Settings", ["Filled", "Line"]),
-  choice("crmRail", "CRM below Inbox", ["Plain", "Plate"]),
+export const iconTweaks = [
+  choice("content", "Content", ["Pen", "Video", "Camera", "Clips"]),
+  choice("projects", "Projects", ["Timeline", "Board", "Flag", "Folder"]),
+  choice("knowledge", "Knowledge", ["Bulb", "Book", "Brain", "Shelf"]),
 ];
-export const subjects = [
-  choice("leads", "Leads", ["Search", "Funnel", "Magnet", "Binoculars"]),
-  choice("automations", "Automations", ["Repeat", "Bolt", "Branch", "Play"]),
-  choice("outreach", "Outreach", ["Reply", "Plane", "Mail", "Phone"]),
-  choice("content", "Content", ["News", "Pen", "Nib", "Photo"]),
-];
-export const iconTweaks = [...fixedIcons, ...subjects];
 
 export function Sign({ name }: { name: string }) {
   return (
@@ -31,7 +25,7 @@ export function Sign({ name }: { name: string }) {
 }
 
 export function Artwork({ id, variant }: { id: string; variant?: string | undefined }) {
-  const options = subjects.find((item) => item.id === id)?.options;
+  const options = iconTweaks.find((item) => item.id === id)?.options;
   const alternative = options?.slice(1).find((item) => item.value === variant);
   return (
     <span aria-hidden className="block-art" data-c={iconPaints[id]}>

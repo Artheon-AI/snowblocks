@@ -10,7 +10,6 @@ import {
   Moon,
   Plus,
   Search,
-  Settings,
   Sun,
   X,
 } from "lucide-react";
@@ -165,7 +164,6 @@ function MainMenu({ trigger }: { trigger: ReactElement }) {
  */
 export function AccountRow({ help }: { help?: ReactNode }) {
   const { instance } = useWorkspace();
-  const filled = useTweak("navigation") === "filled";
   return (
     <div className="flex flex-col items-center gap-0.5 pt-1 pb-2">
       {help}
@@ -177,7 +175,7 @@ export function AccountRow({ help }: { help?: ReactNode }) {
           onClick={() => openSettings()}
           className={cn(BAR_BUTTON, "size-(--rail-tile) rounded-(--rail-r)")}
         >
-          {filled ? <Sign name="settings" /> : <Settings className="size-[1.125rem]" />}
+          <Sign name="settings" />
         </Button>
       </Tip>
       <MainMenu

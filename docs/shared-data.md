@@ -143,11 +143,10 @@ So the engine grows with the CRM, in two steps. None of it is built.
 
 **First, lists of any size.** This comes with the first screens of the CRM.
 
-- The page holds each record once, whichever lists show it, and has those that are open or about to be. Searching, sorting, filtering and counting happen in PostgreSQL, with the same check of access in the same statement.
-- An edit shows at once and follows the same rules as today. It names its operation, the version it was made from and the values it replaces.
-- Such a record has a version of its own and no position in the history of the workspace. A change says which records to read again, and a page that missed one asks for what it has open.
+- PostgreSQL searches, sorts, filters and counts. The page holds each record once, whichever lists show it, and has those that are open or about to be. [ADR 19](adr/0019-lists-of-any-size.md) says how it hears of changes.
+- An edit shows at once and follows the same rules as today. It names its operation, and for each field the value that it replaces.
+- Every kind of record has [one way to be saved](adr/0018-how-records-are-saved.md), for people, agents, imports and automations. It takes a revision and no position, and does not hold up anyone who changes something else.
 - An open list follows the changes of others, and holds still while someone selects or edits in it.
-- Every kind of record has one way to be saved, for people, agents, imports and automations. A save does not lock the workspace, and an import saves in batches that each announce themselves once.
 
 **Later, a copy on the device** of what stays small enough, such as contacts, companies and deals. Lists then open at once, also on a bad connection. Leads, messages and timelines stay with the server, except for what was opened. Measure with the real CRM before building it.
 

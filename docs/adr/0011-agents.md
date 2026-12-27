@@ -25,6 +25,8 @@ An agent cannot change the password of anyone, and it cannot sign anyone in: no 
 
 It also cannot hand over a workspace or delete one. A text that an agent reads can mislead it, and these two cannot be undone by the person alone: only the new Owner can give a workspace back, and a deleted one comes back only from a backup of the whole instance. They are done rarely, so little is lost. The person does them in the app or types the command, and an agent that is asked for one says where.
 
+The same will hold for erasing a record from the [trash](0018-how-records-are-saved.md#trash-and-erasing), once there is one. An agent can delete a contact, and its person can bring it back. It will also read mail from strangers. As long as it cannot erase, whatever such a mail talks it into can be undone.
+
 Everything else that the person can do, it may do too, even where it has no tool for it yet. The page that asks says so, and it has no choice of less, because a smaller access that we do not check everywhere would promise too much.
 
 This holds twice. What an agent sends from outside counts only at `/mcp`, and the routes for passwords, for sign-ins and for these two refuse it once more from inside. So the limit does not depend on the list of tools.

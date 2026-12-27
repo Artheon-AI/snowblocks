@@ -1,0 +1,49 @@
+# 19. PostgreSQL makes the lists, and a page holds what it shows
+
+Date: 2026-12-27. Status: accepted.
+
+## Context
+
+A page holds all [blocks of a workspace](../shared-data.md) and hears of each change. That does not work for 100,000 contacts. People still expect that a list opens at once, scrolls to any place, sorts by any field, and shows what a colleague just changed.
+
+We measured on a server with two processors and 100,000 contacts in 20,000 companies. None of it is built yet.
+
+## Decision
+
+### A list
+
+**PostgreSQL filters, searches, sorts and counts, in the statement that checks the access.** A request names the kind of record, the filter, the search, the order, a limit and a cursor. The answer has the IDs in their order, the first rows whole, the exact count and the next cursor. The cursor holds the values of the last row and its ID, so a record that somebody adds moves nothing. Empty values come last in both directions.
+
+**The first rows come first, and the IDs follow**, up to 10,000 of them. With the IDs a page knows how long the list is and can scroll to any place. It loads the rows it is about to show.
+
+**A page holds each record once.** A row names the records it is linked to by ID, such as the company of a contact, and the answer brings these along. A company that gets another name has it everywhere at once.
+
+**A filter is a list of conditions**, each with a field, an operator and a value. The same form is in the API and later in saved views. An agent and the command line write a condition as a text, such as `status is customer`.
+
+**Names sort and are found the same way in every language.** `Čapek` stands beside `Capek`, and searching for either finds both. The order is the neutral one of ICU. Text for the search is kept without accents and capital letters, with an index of its trigrams. PostgreSQL brings all three, also in our own packages. The server builds these indexes again when it starts with another version of ICU.
+
+### What changed
+
+**The request with which a page waits for changes also carries the revision of the records**, [with its mark](0018-how-records-are-saved.md). The answer lists up to 200 changed records by kind and ID, or says that there were many, and of which kinds. It never has their content. The page reads again what it has open, and after such an answer waits a second before it asks again. A page that slept asks from its last revision. If the server does not know the mark, the database went back to a copy. The page then drops its records and reads again, and leaves unsaved edits to their person.
+
+**A changed record shows at once, and its place and the count follow.** The page runs the list again at the earliest after two seconds, and after ten times as long as the last run took. So an expensive list costs little while an import runs.
+
+**A list says which kinds of records it depends on.** The description of a field names the kinds that it reads. The answer collects them from its filter, order and search. A list of contacts that is sorted by company runs again when a company changes, and one that is sorted by job title does not.
+
+**A value that Snowblocks works out tells pages without filling the history.** The last contact with somebody will change with each mail. Such a save takes a revision and leaves a row that says only that the record was touched. The next one takes its place, so there is at most one for each record. Nobody sees it in the history.
+
+| Alternative | Why not |
+| --- | --- |
+| Pages with numbers | Somebody adds a contact, and one row shows twice and another never |
+| Send the change itself | Each reader would need every record of an import, also those that they do not have open |
+| An event for each record, over a connection that stays open | An import of 10,000 wakes everyone 10,000 times |
+| A search engine beside the database | One more service for everyone who hosts Snowblocks. PostgreSQL finds a name among 100,000 in 25 ms, also by its company |
+| The order of the language of the team | Each language needs an index of its own. It can still come as a setting |
+| All records on the device | [Later](../shared-data.md#when-there-is-a-lot-of-it), once we have measured the real CRM |
+
+## Consequences
+
+- Beyond 10,000 a page loads more IDs when somebody scrolls there.
+- A list by a field without an index reads all records of the workspace. With 100,000 that takes about 40 ms, and with a million it would not do.
+- With 29 requests a second and an import of 2,500 contacts a second beside them, the slowest one in twenty took 16 ms for the first rows and the count, 47 ms for 10,000 IDs sorted by company, 34 ms for a search and 3 ms for an edit. That is the time in PostgreSQL alone.
+- Our own package of PostgreSQL needs `pg_trgm`, `unaccent` and ICU. The test of a release has to notice when one is missing.

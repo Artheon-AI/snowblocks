@@ -10,23 +10,23 @@ None of it is built. Each part arrives with the first feature that uses it, so i
 
 ## Decision
 
-**Every block uses the same sync engine.** Changes show at once and reach everyone who has them open. The engine learns to hold lists of any size with the first screens of the CRM, and later keeps contacts, companies and deals on the device. [Shared data](../shared-data.md#when-there-is-a-lot-of-it) describes both steps.
+**Every block uses the same sync engine.** Changes show at once and reach everyone who has them open. The engine learns to hold lists of any size with the first screens of the CRM, and later keeps contacts, companies and deals on the device. [ADR 18](0018-how-records-are-saved.md) says how a record is saved, and [ADR 19](0019-lists-of-any-size.md) how a page keeps up with many.
 
 **A lead and its contact are two linked records.** Leads keeps what was found, with its source. The CRM keeps the contact. When a lead becomes a contact, the CRM finds or creates the contact, and the lead points to it from then on and shows its current details. Nothing is copied back and forth.
 
-**Our fields are columns, and a team's own fields sit beside them.** The values of its own fields are in one JSON column of the record, and one table describes the fields. Every block does it the same way. A team cannot make its own kinds of records yet.
+**Our fields are columns, and a team's own fields sit beside them.** The values of its own fields are in one JSON column of the record, and one table describes the fields. Every block [does it the same way](0021-fields-and-values.md). A team cannot make its own kinds of records yet.
 
-**An email address or a LinkedIn profile says who somebody is.** A person can have several addresses, and each belongs to one contact or company. A company is found by its web domain, never by that of a free mail service. The same phone number or name only suggests a duplicate, also in an import. A contact can belong to several companies, each with its own job title. One of them is the main one.
+**An email address or a LinkedIn profile [says who somebody is](0020-who-somebody-is.md).** A person can have several addresses, and each belongs to one contact or company. A company is found by its web domain, never by that of a free mail service. The same phone number or name only suggests a duplicate, also in an import. A contact can belong to several companies, each with its own job title. One of them is the main one.
 
 **What a person typed wins.** Information that arrives by itself fills empty fields and updates what the same source wrote before. Someone who starts an import can choose to overwrite.
 
 **Blocks call the CRM directly, because it is always there.** Everything else that happens is saved as a fact, such as "a reply arrived", together with the change itself. One list in the code says what follows from each fact, and the compiler complains when a new one is missing there. Each reaction is a job of its own that can be tried again. Automations start from the same facts. Outreach also checks for a reply or an opt-out right before each message goes out.
 
-**Work in the background waits in a table in PostgreSQL.** An instance needs no other service for it.
+**Work in the background waits in a table in PostgreSQL.** An instance needs no other service for it. The table comes with the first job that somebody waits for, a change of many records at once. What only has to happen some time, such as emptying the trash, is done once an hour as today.
 
-**The timeline of a contact points to records.** Each block keeps the content, so a message or a meeting exists once and its own rules of access apply.
+**The timeline of a contact points to records.** Each block keeps the content, so a message or a meeting exists once and its own rules of access apply. Until the first block has something to point to, the timeline is the [history](0018-how-records-are-saved.md#one-history-for-all-blocks). It is told from the start as a mixed list in the order of time, where each entry says what it is. The timeline of a company has the entries of its contacts too.
 
-**A block has its own folder and stays out of the others.** It has a part in Rust and a part for the web client, and a check stops it from reaching into the code of another block. Its settings are saved for each workspace.
+**A block has its own folder and stays out of the others.** It has a part in Rust and a part for the web client, and a check stops it from reaching into the code of another block. What all blocks need to keep records, such as saving, history, lists and fields, is in a folder `records` that knows none of them. Its settings are saved for each workspace.
 
 | Alternative | Why not |
 | --- | --- |

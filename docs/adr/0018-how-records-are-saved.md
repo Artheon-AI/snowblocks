@@ -1,0 +1,71 @@
+# 18. Every record is saved in one way, and can be taken back
+
+Date: 2026-12-27. Status: accepted.
+
+## Context
+
+Contacts, companies, leads and messages come in large numbers. People change them, and so do agents, imports and later mailboxes and automations. [ADR 5](0005-database-access-and-writes.md) keeps them out of the shared turn, because a turn locks the workspace. [ADR 14](0014-groundwork-of-native-blocks.md#taking-something-back) promises that a change, a whole import and a deletion can be taken back.
+
+The first records set the pattern for all blocks, so we tried this against PostgreSQL with 100,000 contacts, eight editors and two imports at once. None of it is built yet.
+
+## Decision
+
+**`Save` stands beside `Turn`, and everything that changes a record goes through it.** One save holds up to 500 records of any kinds, and all of them are saved or none. A contact with its email addresses and its companies is one record. So a won deal and the customer it makes are one change, and one undo.
+
+1. It locks the row of the workspace only against deletion, then the session and the membership, and checks the role. A turn and a save do not wait for each other.
+2. It locks the records by their ID and the [identities](0020-who-somebody-is.md) by their text, always in that order.
+3. The kind of record applies its rules, as plain functions without a database.
+4. The last statements take the next revision of the workspace, and write the change and its history.
+
+**Who acts is given to a save.** It is a person with a session, or the server itself when it empties the trash. An import, a mailbox or an automation becomes one more case. Nothing in a save may assume that there is a session.
+
+**A workspace counts the revisions of its records in a row of their own.** It is one number for all kinds, without holes, and each has a random mark like a position has. The row is taken last, so whoever saves a lot holds it for a moment only.
+
+**A client may choose the ID of a new record.** Repeating a lost request then creates nothing twice. An ID is never used again, also not after the record was erased.
+
+**Everything that does not fit is named at once.** When a save of 200 records is refused, the answer lists each record that stands in the way and why.
+
+| Alternative | Why not |
+| --- | --- |
+| Records take a turn as well | One import would hold up everyone in the workspace |
+| The number of the revision in the row of the workspace | A save would wait for each turn, and a turn for each save |
+| Take the revision first | While two imports ran, an edit took 24 ms in the middle, and 1.8 ms with the revision last |
+| Lock what comes first | Eight writers that shared 40 addresses ended each other all the time. In a fixed order none was ended |
+
+### Two people change one record
+
+**An edit says for each field what its person saw and what they want.** The server compares only that field. If it still has what they saw, the new value is saved. If it has what they want already, there is nothing to do. Otherwise nothing of the edit is saved, and the answer has both values. So two people who change different fields never hear of each other.
+
+**Each address, number and company of a contact is a field of its own, found by its value.** Two people can add one each at the same moment. Which one is the main one is a field too. Whoever removes the main one leaves the choice to the server, which takes the next in the same change.
+
+### One history for all blocks
+
+**A change is one row, and each record in it another.** The change has the revision, the person, the agent with its name, where it came from, its run, the time, and the change that it takes back. The row of a record says what happened to it, with the value before and after for each field that changed. A new record has no values there, because it has them itself.
+
+**The history names another record by its ID and never by its name.** Otherwise a name would stay in it after its record was erased.
+
+**What an agent does in one go is a run.** A new one starts after the agent changed nothing for ten minutes. The change keeps the name of the agent, also when the person disconnects it later. An agent that works in a terminal is named as well, by what the command line recognises. That name is a claim, like the one with which an agent registers.
+
+### Take it back
+
+**Undo is a change of its own.** Every Editor can undo what anyone did, and undo the undo. A field goes back only if it still has the value that the change gave it, and the answer says which fields stayed. A record that was added goes to the trash, unless something about it changed since. A deleted one comes back.
+
+**A run is undone change by change, from the newest.** Its person first sees what is in it, and can take back single changes instead.
+
+**Undo compares values and not who wrote them.** Somebody sets a field from A to B, somebody else to C, and a third person to B again. Undoing the first change then sets it to A, although the third person wanted B. We accept that. A stricter rule would undo a change only while it is the last one of its field. Then a run that changed one field twice could not be undone: taking back its second change is itself a newer change, and would block the first.
+
+### Trash and erasing
+
+**Every Editor can delete a record and bring it back for 30 days.** After that the server erases it, in batches, once an hour.
+
+**Only the Owner and Admins erase something earlier, and only from the trash. No agent can**, as with [handing over a workspace](0011-agents.md#what-it-can-never-do).
+
+**Erasing removes the record, its addresses, every value of it in the history, and the digests of the changes it was in.** What stays is its random ID, who erased it and when.
+
+## Consequences
+
+- **The strongest argument against this:** two ways to write are more to learn than one. A block with a few shared things, such as its settings, uses a turn. Whatever people keep many of is a record.
+- One edit takes 0.3 ms in PostgreSQL. A batch of 500 new contacts takes 21 ms while others work.
+- The history is never shortened. An edit of one record takes about 550 bytes, and each further record of the same change 220.
+- A copy of the database still has whoever was erased after it was made. Once erasing is built, [the page about copies](../restore.md) has to say that, and that somebody has to erase them again.
+- A test races writers that share records and addresses, and fails when the fixed order is gone.

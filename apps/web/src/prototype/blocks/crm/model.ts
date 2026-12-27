@@ -203,6 +203,8 @@ export type Filter = {
   value: Value;
   parts?: Filter[];
   match?: Match;
+  /** Those that say nothing fit too, such as contacts nobody ever wrote to. */
+  orEmpty?: boolean;
 };
 export type Match = "all" | "any";
 export type Sort = { field: string; dir: "up" | "down" };
@@ -266,6 +268,15 @@ export type Config = {
   first?: Record<PageId, string>;
   /** Pairs that look alike and are not the same, as "company:a company:b". */
   apart?: string[];
+  /** Of every amount, such as "EUR", which it is without one. */
+  currency?: string;
+  /** What the CRM does by itself, see connect/crm-settings.tsx. */
+  rules?: {
+    wonMakesCustomer: boolean;
+    leads: string;
+    bookedStartsDeal: boolean;
+    hostOwns: boolean;
+  };
 };
 export type ImportRun = {
   id: string;
@@ -357,8 +368,7 @@ function seenWith(data: Data, mailbox: string): Data {
     emails: only(data.emails, (mail) => mail.mailbox !== MY_ID && mailbox === "off"),
     meetings: only(
       data.meetings,
-      (one) =>
-        one.logged !== undefined || one.booking !== undefined || colleagues(one.with),
+      (one) => one.logged !== undefined || one.booking !== undefined || colleagues(one.with),
     ),
   };
   kept.set(mailbox, seen);
@@ -787,7 +797,8 @@ function step(change: Change, ref: Ref, stage: string, extra: Record<string, Val
   change.log({ ref, what: "changed", field: "stage", from: deal.values.stage, to: stage });
   if (extra.lostReason)
     change.log({ ref, what: "changed", field: "lostReason", from: null, to: extra.lostReason });
-  if (target?.end === "won" && typeof deal.values.company === "string")
+  const becomes = change.all("config").all.rules?.wonMakesCustomer !== false;
+  if (target?.end === "won" && becomes && typeof deal.values.company === "string")
     write(change, deal.values.company, "status", "customer");
 }
 
@@ -1189,9 +1200,7 @@ export function addField(kind: Kind, field: Omit<Field, "id" | "own">): string {
 }
 /** The team's own fields of a kind, or those of a list. */
 const ownFields = (at: Kind | { list: string }): Field[] =>
-  typeof at === "string"
-    ? crm().config.all.fields[at]
-    : (crm().lists[at.list]?.fields ?? []);
+  typeof at === "string" ? crm().config.all.fields[at] : (crm().lists[at.list]?.fields ?? []);
 const putFields = (label: string, at: Kind | { list: string }, fields: Field[]): string =>
   commit(label, (change) => {
     if (typeof at === "string") {

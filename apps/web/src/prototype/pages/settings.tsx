@@ -2,7 +2,7 @@
 // the pages of the scope you are in. Pages marked `later` wait for native blocks or V2 and show only
 // with the tweak "Later too". Their bodies are in settings-you.tsx, settings-workspace.tsx,
 // settings-team.tsx, settings-address.tsx and settings-instance.tsx, built from settings-parts.tsx.
-import { ChevronDown, Laptop, Server, Settings as SettingsIcon, X } from "lucide-react";
+import { ChevronDown, Laptop, Plug, Server, Settings as SettingsIcon, X } from "lucide-react";
 import {
   useEffect,
   useMemo,
@@ -37,6 +37,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
+import { AllConnections, WorkspaceConnections, YourConnections } from "../blocks/crm/connect/pages";
 import { AgentsPage } from "./settings-agents";
 import { BlockSettings, partsOf } from "./settings-blocks";
 import {
@@ -51,7 +52,7 @@ import { AccountPage, NotificationsPage, PreferencesPage } from "./settings-you"
 
 // ---------------------------------------------------------------- navigation model
 
-type ScopeId = "you" | "workspace" | "blocks" | "instance";
+type ScopeId = "you" | "workspace" | "connections" | "blocks" | "instance";
 
 type PageDef = {
   /** "scope/page", the value of `settings` in the store. */
@@ -60,6 +61,8 @@ type PageDef = {
   Body: ComponentType;
   /** Not part of the workspace polish. */
   later?: boolean;
+  /** Where the tweak "Where connections are" has to stand for it. */
+  connections?: string;
 };
 
 const PAGES: Record<Exclude<ScopeId, "blocks">, PageDef[]> = {
@@ -67,14 +70,22 @@ const PAGES: Record<Exclude<ScopeId, "blocks">, PageDef[]> = {
     { path: "you/account", label: "Account", Body: AccountPage },
     { path: "you/preferences", label: "Preferences", Body: PreferencesPage, later: true },
     { path: "you/notifications", label: "Notifications", Body: NotificationsPage, later: true },
+    { path: "you/connections", label: "Connections", Body: YourConnections, connections: "places" },
     { path: "you/agents", label: "Agents", Body: AgentsPage },
   ],
   workspace: [
     { path: "workspace/general", label: "General", Body: GeneralPage },
     { path: "workspace/blocks", label: "Blocks", Body: BlocksPage },
+    {
+      path: "workspace/connections",
+      label: "Connections",
+      Body: WorkspaceConnections,
+      connections: "places",
+    },
     { path: "workspace/plugins", label: "Plugins", Body: PluginsPage, later: true },
     { path: "workspace/automations", label: "Automations", Body: AutomationsPage, later: true },
   ],
+  connections: [{ path: "connections/all", label: "Connections", Body: AllConnections }],
   instance: [
     { path: "instance/overview", label: "Overview", Body: OverviewPage },
     { path: "instance/access", label: "Access", Body: AccessPage, later: true },
@@ -99,8 +110,8 @@ type ScopeView = {
 };
 
 /** The pages of one block: its parts, or a single page when it has no more than that. */
-function pagesOfBlock(block: Block, blocks: Block[]): PageDef[] {
-  const parts = partsOf(block, blocks);
+function pagesOfBlock(block: Block, blocks: Block[], inBlocks: boolean): PageDef[] {
+  const parts = partsOf(block, blocks, inBlocks);
   if (parts.length === 0)
     return [
       {
@@ -127,6 +138,7 @@ function useSettingsNav() {
   const lastByScope = useRef<Partial<Record<ScopeId, string>>>({});
   const path = PARTS[stored ?? ""] ?? stored;
   const later = useTweak("pages") === "later";
+  const where = useTweak("crmConnections");
   const allBlocks = useBlocks();
   // CRM is the base of every workspace, so it comes first.
   const native = useMemo(
@@ -146,7 +158,10 @@ function useSettingsNav() {
   const { kind, account } = instance;
 
   const scopes = useMemo((): ScopeView[] => {
-    const now = (pages: PageDef[]) => pages.filter((page) => later || !page.later);
+    const now = (pages: PageDef[]) =>
+      pages.filter(
+        (page) => (later || !page.later) && (!page.connections || page.connections === where),
+      );
     const InstanceIcon = kind === "local" ? Laptop : Server;
     return [
       {
@@ -170,13 +185,23 @@ function useSettingsNav() {
         // An Editor or Viewer sees who is here. The rest is for whoever manages the workspace.
         pages: manages ? now(PAGES.workspace) : PAGES.workspace.slice(0, 1),
       },
+      ...(where === "page"
+        ? [
+            {
+              id: "connections" as const,
+              label: "Connections",
+              mark: <Plug aria-hidden className="size-4 max-sm:hidden" />,
+              pages: PAGES.connections,
+            },
+          ]
+        : []),
       ...(block
         ? [
             {
               id: "blocks" as const,
               label: block.name,
               mark: <BlockIcon block={block} className="max-sm:hidden" />,
-              pages: pagesOfBlock(block, allBlocks),
+              pages: pagesOfBlock(block, allBlocks, where === "blocks"),
               switches: { block, blocks: native },
             },
           ]
@@ -188,7 +213,18 @@ function useSettingsNav() {
         pages: administrator ? now(PAGES.instance) : PAGES.instance.slice(0, 1),
       },
     ];
-  }, [name, kind, account.username, administrator, manages, later, native, block, allBlocks]);
+  }, [
+    name,
+    kind,
+    account.username,
+    administrator,
+    manages,
+    later,
+    where,
+    native,
+    block,
+    allBlocks,
+  ]);
 
   const first = scopes[0] as ScopeView;
   const scope =

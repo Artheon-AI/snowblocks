@@ -5,7 +5,7 @@ import type { RecordItem, Section } from "../../data";
 import { agoLabel, dayAndTime, dayLabel } from "./dates";
 import { around, nextStep, openDeals, statusOf } from "./derive";
 import { crmOf, recordIn, recordsOf, stageOf, type Data, type Rec } from "./model";
-import { euro, total } from "./schema";
+import { euro, showCurrency, total } from "./schema";
 
 const PAGE = { company: "companies", person: "contacts", deal: "deals" } as const;
 const TYPE = { company: "company", person: "contact", deal: "deal" } as const;
@@ -120,6 +120,7 @@ const open = (data: Data) =>
 /** The CRM's pages. An empty CRM has no counts, because a column of zeros says nothing. */
 export function crmSections(ws: string): Section[] {
   const data = crmOf(ws);
+  showCurrency(data.config.all.currency);
   const page = (id: string, name: string, count: number): Section =>
     count > 0 ? { id, name, count } : { id, name };
   return [

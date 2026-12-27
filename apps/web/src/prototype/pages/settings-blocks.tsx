@@ -1,11 +1,28 @@
 // PROTOTYPE ONLY. Settings, scope "Blocks": what a native block does for the whole workspace. The
-// rows are samples. Which settings a block really gets is decided when that block is built.
-import { useSyncExternalStore } from "react";
+// rows are samples. Which settings a block really gets is decided when that block is built. The CRM is
+// built, so its parts bring pages of their own.
+import { useSyncExternalStore, type ComponentType } from "react";
 
+import { General, ImportExport, Statuses } from "../blocks/crm/connect/crm-settings";
+import { AutomationServers, BlockAccounts, CrmMail } from "../blocks/crm/connect/pages";
+import { FieldsSettings } from "../blocks/crm/fields-settings";
 import type { Block } from "../data";
 import { useBlocks, useManages } from "../nav";
+import { useTweak } from "../tweaks";
 import { Switch } from "../ui/switch";
 import { List, Nothing, Pick, Section, SettingRow } from "./settings-parts";
+
+const pipeline = import.meta.glob<{ DealsSettings: ComponentType<{ locked: boolean }> }>(
+  "../blocks/crm/deals-settings.tsx",
+  { eager: true },
+);
+const DealsSettings =
+  Object.values(pipeline)[0]?.DealsSettings ??
+  (() => (
+    <Section title="Pipeline">
+      <Nothing>It is on its way.</Nothing>
+    </Section>
+  ));
 
 type Row = {
   id: string;
@@ -14,53 +31,24 @@ type Row = {
   needs?: string[];
 } & ({ on: boolean } | { options: string[]; value?: string });
 
-export type SettingsPart = { id: string; title: string; rows: Row[] };
+/** A part is a few rows, or brings a page of its own. */
+export type SettingsPart = {
+  id: string;
+  title: string;
+  rows?: Row[];
+  Body?: ComponentType<{ locked: boolean }>;
+  /** Only while connections stand in the settings of each block. */
+  connections?: boolean;
+};
 
 const BLOCK_SETTINGS: Record<string, SettingsPart[]> = {
   crm: [
-    {
-      id: "contacts",
-      title: "Contacts",
-      rows: [
-        {
-          id: "from-leads",
-          label: "Add a lead as a contact",
-          needs: ["leads"],
-          options: ["After a reply or booking", "After the first message", "Only by hand"],
-        },
-        {
-          id: "customer",
-          label: "Mark a contact as customer when a deal is won",
-          on: true,
-        },
-        {
-          id: "host",
-          label: "Make the host the owner of a new contact",
-          needs: ["booking"],
-          on: true,
-        },
-        { id: "company", label: "Link a company by work email", on: true },
-      ],
-    },
-    {
-      id: "deals",
-      title: "Deals",
-      rows: [
-        { id: "currency", label: "Currency", options: ["EUR", "USD", "GBP", "CZK"] },
-        {
-          id: "booked",
-          label: "Create a deal when a meeting is booked",
-          needs: ["booking"],
-          on: false,
-        },
-        {
-          id: "held",
-          label: "Move the deal when a meeting is held or missed",
-          needs: ["booking"],
-          on: false,
-        },
-      ],
-    },
+    { id: "general", title: "General", Body: General },
+    { id: "pipeline", title: "Pipeline", Body: DealsSettings },
+    { id: "fields", title: "Fields", Body: FieldsSettings },
+    { id: "statuses", title: "Statuses", Body: Statuses },
+    { id: "mail", title: "Mail and calendar", Body: CrmMail },
+    { id: "data", title: "Import and export", Body: ImportExport },
   ],
   leads: [
     {
@@ -102,6 +90,12 @@ const BLOCK_SETTINGS: Record<string, SettingsPart[]> = {
         },
       ],
     },
+    {
+      id: "accounts",
+      title: "Accounts",
+      connections: true,
+      Body: () => <BlockAccounts use="outreach" />,
+    },
   ],
   booking: [
     {
@@ -122,6 +116,15 @@ const BLOCK_SETTINGS: Record<string, SettingsPart[]> = {
         },
       ],
     },
+    {
+      id: "accounts",
+      title: "Accounts",
+      connections: true,
+      Body: () => <BlockAccounts use="booking" />,
+    },
+  ],
+  automations: [
+    { id: "servers", title: "Accounts and servers", connections: true, Body: AutomationServers },
   ],
   projects: [
     {
@@ -135,11 +138,14 @@ const BLOCK_SETTINGS: Record<string, SettingsPart[]> = {
 };
 
 /** The parts of a block's settings that make sense in this workspace. */
-export function partsOf(block: Block, blocks: Block[]): SettingsPart[] {
+export function partsOf(block: Block, blocks: Block[], inBlocks = false): SettingsPart[] {
   const has = (id: string) => blocks.some((entry) => entry.id === id);
-  return (BLOCK_SETTINGS[block.id] ?? [])
-    .map((part) => ({ ...part, rows: part.rows.filter((row) => (row.needs ?? []).every(has)) }))
-    .filter((part) => part.rows.length > 0);
+  return (BLOCK_SETTINGS[block.id] ?? []).flatMap((part) => {
+    if (part.connections && !inBlocks) return [];
+    if (part.Body) return [part];
+    const rows = (part.rows ?? []).filter((row) => (row.needs ?? []).every(has));
+    return rows.length > 0 ? [{ ...part, rows }] : [];
+  });
 }
 
 /** What was changed here, by "block/part/row". It lasts until a reload. */
@@ -158,8 +164,8 @@ function change(key: string, value: string | boolean) {
 export function BlockSettings({ block, part }: { block: Block; part?: string | undefined }) {
   const blocks = useBlocks();
   const manages = useManages();
-  const values = useSyncExternalStore(watch, () => changed);
-  const parts = partsOf(block, blocks).filter((entry) => !part || entry.id === part);
+  const inBlocks = useTweak("crmConnections") === "blocks";
+  const parts = partsOf(block, blocks, inBlocks).filter((entry) => !part || entry.id === part);
   if (parts.length === 0)
     return (
       <Section title={block.name}>
@@ -168,44 +174,55 @@ export function BlockSettings({ block, part }: { block: Block; part?: string | u
     );
   return (
     <>
-      {!manages && (
+      {!manages && !parts.every((entry) => PERSONAL.has(entry.id)) && (
         <p className="text-pretty text-text-2">
           Only the Owner and Admins can change these. Ask one of them if something should be
           different.
         </p>
       )}
-      {parts.map((entry) => (
-        <Section key={entry.id} title={entry.title}>
-          <List>
-            {entry.rows.map((row) => {
-              const key = `${block.id}/${entry.id}/${row.id}`;
-              const id = `set-${key.replaceAll("/", "-")}`;
-              return (
-                <SettingRow key={row.id} id={id} label={row.label} inline={"on" in row}>
-                  {"on" in row ? (
-                    <Switch
-                      id={id}
-                      checked={(values[key] as boolean | undefined) ?? row.on}
-                      disabled={!manages}
-                      onCheckedChange={(next) => change(key, next)}
-                    />
-                  ) : (
-                    <Pick
-                      id={id}
-                      value={
-                        (values[key] as string | undefined) ?? row.value ?? row.options[0] ?? ""
-                      }
-                      disabled={!manages}
-                      onChange={(next) => change(key, next)}
-                      options={row.options.map((value) => ({ value, label: value }))}
-                    />
-                  )}
-                </SettingRow>
-              );
-            })}
-          </List>
-        </Section>
-      ))}
+      {parts.map((entry) =>
+        entry.Body ? (
+          <entry.Body key={entry.id} locked={!manages} />
+        ) : (
+          <Rows key={entry.id} block={block} part={entry} locked={!manages} />
+        ),
+      )}
     </>
+  );
+}
+/** Parts in which everybody looks after something of their own. */
+const PERSONAL = new Set(["mail", "accounts"]);
+
+function Rows({ block, part, locked }: { block: Block; part: SettingsPart; locked: boolean }) {
+  const values = useSyncExternalStore(watch, () => changed);
+  return (
+    <Section title={part.title}>
+      <List>
+        {(part.rows ?? []).map((row) => {
+          const key = `${block.id}/${part.id}/${row.id}`;
+          const id = `set-${key.replaceAll("/", "-")}`;
+          return (
+            <SettingRow key={row.id} id={id} label={row.label} inline={"on" in row}>
+              {"on" in row ? (
+                <Switch
+                  id={id}
+                  checked={(values[key] as boolean | undefined) ?? row.on}
+                  disabled={locked}
+                  onCheckedChange={(next) => change(key, next)}
+                />
+              ) : (
+                <Pick
+                  id={id}
+                  value={(values[key] as string | undefined) ?? row.value ?? row.options[0] ?? ""}
+                  disabled={locked}
+                  onChange={(next) => change(key, next)}
+                  options={row.options.map((value) => ({ value, label: value }))}
+                />
+              )}
+            </SettingRow>
+          );
+        })}
+      </List>
+    </Section>
   );
 }

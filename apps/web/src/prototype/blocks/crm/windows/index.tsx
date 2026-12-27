@@ -3,12 +3,15 @@
 import { useState } from "react";
 
 import { takeAsk } from "../actions";
+import { ConnectWindow } from "../connect/window";
 import { ImportWindow } from "../import";
 import { NewRecordWindow } from "./create";
+import { NewDealWindow } from "./deal";
 import { ListWindow } from "./lists";
 import { LostWindow, PauseWindow } from "./lost";
 import { MergeWindow } from "./merge";
 import { NewNoteWindow, NewTaskWindow } from "./quick";
+import { PipelineWindow } from "./pipeline";
 import { TrashWindow } from "./trash";
 
 export default function CrmWindow({ name }: { name: string }) {
@@ -20,7 +23,7 @@ export default function CrmWindow({ name }: { name: string }) {
     case "new-contact":
       return <NewRecordWindow kind="person" ask={ask} />;
     case "new-deal":
-      return <NewRecordWindow kind="deal" ask={ask} />;
+      return <NewDealWindow ask={ask} />;
     case "new-task":
       return <NewTaskWindow ask={ask} />;
     case "new-note":
@@ -30,12 +33,16 @@ export default function CrmWindow({ name }: { name: string }) {
       return <ListWindow ask={ask} />;
     case "lost":
       return <LostWindow ask={ask} />;
+    case "pipeline":
+      return <PipelineWindow ask={ask} />;
     case "pause":
       return <PauseWindow ask={ask} />;
     case "merge":
       return <MergeWindow ask={ask} />;
     case "import":
       return <ImportWindow ask={ask} />;
+    case "connect":
+      return <ConnectWindow ask={ask} />;
     case "trash":
       return <TrashWindow />;
     default:

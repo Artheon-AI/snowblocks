@@ -160,11 +160,31 @@ export const TWEAKS: TweakDef[] = [
     group: "crm",
     options: [
       { value: "connected", label: "Connected" },
+      { value: "lost", label: "Permission lost" },
       { value: "off", label: "Not connected" },
       { value: "unset", label: "Google app not set up" },
     ],
   },
-  // crmSearch and crmConnections go here.
+  {
+    id: "crmConnections",
+    label: "Where connections are",
+    group: "crm",
+    options: [
+      { value: "places", label: "You and Workspace" },
+      { value: "page", label: "One page" },
+      { value: "blocks", label: "In each block" },
+    ],
+  },
+  {
+    id: "crmSearch",
+    label: "Search inside the CRM",
+    group: "crm",
+    options: [
+      { value: "chip", label: "Chip in the field" },
+      { value: "line", label: "Line of places under it" },
+      { value: "switch", label: "Switch at the end" },
+    ],
+  },
 
   // ---- Frame ----
   {

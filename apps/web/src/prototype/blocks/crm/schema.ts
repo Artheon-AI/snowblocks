@@ -56,6 +56,10 @@ export const CONFIG: Config = {
   lostReasons: ["Price", "Timing", "Chose another product", "No answer", "Missing feature"].map(
     (name) => ({ id: name, name }),
   ),
+  roles: ["Decides", "Signs", "Uses it", "On our side", "Introduced us"].map((name) => ({
+    id: name,
+    name,
+  })),
   fields: { company: [], person: [], deal: [] },
 };
 
@@ -113,7 +117,14 @@ const FIELDS: Record<Kind, (config: Config) => Field[]> = {
     field("weighted", "Weighted value", "money", { computed: true, width: 124 }),
     field("pausedUntil", "Paused until", "date", { width: 120 }),
     field("lostReason", "Lost because", "select", { options: lostReasons, width: 150 }),
+    field("lostNote", "Note on the loss", "long", { width: 220 }),
+    field("lostIn", "Lost in", "status", {
+      options: stages.filter((stage) => !stage.end),
+      computed: true,
+      width: 128,
+    }),
     field("tryAgain", "Try again on", "date", { width: 120 }),
+    field("closed", "Closed", "date", { computed: true, width: 112 }),
     ...CONTACT_DATES.slice(0, 2),
     CREATED,
   ],
@@ -167,10 +178,27 @@ export const isMoney = (value: unknown): value is Money =>
   typeof value === "object" && value !== null && "monthly" in value;
 export const total = (value: unknown): number =>
   isMoney(value) ? value.once + value.monthly * value.months : Number(value) || 0;
-export const euro = (value: number): string => `€${Math.round(value).toLocaleString("en-GB")}`;
+/** One currency for the whole CRM, chosen in its settings. */
+export const CURRENCIES = [
+  { id: "EUR", name: "Euro", sign: "€" },
+  { id: "USD", name: "US dollar", sign: "$" },
+  { id: "GBP", name: "Pound", sign: "£" },
+  { id: "CHF", name: "Swiss franc", sign: "CHF " },
+  { id: "CZK", name: "Czech koruna", sign: "Kč " },
+];
+let currency = "€";
+/** Every amount after this is shown in the currency of the CRM that is open. */
+export function showCurrency(id: string | undefined): void {
+  currency = CURRENCIES.find((entry) => entry.id === id)?.sign ?? "€";
+}
+export const sign = (): string => currency.trim();
+export const euro = (value: number): string =>
+  `${currency}${Math.round(value).toLocaleString("en-GB")}`;
 /** For the head of a column, where a whole number would crowd: €85.2k. */
 export const euroShort = (value: number): string =>
-  value >= 10_000 ? `€${(value / 1000).toFixed(value % 1000 < 50 ? 0 : 1)}k` : euro(value);
+  value >= 10_000
+    ? `${currency}${(value / 1000).toFixed(value % 1000 < 50 ? 0 : 1)}k`
+    : euro(value);
 
 // ---------------------------------------------------------------- ready-made views
 
@@ -238,30 +266,41 @@ export const READY_VIEWS: View[] = [
   view("deals", "pipeline", "Pipeline", DEAL, {
     layout: "board",
     calcs: SUMS,
-    filters: [],
-    sort: by("close"),
+    filters: [OPEN],
   }),
   view("deals", "open", "Open deals", DEAL, { calcs: SUMS, filters: [OPEN], sort: by("close") }),
-  view("deals", "nostep", "No next step", DEAL, {
-    calcs: SUMS,
-    filters: [OPEN, where("step", "empty"), where("pausedUntil", "empty")],
-    sort: by("days", "down"),
-  }),
-  view("deals", "quiet", "Gone quiet", ["name", "stage", "value", "last", "step", "owner"], {
+  view(
+    "deals",
+    "nostep",
+    "No next step",
+    ["name", "step", "last", "days", "stage", "value", "owner"],
+    {
+      calcs: SUMS,
+      filters: [OPEN, where("step", "empty"), where("pausedUntil", "empty")],
+      sort: by("days", "down"),
+    },
+  ),
+  view("deals", "quiet", "Gone quiet", ["name", "last", "step", "stage", "value", "owner"], {
     calcs: SUMS,
     filters: [OPEN, where("last", "before", -21), where("pausedUntil", "empty")],
     sort: by("last"),
   }),
-  view("deals", "won", "Won", ["name", "value", "company", "owner", "type", "close"], {
+  view("deals", "won", "Won", ["name", "value", "closed", "company", "owner", "type"], {
     calcs: SUMS,
     filters: [where("stage", "is", ["won"])],
-    sort: by("close", "down"),
+    sort: by("closed", "down"),
   }),
-  view("deals", "lost", "Lost", ["name", "value", "lostReason", "tryAgain", "company", "owner"], {
-    calcs: SUMS,
-    filters: [where("stage", "is", ["lost"])],
-    sort: by("close", "down"),
-  }),
+  view(
+    "deals",
+    "lost",
+    "Lost",
+    ["name", "lostReason", "lostIn", "value", "closed", "tryAgain", "owner"],
+    {
+      calcs: SUMS,
+      filters: [where("stage", "is", ["lost"])],
+      sort: by("closed", "down"),
+    },
+  ),
 ].map((entry, order) => ({ ...entry, order }));
 
 /** A list starts with a table and a board of its own stages. */

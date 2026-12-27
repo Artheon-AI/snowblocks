@@ -5,7 +5,7 @@ import { toast } from "sonner";
 
 import { openOverlay } from "../../nav";
 import type { Row } from "./derive";
-import { nextStep, statusOf } from "./derive";
+import { nextStep } from "./derive";
 import {
   addTask,
   crm,
@@ -13,6 +13,7 @@ import {
   finishTask,
   isOpen,
   moveStage,
+  placeDeals,
   recordIn,
   setField,
   setListValue,
@@ -28,6 +29,7 @@ import {
   type Value,
 } from "./model";
 import { readLine } from "./when";
+import { winDeals } from "./won";
 
 /** Say what happened, with Undo beside it. */
 export function told(text: string, commit: string, description?: string): void {
@@ -58,6 +60,8 @@ export type Ask = {
   refs?: Ref[];
   values?: Record<string, Value>;
   name?: string;
+  /** A next step that is typed already. */
+  line?: string;
   list?: string;
 };
 let asked: Ask = {};
@@ -93,8 +97,9 @@ export function addOption(row: Row, path: string, field: Field, name: string): s
     tone: TONES[(field.options?.length ?? 0) % TONES.length] ?? "slate",
   };
   const at = path.startsWith("list.") && row.list ? { list: row.list.id } : kind;
-  const own = (row.list && path.startsWith("list.") ? row.list : { fields: crm().config.all.fields[kind] })
-    .fields.find((entry) => entry.id === id);
+  const own = (
+    row.list && path.startsWith("list.") ? row.list : { fields: crm().config.all.fields[kind] }
+  ).fields.find((entry) => entry.id === id);
   if (own) setOwnField(at, { ...own, options: [...(own.options ?? []), option] });
   return option.id;
 }
@@ -118,23 +123,27 @@ export function saveValue(row: Row, path: string, value: Value): void {
   } else setField(rec.ref, path, value);
 }
 
-/** Lost asks why first. Won and every other stage is done at once. */
-export function moveDeals(refs: Ref[], stage: string): void {
+/**
+ * Move deals to a stage. Lost asks why first, and Won has its own moment. `order` is the column after
+ * it, by ref, for a board that keeps cards where they were put.
+ */
+export function moveDeals(refs: Ref[], stage: string, order?: Ref[]): void {
   const data = crm();
   const moving = refs.filter((ref) => recordIn(data, ref)?.values.stage !== stage);
-  if (moving.length === 0) return;
   const target = stageOf(data, stage);
-  if (target?.end === "lost" && moving.length === 1) return openWindow("lost", { refs: moving });
-  const first = recordIn(data, moving[0]);
-  const company = recordIn(data, String(first?.values.company ?? ""));
-  const becomes = target?.end === "won" && company && statusOf(data, company) !== "customer";
-  const commit = moveStage(moving, stage);
-  const what = moving.length === 1 ? (first?.name ?? "The deal") : `${String(moving.length)} deals`;
-  told(
-    `${what} moved to ${target?.name ?? stage}`,
-    commit,
-    becomes ? `${company.name} is a customer now` : undefined,
-  );
+  if (moving.length === 0) {
+    if (order) placeDeals(refs, stage, order);
+    return;
+  }
+  if (target?.end === "lost") return openWindow("lost", { refs: moving });
+  if (target?.end === "won") return winDeals(moving, stage);
+  const [first] = moving;
+  const before = recordIn(data, first);
+  const commit = order ? placeDeals(refs, stage, order) : moveStage(moving, stage);
+  const again = before && stageOf(data, before.values.stage)?.end;
+  const what =
+    moving.length === 1 ? (before?.name ?? "The deal") : `${String(moving.length)} deals`;
+  told(again ? `${what} is open again` : `${what} moved to ${target?.name ?? stage}`, commit);
 }
 
 export function deleteAll(refs: Ref[]): void {

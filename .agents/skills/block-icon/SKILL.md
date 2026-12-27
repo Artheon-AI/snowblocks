@@ -10,12 +10,12 @@ A block should be recognizable by its silhouette when the rail has no labels. Th
 ## Choose a silhouette
 
 1. Read the block's name and principal job. Find its nearest neighbour in the rail. Name the visible feature that will distinguish them even if both use the same colour. Keep a supplied app logo or a person's chosen picture. For a block without artwork, preserve the existing letter or glyph fallback.
-2. Open the [CRM](examples/crm.svg), [Booking](examples/booking.svg) and [Advertising](examples/advertising.svg) specimens beside the current set. Use [icon-design](../icon-design/SKILL.md) for drawing and optical checks. When the subject is open, try two or three different objects for the job. Compare their silhouettes without labels before choosing one. For a revision, include the current icon beside the candidates.
+2. Open the [approved signs](../../../apps/web/src/assets/marks). Use CRM, Booking and Advertising as examples of separated figures, a cutout and a directional silhouette. Use [icon-design](../icon-design/SKILL.md) for drawing and optical checks. When the subject is open, try two or three different objects for the job. Compare their silhouettes without labels before choosing one. For a revision, include the current icon beside the candidates.
 
 ## Draw the sign
 
 - Make one editable, transparent SVG per mark with `viewBox="0 0 32 32"`. Start with a solid black silhouette spanning about 30 units on its longer axis. Round exposed corners and balance the visible mass around the centre. Match the examples at actual size.
-- Put the identifying detail in a broad cutout or a separate shape. Booking cuts hands out of a disc. CRM leaves air between the figures. Start with gaps around three units. Use real holes, for example `fill-rule="evenodd"`, so the background comes through on any surface.
+- Put the identifying detail in a broad cutout or a separate shape. Booking cuts a date out of the calendar. CRM leaves air between the figures. Start with gaps around three units. Use real holes, for example `fill-rule="evenodd"`, so the background comes through on any surface.
 - Keep the mark independent of its container. The host paints it white, centred at 60% of the tile width on a solid Station palette colour, with the tile's standard radius and raised edge. Keep that treatment in small rows and tabs. A fixed navigation control can reuse the silhouette in the surrounding text colour on a bare button.
 - Use the host's block identifier for the filename and its existing asset location when available. Put studies under `.scratch/` until chosen. Keep the visible name or accessible label on the host control and treat the accompanying mark as decorative.
 
@@ -24,8 +24,9 @@ A block should be recognizable by its silhouette when the rail has no labels. Th
 From the repository root, set `mark` to the candidate SVG path and run the following. Choose a fresh gallery filename for each pass.
 
 ```sh
+mkdir -p .scratch
 tool=.agents/skills/icon-design/scripts/icon_tool.py
-examples=.agents/skills/block-icon/examples
+examples=apps/web/src/assets/marks
 python3 "$tool" audit "$mark" --neighbors "$examples" --use-size 10 --strict
 python3 "$tool" gallery "$mark" --neighbors "$examples" --sizes 10,19,24,96 --out .scratch/block-icons.html
 ```

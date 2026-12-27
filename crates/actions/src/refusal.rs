@@ -99,7 +99,7 @@ impl Asked<'_> {
                     status,
                     message,
                     next,
-                    more: Map::new(),
+                    more: json.as_ref().map_or_default(beside),
                 }
             }
             _ => {
@@ -170,6 +170,13 @@ impl Asked<'_> {
         };
         (said(message, self.voice), said(next, self.voice))
     }
+}
+
+/// What a refusal says beside its reason, such as what is in the way.
+fn beside(answer: &Value) -> Map<String, Value> {
+    let mut more = answer.as_object().cloned().unwrap_or_default();
+    more.remove("error");
+    more
 }
 
 /// Why the instance cannot do anything now, as it says itself. Commands ask this before they send

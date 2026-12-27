@@ -83,14 +83,17 @@ fn short(value: Value) -> Value {
         Value::Object(fields) => {
             // A workspace is named by its own ID. A membership is the ID of a member.
             let workspace = fields.contains_key("workspace_id");
-            // Only a program that sends a change back needs the count of changes. A version of
-            // Snowblocks, such as 0.2.0, is something else.
+            // `record_edit` takes the version of a record, which an answer and the history give.
+            let gives_back = fields.contains_key("kind") || fields.contains_key("entry");
+            // Of anything else only a program that sends a change back needs the count of changes.
+            // A version of Snowblocks, such as 0.2.0, is something else.
             let counts = |value: &Value| {
                 let digits = |text: &str| text.bytes().all(|byte| byte.is_ascii_digit());
                 value.as_str().map_or(value.is_number(), digits)
             };
             let useless = |name: &str, value: &Value| {
-                (name == "version" && counts(value)) || (workspace && name == "membership_id")
+                (name == "version" && counts(value) && !gives_back)
+                    || (workspace && name == "membership_id")
             };
             let fields = fields.into_iter();
             let fields = fields.filter(|(name, value)| !useless(name, value) && !is_nothing(value));
@@ -159,6 +162,23 @@ mod tests {
                 },
                 "was": { "icon": "none", "address": "https://old.example/" },
                 "link": "https://blocks.example/instances/i1/workspaces/w1?page=block-b1",
+            })
+        );
+    }
+
+    #[test]
+    fn a_record_keeps_the_version_that_a_change_gives_back() {
+        let said = json!({
+            "record": { "kind": "contact", "id": "c1", "version": 4 },
+            "entries": [{ "entry": "change", "version": 3, "agent": null }],
+            "cursor": null,
+        });
+        assert_eq!(
+            answer(said, None),
+            json!({
+                "record": { "kind": "contact", "id": "c1", "version": 4 },
+                "entries": [{ "entry": "change", "version": 3 }],
+                "cursor": null,
             })
         );
     }

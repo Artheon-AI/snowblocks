@@ -50,7 +50,7 @@ export function Depart({
       <AlertDialogDescription>
         {leaving
           ? "You lose access at once, and need a new invitation to come back. Your rail and your personal blocks are deleted. Blocks you added for everyone stay."
-          : `This deletes all its blocks and open invitations, and ${members && members > 1 ? `none of its ${String(members)} members` : "nobody"} can open it any more. It can’t be undone. The apps themselves and everyone’s accounts stay.`}
+          : `This deletes all its blocks, records and open invitations, and ${members && members > 1 ? `none of its ${String(members)} members` : "nobody"} can open it any more. It can’t be undone. The apps themselves and everyone’s accounts stay.`}
       </AlertDialogDescription>
       {leaving ? (
         managesTeam(role) && (

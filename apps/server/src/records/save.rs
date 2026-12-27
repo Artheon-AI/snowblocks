@@ -5,7 +5,7 @@
 //! order: the workspace (only against deletion), session, membership, the records by kind and ID,
 //! what identifies somebody by its text, and last the revision, which every other save of the
 //! workspace waits for. Nothing else writes to the history.
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use axum::Json;
 use axum::response::{IntoResponse, Response};
@@ -282,7 +282,14 @@ struct Asked {
 
 enum What {
     Add(Fields),
-    Edit(Vec<(Field, Option<Value>, Option<Value>)>),
+    Edit(Vec<Edit>),
+}
+
+/// One field, once its values were read.
+struct Edit {
+    field: Field,
+    saw: Option<Value>,
+    want: Option<Value>,
 }
 
 impl Asked {
@@ -300,7 +307,7 @@ impl Asked {
     fn fields(&self) -> Box<dyn Iterator<Item = &Field> + '_> {
         match &self.what {
             What::Add(fields) => Box::new(fields.keys()),
-            What::Edit(edits) => Box::new(edits.iter().map(|(field, ..)| field)),
+            What::Edit(edits) => Box::new(edits.iter().map(|edit| &edit.field)),
         }
     }
 }
@@ -383,12 +390,8 @@ fn added(kind: &dyn Kind, given: &Map<String, Value>, wrong: &mut Vec<Problem>) 
     fields
 }
 
-fn edited(
-    kind: &dyn Kind,
-    given: &[EditField],
-    wrong: &mut Vec<Problem>,
-) -> Vec<(Field, Option<Value>, Option<Value>)> {
-    let mut edits: Vec<(Field, _, _)> = Vec::new();
+fn edited(kind: &dyn Kind, given: &[EditField], wrong: &mut Vec<Problem>) -> Vec<Edit> {
+    let mut edits: Vec<Edit> = Vec::new();
     for edit in given {
         let read = |value: &Option<Value>| {
             let value = value.as_ref();
@@ -397,14 +400,22 @@ fn edited(
         let read = read(&edit.saw).and_then(|saw| Ok((saw, read(&edit.want)?)));
         let edit_of = match read {
             Ok((Some((field, saw)), Some((same, want)))) if field == same => {
-                Some((field, saw, want))
+                Some(Edit { field, saw, want })
             }
-            Ok((Some((field, saw)), None)) => Some((field, saw, None)),
-            Ok((None, Some((field, want)))) => Some((field, None, want)),
+            Ok((Some((field, saw)), None)) => Some(Edit {
+                field,
+                saw,
+                want: None,
+            }),
+            Ok((None, Some((field, want)))) => Some(Edit {
+                field,
+                saw: None,
+                want,
+            }),
             _ => None,
         };
         // Each field once, or it would not be clear which value it should get.
-        let once = edit_of.filter(|(field, ..)| edits.iter().all(|(other, ..)| other != field));
+        let once = edit_of.filter(|one| edits.iter().all(|other| other.field != one.field));
         if let Some(one) = once {
             edits.push(one);
         } else {
@@ -742,11 +753,11 @@ fn decide<'a>(
             What::Add(fields) => fields.clone(),
             What::Edit(edits) => {
                 let (after, changed) = compare(before, edits);
-                problems.extend(changed.into_iter().map(|(field, saw, want)| Problem {
-                    field: Some(field.name.to_owned()),
-                    saw,
-                    want,
-                    saved: before.get(field).cloned(),
+                problems.extend(changed.into_iter().map(|edit| Problem {
+                    field: Some(edit.field.name.to_owned()),
+                    saw: edit.saw.clone(),
+                    want: edit.want.clone(),
+                    saved: before.get(&edit.field).cloned(),
                     ..one.problem(Reason::Changed)
                 }));
                 after
@@ -782,32 +793,27 @@ fn decide<'a>(
     }
 }
 
-type Edit = (Field, Option<Value>, Option<Value>);
-
 /// Two people who change different fields never hear of each other. Gives what the record says
 /// then, and the edits that were decided from something that is no longer there.
-fn compare<'a>(
-    before: &Fields,
-    edits: &'a [Edit],
-) -> (Fields, Vec<(&'a Field, Option<Value>, Option<Value>)>) {
+fn compare<'a>(before: &Fields, edits: &'a [Edit]) -> (Fields, Vec<&'a Edit>) {
     let (mut after, mut changed) = (before.clone(), Vec::new());
-    for (field, saw, want) in edits {
-        let now = before.get(field);
-        if now != want.as_ref() && now != saw.as_ref() {
-            changed.push((field, saw.clone(), want.clone()));
-        } else if let Some(want) = want {
-            after.insert(field.clone(), want.clone());
+    for edit in edits {
+        let now = before.get(&edit.field);
+        if now != edit.want.as_ref() && now != edit.saw.as_ref() {
+            changed.push(edit);
+        } else if let Some(want) = &edit.want {
+            after.insert(edit.field.clone(), want.clone());
         } else {
-            after.remove(field);
+            after.remove(&edit.field);
         }
     }
     (after, changed)
 }
 
 fn difference(before: &Fields, after: &Fields) -> Vec<Replaced> {
-    let fields: BTreeMap<_, ()> = before.keys().chain(after.keys()).map(|f| (f, ())).collect();
+    let fields: BTreeSet<_> = before.keys().chain(after.keys()).collect();
     let fields = fields
-        .into_keys()
+        .into_iter()
         .map(|field| (field, before.get(field), after.get(field)));
     let changed = fields.filter(|(_, before, after)| before != after);
     changed
@@ -853,7 +859,7 @@ fn taken(found: &Found, all: &[Done<'_>], problems: &mut Vec<Problem>) {
                 has: Some(Holder {
                     kind: kind.clone(),
                     id: *id,
-                    name: saved.get(id).map(|one| one.title()).unwrap_or_default(),
+                    name: saved.get(id).map_or_default(|one| one.title()),
                 }),
                 ..one.asked.problem(Reason::Taken)
             });

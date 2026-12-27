@@ -1,0 +1,72 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH told AS (SELECT * FROM changed_records WHERE workspace_id = $1),\n                -- The last change to each field. An address is a field of its own.\n                last AS (SELECT DISTINCT ON (record_id, field, key) *\n                    FROM (SELECT t.record_id, t.revision, f.*, CASE f.field WHEN 'emails'\n                            THEN coalesce(f.before, f.after) ELSE '' END AS key\n                        FROM told t, jsonb_to_recordset(t.fields)\n                            AS f (field text, before text, after text)) each\n                    ORDER BY record_id, field, key, revision DESC),\n                contact AS (SELECT * FROM contacts WHERE workspace_id = $1),\n                address AS (SELECT * FROM identities WHERE workspace_id = $1)\n            SELECT (SELECT revision FROM record_revisions WHERE workspace_id = $1) AS \"revision!\",\n                (SELECT count(*) FROM record_changes WHERE workspace_id = $1) AS \"changes!\",\n                (SELECT max(revision) FROM record_changes WHERE workspace_id = $1) AS \"last!\",\n                (SELECT count(*) FROM contact) AS \"contacts!\",\n                (SELECT count(*) FROM told WHERE what = 'added') AS \"added!\",\n                ARRAY(SELECT c.id FROM contact c JOIN told t ON t.record_id = c.id\n                    GROUP BY c.id, c.version HAVING c.version <> count(*)) AS \"versions!\",\n                ARRAY(SELECT concat_ws(' ', last.field, last.key, last.after)\n                    FROM last JOIN contact c ON c.id = last.record_id\n                    WHERE last.after IS DISTINCT FROM CASE last.field\n                        WHEN 'first_name' THEN c.first_name\n                        WHEN 'last_name' THEN c.last_name\n                        WHEN 'main_email' THEN c.main_email\n                        ELSE (SELECT a.written FROM address a\n                            WHERE a.key = last.key AND a.contact_id = c.id) END) AS \"values!\",\n                -- The main address is one of those that the contact has.\n                ARRAY(SELECT c.id FROM contact c WHERE c.main_email IS DISTINCT FROM\n                    (SELECT max(a.key) FILTER (WHERE a.key = c.main_email OR c.main_email IS NULL)\n                        FROM address a WHERE a.contact_id = c.id)) AS \"main!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "revision!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "changes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "last!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "contacts!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "added!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "versions!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "values!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "main!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "bd1ef85d1aeb51d6c36efa03d4502628965709af3619206179722aaa3784c11a"
+}

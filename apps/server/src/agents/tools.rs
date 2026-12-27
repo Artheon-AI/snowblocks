@@ -146,6 +146,7 @@ fn property(action: &Action, argument: &Argument) -> Value {
             json!({ "type": "string", "enum": all.collect::<Vec<_>>() })
         }
         Kind::Flag => json!({ "type": "boolean" }),
+        Kind::Number => json!({ "type": "integer", "minimum": 1 }),
     };
     let mut about = vec![argument.about.to_owned()];
     if let Need::Without(other) = argument.need {
@@ -178,9 +179,9 @@ mod tests {
         let list = serde_json::to_string(&tools()).unwrap();
         // English text has about four bytes to a token and JSON fewer.
         let tokens = (list.len() + INSTRUCTIONS.len()) / 3;
-        // They took 5,600 when this was written, which leaves room for two more.
+        // Records are what an agent works with most, and one group has the tools for all kinds.
         assert!(
-            tokens < 6_000,
+            tokens < 8_000,
             "The tools take some {tokens} tokens. Say it in fewer words, or raise this and say why."
         );
         assert!(INSTRUCTIONS.len() <= 512, "Some programs read no further");
@@ -331,6 +332,11 @@ mod tests {
                 ("block_share", false, Some(true), true),
                 ("block_remove", false, Some(true), false),
                 ("block_arrange", false, Some(false), false),
+                ("record_list", true, None, false),
+                ("record_show", true, None, false),
+                ("record_add", false, Some(false), false),
+                ("record_edit", false, Some(false), false),
+                ("record_history", true, None, false),
                 ("member_list", true, None, false),
                 ("member_role", false, Some(true), true),
                 ("member_remove", false, Some(true), true),

@@ -43,7 +43,7 @@ pub(crate) struct List {
 
 #[derive(Serialize, ToSchema)]
 #[schema(as = RecordIds)]
-pub(crate) struct Ids {
+pub(crate) struct OnlyIds {
     revision: i64,
     mark: String,
     /// Up to 10,000, in the order of the list.
@@ -69,7 +69,7 @@ pub(crate) struct Record {
 }
 
 impl Record {
-    fn new(kind: &dyn Kind, record: Loaded) -> Self {
+    fn new(kind: &dyn Kind, record: &Loaded) -> Self {
         let mut fields = Map::new();
         for (field, value) in &record.fields {
             if field.repeats() {
@@ -127,7 +127,7 @@ pub(super) async fn list(
         revision: listed.revision,
         mark: listed.mark,
         count,
-        records: records.map(|record| Record::new(kind, record)).collect(),
+        records: records.map(|record| Record::new(kind, &record)).collect(),
         next: next(listed.next.as_ref())?,
     })
 }
@@ -137,11 +137,11 @@ pub(super) async fn ids(
     kinds: Kinds,
     input: &ListRecords,
     token: &str,
-) -> Result<Ids, Failure> {
+) -> Result<OnlyIds, Failure> {
     let (kind, from) = wanted(db, kinds, input, token).await?;
     let reader = Reader::new(&input.workspace, token);
     let listed = kind.ids(db, &reader, from.as_ref(), MOST_IDS).await?;
-    Ok(Ids {
+    Ok(OnlyIds {
         revision: listed.revision,
         mark: listed.mark,
         ids: listed.rows,
@@ -215,7 +215,7 @@ pub(crate) async fn read(
         revision: place.revision,
         mark: place.mark.ok_or(Failure::Unavailable)?,
         records: records
-            .map(|(kind, record)| Record::new(kind, record))
+            .map(|(kind, record)| Record::new(kind, &record))
             .collect(),
     })
 }

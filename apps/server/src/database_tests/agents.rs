@@ -1,9 +1,11 @@
 //! How an agent gets access to what a person can do, and what ends it. `work` is about what it does
-//! with that, and `roles` about what it is refused.
+//! with that, `records` about records that others change as well, and `roles` about what it is
+//! refused.
 //!
 //! Everything here goes through the router, as a program, a browser or a stranger would send it.
 //! After a change to `agents` or to the guards in `router.rs`, take each protection away once and
 //! watch its test fail.
+mod records;
 mod roles;
 mod work;
 

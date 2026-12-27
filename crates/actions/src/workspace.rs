@@ -143,7 +143,7 @@ pub const LEAVE: Action = Action {
 pub const DELETE: Action = Action {
     name: "delete",
     about: "Deletes a workspace and everything in it, for everyone.",
-    more: "Its blocks and open invitations go with it, for good, and every member loses it at \
+    more: "Its blocks, records and open invitations go with it, for good, and every member loses it at \
            once. The apps themselves and everyone's accounts stay.",
     arguments: &[],
     in_workspace: true,
@@ -253,7 +253,7 @@ async fn delete(work: &mut Work<'_>) -> Result<Value, Outcome> {
         };
         work.ask(&Risk {
             happens: format!(
-                "This deletes {name} with all its blocks and open invitations, for good. {whom} \
+                "This deletes {name} with all its blocks, records and open invitations, for good. {whom} \
                  The apps themselves and everyone's accounts stay."
             ),
             name,

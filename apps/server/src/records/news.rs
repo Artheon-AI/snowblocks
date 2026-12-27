@@ -14,7 +14,7 @@ pub(crate) struct Seen {
 }
 
 /// What changed since that revision.
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
 #[schema(as = RecordNews)]
 pub(crate) struct News {
     pub(crate) revision: i64,

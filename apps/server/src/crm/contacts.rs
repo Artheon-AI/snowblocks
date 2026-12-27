@@ -464,6 +464,6 @@ mod tests {
         );
         let mut fields = has(&many[..20], None);
         fields.insert(FIRST_NAME, "n".repeat(200).into());
-        assert!(Contacts.settle(&Fields::new(), &mut fields).is_empty());
+        assert_eq!(Contacts.settle(&Fields::new(), &mut fields), [""; 0]);
     }
 }

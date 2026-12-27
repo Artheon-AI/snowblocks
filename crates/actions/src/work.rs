@@ -13,7 +13,7 @@ use crate::text;
 use crate::words::with_article;
 
 /// What someone is told who is no member of a workspace.
-pub const MEMBERS: &str = "Only members of a workspace can see its blocks.";
+pub const MEMBERS: &str = "Only members of a workspace can see what is in it.";
 /// How the advice after a lost answer begins, where an action shows what became of it.
 pub const LOOK_FIRST: &str = "Look first";
 
@@ -58,6 +58,10 @@ impl<'a> Work<'a> {
 
     pub fn flag(&self, name: &str) -> bool {
         self.given.get(name).is_some_and(|value| *value == true)
+    }
+
+    pub fn number(&self, name: &str) -> Option<u64> {
+        self.given.get(name).and_then(Value::as_u64)
     }
 
     /// What was sent last, with IDs in place of names.

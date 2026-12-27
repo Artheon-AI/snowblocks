@@ -41,7 +41,7 @@ pub(in crate::database_tests) struct Order {
     records: Value,
 }
 
-fn edit(contact: Uuid, edits: Value) -> Value {
+fn edit(contact: Uuid, edits: &Value) -> Value {
     json!({ "kind": "contact", "id": contact.to_string(), "edit": edits })
 }
 
@@ -74,13 +74,13 @@ impl Order {
             } })],
             What::Rename => vec![edit(
                 now[0].id,
-                json!([{ "field": "first_name", "saw": now[0].first_name, "want": id }]),
+                &json!([{ "field": "first_name", "saw": now[0].first_name, "want": id }]),
             )],
             What::RenameAll => now
                 .iter()
                 .map(|one| {
                     let last = json!({ "field": "last_name", "saw": one.last_name, "want": id });
-                    edit(one.id, json!([last]))
+                    edit(one.id, &json!([last]))
                 })
                 .collect(),
             What::Move => {
@@ -90,10 +90,10 @@ impl Order {
                 let holder = now.iter().position(|one| has(&one.keys));
                 let to = holder.map_or(at, |holder| holder + 1 + at % (CONTACTS - 1)) % CONTACTS;
                 let wants = json!([{ "field": "emails", "want": address }]);
-                let mut records = vec![edit(now[to].id, wants)];
+                let mut records = vec![edit(now[to].id, &wants)];
                 records.extend(holder.map(|holder| {
                     let gone = json!([{ "field": "emails", "saw": address }]);
-                    edit(now[holder].id, gone)
+                    edit(now[holder].id, &gone)
                 }));
                 records
             }

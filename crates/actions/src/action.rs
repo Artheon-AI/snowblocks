@@ -9,12 +9,13 @@ use crate::client::{Pending, Voice};
 use crate::operations::Values;
 use crate::outcome::{Outcome, Problem};
 use crate::work::Work;
-use crate::{account, address, admin, agent, block, invite, member, version, workspace};
+use crate::{account, address, admin, agent, block, invite, member, record, version, workspace};
 
 /// In the order in which they are listed.
 pub const GROUPS: &[&Group] = &[
     &workspace::GROUP,
     &block::GROUP,
+    &record::GROUP,
     &member::GROUP,
     &invite::GROUP,
     &account::GROUP,
@@ -108,6 +109,8 @@ pub enum Kind {
     Choice(&'static [&'static str]),
     /// Yes, or not given at all.
     Flag,
+    /// A whole number from 1.
+    Number,
     /// A text that opens something for whoever has it. A terminal reads it unseen, and its name is
     /// one of `meaning::is_secret`, so that no record has it.
     Secret,
@@ -301,6 +304,10 @@ impl Kind {
                 format!("one of {}", all.join(", ")),
             ),
             Self::Flag => (value.is_boolean(), "true or false".to_owned()),
+            Self::Number => (
+                value.as_u64().is_some_and(|number| number > 0),
+                "a whole number from 1".to_owned(),
+            ),
         };
         (!fits && !value.is_null()).then_some(expected)
     }

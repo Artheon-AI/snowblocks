@@ -14,13 +14,18 @@ const NO: &str = "forbidden";
 type Expected = [&'static str; 4];
 
 const EVERYONE: Expected = [OK, OK, OK, OK];
+const EDITORS: Expected = [OK, OK, OK, NO];
 const MANAGERS: Expected = [OK, OK, NO, NO];
 /// All of these are members, and none of them administers the instance.
 const NOBODY_HERE: Expected = [NO, NO, NO, NO];
 
 /// One after the other, so that each finds what the ones before left. `member` and the
-/// `invitations` belong to the workspace.
-fn steps(member: &Person, invitations: &[Value]) -> Vec<(&'static str, Value, Expected)> {
+/// `invitations` belong to the workspace, and so does the `contact`.
+fn steps(
+    member: &Person,
+    invitations: &[Value],
+    contact: &Value,
+) -> Vec<(&'static str, Value, Expected)> {
     let member = member.membership.to_string();
     let own = |app: &str| json!({ "app": app, "address": "own.example", "personal": true });
     vec![
@@ -52,6 +57,19 @@ fn steps(member: &Person, invitations: &[Value]) -> Vec<(&'static str, Value, Ex
         ("block_share", json!({ "block": "Notes" }), MANAGERS),
         ("block_remove", json!({ "block": "Journal" }), EVERYONE),
         ("block_remove", json!({ "block": "Docs" }), MANAGERS),
+        ("record_list", json!({ "kind": "contact" }), EVERYONE),
+        ("record_show", json!({ "record": contact }), EVERYONE),
+        ("record_history", json!({ "record": contact }), EVERYONE),
+        (
+            "record_add",
+            json!({ "kind": "contact", "name": "Omar" }),
+            EDITORS,
+        ),
+        (
+            "record_edit",
+            json!({ "record": contact, "version": 1, "name": "Nina" }),
+            EDITORS,
+        ),
         ("member_list", json!({}), MANAGERS),
         (
             "member_role",
@@ -120,9 +138,11 @@ async fn each_role_gets_its_refusals_with_a_next_step() {
         let access = agent(&door, person).await;
         let docs = json!({ "app": "Docs", "address": "docs.example" });
         call(&door, &owner, "block_add", docs).await;
+        let nora = json!({ "kind": "contact", "name": "Nora" });
+        let (nora, _) = call(&door, &owner, "record_add", nora).await;
         let invitations = invited(&door, &owner).await;
 
-        for (tool, given, expected) in steps(&member, &invitations) {
+        for (tool, given, expected) in steps(&member, &invitations, &nora["record"]["id"]) {
             let (answer, failed) = call(&door, &access, tool, given).await;
             assert_eq!(
                 answer["error"].as_str().unwrap_or_default(),

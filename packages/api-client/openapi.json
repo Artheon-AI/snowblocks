@@ -5002,6 +5002,442 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/records/history": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Tells what happened to a record, who did it and in which run.",
+        "operationId": "recordHistory",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadHistory"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The newest changes, or those before the cursor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordHistory"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The page is from an earlier version of the server. Load it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/records/ids": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Lists only the IDs of the records of one kind, in the same order.",
+        "operationId": "listRecordIds",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListRecords"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Up to 10,000 IDs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordIds"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The page is from an earlier version of the server. Load it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/records/list": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Lists the records of one kind by their name.",
+        "operationId": "listRecords",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListRecords"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The first rows, or those after the cursor, with the number of all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordList"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The page is from an earlier version of the server. Load it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/records/read": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Reads up to 100 records by their ID, as they are or as they were at a version.",
+        "operationId": "readRecords",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadRecords"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Those that are there.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Records"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The page is from an earlier version of the server. Load it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/records/save": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Adds and changes up to 500 records at once. All of them are saved, or none.",
+        "operationId": "saveRecords",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveRecords"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What this operation did, also when it is repeated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedRecords"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing was saved. `problems` names everything that does not fit, or the operation ID already stands for something else.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unsaved"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The outcome is unknown. Repeat the same operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/rename": {
       "post": {
         "tags": [
@@ -5768,6 +6204,17 @@
             "type": "integer",
             "format": "int64"
           },
+          "records": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordNews",
+                "description": "Which records changed since, if the request says what the client has of them."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "role": {
             "$ref": "#/components/schemas/Role",
             "description": "The role this reader has now. Nobody else is told when it changes."
@@ -5981,6 +6428,21 @@
           }
         },
         "additionalProperties": false
+      },
+      "ChangedRecord": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          }
+        }
       },
       "CheckDomain": {
         "type": "object",
@@ -6427,6 +6889,25 @@
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
+      "EditField": {
+        "type": "object",
+        "description": "Another value for one field. Of a field that a record has several of, such as `emails`, it is\nabout one: without `saw` it is added, and without `want` it is removed.",
+        "required": [
+          "field"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "saw": {
+            "description": "What the field said when it was decided. None if it was empty."
+          },
+          "want": {
+            "description": "What it should say. None empties it."
           }
         },
         "additionalProperties": false
@@ -7375,6 +7856,17 @@
             ],
             "description": "The last `people` the client was told, which works in the same way."
           },
+          "records": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SeenRecords",
+                "description": "The revision of the records that the client has. Without it the answer says nothing of\nrecords, and a change to one does not end the wait."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "role": {
             "oneOf": [
               {
@@ -7478,6 +7970,34 @@
         "enum": [
           "ok"
         ]
+      },
+      "HistoryEntry": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RecordChange",
+                "description": "Somebody saved it."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "entry"
+                ],
+                "properties": {
+                  "entry": {
+                    "type": "string",
+                    "enum": [
+                      "change"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "Somebody saved it."
+          }
+        ],
+        "description": "One thing that happened. A client leaves out those that it does not know."
       },
       "Invitation": {
         "type": "object",
@@ -7787,6 +8307,31 @@
           }
         ],
         "description": "A block by its ID, or a folder of blocks."
+      },
+      "ListRecords": {
+        "type": "object",
+        "description": "Which list, and from where.",
+        "required": [
+          "workspace",
+          "kind"
+        ],
+        "properties": {
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What `next` was in the answer before. None for the beginning."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Such as `contact`."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
       },
       "LoadedPicture": {
         "type": "object",
@@ -8103,6 +8648,61 @@
         },
         "additionalProperties": false
       },
+      "ReadHistory": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "id"
+        ],
+        "properties": {
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What `next` was in the answer before. None for the newest."
+          },
+          "id": {
+            "type": "string",
+            "description": "Which record."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReadRecords": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Of any kinds.",
+            "maxItems": 100,
+            "minItems": 1
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How each of them was at this version. None for how it is now.",
+            "minimum": 1
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
       "Readiness": {
         "oneOf": [
           {
@@ -8266,6 +8866,353 @@
               }
             }
           }
+        ]
+      },
+      "Record": {
+        "type": "object",
+        "description": "A record as it is saved. Beside these it has the fields of its kind that say something. One that\nit can have several of is a list.",
+        "required": [
+          "kind",
+          "id",
+          "version",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "What to call it. Empty if it has no name."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How often it was saved. Of two answers about one record the higher one counts."
+          }
+        },
+        "additionalProperties": {}
+      },
+      "RecordChange": {
+        "type": "object",
+        "required": [
+          "revision",
+          "at",
+          "person",
+          "source",
+          "what",
+          "version",
+          "fields"
+        ],
+        "properties": {
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the agent called itself that did it for this person. Nobody checked that."
+          },
+          "at": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplacedField"
+            },
+            "description": "Empty for a new record, which has its values itself."
+          },
+          "person": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "run": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What an agent did in one go has the same run."
+          },
+          "source": {
+            "type": "string",
+            "description": "Where it was done: `browser`, `desktop`, `terminal` or `agent`."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The version that the record has since."
+          },
+          "what": {
+            "type": "string",
+            "description": "`added` or `edited`."
+          }
+        }
+      },
+      "RecordHistory": {
+        "type": "object",
+        "required": [
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryEntry"
+            },
+            "description": "The newest first. Empty for a record that was never here."
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to go on. None after the first change."
+          }
+        }
+      },
+      "RecordIds": {
+        "type": "object",
+        "required": [
+          "revision",
+          "mark",
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Up to 10,000, in the order of the list."
+          },
+          "mark": {
+            "type": "string"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to go on, also for the list of whole records. None after the last one."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "RecordList": {
+        "type": "object",
+        "required": [
+          "revision",
+          "mark",
+          "count",
+          "records"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many records the whole list has."
+          },
+          "mark": {
+            "type": "string",
+            "description": "Names this revision in this history."
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to go on. None after the last one."
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            },
+            "description": "The next ones, in their order."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "All of it is as it was at this revision."
+          }
+        }
+      },
+      "RecordName": {
+        "type": "object",
+        "description": "Everyone in a workspace may read all of its records, so this gives nothing away.",
+        "required": [
+          "kind",
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "RecordNews": {
+        "type": "object",
+        "description": "What changed since that revision.",
+        "required": [
+          "revision",
+          "mark",
+          "known",
+          "changed",
+          "many"
+        ],
+        "properties": {
+          "changed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangedRecord"
+            },
+            "description": "Up to 200 records that changed. Read again what is on screen."
+          },
+          "known": {
+            "type": "boolean",
+            "description": "Whether the server knows the revision that was asked about. If not, the database went back to\na copy, and nothing that the client has is certain any more."
+          },
+          "many": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The kinds that changed, if it was too much to name each record."
+          },
+          "mark": {
+            "type": "string",
+            "description": "Names this revision in this history."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "RecordProblem": {
+        "type": "object",
+        "required": [
+          "at",
+          "kind",
+          "reason"
+        ],
+        "properties": {
+          "at": {
+            "type": "integer",
+            "description": "The place of the record in the save, from 0.",
+            "minimum": 0
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "None if it is about the whole record."
+          },
+          "has": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordName",
+                "description": "The record that has this value."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "None for a new record without an ID of its own."
+          },
+          "kind": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/RecordProblemReason"
+          },
+          "saved": {
+            "description": "What the field says now, if somebody changed it."
+          },
+          "saw": {},
+          "want": {}
+        }
+      },
+      "RecordProblemReason": {
+        "type": "string",
+        "enum": [
+          "invalid",
+          "changed",
+          "taken",
+          "missing",
+          "used"
+        ]
+      },
+      "Records": {
+        "type": "object",
+        "required": [
+          "revision",
+          "mark",
+          "records"
+        ],
+        "properties": {
+          "mark": {
+            "type": "string"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            },
+            "description": "Those that are there, in the order of the request. One that is missing was never here."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "RecordsRefused": {
+        "type": "object",
+        "required": [
+          "error",
+          "problems"
+        ],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/RefusedBecause"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordProblem"
+            },
+            "description": "Everything that does not fit, in all records of the save."
+          }
+        }
+      },
+      "RefusedBecause": {
+        "type": "string",
+        "enum": [
+          "records_refused"
         ]
       },
       "RemoveBlock": {
@@ -8434,6 +9381,19 @@
         },
         "additionalProperties": false
       },
+      "ReplacedField": {
+        "type": "object",
+        "required": [
+          "field"
+        ],
+        "properties": {
+          "after": {},
+          "before": {},
+          "field": {
+            "type": "string"
+          }
+        }
+      },
       "ResetPassword": {
         "type": "object",
         "required": [
@@ -8518,6 +9478,159 @@
           "editor",
           "viewer"
         ]
+      },
+      "SaveRecord": {
+        "type": "object",
+        "description": "One record, with either `add` or `edit`.",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "add": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The fields of a new record. A field that it can have several of takes a list.",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "edit": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/EditField"
+            },
+            "minItems": 1
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Which one to edit. For a new record it can be left out, or a client chooses a random UUID.\nIt is never used again."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Such as `contact`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SaveRecords": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "operation_id",
+          "records"
+        ],
+        "properties": {
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The agent that works in this terminal, as the command line recognises it. Only a terminal\nsays it, because the server knows every other agent by its access."
+          },
+          "operation_id": {
+            "type": "string"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SaveRecord"
+            },
+            "description": "Each record once. All of them are saved, or none.",
+            "maxItems": 500,
+            "minItems": 1
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SavedRecord": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "version",
+          "replaced"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "replaced": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplacedField"
+            },
+            "description": "What was there before, for each field that changed. Empty for a new record."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The version that this save left."
+          }
+        }
+      },
+      "SavedRecords": {
+        "type": "object",
+        "description": "What a save did, also when it is repeated.",
+        "required": [
+          "records"
+        ],
+        "properties": {
+          "mark": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Names this revision in this history."
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavedRecord"
+            },
+            "description": "In the order in which they were sent."
+          },
+          "revision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "None if every field already said what it should, so nothing changed."
+          }
+        }
+      },
+      "SeenRecords": {
+        "type": "object",
+        "description": "The revision of what a client has.",
+        "required": [
+          "revision",
+          "mark"
+        ],
+        "properties": {
+          "mark": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
       },
       "Session": {
         "type": "object",
@@ -8799,6 +9912,17 @@
           "starting",
           "needs_attention"
         ]
+      },
+      "Unsaved": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/RecordsRefused"
+          },
+          {
+            "$ref": "#/components/schemas/Failure"
+          }
+        ],
+        "description": "Why nothing was saved."
       },
       "UpdateProblem": {
         "type": "object",

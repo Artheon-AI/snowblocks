@@ -1,6 +1,5 @@
 //! Saving, listing and following records, as a program sends it to the routes. `race` and `overlap`
-//! are about many at once, and the actions in `actions/records.rs` about what people and agents
-//! make of it.
+//! are about many at once, and `agents/records.rs` about what people and agents make of it.
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode, header};
@@ -92,11 +91,12 @@ impl Office {
     }
 }
 
-fn saving(records: Value) -> Value {
-    json!({ "operation_id": secret().unwrap(), "records": records })
+fn saving(records: impl Into<Value>) -> Value {
+    json!({ "operation_id": secret().unwrap(), "records": records.into() })
 }
 
-fn edit(id: &str, field: &str, saw: Value, want: Value) -> Value {
+fn edit(id: &str, field: &str, saw: impl Into<Value>, want: impl Into<Value>) -> Value {
+    let (saw, want) = (saw.into(), want.into());
     json!({ "kind": "contact", "id": id, "edit": [{ "field": field, "saw": saw, "want": want }] })
 }
 
@@ -111,10 +111,7 @@ async fn different_fields_merge_and_the_same_field_gets_both_values() {
 
     // Both decided from the first version.
     office
-        .save(
-            owner,
-            json!([edit(id, "last_name", "Lind".into(), "Berg".into())]),
-        )
+        .save(owner, json!([edit(id, "last_name", "Lind", "Berg")]))
         .await;
     let own = json!(["n@berg.example"])[0].clone();
     office
@@ -147,7 +144,7 @@ async fn different_fields_merge_and_the_same_field_gets_both_values() {
     assert_eq!(office.read(owner, id).await, now);
 
     // Whoever removes the main address leaves the choice of the next one to the server.
-    let gone = json!([edit(id, "emails", "Nora@Lind.example".into(), Value::Null)]);
+    let gone = json!([edit(id, "emails", "Nora@Lind.example", Value::Null)]);
     let saved = office.save(admin, gone).await;
     assert_eq!(
         saved["records"][0]["replaced"],
@@ -203,10 +200,10 @@ async fn a_refused_batch_names_everything_that_does_not_fit() {
     let unknown = Uuid::from_u128(7).to_string();
     let batch = json!([
         { "kind": "contact", "add": { "first_name": "Ann", "emails": ["NORA@x.example"] } },
-        edit(id, "first_name", "Nina".into(), "Ina".into()),
+        edit(id, "first_name", "Nina", "Ina"),
         { "kind": "contact", "add": { "first_name": "Bo", "emails": ["bo@x.example"] } },
         { "kind": "contact", "add": { "first_name": "Cy", "emails": ["Bo@x.example"] } },
-        edit(&unknown, "first_name", Value::Null, "Di".into()),
+        edit(&unknown, "first_name", Value::Null, "Di"),
         { "kind": "contact", "id": id, "add": { "first_name": "Eve" } },
         { "kind": "contact", "add": { "emails": ["nobody"], "shoe_size": "38" } },
     ]);
@@ -251,7 +248,7 @@ async fn a_refused_batch_names_everything_that_does_not_fit() {
     // In one save an address can go from one record to another.
     let ann =
         json!({ "kind": "contact", "add": { "first_name": "Ann", "emails": ["Nora@X.example"] } });
-    let gone = edit(id, "emails", "nora@x.example".into(), Value::Null);
+    let gone = edit(id, "emails", "nora@x.example", Value::Null);
     let saved = office.save(owner, json!([ann, gone])).await;
     let ann = saved["records"][0]["id"].as_str().unwrap();
     assert_eq!(
@@ -295,18 +292,13 @@ async fn a_repeated_operation_gets_the_first_answer() {
     let added = saving(two);
     let first = office.ok(owner, "records/save", added.clone()).await;
     let [nora, omar] = [0, 1].map(|at| first["records"][at]["id"].as_str().unwrap().to_owned());
-    let edited = saving(json!([edit(
-        &nora,
-        "first_name",
-        "Nora".into(),
-        "Nina".into()
-    )]));
+    let edited = saving(json!([edit(&nora, "first_name", "Nora", "Nina")]));
     let second = office.ok(owner, "records/save", edited.clone()).await;
     // An add, an edit and one that changes nothing.
     let mixed = saving(json!([
-        edit(&omar, "first_name", "Omar".into(), "Omar".into()),
+        edit(&omar, "first_name", "Omar", "Omar"),
         { "kind": "contact", "add": { "first_name": "Pia" } },
-        edit(&nora, "emails", "n@x.example".into(), Value::Null),
+        edit(&nora, "emails", "n@x.example", Value::Null),
     ]));
     let third = office.ok(owner, "records/save", mixed.clone()).await;
     assert_eq!(third["revision"], 3);
@@ -315,10 +307,7 @@ async fn a_repeated_operation_gets_the_first_answer() {
     // Both have changed since, which is no part of the answers.
     for (id, name) in [(&nora, "Nina"), (&omar, "Omar")] {
         office
-            .save(
-                admin,
-                json!([edit(id, "last_name", Value::Null, name.into())]),
-            )
+            .save(admin, json!([edit(id, "last_name", Value::Null, name)]))
             .await;
     }
     for (request, answer) in [(&added, first), (&edited, second), (&mixed, third)] {
@@ -379,7 +368,7 @@ async fn a_viewer_reads_and_changes_nothing() {
     let id = office.add(&editor, json!({ "first_name": "Nora" })).await;
     for records in [
         json!([{ "kind": "contact", "add": { "first_name": "Omar" } }]),
-        json!([edit(&id, "first_name", "Nora".into(), "Omar".into())]),
+        json!([edit(&id, "first_name", "Nora", "Omar")]),
         // Whoever may not save does not hear either that this is no request.
         json!([]),
     ] {
@@ -452,7 +441,7 @@ async fn the_same_id_in_two_workspaces_gives_nothing_away() {
         let answer = office.ok(here, path, about(&id)).await;
         assert_eq!(answer, office.ok(here, path, about(&never)).await, "{path}");
     }
-    let rename = |id: &str| json!([edit(id, "first_name", "Nora".into(), "Nina".into())]);
+    let rename = |id: &str| json!([edit(id, "first_name", "Nora", "Nina")]);
     let [mut theirs, unknown] = [
         office.refused(here, rename(&id)).await,
         office.refused(here, rename(&never)).await,
@@ -465,10 +454,7 @@ async fn the_same_id_in_two_workspaces_gives_nothing_away() {
         "add": { "first_name": "Olga", "emails": ["n@x.example"] } }]);
     office.save(here, own).await;
     office
-        .save(
-            here,
-            json!([edit(&id, "first_name", "Olga".into(), "Ola".into())]),
-        )
+        .save(here, json!([edit(&id, "first_name", "Olga", "Ola")]))
         .await;
     assert_eq!(office.read(here, &id).await["name"], "Ola");
     assert_eq!(office.read(&there, &id).await["name"], "Nora");
@@ -492,7 +478,7 @@ async fn a_list_is_in_one_order_and_goes_on_where_it_was() {
     ];
     let first = named.map(|name| json!({ "kind": "contact", "add": { "first_name": name } }));
     office.save(owner, json!(first)).await;
-    let names = |list: &Value| {
+    let called = |list: &Value| {
         let records = list["records"].as_array().unwrap().iter();
         records
             .map(|one| one["name"].as_str().unwrap().to_owned())
@@ -509,7 +495,7 @@ async fn a_list_is_in_one_order_and_goes_on_where_it_was() {
         "Zoë",
         "",
     ];
-    assert_eq!(names(&list), expected);
+    assert_eq!(called(&list), expected);
     assert_eq!((&list["count"], &list["next"]), (&8.into(), &Value::Null));
 
     // Three pages. Between them somebody adds one at the beginning, which moves nothing.

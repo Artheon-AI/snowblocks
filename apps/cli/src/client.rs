@@ -10,12 +10,14 @@ use snowblocks_actions::{
 
 use crate::app::App;
 use crate::ask::{INPUT, Wanted};
+use crate::automated;
 use crate::choice::{self, Choice};
 use crate::note;
 use crate::operations::{Operation, Values, option};
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
 use crate::program::{Caller, Words};
+use crate::session::Session;
 use crate::terminal::{self, Entry, command_for};
 use crate::text::Text;
 
@@ -78,6 +80,8 @@ pub(crate) struct Person<'a> {
     /// Whether a program reads the answer, which nobody can ask.
     pub(crate) for_programs: bool,
     others: OnceLock<Vec<Caller>>,
+    /// The agent that runs the command for them.
+    agent: Option<String>,
 }
 
 impl<'a> Person<'a> {
@@ -95,6 +99,10 @@ impl<'a> Person<'a> {
             here: Here::named(app.words().name),
             for_programs: true,
             others: OnceLock::new(),
+            // The instance takes it only from a terminal that signed in, not from a browser.
+            agent: caller
+                .filter(|caller| matches!(caller.session, Session::Token(_)))
+                .and_then(|_| automated::agent()),
         }
     }
 
@@ -164,6 +172,10 @@ impl Client for Person<'_> {
     fn others(&self) -> usize {
         let others = self.others.get_or_init(|| self.app.others(self.caller));
         others.len()
+    }
+
+    fn agent(&self) -> Option<&str> {
+        self.agent.as_deref()
     }
 
     fn borrowed(&self, workspace: &str, from: usize) {
@@ -260,6 +272,9 @@ pub(crate) fn options(action: &Action, places: &[&str]) -> Vec<Arg> {
             Kind::Choice(choices) => arg
                 .value_name(value)
                 .value_parser(PossibleValuesParser::new(choices)),
+            Kind::Number => arg
+                .value_name(value)
+                .value_parser(clap::value_parser!(u64).range(1..)),
             Kind::Secret => arg
                 .value_name(INPUT)
                 .help(format!("Read the {name} from standard input")),
@@ -283,8 +298,18 @@ pub(crate) fn options(action: &Action, places: &[&str]) -> Vec<Arg> {
 
 /// What was typed, as the shared actions take it. `given` has a flag as text and one of several
 /// values alone.
-pub(crate) fn values(options: &[Arg], given: &Values) -> Values {
+pub(crate) fn values(action: &Action, options: &[Arg], given: &Values) -> Values {
     let mut values = given.clone();
+    let numbers = action.arguments.iter();
+    for number in numbers.filter(|argument| argument.kind == Kind::Number) {
+        if let Some(value) = values.get_mut(number.name) {
+            // It was checked when it was read.
+            *value = value
+                .as_str()
+                .and_then(|text| text.parse::<u64>().ok())
+                .into();
+        }
+    }
     for option in options {
         let Some(value) = values.get_mut(option.get_id().as_str()) else {
             continue;

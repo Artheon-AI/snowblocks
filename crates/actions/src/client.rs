@@ -129,6 +129,12 @@ pub trait Client: Sync {
         0
     }
 
+    /// The agent that works in this terminal for the person, as it calls itself. None for a person,
+    /// and where the instance knows the agent by its access.
+    fn agent(&self) -> Option<&str> {
+        None
+    }
+
     /// The IDs of a workspace come from someone else, because the person has none with this name.
     fn borrowed(&self, _workspace: &str, _from: usize) {}
 

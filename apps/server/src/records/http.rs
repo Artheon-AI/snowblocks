@@ -8,7 +8,7 @@ use utoipa_axum::routes;
 
 use super::history::{self, History, ReadHistory};
 use super::kind::Kinds;
-use super::list::{self, Found, Ids, List, ListRecords, ReadRecords};
+use super::list::{self, Found, List, ListRecords, OnlyIds, ReadRecords};
 use super::save::{self, SaveRecords, Saved, Unsaved};
 use crate::platform::{Database, Failure, readable, request, session_token};
 
@@ -105,7 +105,7 @@ async fn list_records(
     tag = "records",
     request_body = ListRecords,
     responses(
-        (status = 200, description = "Up to 10,000 IDs.", body = Ids),
+        (status = 200, description = "Up to 10,000 IDs.", body = OnlyIds),
         (status = 400, body = Failure),
         (status = 401, body = Failure),
         (status = 403, body = Failure),

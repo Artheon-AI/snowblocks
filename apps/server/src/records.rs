@@ -15,7 +15,7 @@ pub(crate) use self::{
     cursor::Cursor,
     http::routes,
     kind::{Field, Fields, Invalid, Kind, Kinds, Listed, Loaded, Pending, Reader, names},
-    news::{ChangedRecord, News, Seen, subject},
+    news::{News, Seen, subject},
 };
 
 /// For the tests, which write as people do.

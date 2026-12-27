@@ -162,15 +162,10 @@ pub(crate) async fn changes(
     input: &FollowBlocks,
     token: &str,
 ) -> Result<BlockChanges, Failure> {
-    let FollowBlocks {
-        workspace,
-        after,
-        seen,
-        records,
-        ..
-    } = input;
+    let workspace = &input.workspace;
+    let records = input.records.as_ref();
     // Leaves room to count on from any number that someone sends.
-    let after = (*after).clamp(-1, 1 << 52);
+    let after = input.after.clamp(-1, 1 << 52);
     // One statement, so access, the position and the changes come from one snapshot.
     let mut rows = sqlx::query!(
         r#"SELECT w.sync_position AS "latest?", c.position AS "position?",
@@ -184,9 +179,7 @@ pub(crate) async fn changes(
             l.changed AS "changed?: Json<BTreeMap<String, String>>", c.mark AS "mark?",
             history.latest_mark AS "latest_mark?", history.continues AS "continues!",
             history.recorded AS "recorded!", history.people AS "people?",
-            news.revision AS "news_revision?", news.mark AS "news_mark?", news.known AS "known?",
-            news.changed AS "changed_records?: Json<Vec<records::ChangedRecord>>",
-            news.many AS "many?"
+            to_jsonb(news) AS "news?: Json<News>"
         FROM active_membership($1,$2,$3,$4,$5) actor
         LEFT JOIN workspaces w ON w.id = actor.workspace_id
         -- Once, and not for every change.
@@ -217,27 +210,18 @@ pub(crate) async fn changes(
         workspace.workspace_id,
         workspace.membership_id,
         after,
-        points(seen),
+        points(&input.seen),
         // One more shows that there are too many.
         MOST_CHANGES + 1,
         MOST_POSITIONS,
-        records.as_ref().map(|seen| seen.revision),
-        records.as_ref().map(|seen| seen.mark.as_str()),
+        records.map(|seen| seen.revision),
+        records.map(|seen| seen.mark.as_str()),
         &records::names(kinds),
     )
     .fetch_all(db.pool()?)
     .await?;
-    let first = rows.first_mut().ok_or(Failure::Unauthorized)?;
-    // On every row the same, and only read once.
-    let news = first.news_revision.map(|revision| {
-        Some(News {
-            revision,
-            mark: first.news_mark.take()?,
-            known: first.known?,
-            changed: first.changed_records.take()?.0,
-            many: first.many.take()?,
-        })
-    });
+    // The same on every row.
+    let news = rows.first_mut().and_then(|first| first.news.take());
     let first = rows.first().ok_or(Failure::Unauthorized)?;
     let position = first.latest.ok_or(Failure::Forbidden)?;
     // The one row without a change is there for the rest.
@@ -255,9 +239,7 @@ pub(crate) async fn changes(
         mark: first.latest_mark.clone().ok_or(Failure::Unavailable)?,
         role: first.role.ok_or(Failure::Forbidden)?,
         people: first.people.clone().ok_or(Failure::Unavailable)?,
-        records: news
-            .map(|news| news.ok_or(Failure::Unavailable))
-            .transpose()?,
+        records: news.map(|Json(news)| news),
         changes: rows
             .into_iter()
             .filter_map(|row| row.position.map(|position| (position, row)))

@@ -15,6 +15,7 @@ import { Button } from "../ui/button";
 import { InviteWindow } from "./invite";
 import {
   isYou,
+  personOf,
   revokeInvitation,
   saveMembers,
   useInvitations,
@@ -27,26 +28,16 @@ import { List, ListRow, Nothing, Notice, Pick, Section, SettingRow } from "./set
 // ---------------------------------------------------------------- the team
 
 export function TeamSection() {
-  const role = useRole();
-  if (!manages(role)) {
-    return (
-      <Section title="Team">
-        <Nothing>Only the Owner and Admins see who is here.</Nothing>
-      </Section>
-    );
-  }
-  return <Team />;
-}
-
-function Team() {
   const { workspace } = useWorkspace();
   const members = useMembers();
-  const roles = useRolesToGive();
+  const given = useRolesToGive();
+  // Everybody sees who is here. Only the Owner and Admins change anything.
+  const roles = manages(useRole()) ? given : [];
   const [removing, setRemoving] = useState<Member>();
   const [notice, setNotice] = useState("");
   return (
-    <Section title="Team">
-      <List label="Team">
+    <Section title="Members">
+      <List label="Members">
         {members.map((member) => (
           <MemberRow
             key={member.person}
@@ -139,7 +130,7 @@ function RemoveMember({
             options={[
               { value: "all", label: "Keep them as they are" },
               { value: "who", label: "Keep who, when and the subject" },
-              { value: "nothing", label: "Take them out" },
+              { value: "nothing", label: "Take them out, and keep the dates" },
             ]}
           />
         </label>
@@ -160,17 +151,19 @@ function MemberRow({
   change: (role: Role) => void;
   remove: () => void;
 }) {
+  const { name, email } = personOf(person);
   const fixed = isYou(person) || !roles.includes(role);
   return (
     <ListRow
       inline={fixed}
-      media={<ActorAvatar who={{ type: "person", name: person }} />}
+      media={<ActorAvatar who={{ type: "person", name }} />}
       title={
         <>
-          <span className="truncate">{person}</span>
+          <span className="truncate">{name}</span>
           {isYou(person) && <span className="shrink-0 font-normal text-text-2">You</span>}
         </>
       }
+      note={`${person}, ${email}`}
     >
       {fixed ? (
         <span className="text-text-2">{role}</span>

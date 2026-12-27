@@ -2,7 +2,7 @@
 // and Get started. What changes here stays in memory.
 import { useMemo } from "react";
 
-import { ROLES, type Role } from "../data";
+import { PEOPLE, ROLES, type Role } from "../data";
 import { roleIn, useRole, workspaceOf } from "../nav";
 import { store, useProto, type Invitation, type Member, type ProtoState } from "../state";
 
@@ -68,6 +68,14 @@ export function useInvitations(): Invitation[] {
     [ws, tweaks, invitations],
   );
 }
+
+/** The name and address of a member, by their username. */
+export const personOf = (id: string): { name: string; email: string } =>
+  PEOPLE.find((person) => person.id === id) ?? OTHERS[id] ?? { name: id, email: "" };
+/** Members of workspaces that are not the team's own. */
+const OTHERS: Record<string, { name: string; email: string }> = {
+  ilse: { name: "Ilse Brandt", email: "ilse@glasswing.example" },
+};
 
 export const isYou = (person: string): boolean => person === YOU;
 

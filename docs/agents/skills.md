@@ -6,6 +6,8 @@ They live in `.agents/skills`, and Claude Code reads the same folder through the
 | --- | --- | --- |
 | `snowblocks-review` | Reviewing a finished spec or a branch, using the app and fixing what matters | Us |
 | `verify-snowblocks` | Using the running app, with a page for each feature | Us |
+| [`block-icon`](../../.agents/skills/block-icon/SKILL.md) | Drawing or reviewing a native or custom block icon in the Snowblocks style | Us |
+| `icon-design` | Constructing SVGs, comparing them at display size and auditing the files | [Jaksenc/icon-design](https://github.com/Jaksenc/icon-design) |
 | `shadcn` | Adding, composing and fixing shadcn/ui components | [shadcn-ui/ui](https://github.com/shadcn-ui/ui) |
 | `impeccable` | Designing, reviewing and polishing screens. On first use it downloads its engine and compares the checksum | [pbakaus/impeccable](https://github.com/pbakaus/impeccable) |
 | `frontend-design` | Choosing a visual direction for a new screen | [anthropics/skills](https://github.com/anthropics/skills) |

@@ -1604,7 +1604,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       press("Meta+k"),
       type("hal"),
       expectVisible('aside :text("Warehousing, Rotterdam")'),
-      click('button[aria-pressed]:has-text("Pages")'),
+      click('button[aria-pressed]:has-text("Lists and views")'),
       expectText("Nothing in CRM for"),
     ],
   },

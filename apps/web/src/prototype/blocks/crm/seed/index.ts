@@ -8,7 +8,7 @@ import { COMPANIES } from "./companies";
 import { CONTACTS } from "./contacts";
 import { DEALS, TASKS } from "./deals";
 import { LISTS } from "./lists";
-import { FILES, LINES, MAILS, MEETINGS, NOTES } from "./stories";
+import { FILES, LINES, MAILS, MEETINGS, NOTES, type MailMore } from "./stories";
 
 const MEMBERS: Record<string, string> = {
   mara: "Mara Voss",
@@ -94,10 +94,11 @@ export function builder(data: Data = emptyData()) {
       when: string,
       body: string,
       shared: "all" | "subject" = "subject",
+      more: MailMore = {},
     ) {
       const id = `m${String(Object.keys(data.emails).length + 1)}`;
       const mailbox = [from, ...to].find((who) => who in MEMBERS) ?? "mara";
-      data.emails[id] = { id, thread, subject, from, to, at: when, body, mailbox, shared };
+      data.emails[id] = { id, thread, subject, from, to, at: when, body, mailbox, shared, ...more };
     },
     meet(
       title: string,
@@ -120,6 +121,7 @@ export function builder(data: Data = emptyData()) {
         ...(about ? { about } : {}),
         ...(summary ? { summary } : {}),
         ...(booking ? { booking } : {}),
+        ...(place === "Phone" ? { logged: "call" as const } : {}),
       };
     },
     note(
@@ -130,6 +132,7 @@ export function builder(data: Data = emptyData()) {
       by: Who,
       when: string,
       list?: string,
+      meeting?: string,
     ) {
       data.notes[id] = {
         id,
@@ -140,6 +143,7 @@ export function builder(data: Data = emptyData()) {
         created: when,
         updated: when,
         ...(list ? { list } : {}),
+        ...(meeting ? { meeting } : {}),
       };
     },
     file(name: string, size: string, about: string[], by: Who, when: string) {

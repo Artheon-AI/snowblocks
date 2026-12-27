@@ -228,7 +228,7 @@ export type View = {
   columns: Column[];
   calcs: Record<string, Calc>;
   /** What a card of the deals' board shows, where it is not the usual. */
-  card?: string[];
+  card?: string[] | undefined;
   /** One that comes with the CRM. */
   ready?: boolean;
   order: number;
@@ -266,6 +266,8 @@ export type Config = {
   fields: Record<Kind, Field[]>;
   /** The view a page opens with, when somebody chose one. */
   first?: Record<PageId, string>;
+  /** Views the CRM came with and somebody deleted. */
+  gone?: string[];
   /** Pairs that look alike and are not the same, as "company:a company:b". */
   apart?: string[];
   /** Of every amount, such as "EUR", which it is without one. */
@@ -910,6 +912,19 @@ export const removeStage = (id: string, to?: string): string =>
     change.set("config", "all", {
       ...config,
       stages: config.stages.filter((stage) => stage.id !== id),
+    });
+  });
+
+/** Take away a reason for losing. Deals that had it get another one, or none. */
+export const removeReason = (id: string, to?: string): string =>
+  commit("Removed a reason", (change) => {
+    for (const deal of Object.values(change.all("records")))
+      if (deal.kind === "deal" && deal.values.lostReason === id)
+        write(change, deal.ref, "lostReason", to ?? null);
+    const config = change.all("config").all;
+    change.set("config", "all", {
+      ...config,
+      lostReasons: config.lostReasons.filter((reason) => reason.id !== id),
     });
   });
 

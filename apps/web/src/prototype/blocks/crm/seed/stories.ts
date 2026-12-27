@@ -1,14 +1,16 @@
 // What was said and done around the companies the journeys go through: Halden Robotics, Northgate
 // Freight, Kestrel Payments and Lumen & Rye. Everybody else's mail comes from templates.
-import type { Who } from "../model";
+import type { Email, Who } from "../model";
 import { at } from "../dates";
 
 const MARA: Who = { type: "person", name: "Mara Voss" };
 const JONAS: Who = { type: "person", name: "Jonas Reiter" };
 const PRIYA: Who = { type: "person", name: "Priya Nair" };
 const AGENT: Who = { type: "agent", name: "Claude Code" };
+const MAILBOX: Who = { type: "mailbox", name: "Mara’s mailbox" };
 const block = (id: string, name: string): Who => ({ type: "block", name, block: id });
 
+export type MailMore = Partial<Pick<Email, "cc" | "files" | "asked">>;
 type Mail = [
   thread: string,
   subject: string,
@@ -16,7 +18,8 @@ type Mail = [
   to: string[],
   at: string,
   body: string,
-  shared?: "all",
+  shared?: "all" | "subject",
+  more?: MailMore,
 ];
 
 export const MAILS: Mail[] = [
@@ -62,8 +65,9 @@ export const MAILS: Mail[] = [
     "mara",
     ["person:ines", "person:ruben"],
     at(-6, "10:02"),
-    "Hi Ines, hi Ruben,\n\nattached is the proposal: six weeks, one warehouse, 25 seats, €18,000 including the import of your rosters.\n\nWhat we would need from you is one person for two hours a week.\n\nMara",
+    "Hi Ines, hi Ruben,\n\nattached is the proposal: six weeks, one warehouse, 25 seats, €18,000 including the import of your rosters.\n\nWhat we would need from you:\n\n- one person for two hours a week\n- last month's roster of warehouse two\n- a yes by 18 December\n\nMara",
     "all",
+    { files: [{ name: "Halden pilot proposal.pdf", size: "412 KB" }] },
   ],
   [
     "halden-3",
@@ -72,6 +76,8 @@ export const MAILS: Mail[] = [
     ["mara", "person:ines"],
     at(-5, "11:47"),
     "Hello Mara,\n\ntwo things from Finance. Could we pay per quarter, and can the number of seats be capped during the pilot? I would like to avoid a surprise in February.\n\nRuben",
+    "subject",
+    { asked: ["priya"] },
   ],
   [
     "halden-3",
@@ -104,6 +110,8 @@ export const MAILS: Mail[] = [
     ["person:tomas", "person:beatriz"],
     at(-1, "09:40"),
     "Hi both,\n\nyes, it stays on your own server, so in Europe if that is where the server is. I have written down how we handle access as well.\n\nMara",
+    "subject",
+    { files: [{ name: "Access and data.pdf", size: "164 KB" }] },
   ],
   [
     "kestrel-1",
@@ -160,6 +168,8 @@ export const MAILS: Mail[] = [
     ["person:callum", "person:astrid"],
     at(-15, "11:00"),
     "Hi Callum, hi Astrid,\n\nhere is the annual plan for all 14 shops and the bakery, €2,000 a month.\n\nJonas",
+    "subject",
+    { files: [{ name: "Annual plan, 14 shops.pdf", size: "318 KB" }] },
   ],
   [
     "lumen-1",
@@ -270,29 +280,34 @@ type NoteSeed = [
   about: string[],
   by: Who,
   at: string,
-  list?: string,
+  list?: string | undefined,
+  meeting?: string,
 ];
 export const NOTES: NoteSeed[] = [
   [
     "halden-call",
     "Call with Ines, terms",
-    "Ruben is careful and fair. He wants two things: quarterly billing and a cap of 25 seats.\n\nInes sets the January roster on Monday. If the terms are not there by Friday, the pilot moves to March.\n\nShe also asked whether Fenna can keep her own colours for the shifts. She can.",
+    "@[Ruben de Wit](person:ruben) is careful and fair. He wants two things:\n\n1. Quarterly billing\n2. A cap of 25 seats\n\nInes sets the January roster on Monday. **If the terms are not there by Friday, the pilot moves to March.**\n\n[x] Tell her that @[Fenna Bos](person:fenna) can keep her own colours\n[ ] Send the terms by Friday\n[ ] Ask @[Priya Nair](member:priya) for a rota import example",
     ["company:halden", "deal:halden-pilot"],
     MARA,
     at(-1, "11:34"),
+    undefined,
+    "g2",
   ],
   [
     "halden-warehouse",
     "How the warehouses plan today",
-    "One file per warehouse, one tab per week. Swaps go through a group chat and somebody types them in on Sunday evening.\n\nWarehouse two has the least overtime and the most patient manager. A good place to start.",
+    "## How it works now\n\n- One file per warehouse, one tab per week\n- Swaps go through a group chat\n- @[Fenna Bos](person:fenna) types them in on Sunday evening\n\n## Where to start\n\nWarehouse two has the least overtime and the most patient manager, @[Maarten Smit](person:maarten).",
     ["company:halden"],
     PRIYA,
     at(-13, "11:20"),
+    undefined,
+    "g3",
   ],
   [
     "northgate-renewal",
     "Before the renewal in March",
-    "Dalia pays for 40 seats and uses 37. Leeds adds 20.\n\nSunita decides about money, Dalia about everything else. Offer two years at today's price.",
+    "Dalia pays for 40 seats and uses 37. Leeds adds 20.\n\nSunita decides about money, Dalia about everything else. Offer two years at today's price.\n\n[x] Count the seats in use\n[ ] Ask Leeds for a start date\n[ ] Send the offer to @[Sunita Rao](person:sunita)",
     ["company:northgate", "deal:northgate-expansion"],
     JONAS,
     at(-3, "15:02"),
@@ -375,12 +390,10 @@ export const NOTES: NoteSeed[] = [
 ];
 
 export const FILES: [name: string, size: string, about: string[], by: Who, at: string][] = [
-  ["Halden pilot proposal.pdf", "412 KB", ["deal:halden-pilot"], MARA, at(-6, "10:01")],
   ["Roster warehouse 2, November.xlsx", "88 KB", ["company:halden"], PRIYA, at(-13, "11:05")],
   ["Pilot terms, draft.docx", "36 KB", ["deal:halden-pilot"], AGENT, at(-1, "18:12")],
   ["Northgate contract 2026.pdf", "1.2 MB", ["company:northgate"], JONAS, at(-280, "09:00")],
   ["Offer for Leeds.pdf", "240 KB", ["deal:northgate-expansion"], JONAS, at(-17, "14:22")],
-  ["Annual plan, 14 shops.pdf", "318 KB", ["deal:lumen-annual"], JONAS, at(-15, "10:58")],
 ];
 
 /** What other blocks, automations and agents did, and changes with a before and an after. */
@@ -391,6 +404,25 @@ type Line = [
   what: { text: string } | { field: string; from: string | number | null; to: string | number },
 ];
 export const LINES: Line[] = [
+  [
+    "person:ruben",
+    at(-6, "10:05"),
+    MAILBOX,
+    { field: "email", from: null, to: "ruben@halden-robotics.example" },
+  ],
+  ["person:ruben", at(-5, "11:47"), MAILBOX, { field: "phone", from: null, to: "+31 20 555 0143" }],
+  [
+    "person:ines",
+    at(-22, "14:40"),
+    MAILBOX,
+    { field: "title", from: null, to: "Head of Operations" },
+  ],
+  [
+    "person:beatriz",
+    at(-4, "18:12"),
+    MAILBOX,
+    { field: "email", from: null, to: "beatriz@kestrel.example" },
+  ],
   [
     "company:halden",
     at(-24, "08:40"),
@@ -466,3 +498,28 @@ export const LINES: Line[] = [
   ],
   ["company:lumen", at(-15, "11:20"), JONAS, { field: "employees", from: 180, to: 210 }],
 ];
+
+/** What stands in the files, for a look at them. A sheet has its cells by line. */
+export const PAPERS: Record<string, string | string[][]> = {
+  "Halden pilot proposal.pdf":
+    "## Pilot in one warehouse\n\nFor Halden Robotics, 10 December 2026\n\n### What you get\n\n- The planner for 25 people in warehouse two\n- Your rosters brought in from the spreadsheet\n- Six weeks, from 4 January to 14 February\n\n### What it costs\n\n€18,000 once, with the import and two training sessions.\n\n### What we need\n\nOne person for two hours a week, and last month's roster.",
+  "Pilot terms, draft.docx":
+    "## Terms of the pilot\n\n1. The pilot runs for six weeks in warehouse two.\n2. Seats are capped at 25. More need a written yes.\n3. Halden pays per quarter, for the first time on 1 April.\n4. Either side can end it with two weeks' notice.",
+  "Northgate contract 2026.pdf":
+    "## Contract\n\nBetween Tidewater Labs and Northgate Freight\n\n### 1. Seats\n\n40 seats at €40 a month each, for the depots in Hull and Sheffield.\n\n### 2. Length\n\nTwelve months from 1 April 2026. It renews unless somebody ends it a month before.",
+  "Offer for Leeds.pdf":
+    "## Twenty more seats\n\nFor Northgate Freight, Leeds\n\n20 seats at €40 a month each, €800 a month together. The price holds for two years when it is signed with the renewal in March.",
+  "Annual plan, 14 shops.pdf":
+    "## Annual plan\n\nFor Lumen & Rye, 14 shops and the bakery\n\n€2,000 a month, paid per year. Night shifts and swaps are included.",
+  "Access and data.pdf":
+    "## Access and data\n\n- Everything stays on your own server\n- Each person signs in with their own account\n- Backups run every night and stay with you",
+  "Roster warehouse 2, November.xlsx": [
+    ["Name", "Mon", "Tue", "Wed", "Thu", "Fri"],
+    ["Fenna", "Early", "Early", "Off", "Late", "Late"],
+    ["Joris", "Late", "Late", "Early", "Off", "Early"],
+    ["Milou", "Night", "Night", "Night", "Off", "Off"],
+    ["Bram", "Early", "Off", "Late", "Early", "Late"],
+    ["Sanne", "Off", "Late", "Late", "Night", "Night"],
+    ["Teun", "Late", "Early", "Off", "Early", "Early"],
+  ],
+};

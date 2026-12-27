@@ -1,23 +1,37 @@
 // PROTOTYPE ONLY. The facts of a record, each changed where it stands, then its lists and what
 // other blocks have about it.
-import { Bot, Plus } from "lucide-react";
+import { Bot, List as ListIcon, Plus, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
 import { findRecord, KNOWN_BLOCKS } from "../../../data";
-import { openRecord } from "../../../nav";
+import { go, openRecord } from "../../../nav";
 import { typeLabel } from "../../../pages/record-data";
 import { BlockIcon } from "../../../shared/identity";
 import { useProto } from "../../../state";
+import { Button } from "../../../ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../ui/popover";
 import { openWindow, told } from "../actions";
 import { NOW } from "../dates";
 import { around, valueOf, type Row } from "../derive";
+import { AddField } from "../field-form";
 import { Fact } from "../fields";
-import { addToList, blank, stageOf, type Data, type Field, type Rec } from "../model";
+import {
+  addToList,
+  blank,
+  removeFromList,
+  stageOf,
+  type Data,
+  type Field,
+  type Rec,
+} from "../model";
 import { Pick } from "../pickers";
 import { fieldAt, fieldsOf, total } from "../schema";
+import { changesOf, FieldMenu } from "./field-history";
+
+const QUIET =
+  "self-start rounded-sm py-1 text-text-3 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
 
 /** What stands at the top of the page already, or in its tabs. */
 const ELSEWHERE = new Set([
@@ -70,14 +84,21 @@ function FactLine({
   path: string;
   field: Field;
 }) {
-  const byAgent = around(data, row.rec.ref).history.find(
-    (entry) => entry.ref === row.rec.ref && entry.field === path,
-  );
-  const fresh = byAgent?.who.type === "agent" && byAgent.at.startsWith(NOW) && !byAgent.undone;
+  const [menu, setMenu] = useState(false);
+  const [last] = path.startsWith("list.") ? [] : changesOf(data, row.rec, path);
+  const fresh = last?.who.type === "agent" && last.at.startsWith(NOW) && !last.undone;
   return (
-    <div className="group/fact grid grid-cols-[6.5rem_minmax(0,1fr)] items-start gap-1">
-      <dt className="flex min-h-(--row-h) items-center truncate text-text-2">
-        {field.name.replace(/^.* › /, "")}
+    <div
+      className="group/fact grid grid-cols-[6.5rem_minmax(0,1fr)] items-start gap-1"
+      onContextMenu={(event) => {
+        // A right click inside a text that is being changed is the browser's.
+        if (event.target instanceof HTMLInputElement) return;
+        event.preventDefault();
+        setMenu(true);
+      }}
+    >
+      <dt className="flex min-h-(--row-h) min-w-0 items-center text-text-2" title={field.name}>
+        <span className="truncate">{field.name.replace(/^.* › /, "")}</span>
       </dt>
       <dd className="relative min-w-0">
         <Fact
@@ -85,16 +106,17 @@ function FactLine({
           row={row}
           path={path}
           field={field}
-          {...(fresh ? { className: "flash pr-7" } : {})}
+          className={cn("pr-7", fresh && "flash")}
         />
         {fresh && (
           <span
-            title={`${byAgent.who.name}, just now`}
+            title={`${last.who.name}, just now`}
             className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 text-icon"
           >
-            <Bot className="size-3.5" aria-label={`Changed by ${byAgent.who.name}, just now`} />
+            <Bot className="size-3.5" aria-label={`Changed by ${last.who.name}, just now`} />
           </span>
         )}
+        <FieldMenu data={data} row={row} path={path} field={field} open={menu} onOpen={setMenu} />
       </dd>
     </div>
   );
@@ -102,14 +124,17 @@ function FactLine({
 
 export function Details({ data, rec }: { data: Data; rec: Rec }) {
   const [all, setAll] = useState(false);
+  const [added, setAdded] = useState<string[]>([]);
   const row: Row = { key: rec.ref, rec };
   const ended = stageOf(data, rec.values.stage)?.end;
   const fields = fieldsOf(data, rec.kind).filter((field) => {
     if (ELSEWHERE.has(field.id) || (rec.kind === "company" && field.id === "value")) return false;
     if (field.id === "status" && rec.kind === "person" && blank(valueOf(data, row, "status")))
       return false;
-    // Only what is lost has a reason, and only what is paused a day.
-    if (field.id === "lostReason" || field.id === "tryAgain") return ended === "lost";
+    // Only what is lost has a reason, only what is over an end, and only what is paused a day.
+    if (["lostReason", "lostNote", "lostIn", "tryAgain"].includes(field.id))
+      return ended === "lost";
+    if (field.id === "closed") return ended !== undefined;
     if (field.id === "pausedUntil") return !blank(rec.values.pausedUntil);
     return true;
   });
@@ -117,7 +142,9 @@ export function Details({ data, rec }: { data: Data; rec: Rec }) {
     const value = valueOf(data, row, field.id);
     return !blank(value) && !(field.type === "value" && total(value) === 0);
   };
-  const shown = fields.filter((field) => all || ALWAYS[rec.kind].includes(field.id) || has(field));
+  const shown = fields.filter(
+    (field) => all || ALWAYS[rec.kind].includes(field.id) || added.includes(field.id) || has(field),
+  );
   const hidden = fields.length - shown.length;
   return (
     <div className="flex flex-col gap-(--space-6)">
@@ -127,17 +154,21 @@ export function Details({ data, rec }: { data: Data; rec: Rec }) {
             <FactLine key={field.id} data={data} row={row} path={field.id} field={field} />
           ))}
         </dl>
-        {(hidden > 0 || all) && (
-          <button
-            type="button"
-            onClick={() => setAll(!all)}
-            className="self-start rounded-sm py-1 text-text-3 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {all
-              ? "Hide empty fields"
-              : `${String(hidden)} empty ${hidden === 1 ? "field" : "fields"}`}
-          </button>
-        )}
+        <div className="flex items-center gap-(--space-4)">
+          {(hidden > 0 || all) && (
+            <button
+              type="button"
+              aria-expanded={all}
+              onClick={() => setAll(!all)}
+              className={QUIET}
+            >
+              {all
+                ? "Hide empty fields"
+                : `${String(hidden)} empty ${hidden === 1 ? "field" : "fields"}`}
+            </button>
+          )}
+          <AddField kind={rec.kind} onAdded={(id) => setAdded([...added, id])} />
+        </div>
       </Part>
       <Lists data={data} rec={rec} />
       <Elsewhere rec={rec} />
@@ -145,78 +176,102 @@ export function Details({ data, rec }: { data: Data; rec: Rec }) {
   );
 }
 
-function Lists({ data, rec }: { data: Data; rec: Rec }) {
+function AddToList({ data, rec, words }: { data: Data; rec: Rec; words: boolean }) {
   const [open, setOpen] = useState(false);
-  const { lists } = around(data, rec.ref);
-  const own = lists.filter(({ entry }) => entry.ref === rec.ref);
+  const own = around(data, rec.ref).lists;
   const free = Object.values(data.lists).filter(
-    (list) => list.of === rec.kind && !own.some((one) => one.list.id === list.id),
+    (list) =>
+      list.of === rec.kind &&
+      !own.some((one) => one.list.id === list.id && one.entry.ref === rec.ref),
   );
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          words ? (
+            <button type="button" className={QUIET} />
+          ) : (
+            <button
+              type="button"
+              aria-label="Add to a list"
+              title="Add to a list"
+              className="grid size-6 place-items-center rounded-md text-icon outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            />
+          )
+        }
+      >
+        {words ? "Add to a list" : <Plus className="size-3.5" />}
+      </PopoverTrigger>
+      <PopoverContent align={words ? "start" : "end"} className="w-56 p-1">
+        <Pick
+          choices={[
+            ...free.map((list) => ({ id: list.id, name: list.name })),
+            { id: "new", name: "New list", mark: <Plus /> },
+          ]}
+          value={[]}
+          onPick={([id]) => {
+            setOpen(false);
+            if (id === "new") openWindow("new-list", { kind: rec.kind, refs: [rec.ref] });
+            else if (id)
+              told(`${rec.name} added to ${data.lists[id]?.name ?? ""}`, addToList(id, [rec.ref]));
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function Lists({ data, rec }: { data: Data; rec: Rec }) {
+  const own = around(data, rec.ref).lists.filter(({ entry }) => entry.ref === rec.ref);
   return (
     <Part
       title="Lists"
-      action={
-        <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger
-            render={
-              <button
-                type="button"
-                aria-label="Add to a list"
-                title="Add to a list"
-                className="grid size-6 place-items-center rounded-md text-icon outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            }
-          >
-            <Plus className="size-3.5" />
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-56 p-1">
-            <Pick
-              choices={[
-                ...free.map((list) => ({ id: list.id, name: list.name })),
-                { id: "new", name: "New list", mark: <Plus /> },
-              ]}
-              value={[]}
-              onPick={([id]) => {
-                setOpen(false);
-                if (id === "new") openWindow("new-list", { kind: rec.kind, refs: [rec.ref] });
-                else if (id)
-                  told(
-                    `${rec.name} added to ${data.lists[id]?.name ?? ""}`,
-                    addToList(id, [rec.ref]),
-                  );
-              }}
-            />
-          </PopoverContent>
-        </Popover>
-      }
+      action={own.length > 0 ? <AddToList data={data} rec={rec} words={false} /> : undefined}
     >
-      {own.length === 0 ? (
-        <p className="text-text-3">In no list</p>
-      ) : (
-        <dl className="-mr-2 flex flex-col gap-px">
-          {own.map(({ list, entry }) => {
-            const field = fieldAt(data, rec.kind, "list.stage", list.id);
-            return field ? (
-              <div
-                key={list.id}
-                className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-1"
-              >
-                <dt className="min-w-0 truncate text-text-2" title={list.name}>
-                  {list.name}
-                </dt>
-                <dd>
-                  <Fact
+      {own.length === 0 && <AddToList data={data} rec={rec} words />}
+      {own.map(({ list, entry }) => (
+        <section key={list.id} aria-label={list.name} className="group/list flex flex-col">
+          <div className="flex min-h-(--row-h) items-center gap-1">
+            <button
+              type="button"
+              onClick={() => go(`b/crm/list-${list.id}`)}
+              title={`Open ${list.name}`}
+              className="flex min-w-0 items-center gap-2 rounded-sm text-left font-medium outline-none hover:underline hover:decoration-foreground/40 hover:underline-offset-[3px] focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ListIcon className="size-3.5 shrink-0 text-icon" aria-hidden />
+              <span className="truncate">{list.name}</span>
+            </button>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={`Take it out of ${list.name}`}
+              title="Take it out of the list"
+              className="-mr-2 ml-auto opacity-0 group-hover/list:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-70"
+              onClick={() =>
+                told(`${rec.name} is out of ${list.name}`, removeFromList(list.id, [rec.ref]))
+              }
+            >
+              <X />
+            </Button>
+          </div>
+          <dl className="-mr-2 flex flex-col gap-px pb-(--space-2) pl-[1.375rem]">
+            {["list.stage", ...list.fields.map((one) => `list.${one.id}`)].map((path) => {
+              const field = fieldAt(data, rec.kind, path, list.id);
+              return (
+                field && (
+                  <FactLine
+                    key={path}
                     data={data}
                     row={{ key: entry.id, rec, entry, list }}
-                    path="list.stage"
+                    path={path}
                     field={field}
                   />
-                </dd>
-              </div>
-            ) : null;
-          })}
-        </dl>
-      )}
+                )
+              );
+            })}
+          </dl>
+        </section>
+      ))}
     </Part>
   );
 }

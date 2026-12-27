@@ -1,21 +1,79 @@
-// PROTOTYPE ONLY. The notes of a record, one under another, each written where it stands.
-import { Plus } from "lucide-react";
+// PROTOTYPE ONLY. The notes of a record, one under another, each read and written where it stands.
+import { ChevronRight, Plus } from "lucide-react";
+import { useState } from "react";
+
+import { cn } from "@/lib/utils";
 
 import { Button } from "../../../ui/button";
+import { whenLabel } from "../dates";
 import { around } from "../derive";
-import { addNote, type Data, type Rec } from "../model";
+import { Actor, whoName } from "../marks";
+import { addNote, type Data, type Meeting, type Note, type Rec } from "../model";
 import { NotePaper } from "../note-paper";
+import { gistOf } from "../values";
+
+/** The note that was just started, which opens with the title ready for typing. */
+let fresh: string | null = null;
+export const isFresh = (id: string): boolean => id === fresh;
 
 /** A new note belongs to the record, and to the company of a deal or a contact. */
 export function startNote(rec: Rec): string {
   const company = typeof rec.values.company === "string" ? [rec.values.company] : [];
-  const id = addNote({ title: "", body: "", about: [rec.ref, ...company] });
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() =>
-      document.querySelector<HTMLElement>(`[data-note="${id}"] input`)?.focus(),
+  fresh = addNote({ title: "", body: "", about: [rec.ref, ...company] });
+  return fresh;
+}
+/** Notes for a meeting, about everybody and everything the meeting was about. */
+export function noteFor(rec: Rec, meeting: Meeting): string {
+  const about = [...new Set([rec.ref, ...(meeting.about ?? [])])];
+  fresh = addNote({ title: meeting.title, body: "", about, meeting: meeting.id });
+  return fresh;
+}
+
+/** One line of a note, which opens into the whole of it. */
+export function NoteItem({ note, open: start = false }: { note: Note; open?: boolean }) {
+  const started = isFresh(note.id);
+  const [open, setOpen] = useState(start || started);
+  if (open)
+    return (
+      <div className="flex min-w-0 gap-1.5 py-(--space-3)">
+        <button
+          type="button"
+          aria-label="Close the note"
+          aria-expanded
+          onClick={() => setOpen(false)}
+          className="mt-px grid size-5 shrink-0 place-items-center rounded-md text-icon outline-none hover:bg-(--wash-on) focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ChevronRight className="size-3.5 rotate-90" />
+        </button>
+        <div className="min-w-0 flex-1">
+          <NotePaper note={note} autoFocus={started} />
+        </div>
+      </div>
     );
-  });
-  return id;
+  return (
+    <button
+      type="button"
+      aria-expanded={false}
+      onClick={() => setOpen(true)}
+      className="-mx-2 flex w-[calc(100%+1rem)] min-w-0 items-start gap-1.5 rounded-md px-2 py-(--space-2-5) text-left outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <span className="grid size-5 shrink-0 place-items-center text-icon">
+        <ChevronRight className="size-3.5" aria-hidden />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex items-baseline gap-2">
+          <span className="min-w-0 flex-1 truncate font-medium">{note.title || "Untitled"}</span>
+          <span className="shrink-0 text-xs text-text-3">{whenLabel(note.created)}</span>
+        </span>
+        <span className="flex min-w-0 items-center gap-1.5 text-text-2">
+          <Actor who={note.by} />
+          <span className="truncate">
+            {whoName(note.by).split(" ")[0]}: {gistOf(note.body) || "Empty"}
+          </span>
+        </span>
+      </span>
+    </button>
+  );
 }
 
 export function RecordNotes({ data, rec }: { data: Data; rec: Rec }) {
@@ -33,11 +91,9 @@ export function RecordNotes({ data, rec }: { data: Data; rec: Rec }) {
           New note
         </Button>
       </div>
-      <div className="divide-y divide-hair border-t border-hair">
-        {notes.map((note) => (
-          <div key={note.id} className="py-(--space-4)">
-            <NotePaper note={note} links={note.about.some((ref) => ref !== rec.ref)} />
-          </div>
+      <div className={cn("divide-y divide-hair", notes.length > 0 && "border-t border-hair")}>
+        {notes.map((note, index) => (
+          <NoteItem key={note.id} note={note} open={index === 0} />
         ))}
       </div>
     </div>

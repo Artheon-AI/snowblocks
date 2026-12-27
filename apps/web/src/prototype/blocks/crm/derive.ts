@@ -19,6 +19,7 @@ import {
   type Task,
   type Value,
 } from "./model";
+import { mentionsIn } from "./rich-text";
 import { total } from "./schema";
 
 /** Everything that hangs on one record. A company also has what belongs to its people and deals. */
@@ -72,12 +73,14 @@ function indexOf(data: Data): Index {
   }
   for (const task of Object.values(data.tasks))
     for (const ref of task.about) at(ref).tasks.push(task);
+  // A note stands on every record it is about, and on those it mentions.
   for (const note of Object.values(data.notes))
-    for (const ref of note.about) at(ref).notes.push(note);
+    for (const ref of new Set([...note.about, ...mentionsIn(note.body)]))
+      if (!ref.startsWith("member:")) at(ref).notes.push(note);
   for (const file of Object.values(data.files))
     for (const ref of file.about) at(ref).files.push(file);
   for (const mail of Object.values(data.emails))
-    for (const who of new Set([mail.from, ...mail.to]))
+    for (const who of new Set([mail.from, ...mail.to, ...(mail.cc ?? [])]))
       if (who.includes(":")) at(who).emails.push(mail);
   for (const meeting of Object.values(data.meetings))
     for (const ref of new Set([...meeting.with, ...(meeting.about ?? [])]))
@@ -186,6 +189,34 @@ export function strengthOf(data: Data, ref: Ref): Strength {
   return score === 0 ? "None" : warmth < 2.5 ? "Weak" : warmth < 7 ? "Good" : "Strong";
 }
 
+/** The stage a deal stood in when it was lost. */
+export const lostIn = (data: Data, ref: Ref): string | undefined => {
+  const move = around(data, ref).history.find(
+    (entry) => entry.field === "stage" && !entry.undone && stageOf(data, entry.to)?.end === "lost",
+  );
+  return typeof move?.from === "string" ? move.from : undefined;
+};
+/** How many days a deal stood in each stage so far, from its history. */
+export function stageDays(data: Data, deal: Rec): Map<string, number> {
+  const moves = around(data, deal.ref)
+    .history.filter((entry) => entry.ref === deal.ref && entry.field === "stage")
+    .toReversed();
+  const days = new Map<string, number>();
+  let since = deal.created;
+  const stay = (stage: Value, until: number) => {
+    if (typeof stage === "string") days.set(stage, (days.get(stage) ?? 0) + Math.max(0, until));
+  };
+  for (const move of moves) {
+    stay(move.from, daysSince(since) - daysSince(move.at));
+    since = move.at;
+  }
+  stay(deal.values.stage, daysSince(since));
+  return days;
+}
+/** A pause ends by itself on its day. */
+export const isPaused = (deal: Rec): boolean =>
+  typeof deal.values.pausedUntil === "string" && deal.values.pausedUntil > NOW.slice(0, 10);
+
 export const daysInStage = (deal: Rec): number => daysSince(deal.stageSince ?? deal.created);
 export const openDeals = (data: Data, ref: Ref): Rec[] =>
   around(data, ref).deals.filter((deal) => !stageOf(data, deal.values.stage)?.end);
@@ -230,6 +261,8 @@ export function valueOf(data: Data, row: Row, path: string): Value {
       return statusOf(data, rec);
     case "days":
       return daysInStage(rec);
+    case "lostIn":
+      return stageOf(data, rec.values.stage)?.end === "lost" ? lostIn(data, rec.ref) : undefined;
     case "step":
       return nextStep(data, rec.ref)?.id;
     case "weighted":

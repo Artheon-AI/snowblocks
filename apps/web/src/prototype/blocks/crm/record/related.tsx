@@ -3,36 +3,57 @@
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
 
+import { cn } from "@/lib/utils";
+
 import { openRecord } from "../../../nav";
 import { Button } from "../../../ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../ui/popover";
-import { openWindow } from "../actions";
-import { around } from "../derive";
+import { openWindow, told } from "../actions";
+import { agoLabel } from "../dates";
+import { around, nextStep } from "../derive";
 import { OptionMark, RecordMark } from "../marks";
-import { setField, stageOf, type Data, type Kind, type Rec, type Value } from "../model";
-import { PickRecord } from "../pickers";
+import {
+  recordIn,
+  setField,
+  setRole,
+  stageOf,
+  type Data,
+  type Kind,
+  type Rec,
+  type Value,
+} from "../model";
+import { Pick, PickRecord } from "../pickers";
 import { euro, total } from "../schema";
 
 const refsOf = (value: Value): string[] => (Array.isArray(value) ? value : []);
 
-function AddContact({ rec }: { rec: Rec }) {
+function AddContact({ rec, small }: { rec: Rec; small: boolean }) {
   const [open, setOpen] = useState(false);
   if (rec.kind !== "deal")
     return (
       <Button
-        variant="outline"
-        size="sm"
+        variant={small ? "ghost" : "outline"}
+        size={small ? "icon-xs" : "sm"}
+        aria-label="New contact"
         onClick={() => openWindow("new-contact", { values: { company: rec.ref } })}
       >
         <Plus data-icon="inline-start" />
-        New contact
+        {!small && "New contact"}
       </Button>
     );
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button variant="outline" size="sm" />}>
+      <PopoverTrigger
+        render={
+          <Button
+            variant={small ? "ghost" : "outline"}
+            size={small ? "icon-xs" : "sm"}
+            aria-label="Add a contact"
+          />
+        }
+      >
         <Plus data-icon="inline-start" />
-        Add a contact
+        {!small && "Add a contact"}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-64 p-1">
         <PickRecord
@@ -46,18 +67,68 @@ function AddContact({ rec }: { rec: Rec }) {
   );
 }
 
+/** What a contact does in this deal: decides, signs, uses it. */
+function Role({ data, deal, contact }: { data: Data; deal: Rec; contact: Rec }) {
+  const [open, setOpen] = useState(false);
+  const role = deal.roles?.[contact.ref];
+  const { roles } = data.config.all;
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            aria-label={`What ${contact.name} does in the deal`}
+            className={cn(
+              "flex h-6 max-w-40 shrink-0 items-center gap-1 rounded-md px-1.5 text-text-2 outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on)",
+              !role &&
+                "hidden text-text-3 group-focus-within/related:flex group-hover/related:flex aria-expanded:flex pointer-coarse:flex",
+            )}
+          />
+        }
+      >
+        <span className="truncate">
+          {roles.find((one) => one.id === role)?.name ?? "Add a role"}
+        </span>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-48 p-1">
+        <Pick
+          choices={roles.map((one) => ({ id: one.id, name: one.name }))}
+          value={role ? [role] : []}
+          clear="No role"
+          onPick={([id]) => {
+            setRole(deal.ref, contact.ref, id ?? null);
+            setOpen(false);
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export function RelatedLine({
   data,
   rec,
+  beside,
   onRemove,
 }: {
   data: Data;
   rec: Rec;
+  /** The page it stands on, so that it says what is different. */
+  beside?: Rec;
   onRemove?: (() => void) | undefined;
 }) {
   const stage = stageOf(data, rec.values.stage);
+  const step = rec.kind === "deal" && !stage?.end ? nextStep(data, rec.ref) : undefined;
+  const { last } = around(data, rec.ref);
+  // In a deal, somebody from another company than the deal's.
+  const elsewhere =
+    beside?.kind === "deal" && rec.values.company !== beside.values.company
+      ? recordIn(data, String(rec.values.company ?? ""))?.name
+      : undefined;
+  const title = [String(rec.values.title ?? ""), elsewhere].filter(Boolean).join(" at ");
   return (
-    <li className="group/related relative flex items-center border-b border-hair hover:bg-(--wash-hover)">
+    <li className="group/related flex items-center gap-1 border-b border-hair hover:bg-(--wash-hover)">
       <button
         type="button"
         onClick={() => openRecord(rec.ref)}
@@ -66,26 +137,37 @@ export function RelatedLine({
         <RecordMark rec={rec} size="md" />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate font-medium">{rec.name}</span>
-          <span className="truncate text-text-2">
-            {rec.kind === "deal"
-              ? stage && <OptionMark option={stage} />
-              : String(rec.values.title ?? "")}
+          <span className="flex min-w-0 items-center gap-2 text-text-2">
+            {rec.kind === "deal" ? (
+              <>
+                {stage && <OptionMark option={stage} className="shrink-0" />}
+                {step && <span className="truncate text-text-3">{step.title}</span>}
+              </>
+            ) : (
+              <span className="truncate">
+                {title || String(rec.values.email ?? "") || "No job title"}
+              </span>
+            )}
           </span>
         </span>
         {rec.kind === "deal" ? (
           <span className="shrink-0 tabular-nums">{euro(total(rec.values.value))}</span>
         ) : (
-          <span className="max-w-[45%] shrink-0 truncate text-text-2 @max-md:hidden">
-            {String(rec.values.email ?? "")}
+          <span className="shrink-0 text-xs text-text-3 @max-sm:hidden" title="Last contact">
+            {last ? agoLabel(last) : ""}
           </span>
         )}
       </button>
+      {beside?.kind === "deal" && rec.kind === "person" && (
+        <Role data={data} deal={beside} contact={rec} />
+      )}
       {onRemove && (
         <button
           type="button"
           aria-label={`Take ${rec.name} off the deal`}
+          title="Take off the deal"
           onClick={onRemove}
-          className="ml-1 grid size-6 shrink-0 place-items-center rounded-md text-icon opacity-0 outline-none group-hover/related:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring"
+          className="hidden size-6 shrink-0 place-items-center rounded-md text-icon outline-none group-focus-within/related:grid group-hover/related:grid hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:grid"
         >
           <X className="size-3.5" />
         </button>
@@ -98,33 +180,46 @@ export function Related({
   data,
   rec,
   kind,
+  title,
 }: {
   data: Data;
   rec: Rec;
   kind: Exclude<Kind, "company">;
+  /** In a column of its own it has a heading, and in a tab it says how many. */
+  title?: string;
 }) {
   const near = around(data, rec.ref);
   const list = kind === "person" ? near.contacts : near.deals;
   const open = near.deals.filter((deal) => !stageOf(data, deal.values.stage)?.end);
+  const over = near.deals.filter((deal) => stageOf(data, deal.values.stage)?.end);
+  const shown = kind === "person" ? list : [...open, ...over];
   const company = rec.kind === "company" ? rec.ref : rec.values.company;
   return (
     <div className="@container flex flex-col">
-      <div className="flex items-center justify-between pb-(--space-2)">
-        <span className="text-text-2">
-          {list.length === 0
-            ? kind === "person"
-              ? "No contacts yet"
-              : "No deals yet"
-            : kind === "person"
-              ? `${String(list.length)} ${list.length === 1 ? "contact" : "contacts"}`
-              : `${String(open.length)} open, ${euro(open.reduce((sum, deal) => sum + total(deal.values.value), 0))}`}
-        </span>
+      <div className="flex min-h-(--ctl-sm) items-center justify-between pb-(--space-2)">
+        {title ? (
+          <h3 className="font-semibold">{title}</h3>
+        ) : (
+          <span className="text-text-2">
+            {list.length === 0
+              ? kind === "person"
+                ? "No contacts yet"
+                : "No deals yet"
+              : kind === "person"
+                ? `${String(list.length)} ${list.length === 1 ? "contact" : "contacts"}`
+                : open.length
+                  ? `${String(open.length)} open, ${euro(open.reduce((sum, deal) => sum + total(deal.values.value), 0))}`
+                  : "None open"}
+          </span>
+        )}
         {kind === "person" ? (
-          <AddContact rec={rec} />
+          <AddContact rec={rec} small={title !== undefined} />
         ) : (
           <Button
-            variant="outline"
-            size="sm"
+            variant={title ? "ghost" : "outline"}
+            size={title ? "icon-xs" : "sm"}
+            aria-label="New deal"
+            title={title && "New deal"}
             onClick={() =>
               openWindow("new-deal", {
                 values: {
@@ -135,29 +230,38 @@ export function Related({
             }
           >
             <Plus data-icon="inline-start" />
-            New deal
+            {!title && "New deal"}
           </Button>
         )}
       </div>
-      <ul className="border-t border-hair">
-        {list.map((one) => (
-          <RelatedLine
-            key={one.ref}
-            data={data}
-            rec={one}
-            onRemove={
-              rec.kind === "deal"
-                ? () =>
-                    setField(
-                      rec.ref,
-                      "contacts",
-                      refsOf(rec.values.contacts).filter((ref) => ref !== one.ref),
-                    )
-                : undefined
-            }
-          />
-        ))}
-      </ul>
+      {title && list.length === 0 && (
+        <p className="text-text-3">{kind === "person" ? "No contacts yet" : "No deals yet"}</p>
+      )}
+      {list.length > 0 && (
+        <ul className="border-t border-hair">
+          {shown.map((one) => (
+            <RelatedLine
+              key={one.ref}
+              data={data}
+              rec={one}
+              beside={rec}
+              onRemove={
+                rec.kind === "deal"
+                  ? () =>
+                      told(
+                        `${one.name} is off the deal`,
+                        setField(
+                          rec.ref,
+                          "contacts",
+                          refsOf(rec.values.contacts).filter((ref) => ref !== one.ref),
+                        ),
+                      )
+                  : undefined
+              }
+            />
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

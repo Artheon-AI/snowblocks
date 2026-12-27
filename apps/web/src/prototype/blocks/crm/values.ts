@@ -102,6 +102,32 @@ export const alignsRight = (field: Field): boolean => isNumber(field.type);
 export const groups = (field: Field): boolean =>
   ["status", "select", "user", "strength", "check", "rating", "record"].includes(field.type);
 
+/** Sorted up and sorted down, in the words of what is sorted. */
+export function sortWords(field: Field): [up: string, down: string] {
+  switch (field.type) {
+    case "number":
+    case "money":
+    case "value":
+    case "days":
+      return ["Smallest first", "Largest first"];
+    case "rating":
+      return ["Lowest first", "Highest first"];
+    case "date":
+      return ["Earliest first", "Latest first"];
+    case "step":
+      return ["Due soonest first", "Due latest first"];
+    case "strength":
+      return ["Weakest first", "Strongest first"];
+    case "check":
+      return ["No first", "Yes first"];
+    case "status":
+    case "select":
+      return ["First to last", "Last to first"];
+    default:
+      return ["A to Z", "Z to A"];
+  }
+}
+
 /** What a column can show at its foot. */
 export const calcsFor = (field: Field): Calc[] =>
   isNumber(field.type)
@@ -261,6 +287,9 @@ export function gistOf(body: string): string {
   const greeting = /^(Hi|Hello|Dear|Good morning)\b.*,$/.test(first);
   const lines = greeting ? rest : [first, ...rest];
   if (lines.length > 1 && /^\S+$/.test(lines.at(-1) ?? "")) lines.pop();
-  const text = lines.join(" ");
+  // The points of a list have no full stop of their own.
+  const text = lines
+    .map((line, at) => (at < lines.length - 1 && /[\p{L}\p{N}]$/u.test(line) ? `${line}.` : line))
+    .join(" ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 }

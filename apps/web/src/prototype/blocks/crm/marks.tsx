@@ -1,6 +1,6 @@
 // PROTOTYPE ONLY. The marks of the CRM: a company's logo, a contact, a deal, a status, whoever did
 // something, and a record as a link. Every page and window draws them from here.
-import { Bot, ChevronDown, FileInput, Handshake, Workflow } from "lucide-react";
+import { Bot, ChevronDown, FileInput, Handshake, Mail, Workflow } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
@@ -198,7 +198,14 @@ export function Actor({ who, size = "sm" }: { who: Who; size?: "sm" | "md" }) {
   if (who.type === "person")
     return <ActorAvatar who={{ type: "person", name: who.name }} size={size} />;
   const block = who.block ? KNOWN_BLOCKS.find((entry) => entry.id === who.block) : undefined;
-  const Icon = who.type === "agent" ? Bot : who.type === "import" ? FileInput : Workflow;
+  const Icon =
+    who.type === "agent"
+      ? Bot
+      : who.type === "import"
+        ? FileInput
+        : who.type === "mailbox"
+          ? Mail
+          : Workflow;
   return (
     <span
       aria-hidden

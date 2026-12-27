@@ -21,7 +21,7 @@ function GettingAround({ role }: { role: Role }) {
   return (
     <div className="flex max-w-prose flex-col gap-(--space-4) text-base leading-relaxed text-pretty">
       <p>
-        Blocks are the apps you already use, like a CRM or wiki. They sit on the left, or in the
+        Blocks are the apps you already use, like a mailbox or wiki. They sit on the left, or in the
         menu on a phone. Pick one to see its page here, and Open takes you to the app in your
         browser.
       </p>

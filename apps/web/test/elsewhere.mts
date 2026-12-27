@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { edit } from "./block-edits.mts";
-import { add, added, crm, type Place } from "./blocks.mts";
+import { add, added, sales, type Place } from "./blocks.mts";
 import { gate, type Host, type Tools } from "./connections.mts";
 import { expectedRail, look, readAll } from "./converge.mts";
 import { deviceOf } from "./device.mts";
@@ -32,9 +32,9 @@ export async function checkElsewhere<Run extends Host>(databases: Postgres[], to
   try {
     const before = await one.enter("North");
     const { workspace_id } = before.context;
-    const { block } = await added(await add(before, crm));
-    await added(await add(before, { ...crm, name: "Docs" }));
-    await added(await add(await two.enter("North"), { ...crm, name: "Beside" }));
+    const { block } = await added(await add(before, sales));
+    await added(await add(before, { ...sales, name: "Docs" }));
+    await added(await add(await two.enter("North"), { ...sales, name: "Beside" }));
     const people = JSON.parse(await expect(await before.list(), 200)) as Member[];
     await expect(await holder(before).transfer(people.find((m) => m.username === "dev")!), 204);
     const dev = await (await signIn(one.running.url, one.instance_id, "dev")).enter("North");
@@ -127,7 +127,7 @@ export async function checkElsewhere<Run extends Host>(databases: Postgres[], to
     await until("The workspace was not kept", kept);
     const unsent = await send("Never saved", "request");
     await go(gateTwo);
-    await button("Beside, opens crm.example outside Snowblocks").waitFor();
+    await button("Beside, opens sales.example outside Snowblocks").waitFor();
     // Where it is stands beside the name only while two workspaces share that name.
     const shown = async () =>
       (await page.getByRole("main").innerText()).replace(`${gateTwo.host}\n`, "");
@@ -157,7 +157,7 @@ export async function checkElsewhere<Run extends Host>(databases: Postgres[], to
       "Their work is still counted",
     );
     await button("Back").press("Enter");
-    await button("Beside, opens crm.example outside Snowblocks").waitFor();
+    await button("Beside, opens sales.example outside Snowblocks").waitFor();
     await until("The copy of the workspace stayed", async () => !(await kept()));
     const told = gateOne.said.slice(heard).map(({ text }) => text);
     assert(!told.some((text) => text.includes("Confidential")), "They were told after that");
@@ -286,7 +286,7 @@ export async function checkElsewhere<Run extends Host>(databases: Postgres[], to
     const asked = await send("Too late", "request", "/api/readiness");
     await delay(200);
     await go(gateTwo);
-    await button("Beside, opens crm.example outside Snowblocks").waitFor();
+    await button("Beside, opens sales.example outside Snowblocks").waitFor();
     const now = await shown();
     const answers = gateOne.said.length;
     gateOne.serve(two.running.url, false);

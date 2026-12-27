@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { add, added, crm } from "./blocks.mts";
+import { add, added, sales } from "./blocks.mts";
 import { gate, type Host, type Tools } from "./connections.mts";
 import { readAll } from "./converge.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
@@ -23,7 +23,7 @@ export async function checkTooOld<Run extends Host>(database: Postgres, tools: T
     ...{ viewport: { width: 1200, height: 768 }, reducedMotion: "reduce" },
   });
   const north = await live.enter("North");
-  await added(await add(north, crm));
+  await added(await add(north, sales));
   try {
     await tools.connect(host, tools.browser, at.url);
     const page = await tools.openApp(context, live.origin, () => host);
@@ -44,8 +44,8 @@ export async function checkTooOld<Run extends Host>(database: Postgres, tools: T
     for (const levels of [undefined, { api_level: 9, oldest_client_level: 1 }]) {
       at.tell(levels);
       await page.reload();
-      await button(/^CRM, opens/).click();
-      await heading("CRM");
+      await button(/^Sales, opens/).click();
+      await heading("Sales");
       assert.doesNotMatch(await page.locator("body").innerText(), /too old|newer server|update/i);
     }
 
@@ -68,7 +68,7 @@ export async function checkTooOld<Run extends Host>(database: Postgres, tools: T
     // This host is in no app that it could replace.
     await page.getByRole("link", { name: "Download the app" }).waitFor();
     heardLittle(since);
-    assert.deepEqual(await names(), ["CRM"]);
+    assert.deepEqual(await names(), ["Sales"]);
 
     // Once it fits again they go on, still signed in and with their change.
     at.tell(undefined);

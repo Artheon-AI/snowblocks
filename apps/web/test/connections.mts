@@ -8,7 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { Browser, BrowserContext, Page } from "playwright";
 
-import { add, added, crm } from "./blocks.mts";
+import { add, added, sales } from "./blocks.mts";
 import { deviceOf } from "./device.mts";
 import { inviter } from "./invitations.mts";
 import { launch, post, workspacePassword } from "./support.mts";
@@ -190,8 +190,8 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
   ]);
   const gates = [gateOne, gateTwo, gateNew];
   const [north, other] = [await one.enter("North"), await two.enter("North")];
-  await added(await add(north, { ...crm, destination: "https://crm-one.example/" }));
-  await added(await add(other, { ...crm, destination: "https://crm-two.example/" }));
+  await added(await add(north, { ...sales, destination: "https://sales-one.example/" }));
+  await added(await add(other, { ...sales, destination: "https://sales-two.example/" }));
   /** What only one instance may ever hear of. */
   const secretsOf = (own: Instance, at: Gate, place: typeof north) => ({
     "an instance ID": own.instance_id,
@@ -214,8 +214,8 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     const signInHere = page.getByRole("button", { name: "Sign in", exact: true });
     const switcher = (at: Gate) => button(`North at ${at.host}, Switch workspace`);
     const heading = (name: string) => page.getByRole("heading", { name, exact: true });
-    const tile = (at: "one" | "two", name = "CRM") =>
-      button(`${name}, opens crm-${at}.example outside Snowblocks`);
+    const tile = (at: "one" | "two", name = "Sales") =>
+      button(`${name}, opens sales-${at}.example outside Snowblocks`);
     const go = async (from: Gate, to: Gate) => {
       await switcher(from).click();
       await row(new RegExp(`North.*${to.host}`)).click();
@@ -238,7 +238,7 @@ export async function checkConnections<Run extends Host>(databases: Postgres[], 
     await page.keyboard.press("Enter");
     await switcher(gateOne).waitFor();
     await tile("one").click();
-    await heading("CRM").waitFor();
+    await heading("Sales").waitFor();
     assert(await page.evaluate(() => document.activeElement !== document.body));
 
     // An edit is on its way when they go to the other business and the first server stops.

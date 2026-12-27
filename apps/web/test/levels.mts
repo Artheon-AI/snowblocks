@@ -142,7 +142,7 @@ export async function checkLevels(database: Postgres) {
     [released, ["block", "list", "-w", "North"]],
     [released, ["api", "listWorkspaces"]],
     [released, ["member", "remove", "cam", "-w", "North", "--confirm", "cam"]],
-    [ours, ["block", "remove", "CRM", "-w", "North", "--as", "alex"]],
+    [ours, ["block", "remove", "Sales", "-w", "North", "--as", "alex"]],
     [ours, ["api", "signIn", "--username", "bea", "--password", "-"], workspacePassword + "\n"],
     [released, ["login", url]],
   ];

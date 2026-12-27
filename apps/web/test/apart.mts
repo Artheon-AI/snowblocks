@@ -4,7 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { Browser, Page } from "playwright";
 
 import { edit, remove } from "./block-edits.mts";
-import { add, added, crm, visit, type Block, type Place } from "./blocks.mts";
+import { add, added, sales, visit, type Block, type Place } from "./blocks.mts";
 import { expectedRail, look, readAll as read } from "./converge.mts";
 import { deviceOf } from "./device.mts";
 import { rename as renameWorkspace } from "./workspace-name.mts";
@@ -73,10 +73,10 @@ export async function apart(
       for (const business of ["North", "South"]) {
         const place = (places[business] = await alex.enter(business));
         blocks[business] = [];
-        for (const [i, one] of ["CRM", "Mail", "Docs"].entries()) {
+        for (const [i, one] of ["Sales", "Mail", "Docs"].entries()) {
           const destination = `https://${hostOf(name, business)}/${String(i)}`;
           blocks[business].push(
-            (await added(await add(place, { ...crm, name: one, destination }))).block,
+            (await added(await add(place, { ...sales, name: one, destination }))).block,
           );
         }
       }
@@ -350,7 +350,7 @@ export async function apart(
     const mail = "https://mail.example";
     const own = async (c: Client, name: string, path: string) => {
       const place = await c.account.enter("Harbour");
-      const block = { ...crm, name, destination: `${mail}/${path}`, personal: true };
+      const block = { ...sales, name, destination: `${mail}/${path}`, personal: true };
       return { place, ...(await added(await add(place, block))) };
     };
     const camsOwn = await own(cam, "Cam’s letters", "for-cam");

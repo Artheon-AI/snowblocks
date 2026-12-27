@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import type { Browser, BrowserContext, Page, Request, Route } from "playwright";
 
-import { add, added, addOwn, crm, visit, type Block, type Place } from "./blocks.mts";
+import { add, added, addOwn, sales, visit, type Block, type Place } from "./blocks.mts";
 import { deviceOf, type Device } from "./device.mts";
 import { invitee, inviter } from "./invitations.mts";
 import type { Layout } from "./layout.mts";
@@ -487,13 +487,13 @@ export async function converging(database: Postgres, browser: Browser) {
     for (let i = 1; i <= 5; i++)
       await added(
         await add(owner, {
-          ...crm,
+          ...sales,
           name: `B${String(i)}`,
           destination: `https://b${String(i)}.example/`,
         }),
       );
     const secret = `Secret ${String(seed)}`;
-    await added(await add(await accounts.alex.enter(other), { ...crm, name: secret }));
+    await added(await add(await accounts.alex.enter(other), { ...sales, name: secret }));
     const address = `${origin}/instances/${instance_id}/workspaces/${workspace_id}`;
     let made = 0;
     const wanted: Wanted[] = [];

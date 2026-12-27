@@ -4,7 +4,7 @@ import { stripVTControlCharacters } from "node:util";
 import { createClientWith, LEVEL, type SnowblocksApiClient } from "@snowblocks/api-client";
 import type { Browser } from "playwright";
 
-import { crm, visit } from "./blocks.mts";
+import { sales, visit } from "./blocks.mts";
 import { build, launch, stopPreviews, webOrigin } from "./support.mts";
 import { seedTeam, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
@@ -66,7 +66,7 @@ type Setup = {
 };
 
 const uuids = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
-const renamed = "Sales CRM";
+const renamed = "Sales team";
 
 /**
  * Alex renames a block. Cam sees it in a browser after a reload and again after
@@ -173,7 +173,7 @@ export async function rename(
         params: { path },
         body: {
           ...{ workspace: context, operation_id: crypto.randomUUID(), seen: [] },
-          ...{ ...crm, paint: "blue" },
+          ...{ ...sales, paint: "blue" },
         },
       });
       assert(data && "block" in data);
@@ -205,7 +205,7 @@ export async function rename(
         new Response(body, { status, headers }),
       );
     });
-    await member.heading(crm.name);
+    await member.heading(sales.name);
 
     step = "rename";
     const params = { path: { workspace_id } };
@@ -216,7 +216,7 @@ export async function rename(
       set: { name: renamed },
     };
     const editing = "POST /api/workspaces/{id}/blocks/edit";
-    if (desktop) await desktop.rename(link, crm.name, renamed);
+    if (desktop) await desktop.rename(link, sales.name, renamed);
     else
       await owner.POST("/api/workspaces/{workspace_id}/blocks/edit", {
         params,
@@ -235,10 +235,10 @@ export async function rename(
       await member.page.reload();
       await member.heading(renamed);
       await member.tile(renamed).waitFor();
-      assert.equal(await member.tile(crm.name).count(), 0);
+      assert.equal(await member.tile(sales.name).count(), 0);
       const link = member.page.getByRole("link", { name: "Open " + renamed });
-      assert.equal(await link.getAttribute("href"), crm.destination);
-      await member.page.getByText(crm.destination, { exact: true }).waitFor({ timeout: 2000 });
+      assert.equal(await link.getAttribute("href"), sales.destination);
+      await member.page.getByText(sales.destination, { exact: true }).waitFor({ timeout: 2000 });
     };
     const deny = async () => {
       const directory = await outsider.POST("/api/workspaces", { body: bea.actor });

@@ -24,7 +24,7 @@ Ready is `"state": "ready"`. Any other answer names the next command. The answer
 `just snowblocks dev people` lists who the seed made and what they could do then. It does not follow later changes. `workspace list --as NAME` and `member list` read how it is now. Then name a person and a workspace:
 
 ```sh
-just snowblocks block edit HubSpot --name "Sales CRM" -w Tidewell --as nora
+just snowblocks block edit HubSpot --name "Sales desk" -w Tidewell --as nora
 ```
 
 These are the commands that people and their agents use themselves, so a check with them also checks what they get. `--as` and `dev` are only ours. `just snowblocks --help` lists all of them, and `--help` after one shows what it takes. `api` runs any operation by its name, for what has no command.

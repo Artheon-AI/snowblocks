@@ -7,7 +7,7 @@ import { edit, remove } from "./block-edits.mts";
 import {
   add,
   added,
-  crm,
+  sales,
   reader,
   site,
   startOver,
@@ -179,7 +179,7 @@ export async function browserPending(database: Postgres, browser: Browser) {
     `${origin}/instances/${instance_id}/workspaces/${context.workspace_id}`;
   const linkTo = (place: Place, id: string) => `${address(place)}?page=block-${id}`;
   const create = async (name: string, place = north, more: object = {}) =>
-    (await added(await add(place, { ...crm, name, ...more }))).block;
+    (await added(await add(place, { ...sales, name, ...more }))).block;
   const find = async (id: string, place = north) =>
     (await read(place)).blocks.find((b) => b.block_id === id);
   /** A teammate saves something, wherever the block is now. */
@@ -262,10 +262,10 @@ export async function browserPending(database: Postgres, browser: Browser) {
       ["remote", "remote", "mine", "mine", "later", "later", "ack"],
     ];
     for (const order of orders) {
-      const block = await create("CRM", place, { destination: "https://old.example/" });
+      const block = await create("Sales", place, { destination: "https://old.example/" });
       const { block_id } = block;
-      await dev.tile("CRM").press("Enter");
-      await dev.heading("CRM");
+      await dev.tile("Sales").press("Enter");
+      await dev.heading("Sales");
       await dev.open();
       await dev.icon("Contacts");
       net.hold("edit");
@@ -276,10 +276,10 @@ export async function browserPending(database: Postgres, browser: Browser) {
       const sent = await net.edit();
       const mine = sent.change;
       assert(mine && "block" in mine);
-      const later = await teammate(block_id, { name: "Sales CRM" }, place);
+      const later = await teammate(block_id, { name: "Sales team" }, place);
       await delay(100);
       await page.keyboard.press("Control+k");
-      await page.getByRole("option", { name: /^CRM/ }).waitFor();
+      await page.getByRole("option", { name: /^Sales/ }).waitFor();
       net.hold("list");
 
       const changes = { remote, mine, later };
@@ -319,7 +319,7 @@ export async function browserPending(database: Postgres, browser: Browser) {
       }
       // Whatever was missed comes with one list.
       await net.open("list", "feed", "edit");
-      await page.getByRole("option", { name: /^Sales CRM/ }).waitFor();
+      await page.getByRole("option", { name: /^Sales team/ }).waitFor();
       const all = await frames();
       const label = order.join(" ");
       const last = all.at(-1)!;
@@ -336,16 +336,17 @@ export async function browserPending(database: Postgres, browser: Browser) {
         assert.equal(hosts.size, 1, `The views lead to different places: ${label}`);
         if (i > chosen) assert(icon, `The icon went away: ${label}`);
         const before = all[i - 1]?.rail;
-        if (before?.name === "Sales CRM") assert.equal(name, "Sales CRM", `Name undone: ${label}`);
+        if (before?.name === "Sales team")
+          assert.equal(name, "Sales team", `Name undone: ${label}`);
         if (before?.host === "new.example")
           assert.equal(frame.rail!.host, "new.example", `Address undone: ${label}`);
       }
       const now = (await find(block_id, place))!;
-      assert.deepEqual([now.name, now.glyph], ["Sales CRM", "contacts"]);
+      assert.deepEqual([now.name, now.glyph], ["Sales team", "contacts"]);
       assert.equal(last.rail!.host, "new.example");
       await page.keyboard.press("Escape");
       await expect(await remove(place, now), 200);
-      await dev.tile("Sales CRM").waitFor({ state: "detached" });
+      await dev.tile("Sales team").waitFor({ state: "detached" });
     }
     return dev;
   }

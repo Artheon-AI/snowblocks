@@ -7,7 +7,7 @@ import type { Browser, Page } from "playwright";
 import {
   add,
   added,
-  crm,
+  sales,
   cutOff,
   hold,
   overlap,
@@ -52,7 +52,7 @@ export async function checkWorkspaceName(database: Postgres) {
   const beaSouth = await (await person("bea")).enter("South");
   const name = async (place: Place) => (await readAll(place)).workspace;
   assert.deepEqual(await name(north), { name: "North", version: 0 });
-  const { block } = await added(await add(north, crm));
+  const { block } = await added(await add(north, sales));
 
   // Cam has South open and hears that a workspace of theirs has another name. Bea is only in
   // South, and hears nothing at all.
@@ -196,7 +196,7 @@ export async function browserWorkspaceName(database: Postgres, browser: Browser)
   const alexApi = await signIn(url, instance_id, "alex");
   const north = await alexApi.enter("North");
   const devNorth = await (await signIn(url, instance_id, "dev")).enter("North");
-  await added(await add(north, crm));
+  await added(await add(north, sales));
   const now = async () => (await readAll(north)).workspace;
   /** Dev renames it somewhere else, over whatever it is called now. */
   const elsewhere = async (name: string) =>

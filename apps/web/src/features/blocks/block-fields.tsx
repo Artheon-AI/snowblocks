@@ -85,7 +85,7 @@ export function BlockFields({
               <Input
                 name="name"
                 autoComplete="off"
-                placeholder="CRM"
+                placeholder="Team wiki"
                 value={name}
                 readOnly={readOnly}
                 aria-invalid={invalid === "invalid_name" || taken}

@@ -68,7 +68,7 @@ describe.each([
     await render(
       <Dialog.Root open>
         <Dialog.Portal>
-          <FormWindow title="Edit CRM">
+          <FormWindow title="Edit Sales">
             {tall}
             <AlertDialog open>
               <AlertDialogContent>

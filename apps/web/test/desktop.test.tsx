@@ -15,11 +15,11 @@ const north = {
   name: "North",
   role: "owner",
 };
-const crm = {
+const sales = {
   block_id: "9f1b7c52-6a0e-4a67-8f0d-6f3f3d1c2b03",
   version: 1,
-  name: "CRM",
-  destination: "https://crm.example/",
+  name: "Sales",
+  destination: "https://sales.example/",
   paint: "blue",
   glyph: null,
 };
@@ -138,7 +138,7 @@ beforeEach(() => {
     if (args.path === `/api/workspaces/${north.workspace_id}/blocks`)
       return reply({
         ...{ position: 1, mark: "first", restored: false },
-        blocks: [crm],
+        blocks: [sales],
         layout: { version: 0, entries: [], off: [], changed: {} },
         workspace: { name: north.name, version: 0 },
       });
@@ -650,17 +650,17 @@ it("says when a block could not open, whichever attempt answers last", async () 
   listed = true;
   readiness = { status: "signed_in", instance_id, ...alex };
   const page = `/instances/${instance_id}/workspaces/${north.workspace_id}`;
-  window.history.replaceState(null, "", `${page}?page=block-${crm.block_id}`);
+  window.history.replaceState(null, "", `${page}?page=block-${sales.block_id}`);
   const user = userEvent.setup();
   render(<SnowblocksApp />);
-  const open = await screen.findByRole("link", { name: "Open CRM" });
+  const open = await screen.findByRole("link", { name: "Open Sales" });
   // Showing or restoring the block launches nothing.
   expect(made("open_page")).toEqual([]);
   // Tauri rejects with the host's plain error code.
   // oxlint-disable-next-line prefer-promise-reject-errors
   launching = () => Promise.reject("browser");
   await user.click(open);
-  expect(made("open_page")[0]?.payload).toEqual({ url: crm.destination });
+  expect(made("open_page")[0]?.payload).toEqual({ url: sales.destination });
   expect((await screen.findByRole("alert")).textContent).toMatch(/could not open your browser/i);
   let fail = () => {};
   launching = () =>
@@ -694,7 +694,7 @@ async function unanswered(user: ReturnType<typeof userEvent.setup>) {
   listed = true;
   readiness = { status: "signed_in", instance_id, ...alex };
   render(<SnowblocksApp />);
-  await user.click(await button(/^CRM, opens/));
+  await user.click(await button(/^Sales, opens/));
   await user.click(await button("Edit"));
   const field = await screen.findByLabelText("Name");
   await user.clear(field);
@@ -772,7 +772,7 @@ it("keeps an open form while another installation answers", async () => {
   readiness = { status: "signed_in", instance_id, ...alex };
   const user = userEvent.setup();
   render(<SnowblocksApp />);
-  await user.click(await button(/^CRM, opens/));
+  await user.click(await button(/^Sales, opens/));
   await user.click(await button("Edit"));
   const field = await screen.findByLabelText<HTMLInputElement>("Name");
   await user.clear(field);
@@ -840,7 +840,7 @@ it("keeps an open form when the instance does not accept this app any more", asy
   readiness = { status: "signed_in", instance_id, ...alex };
   const user = userEvent.setup();
   render(<SnowblocksApp />);
-  await user.click(await button(/^CRM, opens/));
+  await user.click(await button(/^Sales, opens/));
   await user.click(await button("Edit"));
   const field = await screen.findByLabelText<HTMLInputElement>("Name");
   await user.clear(field);
@@ -873,7 +873,7 @@ it("keeps an open form while the instance is being updated", async () => {
   machine = { ...state, condition: "running" };
   const user = userEvent.setup();
   render(<SnowblocksApp />);
-  await user.click(await button(/^CRM, opens/));
+  await user.click(await button(/^Sales, opens/));
   await user.click(await button("Edit"));
   const field = await screen.findByLabelText<HTMLInputElement>("Name");
   await user.clear(field);
@@ -936,7 +936,7 @@ it("says that one thing needs a newer server, and the rest goes on", async () =>
   readiness = { status: "signed_in", instance_id, ...alex };
   const user = userEvent.setup();
   render(<SnowblocksApp />);
-  await button(/^CRM, opens/);
+  await button(/^Sales, opens/);
   const notice = () => screen.queryByRole("region", { name: "Needs a newer server" });
   expect(notice()).toBeNull();
   await user.click(await button("Settings"));
@@ -947,8 +947,8 @@ it("says that one thing needs a newer server, and the rest goes on", async () =>
   // The window they asked in stays, and so does everything behind it.
   await screen.findByRole("dialog");
   await user.keyboard("{Escape}");
-  await user.click(await button(/^CRM, opens/));
-  await screen.findByRole("heading", { name: "CRM" });
+  await user.click(await button(/^Sales, opens/));
+  await screen.findByRole("heading", { name: "Sales" });
 });
 
 it.each([

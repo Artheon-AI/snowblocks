@@ -112,17 +112,17 @@ export async function checkSnowblocks(database: Postgres) {
   const north = alex!("North");
   const added = await done<Saved>([
     ...["addBlock", ...north, "--operation-id", "add-1", "--seen", "[]"],
-    ...["--name", "CRM", "--destination", "https://crm.example/", "--paint", "blue"],
+    ...["--name", "Sales", "--destination", "https://sales.example/", "--paint", "blue"],
   ]);
   const seen = JSON.stringify([{ position: added.position, mark: added.mark }]);
   await done([
     ...["editBlock", ...north, "--operation-id", "edit-1", "--seen", seen],
     ...["--block-id", added.block.block_id, "--version", String(added.block.version)],
-    ...["--set", '{"name":"Sales CRM"}'],
+    ...["--set", '{"name":"Sales team"}'],
   ]);
   const names = ({ blocks }: { blocks: Block[] }) => blocks.map(({ name }) => name);
   const list = ["listBlocks", "--seen", "[]"];
-  assert.deepEqual(names(await done<Snapshot>([...list, ...cam!("North")])), ["Sales CRM"]);
+  assert.deepEqual(names(await done<Snapshot>([...list, ...cam!("North")])), ["Sales team"]);
   assert.deepEqual(names(await done<Snapshot>([...list, ...cam!("South")])), []);
 
   // The app refuses, and says why.
@@ -179,9 +179,9 @@ export async function checkSnowblocks(database: Postgres) {
   assert.equal((await done<{ position: number }>(rename)).position, position);
   assert.equal((await done<Snapshot>([...list, ...north])).position, position);
   // Also when the names in it were filled in and mean something else by now.
-  const named = ["editBlock", "--as", "alex", "--workspace", "North Sea", "--block", "Sales CRM"];
+  const named = ["editBlock", "--as", "alex", "--workspace", "North Sea", "--block", "Sales team"];
   const { repeat } = await fails(2, { ...lost, command: "api editBlock" }, [
-    ...[...named, "--set", `{"name":"Alex's CRM"}`],
+    ...[...named, "--set", `{"name":"Alex's Sales"}`],
     ...["--on", lossy.url],
   ]);
   assert(repeat);
@@ -204,7 +204,7 @@ export async function checkSnowblocks(database: Postgres) {
   const found = await paste(repeat);
   assert.equal(found.code, 0, found.output);
   assert.equal((JSON.parse(found.output) as Saved).position, position + 1);
-  assert.deepEqual(names(await done<Snapshot>([...list, ...north])), ["Alex's CRM"]);
+  assert.deepEqual(names(await done<Snapshot>([...list, ...north])), ["Alex's Sales"]);
   const withoutSecret = await paste(lostInvitation.repeat!);
   assert.equal(withoutSecret.code, 2, withoutSecret.output);
   assert.match(withoutSecret.output, /"usage"[^]*--secret/);
@@ -273,12 +273,12 @@ export async function checkSnowblocks(database: Postgres) {
   const { position: edited } = await done<Saved>(edit("alex", "Handbook", "Wiki"));
   const blocksOf = async (username: string) =>
     names(await done<Snapshot>(["listBlocks", ...inNorth(username)]));
-  assert.deepEqual(await blocksOf("cam"), ["Alex's CRM", "Handbook"]);
+  assert.deepEqual(await blocksOf("cam"), ["Alex's Sales", "Handbook"]);
   // Someone who is not a member is refused by the instance, also when they name everything.
   const refused = { outcome: "refused", error: "forbidden", status: 403, as: "guest" } as const;
   for (const args of [edit("guest", "Taken", "Handbook"), ["listBlocks", ...inNorth("guest")]])
     await fails(1, refused, args);
-  assert.deepEqual(await blocksOf("cam"), ["Alex's CRM", "Handbook"]);
+  assert.deepEqual(await blocksOf("cam"), ["Alex's Sales", "Handbook"]);
 
   // The same operation is saved once, and an old version is refused.
   const guide = edit("alex", "Guide", block.block_id, "--operation-id", "edit-9", "--version");
@@ -306,7 +306,7 @@ export async function checkSnowblocks(database: Postgres) {
   // People and the blocks of a layout have names too.
   const entries = [
     { folder: { folder_id: crypto.randomUUID(), name: "Docs", blocks: ["Guide"] } },
-    { block: "Alex's CRM" },
+    { block: "Alex's Sales" },
   ];
   const arrange = ["arrangeBlocks", ...inNorth("cam"), "--layout"];
   await done([...arrange, JSON.stringify({ entries, off: [], changed: {} })]);

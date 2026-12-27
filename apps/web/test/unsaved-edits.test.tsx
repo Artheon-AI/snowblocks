@@ -13,12 +13,12 @@ import type { WorkspaceBlocks } from "../src/features/blocks/use-blocks";
 afterEach(cleanup);
 
 const block: Block = {
-  ...{ block_id: "a", version: 3, name: "CRM", destination: "https://crm.example/" },
+  ...{ block_id: "a", version: 3, name: "Sales", destination: "https://sales.example/" },
   ...{ paint: "blue", glyph: null, personal: false },
 };
 const edit = (id: string, more: Partial<Edit>): Edit => ({
   ...{ id, block_id: "a", before: block, version: 3, seen: [], state: "sending" },
-  ...{ set: { name: id }, saw: { name: ["CRM"] } },
+  ...{ set: { name: id }, saw: { name: ["Sales"] } },
   ...more,
 });
 
@@ -44,7 +44,7 @@ it("says one thing about a block, and nothing once that is settled", () => {
   ];
   const { rerender } = render(notices([one, two]));
   expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual([
-    "Changes to CRM",
+    "Changes to Sales",
   ]);
   // The one that the other waits for. Trying the other one again would do nothing.
   screen.getByRole("button", { name: "Try again" }).click();
@@ -80,7 +80,7 @@ it("keeps what someone typed when the block is removed while it is being saved",
   );
   const { rerender } = render(form([edit("Clients", {})], [{ ...block, name: "Clients" }]));
   rerender(form([edit("Clients", { state: "refused", problem: "block_unavailable" })], []));
-  screen.getByText("CRM was removed from North.");
+  screen.getByText("Sales was removed from North.");
   expect(screen.getByRole("alert").textContent).toBe("You can still copy your changes.");
   expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("Clients");
 });

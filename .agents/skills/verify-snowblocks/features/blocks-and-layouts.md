@@ -93,18 +93,18 @@ Adam, the Owner, tries an app by himself and then gives it to everyone:
 ```sh
 AT=$(just snowblocks block list -w Tidewell --as mia | jq .position)
 just snowblocks block add Attio --name "Trying it" --personal -w Tidewell --as adam
-just snowblocks block edit "Trying it" --name "Team CRM" -w Tidewell --as adam
-just snowblocks block arrange "Team CRM" --after Slack -w Tidewell --as adam
-just snowblocks block share "Team CRM" -w Tidewell --as adam
-just snowblocks block share "Team CRM" --confirm "Team CRM" -w Tidewell --as adam
+just snowblocks block edit "Trying it" --name "Team desk" -w Tidewell --as adam
+just snowblocks block arrange "Team desk" --after Slack -w Tidewell --as adam
+just snowblocks block share "Team desk" -w Tidewell --as adam
+just snowblocks block share "Team desk" --confirm "Team desk" -w Tidewell --as adam
 just snowblocks block watch --after $AT --seconds 2 -w Tidewell --as mia
 just snowblocks block list -w Tidewell --as adam
-just snowblocks block share "Team CRM" --confirm "Team CRM" -w Tidewell --as adam
+just snowblocks block share "Team desk" --confirm "Team desk" -w Tidewell --as adam
 just snowblocks block share "My Gmail" --confirm "My Gmail" -w Tidewell --as felix
-just snowblocks block remove "Team CRM" -w Tidewell --as nora
+just snowblocks block remove "Team desk" -w Tidewell --as nora
 ```
 
-The first `share` stops with `not_confirmed` and says what happens. Mia is told of Team CRM once, at the end of her rail, and of no Trying it. Adam still has it behind Slack, now without `"personal": true`. Sharing it again stops with `not_personal`. Felix is refused with `forbidden` and keeps his Gmail.
+The first `share` stops with `not_confirmed` and says what happens. Mia is told of Team desk once, at the end of her rail, and of no Trying it. Adam still has it behind Slack, now without `"personal": true`. Sharing it again stops with `not_personal`. Felix is refused with `forbidden` and keeps his Gmail.
 
 ```sh
 just snowblocks block arrange Handbook Drive --folder Reading -w Tidewell --as mia
@@ -150,7 +150,7 @@ As `mia`, **Workspace** has no **Blocks**.
 In browsers, sign in as `mia` and as `adam` in separate sessions. As Mia open **HubSpot, opens app.hubspot.com outside Snowblocks**. Her page has **Open HubSpot** and no **Edit**. The page of **Travel** has it. As Adam open **Sales, folder of 2 blocks**, then HubSpot, then **Edit**, type another **Name** and leave the form open. Then:
 
 ```sh
-just snowblocks block edit HubSpot --name "Sales CRM" -w Tidewell --as nora
+just snowblocks block edit HubSpot --name "Sales desk" -w Tidewell --as nora
 ```
 
 Mia's heading changes without a reload. Adam's form keeps what he typed and offers **Use saved name** and **Keep my name**. **Save** does nothing until he chooses.
@@ -158,7 +158,7 @@ Mia's heading changes without a reload. Adam's form keeps what he typed and offe
 Leave Mia's page open and remove the block she looks at:
 
 ```sh
-just snowblocks block remove "Sales CRM" -w Tidewell --as nora
+just snowblocks block remove "Sales desk" -w Tidewell --as nora
 ```
 
 Her page says **Block unavailable** without a reload, and the block is gone from her rail. It stays away until the next `just fresh`.

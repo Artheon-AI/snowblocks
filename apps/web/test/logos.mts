@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 
 import type { Browser } from "playwright";
 
-import { add, added, crm, reader, visit } from "./blocks.mts";
+import { add, added, sales, reader, visit } from "./blocks.mts";
 import { webOrigin } from "./support.mts";
 import { seedTeam, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
@@ -30,7 +30,13 @@ export async function browserLogos(database: Postgres, browser: Browser) {
   const north = await owner.enter("North");
   for (const { id, name } of apps)
     await added(
-      await add(north, { ...crm, name, app: id, glyph: "logo", destination: "https://a.example/" }),
+      await add(north, {
+        ...sales,
+        name,
+        app: id,
+        glyph: "logo",
+        destination: "https://a.example/",
+      }),
     );
 
   const address = `${origin}/instances/${instance_id}/workspaces/${north.context.workspace_id}`;

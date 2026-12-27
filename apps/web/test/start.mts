@@ -4,7 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { Browser } from "playwright";
 
 import { connected } from "./agent-program.mts";
-import { add, crm, fillOwn } from "./blocks.mts";
+import { add, sales, fillOwn } from "./blocks.mts";
 import { inviter, receive, visitors } from "./invitations.mts";
 import { holder } from "./ownership.mts";
 import { freePort, issueCode, launch, webOrigin, workspacePassword } from "./support.mts";
@@ -35,7 +35,7 @@ const tile = ({ page }: Visitor) =>
 /** A tile has the logo of an app that Snowblocks knows, and leads where that is used. */
 async function opens({ page, button, titled }: Visitor, name: string, to: string, whose = "") {
   const tile = button(new RegExp(`^${name}, opens .+ outside Snowblocks${whose && `, ${whose}`}$`));
-  assert.equal(await tile.locator("img").count(), name === "CRM" ? 0 : 1, `The logo of ${name}`);
+  assert.equal(await tile.locator("img").count(), name === "Sales" ? 0 : 1, `The logo of ${name}`);
   await tile.tap();
   await titled(name);
   const link = page.locator("#sheet").getByRole("link", { name: /^Open/ });
@@ -118,15 +118,15 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   await tick("Salesforce");
   await page.getByLabel("Domain").fill("acme");
   await button("Continue").tap();
-  await fillOwn(page, "CRM", crm.destination);
+  await fillOwn(page, "Sales", sales.destination);
   await page.route("**/blocks/add", async (route) => {
     const reply = await route.fetch();
     assert.equal(reply.status(), 200);
     const { name } = route.request().postDataJSON() as { name: string };
-    return name === "CRM" ? route.abort() : route.fulfill({ response: reply });
+    return name === "Sales" ? route.abort() : route.fulfill({ response: reply });
   });
   await button("Add 3 apps").tap();
-  await alex.says(/Could not confirm that CRM was added/);
+  await alex.says(/Could not confirm that Sales was added/);
   await page.unroute("**/blocks/add");
   await page.reload();
   await app.is("done");
@@ -134,7 +134,7 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   assert.equal(await app.button("Browse apps").count(), 0, "It asks for what is done");
   await opens(alex, "HubSpot", "https://app.hubspot.com/");
   await opens(alex, "Salesforce", "https://acme.my.salesforce.com/");
-  await opens(alex, "CRM", crm.destination);
+  await opens(alex, "Sales", sales.destination);
   await tile(alex).tap();
   await invite.is("to do");
 
@@ -144,7 +144,7 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   await tile(alex).waitFor({ state: "detached" });
   await alex.page.reload();
   await alex.titled("Welcome back, alex");
-  await alex.button(/^CRM, opens/).waitFor();
+  await alex.button(/^Sales, opens/).waitFor();
   assert.equal(await tile(alex).count(), 0, "Skipping was forgotten");
   await reopen(alex);
   await app.is("done");
@@ -204,12 +204,12 @@ export async function browserFounder(database: Postgres, browser: Browser) {
   await sam.page.getByLabel("Password", { exact: true }).fill(workspacePassword);
   await sam.button("Create account and join").tap();
   await sam.titled("Welcome to North, sam");
-  await sam.button(/^CRM, opens/).waitFor();
+  await sam.button(/^Sales, opens/).waitFor();
   assert.deepEqual(
     await sam.page
       .locator('nav button[aria-label*="outside Snowblocks"]')
       .evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")!.split(",")[0])),
-    ["HubSpot", "Salesforce", "CRM"],
+    ["HubSpot", "Salesforce", "Sales"],
   );
 
   // Someone who wants another workspace gets there after signing in.
@@ -260,7 +260,7 @@ export async function browserTeammate(database: Postgres, browser: Browser) {
   await erin.page.setViewportSize({ width: 320, height: 640 });
   await erin.says("No apps yet.");
   // An app arrives, and the page is about that now.
-  await expect(await add(north, crm), 200);
+  await expect(await add(north, sales), 200);
   await erin.says("No recent places yet.");
   const refused = async (visitor: Visitor) => {
     for (const name of ["Get started", "Invite a teammate"])

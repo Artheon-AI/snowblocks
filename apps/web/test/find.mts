@@ -5,7 +5,7 @@ import path from "node:path";
 import type { Browser, Locator } from "playwright";
 
 import { edit, removed, remove } from "./block-edits.mts";
-import { add, added, crm, site, visit, type Block, type Visitor } from "./blocks.mts";
+import { add, added, sales, site, visit, type Block, type Visitor } from "./blocks.mts";
 import { post, webOrigin } from "./support.mts";
 import { expect, inTheMiddle, seedTeam, signIn } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
@@ -26,11 +26,11 @@ export async function browserFind(database: Postgres, browser: Browser) {
   const north = await alexApi.enter("North");
   const south = await alexApi.enter("South");
   const save = async (place: typeof north, name: string, at = name.toLowerCase()) =>
-    (await added(await add(place, { ...crm, name, destination: outside.url + at }))).block;
+    (await added(await add(place, { ...sales, name, destination: outside.url + at }))).block;
   const blocks: Record<string, Block> = {};
-  for (const name of ["CRM", "Wiki", "Mail", "Docs", "Chat", "Billing"])
+  for (const name of ["Sales", "Wiki", "Mail", "Docs", "Chat", "Billing"])
     blocks[name] = await save(north, name);
-  const southCrm = await save(south, "CRM", "south-crm");
+  const southSales = await save(south, "Sales", "south-sales");
   await save(south, "Orchard ledger", "orchard");
 
   const address = (id: string) => `${origin}/instances/${instance_id}/workspaces/${id}`;
@@ -109,7 +109,7 @@ export async function browserFind(database: Postgres, browser: Browser) {
       const alex = await start("alex");
       await alex.says("No recent places yet.");
       // Seven places, one after another. Home keeps the last six.
-      for (const name of ["CRM", "Wiki", "Mail", "Docs", "Chat", "Billing"]) {
+      for (const name of ["Sales", "Wiki", "Mail", "Docs", "Chat", "Billing"]) {
         await alex.tile(name).press("Enter");
         await alex.heading(name);
       }
@@ -151,8 +151,8 @@ export async function browserFind(database: Postgres, browser: Browser) {
 
     "each window keeps its own tabs": async () => {
       const alex = await start("alex");
-      await alex.tile("CRM").press("Enter");
-      await alex.heading("CRM");
+      await alex.tile("Sales").press("Enter");
+      await alex.heading("Sales");
       // Another window starts from what was used last, then goes its own way.
       const two = alex.on(await alex.context.newPage());
       const at = (window: typeof two, name: string) =>
@@ -162,7 +162,7 @@ export async function browserFind(database: Postgres, browser: Browser) {
           .getByRole("button", { name: new RegExp(`^${name}, opens `) })
           .click({ modifiers });
       await two.go(origin);
-      await at(two, "CRM");
+      await at(two, "Sales");
       await open(two, "Mail", ["ControlOrMeta"]);
       await at(two, "Mail");
       await open(alex, "Docs");
@@ -172,18 +172,18 @@ export async function browserFind(database: Postgres, browser: Browser) {
         await at(alex, "Docs");
         await at(two, "Mail");
         assert.deepEqual(await alex.tabs(), ["Docs"]);
-        assert.deepEqual(await two.tabs(), ["CRM", "Mail"]);
+        assert.deepEqual(await two.tabs(), ["Sales", "Mail"]);
       }
       await two.page.getByRole("button", { name: "Home", exact: true }).click();
       await two.cards.first().waitFor();
-      assert.deepEqual(new Set(await two.recent()), new Set(["Docs", "Mail", "CRM"]));
+      assert.deepEqual(new Set(await two.recent()), new Set(["Docs", "Mail", "Sales"]));
       // Closing the window used last and opening the app again brings its tabs back.
       await alex.page.close();
       await two.page.close();
       const again = alex.on(await alex.context.newPage());
       await again.go(origin);
       await at(again, "Welcome back, alex");
-      assert.deepEqual(await again.tabs(), ["CRM", "Home"]);
+      assert.deepEqual(await again.tabs(), ["Sales", "Home"]);
       await again.page.getByRole("button", { name: "Back", exact: true }).click();
       await at(again, "Mail");
 
@@ -193,7 +193,7 @@ export async function browserFind(database: Postgres, browser: Browser) {
     "the browser's own Back and Forward": async () => {
       const alex = await start("alex");
       const { page } = alex;
-      for (const name of ["CRM", "Wiki"]) {
+      for (const name of ["Sales", "Wiki"]) {
         await alex.tile(name).press("Enter");
         await alex.heading(name);
       }
@@ -211,9 +211,9 @@ export async function browserFind(database: Postgres, browser: Browser) {
       await page.goBack();
       await shows("Wiki", ["Wiki", "Mail"], true, false);
       await page.goBack();
-      await shows("CRM", ["CRM", "Mail"], true, true);
+      await shows("Sales", ["Sales", "Mail"], true, true);
       await page.reload();
-      await shows("CRM", ["CRM", "Mail"], true, true);
+      await shows("Sales", ["Sales", "Mail"], true, true);
       await page.goForward();
       await shows("Wiki", ["Wiki", "Mail"], true, false);
       await page.goForward();
@@ -222,27 +222,27 @@ export async function browserFind(database: Postgres, browser: Browser) {
     },
 
     "a link wins over saved tabs": async () => {
-      const alex = await start("alex", desktop, linkTo(blocks.CRM!.block_id));
-      await alex.heading("CRM");
+      const alex = await start("alex", desktop, linkTo(blocks.Sales!.block_id));
+      await alex.heading("Sales");
       await alex.tile("Wiki").click({ modifiers: ["ControlOrMeta"] });
       await alex.heading("Wiki");
       await alex.signOut();
       await alex.go(linkTo(blocks.Docs!.block_id));
       await alex.signIn("alex");
       await alex.heading("Docs");
-      assert.deepEqual(await alex.tabs(), ["CRM", "Docs"]);
+      assert.deepEqual(await alex.tabs(), ["Sales", "Docs"]);
       await alex.button("Home").press("Enter");
-      assert.deepEqual(await alex.recent(), ["Docs", "Wiki", "CRM"]);
+      assert.deepEqual(await alex.recent(), ["Docs", "Wiki", "Sales"]);
 
       // South has a block with the same name. Its address opens nothing here.
-      for (const id of [southCrm.block_id, crypto.randomUUID()]) {
+      for (const id of [southSales.block_id, crypto.randomUUID()]) {
         await alex.go(linkTo(id));
         await alex.heading("Block unavailable");
         assert.equal(await alex.page.getByRole("link").count(), 0);
         await alex.button("Go Home").press("Enter");
         await alex.heading("Welcome back, alex");
         await alex.keepsFocus();
-        assert.deepEqual(await alex.recent(), ["Docs", "Wiki", "CRM"]);
+        assert.deepEqual(await alex.recent(), ["Docs", "Wiki", "Sales"]);
         const stored = await alex.page.evaluate(() => JSON.stringify(localStorage));
         assert(!stored.includes(id), "A block that is not here was remembered");
       }
@@ -260,7 +260,7 @@ export async function browserFind(database: Postgres, browser: Browser) {
       await alex.signOut();
       await alex.signIn("alex");
       await alex.cards.first().waitFor();
-      assert.deepEqual(await alex.recent(), ["Docs", "Wiki", "CRM"]);
+      assert.deepEqual(await alex.recent(), ["Docs", "Wiki", "Sales"]);
       return alex;
     },
 
@@ -290,15 +290,15 @@ export async function browserFind(database: Postgres, browser: Browser) {
       await alex.window.waitFor({ state: "hidden" });
       await alex.heading("Wiki");
       // Nothing of South is here except its name, whatever is asked.
-      for (const text of ["orchard", "south-crm", southCrm.block_id]) {
+      for (const text of ["orchard", "south-sales", southSales.block_id]) {
         await alex.searchFor(text);
         await alex.says("No matches");
         assert.equal(await alex.options.count(), 0);
         await alex.input.press("Escape");
       }
-      await alex.searchFor("crm");
+      await alex.searchFor("sales");
       assert.equal(await alex.options.count(), 1);
-      await alex.preview.getByText(blocks.CRM!.destination, { exact: true }).waitFor();
+      await alex.preview.getByText(blocks.Sales!.destination, { exact: true }).waitFor();
       await alex.input.fill("south");
       await alex.selected.filter({ hasText: "South" }).waitFor();
       assert.equal(await alex.options.count(), 1);
@@ -408,7 +408,7 @@ export async function browserFind(database: Postgres, browser: Browser) {
       await everywhere();
 
       // It is removed while it is the result about to be opened.
-      await alex.searchFor("al");
+      await alex.searchFor("ea");
       await alex.selected.filter({ hasText: "Deals" }).waitFor();
       assert((await alex.options.count()) > 1);
       await removed(await remove(north, renamed));
@@ -446,7 +446,7 @@ export async function browserFind(database: Postgres, browser: Browser) {
 
       // Cam loses North with a result under their thumb.
       await tapSearch();
-      await cam.option("CRM").waitFor();
+      await cam.option("Sales").waitFor();
       database.sql(`DELETE FROM memberships m USING accounts a, workspaces w
         WHERE a.id=m.account_id AND w.id=m.workspace_id AND w.name='North' AND a.username='cam'`);
       await cam.recheck();

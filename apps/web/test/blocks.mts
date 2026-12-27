@@ -31,8 +31,8 @@ export type Change = Saved | Removed | Renamed;
 export type Place = Awaited<ReturnType<Awaited<ReturnType<typeof signIn>>["enter"]>>;
 
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-export const crm = {
-  ...{ name: "CRM", destination: "https://crm.example/" },
+export const sales = {
+  ...{ name: "Sales", destination: "https://sales.example/" },
   ...{ app: null, paint: "blue", glyph: null, personal: false },
 };
 
@@ -155,15 +155,15 @@ export async function checkBlocks(database: Postgres) {
 
   // The reply is lost after the commit. The same operation finds its own result.
   const operation = crypto.randomUUID();
-  await (await add(north, crm, operation)).body?.cancel();
-  const saved = await added(await add(north, crm, operation));
+  await (await add(north, sales, operation)).body?.cancel();
+  const saved = await added(await add(north, sales, operation));
   assert.match(saved.block.block_id, uuid);
   const { block_id, version } = saved.block;
   assert.match(saved.mark, uuid);
   assert.deepEqual(saved, {
     ...{ position: 1, mark: saved.mark },
     operation_id: operation,
-    block: { block_id, version, ...crm },
+    block: { block_id, version, ...sales },
   });
   const one = { position: 1, blocks: [saved.block] };
   assert.deepEqual(await read(north), one);
@@ -173,7 +173,7 @@ export async function checkBlocks(database: Postgres) {
   const outsider = { ...north.context, actor: operator.actor };
   for (const [name, body] of [
     ["blocks", { workspace: outsider, seen: [] }],
-    ["blocks/add", { workspace: outsider, operation_id: operation, seen: [], ...crm }],
+    ["blocks/add", { workspace: outsider, operation_id: operation, seen: [], ...sales }],
   ] as const)
     await expect(
       await post(url, `workspaces/${north.context.workspace_id}/${name}`, body, operator.cookie),
@@ -201,67 +201,67 @@ export async function checkBlocks(database: Postgres) {
   // One operation means one thing. Another input or author cannot borrow it.
   const reused = { error: "operation_reused" };
   for (const input of [
-    { ...crm, name: "Sales" },
-    { ...crm, destination: "https://crm.example/two" },
-    { ...crm, paint: "red" },
-    { ...crm, glyph: "contacts" },
-    { ...crm, app: "hubspot" },
+    { ...sales, name: "Deals" },
+    { ...sales, destination: "https://sales.example/two" },
+    { ...sales, paint: "red" },
+    { ...sales, glyph: "contacts" },
+    { ...sales, app: "hubspot" },
   ])
     await expect(await add(north, input, operation), 409, reused);
-  await expect(await add(devNorth, crm, operation), 409, reused);
+  await expect(await add(devNorth, sales, operation), 409, reused);
   // Another workspace is another scope, and the same details make a distinct block.
-  const elsewhere = await added(await add(south, crm, operation));
+  const elsewhere = await added(await add(south, sales, operation));
   assert.equal(elsewhere.position, 1);
   assert.notEqual(elsewhere.block.block_id, block_id);
   assert.deepEqual(await read(north), one);
 
   // Only the Owner and Admins add blocks, whatever a client offers.
   for (const place of [camNorth, beaSouth])
-    await expect(await add(place, crm), 403, { error: "forbidden" });
-  await expect(await add(camNorth, { ...crm, name: "" }), 403, { error: "forbidden" });
+    await expect(await add(place, sales), 403, { error: "forbidden" });
+  await expect(await add(camNorth, { ...sales, name: "" }), 403, { error: "forbidden" });
 
   // A destination is an ordinary web address, stored the way a browser reads it.
   const refused = { error: "invalid_destination" };
   for (const destination of [
     "",
-    "crm.example",
+    "sales.example",
     "/settings",
-    "//crm.example",
+    "//sales.example",
     "https://",
     "file:///etc/passwd",
     "javascript:alert(1)",
     " java\nscript:alert(1)",
     "data:text/html,hello",
     "tauri://localhost/",
-    "ftp://crm.example/",
-    "https://user@crm.example/",
-    "https://user:private-word@crm.example/",
-    "https://:private-word@crm.example/",
-    "https://crm.example/" + "a".repeat(2048),
+    "ftp://sales.example/",
+    "https://user@sales.example/",
+    "https://user:private-word@sales.example/",
+    "https://:private-word@sales.example/",
+    "https://sales.example/" + "a".repeat(2048),
   ])
-    await expect(await add(north, { ...crm, destination }), 422, refused);
+    await expect(await add(north, { ...sales, destination }), 422, refused);
   for (const name of ["", "   ", "a".repeat(101), "two\nlines"])
-    await expect(await add(north, { ...crm, name }), 422, { error: "invalid_name" });
+    await expect(await add(north, { ...sales, name }), 422, { error: "invalid_name" });
   for (const wrong of [
-    { paint: "url(https://crm.example)" },
+    { paint: "url(https://sales.example)" },
     { glyph: "unknown" },
     { extra: true },
   ])
-    await expect(await add(north, { ...crm, ...wrong }), 400);
-  await expect(await add(north, crm, "not an operation"), 400);
+    await expect(await add(north, { ...sales, ...wrong }), 400);
+  await expect(await add(north, sales, "not an operation"), 400);
   await expect(
     await south.send("blocks/add", {
       workspace: north.context,
       operation_id: crypto.randomUUID(),
-      ...crm,
+      ...sales,
     }),
     400,
   );
   // A block stands for an app in the list or for none, and only one with an app has its logo.
-  const hubspot = { ...crm, app: "hubspot", glyph: "logo" };
+  const hubspot = { ...sales, app: "hubspot", glyph: "logo" };
   for (const app of ["", "HubSpot", "unheard-of"])
     await expect(await add(north, { ...hubspot, app }), 422, { error: "app_unavailable" });
-  await expect(await add(north, { ...crm, glyph: "logo" }), 422, { error: "no_logo" });
+  await expect(await add(north, { ...sales, glyph: "logo" }), 422, { error: "no_logo" });
   await expect(await add(camNorth, { ...hubspot, app: "unheard-of" }), 403);
   assert.deepEqual(await read(north), one, "A refused request changed the list");
   const wiki = await added(
@@ -286,7 +286,7 @@ export async function checkBlocks(database: Postgres) {
   // The same operation arrives several times at once and has one effect.
   const together = crypto.randomUUID();
   const replies = await Promise.all(
-    [0, 1, 2, 3].map(async () => added(await add(north, { ...crm, name: "Once" }, together))),
+    [0, 1, 2, 3].map(async () => added(await add(north, { ...sales, name: "Once" }, together))),
   );
   for (const reply of replies) assert.deepEqual(reply, replies[0]);
   const settled = await read(north);
@@ -296,8 +296,8 @@ export async function checkBlocks(database: Postgres) {
   // Whichever person's write is held first, nobody can see the second position
   // without the first.
   const named = "NEW.block->>'name' = 'Held'";
-  const held = { ...crm, name: "Held" };
-  const quick = { ...crm, name: "Quick" };
+  const held = { ...sales, name: "Held" };
+  const quick = { ...sales, name: "Quick" };
   for (const [a, b] of [
     [north, devNorth],
     [devNorth, north],
@@ -383,8 +383,8 @@ export async function checkBlocks(database: Postgres) {
     database,
     camNorth,
     slow,
-    () => add(devNorth, { ...crm, name: "Started first" }),
-    () => add(north, { ...crm, name: "Committed first" }),
+    () => add(devNorth, { ...sales, name: "Started first" }),
+    () => add(north, { ...sales, name: "Committed first" }),
   );
   assert.deepEqual(
     overtaken.clean.blocks.slice(-2).map((b) => b.name),
@@ -399,15 +399,15 @@ export async function checkBlocks(database: Postgres) {
   // A retry needs the authority it had, even though its block is already saved.
   const final = await read(north);
   const devOperation = crypto.randomUUID();
-  const byDev = await added(await add(devNorth, { ...crm, name: "By Dev" }, devOperation));
+  const byDev = await added(await add(devNorth, { ...sales, name: "By Dev" }, devOperation));
   const role = (to: string) =>
     database.sql(`UPDATE memberships m SET role='${to}' FROM accounts a
       WHERE a.id=m.account_id AND a.username='dev'`);
   role("editor");
-  await expect(await add(devNorth, { ...crm, name: "By Dev" }, devOperation), 403);
+  await expect(await add(devNorth, { ...sales, name: "By Dev" }, devOperation), 403);
   role("admin");
   assert.deepEqual(
-    await added(await add(devNorth, { ...crm, name: "By Dev" }, devOperation)),
+    await added(await add(devNorth, { ...sales, name: "By Dev" }, devOperation)),
     byDev,
   );
   const sessions = (await (await post(url, "sessions", dev.actor, dev.cookie)).json()) as {
@@ -420,7 +420,7 @@ export async function checkBlocks(database: Postgres) {
     { actor: dev.actor, session_id: sessions.find((s) => s.current)!.id },
     dev.cookie,
   );
-  await expect(await add(devNorth, { ...crm, name: "By Dev" }, devOperation), 401);
+  await expect(await add(devNorth, { ...sales, name: "By Dev" }, devOperation), 401);
   await expect(await devNorth.send("blocks", { workspace: devNorth.context }), 401);
   // Leaving ends it too. A retry prepared before rejoining stays refused.
   const devAgain = await person("dev");
@@ -432,7 +432,7 @@ export async function checkBlocks(database: Postgres) {
     SELECT w.id, a.id, 'admin' FROM workspaces w, accounts a
     WHERE w.name='North' AND a.username='dev'`);
   await expect(await stale.send("blocks", { workspace: stale.context }), 403);
-  await expect(await add(stale, { ...crm, name: "By Dev" }, devOperation), 403);
+  await expect(await add(stale, { ...sales, name: "By Dev" }, devOperation), 403);
 
   // After a restart another session reads the same list, and the first
   // operation still answers with its original outcome.
@@ -441,7 +441,7 @@ export async function checkBlocks(database: Postgres) {
   const camAgain = await (await signIn(again.url, instance_id, "cam")).enter("North");
   assert.deepEqual(await read(camAgain), follow(final, [byDev]));
   const alexAgain = await (await signIn(again.url, instance_id, "alex")).enter("North");
-  assert.deepEqual(await added(await add(alexAgain, crm, operation)), saved);
+  assert.deepEqual(await added(await add(alexAgain, sales, operation)), saved);
   assert.deepEqual(await read(camAgain), follow(final, [byDev]));
   await again.stop();
 
@@ -450,7 +450,7 @@ export async function checkBlocks(database: Postgres) {
     again.logs() +
     readFileSync(path.join(database.socket, "data/server.log"), "utf8");
   for (const value of [
-    "crm.example",
+    "sales.example",
     "private-word",
     "Quick",
     block_id,
@@ -645,8 +645,8 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   await inTheMiddle(page);
   await alex.button("Add your own app").press("Enter");
   await name.and(page.locator(":focus")).waitFor();
-  await name.fill("CRM");
-  for (const wrong of ["javascript:alert(1)", "https://me:secret@crm.example"]) {
+  await name.fill("Sales");
+  for (const wrong of ["javascript:alert(1)", "https://me:secret@sales.example"]) {
     await web.fill(wrong);
     await web.press("Enter");
     await alex.says(/starts with http:\/\/ or https:\/\//);
@@ -672,15 +672,15 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
     { times: 1 },
   );
   await alex.button("Add 1 app").click();
-  await alex.says(/Could not confirm that CRM was added/);
+  await alex.says(/Could not confirm that Sales was added/);
   const retried = page.waitForRequest("**/blocks/add");
   await alex.button("Try again").click();
   operations.push(((await retried).postDataJSON() as Saved).operation_id);
   await dialog.waitFor({ state: "hidden" });
   // They stay where they were, with the new block on the rail.
   await alex.heading("Welcome back, alex");
-  await alex.tile("CRM").press("Enter");
-  await alex.heading("CRM");
+  await alex.tile("Sales").press("Enter");
+  await alex.heading("Sales");
   assert.equal(new Set(operations).size, 1, "Trying again started another operation");
   const [saved] = (await read(north)).blocks;
   assert(saved && (await read(north)).blocks.length === 1);
@@ -688,28 +688,28 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
     [saved.glyph, saved.paint, saved.destination],
     ["contacts", "teal", outside.url],
   );
-  assert.equal(await alex.tile("CRM").count(), 1);
+  assert.equal(await alex.tile("Sales").count(), 1);
   assert(page.url().endsWith("?page=block-" + saved.block_id));
   await alex.says(outside.url);
 
   // Adding, selecting and reloading never launch it. Only Open does.
   await alex.button("Home").press("Enter");
   await alex.heading("Welcome back, alex");
-  await alex.tile("CRM").press("Enter");
-  await alex.heading("CRM");
+  await alex.tile("Sales").press("Enter");
+  await alex.heading("Sales");
   await page.reload();
-  await alex.heading("CRM");
+  await alex.heading("Sales");
   assert.equal(alex.context.pages().length, 1);
   assert.deepEqual(outside.visits, []);
-  await launchFrom(alex, "CRM");
+  await launchFrom(alex, "Sales");
 
   // Another person's open page gets the block without a reload, and can open it.
   await cam.recheck();
   await cam.menu();
-  await cam.tile("CRM").waitFor();
-  await cam.tile("CRM").tap();
-  await cam.heading("CRM");
-  await launchFrom(cam, "CRM");
+  await cam.tile("Sales").waitFor();
+  await cam.tile("Sales").tap();
+  await cam.heading("Sales");
+  await launchFrom(cam, "Sales");
 
   // Dev's block lands between Alex's change and its reply. The list ends complete, in order.
   await page.route(
@@ -717,7 +717,7 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
     async (route) => {
       const reply = await route.fetch();
       await added(
-        await add(devNorth, { ...crm, name: "Mail", glyph: "mail", destination: outside.url }),
+        await add(devNorth, { ...sales, name: "Mail", glyph: "mail", destination: outside.url }),
       );
       await route.fulfill({ response: reply });
     },
@@ -731,7 +731,7 @@ export async function browserBlocks(database: Postgres, browser: Browser) {
   assert.equal(labels.length, 3);
   assert.deepEqual(
     (await read(north)).blocks.map((b) => b.name),
-    ["CRM", "Docs", "Mail"],
+    ["Sales", "Docs", "Mail"],
   );
 
   // A list that cannot be checked keeps what it had and says so.

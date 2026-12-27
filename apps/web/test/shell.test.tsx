@@ -21,11 +21,11 @@ const south = {
   name: "South",
   role: "editor",
 };
-const crm = {
+const sales = {
   block_id: "9f1b7c52-6a0e-4a67-8f0d-6f3f3d1c2b03",
   version: 1,
-  name: "CRM",
-  destination: "https://crm.example/",
+  name: "Sales",
+  destination: "https://sales.example/",
   paint: "blue",
   glyph: null,
   personal: false,
@@ -218,10 +218,10 @@ it("opens Help with one click, with its own pages and no workspace switcher", as
 });
 
 it("keeps Get started in the rail on every page until setup is skipped, and brings it back", async () => {
-  blocks = [crm];
+  blocks = [sales];
   const user = open("start");
   await title("Get started");
-  for (const place of ["Home", "Help", /^CRM, opens/]) {
+  for (const place of ["Home", "Help", /^Sales, opens/]) {
     await user.click(await button(place));
     await settled();
     expect(tile()).toBeTruthy();
@@ -254,7 +254,7 @@ it("keeps Get started in the rail on every page until setup is skipped, and brin
 });
 
 it("offers to finish once every step is done, and stays until then", async () => {
-  blocks = [crm];
+  blocks = [sales];
   members = [
     ...members,
     { membership_id: south.membership_id, username: "bea", name: "Bea", role: "editor" },
@@ -295,13 +295,13 @@ it("offers Get started to an Owner with something left to do, and to nobody else
   cleanup();
   localStorage.clear();
   // Everything is done, on a browser that never offered it.
-  blocks = [crm];
+  blocks = [sales];
   members = [
     ...members,
     { membership_id: south.membership_id, username: "bea", name: "Bea", role: "editor" },
   ];
   open();
-  await button(/^CRM, opens/);
+  await button(/^Sales, opens/);
   await settled();
   expect(tile()).toBeNull();
   cleanup();
@@ -395,8 +395,8 @@ it("says on a phone that logging out failed after the menu was closed, in any wo
 it("has everything in one menu on a phone, with Help and the account below the blocks", async () => {
   wide(390);
   blocks = Array.from({ length: 12 }, (_, i) => ({
-    ...crm,
-    block_id: crm.block_id.slice(0, -2) + String(10 + i),
+    ...sales,
+    block_id: sales.block_id.slice(0, -2) + String(10 + i),
     name: `App ${String(i)}`,
   }));
   const user = open();
@@ -407,7 +407,7 @@ it("has everything in one menu on a phone, with Help and the account below the b
   expect(names).toEqual([
     "Get started",
     "Home",
-    ...blocks.map((_, i) => `App ${String(i)}, opens crm.example outside Snowblocks`),
+    ...blocks.map((_, i) => `App ${String(i)}, opens sales.example outside Snowblocks`),
     ...["Add a block", "Help", "Settings", "alex, account menu"],
   ]);
   // Nothing in it opens a new tab.
@@ -445,11 +445,16 @@ it("has everything in one menu on a phone, with Help and the account below the b
 });
 
 it("lets everyone add, edit and remove what is only theirs", async () => {
-  const mail = { ...crm, block_id: crm.block_id.slice(0, -2) + "04", name: "Mail", personal: true };
-  blocks = [crm, mail];
+  const mail = {
+    ...sales,
+    block_id: sales.block_id.slice(0, -2) + "04",
+    name: "Mail",
+    personal: true,
+  };
+  blocks = [sales, mail];
   role = "viewer";
   const user = open();
-  const tile = await button("Mail, opens crm.example outside Snowblocks, personal");
+  const tile = await button("Mail, opens sales.example outside Snowblocks, personal");
   const menuOf = async (target: Element) => {
     await user.pointer({ keys: "[MouseRight]", target });
     await item("Open");
@@ -458,7 +463,7 @@ it("lets everyone add, edit and remove what is only theirs", async () => {
     return names.filter((name) => /edit|remove|share/i.test(name));
   };
   expect(await menuOf(tile)).toEqual(["Edit…", "Remove…"]);
-  expect(await menuOf(await button("CRM, opens crm.example outside Snowblocks"))).toEqual([
+  expect(await menuOf(await button("Sales, opens sales.example outside Snowblocks"))).toEqual([
     "Remove from my rail",
   ]);
   await user.click(tile);
@@ -474,8 +479,8 @@ it("lets everyone add, edit and remove what is only theirs", async () => {
   const form = within(await screen.findByRole("dialog", { name: "Edit Mail" }));
   expect(form.getByLabelText("Name").getAttribute("readonly")).toBeNull();
   await user.click(form.getByRole("button", { name: "Cancel" }));
-  await user.click(await button("CRM, opens crm.example outside Snowblocks"));
-  await title("CRM");
+  await user.click(await button("Sales, opens sales.example outside Snowblocks"));
+  await title("Sales");
   expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
   // Nobody asks them who gets a new one.
   await user.click(await button("Add to your rail"));
@@ -487,12 +492,12 @@ it("lets everyone add, edit and remove what is only theirs", async () => {
 
 it("lets the Owner and Admins share a block of theirs, unless everyone has the same", async () => {
   const of = (end: string, more: object) => ({
-    ...{ ...crm, block_id: crm.block_id.slice(0, -2) + end, app: "gmail", personal: true },
+    ...{ ...sales, block_id: sales.block_id.slice(0, -2) + end, app: "gmail", personal: true },
     ...more,
   });
   const mail = of("04", { name: "Mail", destination: "https://mail.example/" });
   const own = of("05", { name: "My copy" });
-  blocks = [{ ...crm, app: "gmail" }, mail, own];
+  blocks = [{ ...sales, app: "gmail" }, mail, own];
   role = "admin";
   const user = open();
   const choices = async (name: string) => {
@@ -506,10 +511,10 @@ it("lets the Owner and Admins share a block of theirs, unless everyone has the s
   expect(await choices("Mail, opens mail.example outside Snowblocks, personal")).toEqual([
     ...["Edit…", "Share with everyone…", "Remove…"],
   ]);
-  expect(await choices("My copy, opens crm.example outside Snowblocks, personal")).toEqual([
+  expect(await choices("My copy, opens sales.example outside Snowblocks, personal")).toEqual([
     ...["Edit…", "Remove…"],
   ]);
-  expect(await choices("CRM, opens crm.example outside Snowblocks")).toEqual([
+  expect(await choices("Sales, opens sales.example outside Snowblocks")).toEqual([
     ...["Edit…", "Remove from my rail", "Remove from workspace…"],
   ]);
   await user.click(await button("Mail, opens mail.example outside Snowblocks, personal"));
@@ -557,18 +562,23 @@ const inSettings = async (user: UserEvent, ...pages: string[]) => {
 };
 
 it("lists the blocks of the workspace in Settings, and nobody's own", async () => {
-  const mail = { ...crm, block_id: crm.block_id.slice(0, -2) + "04", name: "Mail", personal: true };
-  blocks = [crm, mail];
+  const mail = {
+    ...sales,
+    block_id: sales.block_id.slice(0, -2) + "04",
+    name: "Mail",
+    personal: true,
+  };
+  blocks = [sales, mail];
   role = "admin";
   const settings = await inSettings(open(), "Workspace", "Blocks");
   const rows = within(settings.getByRole("list", { name: "Blocks" })).getAllByRole("listitem");
-  expect(rows.map((row) => row.textContent)).toEqual(["CCRMhttps://crm.example/"]);
-  settings.getByRole("button", { name: "Edit CRM" });
-  settings.getByRole("button", { name: "Remove CRM" });
+  expect(rows.map((row) => row.textContent)).toEqual(["SSaleshttps://sales.example/"]);
+  settings.getByRole("button", { name: "Edit Sales" });
+  settings.getByRole("button", { name: "Remove Sales" });
 });
 
 it("says in Settings that the blocks could not be loaded, and loads them again", async () => {
-  blocks = [crm];
+  blocks = [sales];
   lost = ["/blocks"];
   const user = open();
   const settings = await inSettings(user, "Workspace", "Blocks");
@@ -576,7 +586,7 @@ it("says in Settings that the blocks could not be loaded, and loads them again",
   expect(settings.queryByText(/no blocks yet/)).toBeNull();
   lost = [];
   await user.click(settings.getByRole("button", { name: "Retry" }));
-  await settings.findByText("CRM");
+  await settings.findByText("Sales");
 });
 
 it("keeps the blocks in Settings from Editors and Viewers", async () => {
@@ -589,7 +599,7 @@ it("keeps the blocks in Settings from Editors and Viewers", async () => {
 });
 
 it("does not count an app that someone added for themselves as the workspace's first", async () => {
-  blocks = [{ ...crm, personal: true }];
+  blocks = [{ ...sales, personal: true }];
   open("start");
   await title("Add the apps you use, to do");
 });
@@ -615,29 +625,29 @@ it("opens Help from the phone menu with its own list of pages", async () => {
 });
 
 it("keeps the tabs of a window that gets narrow behind one icon", async () => {
-  blocks = [crm];
+  blocks = [sales];
   const user = open();
-  await user.click(await button(/^CRM, opens/));
+  await user.click(await button(/^Sales, opens/));
   await user.click(await button("New tab"));
   await user.click(await button("New tab"));
   await user.click(await button("Help"));
   const tabs = () => screen.getAllByRole("tab").map((tab) => tab.title);
-  expect(tabs()).toEqual(["CRM", "Home", "Getting around"]);
+  expect(tabs()).toEqual(["Sales", "Home", "Getting around"]);
   expect(page().queryByRole("button", { name: "Open tabs" })).toBeNull();
   wide(390);
   await user.click(await button("Open tabs"));
   const list = within(await screen.findByRole("dialog", { name: "Open tabs" }));
   const rows = () =>
     list.getAllByRole("button", { name: /^Close / }).map((x) => x.getAttribute("aria-label"));
-  expect(rows()).toEqual(["Close CRM", "Close Home", "Close Getting around"]);
+  expect(rows()).toEqual(["Close Sales", "Close Home", "Close Getting around"]);
   const current = list.getByRole("button", { current: true });
   expect(current.textContent).toBe("Getting around");
   await waitFor(() => expect(document.activeElement).toBe(current));
-  await user.click(list.getByRole("button", { name: /^C?CRM$/ }));
+  await user.click(list.getByRole("button", { name: /^S?Sales$/ }));
   await closed();
-  await title("CRM");
+  await title("Sales");
   wide(1024);
-  expect(tabs()).toEqual(["CRM", "Home", "Getting around"]);
+  expect(tabs()).toEqual(["Sales", "Home", "Getting around"]);
   // Wider with the list open closes it. Nothing is left to press there.
   wide(390);
   await user.click(await button("Open tabs"));
@@ -649,7 +659,7 @@ it("keeps the tabs of a window that gets narrow behind one icon", async () => {
   await user.click(await button("Close Home"));
   // The keyboard goes on with the tab that took its place.
   await waitFor(() => expect(document.activeElement?.textContent).toBe("Getting around"));
-  await user.click(await button("Close CRM"));
+  await user.click(await button("Close Sales"));
   await closed();
   await title("Getting around");
   expect(screen.queryByRole("button", { name: "Open tabs" })).toBeNull();
@@ -660,16 +670,16 @@ it("keeps the tabs of a window that gets narrow behind one icon", async () => {
 });
 
 it("leaves moving a block to the rail", async () => {
-  blocks = [crm];
-  open(`block-${crm.block_id}`);
+  blocks = [sales];
+  open(`block-${sales.block_id}`);
   await button("Edit");
   expect(screen.queryByRole("button", { name: "Move" })).toBeNull();
 });
 
 it("goes on in search with the arrow keys after a click elsewhere in the window", async () => {
-  blocks = [crm];
+  blocks = [sales];
   const user = open();
-  await button(/^CRM, opens/);
+  await button(/^Sales, opens/);
   await user.click(await button("Search North"));
   const input = await screen.findByRole("combobox");
   const chosen = () => screen.getByRole("option", { selected: true }).textContent;
@@ -739,10 +749,10 @@ it("makes a link to the address that the instance has by then", async () => {
   const dialog = await inviting();
   const create = await dialog.findByRole("button", { name: "Create link" });
   // Someone sets a domain while this window is open.
-  joinAddress = "https://crm.example.test/join";
+  joinAddress = "https://sales.example.test/join";
   await user.click(create);
   const link = await dialog.findByRole<HTMLInputElement>("textbox", { name: "Link for an Editor" });
-  expect(link.value).toMatch(/^https:\/\/crm\.example\.test\/join#/);
+  expect(link.value).toMatch(/^https:\/\/sales\.example\.test\/join#/);
 });
 
 it("says that someone joined in the window that still shows their link", async () => {
@@ -867,7 +877,7 @@ async function switchTo(user: UserEvent, name: string) {
 }
 
 it("keeps the workspace someone leaves on screen, out of reach, until the next one is there", async () => {
-  blocks = [crm];
+  blocks = [sales];
   const user = open();
   await waitFor(() => expect(document.querySelector("nav [data-drag]")).toBeTruthy());
   const screens = watchScreens();
@@ -1020,20 +1030,20 @@ it("keeps a tab that another window opened for a block this one has not heard of
     ["snowblocks:layout", instance_id, account_id, north.workspace_id, north.membership_id].join(
       ":",
     ),
-    JSON.stringify({ tabs: [tab("a", "home"), tab("b", `block-${crm.block_id}`)], active: "a" }),
+    JSON.stringify({ tabs: [tab("a", "home"), tab("b", `block-${sales.block_id}`)], active: "a" }),
   );
   release();
   await button("North, Switch workspace");
   await settled();
   expect(screen.getAllByRole("tab")).toHaveLength(2);
-  const change = { position: 2, mark: "second", operation_id: crypto.randomUUID(), block: crm };
+  const change = { position: 2, mark: "second", operation_id: crypto.randomUUID(), block: sales };
   hear(
     reply({
       ...{ after: 1, position: 2, mark: "second", role: "owner", people: "a" },
       changes: [change],
     }),
   );
-  await screen.findByRole("tab", { name: "CRM" });
+  await screen.findByRole("tab", { name: "Sales" });
 });
 
 it("keeps a refused name until someone saw why, and goes back to where it was asked", async () => {
@@ -1127,11 +1137,11 @@ it("tells people with the same name apart, on screen and in the name of every co
   members = [
     ...members,
     { membership_id: south.membership_id, ...cam, ...may },
-    { membership_id: crm.block_id, ...dan, ...may },
+    { membership_id: sales.block_id, ...dan, ...may },
   ];
   invitations = [
     {
-      ...{ invitation_id: crm.block_id, role: "editor", state: "accepted", manageable: true },
+      ...{ invitation_id: sales.block_id, role: "editor", state: "accepted", manageable: true },
       ...{ created_at: "2026-01-01T10:00:00Z", expires_at: "2026-01-08T10:00:00Z" },
       ...{ invited_by: cam, accepted_by: dan },
     },

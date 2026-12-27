@@ -16,7 +16,7 @@ it("keeps a tall form clear of the buttons that macOS draws in a small window", 
   await render(
     <Dialog.Root open>
       <Dialog.Portal>
-        <FormWindow title="Edit CRM">
+        <FormWindow title="Edit Sales">
           <div className="h-200 shrink-0">A long form</div>
         </FormWindow>
       </Dialog.Portal>

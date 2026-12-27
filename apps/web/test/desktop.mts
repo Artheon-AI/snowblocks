@@ -24,7 +24,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { chromium, type Browser, type BrowserContext } from "playwright";
 
 import { edit, remove } from "./block-edits.mts";
-import { add, added, crm, hold, site } from "./blocks.mts";
+import { add, added, sales, hold, site } from "./blocks.mts";
 import { checkConnections, type Tools } from "./connections.mts";
 import { checkElsewhere } from "./elsewhere.mts";
 import { checkEntering } from "./entering.mts";
@@ -341,15 +341,15 @@ async function checkOpening(
 ) {
   const outside = await site();
   const north = await first.enter("North");
-  const { block } = await added(await add(north, { ...crm, destination: outside.url }));
+  const { block } = await added(await add(north, { ...sales, destination: outside.url }));
   const context = await browser.newContext(wide);
   const page = await openApp(context, first.origin, host);
   const before = opened();
   const heading = (name: string) => page.getByRole("heading", { name, exact: true }).waitFor();
   await heading("Welcome back, " + username);
-  await page.getByRole("button", { name: /^CRM, opens .+ outside Snowblocks$/ }).click();
-  await heading("CRM");
-  const link = page.getByRole("link", { name: "Open CRM" });
+  await page.getByRole("button", { name: /^Sales, opens .+ outside Snowblocks$/ }).click();
+  await heading("Sales");
+  const link = page.getByRole("link", { name: "Open Sales" });
   const alert = page.getByRole("alert");
 
   writeFileSync(noBrowser, "");
@@ -367,14 +367,14 @@ async function checkOpening(
   assert.deepEqual(opened(), [...before, outside.url]);
 
   // The app stays where it was, and a relaunch restores the place without opening it.
-  await heading("CRM");
+  await heading("Sales");
   assert.equal(context.pages().length, 1);
   relaunch();
   await page.reload();
-  await heading("CRM");
-  await page.getByRole("tab", { name: "CRM", selected: true }).waitFor();
+  await heading("Sales");
+  await page.getByRole("tab", { name: "Sales", selected: true }).waitFor();
   // The host checks the address itself, whatever the page asks for.
-  for (const url of ["file:///etc/passwd", "javascript:alert(1)", "https://a:b@crm.example/"])
+  for (const url of ["file:///etc/passwd", "javascript:alert(1)", "https://a:b@sales.example/"])
     await assert.rejects(host().call("open_page", { url }), /blocked/);
   assert.deepEqual(opened(), [...before, outside.url]);
   const saved = await (await north.send("blocks", { workspace: north.context })).json();
@@ -444,7 +444,7 @@ async function checkLive(
   host: () => Host,
 ) {
   const north = await first.enter("North");
-  let { block } = await added(await add(north, { ...crm, name: "Live" }));
+  let { block } = await added(await add(north, { ...sales, name: "Live" }));
   const context = await browser.newContext(wide);
   const asked: string[] = [];
   // What the page itself could reach. The app's own files come from the web server.
@@ -456,7 +456,7 @@ async function checkLive(
     if (String(pathname).endsWith("/blocks/changes")) followed.push(reply.status);
   });
   const tile = (name: string) =>
-    page.getByRole("button", { name: `${name}, opens crm.example outside Snowblocks` });
+    page.getByRole("button", { name: `${name}, opens sales.example outside Snowblocks` });
   await tile("Live").waitFor();
   for (const name of ["Live again", "Still live"]) {
     ({ block } = await added(await edit(north, block, { name })));

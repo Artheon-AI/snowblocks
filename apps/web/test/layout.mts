@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { edit, remove } from "./block-edits.mts";
-import { add, added, crm, hold, unarranged as none, type Block, type Place } from "./blocks.mts";
+import { add, added, sales, hold, unarranged as none, type Block, type Place } from "./blocks.mts";
 import { ask, batch, promptly, stillWaiting, tap, unmarked } from "./live.mts";
 import { expect, seedTeam, signIn, waitForLock, type Point } from "./team.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
@@ -61,7 +61,7 @@ export async function checkLayout(database: Postgres) {
   const beaSouth = await (await person("bea")).enter("South");
   // The same person on another device.
   const camPhone = await (await person("cam")).enter("North");
-  const create = async (name: string) => (await added(await add(north, { ...crm, name }))).block;
+  const create = async (name: string) => (await added(await add(north, { ...sales, name }))).block;
   const [a, b, c] = [await create("A"), await create("B"), await create("C")];
   assert.deepEqual((await list(camNorth)).layout, none);
 
@@ -264,12 +264,12 @@ export async function checkLayout(database: Postgres) {
   );
   await saved(await arrange(camNorth, at, largest, { changed: everything }));
   const trimmed = await saved(await arrange(camNorth, at + 1, [folder("  Sales ", a.block_id)]));
-  const [sales] = trimmed.layout.entries;
-  assert(sales && "folder" in sales && sales.folder.name === "Sales");
+  const [kept] = trimmed.layout.entries;
+  assert(kept && "folder" in kept && kept.folder.name === "Sales");
 
   // Cam's access ends while a layout waits for its turn.
   database.sql(hold("NEW.block->>'name' = 'Held'"));
-  const slow = add(north, { ...crm, name: "Held" });
+  const slow = add(north, { ...sales, name: "Held" });
   await delay(200);
   const waiting = arrange(camNorth, trimmed.position, [one]);
   await waitForLock(database, 1);
@@ -304,7 +304,7 @@ export async function checkLayout(database: Postgres) {
   const { position: end } = await list(north);
   const told = await batch(ask(north, far, false));
   assert.deepEqual(told, { ...told, position: end, changes: [] });
-  const { block: e } = await added(await add(north, { ...crm, name: "E" }));
+  const { block: e } = await added(await add(north, { ...sales, name: "E" }));
   const [news] = (await batch(ask(north, far, false))).changes;
   assert(news && "block" in news && news.block.block_id === e.block_id);
   await expect(await ask(back, far, false), 409, { error: "history_unavailable" });

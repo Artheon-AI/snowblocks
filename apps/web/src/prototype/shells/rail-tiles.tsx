@@ -412,7 +412,7 @@ function BlockTile({ block, nested = false }: { block: Block; nested?: boolean }
             {!phone && (
               <ContextMenuItem onClick={() => go(`b/${block.id}`, { newTab: true })}>
                 <Plus />
-                Open in a new tab
+                Open in new tab
               </ContextMenuItem>
             )}
           </ContextMenuGroup>
@@ -755,7 +755,7 @@ function TopTiles() {
             <>
               <ContextMenuItem onClick={() => openBlock(crm)}>Open</ContextMenuItem>
               <ContextMenuItem onClick={() => openBlock(crm, { newTab: true })}>
-                Open in a new tab
+                Open in new tab
               </ContextMenuItem>
               <ContextMenuItem onClick={() => openSettings("you/notifications")}>
                 Notifications

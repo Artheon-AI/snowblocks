@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 
 import { CrmAccount } from "../blocks/crm/connect/foot";
 import { IN_CRM } from "../blocks/crm/connect/parts";
-import { AfterPages, UnderPage } from "../blocks/crm/page-list";
+import { AfterPages } from "../blocks/crm/page-list";
 import type { Block } from "../data";
 import {
   go,
@@ -172,7 +172,7 @@ function BlockMenu({ block, trigger }: { block: Block; trigger: ReactElement }) 
         )}
         <DropdownMenuGroup>
           <DropdownMenuItem onClick={() => go(`b/${block.id}`, { newTab: true })}>
-            Open in a new tab
+            Open in new tab
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => openSettings("you/notifications")}>
             Notifications
@@ -296,22 +296,18 @@ function BlockList({ block }: { block: Block }) {
             <div key={group.name ?? ""} className="flex flex-col gap-px">
               {group.name !== null && <Heading>{group.name}</Heading>}
               {group.pages.map((section) => (
-                <Fragment key={section.id}>
-                  <Line
-                    icon={<PageIcon id={section.id} />}
-                    label={section.name}
-                    active={current === section.id}
-                    onClick={visit(`b/${block.id}/${section.id}`)}
-                    end={
-                      section.count !== undefined ? (
-                        <span className={COUNT}>{section.count}</span>
-                      ) : undefined
-                    }
-                  />
-                  {block.id === "crm" && (
-                    <UnderPage page={section.id} open={current === section.id} />
-                  )}
-                </Fragment>
+                <Line
+                  key={section.id}
+                  icon={<PageIcon id={section.id} />}
+                  label={section.name}
+                  active={current === section.id}
+                  onClick={visit(`b/${block.id}/${section.id}`)}
+                  end={
+                    section.count !== undefined ? (
+                      <span className={COUNT}>{section.count}</span>
+                    ) : undefined
+                  }
+                />
               ))}
             </div>
           ))}

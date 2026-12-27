@@ -287,7 +287,7 @@ export function MenuExample() {
       />
       <DropdownMenuContent align="start" className="w-52">
         <DropdownMenuItem>
-          Open in a new tab
+          Open in new tab
           <DropdownMenuShortcut>⌘↵</DropdownMenuShortcut>
         </DropdownMenuItem>
         <DropdownMenuItem>Rename</DropdownMenuItem>

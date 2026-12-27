@@ -1,13 +1,15 @@
-// PROTOTYPE ONLY. The one board of the CRM: deals by their stage, or a list by its own. A card is
-// dragged with the pointer, or moved with Shift and an arrow. Stages that end something stand
-// together at the right as two places to drop a card on.
-import { Plus } from "lucide-react";
+// PROTOTYPE ONLY. The one board of the CRM: records in columns by a stage. A card is dragged with
+// the pointer or a finger, see drag.ts, or moved with Shift and an arrow. A column can be folded.
+// Stages that end something stand together at the right as two places to drop a card on, which open
+// into columns.
+import { ChevronsLeftRight, ChevronsRightLeft, Plus } from "lucide-react";
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent,
-  type PointerEvent,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
@@ -17,274 +19,454 @@ import { cn } from "@/lib/utils";
 import { openRecord } from "../../nav";
 import { useProto } from "../../state";
 import type { Row } from "./derive";
+import { useCardDrag, useGlide } from "./drag";
 import { Dot } from "./marks";
 import type { Stage } from "./model";
 
-export type Lane = { stage: Stage; rows: Row[]; sum?: string | undefined };
+export type Lane = {
+  stage: Stage;
+  rows: Row[];
+  /** What its cards come to, and what is likely to come of it. */
+  sum?: string | undefined;
+  likely?: string | undefined;
+  /** For Won and Lost: what the short form says, and what stands under the cards once open. */
+  short?: string | undefined;
+  foot?: ReactNode;
+};
 
-type Drag = { row: Row; from: string; x: number; y: number; dx: number; dy: number; width: number };
+// ---------------------------------------------------------------- folded columns
+
+/** What is folded, by board and stage. Won and Lost start folded, so for them it says open. */
+let turned = new Set<string>();
+const listeners = new Set<() => void>();
+const turn = (key: string) => {
+  turned = new Set(turned);
+  if (!turned.delete(key)) turned.add(key);
+  for (const listener of listeners) listener();
+};
+const useTurned = () =>
+  useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => turned,
+  );
+
+const TOOL =
+  "grid size-6 shrink-0 place-items-center rounded-md text-icon outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on)";
 
 export function Board({
+  id = "board",
   lanes,
   label,
   card,
   onMove,
   onAdd,
-  onLane,
+  sorted = true,
+  order = [],
+  ticked,
+  onTick,
+  top,
+  menu,
 }: {
+  /** What is folded is kept for each board. */
+  id?: string;
   lanes: Lane[];
   label: string;
   card: (row: Row) => ReactNode;
-  onMove: (row: Row, stage: string) => void;
+  /** `all` are the cards that move together, and `order` is the column after it, by key. */
+  onMove: (row: Row, stage: string, all: Row[], order: string[]) => void;
   onAdd?: ((stage: string) => void) | undefined;
-  /** What a press on Won or Lost shows. */
-  onLane?: ((stage: string) => void) | undefined;
+  /** A sorted board places cards itself. Otherwise they stay where they were put. */
+  sorted?: boolean;
+  /** Every card in the order of the sorting. */
+  order?: Row[];
+  ticked?: Set<string>;
+  onTick?: (row: Row) => void;
+  /** What stands over the cards of a column, such as a new one that is being written. */
+  top?: ((stage: string) => ReactNode) | undefined;
+  /** More for a column, in its head. */
+  menu?: (stage: Stage, fold: () => void) => ReactNode;
 }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [drag, setDrag] = useState<Drag | null>(null);
-  const [over, setOver] = useState<string | null>(null);
+  const peek = useProto((s) => s.peek);
+  const folds = useTurned();
   const [said, setSaid] = useState("");
   const [landed, setLanded] = useState<string | null>(null);
-  const peek = useProto((s) => s.peek);
-  const press = useRef<{ row: Row; from: string; x: number; y: number; card: HTMLElement } | null>(
-    null,
-  );
-  const moved = useRef(false);
-  const open = lanes.filter((lane) => !lane.stage.end);
+  const [wide, setWide] = useState(false);
+  const frame = useRef<HTMLDivElement>(null);
+  const isOpen = (lane: Lane) =>
+    folds.has(`${id}/${lane.stage.id}`) === (lane.stage.end !== undefined);
+  const fold = (lane: Lane) => {
+    const opens = !isOpen(lane);
+    turn(`${id}/${lane.stage.id}`);
+    if (opens)
+      requestAnimationFrame(() =>
+        box.current
+          ?.querySelector(`[data-lane="${CSS.escape(lane.stage.id)}"]`)
+          ?.scrollIntoView({ block: "nearest", inline: "nearest" }),
+      );
+  };
+  const middle = lanes.filter((lane) => !lane.stage.end);
   const ends = lanes.filter((lane) => lane.stage.end);
+  const shown = lanes.filter(isOpen);
+  const laneOf = (stage: string) => lanes.find((lane) => lane.stage.id === stage);
 
-  const move = (row: Row, from: string, to: string) => {
-    if (from === to) return;
-    onMove(row, to);
-    setLanded(row.key);
+  const move = (rows: Row[], from: string, to: string, index: number) => {
+    const [lead] = rows;
+    if (!lead) return;
+    const keys = rows.map((row) => row.key);
+    const now = laneOf(to)?.rows.map((row) => row.key) ?? [];
+    const rest = now.filter((key) => !keys.includes(key));
+    const next = [...rest.slice(0, index), ...keys, ...rest.slice(index)];
+    if (from === to && rows.length === 1 && (sorted || next.join() === now.join())) return;
+    onMove(lead, to, rows, next);
+    setLanded(lead.key);
+    const name = laneOf(to)?.stage.name ?? to;
+    const what = rows.length === 1 ? lead.rec.name : `${String(rows.length)} cards`;
     setSaid(
-      `${row.rec.name} moved to ${lanes.find((lane) => lane.stage.id === to)?.stage.name ?? to}`,
+      from === to
+        ? `${what}, place ${String(index + 1)} of ${String(next.length)} in ${name}`
+        : `${what} moved to ${name}`,
     );
   };
 
-  const begin = (event: PointerEvent<HTMLElement>, row: Row, from: string) => {
-    if (event.button !== 0 || event.pointerType === "touch") return;
-    if ((event.target as HTMLElement).closest("button, a, input")) return;
-    press.current = { row, from, x: event.clientX, y: event.clientY, card: event.currentTarget };
-    moved.current = false;
+  const place = (row: Row, stage: string): number | undefined => {
+    if (!sorted) return undefined;
+    const at = new Map(order.map((entry, index) => [entry.key, index]));
+    const mine = at.get(row.key) ?? 0;
+    return (laneOf(stage)?.rows ?? []).filter(
+      (other) => other.key !== row.key && (at.get(other.key) ?? 0) < mine,
+    ).length;
   };
-
-  // The pointer is followed on the window, so a card can leave the board and come back.
-  const latest = useRef({ drag, over, move });
-  useEffect(() => {
-    latest.current = { drag, over, move };
+  const { box, ghost, held, over, onPointerDown, wasDrag } = useCardDrag({
+    rowsOf: (row) =>
+      ticked?.has(row.rec.ref)
+        ? [
+            row,
+            ...lanes
+              .flatMap((lane) => lane.rows)
+              .filter((one) => one.key !== row.key && ticked.has(one.rec.ref)),
+          ]
+        : [row],
+    place,
+    onDrop: (holding, to) => move(holding.rows, holding.from, to.lane, to.index),
   });
+  const glide = useGlide(held !== null || landed !== null);
+  useLayoutEffect(() => glide(box.current));
   useEffect(() => {
-    const at = (event: globalThis.PointerEvent) => {
-      const start = press.current;
-      if (!start) return;
-      if (!latest.current.drag) {
-        if (Math.hypot(event.clientX - start.x, event.clientY - start.y) < 5) return;
-        moved.current = true;
-        const rect = start.card.getBoundingClientRect();
-        setDrag({
-          row: start.row,
-          from: start.from,
-          x: event.clientX,
-          y: event.clientY,
-          dx: start.x - rect.left,
-          dy: start.y - rect.top,
-          width: rect.width,
-        });
-      } else setDrag((now) => now && { ...now, x: event.clientX, y: event.clientY });
-      const lane = document
-        .elementsFromPoint(event.clientX, event.clientY)
-        .map((element) => element.closest<HTMLElement>("[data-lane]"))
-        .find(Boolean);
-      setOver(lane?.dataset.lane ?? null);
-      // Near an edge the board goes along.
-      const edge = box.current?.getBoundingClientRect();
-      if (edge && box.current) {
-        if (event.clientX > edge.right - 48) box.current.scrollLeft += 12;
-        if (event.clientX < edge.left + 48) box.current.scrollLeft -= 12;
-      }
-    };
-    const end = () => {
-      const { drag: now, over: to, move: drop } = latest.current;
-      press.current = null;
-      if (now && to) drop(now.row, now.from, to);
-      setDrag(null);
-      setOver(null);
-    };
-    const key = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "Escape" || !latest.current.drag) return;
-      event.stopPropagation();
-      press.current = null;
-      setDrag(null);
-      setOver(null);
-    };
-    window.addEventListener("pointermove", at);
-    window.addEventListener("pointerup", end);
-    window.addEventListener("keydown", key, true);
-    return () => {
-      window.removeEventListener("pointermove", at);
-      window.removeEventListener("pointerup", end);
-      window.removeEventListener("keydown", key, true);
-    };
-  }, []);
+    if (!landed) return;
+    const timer = window.setTimeout(() => setLanded(null), 1300);
+    return () => window.clearTimeout(timer);
+  }, [landed]);
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const measure = () => setWide(element.scrollWidth > element.clientWidth + 8);
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    measure();
+    return () => observer.disconnect();
+  }, [box, shown.length]);
 
   const focusCard = (key: string | undefined) => {
-    if (key) box.current?.querySelector<HTMLElement>(`[data-card="${CSS.escape(key)}"]`)?.focus();
+    if (!key) return;
+    const found = box.current?.querySelector<HTMLElement>(`[data-card="${CSS.escape(key)}"]`);
+    found?.focus({ preventScroll: true });
+    found?.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
   const onKeyDown = (event: KeyboardEvent, row: Row, lane: Lane) => {
     if (event.target !== event.currentTarget || event.metaKey || event.ctrlKey || event.altKey)
       return;
-    const order = lanes.map((entry) => entry.stage.id);
-    const at = order.indexOf(lane.stage.id);
     const index = lane.rows.indexOf(row);
     const side = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-    const down = ["ArrowDown", "j"].includes(event.key)
-      ? 1
-      : ["ArrowUp", "k"].includes(event.key)
-        ? -1
-        : 0;
-    if (side && event.shiftKey) {
-      const to = order[at + side];
-      if (!to) return;
+    const key = event.key.toLowerCase();
+    const down =
+      event.key === "ArrowDown" || key === "j"
+        ? 1
+        : event.key === "ArrowUp" || key === "k"
+          ? -1
+          : 0;
+    const take = () => {
       event.preventDefault();
-      move(row, lane.stage.id, to);
+      event.stopPropagation();
+    };
+    if (side && event.shiftKey) {
+      const to = lanes[lanes.indexOf(lane) + side]?.stage.id;
+      if (!to) return;
+      take();
+      move([row], lane.stage.id, to, place(row, to) ?? 0);
+      requestAnimationFrame(() => focusCard(row.key));
+    } else if (down && event.shiftKey) {
+      take();
+      if (sorted) return setSaid("This board is sorted, so cards keep that order");
+      const to = index + down;
+      if (to < 0 || to >= lane.rows.length) return;
+      move([row], lane.stage.id, lane.stage.id, to);
       requestAnimationFrame(() => focusCard(row.key));
     } else if (side) {
-      event.preventDefault();
-      for (let next = at + side; next >= 0 && next < open.length; next += side) {
-        const rows = open[next]?.rows ?? [];
+      take();
+      for (let next = shown.indexOf(lane) + side; next >= 0 && next < shown.length; next += side) {
+        const rows = shown[next]?.rows ?? [];
         const target = rows[Math.min(index, rows.length - 1)];
         if (target) return focusCard(target.key);
       }
     } else if (down) {
-      event.preventDefault();
+      take();
       focusCard(lane.rows[index + down]?.key);
+    } else if (key === "x" && onTick) {
+      take();
+      onTick(row);
     } else if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      event.stopPropagation();
+      take();
       openRecord(row.rec.ref, event.key === " " ? { force: "peek" } : {});
     }
   };
 
-  const target = (stage: string) => drag !== null && over === stage && drag.from !== stage;
+  const aims = (stage: string) => held !== null && over?.lane === stage;
+  const holds = (row: Row) => held?.rows.some((one) => one.key === row.key) ?? false;
 
-  return (
-    <div
-      ref={box}
-      role="group"
-      aria-label={label}
-      className={cn(
-        "flex min-h-0 flex-1 items-stretch overflow-x-auto overflow-y-hidden px-(--space-2) max-sm:snap-x max-sm:snap-mandatory",
-        drag && "cursor-grabbing select-none max-sm:snap-none",
-      )}
-    >
-      <p role="status" className="sr-only">
-        {said}
-      </p>
-      {open.map((lane) => (
-        <section
-          key={lane.stage.id}
-          aria-label={lane.stage.name}
-          data-lane={lane.stage.id}
-          className={cn(
-            "group/lane flex min-h-0 w-64 min-w-56 flex-1 flex-col border-r border-hair px-(--space-2) max-sm:w-[82vw] max-sm:flex-none max-sm:snap-center",
-            target(lane.stage.id) && "bg-(--wash-on)",
-          )}
-        >
-          <header className="flex h-(--head-h) shrink-0 items-center gap-1.5 px-1">
-            <Dot tone={lane.stage.tone} />
-            <h3 className="truncate font-medium">{lane.stage.name}</h3>
+  const gap = held && (
+    <li
+      key="gap"
+      data-gap=""
+      aria-hidden
+      style={{ height: held.height }}
+      className="shrink-0 rounded-lg border border-dashed border-hair-3 bg-(--wash-hover)"
+    />
+  );
+  const column = (lane: Lane) => {
+    const { stage } = lane;
+    const target = aims(stage.id);
+    const first = top?.(stage.id);
+    let index = 0;
+    const total = lane.rows.filter((row) => !holds(row)).length;
+    return (
+      <section
+        key={stage.id}
+        aria-label={stage.name}
+        data-lane={stage.id}
+        className={cn(
+          "group/lane flex min-h-0 w-64 min-w-56 flex-1 flex-col border-r border-hair px-(--space-2) max-sm:w-[82vw] max-sm:flex-none max-sm:snap-center",
+          target && "bg-(--wash-hover)",
+        )}
+      >
+        <header className="flex shrink-0 flex-col justify-center gap-0.5 px-1 pt-(--space-2-5) pb-(--space-2)">
+          <div className="flex h-6 items-center gap-1.5">
+            <Dot tone={stage.tone} />
+            <h3 className="truncate font-medium" title={stage.name}>
+              {stage.name}
+            </h3>
             <span className="text-xs text-text-3 tabular-nums">{lane.rows.length}</span>
-            <span className="ml-auto text-xs text-text-2 tabular-nums">
-              {lane.rows.length > 0 && lane.sum}
+            <span className="-mr-1 ml-auto flex shrink-0 items-center">
+              <span className="flex opacity-0 group-focus-within/lane:opacity-100 group-hover/lane:opacity-100 has-aria-expanded:opacity-100 max-sm:opacity-100">
+                {menu?.(stage, () => fold(lane)) ?? (
+                  <button
+                    type="button"
+                    aria-label={`Fold ${stage.name}`}
+                    title="Fold"
+                    onClick={() => fold(lane)}
+                    className={TOOL}
+                  >
+                    <ChevronsRightLeft className="size-3.5" />
+                  </button>
+                )}
+              </span>
+              {onAdd && !stage.end && (
+                <button
+                  type="button"
+                  aria-label={`Add to ${stage.name}`}
+                  title={`Add to ${stage.name}`}
+                  onClick={() => onAdd(stage.id)}
+                  className={TOOL}
+                >
+                  <Plus className="size-3.5" />
+                </button>
+              )}
             </span>
-            {onAdd && (
-              <button
-                type="button"
-                aria-label={`Add to ${lane.stage.name}`}
-                title={`Add to ${lane.stage.name}`}
-                onClick={() => onAdd(lane.stage.id)}
-                className="-mr-1 grid size-6 shrink-0 place-items-center rounded-md text-icon outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          </div>
+          {lanes.some((one) => one.sum) && (
+            <p className="flex h-4 min-w-0 items-baseline gap-2 pl-3 text-xs text-text-2 tabular-nums">
+              {lane.sum ?? <span className="text-text-3">€0</span>}
+              {lane.likely && (
+                <span
+                  className="truncate text-text-3"
+                  title={`Each deal counts for its chance, ${String(stage.chance ?? 0)}% in ${stage.name}`}
+                >
+                  {lane.likely}
+                </span>
+              )}
+            </p>
+          )}
+        </header>
+        <ul
+          data-cards=""
+          className="hover-scrollbar relative -mx-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1 pt-px pb-(--space-6)"
+        >
+          {first && <li className="shrink-0">{first}</li>}
+          {lane.rows.map((row) => {
+            const lifted = holds(row);
+            const before = target && !lifted && over?.index === index;
+            if (!lifted) index += 1;
+            return [
+              before && gap,
+              <li
+                key={row.key}
+                data-key={row.key}
+                data-held={lifted ? "" : undefined}
+                // It stays in the page while it is held, because a finger stays on it.
+                className={cn("shrink-0", lifted && "pointer-events-none absolute opacity-0")}
               >
-                <Plus className="size-3.5" />
-              </button>
-            )}
-          </header>
-          <ul className="hover-scrollbar -mx-1 flex min-h-0 flex-1 flex-col gap-(--space-2) overflow-y-auto px-1 pb-(--space-4)">
-            {lane.rows.map((row) => (
-              <li key={row.key}>
                 <article
                   data-card={row.key}
                   data-on={peek === row.rec.ref ? "" : undefined}
+                  data-ticked={ticked?.has(row.rec.ref) ? "" : undefined}
                   tabIndex={0}
-                  aria-label={`${row.rec.name}, ${lane.stage.name}`}
-                  onPointerDown={(event) => begin(event, row, lane.stage.id)}
-                  onClick={() => {
-                    if (!moved.current) openRecord(row.rec.ref);
-                    moved.current = false;
+                  aria-label={`${row.rec.name}, ${stage.name}`}
+                  aria-keyshortcuts="Shift+ArrowRight Shift+ArrowLeft X"
+                  onPointerDown={(event) => onPointerDown(event, row, stage.id)}
+                  onClick={(event) => {
+                    if (wasDrag()) return;
+                    if (
+                      onTick &&
+                      (event.metaKey || event.ctrlKey || (event.shiftKey && ticked?.size))
+                    )
+                      return onTick(row);
+                    openRecord(row.rec.ref);
                   }}
                   onKeyDown={(event) => onKeyDown(event, row, lane)}
                   className={cn(
                     CARD,
-                    "cursor-grab hover:border-hair-3 data-on:border-hair-3 data-on:bg-(--card-hover)",
-                    drag?.row.key === row.key && "opacity-40",
-                    landed === row.key && "flash",
+                    "group/card cursor-grab hover:border-hair-3 data-on:border-hair-3 data-on:bg-(--card-hover) data-ticked:border-hair-3 data-ticked:bg-(--card-hover)",
+                    landed === row.key && !held && "flash",
                   )}
                 >
                   {card(row)}
                 </article>
-              </li>
-            ))}
-            {target(lane.stage.id) && (
-              <li
-                aria-hidden
-                className="h-14 shrink-0 rounded-lg border border-dashed border-hair-3"
-              />
-            )}
-          </ul>
-        </section>
-      ))}
-      {ends.length > 0 && (
-        <div className="flex w-36 shrink-0 flex-col gap-(--space-2) p-(--space-2) max-sm:w-[60vw] max-sm:snap-center">
-          {ends.map((lane) => (
-            <button
-              key={lane.stage.id}
-              type="button"
-              data-lane={lane.stage.id}
-              onClick={() => onLane?.(lane.stage.id)}
-              className={cn(
-                "flex flex-col items-start gap-1 rounded-lg border border-transparent px-(--space-3) py-(--space-2-5) text-left outline-none hover:bg-(--wash-on) focus-visible:ring-2 focus-visible:ring-ring",
-                drag && "flex-1 justify-center border-dashed border-hair-3",
-                target(lane.stage.id) && "border-solid bg-(--wash-press)",
-              )}
-            >
-              <span className="flex items-center gap-1.5 font-medium">
-                <Dot tone={lane.stage.tone} />
-                {lane.stage.name}
-              </span>
-              <span className="text-xs text-text-2 tabular-nums">
-                {lane.rows.length === 0
-                  ? "None"
-                  : [lane.rows.length, lane.sum].filter(Boolean).join(", ")}
-              </span>
-            </button>
-          ))}
+              </li>,
+            ];
+          })}
+          {target && (over?.index ?? 0) >= total && gap}
+          {lane.rows.length === 0 && !target && !first && onAdd && !stage.end && (
+            <li>
+              <button
+                type="button"
+                onClick={() => onAdd(stage.id)}
+                className="flex h-(--ctl) w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-hair-2 text-text-3 outline-none hover:bg-(--wash-hover) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Plus className="size-3.5" aria-hidden />
+                New deal
+              </button>
+            </li>
+          )}
+          {lane.foot && <li className="shrink-0">{lane.foot}</li>}
+        </ul>
+      </section>
+    );
+  };
+  const strip = (lane: Lane) => (
+    <button
+      key={lane.stage.id}
+      type="button"
+      data-lane={lane.stage.id}
+      data-end=""
+      aria-label={`Unfold ${lane.stage.name}, ${String(lane.rows.length)}`}
+      title={`${lane.stage.name}, ${String(lane.rows.length)}${lane.sum ? `, ${lane.sum}` : ""}`}
+      onClick={() => fold(lane)}
+      className={cn(
+        "group/strip flex w-10 shrink-0 flex-col items-center gap-2 border-r border-hair pt-[calc(var(--space-2-5)+9px)] outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset max-sm:snap-center",
+        aims(lane.stage.id) && "bg-(--wash-press) hover:bg-(--wash-press)",
+      )}
+    >
+      <Dot tone={lane.stage.tone} />
+      <span className="[writing-mode:vertical-rl]">
+        <span className="font-medium">{lane.stage.name}</span>{" "}
+        <span className="text-xs text-text-3 tabular-nums">{lane.rows.length}</span>
+      </span>
+      <ChevronsLeftRight
+        aria-hidden
+        className="size-3.5 text-icon opacity-0 group-hover/strip:opacity-100"
+      />
+    </button>
+  );
+  const closedEnds = ends.filter((lane) => !isOpen(lane));
+  const end = (lane: Lane, low = false) => (
+    <button
+      key={lane.stage.id}
+      type="button"
+      data-lane={lane.stage.id}
+      data-end=""
+      aria-label={`Open ${lane.stage.name}`}
+      onClick={() => fold(lane)}
+      className={cn(
+        "flex flex-1 flex-col items-start gap-0.5 rounded-lg border border-transparent px-(--space-3) py-(--space-2) text-left outline-none hover:bg-(--wash-on) focus-visible:ring-2 focus-visible:ring-ring",
+        held && "border-dashed border-hair-3",
+        low && "surface-pop h-16 items-center justify-center",
+        aims(lane.stage.id) &&
+          (lane.stage.end === "won"
+            ? "border-solid border-mark-green bg-(--wash-press)"
+            : "border-solid border-mark-red bg-(--wash-press)"),
+      )}
+    >
+      <span className="flex items-center gap-1.5 font-medium">
+        <Dot tone={lane.stage.tone} />
+        {lane.stage.name}
+      </span>
+      {!low && (
+        <span className="text-xs whitespace-pre-line text-text-2 tabular-nums">
+          {lane.short ?? (lane.rows.length === 0 ? "None" : String(lane.rows.length))}
+        </span>
+      )}
+    </button>
+  );
+
+  return (
+    <div ref={frame} className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={box}
+        role="group"
+        aria-label={label}
+        className={cn(
+          "flex min-h-0 flex-1 items-stretch overflow-x-auto overflow-y-hidden px-(--space-2) max-sm:snap-x max-sm:snap-mandatory",
+          held && "cursor-grabbing select-none max-sm:snap-none",
+        )}
+      >
+        <p role="status" className="sr-only">
+          {said}
+        </p>
+        {middle.map((lane) => (isOpen(lane) ? column(lane) : strip(lane)))}
+        {ends.filter(isOpen).map(column)}
+        {closedEnds.length > 0 && (
+          <div className="flex w-34 shrink-0 flex-col gap-(--space-2) p-(--space-2) max-sm:w-[60vw] max-sm:snap-center">
+            {closedEnds.map((lane) => end(lane))}
+          </div>
+        )}
+      </div>
+      {held && wide && closedEnds.length > 0 && (
+        // Won and Lost may be far to the side, so they come to the card.
+        <div className="pop-in absolute inset-x-0 bottom-3 z-20 mx-auto flex max-w-sm gap-2 px-3">
+          {closedEnds.map((lane) => end(lane, true))}
         </div>
       )}
-      {drag &&
+      {held &&
         createPortal(
           <div
+            ref={ghost}
             aria-hidden
-            className={cn(
-              CARD,
-              "pointer-events-none fixed top-0 left-0 z-50 text-sm shadow-(--sh-lift)",
-            )}
-            style={{
-              width: drag.width,
-              transform: `translate(${String(drag.x - drag.dx)}px, ${String(drag.y - drag.dy)}px) rotate(1deg)`,
-            }}
+            className="pointer-events-none fixed top-0 left-0 z-50 text-sm"
+            style={{ width: held.width }}
           >
-            {card(drag.row)}
+            {held.rows.length > 1 && (
+              <span className="absolute inset-x-1.5 -bottom-1.5 h-4 rounded-lg border border-hair-2 bg-card shadow-(--sh-card)" />
+            )}
+            <div className={cn(CARD, "relative rotate-[1deg] cursor-grabbing shadow-(--sh-lift)")}>
+              {held.rows[0] && card(held.rows[0])}
+            </div>
+            {held.rows.length > 1 && (
+              <span className="bg-accent-fill absolute -top-2 -right-2 grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-xs font-semibold tabular-nums">
+                {held.rows.length}
+              </span>
+            )}
           </div>,
           document.body,
         )}
@@ -293,4 +475,4 @@ export function Board({
 }
 
 const CARD =
-  "flex flex-col gap-(--space-2) rounded-lg border border-hair bg-card p-(--space-2-5) text-sm shadow-(--sh-card) outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "relative flex flex-col gap-(--space-2) rounded-lg border border-hair bg-card p-(--space-2-5) text-sm shadow-(--sh-card) outline-none select-none focus-visible:ring-2 focus-visible:ring-ring";

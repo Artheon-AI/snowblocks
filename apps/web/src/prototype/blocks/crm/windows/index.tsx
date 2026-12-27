@@ -13,8 +13,14 @@ import { MergeWindow } from "./merge";
 import { NewNoteWindow, NewTaskWindow } from "./quick";
 import { PipelineWindow } from "./pipeline";
 import { TrashWindow } from "./trash";
+import { ViewWindow } from "./view";
 
+/** One window can lead to another, which then starts from its own question. */
 export default function CrmWindow({ name }: { name: string }) {
+  return <Open key={name} name={name} />;
+}
+
+function Open({ name }: { name: string }) {
   // Read once, so that what the window starts from holds still while it is open.
   const [ask] = useState(takeAsk);
   switch (name) {
@@ -43,6 +49,8 @@ export default function CrmWindow({ name }: { name: string }) {
       return <ImportWindow ask={ask} />;
     case "connect":
       return <ConnectWindow ask={ask} />;
+    case "view":
+      return <ViewWindow ask={ask} />;
     case "trash":
       return <TrashWindow />;
     default:

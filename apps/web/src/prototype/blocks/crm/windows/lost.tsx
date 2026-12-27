@@ -1,79 +1,87 @@
-// PROTOTYPE ONLY. Why a deal was lost, and when it rests.
+// PROTOTYPE ONLY. Why deals were lost, and when one rests.
 import { useState } from "react";
 
 import { closeOverlay } from "../../../nav";
 import { FormWindow } from "../../../shared/form-window";
+import { Textarea } from "../../../ui/textarea";
 import { told, type Ask } from "../actions";
-import { at, dayLabel } from "../dates";
+import { at, dayLabel, readDate } from "../dates";
+import { ChoiceField } from "../choice-field";
 import { FormField } from "../form";
-import { loseDeal, pauseDeal, recordIn, useCrm, type Field, type Value } from "../model";
+import { loseDeals, pauseDeal, recordIn, stageOf, useCrm, type Field, type Value } from "../model";
 import { optionChoices } from "../pickers";
-import { cn } from "@/lib/utils";
+
+const AGAIN: Field = { id: "tryAgain", name: "Try again on", type: "date" };
+const UNTIL: Field = { id: "pausedUntil", name: "Until", type: "date" };
+const text = (value: Value) => (typeof value === "string" ? value : "");
 
 export function LostWindow({ ask }: { ask: Ask }) {
   const data = useCrm();
-  const deal = recordIn(data, ask.refs?.[0]);
-  const [reason, setReason] = useState("");
-  const [again, setAgain] = useState<Value>(null);
+  const deals = (ask.refs ?? []).flatMap((ref) => recordIn(data, ref) ?? []);
+  const [first] = deals;
+  const lost = first && stageOf(data, first.values.stage)?.end === "lost";
+  const [reason, setReason] = useState(lost ? text(first.values.lostReason) : "");
+  const [note, setNote] = useState(lost ? text(first.values.lostNote) : "");
+  const [again, setAgain] = useState<Value>(lost ? first.values.tryAgain : null);
   const [missing, setMissing] = useState(false);
-  if (!deal) return null;
-  const AGAIN: Field = { id: "tryAgain", name: "Try again on", type: "date" };
+  if (!first) return null;
+  const what = deals.length === 1 ? first.name : `${String(deals.length)} deals`;
   return (
     <FormWindow
-      title={`Why was ${deal.name} lost?`}
-      submit="Move to Lost"
+      title={deals.length === 1 ? `Why was ${what} lost?` : `Why were ${what} lost?`}
+      submit={lost ? "Save" : "Move to Lost"}
       close={closeOverlay}
       onSubmit={() => {
         if (!reason) return setMissing(true);
-        const day = typeof again === "string" ? again : undefined;
-        const commit = loseDeal(deal.ref, reason, day);
+        const day = text(again);
+        const commit = loseDeals(
+          deals.map((deal) => deal.ref),
+          { reason, note: note.trim(), ...(day ? { tryAgain: day } : {}) },
+        );
         closeOverlay();
         told(
-          `${deal.name} moved to Lost`,
+          lost ? `Changed why ${what} was lost` : `${what} moved to Lost`,
           commit,
-          day ? `Its owner gets a task ${dayLabel(day)}` : undefined,
+          day && day !== first.values.tryAgain
+            ? `A task to try again is due ${dayLabel(day)}`
+            : undefined,
         );
       }}
     >
-      <div role="radiogroup" aria-label="Reason" className="flex flex-col gap-0.5">
-        {optionChoices(data.config.all.lostReasons).map(({ id, name }) => (
-          <label
-            key={id}
-            className={cn(
-              "flex h-(--ctl) cursor-pointer items-center gap-2.5 rounded-lg px-2.5 hover:bg-(--wash-hover) has-focus-visible:outline-2 has-focus-visible:outline-ring has-focus-visible:outline-solid",
-              reason === id && "bg-(--wash-on) font-medium hover:bg-(--wash-on)",
-            )}
-          >
-            <input
-              type="radio"
-              name="reason"
-              className="size-3.5 accent-foreground outline-none"
-              checked={reason === id}
-              onChange={() => {
-                setReason(id);
-                setMissing(false);
-              }}
-            />
-            {name}
-          </label>
-        ))}
-        {missing && (
-          <p role="alert" className="px-2.5 pt-1 text-destructive">
-            Choose a reason.
-          </p>
-        )}
-      </div>
+      <ChoiceField
+        label="Reason"
+        choices={optionChoices(data.config.all.lostReasons)}
+        value={reason}
+        onChange={(next) => {
+          setReason(next);
+          setMissing(false);
+        }}
+        error={missing && "Choose a reason."}
+      />
+      <Textarea
+        aria-label="Note"
+        placeholder="What would have won it?"
+        className="min-h-16"
+        value={note}
+        onChange={(event) => setNote(event.target.value)}
+      />
       <FormField kind="deal" field={AGAIN} value={again} onChange={setAgain} placeholder="Never" />
     </FormWindow>
   );
 }
+
+const SOON: [string, string][] = [
+  ["Next week", readDate("next week") ?? at(7)],
+  ["Two weeks", at(14)],
+  ["A month", at(30)],
+  ["Three months", at(91)],
+];
 
 export function PauseWindow({ ask }: { ask: Ask }) {
   const data = useCrm();
   const deal = recordIn(data, ask.refs?.[0]);
   const [until, setUntil] = useState<Value>(at(30));
   if (!deal) return null;
-  const UNTIL: Field = { id: "pausedUntil", name: "Until", type: "date" };
   return (
     <FormWindow
       title={`Pause ${deal.name}`}
@@ -85,6 +93,12 @@ export function PauseWindow({ ask }: { ask: Ask }) {
         told(`${deal.name} is paused until ${dayLabel(until)}`, pauseDeal(deal.ref, until));
       }}
     >
+      <ChoiceField
+        label="How long"
+        choices={SOON.map(([name, day]) => ({ id: day, name }))}
+        value={text(until)}
+        onChange={setUntil}
+      />
       <FormField kind="deal" field={UNTIL} value={until} onChange={setUntil} />
     </FormWindow>
   );

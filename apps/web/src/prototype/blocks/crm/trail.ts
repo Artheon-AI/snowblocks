@@ -8,7 +8,8 @@ let trail: Trail | null = null;
 const listeners = new Set<() => void>();
 
 export function setTrail(next: Trail): void {
-  if (trail?.at === next.at && trail.refs.join() === next.refs.join()) return;
+  if (trail?.at === next.at && trail.name === next.name && trail.refs.join() === next.refs.join())
+    return;
   trail = next;
   for (const listener of listeners) listener();
 }

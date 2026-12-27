@@ -8,6 +8,8 @@ import { recordsIn, type RecordItem } from "../data";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { TableCell } from "../ui/table";
+import { memberName } from "./crm/marks";
+import { projectOf, recordsOf, useCrm } from "./crm/model";
 import {
   byWs,
   DataTable,
@@ -138,7 +140,26 @@ const STATUS_TONE: Record<string, Tone> = {
 
 function Active() {
   const ws = useWs();
-  const rows = [...recordsIn(ws, "projects", "active").map(fromRecord), ...byWs(ws, FILLER)];
+  // Those that were started from a deal that was won.
+  const fresh = recordsOf(useCrm(), "deal")
+    .filter((deal) => deal.links?.includes(projectOf(deal)))
+    .map((deal) =>
+      project(
+        deal.name,
+        "Customer",
+        "Not started",
+        0,
+        1,
+        memberName(String(deal.values.owner ?? "")),
+        "No date",
+        typeof deal.values.company === "string" ? deal.values.company : undefined,
+      ),
+    );
+  const rows = [
+    ...fresh,
+    ...recordsIn(ws, "projects", "active").map(fromRecord),
+    ...byWs(ws, FILLER),
+  ];
   return (
     <>
       <Toolbar>

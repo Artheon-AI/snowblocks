@@ -73,6 +73,8 @@ export type Task = {
   owner: string;
   about: Ref[];
   done?: string | undefined;
+  /** It asks to try a lost deal again. */
+  again?: boolean;
   created: string;
   by: Who;
 };
@@ -836,6 +838,10 @@ function step(change: Change, ref: Ref, stage: string, extra: Record<string, Val
       ...(typeof lostReason === "string" ? { reason: lostReason } : {}),
       ...(typeof lostNote === "string" ? { note: lostNote } : {}),
     };
+    // It is being tried again, so the task that asked for it is done.
+    for (const task of Object.values(change.all("tasks")))
+      if (task.again && !task.done && task.about.includes(ref))
+        change.set("tasks", task.id, { ...task, done: stamp() });
   }
   if (target?.end) values.closed = TODAY;
   else {
@@ -907,6 +913,7 @@ export const loseDeals = (
             due: tryAgain,
             about: [ref],
             owner: String(deal.values.owner ?? MY_ID),
+            again: true,
           });
       }
     },
@@ -988,11 +995,17 @@ export const pauseDeal = (ref: Ref, until: string | null, who?: Who): string =>
 
 // ---------------------------------------------------------------- tasks, notes, files, mail
 
-export type NewTask = { title: string; due?: string | undefined; about: Ref[]; owner?: string };
+export type NewTask = {
+  title: string;
+  due?: string | undefined;
+  about: Ref[];
+  owner?: string;
+  again?: boolean;
+};
 
-export function addTo(change: Change, { title, due, about, owner = MY_ID }: NewTask): string {
+export function addTo(change: Change, { owner = MY_ID, ...task }: NewTask): string {
   const id = newId("task");
-  change.set("tasks", id, { id, title, due, about, owner, created: stamp(), by: change.who });
+  change.set("tasks", id, { ...task, id, owner, created: stamp(), by: change.who });
   return id;
 }
 export function addTask(task: NewTask, who?: Who): string {
@@ -1182,6 +1195,16 @@ export const undoEntries = (ids: string[]): string =>
         if (!before[line.id]) change.set("history", line.id, { ...line, undoes: id });
       change.set("history", id, { ...entry, undone: true, undoneBy: change.who });
     }
+  });
+
+/** A project for a deal that was won. Projects shows it from the link, see blocks/projects.tsx. */
+export const projectOf = (deal: Rec): string => `project:for-${deal.ref}`;
+export const startProject = (ref: Ref): string =>
+  commit("Started a project", (change) => {
+    const deal = change.all("records")[ref];
+    if (!deal) return;
+    change.set("records", ref, { ...deal, links: [...(deal.links ?? []), projectOf(deal)] });
+    change.log({ ref, what: "block", text: "started a project for it" });
   });
 
 /** What another block, an automation or an agent did, as a line in the timeline. */

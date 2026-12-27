@@ -1,6 +1,6 @@
 // PROTOTYPE ONLY. A deal is won. That deserves a moment: who said yes, what it is worth and how long
 // it took, with the two things that come next, undo and a project.
-import { Check, FolderPlus, X } from "lucide-react";
+import { FolderPlus, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 
@@ -8,9 +8,10 @@ import { findRecord } from "../../data";
 import { go, openRecord, useBlocks } from "../../nav";
 import { useProto } from "../../state";
 import { Button } from "../../ui/button";
+import { told } from "./actions";
 import { daysSince } from "./dates";
 import { statusOf } from "./derive";
-import { crm, moveStage, recordIn, undo, type Ref } from "./model";
+import { crm, moveStage, projectOf, recordIn, startProject, undo, useCrm, type Ref } from "./model";
 import { moneyInWords } from "./money";
 import { euro, total } from "./schema";
 
@@ -162,9 +163,10 @@ function Won({
 export function StartProject({ deal, then }: { deal: Ref; then?: () => void }) {
   const blocks = useBlocks();
   const ws = useProto((s) => s.ws);
-  if (!blocks.some((block) => block.id === "projects")) return null;
-  const rec = recordIn(crm(), deal);
-  const project = rec?.links?.find((ref) => ref.startsWith("project:") && findRecord(ws, ref));
+  const rec = recordIn(useCrm(), deal);
+  if (!rec || !blocks.some((block) => block.id === "projects")) return null;
+  const started = rec.links?.includes(projectOf(rec));
+  const project = rec.links?.find((ref) => ref.startsWith("project:") && findRecord(ws, ref));
   return (
     <Button
       variant="outline"
@@ -172,15 +174,13 @@ export function StartProject({ deal, then }: { deal: Ref; then?: () => void }) {
       onClick={() => {
         then?.();
         if (project) return openRecord(project);
+        const commit = started ? undefined : startProject(deal);
         go("b/projects");
-        toast(`New project: ${rec?.name ?? ""}`, {
-          id: "project",
-          icon: <Check className="size-4" />,
-        });
+        if (commit) told(`${rec.name} has a project`, commit);
       }}
     >
       <FolderPlus data-icon="inline-start" />
-      {project ? "Open the project" : "Start a project"}
+      {project || started ? "Open the project" : "Start a project"}
     </Button>
   );
 }

@@ -407,6 +407,7 @@ it("has everything in one menu on a phone, with Help and the account below the b
   expect(names).toEqual([
     "Get started",
     "Home",
+    "CRM",
     ...blocks.map((_, i) => `App ${String(i)}, opens sales.example outside Snowblocks`),
     ...["Add a block", "Help", "Settings", "alex, account menu"],
   ]);

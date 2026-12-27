@@ -22,6 +22,8 @@ import { BlockSettings } from "@/features/blocks/block-settings";
 import { EditBlock } from "@/features/blocks/edit-block";
 import { UnsavedEdits } from "@/features/blocks/unsaved-edits";
 import { useBlocks } from "@/features/blocks/use-blocks";
+import { ContactsPage } from "@/features/crm/contacts-page";
+import { kinds } from "@/features/crm/kinds";
 import type { Arrange } from "@/features/rail/arrange";
 import { FolderSettings } from "@/features/rail/folder-settings";
 import { Rail } from "@/features/rail/rail";
@@ -38,7 +40,7 @@ import { saveId } from "@/lib/browser-id";
 import { focusClicked, useHeldFocus } from "@/lib/focus";
 import { useNarrow } from "@/lib/narrow";
 import { blockIn } from "@/lib/place";
-import { addTitle, managesBlock, managesTeam, sharesBlock } from "@/lib/roles";
+import { addTitle, editsRecords, managesBlock, managesTeam, sharesBlock } from "@/lib/roles";
 import { useUpdating } from "@/lib/updating";
 import { cn } from "@/lib/utils";
 import { inForm } from "@/sync/edits";
@@ -55,7 +57,7 @@ import { OwnerNotice } from "./owner-notice";
 import { PageList, ResizeHandle, ShowStart } from "./page-list";
 import { PhoneMenu } from "./phone-menu";
 import { PhoneTabs } from "./phone-tabs";
-import { help, sectionOf } from "./places";
+import { help, sectionOf, type Section } from "./places";
 import { isQuestion, Questions } from "./questions";
 import { SearchWindow } from "./search-window";
 import { SettingsWindow, type SettingsPage } from "./settings-window";
@@ -107,7 +109,7 @@ export default function Station({
   useEffect(() => saveId("localStorage", lastKey, workspace_id), [lastKey, workspace_id]);
   const recheck = access.refresh;
   const list = useBlocks({
-    ...{ client, actor, workspace: access.current, device },
+    ...{ client, actor, workspace: access.current, device, kinds },
     ...{ signedOut, recheck, denied, reached },
   });
   // Said by the list and nothing else here, so that every view has the same name at once.
@@ -142,8 +144,8 @@ export default function Station({
   const sheet = useRef<HTMLDivElement>(null);
   const windows = useWindows(sheet);
   const { menu, windowName, visible, open, hide, openedBy, finalFocus } = windows;
-  /** Whether the menu of a phone also has the pages of the section. */
-  const [listed, setListed] = useState(false);
+  /** The section whose pages the menu of a phone also has. */
+  const [listed, setListed] = useState<Section>();
   const narrow = useNarrow();
   // A wider window shows both itself.
   if (visible && !narrow && (windowName === "menu" || windowName === "tabs")) hide();
@@ -272,9 +274,9 @@ export default function Station({
       <AccountMenu {...{ person, switcher, theme, pick, logOut, addresses }} shown={setInMenu} />
     ),
   };
-  const pageList = (
-    <PageList {...{ nav, pick }} section={help}>
-      {manages && !offered && <ShowStart show={() => pick("start")} />}
+  const pagesOf = (of: Section) => (
+    <PageList {...{ nav, pick }} section={of}>
+      {of === help && manages && !offered && <ShowStart show={() => pick("start")} />}
     </PageList>
   );
   useShortcuts({
@@ -315,7 +317,7 @@ export default function Station({
           {section && (
             <div className="hidden sm:flex">
               <div className="flex w-(--list-w) border-r border-hair" style={{ width: nav.width }}>
-                {pageList}
+                {pagesOf(section.section)}
               </div>
               <ResizeHandle nav={nav} />
             </div>
@@ -326,7 +328,7 @@ export default function Station({
               blocks={list.blocks}
               missing={missing}
               openMenu={() => {
-                setListed(!!section);
+                setListed(section?.section);
                 open("menu");
               }}
               openTabs={() => {
@@ -383,6 +385,10 @@ export default function Station({
                   open(how);
                 }}
               />
+            ) : nav.tab.place === "crm-contacts" ? (
+              list.records && (
+                <ContactsPage records={list.records} canEdit={editsRecords(current.role)} />
+              )
             ) : (
               <HelpPage shortcuts={nav.tab.place === "shortcuts"} role={current.role} />
             )}
@@ -413,9 +419,9 @@ export default function Station({
             <PhoneMenu
               rail={rail}
               here={section?.section}
-              shown={listed}
-              show={setListed}
-              pages={pageList}
+              listed={listed}
+              list={setListed}
+              pages={listed && pagesOf(listed)}
               notice={takenOff}
               finalFocus={() => menu.current ?? sheet.current}
             />

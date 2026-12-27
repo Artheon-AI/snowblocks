@@ -1,6 +1,8 @@
 import { useRef, type ReactNode } from "react";
 import { Home, Settings } from "lucide-react";
 
+import crm from "@/assets/marks/crm.svg";
+import { Mark } from "@/components/mark";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import { cn } from "@/lib/utils";
@@ -54,6 +56,16 @@ export function Rail({
         className={cn(tile, currentTile)}
       >
         <Home />
+      </button>
+      <button
+        type="button"
+        aria-label="CRM"
+        title="CRM"
+        aria-current={nav.tab.place.startsWith("crm-") ? "page" : undefined}
+        onClick={(event) => pick("crm-contacts", event.metaKey || event.ctrlKey)}
+        className={cn(tile, currentTile)}
+      >
+        <Mark src={crm} />
       </button>
       {/* On a phone the end fades, because more blocks may follow just below it. */}
       <div

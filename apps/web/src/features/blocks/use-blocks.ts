@@ -10,6 +10,8 @@ import { useWhileShown } from "@/lib/while-shown";
 import { relied, saved, savedLayout, savedName, shown } from "@/sync/edits";
 import { blocksIn, shownLayout } from "@/sync/layout";
 import { newest, Struggling, useLive, type Point, type Snapshot } from "@/sync/live";
+import type { Kind } from "@/sync/records/types";
+import { useRecordsOf } from "@/sync/records/use-records";
 import { useKeeping, type Reopened } from "@/sync/reopen";
 import { WORKSPACE, type Change, type Problem } from "@/sync/types";
 import { noWork, workKey, type Work } from "@/sync/work";
@@ -22,6 +24,7 @@ export function useBlocks({
   actor,
   workspace,
   device,
+  kinds,
   ...access
 }: {
   client: SnowblocksApiClient;
@@ -29,6 +32,8 @@ export function useBlocks({
   workspace: components["schemas"]["Workspace"];
   /** What this device kept of the workspace, and may keep. */
   device: RefObject<Reopened>;
+  /** The kinds of records that the blocks of this page have. */
+  kinds: Kind[];
   /** The session ended. */
   signedOut: () => void;
   /** This person's own access may have changed. */
@@ -116,7 +121,11 @@ export function useBlocks({
       return { ...read, restored: false };
     },
   });
-  const { behind, retry: retryNow } = useLive({
+  const {
+    behind,
+    retry: retryNow,
+    hurry,
+  } = useLive({
     queryKey,
     read: async () => {
       const { isError, error } = await list.refetch({ cancelRefetch: false });
@@ -125,19 +134,27 @@ export function useBlocks({
     ask: async (after, wait, leaving) => {
       const before = queue.history();
       const { seen, answered } = queue.asking();
+      const records = cache.getQueryData<Work>(ownKey)?.records;
+      const point = records?.point();
       const { response, data, error } = await client.POST(
         "/api/workspaces/{workspace_id}/blocks/changes",
         {
           ...privateRequest,
           signal: leaving,
           params: { path: { workspace_id } },
-          body: { workspace: context, after, seen, wait, role, people: people.current ?? null },
+          body: {
+            ...{ workspace: context, after, seen, wait, role, people: people.current ?? null },
+            ...(point && { records: point }),
+          },
         },
       );
       if (leaving.aborted) throw leaving.reason;
       if (response.status === 401) signedOut();
       if (error?.error === "forbidden") denied();
       if (error?.error === "client_too_old") tooOld();
+      // Records have a history of their own, so this counts whatever became of the blocks.
+      const news = data?.records ?? undefined;
+      if (data) records?.hear(point, news);
       // It is about a history that this page has left since.
       if (queue.history() !== before) return "again";
       if (error?.error === "history_unavailable") return "refused";
@@ -149,9 +166,11 @@ export function useBlocks({
         answered(data);
         data.changes.forEach(queue.applied);
       };
-      return { ...data, applied };
+      const changed = news?.many.length ? "many" : news?.changed.length ? "changed" : undefined;
+      return { ...data, applied, records: changed };
     },
   });
+  useRecordsOf(client, context, kinds, work.records, hurry);
   /** Send one change. The feed brings what it did, so nothing is read again for it. */
   async function send(request: () => Promise<Reply>): Promise<Change | Problem> {
     try {
@@ -214,7 +233,10 @@ export function useBlocks({
     reread,
   });
   // What was sent while it was updated was not looked at.
-  useAfterUpdate(client, () => queue.askAgain());
+  useAfterUpdate(client, () => {
+    queue.askAgain();
+    work.records?.askAgain();
+  });
   const { data } = list;
   const now = useMemo(() => data && saved(data, work), [data, work]);
   const blocks = useMemo(() => now && shown(now, work.edits), [now, work.edits]);
@@ -292,6 +314,8 @@ export function useBlocks({
   const failed = data ? behind : list.errorUpdateCount > 0;
   return {
     context,
+    /** The records of this workspace that the page has. */
+    records: work.records,
     /** What the blocks here rely on. A change made from them says so. */
     seen,
     /** The instance went back to an earlier state, and the person was not told yet. */

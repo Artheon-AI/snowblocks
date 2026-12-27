@@ -945,12 +945,6 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
             "/api/terminal-sign-in/collect",
             "/api/terminal-sign-in/preview",
             "/api/terminal-sign-in/start",
-            // No page asks for records yet.
-            "/api/workspaces/{workspace_id}/records/history",
-            "/api/workspaces/{workspace_id}/records/ids",
-            "/api/workspaces/{workspace_id}/records/list",
-            "/api/workspaces/{workspace_id}/records/read",
-            "/api/workspaces/{workspace_id}/records/save",
         ]
     );
 }

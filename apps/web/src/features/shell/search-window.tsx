@@ -33,7 +33,7 @@ import { blockPlace, type Place } from "@/lib/place";
 import { addTitle, managesTeam } from "@/lib/roles";
 import type { Shown } from "@/sync/edits";
 import { placeLook } from "./place-look";
-import { help, places } from "./places";
+import { crm, help, places } from "./places";
 import { scopes, type Scope } from "./settings-window";
 
 type Result = {
@@ -99,7 +99,11 @@ export function SearchWindow({
       icon: <BlockMark block={block} />,
     })),
     ...(
-      ["home", ...(managesTeam(current.role) ? (["start"] as const) : []), ...help.pages] as const
+      [
+        "home",
+        ...(managesTeam(current.role) ? (["start"] as const) : []),
+        ...[...crm.pages, ...help.pages],
+      ] as const
     ).map((place) => ({
       ...go(place),
       ...placeLook(place, undefined),

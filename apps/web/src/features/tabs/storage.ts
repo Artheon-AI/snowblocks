@@ -30,9 +30,8 @@ function readSteps(list: unknown, from: string): Step[] | undefined {
   const steps = list.map((item, i) =>
     isPlace(item) ? { step: `${from}${String(i)}`, place: item } : (item as Step | null),
   );
-  return steps.every((item) => item && isPlace(item.place) && isText(item.step))
-    ? (steps as Step[])
-    : undefined;
+  // A newer version can have kinds of places that this one does not know.
+  return steps.filter((item) => !!item && isPlace(item.place) && isText(item.step)) as Step[];
 }
 function readTabs(saved: Partial<Tabs> | null): Tabs | undefined {
   if (!saved || !Array.isArray(saved.tabs)) return undefined;
@@ -43,12 +42,15 @@ function readTabs(saved: Partial<Tabs> | null): Tabs | undefined {
     const step = isText(tab.step) ? tab.step : tab.id;
     return { id: tab.id, step, place: tab.place, back, forward };
   });
-  const known = tabs.filter((tab) => tab !== undefined);
-  const whole =
-    known.length === saved.tabs.length &&
-    new Set(known.map((tab) => tab.id)).size === known.length &&
-    known.some((tab) => tab.id === saved.active);
-  return whole ? { tabs: known, active: saved.active! } : undefined;
+  const isFirst = (tab: Tab | undefined, at: number) =>
+    !!tab && tabs.findIndex((other) => other?.id === tab.id) === at;
+  const known = tabs.filter(isFirst) as Tab[];
+  if (!known.length) return undefined;
+  if (known.some((tab) => tab.id === saved.active)) return { tabs: known, active: saved.active! };
+  // A tab that cannot be read goes alone. If it was the open one, the one after it is open now.
+  const lost = saved.tabs.findIndex((tab: Tab | null) => tab?.id === saved.active);
+  const before = tabs.slice(0, Math.max(0, lost)).filter(isFirst).length;
+  return { tabs: known, active: known[Math.min(before, known.length - 1)]!.id };
 }
 export function readDevice(saved: Partial<Device> | null): Device {
   const { recent, folders, width, start, role } = saved ?? {};

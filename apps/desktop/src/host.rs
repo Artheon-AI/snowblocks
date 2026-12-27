@@ -239,6 +239,12 @@ fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way> {
             "blocks",
             "changes" | "add" | "edit" | "share" | "remove",
         ]
+        | [
+            "workspaces",
+            id,
+            "records",
+            "list" | "ids" | "read" | "save" | "history",
+        ]
         | ["workspaces", id, "members", "role" | "remove"]
         | ["workspaces", id, "picture", "remove"]
         | ["pictures", id]

@@ -8,6 +8,7 @@ import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import { blockIn } from "@/lib/place";
 import { placeLook } from "./place-look";
+import { sectionOf } from "./places";
 
 export function HomePage({
   person,
@@ -64,7 +65,7 @@ function Recent({
 }: Pick<Parameters<typeof HomePage>[0], "recent" | "list" | "pick" | "add">) {
   const cards = recent.flatMap((place) => {
     const id = blockIn(place);
-    if (id === undefined) return [{ place, note: "Help" }];
+    if (id === undefined) return [{ place, note: sectionOf(place)?.section.title }];
     if (list.gone(id)) return [];
     const block = list.blocks?.find((b) => b.block_id === id);
     return [

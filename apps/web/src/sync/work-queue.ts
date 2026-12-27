@@ -248,7 +248,8 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
             const still = all.missing.filter((id) => !back.includes(id));
             return { ...next, missing: still, confirmed: without(all.confirmed, back) };
           });
-        update(({ edits, rail, history, replied, undone, asked, lists, seen: until }) => {
+        update((all) => {
+          const { edits, rail, history, replied, undone, asked, lists, seen: until } = all;
           const lose = <E extends Queued & { seen: Point[] }>(all: E[]) =>
             all.map((e) =>
               e.state === "refused" ? e : { ...e, lost: true, seen: ended(e.seen, until) },
@@ -260,6 +261,7 @@ export function workQueue({ work, update, snapshot, send, arrange, reread }: Pag
             seen: ended(e.seen, until),
           });
           return {
+            ...all,
             ...{
               confirmed: {},
               missing: [],

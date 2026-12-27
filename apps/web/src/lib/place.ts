@@ -1,12 +1,20 @@
 import { uuid } from "@snowblocks/api-client";
 
-export type Place = "home" | "start" | "help" | "shortcuts" | `block-${string}`;
+export type Place =
+  | "home"
+  | "start"
+  | "help"
+  | "shortcuts"
+  // The CRM is in every workspace, so its pages are always there.
+  | "crm-contacts"
+  | `block-${string}`;
 export function isPlace(value: unknown): value is Place {
   return (
     value === "home" ||
     value === "start" ||
     value === "help" ||
     value === "shortcuts" ||
+    value === "crm-contacts" ||
     (typeof value === "string" && value.startsWith("block-") && uuid.test(value.slice(6)))
   );
 }

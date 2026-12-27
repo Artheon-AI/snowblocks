@@ -1,0 +1,533 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { contacts } from "../src/features/crm/contacts";
+import { createRecords } from "../src/sync/records/records";
+import type {
+  Change,
+  EditField,
+  News,
+  Problem,
+  RecordData,
+  Requests,
+} from "../src/sync/records/types";
+
+type Contact = {
+  first_name?: string | undefined;
+  last_name?: string | undefined;
+  main_email?: string | undefined;
+  emails?: string[] | undefined;
+};
+
+beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] }));
+afterEach(() => void vi.useRealTimers());
+
+const settled = async () => {
+  for (let i = 0; i < 50; i++) await Promise.resolve();
+};
+const wait = async (ms: number) => {
+  await vi.advanceTimersByTimeAsync(ms);
+  await settled();
+};
+
+/**
+ * One page with the engine of the product, and a server that decides as `save.rs` does. Answers
+ * come at once, unless a test holds them.
+ */
+function page(count = 3) {
+  let revision = 1;
+  let life = "first";
+  const mark = (at = revision) => `${life} ${String(at)}`;
+  let saved = new Map<string, RecordData & Contact>();
+  let history = new Map<string, Change[]>();
+  const named = (record: Contact) => `${record.first_name ?? ""} ${record.last_name ?? ""}`.trim();
+  const put = (id: string, fields: Contact) => {
+    const version = (saved.get(id)?.version ?? 0) + 1;
+    const next = { ...saved.get(id), ...fields };
+    for (const [field, value] of Object.entries(next))
+      if (value == null) delete next[field as keyof typeof next];
+    saved.set(id, { ...next, kind: "contact", id, version, name: named(next) });
+    return version;
+  };
+  const people = ["Ada King", "Bea Long", "Cy Moss"];
+  for (let i = 0; i < count; i++) {
+    const [first_name, last_name] = (people[i] ?? `Name ${String(i).padStart(5, "0")}`).split(" ");
+    const main_email = `${first_name}.${last_name}@example.com`.toLowerCase();
+    put(`id-${String(i)}`, { first_name, last_name, main_email, emails: [main_email] } as Contact);
+  }
+  const order = () =>
+    [...saved.values()].sort((a, b) => (a.name < b.name ? -1 : 1)).map((record) => record.id);
+
+  const asked: { list: number; ids: number; read: string[][]; save: string[]; history: number } = {
+    ...{ list: 0, ids: 0, read: [], save: [], history: 0 },
+  };
+  const done = new Map<string, { version: number }>();
+  let offline = false;
+  let deaf = false;
+  /** While it is set, answers to reads wait here. They say what was so when they were asked. */
+  let held: (() => void)[] | undefined;
+  const answer = async <T>(value: T): Promise<T | undefined> => {
+    if (offline) return undefined;
+    if (held) await new Promise<void>((resolve) => held!.push(resolve));
+    return value;
+  };
+  function change(id: string, edit: EditField[], who: { person: string; agent?: string }) {
+    const now = saved.get(id);
+    if (!now) return "missing" as const;
+    const at = (field: string, value: unknown) =>
+      field === "emails"
+        ? (now.emails?.find((e) => e.toLowerCase() === String(value).toLowerCase()) ?? null)
+        : ((now as Record<string, unknown>)[field] ?? null);
+    for (const { field, saw, want } of edit) {
+      const is = at(field, saw ?? want);
+      if (is !== (saw ?? null) && is !== (want ?? null)) return "changed" as const;
+    }
+    const next: Contact = { emails: now.emails };
+    for (const { field, saw, want } of edit)
+      if (field !== "emails") next[field as "first_name"] = want as string;
+      else {
+        next.emails = next.emails?.filter((e) => e !== saw) ?? [];
+        if (want) next.emails = [...next.emails, want as string];
+      }
+    next.main_email ??= edit.some((e) => e.field === "main_email")
+      ? next.emails?.[0]
+      : now.main_email;
+    revision++;
+    const version = put(id, next);
+    const entry = {
+      ...{ entry: "change", revision, version, what: "edited", source: "browser", at: "" },
+      ...{ person: { name: who.person, username: who.person }, agent: who.agent, fields: edit },
+    } as Change;
+    history.set(id, [entry, ...(history.get(id) ?? [])]);
+    return { version };
+  }
+  const requests: Requests = {
+    list: (_, cursor) => {
+      asked.list++;
+      const [from, all] = [Number(cursor ?? 0), order()];
+      const records = all.slice(from, from + 50).map((id) => saved.get(id)!);
+      const next = from + 50 < all.length ? String(from + 50) : null;
+      return answer({ revision, mark: mark(), count: all.length, records, next });
+    },
+    ids: (_, cursor) => {
+      asked.ids++;
+      const [from, all] = [Number(cursor ?? 0), order()];
+      const next = from + 10_000 < all.length ? String(from + 10_000) : null;
+      return answer({ revision, mark: mark(), ids: all.slice(from, from + 10_000), next });
+    },
+    read: (ids) => {
+      asked.read.push(ids);
+      const records = ids.flatMap((id) => saved.get(id) ?? []);
+      return answer({ revision, mark: mark(), records });
+    },
+    save: (operation, _, id, edit) => {
+      asked.save.push(operation);
+      if (offline) return Promise.resolve(undefined);
+      let outcome: ReturnType<typeof change> | undefined = done.get(operation);
+      outcome ??= change(id, edit, { person: "Nora" });
+      if (typeof outcome === "object") done.set(operation, outcome);
+      if (deaf) return Promise.resolve(undefined);
+      return Promise.resolve(
+        typeof outcome === "object" ? outcome : { problem: outcome as Problem },
+      );
+    },
+    history: (id) => {
+      asked.history++;
+      return answer(history.get(id) ?? []);
+    },
+  };
+  const heard = { woken: 0, restored: 0, unsaved: 0 };
+  const records = createRecords([contacts], requests, {
+    restored: () => heard.restored++,
+    unsaved: (count) => (heard.unsaved = count),
+  });
+  records.follow(() => {
+    heard.woken++;
+  });
+  const at = (id: string, column = "name") => ({ kind: "contact", id, column });
+  return {
+    ...{ asked, heard, records, at },
+    list: records.list({ kind: "contact" }),
+    open: async () => {
+      records.list({ kind: "contact" }).show();
+      await wait(0);
+    },
+    /** Somebody else saves. */
+    other(id: string, column: "name" | "email", want: string, agent?: string) {
+      const edit = contacts.columns[column]!.edit(saved.get(id)!, want);
+      return change(id, edit, { person: "Félix", ...(agent && { agent }) });
+    },
+    remove(id: string) {
+      revision++;
+      saved.delete(id);
+      const entry = { entry: "change", revision, fields: [] } as unknown as Change;
+      history.set(id, [entry, ...(history.get(id) ?? [])]);
+    },
+    saved: (id: string) => saved.get(id),
+    /** The answer to the request that follows changes. */
+    async news(many = false) {
+      const point = records.point()!;
+      const changed = [...history].flatMap(([id, entries]) =>
+        entries.some((e) => e.revision > point.revision) ? [{ kind: "contact", id }] : [],
+      );
+      const known = point.mark === mark(point.revision);
+      const news: News = {
+        ...{ revision, mark: mark(), known },
+        ...{ changed: many ? [] : changed, many: many ? ["contact"] : [] },
+      };
+      records.hear(point, news);
+      await settled();
+    },
+    copy: () => ({ revision, saved: new Map(saved), history: new Map(history), life }),
+    restore(copy: { revision: number; saved: typeof saved; history: typeof history }) {
+      ({ revision, saved, history } = copy);
+      revision++;
+      life = "second";
+      done.clear();
+    },
+    offline: (is: boolean) => void (offline = is),
+    /** Saves are done, and nobody hears of it. */
+    deaf: (is: boolean) => void (deaf = is),
+    hold: () => void (held = []),
+    /** Let the held answers arrive, the last one first. */
+    async release() {
+      const all = held!.reverse();
+      held = undefined;
+      all.forEach((go) => go());
+      await settled();
+    },
+    async edit(id: string, column: string, text: string) {
+      records.type(at(id, column), text);
+      records.leave(at(id, column));
+      await settled();
+    },
+  };
+}
+
+test("an edit shows at once, is saved, and shows what was saved then", async () => {
+  const p = page();
+  await p.open();
+  expect(p.list.get()).toEqual({ ids: ["id-0", "id-1", "id-2"], count: 3, failed: false });
+  expect(p.heard.woken).toBe(1);
+  p.records.type(p.at("id-0"), "Ada Lovelace");
+  expect(p.records.cell(p.at("id-0"))).toMatchObject({ text: "Ada Lovelace", state: "typing" });
+  expect(p.heard.unsaved).toBe(1);
+  p.records.leave(p.at("id-0"));
+  expect(p.records.cell(p.at("id-0"))).toMatchObject({ text: "Ada Lovelace", state: "saving" });
+  await settled();
+  expect(p.saved("id-0")).toMatchObject({ first_name: "Ada", last_name: "Lovelace" });
+  expect(p.records.cell(p.at("id-0"))).toMatchObject({
+    text: "Ada Lovelace",
+    saved: "Ada Lovelace",
+  });
+  expect(p.records.cell(p.at("id-0")).state).toBeUndefined();
+  expect([p.heard.unsaved, p.records.get("id-0")!.version]).toEqual([0, 2]);
+});
+
+test("whoever only opens a cell changes nothing, and Escape forgets the text", async () => {
+  const p = page();
+  await p.open();
+  await p.edit("id-0", "name", "Ada King ");
+  p.records.type(p.at("id-0"), "Oops");
+  p.records.cancel(p.at("id-0"));
+  await settled();
+  expect(p.asked.save).toEqual([]);
+  expect([p.records.cell(p.at("id-0")).text, p.heard.unsaved]).toEqual(["Ada King", 0]);
+});
+
+test("two people who change the two parts of a name keep both", async () => {
+  const p = page();
+  await p.open();
+  p.records.type(p.at("id-0"), "Ada Lovelace");
+  p.other("id-0", "name", "Eva King");
+  await p.news();
+  expect(p.records.cell(p.at("id-0")).state).toBe("typing");
+  p.records.leave(p.at("id-0"));
+  await settled();
+  expect(p.records.cell(p.at("id-0"))).toMatchObject({
+    text: "Eva Lovelace",
+    saved: "Eva Lovelace",
+  });
+});
+
+test("a conflict shows while somebody types, says who it was, and stays until they choose", async () => {
+  const p = page();
+  await p.open();
+  p.records.type(p.at("id-0", "email"), "ada@new.example");
+  p.other("id-0", "email", "king@example.com", "Codex");
+  await p.news();
+  const cell = () => p.records.cell(p.at("id-0", "email"));
+  expect(cell()).toMatchObject({ text: "ada@new.example", saved: "king@example.com" });
+  await settled();
+  expect(cell()).toMatchObject({ state: "conflict", who: "Codex for Félix" });
+  p.records.leave(p.at("id-0", "email"));
+  await settled();
+  expect(cell()).toMatchObject({
+    text: "ada@new.example",
+    state: "conflict",
+    who: "Codex for Félix",
+  });
+  expect([p.asked.save.length, p.asked.history, p.heard.unsaved]).toEqual([0, 1, 1]);
+  p.records.keepMine(p.at("id-0", "email"));
+  await settled();
+  expect(cell()).toEqual({ text: "ada@new.example", saved: "ada@new.example" });
+  expect(p.saved("id-0")!.emails).toEqual(["ada@new.example"]);
+});
+
+test("a conflict that only the server knows of has both values too", async () => {
+  const p = page();
+  await p.open();
+  p.other("id-0", "name", "Ada Byron");
+  await p.edit("id-0", "name", "Ada Lovelace");
+  const cell = () => p.records.cell(p.at("id-0"));
+  expect(cell()).toMatchObject({ text: "Ada Lovelace", saved: "Ada Byron", state: "conflict" });
+  await settled();
+  expect(cell().who).toBe("Félix");
+  p.records.useSaved(p.at("id-0"));
+  expect(cell()).toEqual({ text: "Ada Byron", saved: "Ada Byron" });
+  expect([p.saved("id-0")!.name, p.heard.unsaved]).toEqual(["Ada Byron", 0]);
+});
+
+test("Keep mine goes on typing, and a third value is another conflict", async () => {
+  const p = page();
+  await p.open();
+  p.records.type(p.at("id-0"), "Ada Lovelace");
+  p.other("id-0", "name", "Ada Byron");
+  await p.news();
+  p.records.keepMine(p.at("id-0"));
+  expect(p.records.cell(p.at("id-0"))).toMatchObject({ text: "Ada Lovelace", state: "typing" });
+  p.other("id-0", "name", "Ada Noel");
+  await p.news();
+  expect(p.records.cell(p.at("id-0"))).toMatchObject({ saved: "Ada Noel", state: "conflict" });
+});
+
+test("a lost answer is asked again as the same operation and saved once", async () => {
+  const p = page();
+  await p.open();
+  p.deaf(true);
+  await p.edit("id-0", "name", "Ada Lovelace");
+  expect(p.records.cell(p.at("id-0"))).toMatchObject({ text: "Ada Lovelace", state: "unknown" });
+  expect(p.heard.unsaved).toBe(1);
+  // Somebody changes it after that. It does not look like a conflict, because it was saved before.
+  p.other("id-0", "name", "Ada Noel");
+  await p.news();
+  p.deaf(false);
+  await p.news();
+  expect(new Set(p.asked.save).size).toBe(1);
+  expect(p.asked.save.length).toBe(3);
+  expect(p.records.cell(p.at("id-0"))).toEqual({ text: "Ada Noel", saved: "Ada Noel" });
+});
+
+test("edits to one record wait for each other, and the last text in a cell counts", async () => {
+  const p = page();
+  await p.open();
+  for (const name of ["Ada One", "Ada Two", "Ada Three"]) {
+    p.records.type(p.at("id-0"), name);
+    p.records.leave(p.at("id-0"));
+  }
+  p.records.type(p.at("id-0", "email"), "ada@new.example");
+  p.records.leave(p.at("id-0", "email"));
+  await settled();
+  expect(p.saved("id-0")).toMatchObject({ name: "Ada Three", main_email: "ada@new.example" });
+  expect(p.asked.save.length).toBe(3);
+  expect(p.heard.unsaved).toBe(0);
+});
+
+/** Runs the list again while its answer is held, and lets a later read overtake it. */
+async function overtaken(p: ReturnType<typeof page>, act: () => void) {
+  await p.open();
+  p.records.show(["id-0"]);
+  p.other("id-0", "name", "Ada One");
+  await p.news();
+  p.hold();
+  await wait(2000);
+  expect(p.asked.list).toBe(2);
+  act();
+  await p.news();
+  await p.release();
+}
+test("an older answer never replaces a newer one", async () => {
+  const p = page();
+  await overtaken(p, () => p.other("id-0", "name", "Ada Two"));
+  expect(p.records.cell(p.at("id-0")).text).toBe("Ada Two");
+});
+
+test("a record that is gone stays gone, also for an answer from before", async () => {
+  const p = page();
+  await overtaken(p, () => p.remove("id-0"));
+  expect(p.records.get("id-0")).toBeUndefined();
+});
+
+test("news of many changes reads only what is in sight, the rest when it comes into sight", async () => {
+  const p = page(300);
+  await p.open();
+  const ids = p.list.get().ids;
+  expect([p.asked.list, p.asked.ids, ids.length]).toEqual([1, 1, 300]);
+  let hide = p.records.show(ids.slice(0, 120));
+  await settled();
+  // The first 50 came with the list.
+  expect(p.asked.read.map((r) => r.length)).toEqual([70]);
+  for (const id of ids) p.other(id, "name", `New ${id}`);
+  await p.news(true);
+  expect(p.asked.read.slice(1).map((r) => r.length)).toEqual([100, 20]);
+  await p.news(true);
+  expect(p.asked.read.length).toBe(3);
+  hide();
+  hide = p.records.show(ids.slice(110, 130));
+  await settled();
+  expect(p.asked.read[3]!.length).toBe(10);
+  expect(p.records.cell(p.at(ids[125]!)).text).toBe(`New ${ids[125]!}`);
+  hide();
+});
+
+test("a list runs again after two seconds at the earliest, and holds still while it has to", async () => {
+  const p = page();
+  await p.open();
+  p.records.show(["id-0"]);
+  p.other("id-0", "name", "Zoe King");
+  await p.news();
+  expect(p.records.cell(p.at("id-0")).text).toBe("Zoe King");
+  await wait(1900);
+  expect([p.asked.list, p.list.get().ids[0]]).toEqual([1, "id-0"]);
+  const letGo = p.list.hold();
+  await wait(200);
+  expect([p.asked.list, p.list.get().ids[0]]).toEqual([2, "id-0"]);
+  letGo();
+  expect(p.list.get().ids).toEqual(["id-1", "id-2", "id-0"]);
+  await wait(60_000);
+  expect(p.asked.list).toBe(2);
+});
+
+test("beyond 10,000 more IDs come when somebody gets there", async () => {
+  const p = page(20_100);
+  await p.open();
+  expect([p.list.get().ids.length, p.list.get().count]).toEqual([10_050, 20_100]);
+  await p.list.reach(100);
+  expect(p.asked.ids).toBe(1);
+  await p.list.reach(10_040);
+  await p.list.reach(20_040);
+  expect([p.list.get().ids.length, p.asked.ids]).toEqual([20_100, 3]);
+});
+
+test("a restored database starts anew, and unsaved text stays with its person", async () => {
+  const p = page();
+  await p.open();
+  p.records.show(["id-0", "id-1", "id-2"]);
+  const copy = p.copy();
+  await p.edit("id-2", "name", "Cy Saved");
+  p.other("id-1", "name", "Bea Gone");
+  await p.news();
+  p.records.type(p.at("id-0"), "Ada Typed");
+  p.offline(true);
+  await p.edit("id-1", "email", "bea@new.example");
+  p.restore(copy);
+  p.offline(false);
+  await p.news();
+  await wait(0);
+  expect(p.heard.restored).toBe(1);
+  const texts = ["id-0", "id-1", "id-2"].map((id) => p.records.get(id)!.name);
+  expect(texts).toEqual(["Ada King", "Bea Long", "Cy Moss"]);
+  expect(p.records.cell(p.at("id-0"))).toMatchObject({ text: "Ada Typed", state: "typing" });
+  const cell = p.records.cell(p.at("id-1", "email"));
+  expect(cell).toMatchObject({ text: "bea@new.example", state: "refused", problem: "restored" });
+  // Nothing goes there by itself.
+  await p.news();
+  await wait(60_000);
+  expect(p.saved("id-1")!.main_email).toBe("bea.long@example.com");
+  p.records.keepMine(p.at("id-1", "email"));
+  await settled();
+  expect(p.saved("id-1")!.main_email).toBe("bea@new.example");
+});
+
+test("an answer from before a restore changes nothing after it", async () => {
+  const p = page();
+  await p.open();
+  p.records.show(["id-0"]);
+  const copy = p.copy();
+  p.other("id-0", "name", "Ada Gone");
+  p.hold();
+  await p.news();
+  p.restore(copy);
+  const point = p.records.point();
+  p.records.hear(point, {
+    ...{ revision: 2, mark: "second 2", known: false },
+    changed: [],
+    many: [],
+  });
+  await settled();
+  await p.release();
+  await wait(0);
+  expect(p.records.cell(p.at("id-0")).text).toBe("Ada King");
+});
+
+test.each([
+  ["Mary Ann", "Lee", "Mary Ann Leeds", [["last_name", "Lee", "Leeds"]]],
+  ["Mary Ann", "Lee", "Maria Ann Lee", [["first_name", "Mary Ann", "Maria Ann"]]],
+  ["Ada", "King", "Ada Mary King", [["last_name", "King", "Mary King"]]],
+  [
+    "Ada",
+    "King",
+    "Eva  Long",
+    [
+      ["first_name", "Ada", "Eva"],
+      ["last_name", "King", "Long"],
+    ],
+  ],
+  ["Ada", "King", "Ada", [["last_name", "King", null]]],
+  ["Ada", undefined, "Ada King", [["last_name", null, "King"]]],
+  [
+    "Ada",
+    "King",
+    " ",
+    [
+      ["first_name", "Ada", null],
+      ["last_name", "King", null],
+    ],
+  ],
+])("the name %s %s becomes %s", (first_name, last_name, want, edits) => {
+  const saw = { kind: "contact", id: "a", version: 1, name: "", first_name, last_name };
+  const found = contacts.columns.name!.edit(saw, want);
+  expect(found.map((e) => [e.field, e.saw, e.want])).toEqual(edits);
+});
+test.each([
+  [
+    "a@x.example",
+    ["a@x.example", "b@x.example"],
+    "B@x.example",
+    [
+      ["emails", "a@x.example", null],
+      ["emails", "b@x.example", "B@x.example"],
+      ["main_email", "a@x.example", "B@x.example"],
+    ],
+  ],
+  [
+    "a@x.example",
+    ["a@x.example"],
+    "A@x.example",
+    [
+      ["emails", "a@x.example", "A@x.example"],
+      ["main_email", "a@x.example", "A@x.example"],
+    ],
+  ],
+  [
+    "a@x.example",
+    ["a@x.example"],
+    "",
+    [
+      ["emails", "a@x.example", null],
+      ["main_email", "a@x.example", null],
+    ],
+  ],
+  [
+    undefined,
+    undefined,
+    "a@x.example",
+    [
+      ["emails", null, "a@x.example"],
+      ["main_email", null, "a@x.example"],
+    ],
+  ],
+])("the address %s of %s becomes %s", (main_email, emails, want, edits) => {
+  const saw = { kind: "contact", id: "a", version: 1, name: "", main_email, emails };
+  const found = contacts.columns.email!.edit(saw, want);
+  expect(found.map((e) => [e.field, e.saw, e.want])).toEqual(edits);
+});

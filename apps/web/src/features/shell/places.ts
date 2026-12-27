@@ -1,4 +1,4 @@
-import { BookOpen, Flag, Home, Keyboard } from "lucide-react";
+import { BookOpen, ContactRound, Flag, Home, Keyboard } from "lucide-react";
 
 import type { Place } from "@/lib/place";
 
@@ -9,6 +9,11 @@ export const places = {
     title: "Get started",
     icon: Flag,
     description: "Add the apps you use and invite a teammate.",
+  },
+  "crm-contacts": {
+    title: "Contacts",
+    icon: ContactRound,
+    description: "Everyone your team knows.",
   },
   help: {
     title: "Getting around",
@@ -28,7 +33,8 @@ export const places = {
  */
 export type Section = { title: string; pages: readonly (keyof typeof places)[] };
 export const help: Section = { title: "Help", pages: ["help", "shortcuts"] };
-const sections = [help];
+export const crm: Section = { title: "CRM", pages: ["crm-contacts"] };
+const sections = [crm, help];
 export function sectionOf(place: Place) {
   for (const section of sections) {
     const page = section.pages.find((one) => one === place);

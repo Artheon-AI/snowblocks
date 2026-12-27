@@ -1,0 +1,83 @@
+import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
+
+import { privateRequest } from "@/lib/api";
+import { knownRefusal } from "@/lib/refusal";
+import type { Requests } from "./types";
+
+type Schemas = components["schemas"];
+
+/** What the engine asks one server for, as one membership. */
+export function requestsOf(
+  client: SnowblocksApiClient,
+  workspace: Schemas["WorkspaceContext"],
+  /** The server refused to say something. The request that follows changes learns why. */
+  refused: () => void,
+): Requests {
+  const options = (ms: number) => ({
+    ...privateRequest,
+    signal: AbortSignal.timeout(ms),
+    params: { path: { workspace_id: workspace.workspace_id } },
+  });
+  /** The answer, or nothing when there is none. */
+  async function reading<T>(request: Promise<{ data?: T; response: Response }>) {
+    try {
+      const { data, response } = await request;
+      if (!data && !response.ok) refused();
+      return data;
+    } catch {
+      return undefined;
+    }
+  }
+  const from = (cursor?: string) => (cursor === undefined ? {} : { cursor });
+  return {
+    list: (query, cursor) =>
+      reading(
+        client.POST("/api/workspaces/{workspace_id}/records/list", {
+          ...options(10_000),
+          body: { workspace, ...query, ...from(cursor) },
+        }),
+      ),
+    ids: (query, cursor) =>
+      reading(
+        client.POST("/api/workspaces/{workspace_id}/records/ids", {
+          ...options(10_000),
+          body: { workspace, ...query, ...from(cursor) },
+        }),
+      ),
+    read: (ids) =>
+      reading(
+        client.POST("/api/workspaces/{workspace_id}/records/read", {
+          ...options(10_000),
+          body: { workspace, ids },
+        }),
+      ),
+    async history(id) {
+      const history = await reading(
+        client.POST("/api/workspaces/{workspace_id}/records/history", {
+          ...options(10_000),
+          body: { workspace, id },
+        }),
+      );
+      return history?.entries;
+    },
+    async save(operation_id, kind, id, edit) {
+      try {
+        const answer = await client.POST("/api/workspaces/{workspace_id}/records/save", {
+          ...options(15_000),
+          body: { workspace, operation_id, records: [{ kind, id, edit }] },
+        });
+        if (answer.data) return { version: answer.data.records[0]!.version };
+        const problem = knownRefusal(answer);
+        if (!problem) return undefined;
+        const first =
+          answer.error && "problems" in answer.error ? answer.error.problems[0] : undefined;
+        if (first) return { problem: first.reason, has: first.has ?? undefined };
+        refused();
+        return { problem };
+      } catch {
+        // Nobody answered.
+        return undefined;
+      }
+    },
+  };
+}

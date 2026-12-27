@@ -6,7 +6,7 @@ import { worksIn, type Work } from "./work";
 /** How many changes are not known to be saved, by membership. */
 export type Unfinished = Record<string, number>;
 
-const count = ({ edits, rail }: Work) => edits.length + rail.acts.length;
+const count = ({ edits, rail, unsaved }: Work) => edits.length + rail.acts.length + unsaved;
 /** The same for every instance that has one of these caches. */
 export function useUnfinished(caches: QueryClient[]) {
   const text = useSyncExternalStore(

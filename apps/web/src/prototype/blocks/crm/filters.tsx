@@ -336,7 +336,7 @@ function Condition({
               aria-pressed={way.on}
               onClick={() => change({ ...filter, ...way.to })}
               className={cn(
-                "h-6 rounded-md px-1.5 text-xs text-text-2 outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring max-sm:h-9 max-sm:px-2.5",
+                "h-(--ctl-xs) rounded-md px-1.5 text-xs text-text-2 outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring max-sm:h-9 max-sm:px-2.5",
                 way.on && "bg-(--wash-press) font-medium text-foreground hover:bg-(--wash-press)",
               )}
             >
@@ -382,7 +382,7 @@ function Group({
             type="button"
             aria-pressed={(filter.match ?? "any") === match}
             onClick={() => change({ ...filter, match })}
-            className="h-6 rounded-md px-1.5 text-xs text-text-2 outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-(--wash-press) aria-pressed:font-medium aria-pressed:text-foreground"
+            className="h-(--ctl-xs) rounded-md px-1.5 text-xs text-text-2 outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-(--wash-press) aria-pressed:font-medium aria-pressed:text-foreground"
           >
             {match === "any" ? "Any of these" : "All of these"}
           </button>
@@ -633,7 +633,7 @@ export function FilterChips({ data, kind, listId, filters, match = "all", onChan
                   : "Or: any of these is enough. Change to and"
               }
               onClick={() => onChange(filters, match === "all" ? "any" : "all")}
-              className="h-6 shrink-0 rounded-md px-1.5 text-text-2 outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-(--ctl-xs) shrink-0 rounded-md px-1.5 text-text-2 outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             >
               {match === "all" ? "and" : "or"}
             </button>

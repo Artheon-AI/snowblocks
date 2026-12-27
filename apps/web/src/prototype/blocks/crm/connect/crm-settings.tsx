@@ -120,7 +120,7 @@ export function Statuses({ locked }: Part) {
     recordsOf(data, "company").filter((rec) => statusOf(data, rec) === id).length;
   if (locked)
     return (
-      <Section title="Statuses of a company">
+      <Section title="Company statuses">
         <List>
           {statuses.map((status) => (
             <ListRow key={status.id} title={status.name} inline>
@@ -131,7 +131,7 @@ export function Statuses({ locked }: Part) {
       </Section>
     );
   return (
-    <Section title="Statuses of a company">
+    <Section title="Company statuses">
       <div className="py-(--space-3) [&_legend]:sr-only">
         <OptionsEditor
           legend="Status"
@@ -212,7 +212,7 @@ export function ImportExport({ locked }: Part) {
                 note={`${agoLabel(run.at)}, ${String(run.made)} added, ${String(run.updated)} changed`}
               >
                 {run.undone ? (
-                  <span className="text-text-2">Taken back</span>
+                  <span className="text-text-2">Undone</span>
                 ) : (
                   !locked && (
                     <Button variant="ghost" onClick={() => setBack(run)}>
@@ -269,14 +269,14 @@ export function ImportExport({ locked }: Part) {
       </Section>
       {back && (
         <Question
-          title={`Take back ${back.file}?`}
+          title={`Undo the import of ${back.file}?`}
           text={`What it added goes to the trash${back.updated > 0 ? `, and ${String(back.updated)} changed records get their old values back` : ""}.`}
-          action="Take back"
+          action="Undo import"
           destructive
           close={() => setBack(undefined)}
           onConfirm={() => {
             undoImport(back.id);
-            toast(`${back.file} is taken back`);
+            toast(`The import of ${back.file} is undone`);
             setBack(undefined);
           }}
         />

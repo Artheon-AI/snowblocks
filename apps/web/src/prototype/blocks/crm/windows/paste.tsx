@@ -75,7 +75,7 @@ export function PasteWindow({ ask }: { ask: Ask }) {
       />
       {columns > 1 && (
         <div className="flex items-center justify-between gap-3 rounded-lg bg-(--wash) py-1.5 pr-1.5 pl-3">
-          <span>These rows have headings.</span>
+          <span>The first row has headings</span>
           <Button
             type="button"
             variant="outline"

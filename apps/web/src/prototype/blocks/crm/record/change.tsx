@@ -13,15 +13,15 @@ import { KIND_NAME, recordIn, same, undoEntry, type Data, type Entry, type Rec }
 import { fieldAt } from "../schema";
 import { textOf } from "../values";
 
-function whatIt(data: Data, entry: Entry, it: ReactNode): ReactNode {
+function whatIt(data: Data, entry: Entry, it: ReactNode, other: boolean): ReactNode {
   const rec = data.records[entry.ref];
   switch (entry.what) {
     case "created":
-      return entry.who.type === "import" ? <>brought {it} in</> : <>added {it}</>;
+      return entry.who.type === "import" ? <>imported {it}</> : <>added {it}</>;
     case "deleted":
       return <>moved {it} to the trash</>;
     case "restored":
-      return <>brought {it} back from the trash</>;
+      return <>restored {it} from the trash</>;
     case "merged":
       return (
         <>
@@ -37,25 +37,38 @@ function whatIt(data: Data, entry: Entry, it: ReactNode): ReactNode {
     case "unlisted":
       return (
         <>
-          took {it} out of {entry.text ?? "a list"}
+          removed {it} from {entry.text ?? "a list"}
         </>
       );
     case "block":
       return entry.text;
     case "changed": {
       const field = rec && entry.field ? fieldAt(data, rec.kind, entry.field) : undefined;
-      if (!field) return "changed a field that is gone";
+      if (!field) return "changed a deleted field";
       const [from, to] = [textOf(data, field, entry.from), textOf(data, field, entry.to)];
+      const now = <span className="text-foreground">{to}</span>;
+      if (entry.field === "stage" && to)
+        return (
+          <>
+            moved {it}
+            {from && ` from ${from}`} to {now}
+          </>
+        );
       const name = entry.field === "name" ? "name" : field.name.toLowerCase();
-      if (!to) return `emptied the ${name}${from ? `, which was ${from}` : ""}`;
+      const whose = other && <> of {it}</>;
+      if (!to)
+        return (
+          <>
+            cleared the {name}
+            {whose}
+            {from && `, which was ${from}`}
+          </>
+        );
       return (
         <>
-          {entry.field === "stage"
-            ? "moved the stage"
-            : from
-              ? `changed the ${name}`
-              : `set the ${name}`}
-          {from && ` from ${from}`} to <span className="text-foreground">{to}</span>
+          {from ? "changed" : "set"} the {name}
+          {whose}
+          {from && ` from ${from}`} to {now}
         </>
       );
     }
@@ -68,18 +81,12 @@ export function Sentence({ data, rec, entry }: { data: Data; rec: Rec; entry: En
   const other = name && (
     <RecordLink to={entry.ref} mark={false} className="inline align-baseline text-foreground" />
   );
-  const joined = entry.what === "changed" ? "of" : entry.what === "block" ? "for" : undefined;
   return (
     <>
       <span className={cn(entry.undone && "line-through decoration-text-3")}>
         <b>{whoName(entry.who)}</b>{" "}
-        {whatIt(data, entry, other || `this ${KIND_NAME[rec.kind].one}`)}
-        {other && joined && !entry.text?.includes(name) && (
-          <>
-            {" "}
-            {joined} {other}
-          </>
-        )}
+        {whatIt(data, entry, other || `this ${KIND_NAME[rec.kind].one}`, !!other)}
+        {other && entry.what === "block" && !entry.text?.includes(name) && <> for {other}</>}
       </span>
       {entry.undone && (
         <span className="text-text-3">

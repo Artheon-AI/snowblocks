@@ -429,7 +429,7 @@ export function planOf(
         const value =
           field.id === "domain" ? (domainIn(said) ?? undefined) : readCell(data, field, said);
         if (value === undefined) {
-          if (field.type === "email") wrong = `“${text}” is no email address`;
+          if (field.type === "email") wrong = `“${text}” is not an email address`;
           else lose(field.name, text);
         } else if (path.startsWith("list.")) own[path.slice(5)] = value;
         else values[path] = value;

@@ -52,7 +52,7 @@ function sourceOf(who: Who, changed: boolean): string {
   return `${changed && who.type !== "block" ? "Changed by" : HOW[who.type]} ${whoName(who)}`;
 }
 const WORKED: Record<string, string> = {
-  value: "Added up from the open deals",
+  value: "The sum of its open deals",
   created: "The day it was added",
   closed: "The day it was won or lost",
   lostIn: "The stage it stood in before",
@@ -127,7 +127,7 @@ export function FieldMenu({
             aria-label={`More about ${field.name.toLowerCase()}`}
             title="History and more"
             className={cn(
-              "absolute top-1/2 right-0.5 grid size-6 -translate-y-1/2 place-items-center rounded-md bg-panel text-icon opacity-0 outline-none group-hover/fact:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring aria-expanded:opacity-100",
+              "absolute top-1/2 right-0.5 grid size-(--ctl-xs) -translate-y-1/2 place-items-center rounded-md bg-panel text-icon opacity-0 outline-none group-hover/fact:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring aria-expanded:opacity-100",
               // On a phone there is no hovering.
               "pointer-coarse:opacity-70",
             )}
@@ -142,7 +142,7 @@ export function FieldMenu({
             <>
               <Calculator className="mt-0.5 size-4 shrink-0 text-icon" aria-hidden />
               <p className="text-pretty text-text-2">
-                {WORKED[path] ?? "Worked out from mail and meetings"}
+                {WORKED[path] ?? "Calculated from mail and meetings"}
               </p>
             </>
           ) : empty && !first ? (
@@ -194,7 +194,7 @@ export function FieldMenu({
                 <li key={one.id} className="group/old flex items-start gap-2 rounded-md px-2 py-1">
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-2 break-words">
-                      {textOf(data, field, one.from) || "Something that is gone"}
+                      {textOf(data, field, one.from) || "Deleted"}
                     </span>
                     <span className="block truncate text-xs text-text-3">
                       Until {agoLabel(one.at).toLowerCase()}, {whoName(one.who)}
@@ -212,10 +212,10 @@ export function FieldMenu({
                             setField(rec.ref, path, one.from),
                           );
                       }}
-                      className="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs text-text-2 outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                      className="flex h-(--ctl-xs) shrink-0 items-center gap-1 rounded-md px-1.5 text-xs text-text-2 outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <RotateCcw className="size-3" />
-                      Use this
+                      Restore
                     </button>
                   )}
                 </li>

@@ -58,7 +58,7 @@ export function Deals() {
             data-changes
             size="sm"
             aria-label="New deal"
-            className="ml-1 @max-lg:w-(--ctl-sm) @max-lg:px-0"
+            className="ml-1 @max-lg:w-(--ctl-sm) @max-lg:px-0 @max-lg:has-data-[icon=inline-start]:pl-0"
             onClick={start}
           >
             <Plus data-icon="inline-start" />

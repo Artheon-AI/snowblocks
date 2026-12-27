@@ -23,14 +23,14 @@ export function ListWindow({ ask }: { ask: Ask }) {
   if (there)
     return (
       <ListForm
-        title="Change the list"
+        title="Edit list"
         submit="Save"
         name={there.name}
         stages={there.stages}
         used={(id) => there.entries.filter((entry) => entry.stage === id).length}
         onSave={(name, stages) => {
           closeOverlay();
-          told(`${name} is changed`, setList(there.id, { name, stages }));
+          told(`${name} is saved`, setList(there.id, { name, stages }));
         }}
       />
     );
@@ -166,7 +166,7 @@ function ListForm({
           className="-mt-(--space-2) -ml-2 self-start font-normal text-text-2"
         >
           <ArrowLeft data-icon="inline-start" />
-          {template?.id === "scratch" ? "Start from something" : "Start from something else"}
+          {template?.id === "scratch" ? "Start with something" : "Start with something else"}
         </Button>
       )}
       <TextField
@@ -183,7 +183,7 @@ function ListForm({
       />
       {template && !fixed && (
         <Segments
-          legend="Of"
+          legend="List of"
           value={of}
           onChange={setOf}
           options={[
@@ -215,9 +215,9 @@ function ListForm({
                 {field.name}
                 <button
                   type="button"
-                  aria-label={`Leave out ${field.name}`}
+                  aria-label={`Remove ${field.name}`}
                   onClick={() => setFields(fields.filter((one) => one !== field))}
-                  className="grid size-5 place-items-center rounded-md text-icon outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  className="grid h-full w-5 place-items-center rounded-md text-icon outline-none hover:text-foreground max-sm:w-9 focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <X className="size-3" />
                 </button>

@@ -111,7 +111,7 @@ export function Lines({
                 type="button"
                 role="checkbox"
                 aria-checked={on}
-                aria-label={`Tick ${rec.name}`}
+                aria-label={`Select ${rec.name}`}
                 onClick={() => tick(rec.ref)}
                 className="grid w-14 shrink-0 place-items-center pl-2 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               >

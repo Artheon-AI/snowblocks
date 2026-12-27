@@ -58,8 +58,8 @@ export function useCrmInbox(): InboxItem[] {
         title: "Connect Google again",
         summary: "New mail and meetings are missing since yesterday.",
         body: [
-          "Google took back the permission of mara@tidewater.example, which happens after a new password.",
-          "What was read before is still there. Once you connect again, the days between are read too.",
+          "Google ended the connection to mara@tidewater.example. This happens after a new password.",
+          "Your mail so far is still here. Once you connect again, the days between come in too.",
         ],
         when: "Yesterday",
         day: "Yesterday",
@@ -90,7 +90,7 @@ export function useCrmInbox(): InboxItem[] {
         title: `${name.split(" ")[0] ?? name} asks to read “${first.subject}”`,
         summary: `${String(mails.length)} ${mails.length === 1 ? "email" : "emails"} with ${recordIn(data, contact)?.name ?? "a contact"}`,
         body: [
-          "Colleagues see who wrote and when, and the subject. The text is yours until you open it.",
+          "Colleagues see who wrote and when, and the subject. Only you can read the text until you share it.",
         ],
         when: "09:48",
         day: "Today",

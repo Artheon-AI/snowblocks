@@ -59,8 +59,8 @@ export function Stepper({ of: ref, page = false }: { of: string; page?: boolean 
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label="The one before"
-        title="The one before  K"
+        aria-label="Previous"
+        title="Previous  K"
         disabled={index === 0}
         onClick={() => step(-1)}
       >
@@ -69,8 +69,8 @@ export function Stepper({ of: ref, page = false }: { of: string; page?: boolean 
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label="The next one"
-        title="The next one  J"
+        aria-label="Next"
+        title="Next  J"
         disabled={index === row.refs.length - 1}
         onClick={() => step(1)}
       >

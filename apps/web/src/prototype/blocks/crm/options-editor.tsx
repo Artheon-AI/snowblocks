@@ -39,7 +39,7 @@ export function PickTone({
             type="button"
             aria-label={`Colour of ${label}: ${TONE_NAME[value]}`}
             title="Colour"
-            className="grid size-6 shrink-0 place-items-center rounded-md outline-none hover:bg-(--wash-on) focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on)"
+            className="grid size-(--ctl-xs) shrink-0 place-items-center rounded-md outline-none hover:bg-(--wash-on) focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on)"
           />
         }
       >
@@ -212,8 +212,10 @@ export function OptionsEditor<T extends Stage>({
                   more(index + 1, names);
                 }}
               />
-              {many > 0 && (
-                <span className="shrink-0 pl-1 text-xs text-text-3 tabular-nums">{many}</span>
+              {options.some((one) => used(one.id) > 0) && (
+                <span className="min-w-7 shrink-0 text-right text-xs text-text-3 tabular-nums">
+                  {many > 0 && many}
+                </span>
               )}
               <Button
                 type="button"

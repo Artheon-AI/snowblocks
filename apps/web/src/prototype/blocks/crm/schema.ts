@@ -118,10 +118,10 @@ const FIELDS: Record<Kind, (config: Config) => Field[]> = {
     field("type", "Type", "select", { options: dealTypes, width: 128 }),
     field("source", "Source", "select", { options: sources, width: 112 }),
     field("days", "Days in stage", "days", { computed: true, width: 112 }),
-    field("weighted", "Weighted value", "money", { computed: true, width: 124 }),
+    field("weighted", "Expected value", "money", { computed: true, width: 124 }),
     field("pausedUntil", "Paused until", "date", { width: 120 }),
     field("lostReason", "Lost because", "select", { options: lostReasons, width: 150 }),
-    field("lostNote", "Note on the loss", "long", { width: 220 }),
+    field("lostNote", "Note on losing", "long", { width: 220 }),
     field("lostIn", "Lost in", "status", {
       options: stages.filter((stage) => !stage.end),
       computed: true,
@@ -203,8 +203,8 @@ export const euro = (value: number): string =>
 export const euroShort = (value: number): string =>
   value >= 1_000_000
     ? `${currency}${(value / 1_000_000).toFixed(1).replace(/\.0$/, "")}m`
-    : value >= 10_000
-      ? `${currency}${(value / 1000).toFixed(value % 1000 < 50 ? 0 : 1)}k`
+    : value >= 1000
+      ? `${currency}${(value / 1000).toFixed(1).replace(/\.0$/, "")}k`
       : euro(value);
 
 // ---------------------------------------------------------------- ready-made views

@@ -37,7 +37,7 @@ export function ImportsWindow() {
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate font-medium">{run.file}</span>
                 <span className="truncate text-text-2">
-                  {run.undone ? "Taken back" : said(run)}, {agoLabel(run.at).toLowerCase()}
+                  {run.undone ? "Undone" : said(run)}, {agoLabel(run.at).toLowerCase()}
                 </span>
               </span>
               {!run.undone && (
@@ -71,9 +71,9 @@ export function ImportsWindow() {
       {asking && (
         <Question
           over
-          title={`Take back ${asking.file}?`}
-          text={`The ${String(asking.made)} it brought go away${asking.updated > 0 ? `, and ${String(asking.updated)} get their old values back` : ""}. What somebody changed since stays.`}
-          action="Take it back"
+          title={`Undo the import of ${asking.file}?`}
+          text={`${asking.made === 1 ? "1 new record goes" : `${String(asking.made)} new records go`} to the trash${asking.updated > 0 ? `, and ${String(asking.updated)} get their old values back` : ""}. Anything changed since then stays.`}
+          action="Undo import"
           destructive
           close={() => setAsking(null)}
           onConfirm={() => {

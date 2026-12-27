@@ -84,14 +84,14 @@ function ShareRows({ label }: { label: string }) {
         />
       </SettingRow>
       {opened > 0 && share !== "all" && (
-        <SettingRow label="Conversations you opened to them">
+        <SettingRow label="Conversations you shared">
           <span className="text-text-2 tabular-nums">{opened}</span>
           <Button
             variant="outline"
             size="sm"
             onClick={() => told("Only you can read your mail again", closeOpened(data))}
           >
-            Close all
+            Stop sharing
           </Button>
         </SettingRow>
       )}
@@ -237,8 +237,8 @@ export const AutomationServers = () => (
 // ---------------------------------------------------------------- the CRM's own page
 
 const BECOMES: { value: Becomes; label: string }[] = [
-  { value: "met", label: "Those we wrote to or met" },
-  { value: "writes", label: "Everyone who writes" },
+  { value: "met", label: "Everyone we wrote to or met" },
+  { value: "writes", label: "Everyone who writes to us" },
   { value: "nobody", label: "Nobody" },
 ];
 
@@ -270,7 +270,7 @@ export function CrmMail() {
       )}
       <Section title="New contacts">
         <List>
-          <SettingRow id="mail-becomes" label="Becomes a contact">
+          <SettingRow id="mail-becomes" label="Who becomes a contact">
             <Pick
               id="mail-becomes"
               value={becomes}
@@ -279,7 +279,7 @@ export function CrmMail() {
               options={BECOMES}
             />
           </SettingRow>
-          <SettingRow id="mail-company" label="Add the company of a work address" inline>
+          <SettingRow id="mail-company" label="Add their company too" inline>
             <Switch
               id="mail-company"
               checked={addCompany && becomes !== "nobody"}
@@ -289,7 +289,7 @@ export function CrmMail() {
           </SettingRow>
         </List>
       </Section>
-      <Section title="Never read for everyone">
+      <Section title="Never read in any mailbox">
         <NeverRead everyone locked={!manages} />
       </Section>
       {inBlocks && (

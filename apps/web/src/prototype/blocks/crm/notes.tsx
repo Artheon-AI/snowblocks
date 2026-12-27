@@ -9,7 +9,7 @@ import { useDevice } from "../../nav";
 import { Button } from "../../ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover";
 import { PickAny } from "./about-picker";
-import { periodOf, whenLabel } from "./dates";
+import { daysSince, periodOf, timeOf, whenLabel } from "./dates";
 import { Nothing } from "./empty";
 import { Actor, RecordMark, whoName } from "./marks";
 import { addNote, recordIn, useCrm, type Data, type Note, type Ref } from "./model";
@@ -194,7 +194,12 @@ export function Notes() {
                         />
                       )}
                       <span className="shrink-0 text-xs text-text-3 tabular-nums">
-                        {whenLabel(entry.created)}
+                        {
+                          // Under the heading of its day, only the time says something new.
+                          daysSince(entry.created) <= 1
+                            ? (timeOf(entry.created) ?? whenLabel(entry.created))
+                            : whenLabel(entry.created)
+                        }
                       </span>
                     </span>
                     <span className="line-clamp-2 text-text-2">

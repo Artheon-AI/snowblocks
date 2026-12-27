@@ -66,7 +66,7 @@ function Reading({ item }: { item: InboxView }) {
       </ul>
       <div className="flex flex-wrap gap-2">
         <Button onClick={() => answer("Your team can read this conversation", true)}>
-          Open it to the team
+          Share with the team
         </Button>
         <Button
           variant="outline"

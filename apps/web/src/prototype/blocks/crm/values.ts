@@ -139,7 +139,7 @@ export const CALC_NAME: Record<Calc, string> = {
   count: "Count",
   sum: "Sum",
   average: "Average",
-  share: "Share filled in",
+  share: "Percent filled in",
   empty: "Count empty",
   filled: "Count filled in",
 };

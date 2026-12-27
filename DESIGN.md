@@ -282,7 +282,7 @@ The window has four fixed parts. The title bar holds Back, Forward and search, t
 
 Home in the rail, the block's name over its pages and the page header stand on one line. The tabs line up with nothing under them. Every tab is 176px wide, and they share the width when there are too many. The bar is the same in the browser and in the desktop app, where the window's own buttons come first in it.
 
-Pages respond to their own width through container queries, not to the window. On a phone, under 640px, the page fills the screen and one drawer holds the rail and the page list, with the page blurred behind it. What a finger has to hit there is 44px high.
+Pages respond to their own width through container queries, not to the window. On a phone, under 640px, the page fills the screen and one drawer holds the rail and the page list, with the page blurred behind it. What a finger has to hit there is 44px high, and 36px where it stands inside a line or a card (`--ctl-xs`).
 
 ### Default and Compact
 
@@ -300,6 +300,7 @@ A person picks one of two looks in Settings, for the device and for every worksp
 | Line of facts, and a table row | `--line-h` | 40px | 32px |
 | List item with a mark or two lines | `--item-h` | 48px | 40px |
 | Button and field: large, normal, small | `--ctl-lg`, `--ctl`, `--ctl-sm` | 36px, 32px, 28px | 32px, 28px, 24px |
+| Control inside a line or a card | `--ctl-xs` | 24px | 24px |
 | Sheet from the window's edge | `--inset` | 8px | 6px |
 | Between controls | `--space-2` | 8px | 6px |
 | Page padding, card padding, between fields | `--space-4` | 16px | 12px |

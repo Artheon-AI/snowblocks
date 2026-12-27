@@ -10,7 +10,7 @@ import { euro, sign, total } from "./schema";
 
 const PARTS: { key: keyof Money; label: string }[] = [
   { key: "once", label: "One-off" },
-  { key: "monthly", label: "A month" },
+  { key: "monthly", label: "Monthly" },
   { key: "months", label: "Months" },
 ];
 
@@ -60,7 +60,7 @@ export function MoneyFields({
       </div>
       {value.monthly > 0 && (
         <p className="pt-(--space-1-5) text-text-2 tabular-nums">
-          {euro(worth)} in all{value.once > 0 && `, with ${euro(value.once)} one-off`}
+          {euro(worth)} in total{value.once > 0 && `, with ${euro(value.once)} one-off`}
         </p>
       )}
     </fieldset>

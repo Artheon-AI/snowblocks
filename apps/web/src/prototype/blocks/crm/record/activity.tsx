@@ -55,7 +55,7 @@ export function Filters({
           aria-pressed={value === id}
           onClick={() => onChange(id)}
           className={cn(
-            "h-6 rounded-md px-2 text-text-2 outline-none hover:bg-(--wash-hover) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+            "h-(--ctl-xs) rounded-md px-2 text-text-2 outline-none hover:bg-(--wash-hover) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
             value === id && "bg-(--wash-on) font-medium text-foreground",
           )}
         >
@@ -119,6 +119,7 @@ export function Activity({
                 rec={rec}
                 item={item}
                 when={whole ? "time" : "day"}
+                brief={!whole}
                 line={next !== undefined && (!whole || next.at.slice(0, 10) === day)}
               />
             </li>
@@ -144,10 +145,13 @@ function ItemLine({
   item,
   when,
   line,
+  brief,
 }: {
   data: Data;
   rec: Rec;
   item: Item;
+  /** Only its title, where something else on the page has more. */
+  brief: boolean;
   /** Under the heading of a day only the time is still to say. */
   when: "time" | "day";
   line: boolean;
@@ -186,8 +190,10 @@ function ItemLine({
             onClick={() => setOpen(!open)}
             className="-mx-2 flex min-w-0 flex-col rounded-md px-2 py-1 text-left outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <span className="font-medium">{title}</span>
-            {!open && text && <span className="line-clamp-2 text-pretty text-text-2">{text}</span>}
+            <span className={brief ? "text-foreground" : "font-medium"}>{title}</span>
+            {!open && !brief && text && (
+              <span className="line-clamp-2 text-pretty text-text-2">{text}</span>
+            )}
           </button>
         )}
         {open && inside && (

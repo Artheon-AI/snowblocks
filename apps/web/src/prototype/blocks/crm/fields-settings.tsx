@@ -79,7 +79,7 @@ export function FieldsSettings({ locked = false }: { locked?: boolean }) {
           </List>
         )}
       </Section>
-      <Section title="Fields every CRM has">
+      <Section title="Built-in fields">
         <List label={`Fields of ${KIND_NAME[kind].many}`}>
           {brought.map((field) => (
             <li key={field.id} className="flex min-h-(--line-h) items-center gap-(--space-2-5)">

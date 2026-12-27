@@ -155,7 +155,7 @@ export function pasteCells(
         (value === null && cannotBeEmpty(col.field, col.path))
       ) {
         left += 1;
-        if (value === undefined && !wrong) wrong = `${col.field.name} does not know “${words}”`;
+        if (value === undefined && !wrong) wrong = `“${words}” does not fit ${col.field.name}`;
         continue;
       }
       if (!same(valueOf(data, row, col.path), value))
@@ -165,7 +165,7 @@ export function pasteCells(
     told(
       changes.length === 0 ? "Nothing was pasted" : `${cellsOf(changes.length)} pasted`,
       changes.length > 0 ? setCells(`Pasted ${cellsOf(changes.length)}`, changes) : "",
-      left > 0 ? wrong || `${cellsOf(left)} left out, because nobody can type in them` : undefined,
+      left > 0 ? wrong || `${cellsOf(left)} cannot be edited here` : undefined,
     );
   return one ? undefined : { rows: tall, cols: wide };
 }

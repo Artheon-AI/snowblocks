@@ -4,6 +4,8 @@
 import { ClipboardPaste } from "lucide-react";
 import { useState } from "react";
 
+import { cn } from "@/lib/utils";
+
 import { closeOverlay, openRecord } from "../../../nav";
 import { FormWindow, TextField } from "../../../shared/form-window";
 import { Button } from "../../../ui/button";
@@ -126,7 +128,12 @@ export function NewRecordWindow({
         error={missing && "Give it a name."}
       />
       {/* What it will be, or the one that is there. It keeps its place, so nothing jumps. */}
-      <div className="flex min-h-(--item-h) items-center gap-2.5 rounded-lg bg-(--wash) px-(--space-3) py-1.5">
+      <div
+        className={cn(
+          "-mt-(--space-2) flex min-h-(--item-h) items-center gap-2.5 rounded-lg py-1.5",
+          (twin ?? draft) && "bg-(--wash) px-(--space-3)",
+        )}
+      >
         {twin ? (
           <>
             <RecordMark rec={twin.rec} size="md" />

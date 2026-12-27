@@ -252,7 +252,7 @@ export function readAddress(text: string): { value: string } | { wrong: string }
   if (!value) return { wrong: "Type an address or a domain." };
   return /^([^\s@]+@)?[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(value)
     ? { value }
-    : { wrong: "This is neither an address nor a domain, such as “family.example”." };
+    : { wrong: "Type an address or a domain, such as “family.example”." };
 }
 export const isNever = (email: string, list: string[]): boolean =>
   list.some((entry) => (entry.includes("@") ? email === entry : email.endsWith(`@${entry}`)));
@@ -278,7 +278,7 @@ export function neverRead(value: string, everyone: boolean): void {
     commit(`Stopped reading ${value}`, (work) =>
       gone.forEach((mail) => work.drop("emails", mail.id)),
     );
-  toast(`${value} is not read any more`, {
+  toast(`${value} is no longer read`, {
     ...(gone.length > 0
       ? {
           description: `${String(gone.length)} ${gone.length === 1 ? "email was" : "emails were"} taken out of the CRM.`,

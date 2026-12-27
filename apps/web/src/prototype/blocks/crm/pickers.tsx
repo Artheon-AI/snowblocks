@@ -357,7 +357,7 @@ export function PickMoney({
   return (
     <div className="flex flex-col gap-2">
       {field("once", "One-off €", value.monthly === 0)}
-      {field("monthly", "A month €", value.monthly > 0)}
+      {field("monthly", "Monthly €", value.monthly > 0)}
       {value.monthly > 0 && field("months", "For months")}
       <p className="flex justify-between gap-3 border-t border-hair pt-2 font-medium">
         <span>Value</span>

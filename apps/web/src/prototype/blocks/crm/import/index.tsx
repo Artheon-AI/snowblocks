@@ -470,8 +470,8 @@ function Columns({
 
 const MODES: { id: Mode; name: string }[] = [
   { id: "fill", name: "Fill what is empty" },
-  { id: "overwrite", name: "Take the file’s values" },
-  { id: "leave", name: "Leave them alone" },
+  { id: "overwrite", name: "Use the file’s values" },
+  { id: "leave", name: "Change nothing" },
 ];
 
 function Look({
@@ -498,7 +498,7 @@ function Look({
     { id: "left", name: "Left as they are", rows: plan.left },
     {
       id: "failed",
-      name: "Cannot be read",
+      name: "Failed",
       rows: plan.failed.map((bad) => ({ name: `Row ${String(bad.row)}`, note: bad.text })),
     },
   ];
@@ -508,7 +508,7 @@ function Look({
   const lists = Object.values(data.lists).filter((list) => list.of === kind);
   const notes: ReactNode[] = [
     plan.companies.length > 0 &&
-      `${plan.companies.length === 1 ? "A new company comes" : `${String(plan.companies.length)} new companies come`} with them: ${plan.companies.slice(0, 4).join(", ")}${plan.companies.length > 4 ? " and others" : ""}.`,
+      `This also adds ${plan.companies.length === 1 ? "a company" : `${String(plan.companies.length)} companies`}: ${plan.companies.slice(0, 4).join(", ")}${plan.companies.length > 4 ? " and others" : ""}.`,
     ...plan.added.map(
       (one) =>
         `${one.field} gets ${one.names.length === 1 ? "a new choice" : "new choices"}: ${one.names.slice(0, 5).join(", ")}.`,
@@ -623,7 +623,7 @@ function saveFailed(sheet: Sheet, plan: Plan) {
   );
   const link = document.createElement("a");
   link.href = url;
-  link.download = "rows to put right.csv";
+  link.download = "rows to fix.csv";
   link.click();
   URL.revokeObjectURL(url);
 }
@@ -665,7 +665,7 @@ function Result({
           {undone ? <Undo2 className="size-3" /> : <Check className="size-3" strokeWidth={3} />}
         </span>
         <span className="min-w-0 truncate">
-          {undone ? `${file} was taken back. Nothing of it is left.` : file}
+          {undone ? `The import of ${file} is undone.` : file}
         </span>
       </p>
       {!undone && (
@@ -687,14 +687,14 @@ function Result({
             ))}
           {twins > 0 && (
             <div className="flex h-(--row-h) items-center justify-between">
-              <dt className="text-text-2">May be there twice</dt>
+              <dt className="text-text-2">Possible duplicates</dt>
               <dd className="flex items-center gap-2 font-medium tabular-nums">
                 <Button
                   variant="ghost"
                   size="xs"
                   onClick={() => openWindow("duplicates", { kind })}
                 >
-                  Look at them
+                  Review
                 </Button>
                 {twins}
               </dd>

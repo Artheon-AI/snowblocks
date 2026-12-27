@@ -196,7 +196,7 @@ function Sees({ next }: { next: () => void }) {
       <DialogHeader>
         <DialogTitle>What do colleagues see of your mail?</DialogTitle>
         <DialogDescription>
-          Only mail with contacts and companies. You can open a single conversation to them later.
+          Only mail with contacts and companies. You can share a single conversation later.
         </DialogDescription>
       </DialogHeader>
       <RadioGroup
@@ -356,7 +356,7 @@ function FirstReading({ reading }: { reading: Reading | null }) {
         <DialogDescription>
           {finished
             ? left > 0
-              ? `${String(left)} senders were left out, because nobody ever wrote back to them.`
+              ? `${String(left)} senders were left out, because nobody here ever wrote back.`
               : "New mail and meetings come in by themselves."
             : "The last twelve months of mail and calendar. It goes on when you close this window."}
         </DialogDescription>

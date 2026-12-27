@@ -24,9 +24,6 @@ export function ViewWindow({ ask }: { ask: Ask }) {
   return (
     <FormWindow
       title={there ? "Rename the view" : "New view"}
-      {...(there
-        ? {}
-        : { description: `Another way to look at ${list ? list.name : `your ${many}`}.` })}
       submit={there ? "Rename" : "Add view"}
       close={closeOverlay}
       onSubmit={() => {
@@ -36,7 +33,7 @@ export function ViewWindow({ ask }: { ask: Ask }) {
           return setWrong("A view has this name already.");
         closeOverlay();
         if (there) {
-          told(`It is called ${title} now`, saveView({ ...there, name: title }));
+          told(`Renamed to ${title}`, saveView({ ...there, name: title }));
           return;
         }
         // It starts with the columns of the page's first view and shows everything.

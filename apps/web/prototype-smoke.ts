@@ -1293,7 +1293,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       click('button:has-text("CRM"):has(svg.lucide-chevron-down)'),
       click('[role=menuitem]:text-is("Settings")'),
       click('[role=dialog] nav[aria-label="CRM pages"] button:has-text("Mail and calendar")'),
-      expectText("Becomes a contact"),
+      expectText("Who becomes a contact"),
     ],
   },
   {

@@ -513,7 +513,7 @@ export function NeverRead({ everyone, locked = false }: { everyone: boolean; loc
         >
           <div className="flex gap-2">
             <Input
-              aria-label={everyone ? "Never read for everyone" : "Never read from my mailbox"}
+              aria-label={everyone ? "Never read in any mailbox" : "Never read from my mailbox"}
               placeholder="Address or domain"
               value={text}
               autoCapitalize="none"
@@ -550,7 +550,7 @@ export function NeverRead({ everyone, locked = false }: { everyone: boolean; loc
         </List>
       )}
       {!everyone && neverAll.length > 0 && (
-        <List label="Never read for everyone" className="border-t border-hair">
+        <List label="Never read in any mailbox" className="border-t border-hair">
           {neverAll.map((entry) => (
             <Never key={entry} value={entry}>
               <span className="flex items-center gap-1 text-xs text-text-2">

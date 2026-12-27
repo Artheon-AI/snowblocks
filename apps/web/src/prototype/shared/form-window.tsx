@@ -45,10 +45,19 @@ export function FormWindow({
   submit?: string;
   children: ReactNode;
 }) {
+  const box = useRef<HTMLDivElement>(null);
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent
+        ref={box}
         showCloseButton={false}
+        // A field takes the focus. Without one the window does, not the first button in it.
+        initialFocus={() => {
+          if (box.current?.contains(document.activeElement)) return false;
+          return box.current?.querySelector("input:not([type=file]), textarea, [aria-haspopup]")
+            ? true
+            : box.current;
+        }}
         className={cn(
           "max-h-[calc(100dvh-1rem)] max-w-[calc(100%-1rem)] overflow-y-auto",
           wide ? "sm:max-w-2xl" : "sm:max-w-md",

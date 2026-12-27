@@ -52,7 +52,7 @@ export function CardFields({ data, state }: { data: Data; state: ViewState }) {
             className="mt-1 justify-start font-normal text-text-2"
             onClick={() => state.change({ card: undefined })}
           >
-            The usual fields
+            Reset the fields
           </Button>
         )}
       </PopoverContent>

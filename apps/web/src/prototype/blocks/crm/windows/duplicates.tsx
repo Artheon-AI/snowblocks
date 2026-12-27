@@ -20,14 +20,14 @@ export function DuplicatesWindow({ ask }: { ask: Ask }) {
       : [rec.values.domain, rec.values.place];
   const apart = ({ a, b }: Pair) =>
     told(
-      `${a.name} and ${b.name === a.name ? "the other one" : b.name} stay two`,
+      `${a.name} and ${b.name === a.name ? "the other one" : b.name} are kept apart`,
       setConfig("Kept two apart", {
         apart: [...(data.config.all.apart ?? []), pairKey(a.ref, b.ref)],
       }),
     );
   return (
     <FormWindow title="Duplicates" close={closeOverlay}>
-      {pairs.length === 0 && <p className="text-text-2">Nothing is here twice.</p>}
+      {pairs.length === 0 && <p className="text-text-2">No duplicates.</p>}
       {pairs.length > 0 && (
         <ul className="flex max-h-[64dvh] flex-col gap-(--space-2) overflow-y-auto">
           {pairs.slice(0, all).map((pair) => (

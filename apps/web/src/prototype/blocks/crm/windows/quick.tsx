@@ -56,7 +56,7 @@ export function NewTaskWindow({ ask }: { ask: Ask }) {
         autoFocus
         placeholder="Send proposal to Halden, Friday"
         hint={due ? `Due ${fullDate(due)}` : "Add a day after a comma"}
-        error={missing && "Say what is to do."}
+        error={missing && "Type the task."}
       />
       <Labelled label="About">
         <About value={about} onChange={setChosen} />
@@ -136,7 +136,7 @@ export function NewNoteWindow({ ask }: { ask: Ask }) {
             type="button"
             aria-label={`Not from ${list.name}`}
             onClick={() => setList(undefined)}
-            className="grid size-5 place-items-center rounded-md text-icon outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            className="grid size-(--ctl-xs) place-items-center rounded-md text-icon outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="size-3" />
           </button>

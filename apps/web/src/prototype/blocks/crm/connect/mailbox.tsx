@@ -84,7 +84,7 @@ export function MailboxLine() {
     return (
       <Strip icon={<TriangleAlert aria-hidden />} tone="needs">
         <p className="min-w-0 flex-1 text-pretty">
-          Google took its permission back. New mail and meetings are missing since yesterday.
+          Google ended the connection. Mail and meetings since yesterday are missing.
         </p>
         <Button
           variant="outline"

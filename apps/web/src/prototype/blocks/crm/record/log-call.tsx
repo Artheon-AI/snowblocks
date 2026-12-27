@@ -63,7 +63,7 @@ export function LogCall({
     );
   };
   const small =
-    "h-6 rounded-md bg-(--wash-on) px-1.5 text-center tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:ring-2 aria-invalid:ring-destructive";
+    "h-(--ctl-xs) rounded-md bg-(--wash-on) px-1.5 text-center tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:ring-2 aria-invalid:ring-destructive";
   return (
     <form
       aria-label="Log a call or a meeting"
@@ -87,7 +87,7 @@ export function LogCall({
               aria-checked={what === one}
               onClick={() => setWhat(one)}
               className={cn(
-                "h-6 rounded-md px-2 text-text-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+                "h-(--ctl-xs) rounded-md px-2 text-text-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
                 what === one && "bg-(--wash-on) font-medium text-foreground",
               )}
             >
@@ -111,7 +111,7 @@ export function LogCall({
               <button
                 type="button"
                 aria-label="Day"
-                className="flex h-6 items-center gap-1 rounded-md bg-(--wash-on) px-1.5 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex h-(--ctl-xs) items-center gap-1 rounded-md bg-(--wash-on) px-1.5 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             }
           >

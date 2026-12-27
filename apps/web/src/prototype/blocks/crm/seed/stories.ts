@@ -85,7 +85,7 @@ export const MAILS: Mail[] = [
     "mara",
     ["person:ruben"],
     at(-1, "17:30"),
-    "Hello Ruben,\n\na cap is no problem, 25 seats and not one more without your yes. On billing I will come back to you by Friday with the pilot terms.\n\nMara",
+    "Hello Ruben,\n\nA cap is no problem, 25 seats and not one more without your yes. On billing I will come back to you by Friday with the pilot terms.\n\nMara",
   ],
   [
     "kestrel-1",

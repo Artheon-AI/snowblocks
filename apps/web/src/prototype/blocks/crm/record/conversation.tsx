@@ -375,7 +375,7 @@ function Written({ note }: { note: Note }) {
       <span className="grid size-5 shrink-0 translate-y-(--space-3) place-items-center text-icon">
         <NotebookPen className="size-4" aria-label="Note" />
       </span>
-      <div className={cn(CARD, "flex-1 border-dashed border-hair-2 bg-panel")}>
+      <div className={cn(CARD, "flex-1 border-hair bg-panel")}>
         {open ? (
           <NotePaper note={note} autoFocus={fresh} />
         ) : (
@@ -478,7 +478,7 @@ function Box({
                   aria-selected={writing.what === what}
                   onClick={() => open(what)}
                   className={cn(
-                    "h-6 rounded-md px-2 text-text-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+                    "h-(--ctl-xs) rounded-md px-2 text-text-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
                     writing.what === what && "bg-(--wash-on) font-medium text-foreground",
                   )}
                 >
@@ -492,8 +492,8 @@ function Box({
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  aria-label="Write a new email instead"
-                  title="Write a new email instead"
+                  aria-label="New email instead"
+                  title="New email instead"
                   onClick={() => onWriting({ what: "email" })}
                 >
                   <X />
@@ -504,8 +504,8 @@ function Box({
               variant="ghost"
               size="icon-xs"
               className="ml-auto"
-              aria-label="Fold the box"
-              title="Fold"
+              aria-label="Collapse"
+              title="Collapse"
               onClick={close}
             >
               <ChevronDown />

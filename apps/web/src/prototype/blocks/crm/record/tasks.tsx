@@ -10,7 +10,7 @@ export function RecordTasks({ data, rec, limit }: { data: Data; rec: Rec; limit?
   const { tasks } = around(data, rec.ref);
   const open = tasks.filter((task) => !task.done);
   const done = limit === undefined ? tasks.filter((task) => task.done) : [];
-  return (
+  const list = (
     <ul className="flex flex-col border-t border-hair">
       {open.slice(0, limit).map((task) => (
         <TaskLine key={task.id} task={task} about={task.about[0] !== rec.ref} />
@@ -28,5 +28,21 @@ export function RecordTasks({ data, rec, limit }: { data: Data; rec: Rec; limit?
         <TaskLine key={task.id} task={task} about={task.about[0] !== rec.ref} />
       ))}
     </ul>
+  );
+  if (limit !== undefined) return list;
+  return (
+    <div className="flex flex-col">
+      <p className="flex min-h-(--ctl-sm) items-center pb-(--space-2) text-text-2">
+        {tasks.length === 0
+          ? "No tasks yet"
+          : [
+              open.length > 0 && `${String(open.length)} open`,
+              done.length > 0 && `${String(done.length)} done`,
+            ]
+              .filter(Boolean)
+              .join(", ")}
+      </p>
+      {list}
+    </div>
   );
 }

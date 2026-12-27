@@ -3,12 +3,14 @@
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { cn } from "@/lib/utils";
+
 import { closeOverlay } from "../../../nav";
 import { FormWindow, Question, TextField } from "../../../shared/form-window";
 import { Button } from "../../../ui/button";
 import { Input } from "../../../ui/input";
 import { told } from "../actions";
-import { agoLabel, daysSince } from "../dates";
+import { daysSince } from "../dates";
 import { around } from "../derive";
 import { RecordMark } from "../marks";
 import { eraseRecord, KIND_NAME, restoreRecords, useCrm, type Data, type Rec } from "../model";
@@ -45,14 +47,11 @@ export function TrashWindow() {
                   <span className="truncate font-medium">{rec.name}</span>
                   <span className="truncate text-text-2">
                     {KIND_NAME[rec.kind].one.charAt(0).toUpperCase()}
-                    {KIND_NAME[rec.kind].one.slice(1)}, deleted{" "}
-                    {agoLabel(rec.deleted ?? "").toLowerCase()}
+                    {KIND_NAME[rec.kind].one.slice(1)},{" "}
+                    <span className={cn("tabular-nums", left <= 3 && "text-destructive")}>
+                      {left === 1 ? "1 day left" : `${String(left)} days left`}
+                    </span>
                   </span>
-                </span>
-                <span
-                  className={`shrink-0 tabular-nums ${left <= 3 ? "text-destructive" : "text-text-2"} max-sm:hidden`}
-                >
-                  {left === 1 ? "1 day left" : `${String(left)} days left`}
                 </span>
                 <Button
                   type="button"
@@ -102,7 +101,7 @@ function Erase({ data, rec, close }: { data: Data; rec: Rec; close: () => void }
   return (
     <Question
       title={`Erase ${rec.name} for good?`}
-      text={`${said.length > 0 ? `${said.join(", ")} and the history go` : "The history goes"} with it. Nobody can bring it back, and there is no undo.`}
+      text={`${said.length > 0 ? `${said.join(", ")} and the history go` : "The history goes"} with it. This cannot be undone.`}
       action="Erase for good"
       destructive
       disabled={typed.trim().toLowerCase() !== rec.name.toLowerCase()}
@@ -114,7 +113,12 @@ function Erase({ data, rec, close }: { data: Data; rec: Rec; close: () => void }
         close();
       }}
     >
-      <TextField label={`Type ${rec.name} to go on`} value={typed} onChange={setTyped} autoFocus />
+      <TextField
+        label={`Type ${rec.name} to confirm`}
+        value={typed}
+        onChange={setTyped}
+        autoFocus
+      />
     </Question>
   );
 }

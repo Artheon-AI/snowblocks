@@ -204,7 +204,7 @@ function Said({ data, rec, onReply }: { data: Data; rec: Rec; onReply: (thread: 
   const { thread } = said;
   return (
     <Part
-      title="Said last"
+      title="Last conversation"
       action={thread ? <More onClick={() => onReply(thread)}>Reply</More> : undefined}
     >
       <p className="line-clamp-3 max-w-prose text-pretty">{said.text}</p>
@@ -276,8 +276,8 @@ export function Overview({
         </Part>
       )}
       <Part
-        title="Lately"
-        action={<More onClick={() => onTab("activity")}>All activity</More>}
+        title="Recent activity"
+        action={<More onClick={() => onTab("activity")}>All</More>}
         className="gap-(--space-2)"
       >
         <Activity data={data} rec={rec} limit={6} />

@@ -75,7 +75,7 @@ export function StepInput({
           if (event.key === "Enter") leave(true);
           if (event.key === "Escape") leave(false);
         }}
-        className="h-6 w-full min-w-0 bg-transparent outline-none placeholder:text-faint"
+        className="h-(--ctl-xs) w-full min-w-0 bg-transparent outline-none placeholder:text-faint"
       />
       <span className="flex h-5 items-center justify-between gap-2">
         <Understood line={text} />

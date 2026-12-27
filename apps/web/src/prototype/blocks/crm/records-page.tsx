@@ -238,7 +238,7 @@ export function RecordsPage({
               data-changes
               size="sm"
               aria-label={`New ${names.one}`}
-              className="ml-1 @max-lg:w-(--ctl-sm) @max-lg:px-0"
+              className="ml-1 @max-lg:w-(--ctl-sm) @max-lg:px-0 @max-lg:has-data-[icon=inline-start]:pl-0"
               onClick={() => openWindow(`new-${names.one}`, { values })}
             >
               <Plus data-icon="inline-start" />

@@ -655,7 +655,7 @@ function Grid({
                   className="sticky left-0 z-10 grid place-items-center bg-panel pl-1.5"
                 >
                   <Checkbox
-                    aria-label="Tick every row"
+                    aria-label="Select every row"
                     checked={all}
                     indeterminate={some && !all}
                     onCheckedChange={() =>
@@ -769,7 +769,7 @@ function GroupLine({
         <div className="sticky left-0 z-10 grid place-items-center bg-panel bg-[linear-gradient(var(--wash),var(--wash))] pl-1.5">
           <Checkbox
             tabIndex={-1}
-            aria-label={`Tick ${group.name}`}
+            aria-label={`Select ${group.name}`}
             checked={on}
             indeterminate={some && !on}
             onCheckedChange={() => {
@@ -903,7 +903,7 @@ const Line = memo(function Line({
         >
           <Checkbox
             tabIndex={-1}
-            aria-label={`Tick ${rec.name}`}
+            aria-label={`Select ${rec.name}`}
             checked={tick}
             onCheckedChange={() => act.tick(rec.ref, shift.current)}
             className={cn(!ticking && !tick && "opacity-0 group-hover/row:opacity-100")}
@@ -964,7 +964,7 @@ const Line = memo(function Line({
                     event.stopPropagation();
                     openRecord(rec.ref, { force: "peek" });
                   }}
-                  className="ml-auto grid size-6 shrink-0 place-items-center rounded-md text-icon opacity-0 outline-none group-hover/row:opacity-100 hover:bg-(--wash-on) hover:text-foreground"
+                  className="ml-auto grid size-(--ctl-xs) shrink-0 place-items-center rounded-md text-icon opacity-0 outline-none group-hover/row:opacity-100 hover:bg-(--wash-on) hover:text-foreground"
                 >
                   <PanelRight className="size-3.5" />
                 </button>

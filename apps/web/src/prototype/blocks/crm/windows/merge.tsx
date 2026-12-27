@@ -109,8 +109,8 @@ export function MergeWindow({ ask }: { ask: Ask }) {
         if (open) openRecord(kept.ref);
         told(
           gone.name === kept.name
-            ? `The two ${kept.name} are one now`
-            : `${gone.name} is part of ${kept.name} now`,
+            ? `Merged into one ${kept.name}`
+            : `${gone.name} is merged into ${kept.name}`,
           commit,
         );
       }}
@@ -151,7 +151,7 @@ export function MergeWindow({ ask }: { ask: Ask }) {
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate font-medium">{rec.name}</span>
                   <span className="truncate text-xs text-text-2" title={fullDate(rec.created)}>
-                    {index === 0 ? "Stays" : "Goes into it"}, added {dayLabel(rec.created)}
+                    {index === 0 ? "Kept" : "Merged into it"}, added {dayLabel(rec.created)}
                   </span>
                 </span>
               </div>
@@ -201,10 +201,10 @@ export function MergeWindow({ ask }: { ask: Ask }) {
             </div>
           ))}
           <p className="border-t border-hair pt-(--space-3) text-pretty text-text-2">
-            {differ.length + filled.length === 0 && "The two say the same. "}
+            {differ.length + filled.length === 0 && "Both have the same values. "}
             {along.length > 0
               ? `${along.join(", ")} ${along.length === 1 && along[0]?.startsWith("1 ") ? "comes" : "come"} along.`
-              : `Nothing else hangs on ${gone.name}.`}
+              : `${gone.name} has nothing else to move.`}
             {lists.length > 0 && ` It keeps its place in ${lists.join(" and ")}.`}
           </p>
         </div>

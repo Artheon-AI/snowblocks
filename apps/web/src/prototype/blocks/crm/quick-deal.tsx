@@ -18,11 +18,11 @@ import { useWho, whoMark } from "./who-field";
 const FIELD =
   "h-(--ctl-sm) w-full min-w-0 rounded-md bg-(--wash) px-2 outline-none placeholder:text-text-3 focus:bg-popover focus:outline-2 focus:-outline-offset-1 focus:outline-ring focus:outline-solid max-sm:h-11";
 
-/** "Open there already: pilot, Proposal, €18,000". A press opens it. */
+/** "Already open: pilot, Proposal, €18,000". A press opens it. */
 export function Twins({ data, deals }: { data: Data; deals: Rec[] }) {
   if (deals.length === 0) return null;
   return (
-    <ul aria-label="Open there already" className="flex flex-col gap-0.5">
+    <ul aria-label="Already open" className="flex flex-col gap-0.5">
       {deals.slice(0, 3).map((deal) => (
         <li key={deal.ref}>
           <button
@@ -30,7 +30,7 @@ export function Twins({ data, deals }: { data: Data; deals: Rec[] }) {
             onClick={() => openRecord(deal.ref, { force: "peek" })}
             className="flex w-full flex-col rounded-md border border-hair-2 px-2 py-1.5 text-left outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <span className="text-xs text-text-2">Open there already</span>
+            <span className="text-xs text-text-2">Already open</span>
             <span className="flex min-w-0 gap-2">
               <span className="min-w-0 flex-1 truncate">{deal.name}</span>
               <span className="shrink-0 text-text-2">
@@ -166,7 +166,7 @@ export function QuickDeal({
               change({ company: undefined, contacts: [] });
               focus("who");
             }}
-            className="ml-auto grid size-6 place-items-center rounded-md text-icon outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            className="ml-auto grid size-(--ctl-xs) place-items-center rounded-md text-icon outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="size-3.5" />
           </button>

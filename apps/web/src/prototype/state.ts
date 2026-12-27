@@ -232,6 +232,9 @@ function toSearch(s: ProtoState): string {
   return `?${q.toString().replaceAll("%2F", "/").replaceAll("%3A", ":")}`;
 }
 
+const showsRecord = (s: Pick<ProtoState, "at" | "peek">): boolean =>
+  s.peek !== null || (s.at.startsWith("b/") && s.at.split("/").length > 3);
+
 type Listener = () => void;
 export type ProtoStore = {
   get: () => ProtoState;
@@ -291,6 +294,11 @@ function createStore(): ProtoStore {
       const previous = state;
       state = { ...state, ...patch };
       if (!state.peek) state.peekMode = "peek";
+      // The tab of a record stays from one record to the next, and goes once none is open.
+      if (state.tweaks.crmTab && showsRecord(previous) && !showsRecord(state)) {
+        const { crmTab: _tab, ...tweaks } = state.tweaks;
+        state.tweaks = tweaks;
+      }
       const search = toSearch(state);
       if (search !== window.location.search) {
         const moved =

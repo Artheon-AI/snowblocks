@@ -7,6 +7,7 @@ import { Component, createContext, lazy, Suspense, useContext, type ReactNode } 
 
 import { cn } from "@/lib/utils";
 
+import { HeaderViews, Stepper } from "../blocks/crm/header";
 import { findRecord, type Block } from "../data";
 import {
   closePeek,
@@ -262,6 +263,7 @@ function BlockPage({ place }: { place: Extract<Place, { kind: "block" }> }) {
   }
   const section = block.sections.find((entry) => entry.id === place.section) ?? block.sections[0];
   const record = place.record ? findRecord(ws, place.record) : undefined;
+  const crm = block.id === "crm";
   return (
     <>
       <PageHeader
@@ -270,8 +272,9 @@ function BlockPage({ place }: { place: Extract<Place, { kind: "block" }> }) {
           record ? [block.name, ...(section ? [section.name] : [])] : section ? [block.name] : []
         }
         title={record ? record.title : (section?.name ?? block.name)}
+        inline={crm && !record ? <HeaderViews page={section?.id ?? ""} /> : undefined}
       >
-        {!record && <ViewDefaultMenu />}
+        {record ? crm && <Stepper of={record.ref} page /> : <ViewDefaultMenu />}
       </PageHeader>
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">
         <Guard name={`${block.id}-${place.record ?? section?.id ?? ""}`}>

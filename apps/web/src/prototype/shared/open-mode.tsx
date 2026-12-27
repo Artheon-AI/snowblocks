@@ -1,6 +1,14 @@
 // PROTOTYPE ONLY. A one-time choice in a peek, and a separate default on the source view.
-import { AppWindow, Maximize2, PanelRight, PlusSquare, SlidersHorizontal } from "lucide-react";
-import { setViewDefault, switchPeek, useViewDefault } from "../nav";
+import {
+  AppWindow,
+  ArrowLeft,
+  ArrowRight,
+  Maximize2,
+  PanelRight,
+  PlusSquare,
+  SlidersHorizontal,
+} from "lucide-react";
+import { peekStep, setViewDefault, switchPeek, useViewDefault } from "../nav";
 import { useProto, type OpenIn } from "../state";
 import { Button } from "../ui/button";
 import {
@@ -99,5 +107,36 @@ export function PeekModeMenu() {
         </DropdownMenuSub>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** Back and Forward through the records seen in this peek. Shown once there is somewhere to go. */
+export function PeekHistory() {
+  const back = useProto((s) => s.peekBack.length > 0);
+  const ahead = useProto((s) => s.peekAhead.length > 0);
+  if (!back && !ahead) return null;
+  return (
+    <div className="-ml-1 flex shrink-0 items-center">
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Back to the previous record"
+        disabled={!back}
+        onClick={() => peekStep(-1)}
+        className="text-muted-foreground"
+      >
+        <ArrowLeft />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Forward"
+        disabled={!ahead}
+        onClick={() => peekStep(1)}
+        className="text-muted-foreground"
+      >
+        <ArrowRight />
+      </Button>
+    </div>
   );
 }

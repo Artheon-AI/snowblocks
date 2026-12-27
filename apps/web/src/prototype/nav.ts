@@ -4,6 +4,8 @@ import { Blocks } from "lucide-react";
 import { useMemo, useSyncExternalStore } from "react";
 
 import { appOf, type App } from "./apps";
+import { agentEdit } from "./blocks/crm/agent";
+import { useCrmVersion } from "./blocks/crm/model";
 import {
   blocksFor,
   CUSTOM_BLOCKS,
@@ -71,7 +73,8 @@ export function parseAt(at: string): Place {
     return {
       kind: "block",
       block: a,
-      ...(b ? { section: b } : {}),
+      // Contacts were called People once, and old links say so.
+      ...(b ? { section: a === "crm" && b === "people" ? "contacts" : b } : {}),
       ...(c ? { record: c } : {}),
     };
   }
@@ -255,9 +258,12 @@ export function useBlocks(): Block[] {
   const addedBlocks = useProto((s) => s.addedBlocks);
   const blockEdits = useProto((s) => s.blockEdits);
   const removedBlocks = useProto((s) => s.removedBlocks);
+  // The CRM's pages carry its lists and counts.
+  const crm = useCrmVersion();
   return useMemo(
     () => blocksOf({ ws, tweaks, addedBlocks, blockEdits, removedBlocks }),
-    [ws, tweaks, addedBlocks, blockEdits, removedBlocks],
+    // oxlint-disable-next-line react/exhaustive-deps
+    [ws, tweaks, addedBlocks, blockEdits, removedBlocks, crm],
   );
 }
 
@@ -813,6 +819,8 @@ export function useAgentTouched(ref: string): boolean {
 }
 
 export function simulateAgentEdit(ref: string): void {
+  // The CRM keeps its records itself, so there the change is a real one.
+  if (/^(company|person|deal):/.test(ref)) return agentEdit(ref);
   store.set((s) =>
     s.agentTouched.includes(ref) ? {} : { agentTouched: [...s.agentTouched, ref] },
   );

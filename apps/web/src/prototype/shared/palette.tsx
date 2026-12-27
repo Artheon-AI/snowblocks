@@ -22,12 +22,18 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
-import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 
 import { appOf } from "../apps";
-import { INSTANCES, RECORDS, WORKSPACES, type Block, type RecordItem } from "../data";
+import {
+  allRecords,
+  findRecord,
+  INSTANCES,
+  WORKSPACES,
+  type Block,
+  type RecordItem,
+} from "../data";
 import {
   addressOf,
   closeOverlay,
@@ -47,7 +53,7 @@ import {
 } from "../nav";
 import { jump, RECENTS } from "../pages/home-data";
 import { START_NAME } from "../pages/start-model";
-import { createsOf } from "../shells/rail-model";
+import { create, createsOf } from "../shells/rail-model";
 import { store, useProto } from "../state";
 import { useTweak } from "../tweaks";
 import { Button } from "../ui/button";
@@ -97,11 +103,6 @@ const entry = (draft: Draft): Entry => ({
 
 const tab = (newTab?: boolean) => (newTab ? { newTab: true } : {});
 const title = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-const stops = (what: string) =>
-  toast(what, {
-    description: "The prototype stops here. The form belongs to the block.",
-    id: "new",
-  });
 
 const HELP_LOOK: Record<HelpPage, { icon: LucideIcon; about: string }> = {
   around: { icon: BookOpen, about: "Blocks, search, and switching between workspaces." },
@@ -174,7 +175,7 @@ function useEntries(): Entry[] {
         });
       }
     }
-    for (const record of RECORDS) {
+    for (const record of WORKSPACES.flatMap(({ id }) => allRecords(id))) {
       if (record.ws === workspace.id) {
         const block = blockOf(record.block);
         if (!block) continue;
@@ -234,7 +235,7 @@ function useEntries(): Entry[] {
           about: `Start one in ${block.name}`,
           icon: <Plus />,
           block,
-          run: () => stops(`New ${thing.toLowerCase()}`),
+          run: () => create(block.id, thing),
         });
       }
     }
@@ -527,7 +528,7 @@ function Previewed() {
     if (!block) return [];
     const { jump: to } = recent;
     const ref = to.to === "record" ? to.ref : to.to === "place" ? to.peek : undefined;
-    const record = RECORDS.find((one) => one.ws === workspace.id && one.ref === ref);
+    const record = ref ? findRecord(workspace.id, ref) : undefined;
     return [
       {
         id: `recent:${recent.block}/${recent.title}`,

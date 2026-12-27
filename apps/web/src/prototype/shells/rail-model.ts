@@ -2,9 +2,10 @@
 // the order of blocks and folders (and what a drop does to it), the plain headings a block may
 // file its pages under, and what "New" offers.
 import { useMemo } from "react";
+import { toast } from "sonner";
 
 import type { Block, Section } from "../data";
-import { putOnRail, restoreRail, useBlocks, useRailBlocks } from "../nav";
+import { openOverlay, putOnRail, restoreRail, useBlocks, useRailBlocks } from "../nav";
 import { store, useProto, type RailEntry } from "../state";
 import { useTweak } from "../tweaks";
 
@@ -284,7 +285,7 @@ export function pageGroups(block: Block): PageGroup[] {
 const CREATES: Record<string, string[]> = {
   leads: ["Lead", "List", "Import"],
   outreach: ["Sequence", "Template"],
-  crm: ["Company", "Person", "Deal", "Task"],
+  crm: ["Company", "Contact", "Deal", "Task", "Note", "List"],
   booking: ["Meeting", "Meeting type"],
   content: ["Draft"],
   advertising: ["Campaign"],
@@ -295,4 +296,13 @@ const CREATES: Record<string, string[]> = {
 
 export function createsOf(block: string): string[] {
   return CREATES[block] ?? [];
+}
+
+/** Start one. The CRM has its windows, and the other blocks stop here. */
+export function create(block: string, thing: string): void {
+  if (block === "crm") return openOverlay(`crm/new-${thing.toLowerCase()}`);
+  toast(`New ${thing.toLowerCase()}`, {
+    description: "The prototype stops here. The form belongs to the block.",
+    id: "new",
+  });
 }

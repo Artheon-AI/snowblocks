@@ -2,6 +2,7 @@
 // Each entry names the block it comes from, so a workspace without that block never sees it.
 
 /** Where a click on Home leads. */
+import { crmRecord, openDealsLine } from "../blocks/crm/bridge";
 import { go, openRecord, openSettings } from "../nav";
 export type Jump =
   | { to: "place"; at: string; peek?: string }
@@ -47,7 +48,9 @@ export const RECENTS: Record<string, Recent[]> = {
       block: "crm",
       title: "Halden Robotics",
       where: "Company in CRM",
-      note: "Pilot proposed",
+      get note() {
+        return crmRecord("labs", "deal:halden-pilot")?.subtitle ?? "";
+      },
       when: "Yesterday",
       jump: place("b/crm/companies", "company:halden"),
     },
@@ -55,7 +58,9 @@ export const RECENTS: Record<string, Recent[]> = {
       block: "crm",
       title: "Deals",
       where: "Board in CRM",
-      note: "7 open, €85,200",
+      get note() {
+        return openDealsLine("labs");
+      },
       when: "Yesterday",
       jump: place("b/crm/deals"),
     },

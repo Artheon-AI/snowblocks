@@ -3,6 +3,7 @@
 import { Laptop, Server } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 
+import CrmWindow from "../blocks/crm/windows";
 import { INSTANCES, type Instance } from "../data";
 import {
   closeOverlay,
@@ -53,6 +54,7 @@ export default function Overlays() {
   if (overlay === "move-server") return <MoveToServer />;
   if (overlay === "choose-blocks") return manages ? <ChooseBlocks /> : null;
   const [window, at = ""] = overlay?.split("/") ?? [];
+  if (window === "crm") return <CrmWindow key={at} name={at} />;
   if (window === "choose-apps") return manages ? <AddWindow setup at={at} /> : null;
   if (window === "add") return <AddWindow at={at} />;
   const [what, id] = overlay?.split(":") ?? [];

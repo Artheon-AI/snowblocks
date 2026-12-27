@@ -3,16 +3,7 @@
 // fills the content area under the frame's own header.
 // The record names its workspace, groups its links by block, and shows when the person's own
 // agent changed it. There is no chat: handing a record to the agent means copying a reference.
-import {
-  ArrowLeft,
-  ArrowRight,
-  Bot,
-  ChevronRight,
-  Copy,
-  FlaskConical,
-  Maximize2,
-  X,
-} from "lucide-react";
+import { Bot, ChevronRight, Copy, FlaskConical, Maximize2, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -22,7 +13,6 @@ import { AGENT, KNOWN_BLOCKS, findRecord, type Block, type RecordItem } from "..
 import {
   closePeek,
   openRecord,
-  peekStep,
   simulateAgentEdit,
   useAgentTouched,
   useBlocks,
@@ -30,10 +20,11 @@ import {
   usePlace,
   useWorkspace,
 } from "../nav";
+import CrmRecord from "../blocks/crm/record";
 import { ActorAvatar, BlockIcon, WorkspaceAvatar } from "../shared/identity";
 import { useProto } from "../state";
 import { Button } from "../ui/button";
-import { PeekModeMenu } from "../shared/open-mode";
+import { PeekHistory, PeekModeMenu } from "../shared/open-mode";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
 import {
   Popover,
@@ -80,6 +71,9 @@ export default function RecordView({ recordRef, mode }: { recordRef: string; mod
       </Empty>
     );
   }
+  // The CRM draws its own records, in every workspace and wherever they were opened from.
+  if (/^(company|person|deal):/.test(record.ref))
+    return <CrmRecord key={`${ws}/${record.ref}`} recordRef={record.ref} mode={mode} />;
   return <RecordBody key={`${ws}/${record.ref}`} record={record} mode={mode} />;
 }
 
@@ -316,37 +310,6 @@ function Heading({
         {large && <OpenButton record={record} context={context} page />}
         <HandOff record={record} />
       </div>
-    </div>
-  );
-}
-
-/** Back and Forward through the records seen in this peek. Shown once there is somewhere to go. */
-function PeekHistory() {
-  const back = useProto((s) => s.peekBack.length > 0);
-  const ahead = useProto((s) => s.peekAhead.length > 0);
-  if (!back && !ahead) return null;
-  return (
-    <div className="-ml-1 flex shrink-0 items-center">
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Back to the previous record"
-        disabled={!back}
-        onClick={() => peekStep(-1)}
-        className="text-muted-foreground"
-      >
-        <ArrowLeft />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Forward"
-        disabled={!ahead}
-        onClick={() => peekStep(1)}
-        className="text-muted-foreground"
-      >
-        <ArrowRight />
-      </Button>
     </div>
   );
 }

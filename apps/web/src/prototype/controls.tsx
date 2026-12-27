@@ -440,6 +440,9 @@ const JOURNEYS: { label: string; note: string; run: () => void }[] = [
 function StatesPanel() {
   const shell = useProto((s) => s.shell);
   const tweaks = tweaksFor(shell);
+  const inCrm = useProto(
+    (s) => s.at === "b/crm" || s.at.startsWith("b/crm/") || s.settings === "blocks/crm",
+  );
   const group = (id: TweakDef["group"]) => tweaks.filter((tweak) => tweak.group === id);
   return (
     <aside className="flex w-80 shrink-0 flex-col border-l border-neutral-800 bg-neutral-900">
@@ -464,6 +467,13 @@ function StatesPanel() {
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
+        {inCrm && (
+          <Group title="CRM">
+            {group("crm").map((tweak) => (
+              <Segmented key={tweak.id} tweak={tweak} />
+            ))}
+          </Group>
+        )}
         <Group title="Choosing and adding blocks">
           {BLOCK_STATES.map(({ label, run }) => (
             <ActionButton key={label} onClick={run}>

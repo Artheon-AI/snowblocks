@@ -3,11 +3,11 @@
 // pages under a plain heading. Help has a list too, without a menu. Home, Inbox and the page of an
 // external block are places of their own and have none.
 import { BookOpen, ChevronDown, Flag, Keyboard, Newspaper, Plus } from "lucide-react";
-import type { MouseEvent, ReactElement, ReactNode } from "react";
-import { toast } from "sonner";
+import { Fragment, type MouseEvent, type ReactElement, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
+import { AfterPages, UnderPage } from "../blocks/crm/page-list";
 import type { Block } from "../data";
 import {
   go,
@@ -32,7 +32,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
-import { createsOf, pageGroups, returnToRail, useRail } from "./rail-model";
+import { create, createsOf, pageGroups, returnToRail, useRail } from "./rail-model";
 
 // ---------------------------------------------------------------- rows
 
@@ -201,15 +201,7 @@ function NewMenu({ block }: { block: Block }) {
         <DropdownMenuGroup>
           <DropdownMenuLabel>New in {block.name}</DropdownMenuLabel>
           {creates.map((thing) => (
-            <DropdownMenuItem
-              key={thing}
-              onClick={() =>
-                toast(`New ${thing.toLowerCase()}`, {
-                  description: "The prototype stops here. The form belongs to the block.",
-                  id: "new",
-                })
-              }
-            >
+            <DropdownMenuItem key={thing} onClick={() => create(block.id, thing)}>
               {thing}
             </DropdownMenuItem>
           ))}
@@ -240,21 +232,26 @@ function BlockList({ block }: { block: Block }) {
             <div key={group.name ?? ""} className="flex flex-col gap-px">
               {group.name !== null && <Heading>{group.name}</Heading>}
               {group.pages.map((section) => (
-                <Line
-                  key={section.id}
-                  icon={<PageIcon id={section.id} />}
-                  label={section.name}
-                  active={current === section.id}
-                  onClick={visit(`b/${block.id}/${section.id}`)}
-                  end={
-                    section.count !== undefined ? (
-                      <span className={COUNT}>{section.count}</span>
-                    ) : undefined
-                  }
-                />
+                <Fragment key={section.id}>
+                  <Line
+                    icon={<PageIcon id={section.id} />}
+                    label={section.name}
+                    active={current === section.id}
+                    onClick={visit(`b/${block.id}/${section.id}`)}
+                    end={
+                      section.count !== undefined ? (
+                        <span className={COUNT}>{section.count}</span>
+                      ) : undefined
+                    }
+                  />
+                  {block.id === "crm" && (
+                    <UnderPage page={section.id} open={current === section.id} />
+                  )}
+                </Fragment>
               ))}
             </div>
           ))}
+          {block.id === "crm" && <AfterPages />}
         </nav>
       )}
     </Frame>

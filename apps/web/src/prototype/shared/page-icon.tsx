@@ -25,6 +25,7 @@ import {
   Megaphone,
   Network,
   Newspaper,
+  NotebookPen,
   Phone,
   Radar,
   Search,
@@ -47,7 +48,8 @@ const icons: Record<string, LucideIcon> = {
   calls: Phone,
   templates: Files,
   companies: Building2,
-  people: Users,
+  contacts: Users,
+  notes: NotebookPen,
   deals: Handshake,
   tasks: ListChecks,
   calendar: CalendarDays,
@@ -74,6 +76,7 @@ const icons: Record<string, LucideIcon> = {
 };
 
 export function PageIcon({ id }: { id: string }) {
-  const Icon = icons[id] ?? FileText;
+  // A list of the CRM is "list-<id>".
+  const Icon = icons[id] ?? (id.startsWith("list-") ? List : FileText);
   return <Icon aria-hidden="true" className="size-4 shrink-0" />;
 }

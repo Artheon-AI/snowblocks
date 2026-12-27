@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 
 import { APPS } from "./apps";
+import { crmRecord, crmRecords, crmSections } from "./blocks/crm/bridge";
 
 export type BlockKind = "native" | "external" | "custom" | "community";
 
@@ -292,10 +293,13 @@ export const NATIVE_BLOCKS: Record<string, Block> = {
     hue: 255,
     about: "Relationships, open deals and customer follow-ups.",
     sections: [
-      { id: "companies", name: "Companies", count: 86 },
-      { id: "people", name: "People", count: 214 },
-      { id: "deals", name: "Deals", count: 17 },
-      { id: "tasks", name: "Tasks", count: 5 },
+      // Its lists and every count come from its data, see crmSections.
+      { id: "companies", name: "Companies" },
+      { id: "contacts", name: "Contacts" },
+      { id: "deals", name: "Deals" },
+      { id: "tasks", name: "Tasks" },
+      { id: "notes", name: "Notes" },
+      { id: "results", name: "Results" },
     ],
   },
   booking: {
@@ -384,7 +388,7 @@ export const NATIVE_BLOCKS: Record<string, Block> = {
 export const BRIEF: Record<string, string> = {
   leads: "Find and qualify leads",
   outreach: "Email, calls and follow-ups",
-  crm: "Companies, people and deals",
+  crm: "Companies, contacts and deals",
   booking: "Share times and get booked",
   automations: "Work that repeats itself",
   advertising: "Paid campaigns and budgets",
@@ -561,7 +565,7 @@ const WORKSPACE_BLOCKS: Record<string, Block[]> = {
     ...pick(CUSTOM_BLOCKS, ["renewal-radar", "investor-updates"]),
   ],
   advisory: [
-    { ...(NATIVE_BLOCKS.crm as Block), sections: advisoryCrmSections() },
+    NATIVE_BLOCKS.crm as Block,
     ...pick(NATIVE_BLOCKS, ["booking", "projects", "knowledge", "automations"]).map(quiet),
     XERO,
     ...pick(APP_BLOCKS, ["google-calendar"]),
@@ -574,15 +578,6 @@ const WORKSPACE_BLOCKS: Record<string, Block[]> = {
 function quiet(block: Block): Block {
   const { unread: _unread, ...rest } = block;
   return { ...rest, sections: block.sections.map(({ id, name }) => ({ id, name })) };
-}
-
-function advisoryCrmSections(): Section[] {
-  return [
-    { id: "companies", name: "Companies", count: 11 },
-    { id: "people", name: "People", count: 29 },
-    { id: "deals", name: "Deals", count: 4 },
-    { id: "tasks", name: "Tasks", count: 2 },
-  ];
 }
 
 /** The blocks a workspace shows under a scenario. Only "labs" changes with the scenario. */
@@ -606,7 +601,7 @@ export function blocksFor(ws: string, scenario: string): Block[] {
     if (scenario === "one") blocks = pick(NATIVE_BLOCKS, ["crm"]);
     if (scenario === "first") blocks = [];
   }
-  const crm = blocks.find((block) => block.id === "crm") ?? quiet(NATIVE_BLOCKS.crm as Block);
+  const crm: Block = { ...(NATIVE_BLOCKS.crm as Block), sections: crmSections(ws) };
   return [crm, ...blocks.filter((block) => block.id !== "crm")];
 }
 
@@ -652,241 +647,8 @@ const rec = (
   ...extra,
 });
 
-export const RECORDS: RecordItem[] = [
-  // ---- Tidewater Labs: CRM companies
-  rec(
-    "labs",
-    "crm",
-    "companies",
-    "company",
-    "halden",
-    "Halden Robotics",
-    "Warehouse automation, Rotterdam",
-    [
-      ["Stage", "Pilot proposed"],
-      ["Owner", "Mara Voss"],
-      ["Employees", "120"],
-      ["Website", "halden-robotics.example"],
-      ["Last contact", "Yesterday, call with Ines"],
-      ["Next step", "Send pilot terms by Friday"],
-    ],
-    [
-      "person:ines",
-      "person:ruben",
-      "deal:halden-pilot",
-      "lead:ines",
-      "sequence:pilot",
-      "meeting:halden-intro",
-      "project:halden-onboarding",
-      "doc:pricing",
-    ],
-    { status: "Pilot proposed", owner: "mara", updated: "Yesterday" },
-  ),
-  rec(
-    "labs",
-    "crm",
-    "companies",
-    "company",
-    "northgate",
-    "Northgate Freight",
-    "Regional haulage, Leeds",
-    [
-      ["Stage", "Customer"],
-      ["Owner", "Jonas Reiter"],
-      ["Employees", "340"],
-      ["Plan", "Team, 40 seats"],
-      ["Renewal", "14 March"],
-    ],
-    ["person:dalia", "deal:northgate-expansion"],
-    { status: "Customer", owner: "jonas", updated: "3 days ago" },
-  ),
-  rec(
-    "labs",
-    "crm",
-    "companies",
-    "company",
-    "kestrel",
-    "Kestrel Payments",
-    "Fintech, Lisbon",
-    [
-      ["Stage", "Qualified"],
-      ["Owner", "Mara Voss"],
-      ["Employees", "45"],
-      ["Source", "Leads, seed-stage fintech list"],
-    ],
-    ["person:tomas", "lead:tomas", "sequence:fintech"],
-    { status: "Qualified", owner: "mara", updated: "Today" },
-  ),
-  rec(
-    "labs",
-    "crm",
-    "companies",
-    "company",
-    "lumen",
-    "Lumen & Rye",
-    "Bakery chain, Copenhagen",
-    [
-      ["Stage", "Negotiation"],
-      ["Owner", "Jonas Reiter"],
-      ["Employees", "210"],
-    ],
-    ["deal:lumen-annual"],
-    { status: "Negotiation", owner: "jonas", updated: "Today" },
-  ),
-  rec(
-    "labs",
-    "crm",
-    "companies",
-    "company",
-    "brightwater",
-    "Brightwater Health",
-    "Clinics, Dublin",
-    [
-      ["Stage", "Customer"],
-      ["Owner", "Priya Nair"],
-      ["Renewal", "2 February"],
-    ],
-    [],
-    { status: "Customer", owner: "priya", updated: "Last week" },
-  ),
-  rec(
-    "labs",
-    "crm",
-    "companies",
-    "company",
-    "osprey",
-    "Osprey Analytics",
-    "Data consultancy, Berlin",
-    [
-      ["Stage", "Lead"],
-      ["Owner", "Mara Voss"],
-    ],
-    [],
-    { status: "Lead", owner: "mara", updated: "Last week" },
-  ),
-  rec(
-    "labs",
-    "crm",
-    "companies",
-    "company",
-    "marlow",
-    "Marlow Studio",
-    "Design agency, Bristol",
-    [
-      ["Stage", "Lost"],
-      ["Owner", "Jonas Reiter"],
-    ],
-    [],
-    { status: "Lost", owner: "jonas", updated: "2 weeks ago" },
-  ),
-  // ---- people
-  rec(
-    "labs",
-    "crm",
-    "people",
-    "person",
-    "ines",
-    "Ines Castell",
-    "Head of Operations, Halden Robotics",
-    [
-      ["Email", "ines@halden-robotics.example"],
-      ["Phone", "+31 20 555 0142"],
-      ["Company", "Halden Robotics"],
-    ],
-    ["company:halden", "lead:ines", "meeting:halden-intro"],
-  ),
-  rec(
-    "labs",
-    "crm",
-    "people",
-    "person",
-    "ruben",
-    "Ruben de Wit",
-    "Finance lead, Halden Robotics",
-    [
-      ["Email", "ruben@halden-robotics.example"],
-      ["Company", "Halden Robotics"],
-    ],
-    ["company:halden"],
-  ),
-  rec(
-    "labs",
-    "crm",
-    "people",
-    "person",
-    "dalia",
-    "Dalia Okonkwo",
-    "COO, Northgate Freight",
-    [
-      ["Email", "dalia@northgate.example"],
-      ["Company", "Northgate Freight"],
-    ],
-    ["company:northgate"],
-  ),
-  rec(
-    "labs",
-    "crm",
-    "people",
-    "person",
-    "tomas",
-    "Tomás Ferreira",
-    "Co-founder, Kestrel Payments",
-    [
-      ["Email", "tomas@kestrel.example"],
-      ["Company", "Kestrel Payments"],
-    ],
-    ["company:kestrel", "lead:tomas"],
-  ),
-  // ---- deals
-  rec(
-    "labs",
-    "crm",
-    "deals",
-    "deal",
-    "halden-pilot",
-    "Halden Robotics, pilot",
-    "Proposal sent, €18,000",
-    [
-      ["Stage", "Proposal"],
-      ["Value", "€18,000"],
-      ["Close date", "20 January"],
-      ["Owner", "Mara Voss"],
-    ],
-    ["company:halden", "person:ines"],
-    { status: "Proposal", owner: "mara", updated: "Yesterday" },
-  ),
-  rec(
-    "labs",
-    "crm",
-    "deals",
-    "deal",
-    "northgate-expansion",
-    "Northgate Freight, 20 more seats",
-    "Negotiation, €9,600",
-    [
-      ["Stage", "Negotiation"],
-      ["Value", "€9,600"],
-      ["Owner", "Jonas Reiter"],
-    ],
-    ["company:northgate"],
-    { status: "Negotiation", owner: "jonas" },
-  ),
-  rec(
-    "labs",
-    "crm",
-    "deals",
-    "deal",
-    "lumen-annual",
-    "Lumen & Rye, annual plan",
-    "Negotiation, €24,000",
-    [
-      ["Stage", "Negotiation"],
-      ["Value", "€24,000"],
-      ["Owner", "Jonas Reiter"],
-    ],
-    ["company:lumen"],
-    { status: "Negotiation", owner: "jonas", updated: "Today" },
-  ),
+/** Records of every block but the CRM, which keeps its own in blocks/crm. */
+const RECORDS: RecordItem[] = [
   // ---- leads
   rec(
     "labs",
@@ -1087,98 +849,7 @@ export const RECORDS: RecordItem[] = [
     { status: "Ran today", updated: "Today" },
   ),
 
-  // ---- Tidewater Advisory: a second CRM with a confusingly similar client
-  rec(
-    "advisory",
-    "crm",
-    "companies",
-    "company",
-    "halden-group",
-    "Halden Group",
-    "Holding company, Rotterdam",
-    [
-      ["Stage", "Retainer"],
-      ["Owner", "Mara Voss"],
-      ["Retainer", "€4,500 a month"],
-      ["Next review", "15 January"],
-    ],
-    ["person:anneke", "deal:halden-retainer", "project:halden-ops-review"],
-    { status: "Retainer", owner: "mara", updated: "Today" },
-  ),
-  rec(
-    "advisory",
-    "crm",
-    "companies",
-    "company",
-    "pembroke",
-    "Pembroke Legal",
-    "Law firm, London",
-    [
-      ["Stage", "Proposal"],
-      ["Owner", "Mara Voss"],
-    ],
-    ["deal:pembroke-audit"],
-    { status: "Proposal", owner: "mara", updated: "Yesterday" },
-  ),
-  rec(
-    "advisory",
-    "crm",
-    "companies",
-    "company",
-    "sable",
-    "Sable & Stone",
-    "Architects, Antwerp",
-    [
-      ["Stage", "Retainer"],
-      ["Owner", "Teo Almeida"],
-    ],
-    [],
-    { status: "Retainer", owner: "teo", updated: "Last week" },
-  ),
-  rec(
-    "advisory",
-    "crm",
-    "people",
-    "person",
-    "anneke",
-    "Anneke Vos",
-    "Group COO, Halden Group",
-    [
-      ["Email", "anneke@halden-group.example"],
-      ["Company", "Halden Group"],
-    ],
-    ["company:halden-group"],
-  ),
-  rec(
-    "advisory",
-    "crm",
-    "deals",
-    "deal",
-    "halden-retainer",
-    "Halden Group, 2027 retainer",
-    "Renewal, €54,000",
-    [
-      ["Stage", "Renewal"],
-      ["Value", "€54,000"],
-    ],
-    ["company:halden-group"],
-    { status: "Renewal", owner: "mara", updated: "Today" },
-  ),
-  rec(
-    "advisory",
-    "crm",
-    "deals",
-    "deal",
-    "pembroke-audit",
-    "Pembroke Legal, operations audit",
-    "Proposal, €12,000",
-    [
-      ["Stage", "Proposal"],
-      ["Value", "€12,000"],
-    ],
-    ["company:pembroke"],
-    { status: "Proposal", owner: "mara" },
-  ),
+  // ---- Tidewater Advisory
   rec(
     "advisory",
     "projects",
@@ -1197,15 +868,18 @@ export const RECORDS: RecordItem[] = [
 ];
 
 export function findRecord(ws: string, ref: string): RecordItem | undefined {
-  return RECORDS.find((record) => record.ws === ws && record.ref === ref);
+  return crmRecord(ws, ref) ?? RECORDS.find((record) => record.ws === ws && record.ref === ref);
 }
 
+/** Every record of a workspace, for search. */
+export const allRecords = (ws: string): RecordItem[] => [
+  ...crmRecords(ws),
+  ...RECORDS.filter((record) => record.ws === ws),
+];
+
 export function recordsIn(ws: string, block: string, section?: string): RecordItem[] {
-  return RECORDS.filter(
-    (record) =>
-      record.ws === ws &&
-      record.block === block &&
-      (section === undefined || record.section === section),
+  return allRecords(ws).filter(
+    (record) => record.block === block && (section === undefined || record.section === section),
   );
 }
 

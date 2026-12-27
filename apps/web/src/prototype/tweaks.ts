@@ -9,7 +9,7 @@ export type TweakOption = {
   /** Where the option comes from or why it is here. Shown while it is selected. */
   hint?: string;
 };
-export type TweakGroup = "scenario" | "frame";
+export type TweakGroup = "scenario" | "frame" | "crm";
 export type TweakDef = {
   id: string;
   label: string;
@@ -113,6 +113,58 @@ export const TWEAKS: TweakDef[] = [
       { value: "app", label: "Desktop app" },
     ],
   },
+
+  // ---- CRM, shown while it or its settings are open ----
+  {
+    id: "crmData",
+    label: "Records",
+    group: "crm",
+    options: [
+      { value: "months", label: "Six months in" },
+      { value: "imported", label: "Just imported" },
+      { value: "empty", label: "Empty" },
+    ],
+  },
+  {
+    id: "crmRecord",
+    label: "Record page",
+    group: "crm",
+    options: [
+      { value: "left", label: "Details left" },
+      { value: "right", label: "Details right" },
+      { value: "middle", label: "Conversation in the middle" },
+    ],
+  },
+  {
+    id: "crmViews",
+    label: "Saved views",
+    group: "crm",
+    options: [
+      { value: "menu", label: "Menu beside the title" },
+      { value: "tabs", label: "Tabs over the table" },
+      { value: "pages", label: "In the page list" },
+    ],
+  },
+  {
+    id: "crmCard",
+    label: "Deal card",
+    group: "crm",
+    options: [
+      { value: "calm", label: "Calm" },
+      { value: "full", label: "Full" },
+    ],
+  },
+  {
+    id: "crmMail",
+    label: "Mailbox",
+    group: "crm",
+    options: [
+      { value: "connected", label: "Connected" },
+      { value: "off", label: "Not connected" },
+      { value: "unset", label: "Google app not set up" },
+    ],
+  },
+  // crmSearch and crmConnections go here.
 
   // ---- Frame ----
   {

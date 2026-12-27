@@ -11,6 +11,7 @@ import { PeekHistory, PeekModeMenu } from "../../../shared/open-mode";
 import { store } from "../../../state";
 import { setTweak, useTweak } from "../../../tweaks";
 import { Button } from "../../../ui/button";
+import { RunLine } from "../connect/run-parts";
 import { around } from "../derive";
 import { Stepper } from "../header";
 import { useCrmKeys } from "../keys";
@@ -270,9 +271,10 @@ function Body({ data, rec, mode }: { data: Data; rec: Rec; mode: Mode }) {
         {conversation}
       </div>
     ) : (
-      <div ref={box} className="@container min-h-0 flex-1 overflow-y-auto">
+      <div ref={box} className="@container relative min-h-0 flex-1 overflow-y-auto">
         <div className="flex flex-col gap-(--space-4) px-(--space-4) pt-(--space-4) pb-(--space-3)">
           <Head data={data} rec={rec} onDo={act} form="small" />
+          <RunLine of={rec.ref} />
           {stages}
         </div>
         <TabRow tabs={tabs} tab={tab} onTab={setTab} />
@@ -281,7 +283,7 @@ function Body({ data, rec, mode }: { data: Data; rec: Rec; mode: Mode }) {
     );
 
   const side = cn(
-    "flex shrink-0 flex-col overflow-y-auto border-hair",
+    "relative flex shrink-0 flex-col overflow-y-auto border-hair",
     width < 860 ? "w-72 p-(--space-4)" : "w-80 p-(--space-5)",
   );
   const main = talking ? (
@@ -293,8 +295,9 @@ function Body({ data, rec, mode }: { data: Data; rec: Rec; mode: Mode }) {
   ) : (
     <div className="@container flex min-w-0 flex-1 flex-col">
       <TabRow tabs={tabs} tab={tab} onTab={setTab} />
-      <div className="min-h-0 flex-1 overflow-y-auto px-(--space-6) pt-(--space-5) pb-(--space-10)">
+      <div className="relative min-h-0 flex-1 overflow-y-auto px-(--space-6) pt-(--space-5) pb-(--space-10)">
         <div className="mx-auto flex max-w-3xl flex-col gap-(--space-5)">
+          <RunLine of={rec.ref} />
           {form !== "right" && tab === "overview" && stages}
           {page()}
         </div>
@@ -326,7 +329,7 @@ function Body({ data, rec, mode }: { data: Data; rec: Rec; mode: Mode }) {
       {wide && (
         <aside
           aria-label="Around it"
-          className="@container flex w-76 shrink-0 flex-col gap-(--space-6) overflow-y-auto border-l border-hair p-(--space-4)"
+          className="@container relative flex w-76 shrink-0 flex-col gap-(--space-6) overflow-y-auto border-l border-hair p-(--space-4)"
         >
           <Figures data={data} rec={rec} onTab={setTab} />
           <Part title={rec.kind === "deal" ? "Next steps" : "To do"}>

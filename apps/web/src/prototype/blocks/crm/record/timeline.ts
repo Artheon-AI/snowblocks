@@ -47,7 +47,11 @@ export function folded(items: Item[]): Item[] {
   let run: Extract<Item, { kind: "change" }>[] = [];
   const end = () => {
     const [first] = run;
-    if (first && run.length >= 3)
+    // What an agent did for one request is one line as soon as there are two of it.
+    const asked = first?.entries[0]?.who.run;
+    const together =
+      run.length >= 2 && !!asked && run.every((one) => one.entries[0]?.who.run === asked);
+    if (first && (run.length >= 3 || together))
       result.push({ ...first, id: `run-${first.id}`, entries: run.flatMap((one) => one.entries) });
     else result.push(...run);
     run = [];

@@ -1,9 +1,11 @@
 // PROTOTYPE ONLY. The page of an external block. It always opens outside Snowblocks, so its page is
 // one card: what it is, a button that opens it, and the ways to change it for whoever may. That is
 // an Owner or Admin, or the member whose personal block it is.
-import { Pencil, Share2, Trash2 } from "lucide-react";
+import { FileInput, Pencil, Share2, Trash2 } from "lucide-react";
 import { useId } from "react";
 
+import { appOf } from "../apps";
+import { openWindow } from "../blocks/crm/actions";
 import type { Block } from "../data";
 import {
   addressOf,
@@ -83,6 +85,17 @@ export default function ExternalPage({ block }: { block: Block }) {
                 Opens in {desktop ? "your browser" : "a new tab"}.
               </p>
             </div>
+            {appOf(block.app)?.job === "crm" && blocks.some((one) => one.id === "crm") && (
+              // Both can stay. Whoever wants to move, or to compare, brings a file over.
+              <Button
+                variant="ghost"
+                className="text-text-2"
+                onClick={() => openWindow("import", { kind: "company" })}
+              >
+                <FileInput data-icon="inline-start" />
+                Import from {block.name} into CRM
+              </Button>
+            )}
             {block.personal && manages && !everyoneHas(block, blocks) && (
               <Button
                 variant="ghost"

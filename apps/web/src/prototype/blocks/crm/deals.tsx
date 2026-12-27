@@ -41,7 +41,7 @@ export function Deals() {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuGroup>
-                <DropdownMenuItem onClick={() => openWindow("pipeline")}>
+                <DropdownMenuItem data-changes onClick={() => openWindow("pipeline")}>
                   <Settings2 />
                   Stages and reasons
                 </DropdownMenuItem>
@@ -54,7 +54,13 @@ export function Deals() {
               <PageMore page="deals" />
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button size="sm" aria-label="New deal" className="ml-1" onClick={start}>
+          <Button
+            data-changes
+            size="sm"
+            aria-label="New deal"
+            className="ml-1 @max-lg:w-(--ctl-sm) @max-lg:px-0"
+            onClick={start}
+          >
             <Plus data-icon="inline-start" />
             <span className="@max-lg:hidden">New deal</span>
           </Button>
@@ -63,10 +69,10 @@ export function Deals() {
       empty={
         <Nothing
           icon={<Handshake />}
-          title="Add the first deal"
-          text="A deal is something you hope to sell, with a value and a next step."
+          title="No deals yet"
+          text="A deal is something you can win or lose for money."
         >
-          <Button onClick={() => openWindow("new-deal")}>
+          <Button data-changes onClick={() => openWindow("new-deal")}>
             <Plus data-icon="inline-start" />
             New deal
           </Button>

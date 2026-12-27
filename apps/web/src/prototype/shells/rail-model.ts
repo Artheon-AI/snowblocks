@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { toast } from "sonner";
 
 import type { Block, Section } from "../data";
-import { openOverlay, putOnRail, restoreRail, useBlocks, useRailBlocks } from "../nav";
+import { looksOnly, openOverlay, putOnRail, restoreRail, useBlocks, useRailBlocks } from "../nav";
 import { store, useProto, type RailEntry } from "../state";
 import { useTweak } from "../tweaks";
 
@@ -298,7 +298,7 @@ const CREATES: Record<string, string[]> = {
 export const CREATE_KEYS: Record<string, string> = { Task: "T", Note: "C" };
 
 export function createsOf(block: string): string[] {
-  return CREATES[block] ?? [];
+  return looksOnly() ? [] : (CREATES[block] ?? []);
 }
 
 /** Start one. The CRM has its windows, and the other blocks stop here. */

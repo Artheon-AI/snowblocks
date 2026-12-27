@@ -700,7 +700,12 @@ function Tools({
     page?.execCommand(html ? "insertHTML" : "insertText", false, what);
   };
   return (
-    <div role="toolbar" aria-label="Text" className="flex shrink-0 items-center gap-px">
+    <div
+      data-changes
+      role="toolbar"
+      aria-label="Text"
+      className="flex shrink-0 items-center gap-px"
+    >
       <Tool icon={Heading} label="Heading" on={state.kind === "h2"} run={() => turn("h2")} />
       <Tool icon={Bold} label="Bold  ⌘B" on={state.bold} run={() => mark("bold")} />
       <Tool icon={Italic} label="Italic  ⌘I" on={state.italic} run={() => mark("italic")} />

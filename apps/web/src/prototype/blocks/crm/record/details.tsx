@@ -189,13 +189,14 @@ function AddToList({ data, rec, words }: { data: Data; rec: Rec; words: boolean 
       <PopoverTrigger
         render={
           words ? (
-            <button type="button" className={QUIET} />
+            <button data-changes type="button" className={QUIET} />
           ) : (
             <button
+              data-changes
               type="button"
               aria-label="Add to a list"
               title="Add to a list"
-              className="grid size-6 place-items-center rounded-md text-icon outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              className="grid size-(--ctl-xs) place-items-center rounded-md text-icon outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             />
           )
         }
@@ -242,13 +243,14 @@ function Lists({ data, rec }: { data: Data; rec: Rec }) {
               <span className="truncate">{list.name}</span>
             </button>
             <Button
+              data-changes
               variant="ghost"
               size="icon-xs"
-              aria-label={`Take it out of ${list.name}`}
-              title="Take it out of the list"
+              aria-label={`Remove from ${list.name}`}
+              title="Remove from the list"
               className="-mr-2 ml-auto opacity-0 group-hover/list:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-70"
               onClick={() =>
-                told(`${rec.name} is out of ${list.name}`, removeFromList(list.id, [rec.ref]))
+                told(`${rec.name} removed from ${list.name}`, removeFromList(list.id, [rec.ref]))
               }
             >
               <X />

@@ -37,26 +37,31 @@ export function ViewActions({ view, only }: { view: View; only: boolean }) {
   return (
     <>
       <DropdownMenuGroup>
-        <DropdownMenuItem onClick={() => openWindow("view", { view: view.id, page: view.page })}>
+        <DropdownMenuItem
+          data-changes={mine ? undefined : true}
+          onClick={() => openWindow("view", { view: view.id, page: view.page })}
+        >
           <PencilLine /> Rename
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => duplicateView(view)}>
           <Copy /> Duplicate
         </DropdownMenuItem>
         <DropdownMenuItem
+          data-changes
           disabled={first}
           onClick={() =>
             told(
-              `The page opens with ${view.name}`,
+              `${view.name} is the default view`,
               setConfig("Changed the first view", {
                 first: { ...crm().config.all.first, [view.page]: view.id },
               }),
             )
           }
         >
-          <Pin /> {first ? "Opens first" : "Open this first"}
+          <Pin /> {first ? "Default view" : "Make default"}
         </DropdownMenuItem>
         <DropdownMenuItem
+          data-changes
           onClick={() =>
             told(
               mine ? `Everyone sees ${view.name}` : `Only you see ${view.name}`,
@@ -64,12 +69,17 @@ export function ViewActions({ view, only }: { view: View; only: boolean }) {
             )
           }
         >
-          {mine ? <Eye /> : <EyeOff />} {mine ? "Show it to everyone" : "Only for me"}
+          {mine ? <Eye /> : <EyeOff />} {mine ? "Share with everyone" : "Only for me"}
         </DropdownMenuItem>
       </DropdownMenuGroup>
       <DropdownMenuSeparator />
       <DropdownMenuGroup>
-        <DropdownMenuItem variant="destructive" disabled={only} onClick={() => removeView(view)}>
+        <DropdownMenuItem
+          data-changes={mine ? undefined : true}
+          variant="destructive"
+          disabled={only}
+          onClick={() => removeView(view)}
+        >
           <Trash2 /> Delete
         </DropdownMenuItem>
       </DropdownMenuGroup>

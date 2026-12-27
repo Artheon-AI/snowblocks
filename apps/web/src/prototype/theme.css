@@ -565,6 +565,7 @@ html.proto-doc [data-look="default"] {
   --ctl-lg: 36px;
   --ctl: 32px;
   --ctl-sm: 28px;
+  --ctl-xs: 24px;
   /* The list of workspaces: a workspace with its letter, and the ways to more below it. */
   --pick-w: 20rem;
   --pick-row: 48px;
@@ -666,6 +667,7 @@ html.proto-doc [data-look="compact"] {
   --ctl-lg: 32px;
   --ctl: 28px;
   --ctl-sm: 24px;
+  --ctl-xs: 24px;
   --pick-w: 15rem;
   --pick-row: 40px;
   --pick-y: 3px;
@@ -729,12 +731,14 @@ html.proto-doc [data-look="compact"] {
   --rail-line: 2px;
   --rail-line-in: 5px;
 }
-/* On a phone everything a finger presses is 44px, as in the live app. app.tsx sets data-device.
+/* On a phone everything a finger presses is 44px, as in the live app, and what stands inside a
+ * line or a card 36px. app.tsx sets data-device.
  * The rows of records and the strips inside a block keep the height that fits their content. */
 html.proto-doc[data-device="phone"] {
   --ctl-lg: 44px;
   --ctl: 44px;
   --ctl-sm: 44px;
+  --ctl-xs: 36px;
   --menu-h: 44px;
   --row-h: 44px;
   --strip-h: 44px;
@@ -1266,4 +1270,13 @@ html.proto-doc [data-sonner-toast].cn-toast [data-button] {
   background: var(--wash-press);
   color: var(--foreground);
   font-weight: var(--fw-medium);
+}
+
+/* A Viewer sees everything and changes nothing: what changes something is not offered, and what is
+   both a value and a way to change it is only the value. See looksOnly in nav.ts. */
+html[data-looks-only] [data-changes] {
+  display: none !important;
+}
+html[data-looks-only] [data-fixed] {
+  pointer-events: none;
 }

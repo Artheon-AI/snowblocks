@@ -54,7 +54,7 @@ const useTurned = () =>
   );
 
 const TOOL =
-  "grid size-6 shrink-0 place-items-center rounded-md text-icon outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on)";
+  "grid size-(--ctl-xs) shrink-0 place-items-center rounded-md text-icon outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on)";
 
 export function Board({
   id = "board",
@@ -266,8 +266,8 @@ export function Board({
                 {menu?.(stage, () => fold(lane)) ?? (
                   <button
                     type="button"
-                    aria-label={`Fold ${stage.name}`}
-                    title="Fold"
+                    aria-label={`Collapse ${stage.name}`}
+                    title="Collapse"
                     onClick={() => fold(lane)}
                     className={TOOL}
                   >
@@ -277,6 +277,7 @@ export function Board({
               </span>
               {onAdd && !stage.end && (
                 <button
+                  data-changes
                   type="button"
                   aria-label={`Add to ${stage.name}`}
                   title={`Add to ${stage.name}`}
@@ -294,7 +295,7 @@ export function Board({
               {lane.likely && (
                 <span
                   className="truncate text-text-3"
-                  title={`Each deal counts for its chance, ${String(stage.chance ?? 0)}% in ${stage.name}`}
+                  title={`By the ${String(stage.chance ?? 0)}% chance of ${stage.name}`}
                 >
                   {lane.likely}
                 </span>
@@ -353,6 +354,7 @@ export function Board({
           {lane.rows.length === 0 && !target && !first && onAdd && !stage.end && (
             <li>
               <button
+                data-changes
                 type="button"
                 onClick={() => onAdd(stage.id)}
                 className="flex h-(--ctl) w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-hair-2 text-text-3 outline-none hover:bg-(--wash-hover) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -373,7 +375,7 @@ export function Board({
       type="button"
       data-lane={lane.stage.id}
       data-end=""
-      aria-label={`Unfold ${lane.stage.name}, ${String(lane.rows.length)}`}
+      aria-label={`Expand ${lane.stage.name}, ${String(lane.rows.length)}`}
       title={`${lane.stage.name}, ${String(lane.rows.length)}${lane.sum ? `, ${lane.sum}` : ""}`}
       onClick={() => fold(lane)}
       className={cn(
@@ -402,7 +404,7 @@ export function Board({
       aria-label={`Open ${lane.stage.name}`}
       onClick={() => fold(lane)}
       className={cn(
-        "flex flex-1 flex-col items-start gap-0.5 rounded-lg border border-transparent px-(--space-3) py-(--space-2) text-left outline-none hover:bg-(--wash-on) focus-visible:ring-2 focus-visible:ring-ring",
+        "flex flex-1 flex-col items-start gap-0.5 rounded-lg border border-transparent px-(--space-3) pt-[3px] pb-(--space-2) text-left outline-none hover:bg-(--wash-on) focus-visible:ring-2 focus-visible:ring-ring",
         held && "border-dashed border-hair-3",
         low && "surface-pop h-16 items-center justify-center",
         aims(lane.stage.id) &&

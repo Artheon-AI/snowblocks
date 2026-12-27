@@ -50,7 +50,7 @@ export function RowMenu({
                 void navigator.clipboard?.writeText(first.rec.name).catch(() => undefined)
               }
             >
-              <Copy /> Copy the name
+              <Copy /> Copy name
             </ContextMenuItem>
           </ContextMenuGroup>
           <ContextMenuSeparator />
@@ -58,7 +58,7 @@ export function RowMenu({
       )}
       <ContextMenuGroup>
         <ContextMenuSub>
-          <ContextMenuSubTrigger>
+          <ContextMenuSubTrigger data-changes>
             <ListPlus /> Add{what} to a list
           </ContextMenuSubTrigger>
           <ContextMenuSubContent className="w-56">
@@ -80,7 +80,7 @@ export function RowMenu({
           </ContextMenuSubContent>
         </ContextMenuSub>
         {rows.length < 3 && kind !== "deal" && (
-          <ContextMenuItem onClick={() => openWindow("merge", { refs })}>
+          <ContextMenuItem data-changes onClick={() => openWindow("merge", { refs })}>
             <GitMerge /> {single ? "Merge with another" : "Merge the two"}
           </ContextMenuItem>
         )}
@@ -89,10 +89,11 @@ export function RowMenu({
       <ContextMenuGroup>
         {list && (
           <ContextMenuItem
+            data-changes
             onClick={() => {
               clear();
               told(
-                `${single ? first.rec.name : `${String(rows.length)} ${KIND_NAME[kind].many}`} left ${list.name}`,
+                `${single ? first.rec.name : `${String(rows.length)} ${KIND_NAME[kind].many}`} removed from ${list.name}`,
                 removeFromList(list.id, refs),
                 "Still in the CRM.",
               );
@@ -102,6 +103,7 @@ export function RowMenu({
           </ContextMenuItem>
         )}
         <ContextMenuItem
+          data-changes
           variant="destructive"
           onClick={() => {
             clear();

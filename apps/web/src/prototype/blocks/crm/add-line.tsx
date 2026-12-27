@@ -75,7 +75,7 @@ export function AddLine({ kind, values }: { kind: Kind; values: Record<string, V
   };
   if (!open)
     return (
-      <button type="button" data-own="" onClick={() => setOpen(true)} className={LINE}>
+      <button data-changes type="button" data-own="" onClick={() => setOpen(true)} className={LINE}>
         <Plus className="size-4 text-icon" />
         New {one}
       </button>

@@ -135,7 +135,10 @@ function Months({ months, open }: { months: Month[]; open: Open }) {
                   now ? "font-medium text-foreground" : "text-text-2",
                 )}
               >
-                {sum > 0 && euroShort(sum).replace(/^(\D*)(\d+),(\d)\d\d$/, "$1$2.$3k")}
+                {sum > 0 &&
+                  euroShort(sum)
+                    .replace(/^(\D*)(\d+),(\d)\d\d$/, "$1$2.$3k")
+                    .replace(".0k", "k")}
               </span>
               <span
                 aria-hidden
@@ -486,9 +489,9 @@ export function Results() {
       <Nothing
         icon={<ChartColumn />}
         title="No results yet"
-        text="They work themselves out from your deals."
+        text="They are counted from your deals."
       >
-        <Button onClick={() => openWindow("new-deal")}>
+        <Button data-changes onClick={() => openWindow("new-deal")}>
           <Plus data-icon="inline-start" />
           New deal
         </Button>
@@ -546,7 +549,7 @@ export function Results() {
             <Figure
               name="Expected"
               value={open.length ? euro(expectedOf(data, open)) : undefined}
-              note="Each deal by the chance of its stage"
+              note="By the chance of each stage"
               onClick={() => show("open", [], ["weighted"])}
             />
             <Figure
@@ -569,7 +572,7 @@ export function Results() {
           ) : (
             <Part
               title="Won by month"
-              aside={`${euro(worth(months.flatMap((month) => month.deals)))} in a year`}
+              aside={`${euro(worth(months.flatMap((month) => month.deals)))} in 12 months`}
             >
               <div className="@container flex flex-1 flex-col pb-6">
                 <Months months={months} open={show} />
@@ -615,7 +618,7 @@ export function Results() {
                   value={euro(worth(won))}
                   note={
                     won.length
-                      ? `${deals(won.length)}, ${String(daysToWin(won))} days to a yes`
+                      ? `${deals(won.length)}, ${String(daysToWin(won))} days on average`
                       : deals(0)
                   }
                   onClick={() => showPeriod("won")}
@@ -623,7 +626,7 @@ export function Results() {
                 <Figure
                   name="New monthly income"
                   value={euro(monthlyOf(won))}
-                  note="A month, from what was won"
+                  note="From the deals won"
                   onClick={() => showPeriod("won")}
                 />
                 <Figure

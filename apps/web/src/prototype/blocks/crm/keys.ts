@@ -7,7 +7,7 @@ import { store } from "../../state";
 import { openWindow, undoLast } from "./actions";
 import { crm, kindOnPage, KIND_NAME } from "./model";
 import { getTrail } from "./trail";
-import { openRecord, parseAt } from "../../nav";
+import { looksOnly, openRecord, parseAt } from "../../nav";
 
 const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
@@ -62,6 +62,7 @@ export function useCrmKeys(section: string): void {
         return;
       }
       if (command || event.altKey || typing(event.target)) return;
+      if (["n", "t", "c", "e"].includes(key) && looksOnly()) return;
       if (event.key === "/" && searches) {
         done();
         window.dispatchEvent(new Event("crm-filter"));

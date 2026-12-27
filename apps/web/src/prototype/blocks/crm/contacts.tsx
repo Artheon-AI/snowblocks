@@ -13,14 +13,14 @@ export function Contacts() {
       empty={
         <Nothing
           icon={<Users />}
-          title="Add the first contact"
+          title="No contacts yet"
           text="Contacts are the people you talk to, with or without a company."
         >
-          <Button onClick={() => openWindow("import", { kind: "person" })}>
+          <Button data-changes onClick={() => openWindow("import", { kind: "person" })}>
             <Upload data-icon="inline-start" />
             Import a file
           </Button>
-          <Button variant="outline" onClick={() => openWindow("new-contact")}>
+          <Button data-changes variant="outline" onClick={() => openWindow("new-contact")}>
             <Plus data-icon="inline-start" />
             New contact
           </Button>

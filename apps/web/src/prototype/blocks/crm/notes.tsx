@@ -93,10 +93,10 @@ export function Notes() {
     return (
       <Nothing
         icon={<NotebookPen />}
-        title="Write the first note"
-        text="Notes belong to a company, a contact or a deal, and stand here together."
+        title="No notes yet"
+        text="Every note about a company, a contact or a deal is here."
       >
-        <Button onClick={add}>
+        <Button data-changes onClick={add}>
           <Plus data-icon="inline-start" />
           New note
         </Button>
@@ -127,6 +127,7 @@ export function Notes() {
                 />
               </label>
               <Button
+                data-changes
                 variant="outline"
                 size="icon"
                 aria-label="New note"
@@ -147,7 +148,7 @@ export function Notes() {
           <div className="relative min-h-0 flex-1 overflow-y-auto p-(--space-2)">
             {notes.length === 0 && (
               <div className="flex flex-col items-start gap-(--space-2) px-2 py-(--space-4) text-text-2">
-                No note says that.
+                No note matches.
                 <Button
                   variant="outline"
                   size="sm"
@@ -243,7 +244,7 @@ export function Notes() {
 }
 
 const CHIP =
-  "flex h-6 min-w-0 items-center gap-1 rounded-md px-1.5 text-text-2 outline-none hover:bg-(--wash-hover) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on)";
+  "flex h-(--ctl-xs) min-w-0 items-center gap-1 rounded-md px-1.5 text-text-2 outline-none hover:bg-(--wash-hover) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on)";
 
 function By({
   all,
@@ -268,14 +269,14 @@ function By({
           />
         }
       >
-        {who ? `By ${who.split(" ")[0] ?? who}` : "By anybody"}
+        {who ? `By ${who.split(" ")[0] ?? who}` : "By anyone"}
         <ChevronDown className="size-3 text-icon" aria-hidden />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-56 p-1">
         <Pick
           choices={writers.map(([name, by]) => ({ id: name, name, mark: <Actor who={by} /> }))}
           value={who ? [who] : []}
-          clear="Anybody"
+          clear="Anyone"
           onPick={([name]) => {
             onWho(name ?? null);
             setOpen(false);
@@ -303,7 +304,7 @@ function For({
   );
   if (rec)
     return (
-      <span className="flex h-6 min-w-0 items-center gap-1.5 rounded-md bg-(--wash-on) pl-1.5">
+      <span className="flex h-(--ctl-xs) min-w-0 items-center gap-1.5 rounded-md bg-(--wash-on) pl-1.5">
         <RecordMark rec={rec} size="xs" />
         <span className="truncate font-medium">{rec.name}</span>
         <button
@@ -311,7 +312,7 @@ function For({
           aria-label="About anything"
           title="About anything"
           onClick={() => onAbout(null)}
-          className="grid size-5 shrink-0 place-items-center rounded-md text-icon outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="grid h-full w-5 shrink-0 place-items-center rounded-md text-icon outline-none hover:text-foreground max-sm:w-9 focus-visible:ring-2 focus-visible:ring-ring"
         >
           <X className="size-3" />
         </button>

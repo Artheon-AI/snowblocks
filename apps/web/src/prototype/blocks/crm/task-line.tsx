@@ -25,9 +25,10 @@ export function DayButton({ task, align = "end" }: { task: Task; align?: "start"
       <PopoverTrigger
         render={
           <button
+            data-fixed
             type="button"
-            aria-label={task.due ? `Due ${fullDate(task.due)}` : "Add a day"}
-            className="flex h-6 min-w-14 items-center justify-end rounded-md px-1 outline-none hover:bg-(--wash-on) focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on)"
+            aria-label={task.due ? `Due ${fullDate(task.due)}` : "Add a date"}
+            className="flex h-(--ctl-xs) min-w-14 items-center justify-end rounded-md px-1 outline-none hover:bg-(--wash-on) focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on)"
           />
         }
       >
@@ -59,9 +60,10 @@ export function OwnerButton({ task }: { task: Task }) {
       <PopoverTrigger
         render={
           <button
+            data-fixed
             type="button"
-            aria-label="Give it to somebody"
-            title="Give it to somebody"
+            aria-label="Assign"
+            title="Assign"
             className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         }
@@ -120,7 +122,11 @@ export function TaskLine({
             !picking && "@max-lg:hidden",
           )}
         >
-          <Checkbox checked={picked ?? false} aria-label={`Tick ${task.title}`} onClick={onPick} />
+          <Checkbox
+            checked={picked ?? false}
+            aria-label={`Select ${task.title}`}
+            onClick={onPick}
+          />
         </span>
       )}
       <Tick task={task} />
@@ -156,6 +162,7 @@ export function TaskLine({
           )}
         >
           <button
+            data-fixed
             type="button"
             onClick={() => setEditing(true)}
             title={task.title}
@@ -193,11 +200,12 @@ export function TaskLine({
       )}
       <span className="ml-auto flex shrink-0 items-center gap-2">
         <button
+          data-changes
           type="button"
           aria-label={`Delete ${task.title}`}
           title="Delete"
           onClick={() => told(`${task.title} is deleted`, deleteTask(task.id))}
-          className="hidden size-6 place-items-center rounded-md text-icon outline-none group-focus-within/task:grid group-hover/task:grid hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="hidden size-(--ctl-xs) place-items-center rounded-md text-icon outline-none group-focus-within/task:grid group-hover/task:grid hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Trash2 className="size-3.5" />
         </button>
@@ -248,7 +256,7 @@ export function AddTask({
     setDay(undefined);
   };
   const chip =
-    "flex h-6 min-w-0 shrink-0 items-center gap-1.5 rounded-md bg-(--wash-on) pl-1.5 text-xs";
+    "flex h-(--ctl-xs) min-w-0 shrink-0 items-center gap-1.5 rounded-md bg-(--wash-on) pl-1.5 text-xs";
   const off = (name: string, run: () => void) => (
     <button
       type="button"
@@ -258,13 +266,14 @@ export function AddTask({
         run();
         input.current?.focus();
       }}
-      className="grid size-5 place-items-center rounded-md text-icon outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      className="grid h-full w-5 place-items-center rounded-md text-icon outline-none hover:text-foreground max-sm:w-9 focus-visible:ring-2 focus-visible:ring-ring"
     >
       <X className="size-3" />
     </button>
   );
   return (
     <form
+      data-changes
       onSubmit={(event) => {
         event.preventDefault();
         // A day that is not wanted stays in the words.
@@ -328,7 +337,7 @@ export function AddTask({
             <span className={chip} title={fullDate(due)}>
               <CalendarDays className="size-3.5 shrink-0 text-icon" aria-hidden />
               {dayLabel(due)}
-              {off("No day", () => setDay(null))}
+              {off("No date", () => setDay(null))}
             </span>
           ) : (
             <Popover open={picking} onOpenChange={setPicking}>
@@ -336,9 +345,9 @@ export function AddTask({
                 render={
                   <button
                     type="button"
-                    aria-label="Add a day"
-                    title="Add a day"
-                    className="grid size-6 place-items-center rounded-md text-icon outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                    aria-label="Add a date"
+                    title="Add a date"
+                    className="grid size-(--ctl-xs) place-items-center rounded-md text-icon outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                   />
                 }
               >

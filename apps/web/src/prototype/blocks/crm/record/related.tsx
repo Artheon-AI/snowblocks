@@ -32,6 +32,7 @@ function AddContact({ rec, small }: { rec: Rec; small: boolean }) {
   if (rec.kind !== "deal")
     return (
       <Button
+        data-changes
         variant={small ? "ghost" : "outline"}
         size={small ? "icon-xs" : "sm"}
         aria-label="New contact"
@@ -46,6 +47,7 @@ function AddContact({ rec, small }: { rec: Rec; small: boolean }) {
       <PopoverTrigger
         render={
           <Button
+            data-changes
             variant={small ? "ghost" : "outline"}
             size={small ? "icon-xs" : "sm"}
             aria-label="Add a contact"
@@ -80,9 +82,9 @@ function Role({ data, deal, contact }: { data: Data; deal: Rec; contact: Rec }) 
             type="button"
             aria-label={`What ${contact.name} does in the deal`}
             className={cn(
-              "flex h-6 max-w-40 shrink-0 items-center gap-1 rounded-md px-1.5 text-text-2 outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on)",
+              "flex h-(--ctl-xs) w-28 shrink-0 items-center gap-1 rounded-md px-1.5 text-text-2 outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on)",
               !role &&
-                "hidden text-text-3 group-focus-within/related:flex group-hover/related:flex aria-expanded:flex pointer-coarse:flex",
+                "text-text-3 opacity-0 group-focus-within/related:opacity-100 group-hover/related:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100",
             )}
           />
         }
@@ -164,10 +166,10 @@ export function RelatedLine({
       {onRemove && (
         <button
           type="button"
-          aria-label={`Take ${rec.name} off the deal`}
-          title="Take off the deal"
+          aria-label={`Remove ${rec.name} from the deal`}
+          title="Remove from the deal"
           onClick={onRemove}
-          className="hidden size-6 shrink-0 place-items-center rounded-md text-icon outline-none group-focus-within/related:grid group-hover/related:grid hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:grid"
+          className="grid size-(--ctl-xs) shrink-0 place-items-center rounded-md text-icon opacity-0 outline-none group-focus-within/related:opacity-100 group-hover/related:opacity-100 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:opacity-100"
         >
           <X className="size-3.5" />
         </button>
@@ -216,6 +218,7 @@ export function Related({
           <AddContact rec={rec} small={title !== undefined} />
         ) : (
           <Button
+            data-changes
             variant={title ? "ghost" : "outline"}
             size={title ? "icon-xs" : "sm"}
             aria-label="New deal"
@@ -249,7 +252,7 @@ export function Related({
                 rec.kind === "deal"
                   ? () =>
                       told(
-                        `${one.name} is off the deal`,
+                        `${one.name} removed from the deal`,
                         setField(
                           rec.ref,
                           "contacts",

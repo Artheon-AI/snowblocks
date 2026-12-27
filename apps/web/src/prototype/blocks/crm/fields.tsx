@@ -63,16 +63,17 @@ export function Tick({ task, className }: { task: Task; className?: string }) {
   const done = task.done !== undefined;
   return (
     <button
+      data-fixed
       type="button"
-      aria-label={done ? `Open ${task.title} again` : `Finish ${task.title}`}
-      title={done ? "Open again" : "Finish"}
+      aria-label={done ? `Reopen ${task.title}` : `Finish ${task.title}`}
+      title={done ? "Reopen" : "Finish"}
       onClick={(event) => {
         event.stopPropagation();
         finish(task.id, !done, event.currentTarget.closest("[data-card]") ? "card" : "record");
       }}
       onPointerDown={(event) => event.stopPropagation()}
       className={cn(
-        "group/tick relative grid size-4 shrink-0 place-items-center rounded-full border outline-none after:absolute after:-inset-2 focus-visible:ring-2 focus-visible:ring-ring",
+        "group/tick relative grid size-4 shrink-0 place-items-center rounded-full border outline-none after:absolute after:-inset-2 max-sm:after:-inset-3.5 focus-visible:ring-2 focus-visible:ring-ring",
         done
           ? "border-transparent bg-mark-green text-background"
           : "border-hair-3 text-transparent hover:border-mark-green hover:text-mark-green",

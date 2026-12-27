@@ -181,7 +181,7 @@ export function RecordsPage({
       toast(
         lanePath === "status" && kind === "person"
           ? `${first?.rec.name ?? "This contact"} has the status of the company`
-          : `${laneField.name} is worked out, so a card cannot move there`,
+          : `${laneField.name} is calculated, so a card cannot move there`,
       );
       return;
     }
@@ -235,9 +235,10 @@ export function RecordsPage({
               </DropdownMenuContent>
             </DropdownMenu>
             <Button
+              data-changes
               size="sm"
               aria-label={`New ${names.one}`}
-              className="ml-1"
+              className="ml-1 @max-lg:w-(--ctl-sm) @max-lg:px-0"
               onClick={() => openWindow(`new-${names.one}`, { values })}
             >
               <Plus data-icon="inline-start" />
@@ -249,9 +250,7 @@ export function RecordsPage({
       {rows.length === 0 && !onBoard ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-(--space-3) p-6 text-center">
           <p className="text-text-2">
-            {hides
-              ? `Nothing here says “${hides}”.`
-              : (allGood ?? `No ${names.many} fit this view.`)}
+            {hides ? `Nothing matches “${hides}”.` : (allGood ?? `No ${names.many} fit this view.`)}
           </p>
           {(hides || !allGood) && (
             <Button

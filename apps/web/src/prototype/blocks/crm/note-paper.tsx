@@ -50,6 +50,7 @@ export function NotePaper({
   }, [id]);
   return (
     <article
+      data-fixed
       className="group/note @container flex min-w-0 flex-col gap-(--space-2)"
       data-note={note.id}
     >
@@ -92,6 +93,7 @@ export function NotePaper({
                 )}
               />
               <Button
+                data-changes
                 variant="ghost"
                 size="icon-xs"
                 aria-label="Delete the note"

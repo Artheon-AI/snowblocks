@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
-import { openOverlay } from "../../nav";
+import { looksOnly, openOverlay } from "../../nav";
 import type { Person } from "./connect/leads";
 import type { Row } from "./derive";
 import { nextStep } from "./derive";
@@ -34,6 +34,12 @@ import {
 import { readLine } from "./when";
 import { winDeals } from "./won";
 
+const refuse = () =>
+  void toast("You can look at everything here", {
+    id: "refused",
+    description: "To change something, ask an Admin for the role of an Editor.",
+  });
+
 /** What goes back together with a change although it is kept outside the CRM, by the change. */
 const outside = new Map<string, () => void>();
 function takeBack(commit: string): string | undefined {
@@ -49,6 +55,7 @@ export function told(
   description?: string,
   undone?: () => void,
 ): void {
+  if (!commit) return refuse();
   if (undone) outside.set(commit, undone);
   toast(text, {
     id: commit,
@@ -91,6 +98,7 @@ export type Ask = {
 let asked: Ask = {};
 /** Open one of the CRM's windows, see windows.tsx. `ask` is what it starts from. */
 export function openWindow(name: string, ask: Ask = {}): void {
+  if (looksOnly() && !["connect", "run", "view"].includes(name)) return refuse();
   asked = ask;
   openOverlay(`crm/${name}`);
 }
@@ -105,6 +113,7 @@ export function takeAsk(): Ask {
 
 /** Whether somebody can change this value here. */
 export function canEdit(rec: Rec, path: string, field: Field): boolean {
+  if (looksOnly()) return false;
   if (field.type === "step") return rec.kind === "deal" && isOpen(crm(), rec);
   if (field.computed) return false;
   // A contact at a company shows the company's status.
@@ -152,6 +161,7 @@ export function saveValue(row: Row, path: string, value: Value): void {
  * it, by ref, for a board that keeps cards where they were put.
  */
 export function moveDeals(refs: Ref[], stage: string, order?: Ref[]): void {
+  if (looksOnly()) return refuse();
   const data = crm();
   const moving = refs.filter((ref) => recordIn(data, ref)?.values.stage !== stage);
   const target = stageOf(data, stage);

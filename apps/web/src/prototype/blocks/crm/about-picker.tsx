@@ -84,12 +84,13 @@ export function AddAbout({
       <PopoverTrigger
         render={
           <button
+            data-changes
             type="button"
             aria-label={label}
             title={label}
             onClick={(event) => event.stopPropagation()}
             className={cn(
-              "flex h-6 shrink-0 items-center gap-1 rounded-md px-1 text-text-3 outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on)",
+              "flex h-(--ctl-xs) shrink-0 items-center gap-1 rounded-md px-1 text-text-3 outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on)",
               className,
             )}
           />
@@ -135,15 +136,16 @@ export function About({
       {value.map((ref) => (
         <span
           key={ref}
-          className="group/chip flex h-6 max-w-56 min-w-0 items-center rounded-md bg-(--wash-on) pl-1.5"
+          className="group/chip flex h-(--ctl-xs) max-w-56 min-w-0 items-center rounded-md bg-(--wash-on) pl-1.5"
         >
           <RecordLink to={ref} />
           <button
+            data-changes
             type="button"
             aria-label="Take it off"
             title="Take it off"
             onClick={() => onChange(value.filter((one) => one !== ref))}
-            className="grid size-5 shrink-0 place-items-center rounded-md text-icon outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            className="grid h-full w-5 shrink-0 place-items-center rounded-md text-icon outline-none hover:text-foreground max-sm:w-9 focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="size-3" />
           </button>

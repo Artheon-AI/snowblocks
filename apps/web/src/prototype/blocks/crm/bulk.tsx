@@ -56,6 +56,7 @@ function Tool({
       <PopoverTrigger
         render={
           <Button
+            data-changes
             variant="ghost"
             size="sm"
             aria-label={label}
@@ -312,24 +313,24 @@ export function BulkBar({
     <div className="pointer-events-none absolute inset-x-0 bottom-(--th-h) z-30 flex justify-start px-3 pb-3 max-sm:justify-center">
       <div
         role="toolbar"
-        aria-label="Ticked rows"
+        aria-label="Selected rows"
         className="surface-pop pop-in pointer-events-auto flex max-w-full items-center gap-0.5 rounded-xl p-1 max-sm:flex-wrap max-sm:justify-center"
       >
         <span className="px-2 font-medium whitespace-nowrap tabular-nums">
-          {rows.length.toLocaleString("en-GB")} ticked
+          {rows.length.toLocaleString("en-GB")} selected
         </span>
         {onAll && rows.length > 1 && rows.length < all.length && (
           <Button variant="ghost" size="sm" className="font-normal text-text-2" onClick={onAll}>
-            Tick all {all.length.toLocaleString("en-GB")}
+            Select all {all.length.toLocaleString("en-GB")}
           </Button>
         )}
         <span aria-hidden className="mx-1 h-4 w-px bg-hair-2" />
-        <Tool icon={<PencilLine />} label="Edit a field">
+        <Tool icon={<PencilLine data-changes />} label="Edit a field">
           {(close) => (
             <EditField data={data} kind={kind} rows={rows} listId={listId} close={close} />
           )}
         </Tool>
-        <Tool icon={<UserRound />} label="Assign">
+        <Tool icon={<UserRound data-changes />} label="Assign">
           {(close) => (
             <Pick
               choices={memberChoices()}
@@ -350,7 +351,7 @@ export function BulkBar({
             />
           )}
         </Tool>
-        <Tool icon={<ListPlus />} label="Add to a list">
+        <Tool icon={<ListPlus data-changes />} label="Add to a list">
           {(close) => (
             <>
               {lists.length > 0 && (
@@ -401,6 +402,7 @@ export function BulkBar({
         </Tool>
         {refs.length === 2 && kind !== "deal" && (
           <Button
+            data-changes
             variant="ghost"
             size="sm"
             className={plain}
@@ -425,6 +427,7 @@ export function BulkBar({
         </Button>
         {listId && (
           <Button
+            data-changes
             variant="ghost"
             size="sm"
             className={plain}
@@ -433,7 +436,7 @@ export function BulkBar({
             onClick={() => {
               clear();
               told(
-                `${count(kind, refs.length)} left ${data.lists[listId]?.name ?? "the list"}`,
+                `${count(kind, refs.length)} removed from ${data.lists[listId]?.name ?? "the list"}`,
                 removeFromList(listId, refs),
                 "Still in the CRM.",
               );
@@ -445,6 +448,7 @@ export function BulkBar({
         )}
         {!listId && (
           <Button
+            data-changes
             variant="ghost"
             size="sm"
             className={plain}
@@ -463,8 +467,8 @@ export function BulkBar({
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="Untick all"
-          title="Untick all  Esc"
+          aria-label="Clear the selection"
+          title="Clear the selection  Esc"
           onClick={clear}
         >
           <X />

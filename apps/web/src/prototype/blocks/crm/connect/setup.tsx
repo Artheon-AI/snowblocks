@@ -73,7 +73,7 @@ function FromMail({ first }: { first: boolean }) {
             ? `${String(reading.contacts)} contacts and ${String(reading.companies)} companies so far`
             : connect?.action === "Connect Google"
               ? "Everyone you wrote to or met, with their company."
-              : (connect?.text ?? "Nobody was found in it.")}
+              : (connect?.text ?? "No contacts were found in it.")}
         </p>
       </div>
       {!reading && connect?.action && (
@@ -84,7 +84,7 @@ function FromMail({ first }: { first: boolean }) {
       )}
       {!reading && !connect && (
         <Button variant="outline" onClick={() => openWindow("connect")}>
-          Read it again
+          Read again
         </Button>
       )}
       {reading && (
@@ -244,7 +244,7 @@ export function FirstSteps({ line }: { line: string }) {
   if (steps.length === 0) return null;
   const done = steps.filter((step) => step.done).length;
   return (
-    <section aria-label="First steps" className="group/steps flex flex-col gap-px">
+    <section data-changes aria-label="First steps" className="group/steps flex flex-col gap-px">
       <div className="flex items-center gap-1 pt-(--space-4) pb-(--space-0-5) pl-2">
         <h3 className="flex-1 truncate text-xs font-medium text-faint">
           First steps{" "}
@@ -255,8 +255,8 @@ export function FirstSteps({ line }: { line: string }) {
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label="Put the first steps away"
-          title="Put away"
+          aria-label="Hide the first steps"
+          title="Hide"
           onClick={() => change({ setupClosed: true })}
         >
           <X />

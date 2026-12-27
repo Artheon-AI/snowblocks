@@ -5,6 +5,7 @@
 // because data.ts reads the CRM's records from bridge.ts.
 import { useMemo, useSyncExternalStore } from "react";
 
+import { looksOnly } from "../../nav";
 import { store as shell, useProto, type ProtoState } from "../../state";
 import { NOW, TODAY } from "./dates";
 import { seedFor } from "./seed";
@@ -450,6 +451,13 @@ export function commit(label: string, work: (change: Change) => void, who: Who =
   }
   const { id } = change;
   if (patches.length === 0) return id;
+  // A Viewer keeps views of their own, and nothing else. No id says that nothing happened.
+  // Who may read their emails is theirs to say as well.
+  const own = ({ at, before, after }: Patch) =>
+    at === "history" ||
+    (at === "emails" && before !== undefined) ||
+    (at === "views" && [before, after].every((view) => !view || (view as View).scope === "mine"));
+  if (who.type === "person" && looksOnly() && !patches.every(own)) return "";
   book.data = { ...book.data, ...change.next } as Data;
   book.commits.push({ id, label, who, patches });
   tell();

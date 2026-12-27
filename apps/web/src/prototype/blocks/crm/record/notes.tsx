@@ -110,7 +110,7 @@ export function RecordNotes({ data, rec }: { data: Data; rec: Rec }) {
             ? "No notes yet"
             : `${String(notes.length)} ${notes.length === 1 ? "note" : "notes"}`}
         </span>
-        <Button variant="outline" size="sm" onClick={() => startNote(rec)}>
+        <Button data-changes variant="outline" size="sm" onClick={() => startNote(rec)}>
           <Plus data-icon="inline-start" />
           New note
         </Button>

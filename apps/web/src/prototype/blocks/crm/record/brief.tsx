@@ -127,7 +127,7 @@ export function Brief({ data, meeting }: { data: Data; meeting: Meeting }) {
         </ul>
       </Row>
       {said && (
-        <Row title="Said last">
+        <Row title="Last conversation">
           <p className="max-w-prose text-pretty">{said.text}</p>
           <p className="pt-0.5 text-text-3">{saidBy(data, said)}</p>
         </Row>
@@ -234,7 +234,7 @@ export function MeetingLine({
               </Button>
             )}
             {onNotes && (
-              <Button variant="outline" size="sm" onClick={onNotes}>
+              <Button data-changes variant="outline" size="sm" onClick={onNotes}>
                 <NotebookPen data-icon="inline-start" />
                 Take notes
               </Button>

@@ -65,6 +65,7 @@ function One({ data, rec, meeting }: { data: Data; rec: Rec; meeting: Meeting })
           </p>
           {meeting.logged && (
             <Button
+              data-changes
               variant="ghost"
               size="icon-xs"
               aria-label={`Delete ${meeting.title}`}
@@ -77,6 +78,7 @@ function One({ data, rec, meeting }: { data: Data; rec: Rec; meeting: Meeting })
           )}
           {notes.length === 0 && (
             <Button
+              data-changes
               variant="ghost"
               size="xs"
               className={cn(
@@ -118,7 +120,7 @@ function One({ data, rec, meeting }: { data: Data; rec: Rec; meeting: Meeting })
               type="button"
               aria-expanded={brief}
               onClick={() => setBrief(!brief)}
-              className="flex h-6 items-center gap-1 self-start rounded-md text-text-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex h-(--ctl-xs) items-center gap-1 self-start rounded-md text-text-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             >
               <ChevronRight
                 className={cn("size-3.5 text-icon", brief && "rotate-90")}
@@ -176,7 +178,7 @@ export function Meetings({
                   .filter(Boolean)
                   .join(", ")}
           </span>
-          <Button variant="outline" size="sm" onClick={() => onLogging(true)}>
+          <Button data-changes variant="outline" size="sm" onClick={() => onLogging(true)}>
             <PhoneCall data-icon="inline-start" />
             Log a call
           </Button>

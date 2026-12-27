@@ -103,6 +103,7 @@ export function Files({
           </span>
         )}
         <Button
+          data-changes
           variant={title ? "ghost" : "outline"}
           size={title ? "icon-xs" : "sm"}
           aria-label="Add a file"
@@ -163,18 +164,19 @@ export function Files({
                     type="button"
                     onClick={() => onThread(thread)}
                     title={`Came with “${file.subject ?? ""}”`}
-                    className="flex h-6 max-w-[45%] shrink-0 items-center gap-1.5 rounded-md px-1.5 text-text-2 outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex h-(--ctl-xs) max-w-[45%] shrink-0 items-center gap-1.5 rounded-md px-1.5 text-text-2 outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <Mail className="size-3.5 shrink-0 text-icon" aria-hidden />
                     <span className="truncate @max-lg:sr-only">{file.subject}</span>
                   </button>
                 ) : (
                   <button
+                    data-changes
                     type="button"
                     aria-label={`Remove ${file.name}`}
                     title="Remove"
                     onClick={() => told(`${file.name} is removed`, deleteFile(file.id))}
-                    className="grid size-6 place-items-center rounded-md text-icon opacity-0 outline-none group-hover/file:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:opacity-70"
+                    className="grid size-(--ctl-xs) place-items-center rounded-md text-icon opacity-0 outline-none group-hover/file:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:opacity-70"
                   >
                     <X className="size-3.5" />
                   </button>

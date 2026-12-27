@@ -138,7 +138,7 @@ export function DealsBoard({ data, state, rows, ticked, setTicked, label }: OwnB
             <button
               type="button"
               aria-label={`More for ${stage.name}`}
-              className="grid size-6 place-items-center rounded-md text-icon outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on)"
+              className="grid size-(--ctl-xs) place-items-center rounded-md text-icon outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on)"
             />
           }
         >
@@ -147,7 +147,7 @@ export function DealsBoard({ data, state, rows, ticked, setTicked, label }: OwnB
         <DropdownMenuContent align="end" className="w-48">
           <DropdownMenuGroup>
             {!stage.end && (
-              <DropdownMenuItem onClick={() => setAdding(stage.id)}>
+              <DropdownMenuItem data-changes onClick={() => setAdding(stage.id)}>
                 <Plus />
                 New deal here
               </DropdownMenuItem>
@@ -155,7 +155,7 @@ export function DealsBoard({ data, state, rows, ticked, setTicked, label }: OwnB
             {theirs.length > 0 && (
               <DropdownMenuItem onClick={() => setTicked(new Set([...ticked, ...theirs]))}>
                 <ListChecks />
-                Tick all {theirs.length}
+                Select all {theirs.length}
               </DropdownMenuItem>
             )}
             {stage.end && (
@@ -166,11 +166,11 @@ export function DealsBoard({ data, state, rows, ticked, setTicked, label }: OwnB
             )}
             <DropdownMenuItem onClick={fold}>
               <ChevronsRightLeft />
-              Fold
+              Collapse
             </DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => openWindow("pipeline", { name: stage.id })}>
+          <DropdownMenuItem data-changes onClick={() => openWindow("pipeline", { name: stage.id })}>
             <Settings2 />
             Stages and reasons
           </DropdownMenuItem>
@@ -185,7 +185,7 @@ export function DealsBoard({ data, state, rows, ticked, setTicked, label }: OwnB
           role="status"
           className="flex shrink-0 items-center gap-2 border-b border-hair px-(--space-4) py-(--space-1-5) text-text-2"
         >
-          {search ? `No open deal says “${search}”.` : "No open deals fit this view."}
+          {search ? `No open deal matches “${search}”.` : "No open deals fit this view."}
           <Button
             variant="ghost"
             size="xs"

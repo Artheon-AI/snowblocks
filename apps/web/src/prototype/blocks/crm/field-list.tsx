@@ -211,7 +211,7 @@ export function FieldList({
         )}
       </CommandList>
       {onNew && !open && (
-        <div className="mt-1 border-t border-hair pt-1">
+        <div data-changes className="mt-1 border-t border-hair pt-1">
           <button
             type="button"
             onClick={() => onNew(typed.trim())}

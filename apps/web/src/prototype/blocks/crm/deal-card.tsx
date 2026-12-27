@@ -129,10 +129,11 @@ export function DealMenu({
         data-deal-menu=""
         render={
           <button
+            data-changes
             type="button"
             aria-label={`More for ${rec.name}`}
             className={cn(
-              "grid size-6 shrink-0 place-items-center rounded-md text-icon outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on)",
+              "grid size-(--ctl-xs) shrink-0 place-items-center rounded-md text-icon outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on)",
               className,
             )}
           />
@@ -188,7 +189,7 @@ export function DealMenu({
                     key={choice.id}
                     onClick={() =>
                       told(
-                        `${rec.name} belongs to ${firstName(choice.id)} now`,
+                        `${firstName(choice.id)} owns ${rec.name} now`,
                         setField(rec.ref, "owner", choice.id),
                       )
                     }
@@ -203,15 +204,15 @@ export function DealMenu({
           {open &&
             (paused ? (
               <DropdownMenuItem
-                onClick={() => told(`${rec.name} goes on`, pauseDeal(rec.ref, null))}
+                onClick={() => told(`${rec.name} is no longer paused`, pauseDeal(rec.ref, null))}
               >
                 <Play />
-                Go on now
+                Resume
               </DropdownMenuItem>
             ) : (
               <DropdownMenuItem onClick={() => openWindow("pause", { refs: [rec.ref] })}>
                 <Pause />
-                Pause until a day
+                Pause
               </DropdownMenuItem>
             ))}
         </DropdownMenuGroup>
@@ -253,7 +254,7 @@ function Days({ data, rec, quiet = false }: { data: Data; rec: Rec; quiet?: bool
   if (quiet && !slow) return null;
   return (
     <span
-      title={`${days === 0 ? "Moved here today" : `${String(days)} ${days === 1 ? "day" : "days"} in ${stage?.name ?? "this stage"}`}${slow ? `, ${String(stage?.target)} is the target` : ""}`}
+      title={`${days === 0 ? "Moved here today" : `${String(days)} ${days === 1 ? "day" : "days"} in ${stage?.name ?? "this stage"}`}${slow ? `, the target is ${String(stage?.target)}` : ""}`}
       className={cn(
         "flex shrink-0 items-center gap-1 text-xs tabular-nums",
         slow ? "text-(--yellow)" : "text-text-3",
@@ -339,7 +340,7 @@ export function DealCard({
               <Checkbox
                 checked={ticked}
                 tabIndex={-1}
-                aria-label={`Tick ${rec.name}`}
+                aria-label={`Select ${rec.name}`}
                 onClick={(event) => event.stopPropagation()}
                 onCheckedChange={onTick}
               />
@@ -443,10 +444,10 @@ export function DealCard({
             className={cn("absolute -right-1.5 bg-card", TOOLS)}
             onClick={(event) => {
               event.stopPropagation();
-              told(`${rec.name} goes on`, pauseDeal(rec.ref, null));
+              told(`${rec.name} is no longer paused`, pauseDeal(rec.ref, null));
             }}
           >
-            Go on
+            Resume
           </Button>
         </p>
       ) : (
@@ -478,9 +479,9 @@ export function DealCard({
                   event.stopPropagation();
                   setWriting(true);
                 }}
-                className="flex min-w-0 flex-1 cursor-text rounded-sm pl-0.5 text-left outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&:hover_*]:text-foreground"
+                className="flex min-w-0 flex-1 cursor-text rounded-sm px-0.5 text-left outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&:hover_*]:text-foreground"
               >
-                <NoStep />
+                <NoStep className="gap-2.5" />
               </button>
             )}
           </div>

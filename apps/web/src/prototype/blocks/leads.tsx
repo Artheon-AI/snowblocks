@@ -217,6 +217,7 @@ function AllLeads() {
             {hasCrm && (
               <Th className="w-4 pr-0">
                 <Checkbox
+                  data-changes
                   aria-label="Tick every lead that is not in the CRM"
                   checked={open.length > 0 && chosen.length === open.length}
                   indeterminate={chosen.length > 0 && chosen.length < open.length}
@@ -243,6 +244,7 @@ function AllLeads() {
               <TableCell className="w-4 pr-0" onClick={(event) => event.stopPropagation()}>
                 {!row.contact && (
                   <Checkbox
+                    data-changes
                     aria-label={`Tick ${row.name}`}
                     checked={ticked.includes(row.key)}
                     onCheckedChange={(on) =>

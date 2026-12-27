@@ -46,7 +46,16 @@ function AddTo({
   const { many } = KIND_NAME[list.of];
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button size="sm" aria-label={`Add ${many}`} className="ml-1" />}>
+      <PopoverTrigger
+        render={
+          <Button
+            data-changes
+            size="sm"
+            aria-label={`Add ${many}`}
+            className="ml-1 @max-lg:w-(--ctl-sm) @max-lg:px-0"
+          />
+        }
+      >
         <Plus data-icon="inline-start" />
         <span className="@max-lg:hidden">Add {many}</span>
       </PopoverTrigger>
@@ -61,7 +70,7 @@ function AddTo({
             if (added.length > 0) addToList(list.id, added);
             if (gone.length > 0)
               told(
-                `${recordIn(data, gone[0])?.name ?? ""} left ${list.name}`,
+                `${recordIn(data, gone[0])?.name ?? ""} removed from ${list.name}`,
                 removeFromList(list.id, gone),
                 "Still in the CRM.",
               );
@@ -134,14 +143,14 @@ export function ListPage({ id }: { id: string }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
         <DropdownMenuGroup>
-          <DropdownMenuItem onClick={() => openWindow("edit-list", { list: id })}>
+          <DropdownMenuItem data-changes onClick={() => openWindow("edit-list", { list: id })}>
             <PencilLine /> Name and stages
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <PageMore page={`list-${id}`} />
         <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onClick={() => setAsking(true)}>
+        <DropdownMenuItem data-changes variant="destructive" onClick={() => setAsking(true)}>
           <Trash2 /> Delete the list
         </DropdownMenuItem>
       </DropdownMenuContent>

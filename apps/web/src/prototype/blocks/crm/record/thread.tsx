@@ -139,7 +139,7 @@ export function Asked({ thread }: { thread: Email[] }) {
           size="sm"
           onClick={() => told("Your team can read this conversation", answerAsking(ids, true))}
         >
-          Open it to the team
+          Share with the team
         </Button>
         <Button
           variant="ghost"
@@ -165,7 +165,7 @@ export function Locked({ thread }: { thread: Email[] }) {
     <div className="flex min-h-(--ctl) flex-wrap items-center gap-2 rounded-lg border border-dashed border-hair-2 py-1 pr-1 pl-3 text-text-2">
       <Lock className="size-3.5 shrink-0 text-icon" aria-hidden />
       <span className="min-w-0 flex-1 text-pretty">
-        {asked ? `You asked ${owner} to open it.` : `Only ${owner} can read this.`}
+        {asked ? `You asked ${owner} to share it.` : `Only ${owner} can read this.`}
       </span>
       {asked ? (
         <Button variant="ghost" size="sm" onClick={() => askForEmails(ids, MY_ID, false)}>
@@ -183,7 +183,7 @@ export function Locked({ thread }: { thread: Email[] }) {
               if (!ids.every((id) => crm().emails[id]?.asked?.includes(MY_ID))) return;
               askForEmails(ids, MY_ID, false);
               shareEmails(ids, "all");
-              toast(`${owner} opened “${first.subject}” to the team`, { id: "asked" });
+              toast(`${owner} shared “${first.subject}” with the team`, { id: "asked" });
             }, 6000);
           }}
         >
@@ -305,7 +305,7 @@ export function Thread({
       ) : (
         (mine || readable) && (
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setAnswering(true)}>
+            <Button data-changes variant="outline" size="sm" onClick={() => setAnswering(true)}>
               <Reply data-icon="inline-start" />
               Reply
             </Button>

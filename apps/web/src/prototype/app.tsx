@@ -34,6 +34,7 @@ import {
   openSettings,
   switchWorkspace,
   useDevice,
+  useRole,
 } from "./nav";
 import { useSetupOpen } from "./pages/start-model";
 import { Guard } from "./shared/content";
@@ -179,6 +180,7 @@ function Surface({ fill = false }: { fill?: boolean }) {
   const device = useDevice();
   const phone = device === "phone";
   const chosen = useTweak("look");
+  const viewer = useRole() === "Viewer";
   const look = !phone && chosen === "compact" ? "compact" : "default";
   useAnnouncements();
 
@@ -186,11 +188,13 @@ function Surface({ fill = false }: { fill?: boolean }) {
   useLayoutEffect(() => {
     document.documentElement.dataset.look = look;
     document.documentElement.dataset.device = device;
+    document.documentElement.toggleAttribute("data-looks-only", viewer);
     return () => {
       delete document.documentElement.dataset.look;
       delete document.documentElement.dataset.device;
+      delete document.documentElement.dataset.looksOnly;
     };
-  }, [look, device]);
+  }, [look, device, viewer]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);

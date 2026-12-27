@@ -47,7 +47,7 @@ export function Walk({ ids, close }: { ids: string[]; close: () => void }) {
   };
   const postpone = (one: Task, day: string | null) => {
     told(
-      day ? `${one.title} moved to ${dayLabel(day)}` : `${one.title} has no day now`,
+      day ? `${one.title} moved to ${dayLabel(day)}` : `${one.title} has no date now`,
       setTask(one.id, { due: day ?? undefined }),
     );
     setMoved({ ...moved, [one.id]: day ? dayLabel(day) : "No date" });
@@ -89,7 +89,7 @@ export function Walk({ ids, close }: { ids: string[]; close: () => void }) {
           <Check className="size-5" aria-hidden />
         </span>
         <div className="flex flex-col gap-1">
-          <h2 className="type-title text-lg">That was all of it</h2>
+          <h2 className="type-title text-lg">All done</h2>
           <p className="text-pretty text-text-2 tabular-nums">
             {[
               finished && `${String(finished)} done`,
@@ -106,7 +106,7 @@ export function Walk({ ids, close }: { ids: string[]; close: () => void }) {
               variant="outline"
               onClick={() => go(all.findIndex((one) => !one.done && !moved[one.id]))}
             >
-              Back to what is open
+              Back to open tasks
             </Button>
           )}
           <Button onClick={close}>All tasks</Button>
@@ -173,21 +173,22 @@ export function Walk({ ids, close }: { ids: string[]; close: () => void }) {
             className="mb-(--space-2) -ml-2 self-start font-normal text-text-2"
             onClick={() => go(index + 1)}
           >
-            Go on without one
+            Skip
           </Button>
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-1.5">
-          <Button onClick={() => done(task)} title="Done  D">
+          <Button data-changes onClick={() => done(task)} title="Done  D">
             <Check data-icon="inline-start" />
-            {task.done ? "Done, go on" : "Done"}
+            {task.done ? "Done and next" : "Done"}
           </Button>
           {!task.done && (
             <>
-              <Button variant="outline" onClick={() => postpone(task, at(1))}>
+              <Button data-changes variant="outline" onClick={() => postpone(task, at(1))}>
                 Tomorrow
               </Button>
               <Button
+                data-changes
                 variant="outline"
                 onClick={() => postpone(task, readDate("next week") ?? at(7))}
               >
@@ -262,7 +263,7 @@ export function Walk({ ids, close }: { ids: string[]; close: () => void }) {
           <CrmRecord key={about} recordRef={about} mode="page" />
         ) : (
           <div className="m-auto flex flex-col items-center gap-(--space-3) p-(--space-6) text-center text-text-2">
-            It is about no record yet.
+            Not linked to a record yet.
             <About value={[]} onChange={(refs) => setTask(task.id, { about: refs })} />
           </div>
         )}
@@ -305,7 +306,13 @@ function Postpone({ onPick }: { onPick: (day: string | null) => void }) {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
-          <Button variant="outline" size="icon" aria-label="Another day" title="Another day" />
+          <Button
+            data-changes
+            variant="outline"
+            size="icon"
+            aria-label="Another date"
+            title="Another date"
+          />
         }
       >
         <CalendarClock />

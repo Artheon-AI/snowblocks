@@ -38,6 +38,7 @@ export function Stages({ data, rec }: { data: Data; rec: Rec }) {
     <div className="flex flex-col gap-(--space-2)">
       <div className="flex gap-(--space-2) @max-lg:hidden">
         <div
+          data-fixed
           role="radiogroup"
           aria-label="Stage"
           className="flex min-w-0 flex-1 rounded-lg border border-hair-2 bg-card shadow-(--sh-card)"
@@ -111,7 +112,7 @@ export function Stages({ data, rec }: { data: Data; rec: Rec }) {
           </div>
         )}
       </div>
-      <div role="radiogroup" aria-label="Stage" className="flex gap-1 @lg:hidden">
+      <div data-fixed role="radiogroup" aria-label="Stage" className="flex gap-1 @lg:hidden">
         {open.map((stage, index) => (
           <button
             key={stage.id}
@@ -121,7 +122,7 @@ export function Stages({ data, rec }: { data: Data; rec: Rec }) {
             aria-label={stage.name}
             title={stage.name}
             onClick={() => go(stage)}
-            className="group/stage flex h-6 flex-1 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:h-11"
+            className="group/stage flex h-(--ctl-xs) flex-1 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:h-11"
           >
             <span
               className={cn(
@@ -161,6 +162,7 @@ const Ends = ({
     .filter((stage) => stage.end)
     .map((stage) => (
       <Button
+        data-changes
         key={stage.id}
         variant="outline"
         size="sm"
@@ -198,12 +200,13 @@ function Now({
   const line = "flex min-h-7 flex-wrap items-center gap-x-(--space-3) gap-y-1 text-text-2";
   const reopen = (
     <Button
+      data-changes
       variant="outline"
       size="sm"
       onClick={() => moveDeals([rec.ref], from ?? stages.findLast((stage) => !stage.end)?.id ?? "")}
     >
       <RotateCcw data-icon="inline-start" />
-      Open again
+      Reopen
     </Button>
   );
   const day = typeof closed === "string" ? closed : undefined;
@@ -243,6 +246,7 @@ function Now({
           )}
           <span className="ml-auto flex gap-1.5">
             <Button
+              data-changes
               variant="ghost"
               size="sm"
               className="font-normal"
@@ -269,11 +273,12 @@ function Now({
               Paused until {inside(dayLabel(String(pausedUntil)))}
             </span>
             <Button
+              data-changes
               variant="outline"
               size="sm"
-              onClick={() => told(`${rec.name} goes on`, pauseDeal(rec.ref, null))}
+              onClick={() => told(`${rec.name} is no longer paused`, pauseDeal(rec.ref, null))}
             >
-              Go on now
+              Resume
             </Button>
           </>
         ) : (

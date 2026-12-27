@@ -52,12 +52,12 @@ const TYPE_NAME: Partial<Record<FieldType, string>> = {
   records: "Links to records",
   email: "Email address",
   phone: "Phone number",
-  strength: "Worked out",
+  strength: "Calculated",
   step: "Next task",
-  days: "Worked out",
+  days: "Calculated",
 };
 export const typeName = (field: Field): string =>
-  field.computed ? "Worked out" : (TYPE_NAME[field.type] ?? "Text");
+  field.computed ? "Calculated" : (TYPE_NAME[field.type] ?? "Text");
 
 const WIDTH: Partial<Record<FieldType, number>> = {
   text: 180,
@@ -176,7 +176,7 @@ export function FieldForm({
       />
       {!field && (
         <fieldset>
-          <legend className="mb-(--space-1-5) font-medium">Holds</legend>
+          <legend className="mb-(--space-1-5) font-medium">Type</legend>
           <div className="grid grid-cols-2 gap-0.5">
             {OWN_TYPES.map((one) => (
               <button
@@ -262,10 +262,10 @@ export function DeleteField({
       title={`Delete the field ${field.name}?`}
       text={
         filled === 0
-          ? `No ${one} says anything in it.`
-          : `What it says on ${counted(filled, one, many)} goes with it${
+          ? `It is empty on every ${one}.`
+          : `Its values on ${counted(filled, one, many)} go with it${
               views.length > 0
-                ? `, and it leaves ${counted(views.length, "view", "views")}: ${views.map((view) => view.name).join(", ")}`
+                ? `, and it disappears from ${counted(views.length, "view", "views")}: ${views.map((view) => view.name).join(", ")}`
                 : ""
             }.`
       }
@@ -295,6 +295,7 @@ export function AddField({
       <PopoverTrigger
         render={
           <button
+            data-changes
             type="button"
             className={cn(
               "self-start rounded-sm py-1 text-text-3 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",

@@ -2,7 +2,7 @@
 // and what was deleted or is there twice. It stands in the menu at the end of the page's toolbar.
 import { ClipboardPaste, Copy, Download, FileUp, History, Trash2 } from "lucide-react";
 
-import { DropdownMenuGroup, DropdownMenuItem } from "../../ui/dropdown-menu";
+import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator } from "../../ui/dropdown-menu";
 import { openWindow } from "./actions";
 import { exportRows } from "./bulk";
 import { pairsIn } from "./duplicates";
@@ -26,10 +26,10 @@ export function PageMore({ page }: { page: PageId }) {
   return (
     <>
       <DropdownMenuGroup>
-        <DropdownMenuItem onClick={() => openWindow("import", ask)}>
+        <DropdownMenuItem data-changes onClick={() => openWindow("import", ask)}>
           <FileUp /> Import a file
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => openWindow("paste", ask)}>
+        <DropdownMenuItem data-changes onClick={() => openWindow("paste", ask)}>
           <ClipboardPaste /> Paste several
         </DropdownMenuItem>
         <DropdownMenuItem
@@ -48,16 +48,17 @@ export function PageMore({ page }: { page: PageId }) {
       </DropdownMenuGroup>
       {!list && (
         <DropdownMenuGroup>
+          <DropdownMenuSeparator />
           {kind !== "deal" && (
-            <DropdownMenuItem onClick={() => openWindow("duplicates", { kind })}>
+            <DropdownMenuItem data-changes onClick={() => openWindow("duplicates", { kind })}>
               <Copy /> Duplicates
               {twins.length > 0 && <Count>{twins.length}</Count>}
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem onClick={() => openWindow("imports")}>
+          <DropdownMenuItem data-changes onClick={() => openWindow("imports")}>
             <History /> Past imports
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => openWindow("trash")}>
+          <DropdownMenuItem data-changes onClick={() => openWindow("trash")}>
             <Trash2 /> Trash
             {gone > 0 && <Count>{gone}</Count>}
           </DropdownMenuItem>

@@ -44,6 +44,7 @@ export function Emails({
         <NoMailbox line />
       ) : writing ? (
         <Compose
+          data-changes
           data={data}
           rec={rec}
           close={() => onWriting(false)}
@@ -59,7 +60,7 @@ export function Emails({
           </span>
           <Button variant="outline" size="sm" onClick={() => onWriting(true)}>
             <Mail data-icon="inline-start" />
-            {hasDraft(rec) ? "Go on with your draft" : "New email"}
+            {hasDraft(rec) ? "Continue your draft" : "New email"}
           </Button>
         </div>
       )}

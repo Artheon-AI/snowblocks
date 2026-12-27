@@ -37,6 +37,7 @@ export type Do = "email" | "note" | "task" | "call";
 function Name({ rec, size }: { rec: Rec; size: string }) {
   return (
     <textarea
+      data-fixed
       rows={1}
       key={`${rec.ref}/${rec.name}`}
       defaultValue={rec.name}
@@ -99,6 +100,7 @@ function Description({ rec }: { rec: Rec }) {
     );
   return (
     <button
+      data-fixed
       type="button"
       onClick={() => setEditing(true)}
       aria-label={about ? "Change the description" : "Add a description"}
@@ -152,20 +154,26 @@ export function Head({
     );
   const buttons = (
     <div className="flex shrink-0 items-center gap-1.5">
-      <Button variant="outline" size="sm" onClick={() => onDo("email")} title="Email  E">
+      <Button
+        data-changes
+        variant="outline"
+        size="sm"
+        onClick={() => onDo("email")}
+        title="Email  E"
+      >
         <Mail data-icon="inline-start" />
         Email
       </Button>
-      <Button variant="outline" size="sm" onClick={() => onDo("note")} title="Note  C">
+      <Button data-changes variant="outline" size="sm" onClick={() => onDo("note")} title="Note  C">
         <NotebookPen data-icon="inline-start" />
         Note
       </Button>
-      <Button variant="outline" size="sm" onClick={() => onDo("task")} title="Task  T">
+      <Button data-changes variant="outline" size="sm" onClick={() => onDo("task")} title="Task  T">
         <SquareCheck data-icon="inline-start" />
         Task
       </Button>
       {wide && (
-        <Button variant="outline" size="sm" onClick={() => onDo("call")}>
+        <Button data-changes variant="outline" size="sm" onClick={() => onDo("call")}>
           <PhoneCall data-icon="inline-start" />
           Log a call
         </Button>
@@ -212,7 +220,7 @@ function More({ data, rec, onDo }: { data: Data; rec: Rec; onDo: (what: Do) => v
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-52">
         <DropdownMenuGroup>
-          <DropdownMenuItem onClick={() => onDo("call")}>
+          <DropdownMenuItem data-changes onClick={() => onDo("call")}>
             <PhoneCall />
             Log a call
           </DropdownMenuItem>
@@ -239,13 +247,13 @@ function More({ data, rec, onDo }: { data: Data; rec: Rec; onDo: (what: Do) => v
             Copy for your agent
           </DropdownMenuItem>
           {rec.kind === "deal" && isOpen(data, rec) && (
-            <DropdownMenuItem onClick={() => openWindow("pause", { refs: [rec.ref] })}>
+            <DropdownMenuItem data-changes onClick={() => openWindow("pause", { refs: [rec.ref] })}>
               <Pause />
               Pause
             </DropdownMenuItem>
           )}
           {rec.kind !== "deal" && (
-            <DropdownMenuItem onClick={() => openWindow("merge", { refs: [rec.ref] })}>
+            <DropdownMenuItem data-changes onClick={() => openWindow("merge", { refs: [rec.ref] })}>
               <GitMerge />
               Merge with another
             </DropdownMenuItem>
@@ -253,6 +261,7 @@ function More({ data, rec, onDo }: { data: Data; rec: Rec; onDo: (what: Do) => v
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem
+          data-changes
           variant="destructive"
           onClick={() => {
             deleteAll([rec.ref]);

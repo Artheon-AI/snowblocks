@@ -10,6 +10,7 @@ import {
   type PointerEvent,
 } from "react";
 
+import { looksOnly } from "../../nav";
 import type { Row } from "./derive";
 
 export type Held = {
@@ -260,6 +261,7 @@ export function useCardDrag({
   }, [clear, land, lift, look]);
 
   const onPointerDown = (event: PointerEvent<HTMLElement>, row: Row, from: string) => {
+    if (looksOnly()) return;
     dragged.current = false;
     if (event.button !== 0 || now.current.held) return;
     if ((event.target as HTMLElement).closest("button, a, input, textarea, [role=menu]")) return;

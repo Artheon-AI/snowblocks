@@ -69,6 +69,7 @@ export function AfterPages() {
         </h3>
       )}
       <button
+        data-changes
         type="button"
         className={cn(LINE, "text-text-3")}
         onClick={() => openWindow("new-list")}

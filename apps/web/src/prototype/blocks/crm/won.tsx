@@ -169,6 +169,7 @@ export function StartProject({ deal, then }: { deal: Ref; then?: () => void }) {
   const project = rec.links?.find((ref) => ref.startsWith("project:") && findRecord(ws, ref));
   return (
     <Button
+      data-changes
       variant="outline"
       size="sm"
       onClick={() => {

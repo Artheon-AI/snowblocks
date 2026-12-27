@@ -117,6 +117,10 @@ export function roleIn(s: Pick<ProtoState, "tweaks">, workspace: Workspace): Rol
 }
 export const useRole = (): Role => useProto((s) => roleIn(s, workspaceOf(s.ws)));
 
+/** A Viewer reads all of it and changes nothing but how it is shown to them. */
+export const looksOnly = (): boolean =>
+  roleIn(store.get(), workspaceOf(store.get().ws)) === "Viewer";
+
 /** The Owner and Admins manage the workspace's blocks, its team and its name. */
 export const manages = (role: Role): boolean => role === "Owner" || role === "Admin";
 export const useManages = (): boolean => manages(useRole());

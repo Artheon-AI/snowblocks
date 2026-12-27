@@ -21,7 +21,7 @@ import {
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 
-import { go, openRecord, openSettings } from "../../../nav";
+import { go, looksOnly, openRecord, openSettings } from "../../../nav";
 import type { Entry } from "../../../shared/palette";
 import { setTweak } from "../../../tweaks";
 import { finish, moveDeals, openWindow, told } from "../actions";
@@ -176,7 +176,7 @@ export function crmCommands(manages: boolean): Draft[] {
     icon,
     run,
   });
-  return [
+  const change = [
     command(
       "import",
       "Import a file",
@@ -187,6 +187,9 @@ export function crmCommands(manages: boolean): Draft[] {
     command("trash", "Open the trash", "What was deleted in the last 30 days", <Trash2 />, () =>
       openWindow("trash"),
     ),
+  ];
+  return [
+    ...(looksOnly() ? [] : change),
     command(
       "mail",
       "Mail and calendar",
@@ -231,6 +234,7 @@ export function newNamed(name: string): Draft[] {
     icon,
     run: () => openWindow(window, ask),
   });
+  if (looksOnly()) return [];
   return [
     make("new-company", "company", <Building2 />, { name }),
     make("new-contact", "contact", <UserRound />, { name }),
@@ -247,7 +251,7 @@ export function deedsFor(data: Data, rec: Rec): Deed[] {
   const { stages, statuses } = data.config.all;
   const link = `${window.location.origin}/b/crm/${KIND_NAME[rec.kind].page}/${ref}`;
   const step = around(data, ref).tasks.find((task) => !task.done);
-  return [
+  const deeds: Deed[] = [
     {
       id: "open",
       title: "Open",
@@ -343,4 +347,5 @@ export function deedsFor(data: Data, rec: Rec): Deed[] {
       },
     },
   ];
+  return looksOnly() ? deeds.filter((deed) => ["open", "page", "link"].includes(deed.id)) : deeds;
 }

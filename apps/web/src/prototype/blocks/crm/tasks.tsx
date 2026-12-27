@@ -143,6 +143,7 @@ export function Tasks() {
             </Button>
             {now.length > 0 && (
               <Button
+                data-changes
                 variant="outline"
                 size="sm"
                 className={cn("@lg:ml-auto", shown.length < 2 && "ml-auto")}

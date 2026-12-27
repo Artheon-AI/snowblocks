@@ -234,6 +234,7 @@ export function InCrm({
   if (!contact)
     return (
       <Button
+        data-changes
         variant="outline"
         size="sm"
         aria-label={`Add ${person.name} to the CRM`}

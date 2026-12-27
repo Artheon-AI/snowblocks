@@ -88,7 +88,9 @@ export function ViewMenu({ page }: { page: PageId }) {
           />
         }
       >
-        <LayoutIcon layout={state.view.layout} />
+        <span className="contents max-sm:hidden">
+          <LayoutIcon layout={state.view.layout} />
+        </span>
         <span className="truncate">{state.saved.name}</span>
         <ChevronDown data-icon="inline-end" />
       </DropdownMenuTrigger>
@@ -142,7 +144,9 @@ export function ViewTabs({ page }: { page: PageId }) {
       >
         {state.views.map((view) => {
           const mark =
-            view.layout === "board" ? <Kanban /> : view.scope === "mine" ? <Lock /> : null;
+            view.scope === "mine" ? (
+              <Lock className="size-3!" aria-label="Only you see it" />
+            ) : null;
           if (view.id !== state.saved.id)
             return (
               <button
@@ -151,8 +155,8 @@ export function ViewTabs({ page }: { page: PageId }) {
                 onClick={() => state.open(view.id)}
                 className={TAB}
               >
-                {mark}
                 {view.name}
+                {mark}
               </button>
             );
           return (
@@ -170,8 +174,8 @@ export function ViewTabs({ page }: { page: PageId }) {
                   />
                 }
               >
-                {mark}
                 {view.name}
+                {mark}
                 <ChevronDown className="size-3!" />
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-52">
@@ -204,7 +208,7 @@ export function ViewMore({ view, only }: { view: View; only: boolean }) {
           <button
             type="button"
             aria-label={`More for ${view.name}`}
-            className="absolute top-1/2 right-1 grid size-6 -translate-y-1/2 place-items-center rounded-md text-icon opacity-0 outline-none group-hover/view:opacity-100 hover:bg-(--wash-on) hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring aria-expanded:opacity-100"
+            className="absolute top-1/2 right-1 grid size-(--ctl-xs) -translate-y-1/2 place-items-center rounded-md text-icon opacity-0 outline-none group-hover/view:opacity-100 hover:bg-(--wash-on) hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring aria-expanded:opacity-100"
           />
         }
       >
@@ -591,8 +595,8 @@ function PageSearch({
           <Button
             variant="ghost"
             size="icon-xs"
-            aria-label="The one before"
-            title="The one before  ⇧↵"
+            aria-label="Previous"
+            title="Previous  ⇧↵"
             disabled={finds.count < 2}
             onClick={() => finds.step(-1)}
           >
@@ -601,8 +605,8 @@ function PageSearch({
           <Button
             variant="ghost"
             size="icon-xs"
-            aria-label="The next one"
-            title="The next one  ↵"
+            aria-label="Next"
+            title="Next  ↵"
             disabled={finds.count < 2}
             onClick={() => finds.step(1)}
           >
@@ -685,7 +689,12 @@ function SaveChanges({ state }: { state: ViewState }) {
           </form>
         </PopoverContent>
       </Popover>
-      <Button variant="outline" size="sm" onClick={keep}>
+      <Button
+        data-changes={saved.scope === "mine" ? undefined : true}
+        variant="outline"
+        size="sm"
+        onClick={keep}
+      >
         {saved.scope === "mine" ? (
           "Save"
         ) : (
@@ -773,33 +782,31 @@ export function Toolbar({
         {!board && <ColumnMenu {...of} />}
         {board && ownBoard && <CardFields data={data} state={state} />}
         <div role="group" aria-label="Layout" className="flex rounded-lg bg-(--wash-on) p-0.5">
-          {(kind === "deal" ? (["board", "table"] as const) : (["table", "board"] as const)).map(
-            (layout) => (
-              <button
-                key={layout}
-                type="button"
-                aria-label={layout === "board" ? "As a board" : "As a table"}
-                title={layout === "board" ? "As a board" : "As a table"}
-                aria-pressed={view.layout === layout}
-                onClick={() => {
-                  // A list comes with a view of each, so nothing has to be saved.
-                  const other =
-                    listId && !state.dirty
-                      ? state.views.find((one) => one.ready && one.layout === layout)
-                      : undefined;
-                  if (view.layout === layout) return;
-                  if (other) state.open(other.id);
-                  else state.change({ layout });
-                }}
-                className={cn(
-                  "grid h-[calc(var(--ctl-sm)-4px)] w-7 place-items-center rounded-md text-icon outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-sm:w-10 [&_svg]:size-3.5",
-                  view.layout === layout && "bg-card text-foreground shadow-(--sh-card)",
-                )}
-              >
-                <LayoutIcon layout={layout} />
-              </button>
-            ),
-          )}
+          {(["table", "board"] as const).map((layout) => (
+            <button
+              key={layout}
+              type="button"
+              aria-label={layout === "board" ? "As a board" : "As a table"}
+              title={layout === "board" ? "As a board" : "As a table"}
+              aria-pressed={view.layout === layout}
+              onClick={() => {
+                // A list comes with a view of each, so nothing has to be saved.
+                const other =
+                  listId && !state.dirty
+                    ? state.views.find((one) => one.ready && one.layout === layout)
+                    : undefined;
+                if (view.layout === layout) return;
+                if (other) state.open(other.id);
+                else state.change({ layout });
+              }}
+              className={cn(
+                "grid h-[calc(var(--ctl-sm)-4px)] w-7 place-items-center rounded-md text-icon outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-sm:w-10 [&_svg]:size-3.5",
+                view.layout === layout && "bg-card text-foreground shadow-(--sh-card)",
+              )}
+            >
+              <LayoutIcon layout={layout} />
+            </button>
+          ))}
         </div>
         {children}
       </div>

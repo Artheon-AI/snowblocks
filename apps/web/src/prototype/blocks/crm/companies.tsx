@@ -13,14 +13,14 @@ export function Companies() {
       empty={
         <Nothing
           icon={<Building2 />}
-          title="Add the first company"
-          text="Bring them from a spreadsheet, or start with one."
+          title="No companies yet"
+          text="Import them from a spreadsheet, or add one."
         >
-          <Button onClick={() => openWindow("import", { kind: "company" })}>
+          <Button data-changes onClick={() => openWindow("import", { kind: "company" })}>
             <Upload data-icon="inline-start" />
             Import a file
           </Button>
-          <Button variant="outline" onClick={() => openWindow("new-company")}>
+          <Button data-changes variant="outline" onClick={() => openWindow("new-company")}>
             <Plus data-icon="inline-start" />
             New company
           </Button>

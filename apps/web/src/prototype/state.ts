@@ -126,7 +126,7 @@ export type ProtoState = {
   names: Record<string, string>;
   invitations: Record<string, Invitation[]>;
   panel: "states" | "icons" | null;
-  pinnedIcons: Record<string, string> | null;
+  pinnedProject: string | null;
   /** The rail as the person arranged it, keyed "ws|scenario". Unset means the default. */
   railOrder: Record<string, RailEntry[]>;
   /** Width of the page list in px, once its edge was dragged. Until then the look decides. */
@@ -170,7 +170,7 @@ function initialState(): ProtoState {
     names: {},
     invitations: {},
     panel: null,
-    pinnedIcons: null,
+    pinnedProject: null,
     railOrder: {},
     listWidth: null,
     externalDirect: false,

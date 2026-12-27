@@ -1,7 +1,7 @@
 // Prototype controls mirror each selection in the URL. The first option is the default unless defaultValue is set.
 import { useSyncExternalStore } from "react";
 
-import { iconTweaks } from "./artwork";
+import { projectsIcon } from "./artwork";
 import { store, useProto, type ShellId } from "./state";
 
 export type TweakOption = {
@@ -44,7 +44,7 @@ export const SHELLS: ShellMeta[] = [
 ];
 
 export const TWEAKS: TweakDef[] = [
-  ...iconTweaks,
+  projectsIcon,
   // ---- Scenario ----
   {
     id: "look",

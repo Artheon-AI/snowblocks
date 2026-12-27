@@ -4,19 +4,24 @@ import { iconPaints, type Block } from "./data";
 import { useProto } from "./state";
 import type { TweakDef } from "./tweaks";
 
-function choice(id: string, label: string, options: string[]): TweakDef {
-  return {
-    id,
-    label,
-    group: "icons",
-    options: options.map((name) => ({ value: name.toLowerCase(), label: name })),
-  };
-}
-export const iconTweaks = [
-  choice("content", "Content", ["Pen", "Video", "Camera", "Clips"]),
-  choice("projects", "Projects", ["Timeline", "Board", "Flag", "Folder"]),
-  choice("knowledge", "Knowledge", ["Bulb", "Book", "Brain", "Shelf"]),
-];
+export const projectsIcon = {
+  id: "projects",
+  label: "Projects",
+  group: "icons",
+  defaultValue: "kanban",
+  options: [
+    { value: "kanban", label: "Kanban" },
+    { value: "roadmap", label: "Roadmap" },
+    { value: "checklist", label: "Checklist" },
+    { value: "open", label: "Open folder" },
+    { value: "path", label: "Path" },
+    { value: "forward", label: "Forward" },
+    { value: "timeline", label: "Timeline" },
+    { value: "board", label: "Board" },
+    { value: "flag", label: "Flag" },
+    { value: "folder", label: "Folder" },
+  ],
+} satisfies TweakDef;
 
 export function Sign({ name }: { name: string }) {
   return (
@@ -25,17 +30,20 @@ export function Sign({ name }: { name: string }) {
 }
 
 export function Artwork({ id, variant }: { id: string; variant?: string | undefined }) {
-  const options = iconTweaks.find((item) => item.id === id)?.options;
-  const alternative = options?.slice(1).find((item) => item.value === variant);
+  const alternate =
+    id === "projects" &&
+    variant !== projectsIcon.defaultValue &&
+    projectsIcon.options.some((item) => item.value === variant);
+  const name = alternate ? "projects-" + variant : id;
   return (
     <span aria-hidden className="block-art" data-c={iconPaints[id]}>
-      <Sign name={alternative ? id + "-" + alternative.value : id} />
+      <Sign name={name} />
     </span>
   );
 }
 
 export function useArtwork(block: Block) {
-  const variant = useProto((s) => s.tweaks[block.id]);
+  const variant = useProto((s) => (block.id === "projects" ? s.tweaks.projects : undefined));
   if (
     !location.pathname.startsWith("/prototype") ||
     block.kind !== "native" ||

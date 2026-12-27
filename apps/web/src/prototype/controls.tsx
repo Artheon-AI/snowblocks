@@ -27,7 +27,7 @@ import {
   switchWorkspace,
 } from "./nav";
 import { nameWorkspace, restartFirstRun } from "./pages/start-model";
-import { Artwork, iconTweaks } from "./artwork";
+import { Artwork, projectsIcon } from "./artwork";
 import { store, useProto } from "./state";
 import { setTweak, tweaksFor, useDark, useTweak, type TweakDef } from "./tweaks";
 
@@ -526,14 +526,9 @@ function StatesPanel() {
 
 function IconsPanel() {
   const tweaks = useProto((s) => s.tweaks);
-  const pin = useProto((s) => s.pinnedIcons);
-  const capture = () =>
-    Object.fromEntries(iconTweaks.flatMap(({ id }) => (tweaks[id] ? [[id, tweaks[id]]] : [])));
-  function apply(values: Record<string, string>, pinnedIcons = pin) {
-    const next = { ...tweaks };
-    for (const { id } of iconTweaks) delete next[id];
-    store.set({ tweaks: { ...next, ...values }, pinnedIcons });
-  }
+  const pin = useProto((s) => s.pinnedProject);
+  const selected = useTweak("projects");
+  const columns = "grid grid-cols-[1fr_54px_64px_40px] items-center justify-items-center px-2";
   return (
     <aside
       aria-label="Block icons"
@@ -541,8 +536,11 @@ function IconsPanel() {
     >
       <div className="flex h-11 shrink-0 items-center gap-1 border-b border-neutral-800 px-3">
         <Blocks className="mr-1 size-4 text-neutral-400" />
-        <h2 className="mr-auto font-medium">Block icons</h2>
-        <BarButton label="Reset icons" onClick={() => apply({})}>
+        <h2 className="mr-auto font-medium">Projects icon</h2>
+        <BarButton
+          label="Reset icons"
+          onClick={() => setTweak("projects", projectsIcon.defaultValue)}
+        >
           <RotateCcw className="size-3.5" />
           Reset
         </BarButton>
@@ -551,47 +549,35 @@ function IconsPanel() {
         </BarButton>
       </div>
       <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-3">
-        {iconTweaks.map(({ id, label, options }) => (
-          <fieldset key={id}>
-            <legend className="mb-1.5 font-medium text-neutral-200">{label}</legend>
-            <div className="grid grid-cols-4 gap-1 rounded-lg bg-neutral-950/70 p-1">
-              {options.map(({ value, label: name }) => (
-                <button
-                  type="button"
-                  key={value}
-                  aria-label={label + " · " + name}
-                  aria-pressed={(tweaks[id] ?? options[0]?.value) === value}
-                  onClick={() => setTweak(id, value)}
-                  className="flex flex-col items-center gap-1 rounded-md py-1.5 text-[11px] text-neutral-400 hover:bg-neutral-800 aria-pressed:bg-neutral-700 aria-pressed:text-white"
-                >
-                  <span className="size-10 rounded-[6px]">
-                    <Artwork id={id} variant={value} />
+        <div className={cn(columns, "text-xs text-neutral-400")}>
+          <span className="justify-self-start">Design</span>
+          <span>Rail</span>
+          <span>Compact</span>
+          <span>Tab</span>
+        </div>
+        <div className="flex flex-col gap-1">
+          {projectsIcon.options.map(({ value, label }) => (
+            <button
+              type="button"
+              key={value}
+              aria-label={"Projects · " + label}
+              aria-pressed={selected === value}
+              onClick={() => setTweak("projects", value)}
+              className={cn(
+                columns,
+                "rounded-md py-1.5 text-neutral-300 hover:bg-neutral-800 aria-pressed:bg-neutral-700 aria-pressed:text-white aria-pressed:ring-1 aria-pressed:ring-neutral-500",
+                value === "timeline" && "mt-3",
+              )}
+            >
+              <span className="justify-self-start">{label}</span>
+              {["size-10 rounded-[6px]", "size-8 rounded-[5px]", "size-4 rounded-[3px]"].map(
+                (size) => (
+                  <span key={size} className={size}>
+                    <Artwork id="projects" variant={value} />
                   </span>
-                  {name}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-        ))}
-        <div className="grid grid-cols-4 items-center justify-items-center gap-y-2 border-t border-neutral-800 pt-3 text-xs text-neutral-400">
-          <span className="justify-self-start">Size</span>
-          {iconTweaks.map(({ id, label }) => (
-            <span key={id}>{label}</span>
-          ))}
-          {["Rail", "Compact", "Tab"].map((size, i) => (
-            <div className="contents" key={size}>
-              <span className="justify-self-start">{size}</span>
-              {iconTweaks.map(({ id }) => (
-                <span
-                  key={id}
-                  className={
-                    ["size-10 rounded-[6px]", "size-8 rounded-[5px]", "size-4 rounded-[3px]"][i]
-                  }
-                >
-                  <Artwork id={id} variant={tweaks[id]} />
-                </span>
-              ))}
-            </div>
+                ),
+              )}
+            </button>
           ))}
         </div>
         <div className="flex items-center justify-between border-t border-neutral-800 pt-2 text-xs">
@@ -616,11 +602,17 @@ function IconsPanel() {
         </div>
       </div>
       <div className="mt-auto flex shrink-0 gap-2 border-t border-neutral-800 p-2">
-        <BarButton label="Pin current look" onClick={() => store.set({ pinnedIcons: capture() })}>
+        <BarButton label="Pin current look" onClick={() => store.set({ pinnedProject: selected })}>
           {pin ? "Replace pin" : "Pin look"}
         </BarButton>
         {pin && (
-          <BarButton label="Swap with pin" onClick={() => apply(pin, capture())}>
+          <BarButton
+            label="Swap with pin"
+            onClick={() => {
+              store.set({ pinnedProject: selected });
+              setTweak("projects", pin);
+            }}
+          >
             Swap
           </BarButton>
         )}

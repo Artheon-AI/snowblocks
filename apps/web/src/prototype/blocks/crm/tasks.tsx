@@ -128,7 +128,11 @@ export function Tasks() {
               aria-label="Tick several"
               aria-pressed={picking}
               title="Tick several"
-              className={cn("ml-auto @lg:hidden", shown.length < 2 && "hidden", picking && "bg-(--wash-on)")}
+              className={cn(
+                "ml-auto @lg:hidden",
+                shown.length < 2 && "hidden",
+                picking && "bg-(--wash-on)",
+              )}
               onClick={() => {
                 setPicking(!picking);
                 setPicked([]);

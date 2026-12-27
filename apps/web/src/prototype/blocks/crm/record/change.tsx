@@ -72,7 +72,8 @@ export function Sentence({ data, rec, entry }: { data: Data; rec: Rec; entry: En
   return (
     <>
       <span className={cn(entry.undone && "line-through decoration-text-3")}>
-        <b>{whoName(entry.who)}</b> {whatIt(data, entry, other || `this ${KIND_NAME[rec.kind].one}`)}
+        <b>{whoName(entry.who)}</b>{" "}
+        {whatIt(data, entry, other || `this ${KIND_NAME[rec.kind].one}`)}
         {other && joined && !entry.text?.includes(name) && (
           <>
             {" "}

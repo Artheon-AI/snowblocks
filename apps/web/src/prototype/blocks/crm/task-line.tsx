@@ -155,28 +155,28 @@ export function TaskLine({
             onPick && "@max-lg:flex-col @max-lg:items-start @max-lg:py-(--space-2)",
           )}
         >
-        <button
-          type="button"
-          onClick={() => setEditing(true)}
-          title={task.title}
-          className={cn(
-            "max-w-full min-w-0 truncate rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            done && "text-text-3 line-through",
-          )}
-        >
-          {task.title}
-        </button>
-        {about && first && (
-          <span
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            title={task.title}
             className={cn(
-              "flex max-w-full min-w-16 shrink-[2] items-center gap-1 text-text-2",
-              !onPick && "@max-lg:hidden",
+              "max-w-full min-w-0 truncate rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              done && "text-text-3 line-through",
             )}
           >
-            <RecordLink to={first} />
-            {more.length > 0 && <span className="shrink-0 text-text-3">+{more.length}</span>}
-          </span>
-        )}
+            {task.title}
+          </button>
+          {about && first && (
+            <span
+              className={cn(
+                "flex max-w-full min-w-16 shrink-[2] items-center gap-1 text-text-2",
+                !onPick && "@max-lg:hidden",
+              )}
+            >
+              <RecordLink to={first} />
+              {more.length > 0 && <span className="shrink-0 text-text-3">+{more.length}</span>}
+            </span>
+          )}
         </span>
       )}
       {!editing && task.by.type !== "person" && (

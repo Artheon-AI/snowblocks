@@ -139,7 +139,11 @@ export function Head({
           {company && (
             <p className="flex min-w-0 text-text-2">
               {title && <span className="truncate">{title} at </span>}
-              <RecordLink to={company} mark={false} className={cn("shrink-0 text-foreground", title && "ml-1")} />
+              <RecordLink
+                to={company}
+                mark={false}
+                className={cn("shrink-0 text-foreground", title && "ml-1")}
+              />
             </p>
           )}
         </div>

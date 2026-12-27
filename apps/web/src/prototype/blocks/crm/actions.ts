@@ -14,6 +14,7 @@ import {
   finishTask,
   isOpen,
   KIND_NAME,
+  lastCommit,
   moveStage,
   placeDeals,
   recordIn,
@@ -33,6 +34,14 @@ import {
 import { readLine } from "./when";
 import { winDeals } from "./won";
 
+/** What goes back together with a change although it is kept outside the CRM, by the change. */
+const outside = new Map<string, () => void>();
+function takeBack(commit: string): string | undefined {
+  const label = undo(commit);
+  if (label) outside.get(commit)?.();
+  return label;
+}
+
 /** Say what happened, with Undo beside it. `undone` is for what is kept outside the CRM. */
 export function told(
   text: string,
@@ -40,22 +49,22 @@ export function told(
   description?: string,
   undone?: () => void,
 ): void {
+  if (undone) outside.set(commit, undone);
   toast(text, {
     id: commit,
     ...(description ? { description } : {}),
     action: {
       label: "Undo",
-      onClick: () => {
-        undo(commit);
-        undone?.();
-      },
+      onClick: () => void takeBack(commit),
     },
   });
 }
 
 /** ⌘Z. */
 export function undoLast(): void {
-  const label = undo();
+  const last = lastCommit();
+  const label = last && takeBack(last);
+  if (last) toast.dismiss(last);
   toast(label ? `Undone: ${label.charAt(0).toLowerCase()}${label.slice(1)}` : "Nothing to undo", {
     id: "undo",
   });

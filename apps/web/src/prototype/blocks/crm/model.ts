@@ -482,14 +482,16 @@ function rewind(now: unknown, before: unknown, after: unknown): unknown {
   return result;
 }
 
-/** Take one change back, or the last one you made. Returns what it was, or nothing to undo. */
-export function undo(id?: string): string | undefined {
+/** The last change that you made and did not take back. */
+export const lastCommit = (): string | undefined =>
+  bookOf(bookKey(shell.get())).commits.findLast(
+    (entry) => !entry.undone && ["person", "import"].includes(entry.who.type),
+  )?.id;
+
+/** Take one change back. Returns what it was, or nothing when it is back already. */
+export function undo(id: string): string | undefined {
   const book = bookOf(bookKey(shell.get()));
-  const found = id
-    ? book.commits.find((entry) => entry.id === id && !entry.undone)
-    : book.commits.findLast(
-        (entry) => !entry.undone && ["person", "import"].includes(entry.who.type),
-      );
+  const found = book.commits.find((entry) => entry.id === id && !entry.undone);
   if (!found) return undefined;
   found.undone = true;
   book.data = rewound(book.data, found.patches);

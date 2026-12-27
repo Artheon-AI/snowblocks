@@ -11,6 +11,7 @@ import { go, useBlocks } from "../../../nav";
 import { Button } from "../../../ui/button";
 import { Input } from "../../../ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../ui/popover";
+import { told } from "../actions";
 import { RecordMark } from "../marks";
 import {
   MY_ID,
@@ -18,7 +19,6 @@ import {
   recordsOf,
   sendEmail,
   setField,
-  undo,
   type Data,
   type Email,
   type Rec,
@@ -101,14 +101,14 @@ function Recipients({
           <span
             key={ref}
             title={address(rec)}
-            className="flex h-6 min-w-0 items-center gap-1 rounded-md bg-(--wash-on) pl-1.5"
+            className="flex h-(--ctl-xs) min-w-0 items-center gap-1 rounded-md bg-(--wash-on) pl-1.5"
           >
             <span className="truncate">{rec.name}</span>
             <button
               type="button"
-              aria-label={`Leave out ${rec.name}`}
+              aria-label={`Remove ${rec.name}`}
               onClick={() => onChange(value.filter((one) => one !== ref))}
-              className="grid size-6 place-items-center rounded-md text-icon outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              className="grid size-(--ctl-xs) place-items-center rounded-md text-icon outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             >
               <X className="size-3" />
             </button>
@@ -122,7 +122,7 @@ function Recipients({
               type="button"
               aria-label={`Add somebody to “${label}”`}
               title="Add somebody"
-              className="flex h-6 items-center gap-1 rounded-md px-1 text-icon outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex h-(--ctl-xs) items-center gap-1 rounded-md px-1 text-icon outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             />
           }
         >
@@ -243,17 +243,9 @@ export function Compose({
     });
     drafts.delete(key);
     close();
-    toast(`Sent to ${namesOf(data, now.to)}`, {
-      id,
-      duration: 8000,
-      action: {
-        label: "Undo",
-        onClick: () => {
-          undo(id);
-          drafts.set(key, now);
-          reopen();
-        },
-      },
+    told(`Sent to ${namesOf(data, now.to)}`, id, undefined, () => {
+      drafts.set(key, now);
+      reopen();
     });
   };
   return (
@@ -342,9 +334,9 @@ export function Compose({
                     <span className="shrink-0 text-xs text-text-3">{file.size}</span>
                     <button
                       type="button"
-                      aria-label={`Leave out ${file.name}`}
+                      aria-label={`Remove ${file.name}`}
                       onClick={() => change({ files: draft.files.filter((_, at) => at !== index) })}
-                      className="grid size-6 place-items-center rounded-md text-icon outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                      className="grid size-(--ctl-xs) place-items-center rounded-md text-icon outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <X className="size-3" />
                     </button>
@@ -407,7 +399,7 @@ export function Compose({
                     drafts.delete(key);
                     close();
                     if (kept?.body.trim())
-                      toast("The draft is thrown away", {
+                      toast("The draft is discarded", {
                         id: `draft-${key}`,
                         action: {
                           label: "Undo",

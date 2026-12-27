@@ -161,13 +161,19 @@ export function Locked({ thread }: { thread: Email[] }) {
   const ids = locked.map((mail) => mail.id);
   const asked = locked.every((mail) => mail.asked?.includes(MY_ID));
   const owner = firstName(first.mailbox);
+  // Who left cannot be asked any more.
+  const left = crm().config.all.gone?.includes(first.mailbox);
   return (
     <div className="flex min-h-(--ctl) flex-wrap items-center gap-2 rounded-lg border border-dashed border-hair-2 py-1 pr-1 pl-3 text-text-2">
       <Lock className="size-3.5 shrink-0 text-icon" aria-hidden />
       <span className="min-w-0 flex-1 text-pretty">
-        {asked ? `You asked ${owner} to share it.` : `Only ${owner} can read this.`}
+        {left
+          ? `${owner} left and had not shared this.`
+          : asked
+            ? `You asked ${owner} to share it.`
+            : `Only ${owner} can read this.`}
       </span>
-      {asked ? (
+      {left ? null : asked ? (
         <Button variant="ghost" size="sm" onClick={() => askForEmails(ids, MY_ID, false)}>
           Take back
         </Button>

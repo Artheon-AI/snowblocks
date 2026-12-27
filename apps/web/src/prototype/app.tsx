@@ -120,7 +120,7 @@ function usePrototypeKeys() {
         return;
       }
       if (command || event.altKey || isTyping(event.target)) return;
-      if (event.key === "\\") store.set((s) => ({ panel: s.panel ? null : "states" }));
+      if (event.key === "\\") store.set((s) => ({ panel: !s.panel }));
       // 0 flips the theme, to judge light and dark side by side.
       else if (event.key === "0") {
         setTweak("theme", dark ? "light" : "dark");

@@ -44,7 +44,7 @@ import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 
-import { Sign, useArtwork } from "../artwork";
+import { Sign, blockArtwork } from "../artwork";
 import type { Block } from "../data";
 import {
   everyoneHas,
@@ -107,7 +107,7 @@ import {
 
 /** The logo of the app it opens, a block's icon, or the first letter of its name. */
 function Glyph({ block, small = false }: { block: Block; small?: boolean }) {
-  const art = useArtwork(block);
+  const art = blockArtwork(block);
   if (art) return art;
   const app = logoAppOf(block);
   if (app) return <Logo app={app} />;

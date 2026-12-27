@@ -5,7 +5,7 @@ import type { CSSProperties } from "react";
 import { cn } from "@/lib/utils";
 
 import { appOf, logoOf, SQUARE, type App } from "../apps";
-import { useArtwork } from "../artwork";
+import { blockArtwork } from "../artwork";
 import type { Block, Workspace } from "../data";
 
 /** The palette, in hue order. A block, folder or workspace is painted in one of these. */
@@ -108,7 +108,7 @@ export function BlockIcon({
   size?: keyof typeof BOX;
   className?: string;
 }) {
-  const art = useArtwork(block);
+  const art = blockArtwork(block);
   if (art)
     return (
       <span

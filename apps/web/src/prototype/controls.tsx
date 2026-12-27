@@ -2,7 +2,6 @@
 // and a panel with the states to look at the design in. It is dark and
 // in the system font on purpose, so nobody mistakes it for the design.
 import {
-  Blocks,
   Monitor,
   MoonStar,
   Play,
@@ -27,7 +26,6 @@ import {
   switchWorkspace,
 } from "./nav";
 import { nameWorkspace, restartFirstRun } from "./pages/start-model";
-import { Artwork, iconTweaks } from "./artwork";
 import { store, useProto } from "./state";
 import { setTweak, tweaksFor, useDark, useTweak, type TweakDef } from "./tweaks";
 
@@ -45,7 +43,7 @@ export function Stage({ inline }: { inline?: ReactNode }) {
         <DeviceStage inline={inline} />
         {panel && (
           <div className="proto-chrome dark flex max-sm:absolute max-sm:inset-y-0 max-sm:right-0 max-sm:bottom-11 max-sm:z-50">
-            {panel === "icons" ? <IconsPanel /> : <StatesPanel />}
+            <StatesPanel />
           </div>
         )}
       </div>
@@ -198,17 +196,9 @@ function PrototypeBar() {
           {dark ? <Sun className="size-4" /> : <MoonStar className="size-4" />}
         </BarButton>
         <BarButton
-          label="Icons"
-          active={panel === "icons"}
-          onClick={() => store.set({ panel: panel === "icons" ? null : "icons" })}
-        >
-          <Blocks className="size-4" />
-          <span className="hidden sm:inline">Icons</span>
-        </BarButton>
-        <BarButton
           label="States"
-          active={panel === "states"}
-          onClick={() => store.set((s) => ({ panel: s.panel === "states" ? null : "states" }))}
+          active={panel}
+          onClick={() => store.set((s) => ({ panel: !s.panel }))}
         >
           <SlidersHorizontal className="size-4" />
           <span className="hidden sm:inline">States</span>
@@ -467,7 +457,7 @@ function StatesPanel() {
         <button
           type="button"
           aria-label="Close the panel"
-          onClick={() => store.set({ panel: null })}
+          onClick={() => store.set({ panel: false })}
           className="grid size-7 place-items-center rounded-md text-neutral-400 outline-none hover:bg-neutral-800 hover:text-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-400"
         >
           <X className="size-4" />
@@ -519,108 +509,6 @@ function StatesPanel() {
             </ActionButton>
           ))}
         </Group>
-      </div>
-    </aside>
-  );
-}
-
-function IconsPanel() {
-  const tweaks = useProto((s) => s.tweaks);
-  const pin = useProto((s) => s.pinnedIcons);
-  const capture = () =>
-    Object.fromEntries(iconTweaks.flatMap(({ id }) => (tweaks[id] ? [[id, tweaks[id]]] : [])));
-  function apply(values: Record<string, string>, pinnedIcons = pin) {
-    const next = { ...tweaks };
-    for (const { id } of iconTweaks) delete next[id];
-    store.set({ tweaks: { ...next, ...values }, pinnedIcons });
-  }
-  const columns = "grid grid-cols-[1fr_54px_64px_40px] items-center justify-items-center px-2";
-  return (
-    <aside
-      aria-label="Block icons"
-      className="flex w-80 max-w-[100vw] min-h-0 flex-col border-l border-neutral-800 bg-neutral-900"
-    >
-      <div className="flex h-11 shrink-0 items-center gap-1 border-b border-neutral-800 px-3">
-        <Blocks className="mr-1 size-4 text-neutral-400" />
-        <h2 className="mr-auto font-medium">Block icons</h2>
-        <BarButton label="Reset icons" onClick={() => apply({})}>
-          <RotateCcw className="size-3.5" />
-          Reset
-        </BarButton>
-        <BarButton label="Close icons" onClick={() => store.set({ panel: null })}>
-          <X className="size-4" />
-        </BarButton>
-      </div>
-      <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-3">
-        {iconTweaks.map(({ id, label, options }) => (
-          <div key={id} role="group" aria-label={label} className="flex flex-col gap-0.5">
-            <div className={cn(columns, "pb-1 text-xs text-neutral-400")}>
-              <span className="justify-self-start text-[13px] font-medium text-neutral-100">
-                {label}
-              </span>
-              <span>Rail</span>
-              <span>Compact</span>
-              <span>Tab</span>
-            </div>
-            {options.map(({ value, label: name }) => (
-              <button
-                type="button"
-                key={value}
-                aria-label={label + " · " + name}
-                aria-pressed={(tweaks[id] ?? options[0]?.value) === value}
-                onClick={() => setTweak(id, value)}
-                className={cn(
-                  columns,
-                  "rounded-md py-1 text-neutral-300 hover:bg-neutral-800 aria-pressed:bg-neutral-700 aria-pressed:text-white aria-pressed:ring-1 aria-pressed:ring-neutral-500",
-                )}
-              >
-                <span className="justify-self-start">{name}</span>
-                {["size-10 rounded-[6px]", "size-8 rounded-[5px]", "size-4 rounded-[3px]"].map(
-                  (size) => (
-                    <span key={size} className={size}>
-                      <Artwork id={id} variant={value} />
-                    </span>
-                  ),
-                )}
-              </button>
-            ))}
-          </div>
-        ))}
-        <div className="flex items-center justify-between border-t border-neutral-800 pt-2 text-xs">
-          <BarButton
-            label="Show all nine and external apps"
-            active={tweaks.scenario === "suite"}
-            onClick={() => {
-              switchWorkspace("labs");
-              setTweak("scenario", "suite");
-              go("home");
-            }}
-          >
-            All nine + apps
-          </BarButton>
-          <BarButton
-            label="Compact rail"
-            active={tweaks.look === "compact"}
-            onClick={() => setTweak("look", tweaks.look === "compact" ? "default" : "compact")}
-          >
-            Compact
-          </BarButton>
-        </div>
-      </div>
-      <div className="mt-auto flex shrink-0 gap-2 border-t border-neutral-800 p-2">
-        <BarButton label="Pin current look" onClick={() => store.set({ pinnedIcons: capture() })}>
-          {pin ? "Replace pin" : "Pin look"}
-        </BarButton>
-        {pin && (
-          <BarButton
-            label="Swap with pin"
-            onClick={() => {
-              apply(pin, capture());
-            }}
-          >
-            Swap
-          </BarButton>
-        )}
       </div>
     </aside>
   );

@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <circle cx="16" cy="12" r="5"/>
-  <path d="M6 2A2.5 2.5 0 0 1 10 5Q3 12 10 19A2.5 2.5 0 0 1 6 22Q-4 12 6 2Z"/>
-  <path transform="translate(32 0) scale(-1 1)" d="M6 2A2.5 2.5 0 0 1 10 5Q3 12 10 19A2.5 2.5 0 0 1 6 22Q-4 12 6 2Z"/>
-  <path d="M14 21Q16 18 18 21L23 28Q24 31 21 31H11Q8 31 9 28Z"/>
-</svg>

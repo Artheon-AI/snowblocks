@@ -1,7 +1,6 @@
 // Prototype controls mirror each selection in the URL. The first option is the default unless defaultValue is set.
 import { useSyncExternalStore } from "react";
 
-import { iconTweaks } from "./artwork";
 import { store, useProto, type ShellId } from "./state";
 
 export type TweakOption = {
@@ -10,7 +9,7 @@ export type TweakOption = {
   /** Where the option comes from or why it is here. Shown while it is selected. */
   hint?: string;
 };
-export type TweakGroup = "scenario" | "frame" | "icons";
+export type TweakGroup = "scenario" | "frame";
 export type TweakDef = {
   id: string;
   label: string;
@@ -44,7 +43,6 @@ export const SHELLS: ShellMeta[] = [
 ];
 
 export const TWEAKS: TweakDef[] = [
-  ...iconTweaks,
   // ---- Scenario ----
   {
     id: "look",

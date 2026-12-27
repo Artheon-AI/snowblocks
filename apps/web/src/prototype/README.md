@@ -6,11 +6,11 @@ The shell borrows its layout from Discord. Blocks stand in a rail where Discord 
 
 ## Block icons
 
-Open [all nine blocks beside external apps](http://127.0.0.1:5173/prototype?panel=icons&scenario=suite) or choose **Icons** in the bottom bar. The [original comparison](https://github.com/Artheon-AI/snowblocks/commit/2a33bda741f69ddfb2a6b1b9fac34a42d09ed9ca) preserves all 42 sets.
+Open [all nine blocks beside external apps](http://127.0.0.1:5173/prototype?scenario=suite) or choose **All nine + apps** in States. The [original comparison](https://github.com/Artheon-AI/snowblocks/commit/2a33bda741f69ddfb2a6b1b9fac34a42d09ed9ca) preserves all 42 sets.
 
-- The [marks](../../public/marks) are filled silhouettes with transparent cutouts. A white sign fills 60% of a solid Station tile with the standard corners and raised edge. Tabs and small rows keep the plate.
+- The [marks](../assets/marks) are filled silhouettes with transparent cutouts. A white sign fills 60% of a solid Station tile with the standard corners and raised edge. Tabs and small rows keep the plate.
 - Home, Inbox and Settings use filled signs. CRM stays below Inbox on a plain button and uses its blue plate elsewhere. Leads uses the search glass, Automations the repeat arrows and Outreach the envelope. Content uses the pen, Knowledge the open book and Projects the checklist.
-- Pick an icon each for Booking and Advertising. Each row previews one design at rail, compact and tab sizes. **Pin look** remembers the pair until reload. **Swap** exchanges it with the current pair. Press **0** to flip themes. Copy the address to share the current choices.
+- Booking uses the calendar with a single date cutout. Advertising uses the megaphone. Press **0** to see how they look in the other theme.
 
 ## The live app and what comes next
 
@@ -149,4 +149,4 @@ The browser renders the app in its own frame so device sizes affect dialogs and 
 
 The shell lives in `shells/`: `rail.tsx` lays out the frame and the phone's drawer, `rail-tiles.tsx` draws the rail, `rail-drag.tsx` moves its tiles, `rail-list.tsx` the page list, `rail-chrome.tsx` the title bar and the account, and `rail-model.ts` holds rail order, folders and page headings. Home lives in `pages/home.tsx`, the Inbox in `pages/inbox.tsx`, search in `shared/palette.tsx` and notices in `shared/notices.tsx`. The screens before the shell are `pages/entry*.tsx`, the settings pages `pages/settings*.tsx`, and the forms and questions about one block `pages/block-forms.tsx`. The known apps are in `apps.ts` and their logos in `logos/`, with the source of each. The window behind the plus is `pages/add-window.tsx`, `pages/adding.tsx` holds what it offers and `pages/choose-blocks.tsx` the two windows of Get started. All three are drawn with `pages/shelf.tsx`, which holds the window, the grid, the tiles, their marks and the Back arrow. The line about each kind of block is in `shared/about-apps.tsx` and `shared/about-blocks.ts`. Forms and questions share the windows in `shared/form-window.tsx`. The shell renders `Content` from `shared/content.tsx` once. Use the actions in `nav.ts` for navigation. Keep sample data synthetic and use the local shadcn components and the theme's tokens. Write no colour, radius or shadow by hand in a component, and never ask which look is on: read a token.
 
-`tweaks.ts` holds the states above and mirrors each one to the URL. The Icons panel is comparing the artwork for native blocks. An open question gets a group of its own, and once it is decided, the other options and the tweak are deleted. Theme and look are choices the product keeps.
+`tweaks.ts` holds the states above and mirrors each one to the URL. An open question gets a group of its own, and once it is decided, the other options and the tweak are deleted. Theme and look are choices the product keeps.

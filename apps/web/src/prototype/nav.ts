@@ -589,7 +589,7 @@ export function setExternalDirect(on: boolean): void {
 }
 
 /**
- * Discord's ⌘⌥↑/↓ (the next block in the rail) and ⌥↑/↓ (the next page in the block).
+ * ⌘⌥↑/↓ (the next block in the rail) and ⌥↑/↓ (the next page in the block).
  * Blocks follow the workspace's own order here, not the person's arrangement of the rail.
  */
 export function stepBlock(by: -1 | 1): void {

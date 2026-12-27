@@ -241,7 +241,7 @@ export function HelpButton({
 
 /**
  * Tabs in the title bar, after Back, Forward and search. They stand in the bar on their own and
- * line up with nothing under them, as in Discord's and Wavebox's desktop apps. The open tab is a
+ * line up with nothing under them. The open tab is a
  * chip of the sheet's surface. The others are an icon and a name, each as wide as the open one,
  * so the row reads as tabs before you point at it.
  */

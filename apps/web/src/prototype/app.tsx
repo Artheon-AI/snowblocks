@@ -1,5 +1,5 @@
 // PROTOTYPE ONLY. "What should the Snowblocks shell be?"
-// One shell, laid out the way Discord is, in one design. The panel only changes what you look at.
+// One shell in one design. The panel only changes what you look at.
 //
 // The page has two layers. The outer page (Stage) is prototype chrome: the bar at the bottom
 // and the tweaks panel. The app itself (Surface) is drawn in an iframe so it has a real viewport
@@ -96,7 +96,7 @@ function usePrototypeKeys() {
         historyStep(event.key === "[" ? -1 : 1);
         return;
       }
-      // Discord's keys for the rail and the page list.
+      // Keys for the rail and the page list.
       if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
         if (isTyping(event.target)) return;
         event.preventDefault();

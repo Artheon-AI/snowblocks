@@ -1,6 +1,6 @@
 // PROTOTYPE ONLY. Dragging in the rail, by pointer.
 //
-// The rail stays as it is while a tile is dragged, the way Discord's does. A press that travels a
+// The rail stays as it is while a tile is dragged. A press that travels a
 // few pixels lifts a copy of the tile, which follows the pointer, and the tile itself dims in its
 // place. One line in the gap between two tiles marks where the tile would land. Over the middle of
 // a tile it may join, that tile takes a ring instead, and over an open folder its tray does. On

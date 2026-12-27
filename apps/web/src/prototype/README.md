@@ -2,7 +2,7 @@
 
 Run `just prototype` and open [the prototype](http://127.0.0.1:5173/prototype). It draws one shell over a synthetic workspace: the live app, plus the features we plan next. The shell is decided, and so are the windows in which blocks and apps are chosen. Neither has options left to switch. The design system is called Station, and it is decided too. Open [the design page](http://127.0.0.1:5173/design) to see every token and part, and read [DESIGN.md](../../../../DESIGN.md) for the rules.
 
-The shell borrows its layout from Discord. Blocks stand in a rail where Discord puts servers, and a block's pages fill the list where Discord puts channels. Home, Inbox and CRM stay at the top of the rail. The other blocks scroll between CRM and your account. Get started sits above Home until the workspace is ready. Home and Inbox have no page list. The title bar holds Back, Forward and search, then the tabs, with the address and Help at the right. That is the bar of Discord's desktop app, which the web app we mapped does not have.
+Blocks stand in a rail at the left, and the open block's pages fill the list beside it. Home, Inbox and CRM stay at the top of the rail. The other blocks scroll between CRM and your account. Get started sits above Home until the workspace is ready. Home and Inbox have no page list. The title bar holds Back, Forward and search, then the tabs, with the address and Help at the right.
 
 ## Block icons
 
@@ -51,10 +51,10 @@ Station takes its look from a polar research station: matte steel, off-white and
 
 ## Decided
 
-- The rail is one list of tiles. A block's name shows on hover. Drag a block below CRM to reorder it: the rail holds still and a line shows where it would land, as in Discord. Drag it onto the middle of another to make a folder.
+- The rail is one list of tiles. A block's name shows on hover. Drag a block below CRM to reorder it: the rail holds still and a line shows where it would land. Drag it onto the middle of another to make a folder.
 - A block lists its pages one under another. A block may file some under a plain heading, as Leads does with Sources. The list holds pages only. Nothing in it links to the Inbox.
 - The page list is always there. Drag its edge to resize it between a minimum and a maximum.
-- Tabs stand in the title bar and line up with nothing under them, as in Discord's and Wavebox's desktop apps. The open tab is a chip of the sheet's surface. A tab at rest is an icon and a name, and every tab is the same width until there are too many to fit.
+- Tabs stand in the title bar and line up with nothing under them. The open tab is a chip of the sheet's surface. A tab at rest is an icon and a name, and every tab is the same width until there are too many to fit.
 - The title bar is the same in the browser and the desktop app. In the desktop app the window's own buttons come first in it, and the rail starts under the bar in both.
 - Your account sits at the foot of the rail in every view: a settings cog above your avatar. The avatar opens the account menu, which has no settings entry because the cog opens them. Nothing sits under a block's page list. The workspace switcher is Home's header, and the account menu holds it too.
 - Home is one view in the middle of the page: "Welcome back" and your username, a search box, and six small cards for what you opened last. The greeting is the same on every visit. Home has no blocks, numbers or activity of its own. The rail beside it lists the blocks.

@@ -1,4 +1,4 @@
-// PROTOTYPE ONLY. Home: a place of its own, the way direct messages are in Discord. It has no
+// PROTOTYPE ONLY. Home: a place of its own. It has no
 // page list. Its header is the workspace's name and opens the workspace switcher, and the page
 // stays quiet because an agent is going to live here later: a greeting, search and what you opened
 // last. The blocks are not repeated here, since the rail beside it lists them all. It is a single

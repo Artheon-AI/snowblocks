@@ -1,4 +1,4 @@
-// PROTOTYPE ONLY. The rail of blocks: where Discord keeps its servers.
+// PROTOTYPE ONLY. The rail of blocks.
 // Home, Inbox and CRM are fixed at the top and your account at the foot; the blocks between them
 // scroll. While first-run onboarding is within reach, "Get started" is a tile of its own above
 // Home. Blocks are square tiles with a pill on the left edge that grows from unread (short)
@@ -840,7 +840,7 @@ export function Rail({
     [entries, key, arranged],
   );
 
-  // Discord's "NEW" pills: what needs you but has scrolled out of sight, above or below.
+  // What needs you but has scrolled out of sight, above or below.
   const [hidden, setHidden] = useState({ above: 0, below: 0 });
   const needs = useInbox().needsYou.length;
   useEffect(() => {

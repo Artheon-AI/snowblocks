@@ -1,4 +1,4 @@
-// PROTOTYPE ONLY. The one shell: Discord's layout with blocks in place of servers.
+// PROTOTYPE ONLY. The one shell: a rail of blocks, a list of pages and the page.
 //
 //   title bar   Back, Forward, search, tabs ............................... help
 //   rail        Home, Inbox and CRM, fixed at the top; then every block as a square tile, which
@@ -44,7 +44,7 @@ export default function RailShell() {
   return useDevice() === "phone" ? <PhoneDrawer /> : <DesktopShell />;
 }
 
-/** Discord lets its list run from 192 to 360. It is always there; you can only drag its edge. */
+/** The list runs from 192 to 360. It is always there; you can only drag its edge. */
 const LIST_MIN = 192;
 const LIST_MAX = 360;
 
@@ -97,7 +97,7 @@ function DesktopShell() {
   );
 }
 
-/** The edge of the page list. Drag it, or use the arrow keys, as in Discord. */
+/** The edge of the page list. Drag it, or use the arrow keys. */
 function ResizeHandle({ list }: { list: RefObject<HTMLDivElement | null> }) {
   // The width is a token until someone drags, so it is measured.
   const [width, setWidth] = useState(LIST_MIN);
@@ -230,8 +230,8 @@ function OpenTabs() {
 }
 
 /**
- * The phone: the page fills the screen and one drawer holds the navigation, as in Slack's and
- * Linear's phone apps. In a block or in Help the drawer is the rail and the pages beside it.
+ * The phone: the page fills the screen and one drawer holds the navigation.
+ * In a block or in Help the drawer is the rail and the pages beside it.
  * Elsewhere it is the rail alone, and the page stays in view beside it, dimmed. There is no title
  * bar, so Help stands at the foot of the rail and opens its own pages there.
  */

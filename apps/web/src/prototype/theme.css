@@ -64,7 +64,7 @@
     @slot;
   }
 }
-/* A thin scrollbar that only shows while the pointer is over the list (the Discord server rail). */
+/* A thin scrollbar that only shows while the pointer is over the list. */
 @utility hover-scrollbar {
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;

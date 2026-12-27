@@ -193,7 +193,7 @@ The system is called Station. Its tokens live in `apps/web/src/prototype/theme.c
 
 Snowblocks looks like the inside of a polar research station. The walls are matte steel: bead-blasted aluminium in the light theme and matte charcoal in the dark one. The equipment is painted in a small set of even, slightly greyed colours, and one of them, orange, is the signal colour. The name suggests snow, but the look is the station and not the weather. It has no snowflakes, no ice texture and nothing festive.
 
-It is a working interface. People keep it open all day to run a small business across many blocks, so it is dense and quiet, and it answers at once. It takes its manners from Linear and Attio and its construction from Yoji: a window with one sheet set into it. It must still read as its own product. The rail of painted block tiles and the tabs that rise out of the sheet are what make it recognisable.
+It is a working interface. People keep it open all day to run a small business across many blocks, so it is dense and quiet, and it answers at once. It is a window with one sheet set into it, and it must read as its own product. The rail of painted block tiles and the tabs that rise out of the sheet are what make it recognisable.
 
 It comes in light and dark, and in a Default and a Compact look. All four are the same design, and everything is built and checked in each.
 
@@ -354,7 +354,7 @@ An external app keeps its own logo, unaltered and in full colour, on a white pla
 
 The upper right corner of an external block is cut out for a small mark. An arrow says that it opens outside Snowblocks. A person says that it is a personal block, which only this member sees. The two never stand together, and native blocks carry neither.
 
-Blocks are reordered by dragging, the way Discord reorders servers. The rail holds still while a block is dragged. A copy of the tile follows the pointer and the tile itself dims to 40% in its place. A line of the attention colour, drawn in the gap between two tiles, marks where the block would land. The line is wider than a tile, so it shows either side of the copy held over it. Over the middle of another block, that block takes a ring of the attention colour and no line is drawn, and a release there makes a folder of the two. An open folder that would take the block shows a thin ring of the same colour around its tray. Where a release would change nothing, nothing is marked. On release the tiles change place once. A release away from the rail, or Escape, sends the copy back.
+Blocks are reordered by dragging. The rail holds still while a block is dragged. A copy of the tile follows the pointer and the tile itself dims to 40% in its place. A line of the attention colour, drawn in the gap between two tiles, marks where the block would land. The line is wider than a tile, so it shows either side of the copy held over it. Over the middle of another block, that block takes a ring of the attention colour and no line is drawn, and a release there makes a folder of the two. An open folder that would take the block shows a thin ring of the same colour around its tray. Where a release would change nothing, nothing is marked. On release the tiles change place once. A release away from the rail, or Escape, sends the copy back.
 
 ### Buttons
 

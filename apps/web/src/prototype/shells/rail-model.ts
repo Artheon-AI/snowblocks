@@ -200,7 +200,7 @@ const step = <T>(row: T[], from: number, by: number): T[] => {
 };
 
 /**
- * Discord's right-click "Move to": the same moves as dragging, for people who do not drag.
+ * Right-click "Move to": the same moves as dragging, for people who do not drag.
  * Inside a folder, first and last mean first and last in that folder.
  */
 export function moveTo(entries: RailEntry[], id: string, move: Move): RailEntry[] {
@@ -230,7 +230,7 @@ export function moveTo(entries: RailEntry[], id: string, move: Move): RailEntry[
     if (entry.kind === "folder" && entry.blocks.includes(id)) {
       const blocks = entry.blocks.filter((block) => block !== id);
       if (blocks.length > 0) rest.push({ ...entry, blocks });
-      // Leaving a folder puts the block right after it, as Discord does.
+      // Leaving a folder puts the block right after it.
       leftAt = rest.length;
       continue;
     }

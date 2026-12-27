@@ -1,4 +1,4 @@
-// PROTOTYPE ONLY. The page list beside the rail: where Discord keeps a server's channels.
+// PROTOTYPE ONLY. The page list beside the rail.
 // A block gets a header with its own menu, then its pages one under another. A block may file
 // pages under a plain heading. Help has a list too, without a menu. Home, Inbox and the page of an
 // external block are places of their own and have none.
@@ -116,7 +116,7 @@ function Frame({ header, children }: { header: ReactNode; children: ReactNode })
 export const HEADER =
   "press flex h-(--ctl) min-w-0 items-center gap-1.5 rounded-lg px-2 text-left text-base font-semibold tracking-tight outline-none hover:bg-(--wash-on) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid aria-expanded:bg-(--wash-on)";
 
-/** The name of what the column lists, as a button that opens its menu (Discord's server header). */
+/** The name of what the column lists, as a button that opens its menu. */
 function Header({
   icon,
   title,
@@ -222,7 +222,7 @@ function BlockMenu({ block, trigger }: { block: Block; trigger: ReactElement }) 
   );
 }
 
-/** "New" in the block's header. A chat app has no such button; every GTM tool we mapped does. */
+/** "New" in the block's header. */
 const NEW_ICON: Record<string, ReactNode> = {
   Company: <Building2 />,
   Contact: <UserRound />,

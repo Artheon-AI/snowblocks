@@ -22,26 +22,6 @@ export type TweakDef = {
   shells?: ShellId[];
 };
 
-export type ShellMeta = {
-  id: ShellId;
-  number: number;
-  name: string;
-  /** Products that work this way. */
-  like: string;
-  /** The idea in one sentence. */
-  idea: string;
-};
-
-export const SHELLS: ShellMeta[] = [
-  {
-    id: "rail",
-    number: 1,
-    name: "Rail and pages",
-    like: "Discord",
-    idea: "Blocks stand where Discord puts servers, a block's pages where it puts channels, and Home where it puts direct messages.",
-  },
-];
-
 export const TWEAKS: TweakDef[] = [
   // ---- Scenario ----
   {

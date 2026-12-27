@@ -239,7 +239,7 @@ function Seen({ share }: { share: Share }) {
           </span>
           <span className="ml-auto shrink-0 text-xs text-text-2">4 Dec, 16:21</span>
         </div>
-        <span className="truncate text-text-2">Mara Voss to Ines Duarte</span>
+        <span className="truncate text-text-2">Mara Voss to Ines Castell</span>
         <p
           className={cn("text-pretty", share !== "all" && "flex items-center gap-1.5 text-text-2")}
         >

@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { leaver, shareOf, type Leaves } from "../blocks/crm/connect/store";
+import { useCrm } from "../blocks/crm/model";
 import { WORKSPACES, type Role } from "../data";
 import { closeSettings, manages, switchWorkspace, useRole, useWorkspace } from "../nav";
 import { Question, TextField } from "../shared/form-window";
@@ -62,20 +64,87 @@ function Team() {
       </List>
       <Notice>{notice}</Notice>
       {removing && (
-        <Question
-          title={`Remove ${removing.person} from ${workspace.name}?`}
-          text="They lose access at once. Their account stays."
-          action="Remove"
-          destructive
+        <RemoveMember
+          person={removing.person}
+          workspace={workspace.name}
+          others={members.filter((entry) => entry.person !== removing.person)}
           close={() => setRemoving(undefined)}
-          onConfirm={() => {
+          done={(heir) => {
             saveMembers((list) => list.filter((entry) => entry.person !== removing.person));
-            setNotice(`${removing.person} no longer has access to ${workspace.name}.`);
+            setNotice(
+              `${removing.person} no longer has access to ${workspace.name}. ${isYou(heir) ? "You have" : `${heir} has`} their records now.`,
+            );
             setRemoving(undefined);
           }}
         />
       )}
     </Section>
+  );
+}
+
+/** Who leaves also leaves records and mail in the CRM, and somebody has to say what becomes of it. */
+function RemoveMember({
+  person,
+  workspace,
+  others,
+  close,
+  done,
+}: {
+  person: string;
+  workspace: string;
+  others: Member[];
+  close: () => void;
+  done: (heir: string) => void;
+}) {
+  const { records, mails } = shareOf(useCrm(), person);
+  const [heir, setHeir] = useState(others.find((entry) => isYou(entry.person))?.person ?? "");
+  const [keep, setKeep] = useState<Leaves>("all");
+  return (
+    <Question
+      title={`Remove ${person} from ${workspace}?`}
+      text="They lose access at once, and their Google account is disconnected. Their account stays."
+      action="Remove"
+      destructive
+      close={close}
+      onConfirm={() => {
+        leaver(person, heir, keep);
+        done(heir);
+      }}
+    >
+      {records > 0 && (
+        <label className="flex flex-col gap-(--space-1-5)">
+          <span className="font-medium">Their {records} records and open tasks go to</span>
+          <Pick
+            label="New owner"
+            value={heir}
+            onChange={setHeir}
+            className="w-full"
+            options={others.map((entry) => ({
+              value: entry.person,
+              label: isYou(entry.person) ? `${entry.person} (you)` : entry.person,
+            }))}
+          />
+        </label>
+      )}
+      {mails > 0 && (
+        <label className="flex flex-col gap-(--space-1-5)">
+          <span className="font-medium">
+            Their {mails} {mails === 1 ? "email" : "emails"} in the CRM
+          </span>
+          <Pick
+            label="Their emails"
+            value={keep}
+            onChange={(next) => setKeep(next as Leaves)}
+            className="w-full"
+            options={[
+              { value: "all", label: "Keep them as they are" },
+              { value: "who", label: "Keep who, when and the subject" },
+              { value: "nothing", label: "Take them out" },
+            ]}
+          />
+        </label>
+      )}
+    </Question>
   );
 }
 

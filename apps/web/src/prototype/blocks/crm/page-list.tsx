@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { go, usePlace } from "../../nav";
 import { useTweak } from "../../tweaks";
 import { openWindow } from "./actions";
+import { FirstSteps } from "./connect/setup";
 import { useCrm, type PageId } from "./model";
 import { rememberView, useView } from "./view-state";
 
@@ -62,6 +63,7 @@ export function AfterPages() {
         <Plus className="size-4 shrink-0 text-icon" />
         New list
       </button>
+      <FirstSteps line={LINE} />
     </>
   );
 }

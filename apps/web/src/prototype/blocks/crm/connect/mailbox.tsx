@@ -86,7 +86,11 @@ export function MailboxLine() {
         <p className="min-w-0 flex-1 text-pretty">
           Google took its permission back. New mail and meetings are missing since yesterday.
         </p>
-        <Button size="sm" onClick={() => openWindow("connect", { name: "again" })}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => openWindow("connect", { name: "again" })}
+        >
           Connect again
         </Button>
       </Strip>

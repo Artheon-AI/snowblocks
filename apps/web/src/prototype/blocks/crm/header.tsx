@@ -7,7 +7,8 @@ import { go, openRecord } from "../../nav";
 import { useProto } from "../../state";
 import { useTweak } from "../../tweaks";
 import { Button } from "../../ui/button";
-import { kindOf, KIND_NAME, recordsOf, useCrm, type PageId } from "./model";
+import { isEmpty } from "./connect/setup";
+import { isOpen, kindOf, KIND_NAME, recordIn, recordsOf, useCrm, type PageId } from "./model";
 import { useTrail } from "./trail";
 import { ViewMenu } from "./views";
 
@@ -15,7 +16,8 @@ import { ViewMenu } from "./views";
 export function HeaderViews({ page }: { page: PageId }) {
   const inHeader = useTweak("crmViews") === "menu";
   const has = ["companies", "contacts", "deals"].includes(page) || page.startsWith("list-");
-  return inHeader && has ? <ViewMenu page={page} /> : null;
+  const first = isEmpty(useCrm());
+  return inHeader && has && !first ? <ViewMenu page={page} /> : null;
 }
 
 const isOurs = (ref: string) => /^(company|person|deal):/.test(ref);
@@ -31,9 +33,13 @@ export function Stepper({ of: ref, page = false }: { of: string; page?: boolean 
     // Opened from elsewhere, it stands among all of its kind.
     const kind = kindOf(ref);
     const { page: id, many } = KIND_NAME[kind];
+    const own = recordIn(data, ref);
+    const open = own && kind === "deal" && isOpen(data, own);
     const refs = recordsOf(data, kind)
+      .filter((rec) => !open || isOpen(data, rec))
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((rec) => rec.ref);
+    if (open) return { name: "Open deals", at: `b/crm/${id}`, refs };
     return { name: `${many.charAt(0).toUpperCase()}${many.slice(1)}`, at: `b/crm/${id}`, refs };
   }, [data, ref, trail]);
   if (!row) return null;

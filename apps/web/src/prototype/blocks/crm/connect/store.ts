@@ -173,16 +173,24 @@ const listeners = new Set<() => void>();
 const startsEmpty = (s: Pick<ProtoState, "tweaks">) =>
   s.tweaks.scenario === "first" || s.tweaks.crmData === "empty";
 function keyOf(s: Pick<ProtoState, "ws" | "tweaks">): string {
-  return `${s.ws}/${startsEmpty(s) || s.ws === "sandbox" ? "new" : "old"}`;
+  const age =
+    startsEmpty(s) || s.ws === "sandbox"
+      ? "new"
+      : s.tweaks.crmData === "imported"
+        ? "imported"
+        : "old";
+  return `${s.ws}/${age}`;
 }
 const bookOf = (key: string): Connections => {
   let book = books.get(key);
   if (!book) {
     book = key.endsWith("/new")
       ? FRESH
-      : key.startsWith("labs/")
-        ? FULL
-        : { ...FULL, members: [], shared: [], servers: [], never: [], neverAll: [] };
+      : key.endsWith("/imported")
+        ? { ...FULL, members: [], shared: [], servers: [], setupClosed: false }
+        : key.startsWith("labs/")
+          ? FULL
+          : { ...FULL, members: [], shared: [], servers: [], never: [], neverAll: [] };
     books.set(key, book);
   }
   return book;
@@ -334,7 +342,8 @@ function harvest(settings: Connections): {
   bring: () => void;
 } {
   const now = crm();
-  const kept = stash.get(keyOf(shell.get()));
+  const key = keyOf(shell.get());
+  const kept = stash.get(key);
   const never = [...settings.never, ...settings.neverAll];
   const records = new Map<string, () => void>();
   const work: ((change: Parameters<Parameters<typeof commit>[1]>[0]) => void)[] = [];
@@ -366,7 +375,7 @@ function harvest(settings: Connections): {
     });
   };
 
-  if (Object.keys(now.records).length > 0 && getTweak("crmData") === "months") {
+  if (Object.keys(now.records).length > 0 && key.endsWith("/old")) {
     // It was read before: what was taken out comes back, and whoever wrote since then is new.
     for (const mail of Object.values(kept?.emails ?? {})) {
       mails += 1;

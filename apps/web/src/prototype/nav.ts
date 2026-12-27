@@ -728,6 +728,7 @@ export function shareBlock(id: string): void {
 
 /** Take a block away: for everyone, or a personal one for its member. */
 export function removeBlock(id: string): void {
+  if (id === "crm") return;
   store.set((s) => {
     const { [`${s.ws}:${id}`]: _edit, ...blockEdits } = s.blockEdits;
     return {
@@ -748,6 +749,7 @@ export function leaveBlock(id: string): void {
 
 /** Take a workspace block off this member's own rail. It stays off until they put it back. */
 export function takeOffRail(id: string): void {
+  if (id === "crm") return;
   store.set((s) => ({ offRail: { ...s.offRail, [s.ws]: [...offIn(s), id] } }));
 }
 

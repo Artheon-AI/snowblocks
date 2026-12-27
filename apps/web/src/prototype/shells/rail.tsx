@@ -1,7 +1,7 @@
 // PROTOTYPE ONLY. The one shell: Discord's layout with blocks in place of servers.
 //
 //   title bar   Back, Forward, search, tabs ............................... help
-//   rail        Home and Inbox, fixed at the top; then every block as a square tile, which
+//   rail        Home, Inbox and CRM, fixed at the top; then every block as a square tile, which
 //               scroll. "Get started" is a tile above Home until somebody finishes or hides it
 //   page list   the open block's pages, or those of Help
 //   page        whatever the place draws, with the record peek on its right

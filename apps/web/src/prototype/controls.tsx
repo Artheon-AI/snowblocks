@@ -3,8 +3,6 @@
 // in the system font on purpose, so nobody mistakes it for the design.
 import {
   Blocks,
-  ChevronLeft,
-  ChevronRight,
   Monitor,
   MoonStar,
   Play,
@@ -29,17 +27,7 @@ import {
   switchWorkspace,
 } from "./nav";
 import { nameWorkspace, restartFirstRun } from "./pages/start-model";
-import {
-  Artwork,
-  sources,
-  direction,
-  treatments,
-  iconTweaks,
-  noticeFor,
-  paintOf,
-  paints,
-} from "./artwork";
-import { iconSuite } from "./data";
+import { Artwork, subjects, fixedIcons, iconTweaks } from "./artwork";
 import { store, useProto } from "./state";
 import { setTweak, tweaksFor, useDark, useTweak, type TweakDef } from "./tweaks";
 
@@ -244,12 +232,7 @@ function Segmented({ tweak }: { tweak: TweakDef }) {
         <span className="font-medium text-neutral-200">{tweak.label}</span>
       </div>
       {tweak.hint && <p className="-mt-1 text-xs leading-snug text-neutral-500">{tweak.hint}</p>}
-      <div
-        className={cn(
-          "gap-1 rounded-lg bg-neutral-950/70 p-1",
-          tweak.id === "plate" ? "grid grid-cols-3" : "flex flex-wrap",
-        )}
-      >
+      <div className="flex flex-wrap gap-1 rounded-lg bg-neutral-950/70 p-1">
         {tweak.options.map((option) => (
           <button
             key={option.value}
@@ -542,88 +525,24 @@ function StatesPanel() {
 }
 
 function IconsPanel() {
-  const settings = useProto((s) => s.tweaks);
-  const dark = useDark();
-  const selected = useTweak("icons");
-  const saved = useProto((s) => s.pinnedIcons);
-  const [browse, setBrowse] = useState(false);
-  const [editing, setEditing] = useState<string | null>(null);
-  const notice = noticeFor(selected);
-  const changeColour = (colour: string) => {
-    const sequence = iconSuite
-      .map(({ id }) => paints.indexOf((editing === id ? colour : paintOf(id, settings)) ?? ""))
-      .join("");
-    setTweak("colours", sequence);
-    if (
-      settings.paint === "mono" ||
-      ((settings.paint ?? "auto") === "auto" && settings.direction === "g")
-    )
-      setTweak("paint", "vivid");
-  };
-  const index = sources.findIndex((s) => s.id === selected);
-  const current = sources[index];
-  const step = (by: number) => {
-    const next = sources[index < 0 ? 0 : (index + by + sources.length) % sources.length];
-    if (next) setTweak("icons", next.id);
-  };
+  const tweaks = useProto((s) => s.tweaks);
+  const pin = useProto((s) => s.pinnedIcons);
   const capture = () =>
-    Object.fromEntries(iconTweaks.flatMap(({ id }) => (settings[id] ? [[id, settings[id]]] : [])));
-  const apply = (values: Record<string, string>) => {
-    const tweaks = { ...settings };
-    for (const { id } of iconTweaks) delete tweaks[id];
-    store.set({ tweaks: { ...tweaks, ...values } });
-  };
-  const preview = (source: string, night: boolean, editable = false) => (
-    <div
-      className={cn(
-        "art-preview flex w-full items-center justify-between rounded-md p-2",
-        night ? "art-dark bg-[#141517]" : "bg-[#e7e8ea]",
-      )}
-    >
-      {iconSuite.map((block) => {
-        const art = <Artwork block={block} settings={{ ...settings, icons: source }} />;
-        return editable ? (
-          <button
-            key={block.id}
-            className="size-[25px] rounded-[4px] hover:ring-2 hover:ring-blue-400 aria-pressed:ring-2 aria-pressed:ring-blue-400"
-            type="button"
-            aria-label={"Colour for " + block.name + " in " + (night ? "dark" : "light")}
-            aria-pressed={editing === block.id}
-            title={"Change " + block.name + " colour"}
-            onClick={() => setEditing(editing === block.id ? null : block.id)}
-          >
-            {art}
-          </button>
-        ) : (
-          <span className="size-[25px] rounded-[4px]" key={block.id} title={block.name}>
-            {art}
-          </span>
-        );
-      })}
-    </div>
-  );
+    Object.fromEntries(iconTweaks.flatMap(({ id }) => (tweaks[id] ? [[id, tweaks[id]]] : [])));
+  function apply(values: Record<string, string>, pinnedIcons = pin) {
+    const next = { ...tweaks };
+    for (const { id } of iconTweaks) delete next[id];
+    store.set({ tweaks: { ...next, ...values }, pinnedIcons });
+  }
   return (
     <aside
       aria-label="Block icons"
-      onKeyDown={(event) => {
-        if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-          event.preventDefault();
-          step(event.key === "ArrowLeft" ? -1 : 1);
-        }
-      }}
-      className="flex w-80 max-w-[100vw] max-h-full overflow-y-auto shrink-0 flex-col border-l border-neutral-800 bg-neutral-900"
+      className="flex w-80 max-w-[100vw] min-h-0 flex-col border-l border-neutral-800 bg-neutral-900"
     >
       <div className="flex h-11 shrink-0 items-center gap-1 border-b border-neutral-800 px-3">
         <Blocks className="mr-1 size-4 text-neutral-400" />
         <h2 className="mr-auto font-medium">Block icons</h2>
-        <BarButton
-          label="Reset icons"
-          onClick={() => {
-            apply({});
-            setEditing(null);
-          }}
-        >
+        <BarButton label="Reset icons" onClick={() => apply({})}>
           <RotateCcw className="size-3.5" />
           Reset
         </BarButton>
@@ -631,143 +550,66 @@ function IconsPanel() {
           <X className="size-4" />
         </BarButton>
       </div>
-      <div className="flex shrink-0 flex-col gap-2 border-b border-neutral-800 p-3">
-        <Segmented tweak={direction} />
-        <div className="flex items-center justify-between gap-1">
-          <BarButton label="Previous set" onClick={() => step(-1)}>
-            <ChevronLeft className="size-4" />
-          </BarButton>
-          <button
-            type="button"
-            className="min-w-0 flex-1 rounded-md bg-neutral-800 py-1.5 font-medium hover:bg-neutral-700"
-            aria-expanded={browse}
-            onClick={() => setBrowse(!browse)}
-          >
-            {current?.label ?? "Original"}{" "}
-            <span className="ml-1 text-xs text-neutral-400">
-              {current && String(index + 1) + "/" + String(sources.length)}
-            </span>
-          </button>
-          <BarButton label="Next set" onClick={() => step(1)}>
-            <ChevronRight className="size-4" />
-          </BarButton>
+      <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-3">
+        {fixedIcons.map((tweak) => (
+          <Segmented key={tweak.id} tweak={tweak} />
+        ))}
+        <div className="border-t border-neutral-800 pt-3 text-xs text-neutral-400">
+          The first icon in each row is the original.
         </div>
-        {current && (
-          <div className="flex flex-col gap-1">
-            {preview(current.id, false, true)}
-            {preview(current.id, true, true)}
-            {editing ? (
-              <div className="flex items-center justify-between py-1">
-                {paints.map((colour) => (
-                  <button
-                    type="button"
-                    key={colour}
-                    aria-label={"Set " + editing + " to " + colour}
-                    title={colour}
-                    aria-pressed={paintOf(editing, settings) === colour}
-                    className="size-5 rounded-full ring-offset-2 ring-offset-neutral-900 hover:ring-2 aria-pressed:ring-2"
-                    onClick={() => changeColour(colour)}
-                    style={{ background: "var(--p-" + colour + ")" }}
-                  />
-                ))}
-                <BarButton label="Done with colour" onClick={() => setEditing(null)}>
-                  <X className="size-3.5" />
-                </BarButton>
-              </div>
-            ) : (
-              <div className="flex justify-between px-1 text-[11px] text-neutral-400">
-                <span>Pick a block to change its colour.</span>
-                {notice && (
-                  <a href={notice} target="_blank" rel="noreferrer" className="underline">
-                    Credits
-                  </a>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-        <div className="flex items-center justify-between text-xs [&>button]:px-1.5">
+        {subjects.map(({ id, label, options }) => (
+          <fieldset key={id}>
+            <legend className="mb-1.5 font-medium text-neutral-200">{label}</legend>
+            <div className="grid grid-cols-4 gap-1 rounded-lg bg-neutral-950/70 p-1">
+              {options.map(({ value, label: name }) => (
+                <button
+                  type="button"
+                  key={value}
+                  aria-label={label + " · " + name}
+                  aria-pressed={(tweaks[id] ?? options[0]?.value) === value}
+                  onClick={() => setTweak(id, value)}
+                  className="flex flex-col items-center gap-1 rounded-md py-1.5 text-[11px] text-neutral-400 hover:bg-neutral-800 aria-pressed:bg-neutral-700 aria-pressed:text-white"
+                >
+                  <span className="size-8 rounded-[5px]">
+                    <Artwork id={id} variant={value} />
+                  </span>
+                  {name}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        ))}
+        <div className="flex items-center justify-between border-t border-neutral-800 pt-2 text-xs">
           <BarButton
-            label={browse ? "Appearance" : "All sets"}
-            active={browse}
-            onClick={() => setBrowse(!browse)}
+            label="Show all nine and external apps"
+            active={tweaks.scenario === "suite"}
+            onClick={() => {
+              switchWorkspace("labs");
+              setTweak("scenario", "suite");
+              go("home");
+            }}
           >
-            {browse ? "Appearance" : "All sets"}
+            All nine + apps
           </BarButton>
-          <BarButton label="Pin current look" onClick={() => store.set({ pinnedIcons: capture() })}>
-            {saved ? "Replace pin" : "Pin look"}
-          </BarButton>
-          {saved && (
-            <BarButton
-              label="Swap with pin"
-              onClick={() => {
-                store.set({ pinnedIcons: capture() });
-                apply(saved);
-              }}
-            >
-              Swap
-            </BarButton>
-          )}
           <BarButton
-            label="Original icons"
-            active={selected === "original"}
-            onClick={() =>
-              setTweak(
-                "icons",
-                selected === "original" ? (sources[0]?.id ?? "original") : "original",
-              )
-            }
+            label="Compact rail"
+            active={tweaks.look === "compact"}
+            onClick={() => setTweak("look", tweaks.look === "compact" ? "default" : "compact")}
           >
-            Original
+            Compact
           </BarButton>
         </div>
       </div>
-      {browse ? (
-        <div className="flex min-h-0 flex-col gap-2 overflow-auto p-3">
-          {sources.map((source) => (
-            <button
-              type="button"
-              aria-pressed={selected === source.id}
-              key={source.id}
-              onClick={() => setTweak("icons", source.id)}
-              className="shrink-0 rounded-lg p-1 text-left text-xs text-neutral-300 hover:bg-neutral-800 aria-pressed:bg-neutral-700 aria-pressed:ring-1 aria-pressed:ring-neutral-300"
-            >
-              <span className="mb-1 block pl-1">{source.label}</span>
-              {preview(source.id, dark)}
-            </button>
-          ))}
-        </div>
-      ) : (
-        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-3">
-          {current ? (
-            treatments.map((tweak) => <Segmented key={tweak.id} tweak={tweak} />)
-          ) : (
-            <p className="text-xs text-neutral-300">
-              The original tiles use the workspace palette. Choose a set to adjust its appearance.
-            </p>
-          )}
-          <div className="flex items-center gap-2">
-            <BarButton
-              label="Show all nine and external apps"
-              active={settings.scenario === "suite"}
-              onClick={() => {
-                switchWorkspace("labs");
-                setTweak("scenario", "suite");
-                go("home");
-              }}
-            >
-              All nine + apps
-            </BarButton>
-            <BarButton
-              label="Compact rail"
-              active={settings.look === "compact"}
-              onClick={() => setTweak("look", settings.look === "compact" ? "default" : "compact")}
-            >
-              Compact
-            </BarButton>
-          </div>
-        </div>
-      )}
+      <div className="mt-auto flex shrink-0 gap-2 border-t border-neutral-800 p-2">
+        <BarButton label="Pin current look" onClick={() => store.set({ pinnedIcons: capture() })}>
+          {pin ? "Replace pin" : "Pin look"}
+        </BarButton>
+        {pin && (
+          <BarButton label="Swap with pin" onClick={() => apply(pin, capture())}>
+            Swap
+          </BarButton>
+        )}
+      </div>
     </aside>
   );
 }

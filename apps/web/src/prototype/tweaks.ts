@@ -64,7 +64,7 @@ export const TWEAKS: TweakDef[] = [
       { value: "mix", label: "Six months in" },
       { value: "native", label: "Native only" },
       { value: "suite", label: "All nine + apps" },
-      { value: "external", label: "External only" },
+      { value: "external", label: "CRM + external" },
       { value: "one", label: "One block" },
       { value: "first", label: "First visit" },
     ],

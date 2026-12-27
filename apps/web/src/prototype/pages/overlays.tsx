@@ -69,7 +69,7 @@ export default function Overlays() {
     return manages && block.personal && !everyoneHas(block, blocks) ? (
       <ShareBlock block={block} />
     ) : null;
-  return what === "remove-block" ? <RemoveBlock block={block} /> : null;
+  return what === "remove-block" && block.id !== "crm" ? <RemoveBlock block={block} /> : null;
 }
 
 const onOpenChange = (open: boolean) => {

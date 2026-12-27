@@ -1,5 +1,5 @@
 // PROTOTYPE ONLY. The rail of blocks: where Discord keeps its servers.
-// Home and Inbox are fixed at the top and your account at the foot; the blocks between them
+// Home, Inbox and CRM are fixed at the top and your account at the foot; the blocks between them
 // scroll. While first-run onboarding is within reach, "Get started" is a tile of its own above
 // Home. Blocks are square tiles with a pill on the left edge that grows from unread (short)
 // through hover to selected (full height), a count where something needs you, and folders.
@@ -46,7 +46,8 @@ import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 
-import { useArtwork } from "../artwork";
+import { useTweak } from "../tweaks";
+import { Sign, useArtwork } from "../artwork";
 import type { Block } from "../data";
 import {
   everyoneHas,
@@ -109,7 +110,7 @@ import {
 
 /** The logo of the app it opens, a block's icon, or the first letter of its name. */
 function Glyph({ block, small = false }: { block: Block; small?: boolean }) {
-  const art = useArtwork(block, small);
+  const art = useArtwork(block);
   if (art) return art;
   const app = logoAppOf(block);
   if (app) return <Logo app={app} />;
@@ -685,15 +686,17 @@ function FolderRows({
 // ---------------------------------------------------------------- the tiles above the blocks
 
 /**
- * Home and Inbox: the two places that belong to the workspace, not to a block. They are fixed
- * at the top of the rail and the blocks scroll under them. "Get started" sits above them at the
- * very top until first-run onboarding is finished or skipped.
+ * Home, Inbox and CRM stay above the scrolling list. Get started sits above Home during setup.
  */
 function TopTiles() {
+  const filled = useTweak("navigation") === "filled";
+  const plain = useTweak("crmRail") === "plain";
+  const crm = useBlocks().find((block) => block.id === "crm");
   const place = usePlace();
   const manages = useManages();
   const start = useStart();
   const { unread, needsYou } = useInbox();
+  const atCrm = place.kind === "block" && place.block === "crm";
   const atHome = place.kind === "home";
   const atInbox = place.kind === "inbox";
   const atStart = place.kind === "start";
@@ -728,7 +731,7 @@ function TopTiles() {
           onClick={open("home")}
           className={cn(TILE, atHome ? PLACE_ON : PLACE)}
         >
-          <Home className="size-[1.125rem]" />
+          {filled ? <Sign name="home" /> : <Home className="size-[1.125rem]" />}
         </button>
       </Row>
       <Row
@@ -745,10 +748,40 @@ function TopTiles() {
           onClick={open("inbox")}
           className={cn(TILE, atInbox ? PLACE_ON : PLACE)}
         >
-          <Inbox className="size-[1.125rem]" />
+          {filled ? <Sign name="inbox" /> : <Inbox className="size-[1.125rem]" />}
           {needsYou.length > 0 && <Count>{needsYou.length}</Count>}
         </button>
       </Row>
+      {crm && (
+        <Row
+          label={crm.name}
+          active={atCrm}
+          menu={
+            <>
+              <ContextMenuItem onClick={() => openBlock(crm)}>Open</ContextMenuItem>
+              <ContextMenuItem onClick={() => openBlock(crm, { newTab: true })}>
+                Open in a new tab
+              </ContextMenuItem>
+              <ContextMenuItem onClick={() => openSettings("you/notifications")}>
+                Notifications
+              </ContextMenuItem>
+              <ContextMenuItem onClick={() => openSettings("blocks/crm")}>Settings</ContextMenuItem>
+            </>
+          }
+        >
+          <button
+            type="button"
+            aria-label={crm.name}
+            aria-current={atCrm ? "page" : undefined}
+            data-block="crm"
+            data-on={atCrm ? "" : undefined}
+            onClick={(event) => openBlock(crm, { newTab: event.metaKey || event.ctrlKey })}
+            className={cn(TILE, plain ? (atCrm ? PLACE_ON : PLACE) : "tile-rail tile")}
+          >
+            {plain ? <Sign name="crm" /> : <Glyph block={crm} />}
+          </button>
+        </Row>
+      )}
     </>
   );
 }
@@ -763,7 +796,7 @@ export function Rail({
   foot?: ReactNode;
   className?: string;
 }) {
-  const { on: blocks, off } = useRailBlocks();
+  const { on: blocks } = useRailBlocks();
   const { key, entries, fresh, arranged } = useRail();
   const manages = useManages();
   const plus = manages ? "Add a block" : "Add to your rail";
@@ -853,7 +886,7 @@ export function Rail({
           aria-label="Workspace navigation"
           className={cn("flex w-(--rail-w) shrink-0 flex-col", className)}
         >
-          {/* Home and Inbox stay put at the top, as your account does at the foot. Only the
+          {/* Home, Inbox and CRM stay put at the top, as your account does at the foot. Only the
               blocks between them scroll. */}
           <div className="flex shrink-0 flex-col items-center gap-(--rail-gap) pt-(--rail-top)">
             <TopTiles />
@@ -875,9 +908,7 @@ export function Rail({
                     className={cn(
                       TILE,
                       // An empty slot: the outline of a tile that is not there yet.
-                      blocks.length + off.length === 0 && manages
-                        ? "bg-primary text-primary-foreground"
-                        : "border border-dashed border-hair-3 text-icon hover:border-solid hover:bg-wash-on hover:text-foreground",
+                      "border border-dashed border-hair-3 text-icon hover:border-solid hover:bg-wash-on hover:text-foreground",
                     )}
                   >
                     <Plus className="size-[1.125rem]" />

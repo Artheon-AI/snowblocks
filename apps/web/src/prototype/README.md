@@ -2,16 +2,15 @@
 
 Run `just prototype` and open [the prototype](http://127.0.0.1:5173/prototype). It draws one shell over a synthetic workspace: the live app, plus the features we plan next. The shell is decided, and so are the windows in which blocks and apps are chosen. Neither has options left to switch. The design system is called Station, and it is decided too. Open [the design page](http://127.0.0.1:5173/design) to see every token and part, and read [DESIGN.md](../../../../DESIGN.md) for the rules.
 
-The shell borrows its layout from Discord. Blocks stand in a rail where Discord puts servers, and a block's pages fill the list where Discord puts channels. Home and Inbox are fixed at the top of that rail, your account at its foot, and the blocks scroll between them. Get started joins Home and Inbox above Home until the workspace is ready. They are pages of their own, with no page list. The title bar holds Back, Forward and search, then the tabs, with the address and Help at the right. That is the bar of Discord's desktop app, which the web app we mapped does not have.
+The shell borrows its layout from Discord. Blocks stand in a rail where Discord puts servers, and a block's pages fill the list where Discord puts channels. Home, Inbox and CRM stay at the top of the rail. The other blocks scroll between CRM and your account. Get started sits above Home until the workspace is ready. Home and Inbox have no page list. The title bar holds Back, Forward and search, then the tabs, with the address and Help at the right. That is the bar of Discord's desktop app, which the web app we mapped does not have.
 
-## Compare block icons
+## Block icons
 
-Open [all nine blocks beside external apps](http://127.0.0.1:5173/prototype?panel=icons&scenario=suite&icons=redraw-1) or choose **Icons** in the bottom bar. The studies are provisional. **Original** restores the line glyphs.
+Open [all nine blocks beside external apps](http://127.0.0.1:5173/prototype?panel=icons&scenario=suite) or choose **Icons** in the bottom bar. The [original comparison](https://github.com/Artheon-AI/snowblocks/commit/2a33bda741f69ddfb2a6b1b9fac34a42d09ed9ca) preserves all 42 sets.
 
-- Pick A for abstract logos, B for stencils or G for signs. **All sets** shows the same direction across the drawings, redraws, Icon Design studies and adapted packs. Use the arrows to step through sets. The left and right keys also work with focus in this panel.
-- **Appearance** changes the shared treatment. Neutral plates follow the theme. White stays white. Pick a block in either preview strip to change its colour. **0** switches themes.
-- **Pin look** remembers the icon settings while this page is open. **Swap** exchanges them with the current settings without changing the workspace. Copy the address to share the current look.
-- Each adapted set links to its credits. The source and licence of each pack are in its own folder under [block-icons](../../public/block-icons).
+- The [marks](../../public/marks) are filled silhouettes with transparent cutouts. A white sign fills 60% of a solid Station tile with the standard corners and raised edge. Tabs and small rows keep the plate.
+- CRM stays below Inbox in every workspace. Compare its plain sign with the blue plate, and switch Home, Inbox and Settings together between filled and line icons.
+- Leads, Automations, Outreach and Content each have four subjects. Pick one per row. **Pin look** remembers the choices until reload. **Swap** exchanges them with the current choices. Press **0** to flip themes. Copy the address to share the current choices.
 
 ## The live app and what comes next
 
@@ -52,7 +51,7 @@ Station takes its look from a polar research station: matte steel, off-white and
 
 ## Decided
 
-- The rail is one list of tiles. A block's name shows on hover. Drag a block to reorder it: the rail holds still and a line shows where it would land, as in Discord. Drag it onto the middle of another to make a folder.
+- The rail is one list of tiles. A block's name shows on hover. Drag a block below CRM to reorder it: the rail holds still and a line shows where it would land, as in Discord. Drag it onto the middle of another to make a folder.
 - A block lists its pages one under another. A block may file some under a plain heading, as Leads does with Sources. The list holds pages only. Nothing in it links to the Inbox.
 - The page list is always there. Drag its edge to resize it between a minimum and a maximum.
 - Tabs stand in the title bar and line up with nothing under them, as in Discord's and Wavebox's desktop apps. The open tab is a chip of the sheet's surface. A tab at rest is an icon and a name, and every tab is the same width until there are too many to fit.
@@ -73,7 +72,7 @@ Station takes its look from a polar research station: matte steel, off-white and
 - Help is a place with a list of its own pages: Getting around, Keyboard shortcuts and What's new.
 - An external block opens outside Snowblocks. Nothing connects to it, shows a status for it or searches in it. Your agent sees which app you use for a job, and works there through that app's own MCP server if it has one.
 - The Owner and Admins add, edit and remove workspace blocks. A new one lands at the end of everyone's rail.
-- Anyone can take a workspace block off their own rail. It stays off until they add it back with the plus, and search and links still open it. Removing it from the workspace is another action, with a question. Nothing is locked onto a rail.
+- CRM is permanent. Anyone can take any other workspace block off their own rail. It stays off until they add it back with the plus, and search and links still open it. Removing it from the workspace is another action, with a question.
 - Everyone can add an external block for themselves. A person in the corner of its tile marks it. The Owner and Admins choose Everyone or Just me, and can later share a personal block of their own. There is no way back.
 - The plus in the rail is there for every role, after the last block and scrolling with them. Its window ticks as many things as someone likes, and one button at the foot adds them and closes it. Cancel, Escape and the close button add nothing.
 - The Owner and Admins get three tabs in that window: Snowblocks, External and Custom. Each tab is confirmed for itself. Going to another tab with something ticked asks first: adding goes on to that tab, and Cancel stays with the ticks as they were. External and Custom have a search of their own. What someone took off their rail stands above the tabs, and only when there is something. An Editor and a Viewer see that and the apps, for themselves and without tabs.
@@ -82,7 +81,7 @@ Station takes its look from a polar research station: matte steel, off-white and
 - Custom lists this workspace's own blocks and those of the community, and adds one from the link of its repository. It is a sketch, to be explored later.
 - There is one window at a time, in the middle of the app. Whatever needs a form shows it in the place of the list, with a Back arrow that returns to the same tab, search, place and ticks. Escape and the close button close all of it. Only the question about ticks stands over its window. A window opened from Settings or over a record in the centre takes its place, and closing it leads back.
 - A block added from the list has the app's logo, and keeps it under another name or address. The logo is the first choice under Icon. Whoever picks another picture also picks its colour, and can return to the logo.
-- Get started has two windows of its own. Choose your blocks has all nine native blocks ticked, and Add the apps you use has nothing ticked. In both, the button counts what it will add. Apps are for everyone or just for whoever adds them, as behind the plus.
+- Get started has two windows of its own. Choose your blocks includes CRM and starts with all eight optional blocks ticked, and Add the apps you use has nothing ticked. In both, the button counts what it will add. Apps are for everyone or just for whoever adds them, as behind the plus.
 - Blocks and apps are browsed as a grid of logos, six in a row, in all three windows. The nine native blocks are a row of six for finding and winning customers, then a row of three for the work inside the company. On a phone, blocks stand three in a row and apps four. A logo has its name under it and nothing more. A search for a job, such as CRM, still finds its apps.
 - A personal block for an app and a workspace block for the same app stand side by side. Adding one never takes the other away.
 - Reset your rail gives the rail a new member gets. Blocks taken off come back, folders go, and personal blocks stay at the end.
@@ -108,7 +107,7 @@ See also [the address of Snowblocks on this machine](http://127.0.0.1:5173/proto
 
 Press `\` or choose States in the bar to open the panel. It lists what to look at.
 
-- Workspace: [six months in](http://127.0.0.1:5173/prototype?at=home), [native blocks only](http://127.0.0.1:5173/prototype?scenario=native), [external tools only](http://127.0.0.1:5173/prototype?scenario=external), [one block](http://127.0.0.1:5173/prototype?scenario=one), [first visit](http://127.0.0.1:5173/prototype?scenario=first&domain=ip).
+- Workspace: [six months in](http://127.0.0.1:5173/prototype?at=home), [native blocks only](http://127.0.0.1:5173/prototype?scenario=native), [CRM and external tools](http://127.0.0.1:5173/prototype?scenario=external), [one block](http://127.0.0.1:5173/prototype?scenario=one), [first visit](http://127.0.0.1:5173/prototype?scenario=first&domain=ip).
 - Blocks: the plus as an Admin with [native blocks](http://127.0.0.1:5173/prototype?at=home&role=admin&rail=off&o=add/native), [apps](http://127.0.0.1:5173/prototype?at=home&role=admin&o=add/external) and [custom blocks](http://127.0.0.1:5173/prototype?at=home&role=admin&o=add/custom), [the plus as an Editor](http://127.0.0.1:5173/prototype?at=home&role=editor&rail=off&o=add), [one taken off the rail](http://127.0.0.1:5173/prototype?at=home&rail=off), [a personal one](http://127.0.0.1:5173/prototype?at=b/my-gmail&rail=own), [sharing it](http://127.0.0.1:5173/prototype?at=home&rail=own&o=share-block:my-gmail), [your own Gmail beside everyone's](http://127.0.0.1:5173/prototype?at=b/my-gmail&rail=twice), [your own app](http://127.0.0.1:5173/prototype?at=home&o=add/own), [an address that differs per customer](http://127.0.0.1:5173/prototype?at=home&o=add/app:n8n), [an app once more](http://127.0.0.1:5173/prototype?at=home&o=add/app:notion), [a block from a repository](http://127.0.0.1:5173/prototype?at=home&o=add/repository), [a search that finds nothing](http://127.0.0.1:5173/prototype?at=home&o=add:Ledgerly) and [the list in Settings](http://127.0.0.1:5173/prototype?set=workspace/blocks).
 - Look: [Default](http://127.0.0.1:5173/prototype?at=b/crm/companies) and [Compact](http://127.0.0.1:5173/prototype?at=b/crm/companies&look=compact). It is the same choice as in Settings, and both show what the other set.
 - Address: [your own domain](http://127.0.0.1:5173/prototype?at=home), [the IP address](http://127.0.0.1:5173/prototype?at=home&domain=ip), [this machine](http://127.0.0.1:5173/prototype?at=home&domain=local) and [what a Viewer sees](http://127.0.0.1:5173/prototype?at=home&domain=ip&role=viewer).

@@ -6,7 +6,7 @@
 // skip its checklist. Help brings it back, and keeps what was done.
 import { useMemo } from "react";
 
-import { blocksFor, WORKSPACES, type Instance } from "../data";
+import { WORKSPACES, type Instance } from "../data";
 import { blocksOf } from "../nav";
 import { store, useProto, type ProtoState, type StartState } from "../state";
 import { invitationsOf, membersOf } from "./people";
@@ -141,7 +141,7 @@ export function agentCommand(
 
 // ---------------------------------------------------------------- state
 
-/** The workspace that is empty in the "First visit" scenario. */
+/** The workspace used in the "First visit" scenario. */
 const FIRST_WS = "labs";
 
 const FRESH: StartState = {
@@ -153,10 +153,7 @@ const FRESH: StartState = {
 /** A workspace that has been lived in: onboarding was finished long ago. */
 const SETTLED: StartState = { ...FRESH, named: "", done: STEP_IDS, closed: "finished" };
 
-const scenarioOf = (s: ProtoState) => s.tweaks.scenario ?? "mix";
-/** A first visit only means something where the scenario really leaves the workspace empty. */
-const isFirst = (s: ProtoState) =>
-  scenarioOf(s) === "first" && blocksFor(s.ws, "first").length === 0;
+const isFirst = (s: ProtoState) => s.tweaks.scenario === "first" && s.ws === FIRST_WS;
 /** The first run and the lived-in workspace keep their onboarding apart. */
 const keyOf = (s: ProtoState) => (isFirst(s) ? `${s.ws}:first` : s.ws);
 
@@ -170,8 +167,10 @@ function stateOf(s: ProtoState): StartState {
   const stored = storedOf(s);
   const blocks = blocksOf(s);
   const shown: Partial<Record<string, boolean>> = {
-    // Someone who wants none of them has chosen too.
-    block: blocks.some((block) => block.kind !== "external") || stored.done.includes("block"),
+    // CRM comes with the workspace. Keeping just CRM is a choice too.
+    block:
+      blocks.some((block) => block.kind !== "external" && block.id !== "crm") ||
+      stored.done.includes("block"),
     external: blocks.some((block) => block.kind === "external"),
     domain: (s.tweaks.domain ?? "own") === "own",
     invite: membersOf(s).length > 1 || invitationsOf(s).some((entry) => entry.state === "open"),
@@ -250,7 +249,7 @@ export function reopenStart(): void {
   update(() => ({ reopened: true }));
 }
 
-/** For the tweaks panel: a brand-new, unnamed, empty workspace, as on the very first visit. */
+/** For the tweaks panel: a brand-new, unnamed workspace, as on the very first visit. */
 export function restartFirstRun(): void {
   store.set((s) => {
     const start = { ...s.start };

@@ -108,7 +108,7 @@ export function BlockIcon({
   size?: keyof typeof BOX;
   className?: string;
 }) {
-  const art = useArtwork(block, variant === "plain");
+  const art = useArtwork(block);
   if (art)
     return (
       <span

@@ -1,4 +1,3 @@
-/* Each mask is transparent. The same geometry works in the rail, miniatures and small rows. */
 html.proto-doc .tile:has(> .block-art) {
   background: transparent;
   box-shadow: none;
@@ -9,15 +8,10 @@ html.proto-doc .tile-rail[data-on]:has(> .block-art) {
     0 0 0 calc(var(--rail-ring-gap) + 1.5px) var(--foreground);
 }
 html.proto-doc .block-art {
-  --art-base: white;
-  --art-ink: oklch(25% 0.01 250);
-  --art-line: rgb(0 0 0 / 10%);
-  --art-color: var(--c, var(--p-slate));
-  --art-size: 72%;
-  background: var(--art-base);
-  color: var(--art-color);
+  background: var(--c, var(--p-slate));
+  color: white;
   box-shadow:
-    inset 0 0 0 1px var(--art-line),
+    inset 0 0 0 1px rgb(0 0 0 / 10%),
     0 1px 2px rgb(0 0 0 / 10%);
   display: grid;
   place-items: center;
@@ -29,72 +23,15 @@ html.proto-doc .block-art {
 html.proto-doc .block-art[data-c="slate"] {
   --c: var(--p-slate);
 }
-html.proto-doc .block-art[data-ink="vivid"] {
-  --art-color: oklch(from var(--c, var(--p-slate)) l calc(c * 1.52) h);
-}
-html.proto-doc .art-dark .block-art:not([data-plate="white"]),
-html.proto-doc.dark .block-art:not(.art-preview *, [data-plate="white"]) {
-  --art-base: oklch(29% 0.008 250);
-  --art-line: rgb(255 255 255 / 11%);
-  --art-ink: oklch(95% 0.003 250);
-}
-html.proto-doc .block-art[data-ink="mono"] {
-  --art-color: var(--art-ink);
-}
-html.proto-doc .block-art[data-plate="solid"] {
-  background: var(--art-color);
-  color: white;
-}
-html.proto-doc .block-art[data-plate="solid"][data-ink="mono"] {
-  color: var(--art-base);
-}
-html.proto-doc .block-art[data-plate="tint"] {
-  background: color-mix(in oklab, var(--art-color) 15%, var(--art-base));
-}
-html.proto-doc .block-art[data-plate="bare"] {
-  background: none;
-  --art-size: 88%;
-}
-html.proto-doc .rail-mini .block-art,
-html.proto-doc .block-art[data-small] {
-  --art-size: 86%;
-  box-shadow: inset 0 0 0 1px var(--art-line);
-}
-html.proto-doc .block-art[data-small][data-plate="bare"] {
-  --art-size: 100%;
-}
-html.proto-doc .block-art[data-depth="line"] {
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 36%, transparent);
-}
-html.proto-doc .block-art[data-depth="flat"],
-html.proto-doc .block-art[data-plate="bare"] {
-  box-shadow: none;
-}
-html.proto-doc .block-art[data-corners="square"] {
-  border-radius: 6%;
-}
-html.proto-doc .block-art[data-corners="soft"] {
-  border-radius: 26%;
-}
-html.proto-doc .block-art[data-corners="round"] {
-  border-radius: 50%;
-}
-html.proto-doc .block-art[data-scale="small"] {
-  --art-size: 60%;
-}
-html.proto-doc .block-art[data-scale="large"] {
-  --art-size: 88%;
-}
-html.proto-doc .block-art > span {
+html.proto-doc .sign {
   display: block;
-  width: var(--art-size);
-  height: var(--art-size);
+  width: 1.125rem;
+  height: 1.125rem;
   mask: center / contain no-repeat;
   background: currentColor;
+  pointer-events: none;
 }
-html.proto-doc .art-dark .block-art:not([data-plate="solid"], [data-plate="white"]) > span,
-html.proto-doc.dark
-  .block-art:not(.art-preview *, [data-plate="solid"], [data-plate="white"])
-  > span {
-  background: color-mix(in oklab, currentColor 76%, white);
+html.proto-doc .block-art > .sign {
+  width: 60%;
+  height: 60%;
 }

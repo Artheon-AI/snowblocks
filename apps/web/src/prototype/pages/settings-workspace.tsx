@@ -8,7 +8,6 @@ import { FormWindow, TextField } from "../shared/form-window";
 import { BlockIcon, WorkspaceAvatar } from "../shared/identity";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
 import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
 import { List, ListRow, Nothing, Pick, Section, SettingRow, Status } from "./settings-parts";
@@ -89,7 +88,6 @@ function Rename({ close }: { close: () => void }) {
 /** What the workspace has, for whoever may change it. Personal blocks are nobody else's business. */
 export function BlocksPage() {
   const blocks = useBlocks().filter((block) => !block.personal);
-  const { workspace } = useWorkspace();
   const addButton = (
     <Button variant="outline" onClick={() => openOverlay("add")}>
       <Plus data-icon="inline-start" />
@@ -97,17 +95,6 @@ export function BlocksPage() {
     </Button>
   );
 
-  if (blocks.length === 0) {
-    return (
-      <Empty className="surface-card rounded-xl">
-        <EmptyHeader>
-          <EmptyTitle>{workspace.name} has no blocks yet</EmptyTitle>
-          <EmptyDescription>Add one, and everyone here finds it.</EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent>{addButton}</EmptyContent>
-      </Empty>
-    );
-  }
   return (
     <Section title="Blocks" action={addButton}>
       <List>
@@ -131,15 +118,17 @@ export function BlocksPage() {
                   <Pencil />
                 </Button>
               )}
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Remove ${block.name}`}
-                title="Remove"
-                onClick={() => openOverlay(`remove-block:${block.id}`)}
-              >
-                <Trash2 />
-              </Button>
+              {block.id !== "crm" && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Remove ${block.name}`}
+                  title="Remove"
+                  onClick={() => openOverlay(`remove-block:${block.id}`)}
+                >
+                  <Trash2 />
+                </Button>
+              )}
             </div>
           </ListRow>
         ))}

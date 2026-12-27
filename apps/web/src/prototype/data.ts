@@ -606,7 +606,8 @@ export function blocksFor(ws: string, scenario: string): Block[] {
     if (scenario === "one") blocks = pick(NATIVE_BLOCKS, ["crm"]);
     if (scenario === "first") blocks = [];
   }
-  return blocks;
+  const crm = blocks.find((block) => block.id === "crm") ?? quiet(NATIVE_BLOCKS.crm as Block);
+  return [crm, ...blocks.filter((block) => block.id !== "crm")];
 }
 
 /** Every block there is, to name one that a workspace does not have. */

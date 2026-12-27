@@ -41,7 +41,8 @@ export function useRail(): {
   /** Whether this rail differs from that one. */
   arranged: boolean;
 } {
-  const { on: blocks, off } = useRailBlocks();
+  const { on, off } = useRailBlocks();
+  const blocks = useMemo(() => on.filter((block) => block.id !== "crm"), [on]);
   const all = useBlocks();
   const ws = useProto((s) => s.ws);
   const scenario = useTweak("scenario");
@@ -58,9 +59,10 @@ export function useRail(): {
   );
   const fresh = useMemo(
     () =>
-      [...all.filter((block) => !block.personal), ...all.filter((block) => block.personal)].map(
-        ({ id }): RailEntry => ({ kind: "block", id }),
-      ),
+      [
+        ...all.filter((block) => !block.personal && block.id !== "crm"),
+        ...all.filter((block) => block.personal),
+      ].map(({ id }): RailEntry => ({ kind: "block", id })),
     [all],
   );
   const arranged = off.length > 0 || JSON.stringify(entries) !== JSON.stringify(fresh);

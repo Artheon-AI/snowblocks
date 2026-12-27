@@ -102,7 +102,7 @@ for (const overlay of [
   "add/repository",
   "edit-block:linear",
   "remove-block:linear",
-  "remove-block:crm",
+  "remove-block:booking",
   "invite",
   "end-setup",
   "new-workspace",
@@ -132,7 +132,7 @@ for (const set of ["blocks/crm", "blocks/outreach", "blocks/knowledge"]) {
   cases.push(`set=${set}&device=phone&theme=dark`);
 }
 // Whatever opens over Settings takes its place.
-for (const overlay of ["add", "edit-block:linear", "remove-block:crm"])
+for (const overlay of ["add", "edit-block:linear", "remove-block:booking"])
   cases.push(`set=workspace/blocks&o=${overlay}`);
 cases.push("at=b/crm/companies&peek=company:halden&pm=c&o=add");
 cases.push("at=b/crm/companies&peek=company:halden&pm=c&set=you/preferences");
@@ -439,7 +439,6 @@ const scrollTop = (page: Page) =>
 const NATIVE = [
   "Leads",
   "Outreach",
-  "CRM",
   "Booking",
   "Advertising",
   "Content",
@@ -663,12 +662,12 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
         if (first !== "start") throw new Error(`The rail starts with ${String(first)}`);
       },
       click("[data-step=block] button"),
-      expectVisible("[role=dialog] button:text-is('Add 9 blocks')"),
+      expectVisible("[role=dialog] button:text-is('Add 8 blocks')"),
       click("[role=dialog] [role=checkbox][aria-label='Content']"),
       click("[role=dialog] [role=checkbox][aria-label='Advertising']"),
-      click("[role=dialog] button:text-is('Add 7 blocks')"),
+      click("[role=dialog] button:text-is('Add 6 blocks')"),
       expectVisible("[aria-label='Choose your blocks, done']"),
-      expectRail(["leads", "outreach", "crm", "booking", "knowledge", "projects", "automations"]),
+      expectRail(["crm", "leads", "outreach", "booking", "knowledge", "projects", "automations"]),
       click("button:has-text('Skip setup')"),
       click("[role=alertdialog] button:has-text('Skip setup')"),
       expectUrl("at=home"),
@@ -679,25 +678,25 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     ],
   },
   {
-    name: "choose no blocks at all, then only one",
+    name: "keep CRM and add one optional block",
     query: "at=start&scenario=first&pages=later",
     steps: [
       click("button:has-text('Choose blocks')"),
       ...NATIVE.map((name) => click(`[role=dialog] [role=checkbox][aria-label="${name}"]`)),
-      expectVisible("[role=dialog] button:text-is('Continue without blocks')"),
-      click("[role=dialog] [role=checkbox][aria-label='CRM']"),
+      expectVisible("[role=dialog] button:text-is('Continue with CRM')"),
+      click("[role=dialog] [role=checkbox][aria-label='Leads']"),
       click("[role=dialog] button:text-is('Add 1 block')"),
       expectGone("[role=dialog]"),
-      expectRail(["crm"]),
+      expectRail(["crm", "leads"]),
       expectVisible("[aria-label='Choose your blocks, done']"),
     ],
   },
   {
-    name: "Enter takes all nine blocks, and a second visit has nothing ticked",
+    name: "Enter adds all eight optional blocks alongside CRM",
     query: "at=start&scenario=first&pages=later",
     steps: [
       click("[data-step=block] button"),
-      expectVisible("[role=dialog] button:text-is('Add 9 blocks')"),
+      expectVisible("[role=dialog] button:text-is('Add 8 blocks')"),
       press("Enter"),
       expectGone("[role=dialog]"),
       async (page) => {
@@ -740,7 +739,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       expectFocus("[data-pick=new-0]"),
       click("[role=dialog] button:text-is('Add 3 apps')"),
       expectGone("[role=dialog]"),
-      expectRail(["attio", "jira", "own"]),
+      expectRail(["crm", "attio", "jira", "own"]),
       expectVisible("[aria-label='Add the apps you use, done']"),
     ],
   },
@@ -897,34 +896,48 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     ],
   },
   {
+    name: "CRM stays below Inbox and offers no move or removal actions",
+    query: "at=home&scenario=one",
+    steps: [
+      expectRail(["crm"]),
+      rightClick('[data-block="crm"]'),
+      expectVisible('[role=menuitem]:has-text("Settings")'),
+      expectGone('[role=menuitem]:has-text("Remove")'),
+      expectGone('[role=menuitem]:has-text("Move")'),
+      press("Escape"),
+      click('[data-block="crm"]'),
+      expectVisible('nav[aria-label="CRM pages"]'),
+    ],
+  },
+  {
     name: "take a block off the rail, undo it, take it off again and bring it back with the plus",
     query: "at=home&role=viewer",
     steps: [
-      rightClick('[data-block="crm"]'),
+      rightClick('[data-block="leads"]'),
       click("[role=menuitem]:has-text('Remove from my rail')"),
-      expectGone('nav [data-block="crm"]'),
+      expectGone('nav [data-block="leads"]'),
       click("button:has-text('Undo')"),
-      expectVisible('nav [data-block="crm"]'),
-      rightClick('[data-block="crm"]'),
+      expectVisible('nav [data-block="leads"]'),
+      rightClick('[data-block="leads"]'),
       async (page) => {
         if ((await page.locator("[role=menuitem]:has-text('workspace')").count()) > 0)
           throw new Error("A Viewer can remove a block from the workspace");
       },
       click("[role=menuitem]:has-text('Remove from my rail')"),
-      expectGone('nav [data-block="crm"]'),
+      expectGone('nav [data-block="leads"]'),
       // Search still opens it, and that does not put it back.
       press("Meta+k"),
-      type("Companies"),
-      click("[role=dialog] [cmdk-item]:has-text('Companies')"),
-      expectUrl("b/crm/companies"),
-      expectGone('nav [data-block="crm"]'),
+      type("All leads"),
+      click("[role=dialog] [cmdk-item]:has-text('All leads')"),
+      expectUrl("b/leads/leads"),
+      expectGone('nav [data-block="leads"]'),
       click(PLUS),
-      click('[data-pick="crm"]'),
+      click('[data-pick="leads"]'),
       add("1 block"),
-      expectVisible('nav [data-block="crm"]'),
+      expectVisible('nav [data-block="leads"]'),
       async (page) => {
         const last = (await railOrder(page)).at(-1);
-        if (last !== "crm") throw new Error(`The last tile is ${String(last)}`);
+        if (last !== "leads") throw new Error(`The last tile is ${String(last)}`);
       },
     ],
   },
@@ -969,7 +982,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     query: "at=home&rail=both",
     steps: [
       expectGone('nav [data-block="content"]'),
-      drag("booking", "crm", "middle"),
+      drag("booking", "outreach", "middle"),
       rightClick('nav [data-block="leads"]'),
       click("[role=menuitem]:has-text('Reset')"),
       expectText("Blocks you took off come back"),
@@ -1277,7 +1290,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
         if (order.indexOf("booking") !== order.indexOf("leads") - 1)
           throw new Error(`Booking did not land above Leads: ${order.join(", ")}`);
       },
-      drag("content", "crm", "middle"),
+      drag("content", "outreach", "middle"),
       expectVisible('[aria-label="New folder, close folder"]'),
     ],
   },
@@ -1345,7 +1358,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     name: "open and close a folder of blocks",
     query: "at=home",
     steps: [
-      drag("content", "crm", "middle"),
+      drag("content", "outreach", "middle"),
       click('[aria-label$="close folder"]'),
       click('[aria-label*="folder of"]'),
       expectVisible('[aria-label$="close folder"]'),
@@ -1649,7 +1662,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     name: "move a block out of a folder from its menu",
     query: "at=home",
     steps: [
-      drag("content", "crm", "middle"),
+      drag("content", "outreach", "middle"),
       async (page) => {
         if ((await folderOf(page, "content")) === null)
           throw new Error("Content did not land in a folder");
@@ -1666,7 +1679,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     name: "name and colour a folder",
     query: "at=home",
     steps: [
-      drag("content", "crm", "middle"),
+      drag("content", "outreach", "middle"),
       async (page) => {
         await page.locator('[aria-label$="close folder"]').first().click({ button: "right" });
       },
@@ -1688,7 +1701,7 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       press("Alt+ArrowUp"),
       expectUrl("at=b/crm/companies"),
       press("Meta+Alt+ArrowDown"),
-      expectUrl("at=b/booking"),
+      expectUrl("at=b/leads"),
     ],
   },
   {

@@ -157,23 +157,28 @@ function BlockMenu({ block, trigger }: { block: Block; trigger: ReactElement }) 
             </DropdownMenuItem>
           )}
         </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          {isOff ? (
-            <DropdownMenuItem onClick={() => returnToRail(key, entries, block.id)}>
-              Add to my rail
-            </DropdownMenuItem>
-          ) : (
-            <DropdownMenuItem onClick={() => takeOffRail(block.id)}>
-              Remove from my rail
-            </DropdownMenuItem>
-          )}
-          {manages && (
-            <DropdownMenuItem onClick={() => openOverlay(`remove-block:${block.id}`)}>
-              Remove from workspace…
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuGroup>
+        {block.id !== "crm" && (
+          <>
+            {" "}
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              {isOff ? (
+                <DropdownMenuItem onClick={() => returnToRail(key, entries, block.id)}>
+                  Add to my rail
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem onClick={() => takeOffRail(block.id)}>
+                  Remove from my rail
+                </DropdownMenuItem>
+              )}
+              {manages && (
+                <DropdownMenuItem onClick={() => openOverlay(`remove-block:${block.id}`)}>
+                  Remove from workspace…
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuGroup>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

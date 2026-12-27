@@ -40,7 +40,7 @@ export function ChooseBlocks() {
         about={
           <>
             {ABOUT_NATIVE}{" "}
-            <span className="sm:block">Leave out any you don’t need. You can add them later.</span>
+            <span className="sm:block">CRM is included. Pick any others you need now.</span>
           </>
         }
         foot={
@@ -48,7 +48,7 @@ export function ChooseBlocks() {
             main={main}
             count={chosen.length}
             thing="block"
-            none={done.includes("block") ? undefined : "Continue without blocks"}
+            none={done.includes("block") ? undefined : "Continue with CRM"}
             onAdd={() => {
               for (const block of chosen) addBlock(block.id);
               // Whoever wants none has answered the question too.

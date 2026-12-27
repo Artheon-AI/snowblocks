@@ -23,6 +23,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { Sign } from "../artwork";
 import { cn } from "@/lib/utils";
 
 import {
@@ -164,6 +165,7 @@ function MainMenu({ trigger }: { trigger: ReactElement }) {
  */
 export function AccountRow({ help }: { help?: ReactNode }) {
   const { instance } = useWorkspace();
+  const filled = useTweak("navigation") === "filled";
   return (
     <div className="flex flex-col items-center gap-0.5 pt-1 pb-2">
       {help}
@@ -175,7 +177,7 @@ export function AccountRow({ help }: { help?: ReactNode }) {
           onClick={() => openSettings()}
           className={cn(BAR_BUTTON, "size-(--rail-tile) rounded-(--rail-r)")}
         >
-          <Settings className="size-[1.125rem]" />
+          {filled ? <Sign name="settings" /> : <Settings className="size-[1.125rem]" />}
         </Button>
       </Tip>
       <MainMenu

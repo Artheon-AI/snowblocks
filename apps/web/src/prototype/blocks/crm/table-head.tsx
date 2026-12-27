@@ -302,7 +302,7 @@ export function Head({
           aria-label={`Width of ${field.name}`}
           aria-valuenow={col.width}
           tabIndex={0}
-          title="Drag to resize. Twice to fit"
+          title="Drag to resize, double-click to fit"
           onDoubleClick={() => widen(fitting(id, index, col.width))}
           onKeyDown={(event) => {
             if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
@@ -380,8 +380,13 @@ export function AddColumn({
   const [making, setMaking] = useState<string | null>(null);
   const plus = useRef<HTMLButtonElement>(null);
   const add = (path: string) => {
+    // A field of the list goes beside the others that only the list has.
+    const last = path.startsWith("list.")
+      ? columns.findLastIndex((column) => column.field.startsWith("list."))
+      : -1;
+    const at = last === -1 ? columns.length : last + 1;
     flushSync(() => {
-      onColumns([...columns, { field: path }]);
+      onColumns(columns.toSpliced(at, 0, { field: path }));
       setOpen(false);
     });
     // The new column stands at the far end, so the table goes there.
@@ -403,7 +408,7 @@ export function AddColumn({
               type="button"
               aria-label="Add a column"
               title="Add a column"
-              className="grid size-6 place-items-center rounded-md text-icon outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on) [&_svg]:size-3.5"
+              className="grid size-(--ctl-xs) place-items-center rounded-md text-icon outline-none hover:bg-(--wash-on) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--wash-on) [&_svg]:size-3.5"
             />
           }
         >
@@ -548,7 +553,7 @@ export function Foot({
           render={
             <button
               type="button"
-              aria-label={`Foot of ${col.field.name}`}
+              aria-label={`Calculation for ${col.field.name}`}
               className={cn(
                 "group/foot flex h-full w-full min-w-0 items-center gap-1.5 px-2 outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-expanded:bg-(--wash-on)",
                 alignsRight(col.field) && "justify-end",

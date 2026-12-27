@@ -433,7 +433,8 @@ function harvest(settings: Connections): {
     };
     const mine = Object.values(seed.emails).filter((mail) => mail.mailbox === MY_ID);
     const answered = new Set(mine.filter((mail) => mail.from === MY_ID).flatMap((mail) => mail.to));
-    for (const mail of mine) {
+    // Nobody has asked to read any of it yet.
+    for (const { asked: _asked, ...mail } of mine) {
       const others = [mail.from, ...mail.to].filter((who) => who.includes(":"));
       if (others.length === 0 || !others.map((who) => takes(who, answered.has(who))).some(Boolean))
         continue;

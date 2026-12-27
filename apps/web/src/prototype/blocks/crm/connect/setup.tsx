@@ -87,7 +87,9 @@ function FromMail({ first }: { first: boolean }) {
           Read it again
         </Button>
       )}
-      {reading && <Progress value={reading.done} aria-label="Reading your mailbox" />}
+      {reading && (
+        <Progress value={reading.done} aria-label="Reading your mailbox" className="basis-full" />
+      )}
     </section>
   );
 }

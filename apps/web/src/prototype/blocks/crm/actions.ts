@@ -32,8 +32,13 @@ import {
 import { readLine } from "./when";
 import { winDeals } from "./won";
 
-/** Say what happened, with Undo beside it. */
-export function told(text: string, commit: string, description?: string): void {
+/** Say what happened, with Undo beside it. `undone` is for what is kept outside the CRM. */
+export function told(
+  text: string,
+  commit: string,
+  description?: string,
+  undone?: () => void,
+): void {
   toast(text, {
     id: commit,
     ...(description ? { description } : {}),
@@ -41,6 +46,7 @@ export function told(text: string, commit: string, description?: string): void {
       label: "Undo",
       onClick: () => {
         undo(commit);
+        undone?.();
       },
     },
   });

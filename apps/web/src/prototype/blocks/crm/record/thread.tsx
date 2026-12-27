@@ -21,6 +21,7 @@ import { told } from "../actions";
 import { dayAndTime, fullDate } from "../dates";
 import { Actor, firstName } from "../marks";
 import {
+  answerAsking,
   askForEmails,
   crm,
   MY_ID,
@@ -128,26 +129,23 @@ export function Asked({ thread }: { thread: Email[] }) {
   const who = [...new Set(mine.flatMap((mail) => mail.asked ?? []))];
   if (who.length === 0) return null;
   const ids = mine.map((mail) => mail.id);
-  const answer = () => {
-    for (const one of who) askForEmails(ids, one, false);
-  };
+  const names = who.map(firstName).join(" and ");
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-lg bg-(--wash) py-1.5 pr-1.5 pl-3">
-      <span className="min-w-44 flex-1 text-pretty">
-        {who.map(firstName).join(" and ")} asked to read this conversation.
-      </span>
+      <span className="min-w-44 flex-1 text-pretty">{names} asked to read this conversation.</span>
       <span className="-ml-1.5 flex items-center gap-1">
         <Button
           variant="outline"
           size="sm"
-          onClick={() => {
-            answer();
-            told("Your team can read this conversation", shareEmails(ids, "all"));
-          }}
+          onClick={() => told("Your team can read this conversation", answerAsking(ids, true))}
         >
           Open it to the team
         </Button>
-        <Button variant="ghost" size="sm" onClick={answer}>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => told(`${names} cannot read it`, answerAsking(ids, false))}
+        >
           Not now
         </Button>
       </span>

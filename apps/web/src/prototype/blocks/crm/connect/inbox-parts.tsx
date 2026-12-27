@@ -2,12 +2,12 @@
 import { ArrowRight, CircleCheck } from "lucide-react";
 import { useState } from "react";
 
-import { go, resolveInbox, type InboxView } from "../../../nav";
+import { go, reopenInbox, resolveInbox, type InboxView } from "../../../nav";
 import { Button } from "../../../ui/button";
 import { openWindow, told } from "../actions";
 import { whenLabel } from "../dates";
 import { memberName } from "../marks";
-import { askForEmails, recordIn, shareEmails, useCrm } from "../model";
+import { answerAsking, recordIn, useCrm } from "../model";
 import { TaskLine } from "../task-line";
 import { GOOGLE_ITEM, questionOf, TASKS_ITEM, tasksDue } from "./inbox";
 
@@ -37,9 +37,10 @@ function Reading({ item }: { item: InboxView }) {
         {item.resolved}
       </p>
     );
-  const answer = (how: string) => {
-    for (const one of who) askForEmails(ids, one, false);
+  const answer = (how: string, open: boolean) => {
+    const commit = answerAsking(ids, open);
     resolveInbox(item.id, how);
+    told(how, commit, undefined, () => reopenInbox(item.id));
   };
   return (
     <div className="flex flex-col gap-(--space-4)">
@@ -64,17 +65,12 @@ function Reading({ item }: { item: InboxView }) {
         ))}
       </ul>
       <div className="flex flex-wrap gap-2">
-        <Button
-          onClick={() => {
-            answer("Your team can read it");
-            told("Your team can read this conversation", shareEmails(ids, "all"));
-          }}
-        >
+        <Button onClick={() => answer("Your team can read this conversation", true)}>
           Open it to the team
         </Button>
         <Button
           variant="outline"
-          onClick={() => answer(name ? `${name} cannot read it` : "Not now")}
+          onClick={() => answer(name ? `${name} cannot read it` : "Not now", false)}
         >
           Not now
         </Button>

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { appOf as knownApp } from "../../../apps";
-import { useAdministrator, useWorkspace } from "../../../nav";
+import { closeSettings, useAdministrator, useWorkspace } from "../../../nav";
 import { useMembers } from "../../../pages/people";
 import {
   CopyButton,
@@ -19,6 +19,7 @@ import {
 import { Question, TextField } from "../../../shared/form-window";
 import { AppIcon } from "../../../shared/identity";
 import { Button } from "../../../ui/button";
+import { openWindow } from "../actions";
 import { firstName } from "../marks";
 import { MY_ID } from "../model";
 import { appOf, removeApp, saveApp, testApp, useConnections, useMailbox, usersOf } from "./store";
@@ -155,7 +156,20 @@ function Enter({ there, done, cancel }: { there: boolean; done: () => void; canc
           const answer = testApp(id, secret);
           if (answer) return setWrong(answer);
           saveApp(id, secret);
-          toast("The Google app works", { description: "Everyone can connect their account now." });
+          toast("The Google app works", {
+            description: "Everyone can connect their account now.",
+            ...(there
+              ? {}
+              : {
+                  action: {
+                    label: "Connect yours",
+                    onClick: () => {
+                      closeSettings();
+                      openWindow("connect");
+                    },
+                  },
+                }),
+          });
           done();
         }, 700);
       }}

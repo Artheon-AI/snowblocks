@@ -1107,6 +1107,15 @@ export const askForEmails = (ids: string[], who: string, asks: boolean): string 
       change.set("emails", id, { ...mail, asked: asks ? [...others, who] : others });
     }
   });
+/** Answer everyone who asked to read a conversation: open it to the team, or not now. */
+export const answerAsking = (ids: string[], open: boolean): string =>
+  commit("Answered a question", (change) => {
+    for (const id of ids) {
+      const mail = change.all("emails")[id];
+      if (mail)
+        change.set("emails", id, { ...mail, asked: [], shared: open ? "all" : mail.shared });
+    }
+  });
 /** Write down a call or a meeting that is in no calendar. */
 export const logMeeting = (meeting: Omit<Meeting, "id">): string =>
   commit(meeting.logged === "call" ? "Logged a call" : "Logged a meeting", (change) => {

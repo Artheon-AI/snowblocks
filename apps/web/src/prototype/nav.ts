@@ -827,6 +827,13 @@ export function resolveInbox(id: string, how: string): void {
     inboxRead: s.inboxRead.includes(id) ? s.inboxRead : [...s.inboxRead, id],
   }));
 }
+/** An answer taken back: the question stands again. */
+export function reopenInbox(id: string): void {
+  store.set((s) => {
+    const { [id]: _answer, ...inboxResolved } = s.inboxResolved;
+    return { inboxResolved };
+  });
+}
 
 /** Has the person's agent changed this record in this session (simulation)? */
 export function useAgentTouched(ref: string): boolean {

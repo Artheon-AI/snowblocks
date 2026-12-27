@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 
 import { CrmNeeds } from "../blocks/crm/connect/inbox-parts";
 import { findRecord, type Block, type RecordItem } from "../data";
-import { openRecord, resolveInbox, useBlocks, useInbox, type InboxView } from "../nav";
+import { openRecord, reopenInbox, resolveInbox, useBlocks, useInbox, type InboxView } from "../nav";
 import { ActorAvatar, BlockIcon } from "../shared/identity";
 import { useProto } from "../state";
 import { Badge } from "../ui/badge";
@@ -145,7 +145,7 @@ function PanelTitle({ children }: { children: ReactNode }) {
 }
 
 /** What the person did, shown where the buttons were. */
-function Resolved({ how }: { how: string }) {
+function Resolved({ id, how }: { id: string; how: string }) {
   const declined = how.startsWith("Declined");
   return (
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
@@ -160,6 +160,7 @@ function Resolved({ how }: { how: string }) {
       </span>
       <button
         type="button"
+        onClick={() => reopenInbox(id)}
         className="rounded-sm text-muted-foreground underline underline-offset-3 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
         Undo
@@ -185,7 +186,7 @@ function Needs({ item }: { item: InboxView }) {
           ))}
         </ul>
         {item.resolved ? (
-          <Resolved how={item.resolved} />
+          <Resolved id={item.id} how={item.resolved} />
         ) : (
           <div className="flex flex-wrap items-center gap-2">
             <Button onClick={() => resolveInbox(item.id, "Approved by you")}>Approve</Button>
@@ -210,7 +211,7 @@ function Needs({ item }: { item: InboxView }) {
     return (
       <Panel>
         {item.resolved ? (
-          <Resolved how={item.resolved} />
+          <Resolved id={item.id} how={item.resolved} />
         ) : (
           <>
             <div>
@@ -231,7 +232,7 @@ function Needs({ item }: { item: InboxView }) {
   // Anything else that was answered keeps its answer on show.
   return item.resolved ? (
     <Panel>
-      <Resolved how={item.resolved} />
+      <Resolved id={item.id} how={item.resolved} />
     </Panel>
   ) : null;
 }
@@ -241,7 +242,7 @@ function Question({ item, options }: { item: InboxView; options: string[] }) {
   if (item.resolved) {
     return (
       <Panel>
-        <Resolved how={item.resolved} />
+        <Resolved id={item.id} how={item.resolved} />
       </Panel>
     );
   }

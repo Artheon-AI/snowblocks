@@ -296,7 +296,7 @@ function Choose({
           open(event.dataTransfer.files[0]);
         }}
         className={cn(
-          "flex flex-col items-center gap-(--space-3) rounded-xl bg-(--wash) px-4 py-(--space-9) text-center",
+          "flex flex-col items-center gap-(--space-3) rounded-xl bg-(--wash) px-4 py-(--space-8) text-center",
           over && "bg-(--wash-press) outline-2 outline-ring outline-dashed",
         )}
       >

@@ -61,7 +61,7 @@ export function RowMenu({
           <ContextMenuSubTrigger>
             <ListPlus /> Add{what} to a list
           </ContextMenuSubTrigger>
-          <ContextMenuSubContent className="w-48">
+          <ContextMenuSubContent className="w-56">
             {lists.map((one) => (
               <ContextMenuItem
                 key={one.id}

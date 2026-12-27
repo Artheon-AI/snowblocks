@@ -2,7 +2,7 @@
 // changes it there. The word between two chips says whether all of them count or any, and a chip
 // can hold a few conditions of its own.
 import { ListFilter, Plus, X } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -554,17 +554,7 @@ function FilterChip({
   );
 }
 
-export function Filters({
-  data,
-  kind,
-  listId,
-  filters,
-  match = "all",
-  onChange,
-  fresh,
-  onFresh,
-  children,
-}: {
+type Many = {
   data: Data;
   kind: Kind;
   listId?: string | undefined;
@@ -574,11 +564,11 @@ export function Filters({
   /** The filter that was just added opens at once. */
   fresh: string | null;
   onFresh: (id: string | null) => void;
-  /** Between the button and the chips, such as the sorting. */
-  children?: ReactNode;
-}) {
+};
+
+/** Adds one. */
+export function FilterButton({ data, kind, listId, filters, onChange, onFresh }: Many) {
   const [open, setOpen] = useState(false);
-  const at: At = { data, kind, listId };
   useEffect(() => {
     const start = () => setOpen(true);
     window.addEventListener("crm-filter", start);
@@ -589,42 +579,50 @@ export function Filters({
     onChange([...filters, filter]);
   };
   return (
-    <>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label="Filter"
-              title="Filter  /"
-              className="font-normal"
-            />
-          }
-        >
-          <ListFilter data-icon="inline-start" />
-          <span className="@max-lg:hidden">Filter</span>
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-64 p-1">
-          <FieldList
-            {...at}
-            placeholder="Filter by"
-            onPick={(path) => {
-              const field = fieldAt(data, kind, path, listId);
-              if (!field) return;
-              const filter = newFilter(field, path);
-              onFresh(filter.id);
-              add(filter);
-            }}
-            onText={(text) =>
-              add({ id: `name-${String(Date.now())}`, field: "name", op: "has", value: text })
-            }
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label="Filter"
+            title="Filter  /"
+            className="font-normal"
           />
-        </PopoverContent>
-      </Popover>
-      {children}
+        }
+      >
+        <ListFilter data-icon="inline-start" />
+        <span className="@max-lg:hidden">Filter</span>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-64 p-1">
+        <FieldList
+          data={data}
+          kind={kind}
+          listId={listId}
+          placeholder="Filter by"
+          onPick={(path) => {
+            const field = fieldAt(data, kind, path, listId);
+            if (!field) return;
+            const filter = newFilter(field, path);
+            onFresh(filter.id);
+            add(filter);
+          }}
+          onText={(text) =>
+            add({ id: `name-${String(Date.now())}`, field: "name", op: "has", value: text })
+          }
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** The ones there are, with the word that joins them. */
+export function FilterChips({ data, kind, listId, filters, match = "all", onChange, fresh }: Many) {
+  const at: At = { data, kind, listId };
+  return (
+    <>
       {filters.map((filter, index) => (
-        <span key={filter.id} className="contents">
+        <span key={filter.id} className="flex max-w-full min-w-0 items-center gap-1">
           {index > 0 && (
             <button
               type="button"

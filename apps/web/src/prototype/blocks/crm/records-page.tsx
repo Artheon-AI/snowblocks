@@ -15,7 +15,7 @@ import { BulkBar } from "./bulk";
 import { changeOf, writable } from "./cells";
 import { valueOf, type Row } from "./derive";
 import { newFilter } from "./filters";
-import { groupRows } from "./grouping";
+import { groupRows, lanesOf } from "./grouping";
 import { useHeld } from "./hold";
 import {
   KIND_NAME,
@@ -47,9 +47,6 @@ export type OwnBoard = {
   setTicked: (ticked: Set<string>) => void;
   label: string;
 };
-
-/** Where the lanes come from when a board was not told. */
-const LANES: Record<Kind, string> = { company: "status", person: "owner", deal: "stage" };
 
 /** The cells that say what is looked for, in the order somebody reads them. */
 function useFinds(data: Data, view: View, rows: Row[], search: string) {
@@ -119,7 +116,7 @@ export function RecordsPage({
   const [fresh, setFresh] = useState<string | null>(null);
   const names = KIND_NAME[kind];
   const label = list ? list.name : names.many;
-  const lanePath = view.group ?? (list ? "list.stage" : LANES[kind]);
+  const lanePath = view.group ?? lanesOf(kind, list?.id);
   const laneField = fieldAt(data, kind, lanePath, list?.id);
   const lanes = useMemo<Lane[]>(() => {
     if (!onBoard || ownBoard || !laneField) return [];
@@ -282,6 +279,7 @@ export function RecordsPage({
           ticked={ticked}
           onTick={(row) => tickOne(row.rec.ref)}
           onMove={(_row, lane, all) => toLane(all, lane)}
+          adds={list ? `Add a ${names.one}` : `New ${names.one}`}
           onAdd={(lane) =>
             list
               ? openWindow("add-to-list", {

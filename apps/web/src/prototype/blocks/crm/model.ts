@@ -1275,7 +1275,9 @@ export const saveView = (view: View): string =>
 export function addView(view: Omit<View, "id" | "order" | "ready">): string {
   const id = newId("view");
   commit(`Added the view ${view.name}`, (change) => {
-    change.set("views", id, { ...view, id, order: Object.keys(change.all("views")).length });
+    // After all there are, the ready ones too.
+    const last = Math.max(100, ...Object.values(change.all("views")).map((one) => one.order));
+    change.set("views", id, { ...view, id, order: last + 1 });
   });
   return id;
 }

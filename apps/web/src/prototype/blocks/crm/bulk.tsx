@@ -309,7 +309,7 @@ export function BulkBar({
   const lists = Object.values(data.lists).filter((list) => list.of === kind && list.id !== listId);
   const plain = "font-normal max-sm:size-10";
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-(--th-h) z-30 flex justify-center px-3 pb-3">
+    <div className="pointer-events-none absolute inset-x-0 bottom-(--th-h) z-30 flex justify-start px-3 pb-3 max-sm:justify-center">
       <div
         role="toolbar"
         aria-label="Ticked rows"

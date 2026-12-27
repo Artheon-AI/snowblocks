@@ -79,17 +79,18 @@ export function ListWindow({ ask }: { ask: Ask }) {
       </FormWindow>
     );
   }
+  const taken = Object.values(data.lists).map((list) => list.name);
   return (
     <ListForm
       title="New list"
       submit="Add list"
       back={() => setFrom(null)}
-      name={ask.name ?? (from.id === "scratch" ? "" : from.name)}
+      name={ask.name ?? (from.id === "scratch" ? "" : unused(from.name, taken))}
       stages={from.stages}
       template={from}
       of={refs.length > 0 ? ask.kind : from.id === "scratch" ? undefined : from.of}
       start={ask.kind ?? from.of}
-      taken={Object.values(data.lists).map((list) => list.name)}
+      taken={taken}
       onSave={(name, stages, of, fields) => {
         closeOverlay();
         const id = createList(name, of, stages, fields);
@@ -99,6 +100,14 @@ export function ListWindow({ ask }: { ask: Ask }) {
       }}
     />
   );
+}
+
+/** "Investors 2" when there is one of that name. */
+function unused(name: string, taken: string[]): string {
+  const has = (one: string) => taken.some((other) => other.toLowerCase() === one.toLowerCase());
+  let next = name;
+  for (let count = 2; has(next); count += 1) next = `${name} ${String(count)}`;
+  return next;
 }
 
 function ListForm({

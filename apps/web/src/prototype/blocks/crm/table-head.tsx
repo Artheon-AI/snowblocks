@@ -15,6 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { cn } from "@/lib/utils";
 
@@ -377,9 +378,14 @@ export function AddColumn({
 }) {
   const [open, setOpen] = useState(false);
   const [making, setMaking] = useState<string | null>(null);
+  const plus = useRef<HTMLButtonElement>(null);
   const add = (path: string) => {
-    onColumns([...columns, { field: path }]);
-    setOpen(false);
+    flushSync(() => {
+      onColumns([...columns, { field: path }]);
+      setOpen(false);
+    });
+    // The new column stands at the far end, so the table goes there.
+    plus.current?.scrollIntoView({ block: "nearest", inline: "end" });
   };
   return (
     <div className="grid place-items-center">
@@ -393,6 +399,7 @@ export function AddColumn({
         <PopoverTrigger
           render={
             <button
+              ref={plus}
               type="button"
               aria-label="Add a column"
               title="Add a column"

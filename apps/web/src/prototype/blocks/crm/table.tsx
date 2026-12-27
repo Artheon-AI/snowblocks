@@ -932,6 +932,10 @@ const Line = memo(function Line({
               hits?.includes(col.path) &&
                 "bg-[linear-gradient(color-mix(in_oklab,var(--mk-amber)_22%,transparent),color-mix(in_oklab,var(--mk-amber)_22%,transparent))]!",
               marked && MARKED,
+              // The hit the search stands on is seen while the focus is still in the search.
+              here &&
+                hits?.includes(col.path) &&
+                "rounded-(--r-sm) outline-2 -outline-offset-2 outline-mark-amber outline-solid",
               here &&
                 !editing &&
                 "rounded-(--r-sm) group-focus/grid:outline-2 group-focus/grid:-outline-offset-2 group-focus/grid:outline-ring group-focus/grid:outline-solid",

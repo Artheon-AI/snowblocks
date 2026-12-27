@@ -3,7 +3,15 @@ import { PEOPLE } from "../../data";
 import { STRENGTHS, valueOf, type Row } from "./derive";
 import { memberName, OptionMark, RecordLink } from "./marks";
 import { Stars, StrengthMark } from "./fields";
-import { blank, recordIn, type Data, type Field, type Option, type Value } from "./model";
+import {
+  blank,
+  recordIn,
+  type Data,
+  type Field,
+  type Kind,
+  type Option,
+  type Value,
+} from "./model";
 import { textOf } from "./values";
 
 export type RowGroup = { id: string; value: Value; name: string; option?: Option; rows: Row[] };
@@ -94,3 +102,8 @@ export function GroupName({ data, field, group }: { data: Data; field: Field; gr
     return <RecordLink to={String(group.value)} plain />;
   return <span className="truncate">{group.name}</span>;
 }
+
+const LANES: Record<Kind, string> = { company: "status", person: "owner", deal: "stage" };
+/** Where the lanes come from when a board was not told. */
+export const lanesOf = (kind: Kind, listId?: string): string =>
+  listId ? "list.stage" : LANES[kind];

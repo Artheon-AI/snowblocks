@@ -35,6 +35,7 @@ export const emptyData = (): Data => ({
 export function seedFor(ws: string, state: string): Data {
   if (state === "empty" || (ws !== "labs" && ws !== "advisory")) return emptyData();
   if (state === "imported") return imported();
+  if (state === "large" && ws === "labs") return large();
   return ws === "advisory" ? ADVISORY(builder) : labs();
 }
 
@@ -207,6 +208,55 @@ const THREADS: [subject: string, ours: string, theirs: string][] = [
   ],
 ];
 
+/**
+ * What an import leaves behind: a company and a contact that are there twice, so that Duplicates has
+ * something to show.
+ */
+function twice(data: Data): void {
+  const again = (ref: string, name: string, values: Record<string, Value>) => {
+    const rec = data.records[ref];
+    if (rec) data.records[ref] = { ...rec, name, values: { ...rec.values, ...values } };
+  };
+  const domain = "stonecroft-homes.example";
+  again("company:dunmore", "Stonecroft Homes Ltd", {
+    domain,
+    place: "York, United Kingdom",
+    ...(data.records["company:dunmore"]?.values.about
+      ? { about: "Care homes in and around York.", industry: "Healthcare", employees: 260 }
+      : {}),
+  });
+  for (const id of ["declan-kearney", "sinead-hanlon"]) {
+    const rec = data.records[`person:${id}`];
+    if (rec) again(rec.ref, rec.name, { email: `${id.split("-")[0] ?? id}@${domain}` });
+  }
+  again("person:sanne", "Lotte Vermeer", { title: "COO", email: "l.vermeer@brakel.example" });
+}
+
+/** 5,000 companies, to feel how a long table behaves. `&crmData=large` in the address opens it. */
+function large(): Data {
+  const data = labs();
+  for (let nth = COMPANIES.length; nth < 5000; nth += 1) {
+    const one = COMPANIES[nth % COMPANIES.length];
+    const from = one && data.records[`company:${one.id}`];
+    if (!one || !from) continue;
+    const ref = `company:long-${String(nth)}`;
+    const name = `${one.name} ${String(Math.floor(nth / COMPANIES.length) + 1)}`;
+    data.records[ref] = {
+      ...from,
+      ref,
+      name,
+      values: {
+        ...from.values,
+        owner: ["mara", "jonas", "priya"][(nth * 7) % 3] ?? "mara",
+        employees: 5 + ((nth * 37) % 480),
+        domain: `long-${String(nth)}.example`,
+      },
+      created: at(-(nth % 400), "09:00"),
+    };
+  }
+  return data;
+}
+
 function labs(): Data {
   const build = builder();
   const { data } = build;
@@ -267,6 +317,7 @@ function labs(): Data {
     );
   }
 
+  twice(data);
   for (const mail of MAILS) build.mail(...mail);
   for (const meeting of MEETINGS) build.meet(...meeting);
   const written = new Set(["halden", "kestrel", "northgate", "lumen"]);
@@ -492,6 +543,7 @@ function imported(): Data {
       },
       { at: when, by },
     );
+  twice(build.data);
   build.data.imports.first = {
     id: "first",
     file,

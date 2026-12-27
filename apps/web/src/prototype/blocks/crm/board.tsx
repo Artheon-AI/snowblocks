@@ -63,6 +63,7 @@ export function Board({
   card,
   onMove,
   onAdd,
+  adds = "New deal",
   sorted = true,
   order = [],
   ticked,
@@ -78,6 +79,8 @@ export function Board({
   /** `all` are the cards that move together, and `order` is the column after it, by key. */
   onMove: (row: Row, stage: string, all: Row[], order: string[]) => void;
   onAdd?: ((stage: string) => void) | undefined;
+  /** What the button in an empty lane says. */
+  adds?: string;
   /** A sorted board places cards itself. Otherwise they stay where they were put. */
   sorted?: boolean;
   /** Every card in the order of the sorting. */
@@ -355,7 +358,7 @@ export function Board({
                 className="flex h-(--ctl) w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-hair-2 text-text-3 outline-none hover:bg-(--wash-hover) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Plus className="size-3.5" aria-hidden />
-                New deal
+                {adds}
               </button>
             </li>
           )}

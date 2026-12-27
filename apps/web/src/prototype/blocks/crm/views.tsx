@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 
 import { cn } from "@/lib/utils";
 
@@ -41,8 +42,18 @@ import { openWindow, told } from "./actions";
 import { FieldForm } from "./field-form";
 import { FieldIcon, FieldList, pathsOf } from "./field-list";
 import { CardFields } from "./card-fields";
-import { Filters } from "./filters";
-import { addView, saveView, type Data, type Kind, type PageId, type View } from "./model";
+import { lanesOf } from "./grouping";
+import { FilterButton, FilterChips } from "./filters";
+import {
+  addView,
+  saveView,
+  type Data,
+  type Filter,
+  type Kind,
+  type Match,
+  type PageId,
+  type View,
+} from "./model";
 import { useReorder } from "./options-editor";
 import { fieldAt } from "./schema";
 import { groups, sortWords } from "./values";
@@ -329,7 +340,9 @@ function SortMenu({ data, kind, listId, state }: Of) {
 }
 
 function GroupMenu({ data, kind, listId, state }: Of) {
-  const { group, layout } = state.view;
+  const { layout } = state.view;
+  const needs = layout === "board";
+  const group = state.view.group ?? (needs ? lanesOf(kind, listId) : undefined);
   const field = group ? fieldAt(data, kind, group, listId) : undefined;
   const choices = useMemo(
     () =>
@@ -340,7 +353,6 @@ function GroupMenu({ data, kind, listId, state }: Of) {
       ),
     [data, kind, listId],
   );
-  const needs = layout === "board";
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -515,11 +527,10 @@ function PageSearch({
   const input = useRef<HTMLInputElement>(null);
   const shown = open || state.search !== "";
   const start = () => {
-    setOpen(true);
-    requestAnimationFrame(() => {
-      input.current?.focus();
-      input.current?.select();
-    });
+    // At once, so that what is typed right after ⌘F is not lost.
+    flushSync(() => setOpen(true));
+    input.current?.focus();
+    input.current?.select();
   };
   useEffect(() => {
     window.addEventListener("crm-search", start);
@@ -640,7 +651,11 @@ function SaveChanges({ state }: { state: ViewState }) {
     setName("");
   };
   return (
-    <div role="group" aria-label="Changes of the view" className="flex shrink-0 items-center gap-1">
+    <div
+      role="group"
+      aria-label="Changes of the view"
+      className="ml-auto flex shrink-0 items-center gap-1"
+    >
       <Button variant="ghost" size="sm" className="font-normal" onClick={state.discard}>
         Discard
       </Button>
@@ -721,28 +736,27 @@ export function Toolbar({
     board && ownBoard
       ? view.filters.filter((filter) => filter.field === "stage" && filter.op === "not")
       : [];
+  const shown = view.filters.filter((filter) => !hushed.includes(filter));
+  const filtering = {
+    data,
+    kind,
+    listId,
+    filters: shown,
+    match: view.match,
+    onChange: (filters: Filter[], match?: Match) =>
+      state.change({ filters: [...hushed, ...filters], ...(match ? { match } : {}) }),
+    fresh,
+    onFresh,
+  };
   return (
     <>
       {place === "tabs" && <ViewTabs page={page} />}
       <div className="flex min-h-[calc(var(--line-h)+4px)] shrink-0 flex-wrap items-center justify-end gap-1 border-b border-hair py-(--space-1-5) pr-3 pl-(--space-2)">
-        <div className="mr-auto flex min-w-0 flex-1 flex-wrap items-center gap-1">
-          <Filters
-            data={data}
-            kind={kind}
-            listId={listId}
-            filters={view.filters.filter((filter) => !hushed.includes(filter))}
-            match={view.match}
-            onChange={(filters, match) =>
-              state.change({ filters: [...hushed, ...filters], ...(match ? { match } : {}) })
-            }
-            fresh={fresh}
-            onFresh={onFresh}
-          >
-            <SortMenu {...of} />
-            {!(board && ownBoard) && <GroupMenu {...of} />}
-          </Filters>
+        <div className="mr-auto flex min-w-0 flex-1 items-center gap-1">
+          <FilterButton {...filtering} />
+          <SortMenu {...of} />
+          {!(board && ownBoard) && <GroupMenu {...of} />}
         </div>
-        {state.dirty && <SaveChanges state={state} />}
         {settle && (
           <Button
             variant="ghost"
@@ -767,7 +781,16 @@ export function Toolbar({
                 aria-label={layout === "board" ? "As a board" : "As a table"}
                 title={layout === "board" ? "As a board" : "As a table"}
                 aria-pressed={view.layout === layout}
-                onClick={() => state.change({ layout })}
+                onClick={() => {
+                  // A list comes with a view of each, so nothing has to be saved.
+                  const other =
+                    listId && !state.dirty
+                      ? state.views.find((one) => one.ready && one.layout === layout)
+                      : undefined;
+                  if (view.layout === layout) return;
+                  if (other) state.open(other.id);
+                  else state.change({ layout });
+                }}
                 className={cn(
                   "grid h-[calc(var(--ctl-sm)-4px)] w-7 place-items-center rounded-md text-icon outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-sm:w-10 [&_svg]:size-3.5",
                   view.layout === layout && "bg-card text-foreground shadow-(--sh-card)",
@@ -780,6 +803,12 @@ export function Toolbar({
         </div>
         {children}
       </div>
+      {(shown.length > 0 || state.dirty) && (
+        <div className="flex min-h-(--line-h) shrink-0 flex-wrap items-center gap-1 border-b border-hair py-1 pr-3 pl-(--space-3)">
+          <FilterChips {...filtering} />
+          {state.dirty && <SaveChanges state={state} />}
+        </div>
+      )}
     </>
   );
 }

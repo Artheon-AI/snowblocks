@@ -31,9 +31,17 @@ import { PageMore } from "./page-more";
 import { PickRecord } from "./pickers";
 import { RecordsPage } from "./records-page";
 
-function AddTo({ list }: { list: CrmList }) {
+function AddTo({
+  list,
+  open,
+  setOpen,
+}: {
+  list: CrmList;
+  /** Kept by the page: after the first one the button stands elsewhere, and picking goes on. */
+  open: boolean;
+  setOpen: (open: boolean) => void;
+}) {
   const data = useCrm();
-  const [open, setOpen] = useState(false);
   const has = list.entries.map((entry) => entry.ref);
   const { many } = KIND_NAME[list.of];
   return (
@@ -106,6 +114,7 @@ function DeleteList({ list, close }: { list: CrmList; close: () => void }) {
 export function ListPage({ id }: { id: string }) {
   const data = useCrm();
   const [asking, setAsking] = useState(false);
+  const [adding, setAdding] = useState(false);
   const list = data.lists[id];
   if (!list)
     return (
@@ -146,7 +155,7 @@ export function ListPage({ id }: { id: string }) {
         actions={
           <>
             {menu}
-            <AddTo list={list} />
+            <AddTo list={list} open={adding} setOpen={setAdding} />
           </>
         }
         empty={
@@ -155,7 +164,7 @@ export function ListPage({ id }: { id: string }) {
             title={`${list.name} is empty`}
             text={`Pick ${many} for it. They stay in ${many.charAt(0).toUpperCase()}${many.slice(1)} too.`}
           >
-            <AddTo list={list} />
+            <AddTo list={list} open={adding} setOpen={setAdding} />
             {menu}
           </Nothing>
         }

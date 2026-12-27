@@ -5,7 +5,7 @@ Snowblocks has no backup or restore command yet. This is what whoever replaces t
 A copied data directory only starts with the same major version of PostgreSQL that made it. A dump also loads into a newer one. Either way, use a build of Snowblocks that is at least as new as the one that last ran on the copy. A newer build migrates the copy when it starts, and an older one refuses to start. A copy from before the first release cannot be used any more.
 
 1. **Stop Snowblocks** before you replace anything, and never run it on the old database and the copy at the same time. Both would claim to be the same instance.
-2. **Replace the whole database**, every table together. See [Open the database while Snowblocks is stopped](#open-the-database-while-snowblocks-is-stopped). Blocks, layouts, positions and the changes behind them are only right with each other.
+2. **Replace the whole database**, every table together. See [Open the database while Snowblocks is stopped](#open-the-database-while-snowblocks-is-stopped). Blocks, layouts, records, positions and the changes behind them are only right with each other.
 3. **End every session and whatever else lets someone in** in the copy before you start Snowblocks. A copy brings back sessions that ended after it was made, a code for the first setup that someone may still have, and links to join or to set a new password that were used, replaced or cancelled since:
 
    ```sql
@@ -126,9 +126,13 @@ With Docker Compose, `docker compose stop snowblocks` leaves the database runnin
 
 **The history of blocks, rails and workspace names.** Each committed change to them has a random mark, and every client names the marks it relies on with each request. After a restore the instance finds that it does not have them, even when its positions have long passed those the client knows. It then sends a new list, and refuses any change made from what is gone. Nothing depends on anyone remembering a step here. See [003_blocks.sql](../apps/server/migrations/003_blocks.sql).
 
+**The history of records**, such as contacts. Each save of them has a revision with a random mark, and it works in the same way. A page that knows a revision which the copy lacks hears of it with its next request and reads its records again. That includes a copy from before Snowblocks had records: they are there and empty after the first start.
+
+**The order of names.** It comes from ICU, a library that PostgreSQL uses, and another machine or another package can have another version of it. Snowblocks notices that when it starts and builds the indexes that depend on it again.
+
 Memberships, roles and accounts have no such marks, and neither has a workspace that was created or deleted. A page reads them again when it hears of the restore, and shows whatever the copy says. Nobody is told what changed, so step 4 is yours to do.
 
-Never copy single rows of `changes` between databases, write marks yourself or change `workspaces.sync_position`. A mark promises that everything before it is there too.
+Never copy single rows of `changes` or `record_changes` between databases, write marks yourself or change `workspaces.sync_position` or `record_revisions`. A mark promises that everything before it is there too.
 
 ## What people see
 

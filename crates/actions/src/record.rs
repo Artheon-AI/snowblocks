@@ -23,7 +23,7 @@ pub const GROUP: Group = Group {
         Refusal {
             reason: "records_refused",
             message: "This does not fit what is saved, so nothing was saved.",
-            next: "problems says what is in the way. Look at it, then decide.",
+            next: "The answer says what is in the way. Look at it, then decide.",
         },
         Refusal {
             reason: "operation_reused",
@@ -241,9 +241,12 @@ fn edits(work: &Work<'_>, before: &Value) -> Vec<Value> {
     };
     if let Some(name) = work.text("name") {
         let (first, last) = split(name);
-        for (field, want) in [("first_name", first), ("last_name", last)] {
-            // Whoever writes the whole name again means only what is different.
-            if text(&before[field]) != want {
+        let parts = [("first_name", first), ("last_name", last)];
+        let same = |field: &str, want: &str| text(&before[field]) == want;
+        let all_same = parts.iter().all(|(field, want)| same(field, want));
+        for (field, want) in parts {
+            // Whoever writes the whole name again means only what is different, or that it stays.
+            if all_same || !same(field, want) {
                 change(field, &before[field], want.into());
             }
         }
@@ -295,13 +298,13 @@ fn explained(work: &Work<'_>, outcome: Outcome) -> Outcome {
         Some(match text(&problem["reason"]) {
             "changed" => (
                 "Someone changed this meanwhile, so nothing was saved.",
-                "problems has what you saw, what you want and what is saved now. Look at the \
-                 record again with {record show}, then decide.",
+                "The answer has both values. Look at the record again with {record show}, then \
+                 decide.",
             ),
             "taken" => (
                 "Another record has this address, so nothing was saved.",
-                "problems names that record. Look at it with {record show}. It may be the same \
-                 one.",
+                "The answer names that record. Look at it with {record show}, because it may be the \
+                 same one.",
             ),
             "missing" => (
                 "This record is not there any more.",
@@ -309,7 +312,7 @@ fn explained(work: &Work<'_>, outcome: Outcome) -> Outcome {
             ),
             "invalid" => (
                 "One of these values cannot be saved, so nothing was saved.",
-                "problems says which. A name has up to 200 characters, a contact up to 20 \
+                "The answer says which. A name has up to 200 characters, a contact up to 20 \
                  addresses, and its main address is one of them.",
             ),
             _ => return None,

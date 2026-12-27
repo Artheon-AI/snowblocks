@@ -107,6 +107,12 @@ async fn a_person_and_an_agent_change_one_contact() {
 
     let more = json!({ "record": id, "version": 3, "name": "Nora van Berg" });
     call(&door, &theirs, "record_edit", more).await;
+    // Saying the same again changes nothing, and it is no mistake.
+    let more = json!({ "record": id, "version": 4, "name": "Nora van Berg" });
+    let (same, failed) = call(&door, &theirs, "record_edit", more).await;
+    assert!(!failed, "{same}");
+    assert_eq!(same["replaced"], json!([]));
+    assert_eq!(same["record"]["version"], 4);
     let told = typed(&["record", "history", id]).await;
     let [last, before, renamed, added] = &told["entries"].as_array().unwrap()[..] else {
         panic!("Only what was saved is in it: {told}");

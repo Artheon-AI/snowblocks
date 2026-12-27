@@ -4,6 +4,8 @@
 //!
 //! It fails without the second statement of a turn, and without either of its share locks.
 //! After a change to `turn.rs`, take each away once and watch that.
+pub(super) mod records;
+
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};

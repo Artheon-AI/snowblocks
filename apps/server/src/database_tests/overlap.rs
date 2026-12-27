@@ -1,5 +1,5 @@
 //! A team that changes all at once: people join, leave, are removed, hand over, invite and end
-//! invitations in two workspaces, while they sign out and change passwords.
+//! invitations in two workspaces, while they save contacts, sign out and change passwords.
 //!
 //! A write that takes its locks in another order shows here. PostgreSQL ends one of two that
 //! wait for each other, and that request answers `Unavailable`, which nothing else here does.
@@ -15,8 +15,10 @@ use tokio::task::JoinSet;
 use tokio::time::{Instant, sleep};
 use uuid::Uuid;
 
+use super::race::records::{Order, contacts};
 use super::{Business, Guest, Person, add, connect, context, sign_in, team};
 use crate::platform::{Database, Failure, Role, Write, secret};
+use crate::records::Unsaved;
 use crate::workspaces::{
     accept, change_role, delete, invite, leave, remove, replace, revoke, transfer,
 };
@@ -28,7 +30,7 @@ const INVITE: usize = 13;
 const TIME: Duration = Duration::from_millis(3500);
 /// A busy computer gets until then to do each of these things more than `OFTEN` times.
 const LIMIT: Duration = Duration::from_secs(40);
-const ACTIONS: usize = 10;
+const ACTIONS: usize = 11;
 const OFTEN: usize = 5;
 
 /// Numbers that look random and are the same in each run. What they meet is not.
@@ -58,6 +60,7 @@ fn recent(links: &[Link]) -> &[Link] {
 
 struct Place {
     business: Business,
+    contacts: Vec<Uuid>,
     links: Mutex<Vec<Link>>,
 }
 
@@ -126,7 +129,7 @@ async fn act(
     let chance = if own.role.manages() && team.len() < 5 && dice.roll(2) == 0 {
         INVITE
     } else {
-        dice.roll(16)
+        dice.roll(19)
     };
     match chance {
         0 => ("leave", {
@@ -161,6 +164,10 @@ async fn act(
             revoke(db, request, token, at).await
         }),
         9 | 10 => ("add a block", add(db, &me, &id).await.map(drop)),
+        16.. => ("save contacts", {
+            let order = Order::next(side, workspace, &place.contacts, dice.roll(1000), id).await;
+            save(db, &me, &order).await
+        }),
         _ => {
             let (what, made) = if chance >= INVITE {
                 let role = ["editor", "admin"][dice.roll(2)];
@@ -180,6 +187,14 @@ async fn act(
             }
             (what, made.map(drop))
         }
+    }
+}
+
+/// Save contacts that others change as well. That it does not fit is an answer.
+async fn save(db: &Database, who: &Person, order: &Order) -> Result<(), Failure> {
+    match order.send(db, who).await {
+        Err(Unsaved::Failed(failure)) => Err(failure),
+        Ok(_) | Err(Unsaved::Refused(_)) => Ok(()),
     }
 }
 
@@ -284,6 +299,7 @@ async fn a_team_that_changes_all_at_once_has_one_owner_and_nobody_waits_for_good
             .find(|m| m.account == people[0].account)
             .unwrap();
         let (owner, to) = (&business.owner, first.id.to_string());
+        let contacts = contacts(&side, owner).await;
         let request =
             owner.asks(json!({ "operation_id": "first", "membership_id": to, "from": "admin" }));
         transfer(&side, request, &owner.token, &owner.context.workspace_id)
@@ -298,6 +314,7 @@ async fn a_team_that_changes_all_at_once_has_one_owner_and_nobody_waits_for_good
         .await
         .unwrap();
         places.push(Place {
+            contacts,
             business,
             links: Mutex::default(),
         });
@@ -379,7 +396,13 @@ async fn a_workspace_that_is_deleted_goes_whole_whatever_else_happens() {
         });
         let joining = serde_json::from_value(json!({ "actor": actor, "secret": link })).unwrap();
         let late = Duration::from_micros(round * 100);
-        let (erased, handed, left, joined, added) = tokio::join!(
+        let contacts = contacts(&side, owner).await;
+        let mut orders = Vec::new();
+        for at in 0..8 {
+            let id = format!("save-{at}");
+            orders.push(Order::next(&side, business.workspace, &contacts, at, id).await);
+        }
+        let (erased, handed, left, joined, added, saved) = tokio::join!(
             async {
                 sleep(late).await;
                 let request = owner.asks(json!({ "operation_id": "delete" }));
@@ -400,8 +423,15 @@ async fn a_workspace_that_is_deleted_goes_whole_whatever_else_happens() {
             },
             async { accept(&db, &joining, &guest.token).await.map(drop) },
             async { add(&side, admin, "block").await.map(drop) },
+            async {
+                // One after another, so that some are on their way when it goes.
+                for order in &orders {
+                    save(&side, admin, order).await?;
+                }
+                Ok(())
+            },
         );
-        for answer in [&handed, &left, &joined, &added, &erased] {
+        for answer in [&handed, &left, &joined, &added, &erased, &saved] {
             assert_ne!(answer, &Err(Failure::Unavailable), "Round {round}");
         }
         let team = team(&side, &business).await;
@@ -412,6 +442,14 @@ async fn a_workspace_that_is_deleted_goes_whole_whatever_else_happens() {
             "Round {round}: {team:?}"
         );
         assert!(erased.is_err() || team.is_empty());
+        let kept = sqlx::query_scalar!(
+            r#"SELECT count(*) AS "count!" FROM contacts WHERE workspace_id = $1"#,
+            business.workspace,
+        )
+        .fetch_one(side.pool().unwrap())
+        .await
+        .unwrap();
+        assert_eq!(kept == 0, erased.is_ok(), "Round {round}: {kept} contacts");
         deleted += usize::from(erased.is_ok());
     }
     println!("{deleted} of 40 deleted");

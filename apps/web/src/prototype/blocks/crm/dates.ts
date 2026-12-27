@@ -92,7 +92,13 @@ export function periodOf(iso: string): string {
 
 // ---------------------------------------------------------------- reading a date somebody typed
 
-const SMALL: Record<string, number> = { a: 1, one: 1, two: 2, three: 3, four: 4, six: 6 };
+const SMALL: Record<string, number> = Object.fromEntries(
+  ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"].map(
+    (name, index) => [name, index + 1] as const,
+  ),
+);
+SMALL.a = 1;
+SMALL.an = 1;
 
 /** "Friday", "in 3 days", "next week", "20 Jan", "Jan 20", "20.1.", "2027-01-20". */
 export function readDate(text: string): string | undefined {
@@ -104,6 +110,15 @@ export function readDate(text: string): string | undefined {
   if (!said) return undefined;
   if (said === "today") return TODAY;
   if (said === "tomorrow" || said === "tmr") return at(1);
+  if (said === "yesterday") return at(-1);
+  if (said === "this week" || /^end of (the |this )?week$/.test(said)) return nextWeekday(5, false);
+  if (/^end of (the |this )?month$/.test(said))
+    return isoOf(Date.UTC(Number(TODAY.slice(0, 4)), Number(TODAY.slice(5, 7)), 0));
+  const inNext = /^([a-z]{3,9}) next week$/.exec(said);
+  if (inNext) {
+    const day = WEEKDAYS.findIndex((name) => name.toLowerCase().startsWith(inNext[1] ?? "?"));
+    if (day !== -1) return addDays(nextWeekday(1, false), (day + 6) % 7);
+  }
   if (said === "next week") return nextWeekday(1, true);
   if (said === "next month") return `${isoOf(Date.UTC(2027, 0, 4))}`;
   const inSome = /^in (\w+) (day|week|month)s?$/.exec(said);

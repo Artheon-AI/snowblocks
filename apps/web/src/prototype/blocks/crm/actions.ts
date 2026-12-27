@@ -1,10 +1,11 @@
 // PROTOTYPE ONLY. What the pages do with the store, with the words that follow: one place that
 // knows where a value is kept and which changes are told in a toast with Undo.
+import { useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
 import { openOverlay } from "../../nav";
 import type { Row } from "./derive";
-import { statusOf } from "./derive";
+import { nextStep, statusOf } from "./derive";
 import {
   addTask,
   crm,
@@ -15,8 +16,10 @@ import {
   recordIn,
   setField,
   setListValue,
+  setOwnField,
   setTask,
   stageOf,
+  TONES,
   undo,
   type Field,
   type Kind,
@@ -80,6 +83,22 @@ export function canEdit(rec: Rec, path: string, field: Field): boolean {
   return !(path === "status" && rec.kind === "person" && rec.values.company);
 }
 
+/** One more option for a field of the team's own. Returns its id. */
+export function addOption(row: Row, path: string, field: Field, name: string): string {
+  const id = path.split(".").at(-1) ?? path;
+  const kind = path.includes(".") && !path.startsWith("list.") ? "company" : row.rec.kind;
+  const option = {
+    id: `${id}-${name.toLowerCase().replace(/\W+/g, "-")}`,
+    name,
+    tone: TONES[(field.options?.length ?? 0) % TONES.length] ?? "slate",
+  };
+  const at = path.startsWith("list.") && row.list ? { list: row.list.id } : kind;
+  const own = (row.list && path.startsWith("list.") ? row.list : { fields: crm().config.all.fields[kind] })
+    .fields.find((entry) => entry.id === id);
+  if (own) setOwnField(at, { ...own, options: [...(own.options ?? []), option] });
+  return option.id;
+}
+
 export function saveValue(row: Row, path: string, value: Value): void {
   const data = crm();
   const { rec, list } = row;
@@ -138,12 +157,35 @@ export function addLine(line: string, about: Ref[], owner?: string): string | un
 /** The line somebody typed over a task that is there. */
 export function setLine(id: string, line: string): void {
   const { title, due } = readLine(line);
-  if (title) setTask(id, { title, ...(due ? { due } : {}) });
+  if (title) setTask(id, { title, due });
 }
-export function finish(id: string, done = true): void {
+export function finish(id: string, done = true, from: Asking["from"] = "record"): void {
   const task = crm().tasks[id];
   if (!task) return;
   const commit = finishTask(id, done);
-  if (done) told(`Done: ${task.title}`, commit);
+  if (!done) return askNext(null);
+  told(`Done: ${task.title}`, commit);
+  const deal = task.about.find((ref) => {
+    const rec = recordIn(crm(), ref);
+    return rec?.kind === "deal" && isOpen(crm(), rec) && !nextStep(crm(), ref);
+  });
+  askNext(deal ? { ref: deal, from } : null);
 }
+
+/** The deal whose last step was just finished, and where. There the next one is asked for. */
+export type Asking = { ref: Ref; from: "card" | "record" };
+let asking: Asking | null = null;
+const listeners = new Set<() => void>();
+export function askNext(next: Asking | null): void {
+  asking = next;
+  for (const listener of listeners) listener();
+}
+export const useAsking = (ref: Ref | undefined, from: Asking["from"]): boolean =>
+  useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => asking !== null && asking.ref === ref && asking.from === from,
+  );
 export { lineOf } from "./when";

@@ -1,7 +1,7 @@
 // PROTOTYPE ONLY. What a value is in plain text, how two of them compare, how they add up, and
 // what somebody typed means. fields.tsx draws and edits them.
 import { PEOPLE } from "../../data";
-import { daysTo, dayLabel, readDate } from "./dates";
+import { addDays, daysTo, dayLabel, readDate, TODAY } from "./dates";
 import { STRENGTHS } from "./derive";
 import {
   blank,
@@ -13,6 +13,7 @@ import {
   type Op,
   type Value,
 } from "./model";
+import { wordsOf } from "./rich-text";
 import { euro, isMoney, total } from "./schema";
 
 export const optionOf = (field: Field, id: Value) =>
@@ -47,6 +48,8 @@ export function textOf(data: Data, field: Field, value: Value): string {
       return data.tasks[String(value)]?.title ?? "";
     case "check":
       return value === true ? "Yes" : "No";
+    case "rating":
+      return `${String(value)} of 5`;
     case "number":
       return Number(value).toLocaleString("en-GB");
     case "days":
@@ -73,8 +76,10 @@ export function compareValues(data: Data, field: Field, a: Value, b: Value): num
     case "money":
     case "value":
     case "days":
-    case "check":
+    case "rating":
       return total(a) - total(b);
+    case "check":
+      return Number(a === true) - Number(b === true);
     case "status":
     case "select": {
       const at = (value: Value) => field.options?.findIndex((option) => option.id === value) ?? -1;
@@ -93,29 +98,42 @@ export function compareValues(data: Data, field: Field, a: Value, b: Value): num
 
 const isNumber = (type: FieldType) => ["number", "money", "value", "days"].includes(type);
 export const alignsRight = (field: Field): boolean => isNumber(field.type);
+/** What the rows of a table can be put into groups by, and the lanes of a board. */
+export const groups = (field: Field): boolean =>
+  ["status", "select", "user", "strength", "check", "rating", "record"].includes(field.type);
 
 /** What a column can show at its foot. */
 export const calcsFor = (field: Field): Calc[] =>
   isNumber(field.type)
-    ? ["sum", "average", "count", "empty", "filled"]
-    : ["count", "empty", "filled"];
+    ? ["sum", "average", "count", "share", "empty"]
+    : field.type === "rating"
+      ? ["average", "count", "share", "empty"]
+      : ["count", "share", "empty"];
 export const CALC_NAME: Record<Calc, string> = {
   count: "Count",
   sum: "Sum",
   average: "Average",
-  empty: "Empty",
-  filled: "Filled in",
+  share: "Share filled in",
+  empty: "Count empty",
+  filled: "Count filled in",
 };
 export function calculate(field: Field, calc: Calc, values: Value[]): string {
-  const filled = values.filter((value) => !blank(value));
+  // No money is nothing filled in, also where it was added up from nothing.
+  const none = (value: Value) =>
+    blank(value) || ((field.type === "money" || field.type === "value") && total(value) === 0);
+  const filled = values.filter((value) => !none(value));
   if (calc === "count") return values.length.toLocaleString("en-GB");
   if (calc === "empty") return `${String(values.length - filled.length)} empty`;
+  if (calc === "share")
+    return `${String(values.length ? Math.round((filled.length / values.length) * 100) : 0)}% filled in`;
   if (calc === "filled") return `${String(filled.length)} filled`;
   const sum = filled.reduce<number>((all, value) => all + total(value), 0);
   const result = calc === "sum" ? sum : filled.length ? sum / filled.length : 0;
   return field.type === "money" || field.type === "value"
     ? euro(result)
-    : Math.round(result).toLocaleString("en-GB");
+    : (field.type === "rating" ? Number(result.toFixed(1)) : Math.round(result)).toLocaleString(
+        "en-GB",
+      );
 }
 
 export const OPS: Record<FieldType, Op[]> = {
@@ -128,7 +146,8 @@ export const OPS: Record<FieldType, Op[]> = {
   money: ["over", "under", "empty", "filled"],
   value: ["over", "under", "empty", "filled"],
   days: ["over", "under"],
-  date: ["before", "after", "empty", "filled"],
+  date: ["before", "past", "during", "coming", "after", "empty", "filled"],
+  rating: ["over", "under", "empty", "filled"],
   select: ["is", "not", "empty", "filled"],
   multi: ["is", "not", "empty", "filled"],
   status: ["is", "not", "empty", "filled"],
@@ -145,11 +164,44 @@ export const OP_NAME: Record<Op, string> = {
   has: "contains",
   empty: "is empty",
   filled: "is filled in",
-  over: "is over",
-  under: "is under",
+  over: "is more than",
+  under: "is less than",
   before: "is before",
   after: "is after",
+  past: "is in the last",
+  coming: "is in the next",
+  during: "is",
 };
+
+/** Stretches of time somebody names, from the first day to the last. */
+export const PERIODS = [
+  "today",
+  "this week",
+  "last week",
+  "next week",
+  "this month",
+  "last month",
+  "next month",
+  "this quarter",
+  "last quarter",
+  "next quarter",
+  "this year",
+  "last year",
+] as const;
+export function periodDays(period: string): [first: string, last: string] {
+  if (period === "today") return [TODAY, TODAY];
+  const [which = "this", size = "week"] = period.split(" ");
+  const by = which === "last" ? -1 : which === "next" ? 1 : 0;
+  if (size === "week") {
+    const monday = addDays(TODAY, -((new Date(`${TODAY}T00:00:00Z`).getUTCDay() + 6) % 7));
+    return [addDays(monday, by * 7), addDays(monday, by * 7 + 6)];
+  }
+  const [year = 2026, month = 1] = TODAY.split("-").map(Number);
+  const months = size === "month" ? 1 : size === "quarter" ? 3 : 12;
+  const start = Math.floor((month - 1) / months) * months + by * months;
+  const day = (from: number) => new Date(Date.UTC(year, from, 1)).toISOString().slice(0, 10);
+  return [day(start), addDays(day(start + months), -1)];
+}
 
 /** "60 days ago", "In 30 days", or a date. */
 export const relativeDay = (value: Value): string =>
@@ -178,6 +230,16 @@ export function readValue(field: Field, text: string): Value {
     case "money":
     case "days":
       return amount(said);
+    case "rating": {
+      const found = Number(/^[0-5]/.exec(said)?.[0]);
+      return Number.isNaN(found) ? undefined : found || null;
+    }
+    case "check":
+      return /^(yes|y|true|1|x)$/i.test(said)
+        ? true
+        : /^(no|n|false|0)$/i.test(said)
+          ? false
+          : undefined;
     case "value": {
       const found = amount(said);
       return found === undefined ? undefined : { once: found, monthly: 0, months: 12 };
@@ -195,7 +257,7 @@ export const isLate = (day: string | undefined): boolean => day !== undefined &&
 
 /** The gist of an email or a note on one line, without the greeting and the name under it. */
 export function gistOf(body: string): string {
-  const [first = "", ...rest] = body.trim().split(/\n+/);
+  const [first = "", ...rest] = wordsOf(body).split(/\n+/);
   const greeting = /^(Hi|Hello|Dear|Good morning)\b.*,$/.test(first);
   const lines = greeting ? rest : [first, ...rest];
   if (lines.length > 1 && /^\S+$/.test(lines.at(-1) ?? "")) lines.pop();

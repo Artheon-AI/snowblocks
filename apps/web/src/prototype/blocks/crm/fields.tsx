@@ -1,14 +1,14 @@
 // PROTOTYPE ONLY. The one registry of field types: how a value is shown, and how it is changed
 // where it stands. A table's cell, a board's card, the record page and a form all come here. What a
 // value means as text, how it sorts, filters and adds up is in values.ts.
-import { Check, ExternalLink, Plus } from "lucide-react";
+import { Check, ExternalLink, Plus, Star } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
 import { Checkbox } from "../../ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover";
-import { addLine, canEdit, finish, lineOf, saveValue, setLine } from "./actions";
+import { addLine, addOption, canEdit, finish, lineOf, saveValue, setLine } from "./actions";
 import { agoLabel, dayAndTime, dayLabel, daysTo, fullDate } from "./dates";
 import { STRENGTHS, valueOf, type Row, type Strength } from "./derive";
 import { firstName, MemberMark, OptionMark, RecordLink } from "./marks";
@@ -68,7 +68,7 @@ export function Tick({ task, className }: { task: Task; className?: string }) {
       title={done ? "Open again" : "Finish"}
       onClick={(event) => {
         event.stopPropagation();
-        finish(task.id, !done);
+        finish(task.id, !done, event.currentTarget.closest("[data-card]") ? "card" : "record");
       }}
       onPointerDown={(event) => event.stopPropagation()}
       className={cn(
@@ -81,6 +81,24 @@ export function Tick({ task, className }: { task: Task; className?: string }) {
     >
       <Check className="size-2.5" strokeWidth={3} />
     </button>
+  );
+}
+
+/** Up to five stars, in the ink of the text, because a rating asks for nothing. */
+export function Stars({ value }: { value: number }) {
+  return (
+    <span className="inline-flex gap-0.5" role="img" aria-label={`${String(value)} of 5`}>
+      {[1, 2, 3, 4, 5].map((star) => (
+        <Star
+          key={star}
+          aria-hidden
+          className={cn(
+            "size-3.5",
+            star <= value ? "fill-current text-foreground/75" : "text-(--line-3)",
+          )}
+        />
+      ))}
+    </span>
   );
 }
 
@@ -122,7 +140,16 @@ export function Show({
       return option ? <OptionMark option={option} /> : null;
     }
     case "multi":
-      return (Array.isArray(value) ? value : []).map((id) => optionOf(field, id)?.name).join(", ");
+      return (
+        <span className="flex min-w-0 items-center gap-2.5">
+          {(Array.isArray(value) ? value : []).flatMap((id) => {
+            const option = optionOf(field, id);
+            return option ? [<OptionMark key={id} option={option} className="shrink-0" />] : [];
+          })}
+        </span>
+      );
+    case "rating":
+      return <Stars value={Number(value)} />;
     case "user":
       return (
         <span className="inline-flex min-w-0 items-center gap-1.5">
@@ -241,6 +268,8 @@ type EditorProps = {
   field: Field;
   close: Close;
   className?: string;
+  /** The first letters, when typing over a cell opened it. They take the place of the value. */
+  typed?: string | undefined;
 };
 
 const TYPED = new Set<Field["type"]>([
@@ -271,7 +300,7 @@ const keysOf = (event: KeyboardEvent, save: () => boolean, close: Close) => {
   } else event.stopPropagation();
 };
 
-function TextEditor({ data, row, path, field, close, className }: EditorProps) {
+function TextEditor({ data, row, path, field, close, className, typed }: EditorProps) {
   const value = valueOf(data, row, path);
   const task = field.type === "step" ? data.tasks[String(value ?? "")] : undefined;
   const start =
@@ -282,14 +311,14 @@ function TextEditor({ data, row, path, field, close, className }: EditorProps) {
       : blank(value)
         ? ""
         : String(value);
-  const [text, setText] = useState(start);
+  const [text, setText] = useState(typed ?? start);
   const [wrong, setWrong] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const left = useRef(false);
   useLayoutEffect(() => {
     input.current?.focus({ preventScroll: true });
-    input.current?.select();
-  }, []);
+    if (typed === undefined) input.current?.select();
+  }, [typed]);
   const save = () => {
     if (text.trim() === start) return true;
     if (field.type === "step") {
@@ -338,7 +367,7 @@ function TextEditor({ data, row, path, field, close, className }: EditorProps) {
   );
 }
 
-function PopEditor({ data, row, path, field, close }: EditorProps) {
+function PopEditor({ data, row, path, field, close, typed }: EditorProps) {
   const value = valueOf(data, row, path);
   const [money, setMoney] = useState<Money>(isMoney(value) ? value : NO_MONEY);
   const [many, setMany] = useState<string[]>(Array.isArray(value) ? value : []);
@@ -355,7 +384,22 @@ function PopEditor({ data, row, path, field, close }: EditorProps) {
     close();
   };
   const one = typeof value === "string" && value ? [value] : [];
-  const choices = field.type === "user" ? memberChoices() : optionChoices(field.options);
+  const choices =
+    field.type === "user"
+      ? memberChoices()
+      : field.type === "rating"
+        ? [1, 2, 3, 4, 5].map((stars) => ({
+            id: String(stars),
+            name: "",
+            note: String(stars),
+            mark: <Stars value={stars} />,
+          }))
+        : optionChoices(field.options);
+  // A choice nobody thought of can be added to a field of the team's own where it is needed.
+  const create =
+    field.own && (field.type === "select" || field.type === "multi")
+      ? { label: "Add", run: (name: string) => addOption(row, path, field, name) }
+      : undefined;
   // A stage and a company's status always say something.
   const clear =
     field.type === "status" ? undefined : field.type === "user" ? "Nobody" : "Leave empty";
@@ -382,7 +426,11 @@ function PopEditor({ data, row, path, field, close }: EditorProps) {
         onKeyDown={(event) => event.key !== "Escape" && event.stopPropagation()}
       >
         {field.type === "date" ? (
-          <PickDay value={typeof value === "string" ? value : undefined} onPick={save} />
+          <PickDay
+            value={typeof value === "string" ? value : undefined}
+            onPick={save}
+            {...(typed ? { typed } : {})}
+          />
         ) : field.type === "value" ? (
           <PickMoney value={money} onChange={setMoney} onDone={leave} />
         ) : field.type === "record" || field.type === "records" ? (
@@ -391,15 +439,24 @@ function PopEditor({ data, row, path, field, close }: EditorProps) {
             value={picksMany ? many : one}
             many={picksMany}
             onPick={(refs) => (picksMany ? setMany(refs) : save(refs[0] ?? null))}
+            {...(typed ? { typed } : {})}
             {...(picksMany ? {} : { clear: `No ${field.name.toLowerCase()}` })}
           />
         ) : (
           <Pick
             choices={choices}
-            value={picksMany ? many : one}
+            value={picksMany ? many : field.type === "rating" ? [String(value ?? "")] : one}
             many={picksMany}
             clear={clear}
-            onPick={(ids) => (picksMany ? setMany(ids) : save(ids[0] ?? null))}
+            create={create}
+            search={choices.length > 7 || create !== undefined || typed !== undefined}
+            placeholder={create ? "Find or add" : "Search"}
+            {...(typed ? { typed } : {})}
+            onPick={(ids) =>
+              picksMany
+                ? setMany(ids)
+                : save(field.type === "rating" ? Number(ids[0]) || null : (ids[0] ?? null))
+            }
           />
         )}
       </PopoverContent>

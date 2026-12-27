@@ -53,7 +53,8 @@ export function Pick({
   onPick,
   many = false,
   clear,
-  search = choices.length > 7,
+  typed: start = "",
+  search = choices.length > 7 || start !== "",
   placeholder = "Search",
   create,
 }: {
@@ -64,10 +65,12 @@ export function Pick({
   /** The words for taking the value away. */
   clear?: string | undefined;
   search?: boolean;
+  /** What somebody typed already, over a cell that opened with it. */
+  typed?: string;
   placeholder?: string;
   create?: { label: string; run: (name: string) => string } | undefined;
 }) {
-  const [typed, setTyped] = useState("");
+  const [typed, setTyped] = useState(start);
   // What is chosen stands first when the list opens, and holds still after that.
   const [first] = useState(value);
   const shown = useMemo(() => {
@@ -156,12 +159,14 @@ export function PickRecord({
   onPick,
   many = false,
   clear,
+  typed,
 }: {
   kind: Kind;
   value: string[];
   onPick: (refs: string[]) => void;
   many?: boolean;
   clear?: string;
+  typed?: string;
 }) {
   const data = useCrm();
   const choices = useMemo(
@@ -189,6 +194,7 @@ export function PickRecord({
       many={many}
       search
       clear={clear}
+      {...(typed ? { typed } : {})}
       placeholder={`Find a ${kind === "person" ? "contact" : kind}`}
       create={{
         label: kind === "person" ? "New contact" : `New ${kind}`,
@@ -206,12 +212,14 @@ export function PickDay({
   value,
   onPick,
   clear = "No date",
+  typed: begun = "",
 }: {
   value: string | undefined;
   onPick: (day: string | null) => void;
   clear?: string | null;
+  typed?: string;
 }) {
-  const [typed, setTyped] = useState("");
+  const [typed, setTyped] = useState(begun);
   const [month, setMonth] = useState((value ?? TODAY).slice(0, 7));
   const read = readDate(typed);
   const first = `${month}-01`;

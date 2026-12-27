@@ -2,7 +2,7 @@
 // what was typed in the page's search.
 import { daysTo } from "./dates";
 import { valueOf, type Row } from "./derive";
-import { compareValues, textOf } from "./values";
+import { compareValues, periodDays, textOf } from "./values";
 import {
   blank,
   recordIn,
@@ -51,10 +51,40 @@ const TEST: Record<Op, (value: Value, wanted: Value, text: string) => boolean> =
     blank(wanted) || (!blank(value) && daysTo(String(value)) < dayOf(wanted)),
   after: (value, wanted) =>
     blank(wanted) || (!blank(value) && daysTo(String(value)) > dayOf(wanted)),
+  past: (value, wanted) =>
+    blank(wanted) || (!blank(value) && within(daysTo(String(value)), -Number(wanted), 0)),
+  coming: (value, wanted) =>
+    blank(wanted) || (!blank(value) && within(daysTo(String(value)), 0, Number(wanted))),
+  during: (value, wanted) => {
+    if (blank(wanted)) return true;
+    const [first, last] = periodDays(String(wanted));
+    const day = String(value ?? "").slice(0, 10);
+    return day >= first && day <= last;
+  },
 };
+const within = (day: number, from: number, to: number) => day >= from && day <= to;
 const dayOf = (wanted: Value) => (typeof wanted === "number" ? wanted : daysTo(String(wanted)));
 
+/** A condition nobody finished asks for nothing, so it hides nothing. */
+export const asks = (filter: Filter): boolean =>
+  filter.parts
+    ? filter.parts.some(asks)
+    : filter.op === "empty" || filter.op === "filled" || !blank(filter.value);
+
+export const passesAll = (
+  data: Data,
+  row: Row,
+  filters: Filter[],
+  match: View["match"] = "all",
+): boolean => {
+  const real = filters.filter(asks);
+  return match === "any" && real.length > 0
+    ? real.some((filter) => passes(data, row, filter))
+    : real.every((filter) => passes(data, row, filter));
+};
+
 export const passes = (data: Data, row: Row, filter: Filter): boolean => {
+  if (filter.parts) return passesAll(data, row, filter.parts, filter.match);
   const field = fieldAt(data, row.rec.kind, filter.field, row.list?.id);
   if (!field) return true;
   const value = valueOf(data, row, filter.field);
@@ -107,7 +137,7 @@ export function rowsFor(data: Data, view: View, search = ""): Row[] {
   const paths = view.columns.map((column) => column.field);
   const rows = rowsOn(data, view.page).filter(
     (row) =>
-      view.filters.every((filter) => passes(data, row, filter)) &&
+      passesAll(data, row, view.filters, view.match) &&
       (words.length === 0 || words.every((word) => said(data, row, paths).includes(word))),
   );
   return sorted(data, rows, view.sort);

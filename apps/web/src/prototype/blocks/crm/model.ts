@@ -20,6 +20,8 @@ export type Money = { once: number; monthly: number; months: number };
 export type Value = string | number | boolean | string[] | Money | null | undefined;
 
 export type Tone = "blue" | "amber" | "green" | "red" | "violet" | "teal" | "slate";
+/** The colours of options and stages, in the order new ones get them. */
+export const TONES: Tone[] = ["slate", "blue", "violet", "amber", "teal", "green", "red"];
 export type Option = { id: string; name: string; tone?: Tone };
 /** `target` is how many days a deal should stay in the stage at most. */
 export type Stage = Option & {
@@ -48,6 +50,12 @@ export type Rec = {
   by: Who;
   /** Since when a deal is in its stage. */
   stageSince?: string;
+  /** Where a deal stands in its column, once somebody put it there. */
+  rank?: number;
+  /** What a contact does in a deal, by ref. The names are in `config.roles`. */
+  roles?: Record<Ref, string>;
+  /** Why a deal that is open again was lost before. */
+  lostBefore?: { reason?: string; note?: string; on: string; from?: string };
   /** In the trash since then. */
   deleted?: string;
   /** It was merged into this record, which answers for it. */
@@ -154,6 +162,7 @@ export type FieldType =
   | "phone"
   | "link"
   | "check"
+  | "rating"
   | "strength"
   | "step"
   | "days";
@@ -173,10 +182,31 @@ export type Field = {
   width?: number;
 };
 
-export type Op = "is" | "not" | "has" | "empty" | "filled" | "over" | "under" | "before" | "after";
-export type Filter = { id: string; field: string; op: Op; value: Value };
+export type Op =
+  | "is"
+  | "not"
+  | "has"
+  | "empty"
+  | "filled"
+  | "over"
+  | "under"
+  | "before"
+  | "after"
+  | "past"
+  | "coming"
+  | "during";
+/** One condition, or with `parts` a group of them, of which all or any have to be true. */
+export type Filter = {
+  id: string;
+  field: string;
+  op: Op;
+  value: Value;
+  parts?: Filter[];
+  match?: Match;
+};
+export type Match = "all" | "any";
 export type Sort = { field: string; dir: "up" | "down" };
-export type Calc = "count" | "sum" | "average" | "empty" | "filled";
+export type Calc = "count" | "sum" | "average" | "share" | "empty" | "filled";
 export type Column = { field: string; width?: number };
 
 /** "companies", "contacts", "deals", or a list as "list-<id>". It is the page's section too. */
@@ -188,9 +218,15 @@ export type View = {
   scope: "everyone" | "mine";
   layout: "table" | "board";
   filters: Filter[];
+  /** Whether a record has to fit every filter, which it does unless it says so, or any of them. */
+  match?: Match;
+  /** The rows stand in groups by this field, and a board has a lane for each of its options. */
+  group?: string | undefined;
   sort: Sort[];
   columns: Column[];
   calcs: Record<string, Calc>;
+  /** What a card of the deals' board shows, where it is not the usual. */
+  card?: string[];
   /** One that comes with the CRM. */
   ready?: boolean;
   order: number;
@@ -222,8 +258,14 @@ export type Config = {
   sources: Option[];
   dealTypes: Option[];
   lostReasons: Option[];
+  /** What a contact can be in a deal. */
+  roles: Option[];
   /** Fields the team added, by kind. */
   fields: Record<Kind, Field[]>;
+  /** The view a page opens with, when somebody chose one. */
+  first?: Record<PageId, string>;
+  /** Pairs that look alike and are not the same, as "company:a company:b". */
+  apart?: string[];
 };
 export type ImportRun = {
   id: string;
@@ -232,6 +274,13 @@ export type ImportRun = {
   made: number;
   updated: number;
   commit: string;
+  /** What it brought, for the history of imports. */
+  kind?: Kind;
+  list?: string | undefined;
+  skipped?: number;
+  failed?: { row: number; text: string }[];
+  /** Everything it made or changed was taken back then. */
+  undone?: string;
 };
 
 export type Data = {
@@ -291,10 +340,36 @@ const subscribe = (listener: () => void) => {
 export const crmOf = (ws: string): Data => bookOf(bookKey({ ws, tweaks: shell.get().tweaks })).data;
 export const crm = (): Data => bookOf(bookKey(shell.get())).data;
 
+const without = new WeakMap<Data, Map<string, Data>>();
+/** Without your mailbox there is no mail and no calendar of yours, only what was written down. */
+function seenWith(data: Data, mailbox: string): Data {
+  if (mailbox === "connected") return data;
+  const kept = without.get(data) ?? new Map<string, Data>();
+  without.set(data, kept);
+  const found = kept.get(mailbox);
+  if (found) return found;
+  const colleagues = (who: string[]) =>
+    mailbox === "off" && who.some((one) => !one.includes(":") && one !== MY_ID);
+  const only = <T>(all: Record<string, T>, test: (one: T) => boolean) =>
+    Object.fromEntries(Object.entries(all).filter(([, one]) => test(one)));
+  const seen: Data = {
+    ...data,
+    emails: only(data.emails, (mail) => mail.mailbox !== MY_ID && mailbox === "off"),
+    meetings: only(
+      data.meetings,
+      (one) =>
+        one.logged !== undefined || one.booking !== undefined || colleagues(one.with),
+    ),
+  };
+  kept.set(mailbox, seen);
+  return seen;
+}
+
 /** Everything in the CRM that is open. The object is new after each change and stable between. */
 export function useCrm(): Data {
   const key = useProto(bookKey);
-  return useSyncExternalStore(subscribe, () => bookOf(key).data);
+  const mailbox = useProto((s) => s.tweaks.crmMail ?? "connected");
+  return useSyncExternalStore(subscribe, () => seenWith(bookOf(key).data, mailbox));
 }
 /** Goes up with every change, for what is worked out elsewhere, such as the counts in the list. */
 export const useCrmVersion = (): number => useSyncExternalStore(subscribe, () => version);
@@ -455,6 +530,19 @@ function write(change: Change, ref: Ref, field: string, value: Value): void {
 export const setField = (ref: Ref, field: string, value: Value, who?: Who): string =>
   commit(`Changed ${nameOf(ref)}`, (change) => write(change, ref, field, value), who);
 
+/** Many values at once, of records and of a list, such as a block of cells that was pasted. */
+export type CellChange = { ref: Ref; field: string; value: Value; list?: string | undefined };
+export const setCells = (label: string, cells: CellChange[], who?: Who): string =>
+  commit(
+    label,
+    (change) => {
+      for (const { ref, field, value, list } of cells)
+        if (list) enlist(change, list, [{ ref, values: { [field]: value } }]);
+        else write(change, ref, field, value);
+    },
+    who,
+  );
+
 /** Change one field of many records at once. It is one change, so one undo. */
 export const setFieldOfMany = (refs: Ref[], field: string, value: Value, who?: Who): string =>
   commit(
@@ -511,8 +599,10 @@ export function createMany(
   records: NewRecord[],
   options: {
     who?: Who;
-    run?: { file: string };
+    run?: { file: string } & Partial<Pick<ImportRun, "kind" | "list" | "skipped" | "failed">>;
     changes?: { ref: Ref; values: Record<string, Value> }[];
+    /** What goes into lists with it, with the values of the list. */
+    lists?: Record<string, { ref: Ref; values?: Record<string, Value> }[]>;
   } = {},
 ): { refs: Ref[]; commit: string } {
   const refs: Ref[] = [];
@@ -520,14 +610,27 @@ export function createMany(
   const id = commit(
     label,
     (change) => {
-      for (const record of records) refs.push(make(change, record));
+      // "#3" as a value is the fourth of the records made here, such as a contact's new company.
+      const real = (value: Value): Value =>
+        typeof value === "string" && /^#\d+$/.test(value) ? refs[Number(value.slice(1))] : value;
+      const linked = (values: Record<string, Value>) =>
+        Object.fromEntries(Object.entries(values).map(([field, value]) => [field, real(value)]));
+      for (const record of records)
+        refs.push(make(change, { ...record, values: linked(record.values ?? {}) }));
       for (const { ref, values } of changes)
-        for (const [field, value] of Object.entries(values)) write(change, ref, field, value);
+        for (const [field, value] of Object.entries(linked(values)))
+          write(change, ref, field, value);
+      for (const [list, entries] of Object.entries(options.lists ?? {}))
+        enlist(
+          change,
+          list,
+          entries.map((entry) => ({ ...entry, ref: String(real(entry.ref)) })),
+        );
       if (!run) return;
       const key = newId("import");
       change.set("imports", key, {
         id: key,
-        file: run.file,
+        ...run,
         at: stamp(),
         made: records.length,
         updated: changes.length,
@@ -635,13 +738,16 @@ export const mergeRecords = (
             ...(meeting.about ? { about: swap(meeting.about) } : {}),
           });
       for (const list of Object.values(change.all("lists")))
-        if (list.entries.some((entry) => entry.ref === gone))
+        if (list.entries.some((entry) => entry.ref === gone)) {
+          // In the same list both of them become one line, the one that is kept.
+          const both = list.entries.some((entry) => entry.ref === kept);
           change.set("lists", list.id, {
             ...list,
-            entries: list.entries.map((entry) =>
-              entry.ref === gone ? { ...entry, ref: kept } : entry,
-            ),
+            entries: both
+              ? list.entries.filter((entry) => entry.ref !== gone)
+              : list.entries.map((entry) => (entry.ref === gone ? { ...entry, ref: kept } : entry)),
           });
+        }
       change.log({ ref: kept, what: "merged", text: from.name });
     },
     who,
@@ -660,13 +766,24 @@ function step(change: Change, ref: Ref, stage: string, extra: Record<string, Val
   const target = change.all("config").all.stages.find((entry) => entry.id === stage);
   const values: Record<string, Value> = { ...deal.values, stage, ...extra };
   delete values.pausedUntil;
+  const { rank: _rank, ...rest } = deal;
+  const before = change.all("config").all.stages.find((entry) => entry.id === deal.values.stage);
+  if (before?.end === "lost" && target?.end !== "lost") {
+    const { lostReason, lostNote, closed } = deal.values;
+    rest.lostBefore = {
+      on: typeof closed === "string" ? closed : (deal.stageSince ?? TODAY),
+      ...(typeof lostReason === "string" ? { reason: lostReason } : {}),
+      ...(typeof lostNote === "string" ? { note: lostNote } : {}),
+    };
+  }
   if (target?.end) values.closed = TODAY;
   else delete values.closed;
   if (target?.end !== "lost") {
     delete values.lostReason;
+    delete values.lostNote;
     delete values.tryAgain;
   }
-  change.set("records", ref, { ...deal, values, stageSince: TODAY });
+  change.set("records", ref, { ...rest, values, stageSince: TODAY });
   change.log({ ref, what: "changed", field: "stage", from: deal.values.stage, to: stage });
   if (extra.lostReason)
     change.log({ ref, what: "changed", field: "lostReason", from: null, to: extra.lostReason });
@@ -681,23 +798,109 @@ export const moveStage = (refs: Ref[], stage: string, who?: Who): string =>
     who,
   );
 
-/** Lost, with why and when to try again. On that day its owner has a task. */
-export const loseDeal = (ref: Ref, reason: string, tryAgain?: string, who?: Who): string =>
+/** Move deals to a stage and put its column in this order. */
+export const placeDeals = (refs: Ref[], stage: string, order: Ref[], who?: Who): string =>
   commit(
-    `Lost ${nameOf(ref)}`,
+    refs.length === 1 ? `Moved ${nameOf(refs[0] ?? "")}` : `Moved ${String(refs.length)} deals`,
     (change) => {
-      step(change, ref, "lost", { lostReason: reason, ...(tryAgain ? { tryAgain } : {}) });
-      const deal = change.all("records")[ref];
-      if (tryAgain && deal)
-        addTo(change, {
-          title: `Try ${deal.name} again`,
-          due: tryAgain,
-          about: [ref],
-          owner: String(deal.values.owner ?? MY_ID),
-        });
+      for (const ref of refs) step(change, ref, stage);
+      order.forEach((ref, rank) => {
+        const deal = change.all("records")[ref];
+        if (deal && deal.rank !== rank) change.set("records", ref, { ...deal, rank });
+      });
     },
     who,
   );
+
+/** Lost, with why and when to try again. On that day its owner has a task. */
+export const loseDeals = (
+  refs: Ref[],
+  { reason, note, tryAgain }: { reason: string; note?: string; tryAgain?: string },
+  who?: Who,
+): string =>
+  commit(
+    refs.length === 1 ? `Lost ${nameOf(refs[0] ?? "")}` : `Lost ${String(refs.length)} deals`,
+    (change) => {
+      for (const ref of refs) {
+        const why = {
+          lostReason: reason,
+          ...(note ? { lostNote: note } : {}),
+          ...(tryAgain ? { tryAgain } : {}),
+        };
+        const before = change.all("records")[ref];
+        // One that is lost already only changes its reason.
+        if (before?.values.stage === "lost")
+          for (const [field, value] of Object.entries({ lostNote: null, tryAgain: null, ...why }))
+            write(change, ref, field, value);
+        else step(change, ref, "lost", why);
+        const deal = change.all("records")[ref];
+        if (tryAgain && deal && before?.values.tryAgain !== tryAgain)
+          addTo(change, {
+            title: `Try ${deal.name} again`,
+            due: tryAgain,
+            about: [ref],
+            owner: String(deal.values.owner ?? MY_ID),
+          });
+      }
+    },
+    who,
+  );
+
+/** What a contact does in a deal: decides, signs, uses it. */
+export const setRole = (deal: Ref, contact: Ref, role: string | null): string =>
+  commit(`Changed ${nameOf(deal)}`, (change) => {
+    const record = change.all("records")[deal];
+    if (!record) return;
+    const { [contact]: _gone, ...roles } = record.roles ?? {};
+    change.set("records", deal, {
+      ...record,
+      roles: role ? { ...roles, [contact]: role } : roles,
+    });
+  });
+
+/** A new deal, with whoever and whatever is new about it. All of it is one change. */
+export function createDeal(deal: {
+  name: string;
+  values: Record<string, Value>;
+  /** A ref, or the name of one that does not exist yet. */
+  company?: string | undefined;
+  contacts?: string[];
+  step?: { title: string; due?: string };
+}): { ref: Ref; commit: string } {
+  let ref = "";
+  const known = (kind: Kind, who: string) => who.startsWith(`${kind}:`);
+  const id = commit(`Added ${deal.name}`, (change) => {
+    const { company: whose, contacts: whom = [], values } = deal;
+    const company =
+      whose && !known("company", whose) ? make(change, { kind: "company", name: whose }) : whose;
+    const contacts = whom.map((who) =>
+      known("person", who)
+        ? who
+        : make(change, { kind: "person", name: who, values: company ? { company } : {} }),
+    );
+    ref = make(change, {
+      kind: "deal",
+      name: deal.name,
+      values: { ...values, contacts, ...(company ? { company } : {}) },
+    });
+    if (deal.step)
+      addTo(change, { ...deal.step, about: [ref], owner: String(values.owner ?? MY_ID) });
+  });
+  return { ref, commit: id };
+}
+
+/** Take a stage out of the pipeline. Its deals go to another one. */
+export const removeStage = (id: string, to?: string): string =>
+  commit("Removed a stage", (change) => {
+    if (to)
+      for (const deal of Object.values(change.all("records")))
+        if (deal.kind === "deal" && deal.values.stage === id) step(change, deal.ref, to);
+    const config = change.all("config").all;
+    change.set("config", "all", {
+      ...config,
+      stages: config.stages.filter((stage) => stage.id !== id),
+    });
+  });
 
 /** Rest a deal until a day, or carry on with it. */
 export const pauseDeal = (ref: Ref, until: string | null, who?: Who): string =>
@@ -862,7 +1065,12 @@ const LIST_STAGES: Stage[] = [
   { id: "done", name: "Done", tone: "green" },
 ];
 
-export function createList(name: string, of: Kind, stages: Stage[] = LIST_STAGES): string {
+export function createList(
+  name: string,
+  of: Kind,
+  stages: Stage[] = LIST_STAGES,
+  fields: Field[] = [],
+): string {
   const id = `${slug(name) || "list"}-${newId("l").slice(2)}`;
   commit(`Added the list ${name}`, (change) => {
     const order = Object.keys(change.all("lists")).length;
@@ -871,7 +1079,7 @@ export function createList(name: string, of: Kind, stages: Stage[] = LIST_STAGES
       name,
       of,
       stages,
-      fields: [],
+      fields,
       entries: [],
       created: TODAY,
       order,
@@ -888,29 +1096,41 @@ export const setList = (id: string, patch: Partial<Omit<CrmList, "id" | "entries
 export const deleteList = (id: string): string =>
   commit(`Deleted the list ${crm().lists[id]?.name ?? ""}`, (change) => change.drop("lists", id));
 
+/** Into a list, or new values for what is in it already. `values` may hold the stage. */
+function enlist(
+  change: Change,
+  id: string,
+  rows: { ref: Ref; values?: Record<string, Value> }[],
+): void {
+  const list = change.all("lists")[id];
+  if (!list) return;
+  const entries = new Map(list.entries.map((entry) => [entry.ref, entry]));
+  const fresh: Ref[] = [];
+  for (const { ref, values = {} } of rows) {
+    const { stage, ...own } = values;
+    const there = entries.get(ref);
+    if (!there) fresh.push(ref);
+    const at = String(stage ?? there?.stage ?? list.stages[0]?.id ?? "");
+    entries.set(ref, {
+      ...(there ?? { id: newId("e"), ref, added: stamp(), by: change.who }),
+      stage: at,
+      since: there?.stage === at ? there.since : TODAY,
+      values: { ...there?.values, ...own },
+    });
+  }
+  change.set("lists", id, { ...list, entries: [...entries.values()] });
+  for (const ref of fresh) change.log({ ref, what: "listed", list: id, text: list.name });
+}
 export const addToList = (id: string, refs: Ref[], stage?: string, who?: Who): string =>
   commit(
     `Added to ${crm().lists[id]?.name ?? "a list"}`,
     (change) => {
-      const list = change.all("lists")[id];
-      if (!list) return;
-      const fresh = refs.filter((ref) => !list.entries.some((entry) => entry.ref === ref));
-      change.set("lists", id, {
-        ...list,
-        entries: [
-          ...list.entries,
-          ...fresh.map((ref) => ({
-            id: newId("e"),
-            ref,
-            stage: stage ?? list.stages[0]?.id ?? "",
-            since: TODAY,
-            values: {},
-            added: stamp(),
-            by: change.who,
-          })),
-        ],
-      });
-      for (const ref of fresh) change.log({ ref, what: "listed", list: id, text: list.name });
+      const has = new Set(change.all("lists")[id]?.entries.map((entry) => entry.ref));
+      enlist(
+        change,
+        id,
+        refs.filter((ref) => !has.has(ref)).map((ref) => ({ ref, values: stage ? { stage } : {} })),
+      );
     },
     who,
   );
@@ -966,6 +1186,58 @@ export function addField(kind: Kind, field: Omit<Field, "id" | "own">): string {
     fields: { ...fields, [kind]: [...fields[kind], { ...field, id, own: true }] },
   });
   return id;
+}
+/** The team's own fields of a kind, or those of a list. */
+const ownFields = (at: Kind | { list: string }): Field[] =>
+  typeof at === "string"
+    ? crm().config.all.fields[at]
+    : (crm().lists[at.list]?.fields ?? []);
+const putFields = (label: string, at: Kind | { list: string }, fields: Field[]): string =>
+  commit(label, (change) => {
+    if (typeof at === "string") {
+      const { all } = change.all("config");
+      change.set("config", "all", { ...all, fields: { ...all.fields, [at]: fields } });
+      return;
+    }
+    const list = change.all("lists")[at.list];
+    if (list) change.set("lists", at.list, { ...list, fields });
+  });
+/** A field only one list has. Returns its id. */
+export function addListField(list: string, field: Omit<Field, "id" | "own">): string {
+  const id = `own-${slug(field.name)}-${newId("f").slice(2)}`;
+  putFields(`Added the field ${field.name}`, { list }, [
+    ...ownFields({ list }),
+    { ...field, id, own: true },
+  ]);
+  return id;
+}
+export const setOwnField = (at: Kind | { list: string }, field: Field): string =>
+  putFields(
+    `Changed the field ${field.name}`,
+    at,
+    ownFields(at).map((one) => (one.id === field.id ? field : one)),
+  );
+/** Gone with it is what it says on every record. Undo brings both back. */
+export const deleteOwnField = (at: Kind | { list: string }, field: Field): string =>
+  putFields(
+    `Deleted the field ${field.name}`,
+    at,
+    ownFields(at).filter((one) => one.id !== field.id),
+  );
+
+/** Take a whole import back. The one from before the prototype began goes to the trash instead. */
+export function undoImport(id: string): void {
+  const run = crm().imports[id];
+  if (!run || run.undone) return;
+  if (!run.commit || undo(run.commit) === undefined)
+    deleteRecords(
+      Object.values(crm().records)
+        .filter((rec) => rec.by.type === "import" && rec.by.name === run.file && !rec.deleted)
+        .map((rec) => rec.ref),
+    );
+  commit(`Took back ${run.file}`, (change) =>
+    change.set("imports", id, { ...run, undone: stamp() }),
+  );
 }
 /** Work something out of the CRM's data. `work` must not depend on anything but its argument. */
 export function useDerived<T>(work: (data: Data) => T): T {

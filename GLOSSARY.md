@@ -124,16 +124,34 @@ The **block** for initiating conversations and following up across email, phone,
 The **block** for managing relationships, **deals** and customer follow-ups. It holds the **contacts** and **companies** that every other **native block** works with. It is in every **workspace**, and nobody removes it or takes it off their rail.
 
 **Contact**:
-Someone outside the team that the team has a relationship with, such as a customer, a partner or somebody who replied. One timeline shows what happened with them in every **native block**.
+Someone outside the team that the team has a relationship with, such as a customer, a partner or somebody who replied. One timeline shows what happened with them in every **native block**. A contact has one current **company**, or none.
 _Avoid_: Person
 
 **Company**:
-A business or another organization that **contacts** belong to.
+A business or another organization that **contacts** belong to. Its page shows what happened with all of its contacts and **deals**.
 _Avoid_: Account
 
+**Status** of a company:
+What a **company** is to the team: a prospect, a customer, a former customer or a partner. A team can change these options. A won **deal** makes the company a customer. Its **contacts** show the same status, and a contact without a company has one of their own.
+_Avoid_: Lifecycle stage
+
 **Deal**:
-A possible sale to a **contact** or **company** that a team follows until it is won or lost.
+A possible sale to a **contact** or **company** that a team follows until it is won or lost. A lost deal can be opened again and keeps its history.
 _Avoid_: Opportunity
+
+**Pipeline**:
+The stages that every **deal** of a **workspace** goes through. A team names the stages itself. A workspace has one, and Won and Lost always stand at its end, because results are counted from them.
+
+**Next step**:
+The earliest open task of a **deal**. A deal without one is marked, and nothing is blocked.
+
+**List**:
+**Contacts**, **companies** or **deals** that a team put together by hand for one purpose, such as the guests of an event. It can have stages and fields of its own, which exist only there. What can be won or lost for money is a **deal**, and everything else that a team follows is a list.
+_Avoid_: Segment, second pipeline
+
+**View**:
+A saved way to look at records, with its filters, order and columns. Records come and go as they match. It belongs to one member or to everyone.
+_Avoid_: Smart list
 
 **Advertising**:
 The **block** for managing paid campaigns across ad platforms, including budgets, placement and results.

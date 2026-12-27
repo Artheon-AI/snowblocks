@@ -50,7 +50,7 @@ A block that comes back after it was removed holds overdue messages until someon
 
 ## Consequences
 
-- Everyone in the workspace sees all records of the CRM. Who may read synced email is decided with the Inbox.
+- Everyone in the workspace sees all records of the CRM. Synced email is the exception, as [ADR 15](0015-mail-and-calendar.md#who-sees-what) says.
 - The first records of the CRM set the pattern for all blocks. They need a version on every record, an ID that is never used again, and one way to save each kind of record. Those are hard to add later.
 - Lists, imports and searches work in pages and batches, so that a workspace can grow to millions of records. We do not test or tune for that size yet.
 - A lead that became a contact needs its link in every list that shows it. If most leads became contacts, or lists of leads were small, one record would be simpler and we would look at it again.

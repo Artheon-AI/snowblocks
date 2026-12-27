@@ -186,6 +186,8 @@ export type Field = {
   computed?: boolean;
   /** The team added it. */
   own?: boolean;
+  /** Asked for when somebody adds a record, because the team wants it filled in. */
+  ask?: boolean;
   width?: number;
 };
 

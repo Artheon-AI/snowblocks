@@ -5,7 +5,7 @@ import { useState } from "react";
 import { closeOverlay, openRecord } from "../../../nav";
 import { FormWindow, TextField } from "../../../shared/form-window";
 import { told, type Ask } from "../actions";
-import { FormField } from "../form";
+import { AskedFields, FormField } from "../form";
 import { recordIn } from "../model";
 import { isRef, useNewDeal } from "../new-deal";
 import { Twins } from "../quick-deal";
@@ -81,6 +81,11 @@ export function NewDealWindow({ ask }: { ask: Ask }) {
         {pick("close", "No date")}
         {pick("owner")}
       </div>
+      <AskedFields
+        kind="deal"
+        values={values}
+        onChange={(field, value) => change({ values: { ...values, [field]: value } })}
+      />
       <TextField
         label="Next step"
         value={draft.step}

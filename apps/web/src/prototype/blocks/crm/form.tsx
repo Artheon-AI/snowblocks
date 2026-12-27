@@ -7,12 +7,12 @@ import { cn } from "@/lib/utils";
 import { TextField } from "../../shared/form-window";
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover";
 import { SelectChevron } from "./marks";
-import { Show } from "./fields";
+import { Show, Stars } from "./fields";
 import { blank, useCrm, type Field, type Kind, type Value } from "./model";
 import { memberChoices, optionChoices, Pick, PickDay, PickMoney, PickRecord } from "./pickers";
-import { isMoney, NO_MONEY, total } from "./schema";
+import { fieldsOf, isMoney, NO_MONEY, total } from "./schema";
 
-const TYPED = new Set<Field["type"]>(["text", "long", "email", "phone", "link", "number"]);
+const TYPED = new Set<Field["type"]>(["text", "long", "email", "phone", "link", "number", "money"]);
 
 export function FormField({
   kind,
@@ -39,7 +39,11 @@ export function FormField({
         label={label}
         value={String(value ?? "")}
         onChange={(text) =>
-          onChange(field.type === "number" ? Number(text.replace(/\D/g, "")) || null : text)
+          onChange(
+            field.type === "number" || field.type === "money"
+              ? Number(text.replace(/\D/g, "")) || null
+              : text,
+          )
         }
         type={field.type === "email" ? "email" : "text"}
         placeholder={placeholder}
@@ -56,6 +60,49 @@ export function FormField({
       label={label}
       placeholder={placeholder}
     />
+  );
+}
+
+const choicesOf = (field: Field) => {
+  if (field.type === "user") return memberChoices();
+  if (field.type === "check")
+    return [
+      { id: "yes", name: "Yes" },
+      { id: "no", name: "No" },
+    ];
+  if (field.type === "rating")
+    return [1, 2, 3, 4, 5].map((stars) => ({
+      id: String(stars),
+      name: "",
+      mark: <Stars value={stars} />,
+    }));
+  return optionChoices(field.options);
+};
+
+/** The team's own fields that are asked for in the window of a new record, two in a row. */
+export function AskedFields({
+  kind,
+  values,
+  onChange,
+}: {
+  kind: Kind;
+  values: Record<string, Value>;
+  onChange: (field: string, value: Value) => void;
+}) {
+  const asked = fieldsOf(useCrm(), kind).filter((field) => field.own && field.ask);
+  if (asked.length === 0) return null;
+  return (
+    <div className="grid grid-cols-2 gap-(--space-3)">
+      {asked.map((field) => (
+        <FormField
+          key={field.id}
+          kind={kind}
+          field={field}
+          value={values[field.id]}
+          onChange={(value) => onChange(field.id, value)}
+        />
+      ))}
+    </div>
   );
 }
 
@@ -160,11 +207,22 @@ function Chosen({
             />
           ) : (
             <Pick
-              choices={field.type === "user" ? memberChoices() : optionChoices(field.options)}
-              value={chosen}
+              choices={choicesOf(field)}
+              value={
+                typeof value === "boolean"
+                  ? [value ? "yes" : "no"]
+                  : typeof value === "number"
+                    ? [String(value)]
+                    : chosen
+              }
               many={many}
               clear={clear}
-              onPick={pick}
+              onPick={(ids) => {
+                if (field.type !== "check" && field.type !== "rating") return pick(ids);
+                const [id] = ids;
+                onChange(!id ? null : field.type === "check" ? id === "yes" : Number(id));
+                setOpen(false);
+              }}
             />
           )}
         </PopoverContent>

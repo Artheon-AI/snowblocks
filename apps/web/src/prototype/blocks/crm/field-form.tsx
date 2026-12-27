@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { Question, TextField } from "../../shared/form-window";
 import { Button } from "../../ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover";
+import { Switch } from "../../ui/switch";
 import { told } from "./actions";
 import { FieldIcon } from "./field-list";
 import {
@@ -124,10 +125,11 @@ export function FieldForm({
     ],
   );
   const [here, setHere] = useState(list !== undefined);
+  const [ask, setAsk] = useState(field?.ask ?? false);
   const [wrong, setWrong] = useState<string | false>(false);
   const place: FieldPlace = list && here ? { list: list.id } : kind;
   const use = field ? usedIn(data, place, field) : undefined;
-  const { many } = KIND_NAME[kind];
+  const { one: single, many } = KIND_NAME[kind];
   const save = () => {
     const title = name.trim();
     if (!title) return setWrong("Give it a name.");
@@ -142,6 +144,7 @@ export function FieldForm({
     const made = {
       name: title,
       type,
+      ask: typeof place === "string" && ask,
       width: field?.width ?? WIDTH[type] ?? 140,
       ...(hasOptions(type) ? { options: kept } : {}),
     };
@@ -225,6 +228,12 @@ export function FieldForm({
             ))}
           </div>
         </fieldset>
+      )}
+      {typeof place === "string" && (
+        <label className="flex min-h-(--ctl-sm) items-center justify-between gap-3 font-medium">
+          Ask for it in a new {single}
+          <Switch checked={ask} onCheckedChange={setAsk} />
+        </label>
       )}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onCancel}>

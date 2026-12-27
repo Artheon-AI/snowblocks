@@ -1,7 +1,7 @@
 // PROTOTYPE ONLY. The page Deals: the pipeline as a board, and the same deals as a table.
 import { Handshake, MoreHorizontal, Plus, Settings2, ChartColumn } from "lucide-react";
 
-import { go } from "../../nav";
+import { go, useManages } from "../../nav";
 import { Button } from "../../ui/button";
 import {
   DropdownMenu,
@@ -19,6 +19,7 @@ import { RecordsPage } from "./records-page";
 import { useView } from "./view-state";
 
 export function Deals() {
+  const manages = useManages();
   const { view } = useView("deals");
   const start = () => {
     const { stage, ...values } = valuesFor(view.filters);
@@ -41,10 +42,12 @@ export function Deals() {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuGroup>
-                <DropdownMenuItem data-changes onClick={() => openWindow("pipeline")}>
-                  <Settings2 />
-                  Stages and reasons
-                </DropdownMenuItem>
+                {manages && (
+                  <DropdownMenuItem onClick={() => openWindow("pipeline")}>
+                    <Settings2 />
+                    Stages and reasons
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onClick={() => go("b/crm/results")}>
                   <ChartColumn />
                   Results

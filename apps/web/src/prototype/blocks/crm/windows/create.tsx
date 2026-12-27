@@ -12,7 +12,7 @@ import { Button } from "../../../ui/button";
 import { openWindow, told, type Ask } from "../actions";
 import { readRecord } from "../add-line";
 import { twinOf } from "../duplicates";
-import { FormField } from "../form";
+import { AskedFields, FormField } from "../form";
 import { RecordMark } from "../marks";
 import {
   createMany,
@@ -200,6 +200,7 @@ export function NewRecordWindow({
           })}
         </div>
       ))}
+      <AskedFields kind={kind} values={values} onChange={set} />
     </FormWindow>
   );
 }

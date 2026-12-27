@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+import { useManages } from "../../nav";
 import { Button } from "../../ui/button";
 import {
   DropdownMenu,
@@ -113,6 +114,7 @@ function lanesOf(data: Data, rows: Row[], state: OwnBoard["state"]): Lane[] {
 
 export function DealsBoard({ data, state, rows, ticked, setTicked, label }: OwnBoard) {
   const { view, search } = state;
+  const manages = useManages();
   const lanes = useMemo(() => lanesOf(data, rows, state), [data, rows, state]);
   const [adding, setAdding] = useState<string | null>(null);
   const refs = useMemo(
@@ -169,11 +171,13 @@ export function DealsBoard({ data, state, rows, ticked, setTicked, label }: OwnB
               Collapse
             </DropdownMenuItem>
           </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem data-changes onClick={() => openWindow("pipeline", { name: stage.id })}>
-            <Settings2 />
-            Stages and reasons
-          </DropdownMenuItem>
+          {manages && <DropdownMenuSeparator />}
+          {manages && (
+            <DropdownMenuItem onClick={() => openWindow("pipeline", { name: stage.id })}>
+              <Settings2 />
+              Stages and reasons
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     );

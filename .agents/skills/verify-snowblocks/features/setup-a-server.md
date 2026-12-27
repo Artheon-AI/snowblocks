@@ -41,7 +41,7 @@ just test-release debian-12
 just test-release
 ```
 
-The first line takes about two minutes, most of it for building. It proves on this machine that a script installs without a question, that each refusal changes nothing, that the link works once and only by creating the account, that others are kept out, and that somebody signs in again after a restart. Then it [looks after that server](look-after-a-server.md) and removes it. On Debian 13 and Ubuntu 26.04 somebody types the answers in a terminal, and the whole dialog is compared word by word. Another container is stopped at growing times until setup is through.
+The first line takes about two minutes, most of it for building. It proves on this machine that a script installs without a question, that each refusal changes nothing, that the link works once and only by creating the account, that others are kept out, that contacts are saved and listed in order, which needs ICU and two extensions of PostgreSQL, and that somebody signs in again after a restart. Then it [looks after that server](look-after-a-server.md) and removes it. On Debian 13 and Ubuntu 26.04 somebody types the answers in a terminal, and the whole dialog is compared word by word. Another container is stopped at growing times until setup is through.
 
 On Ubuntu 24.04, `just test-release ubuntu-24.04` also puts a stand-in for Tailscale on a machine. It answers in the words of the real one and refuses every call that we should not make. A second network is the device of somebody else: it opens the link by the name of the machine and creates the account.
 

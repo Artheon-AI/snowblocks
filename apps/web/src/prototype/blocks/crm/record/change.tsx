@@ -13,21 +13,33 @@ import { recordIn, same, undoEntry, type Data, type Entry, type Rec } from "../m
 import { fieldAt } from "../schema";
 import { textOf } from "../values";
 
-function whatIt(data: Data, entry: Entry): ReactNode {
+function whatIt(data: Data, entry: Entry, it: ReactNode): ReactNode {
   const rec = data.records[entry.ref];
   switch (entry.what) {
     case "created":
-      return entry.who.type === "import" ? "brought it in" : "added it";
+      return entry.who.type === "import" ? <>brought {it} in</> : <>added {it}</>;
     case "deleted":
-      return "moved it to the trash";
+      return <>moved {it} to the trash</>;
     case "restored":
-      return "brought it back from the trash";
+      return <>brought {it} back from the trash</>;
     case "merged":
-      return `merged ${entry.text ?? "another record"} into it`;
+      return (
+        <>
+          merged {entry.text ?? "another record"} into {it}
+        </>
+      );
     case "listed":
-      return `added it to ${entry.text ?? "a list"}`;
+      return (
+        <>
+          added {it} to {entry.text ?? "a list"}
+        </>
+      );
     case "unlisted":
-      return `took it out of ${entry.text ?? "a list"}`;
+      return (
+        <>
+          took {it} out of {entry.text ?? "a list"}
+        </>
+      );
     case "block":
       return entry.text;
     case "changed": {
@@ -50,25 +62,23 @@ function whatIt(data: Data, entry: Entry): ReactNode {
   }
 }
 
-/** "of Halden Pilot", when it was about a contact or a deal and not about this page. */
-function About({ data, rec, entry }: { data: Data; rec: Rec; entry: Entry }) {
-  if (entry.ref === rec.ref) return null;
-  const name = recordIn(data, entry.ref)?.name;
-  if (!name || entry.text?.includes(name)) return null;
-  return (
-    <>
-      {entry.what === "changed" ? " of " : entry.what === "block" ? " for " : ": "}
-      <RecordLink to={entry.ref} mark={false} className="inline align-baseline text-foreground" />
-    </>
-  );
-}
-
 export function Sentence({ data, rec, entry }: { data: Data; rec: Rec; entry: Entry }) {
+  // On the page of a company, a contact or a deal of it is named.
+  const name = entry.ref === rec.ref ? undefined : recordIn(data, entry.ref)?.name;
+  const other = name && (
+    <RecordLink to={entry.ref} mark={false} className="inline align-baseline text-foreground" />
+  );
+  const joined = entry.what === "changed" ? "of" : entry.what === "block" ? "for" : undefined;
   return (
     <>
       <span className={cn(entry.undone && "line-through decoration-text-3")}>
-        <b>{whoName(entry.who)}</b> {whatIt(data, entry)}
-        <About data={data} rec={rec} entry={entry} />
+        <b>{whoName(entry.who)}</b> {whatIt(data, entry, other || "it")}
+        {other && joined && !entry.text?.includes(name) && (
+          <>
+            {" "}
+            {joined} {other}
+          </>
+        )}
       </span>
       {entry.undone && (
         <span className="text-text-3">

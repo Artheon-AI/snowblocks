@@ -254,7 +254,7 @@ export const DEALS: DealSeed[] = [
     "northgate-expansion",
     "Northgate Freight, 20 more seats",
     "northgate",
-    ["dalia"],
+    ["dalia", "rhona"],
     "negotiation",
     [17, 29, 29],
     monthly(800),

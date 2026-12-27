@@ -59,6 +59,7 @@ const KNOWN = [
   known("elin", "Elin Sandvik", "Partner", "saltmarsh"),
   known("marcus", "Marcus Odell", "Principal", "saltmarsh"),
   known("ruth", "Ruth Abernethy", "Partner", "quillon"),
+  known("rhona", "Rhona Blake", "Partner", "wainwright", "+44 121 555 0119"),
 ];
 
 /** Without a company: an angel, two people met at an event and somebody between jobs. */

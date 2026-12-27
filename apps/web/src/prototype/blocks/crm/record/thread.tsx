@@ -136,19 +136,21 @@ export function Asked({ thread }: { thread: Email[] }) {
       <span className="min-w-44 flex-1 text-pretty">
         {who.map(firstName).join(" and ")} asked to read this conversation.
       </span>
-      <Button variant="ghost" size="sm" onClick={answer}>
-        Not now
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={() => {
-          answer();
-          told("Your team can read this conversation", shareEmails(ids, "all"));
-        }}
-      >
-        Open it to the team
-      </Button>
+      <span className="-ml-1.5 flex items-center gap-1">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            answer();
+            told("Your team can read this conversation", shareEmails(ids, "all"));
+          }}
+        >
+          Open it to the team
+        </Button>
+        <Button variant="ghost" size="sm" onClick={answer}>
+          Not now
+        </Button>
+      </span>
     </div>
   );
 }

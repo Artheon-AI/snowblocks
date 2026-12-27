@@ -1,55 +1,48 @@
 // PROTOTYPE ONLY. A task or a note from anywhere, about a record or about nothing yet.
-import { useState } from "react";
+import { X } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
-import { closeOverlay, go } from "../../../nav";
+import { closeOverlay, go, openRecord } from "../../../nav";
 import { FormWindow, TextField } from "../../../shared/form-window";
-import { Textarea } from "../../../ui/textarea";
-import { addLine, type Ask } from "../actions";
-import { dayLabel } from "../dates";
+import { About } from "../about-picker";
+import type { Ask } from "../actions";
+import { fullDate } from "../dates";
 import { FormField } from "../form";
-import { addNote, MY_ID, type Field, type Value } from "../model";
-import { readLine } from "../when";
+import { addNote, addTask, MY_ID, useCrm, type Field, type Ref, type Value } from "../model";
+import { RichEditor } from "../rich-editor";
+import { namedIn, readLine } from "../when";
 
-const ABOUT: Field = { id: "company", name: "Company", type: "record", to: "company" };
-const DEAL: Field = { id: "deal", name: "Deal", type: "record", to: "deal" };
 const OWNER: Field = { id: "owner", name: "Owner", type: "user" };
 
-function useAbout(ask: Ask) {
-  const [company, setCompany] = useState<Value>(
-    ask.refs?.find((ref) => ref.startsWith("company:")),
-  );
-  const [deal, setDeal] = useState<Value>(ask.refs?.find((ref) => ref.startsWith("deal:")));
-  const refs = [deal, company].filter(
-    (ref): ref is string => typeof ref === "string" && ref !== "",
-  );
-  const fields = (
-    <div className="flex gap-(--space-3)">
-      <FormField kind="deal" field={ABOUT} value={company} onChange={setCompany} />
-      <FormField kind="deal" field={DEAL} value={deal} onChange={setDeal} />
-    </div>
-  );
-  return { refs, fields };
-}
+/** From a record or a list, the window is about what was open there. */
+const startOf = (ask: Ask): Ref[] => ask.refs ?? [];
 
 export function NewTaskWindow({ ask }: { ask: Ask }) {
+  const data = useCrm();
   const [text, setText] = useState("");
   const [owner, setOwner] = useState<Value>(MY_ID);
   const [missing, setMissing] = useState(false);
-  const { refs, fields } = useAbout(ask);
-  const { due } = readLine(text);
+  // What the line names counts until somebody chooses for themselves.
+  const [chosen, setChosen] = useState<Ref[] | null>(ask.refs?.length ? startOf(ask) : null);
+  const about = chosen ?? namedIn(data, text).slice(0, 1);
+  const { title, due } = readLine(text);
   return (
     <FormWindow
       title="New task"
       submit="Add task"
       close={closeOverlay}
       onSubmit={() => {
-        if (!addLine(text, refs, typeof owner === "string" ? owner : undefined))
-          return setMissing(true);
+        if (!title) return setMissing(true);
+        addTask({ title, due, about, ...(typeof owner === "string" ? { owner } : {}) });
         closeOverlay();
+        const [first] = about;
         toast("Task added", {
           id: "task",
-          action: { label: "Open tasks", onClick: () => go("b/crm/tasks") },
+          action: {
+            label: "Open",
+            onClick: () => (first ? openRecord(first) : go("b/crm/tasks")),
+          },
         });
       }}
     >
@@ -61,36 +54,50 @@ export function NewTaskWindow({ ask }: { ask: Ask }) {
           setMissing(false);
         }}
         autoFocus
-        placeholder="Send proposal, Friday"
-        hint={due ? `Due ${dayLabel(due)}` : "Add a day after a comma"}
+        placeholder="Send proposal to Halden, Friday"
+        hint={due ? `Due ${fullDate(due)}` : "Add a day after a comma"}
         error={missing && "Say what is to do."}
       />
-      {fields}
+      <Labelled label="About">
+        <About value={about} onChange={setChosen} />
+      </Labelled>
       <FormField kind="deal" field={OWNER} value={owner} onChange={setOwner} />
     </FormWindow>
   );
 }
 
+function Labelled({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={label} className="flex min-w-0 flex-col gap-(--space-1-5)">
+      <span className="font-medium">{label}</span>
+      {children}
+    </div>
+  );
+}
+
 export function NewNoteWindow({ ask }: { ask: Ask }) {
+  const data = useCrm();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [missing, setMissing] = useState(false);
-  const { refs, fields } = useAbout(ask);
+  const [about, setAbout] = useState(startOf(ask));
+  // A note that starts on a list says from which one it is.
+  const [list, setList] = useState(ask.list ? data.lists[ask.list] : undefined);
+  const save = () => {
+    if (!title.trim() && !body.trim()) return setMissing(true);
+    addNote({ title: title.trim(), body, about, ...(list ? { list: list.id } : {}) });
+    closeOverlay();
+    const [first] = about;
+    toast("Note added", {
+      id: "note",
+      action: {
+        label: "Open",
+        onClick: () => (first ? openRecord(first) : go("b/crm/notes")),
+      },
+    });
+  };
   return (
-    <FormWindow
-      title="New note"
-      submit="Add note"
-      close={closeOverlay}
-      onSubmit={() => {
-        if (!title.trim() && !body.trim()) return setMissing(true);
-        addNote({ title: title.trim(), body: body.trim(), about: refs });
-        closeOverlay();
-        toast("Note added", {
-          id: "note",
-          action: { label: "Open notes", onClick: () => go("b/crm/notes") },
-        });
-      }}
-    >
+    <FormWindow title="New note" submit="Add note" close={closeOverlay} onSubmit={save}>
       <TextField
         label="Title"
         value={title}
@@ -101,14 +108,40 @@ export function NewNoteWindow({ ask }: { ask: Ask }) {
         }}
         error={missing && "Write something first."}
       />
-      <Textarea
-        aria-label="Note"
-        placeholder="Write what was said"
+      <RichEditor
+        value=""
+        onChange={(next) => {
+          setBody(next);
+          setMissing(false);
+        }}
+        onSubmit={save}
+        label="Note"
+        placeholder="Write what was said. Type @ to mention somebody."
         className="min-h-32"
-        value={body}
-        onChange={(event) => setBody(event.target.value)}
-      />
-      {fields}
+      >
+        {(tools, editor) => (
+          <div className="surface-field flex min-w-0 flex-col rounded-lg focus-within:outline-2 focus-within:-outline-offset-1 focus-within:outline-ring focus-within:outline-solid">
+            <div className="flex border-b border-hair p-1">{tools}</div>
+            <div className="max-h-[40vh] overflow-y-auto px-3 py-2">{editor}</div>
+          </div>
+        )}
+      </RichEditor>
+      <Labelled label="About">
+        <About value={about} onChange={setAbout} />
+      </Labelled>
+      {list && (
+        <p className="flex items-center gap-1 text-text-2">
+          From the list {list.name}
+          <button
+            type="button"
+            aria-label={`Not from ${list.name}`}
+            onClick={() => setList(undefined)}
+            className="grid size-5 place-items-center rounded-md text-icon outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <X className="size-3" />
+          </button>
+        </p>
+      )}
     </FormWindow>
   );
 }

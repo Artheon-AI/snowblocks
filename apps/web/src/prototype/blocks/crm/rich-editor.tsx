@@ -219,9 +219,10 @@ export function RichEditor({
     ahead.current = [];
     setEmpty(!body.trim());
   }, []);
+  const first = useRef({ value, autoFocus });
   useLayoutEffect(() => {
-    load(value);
-    if (autoFocus && root.current) {
+    load(first.current.value);
+    if (first.current.autoFocus && root.current) {
       root.current.focus({ preventScroll: true });
       putCaret(root.current, { line: 9999, at: 9999 });
     }
@@ -233,7 +234,7 @@ export function RichEditor({
       if (element && page?.activeElement === element) leave.current?.(bodyOf(element));
     };
     // It only starts from its value. What comes later is handled below.
-  }, []);
+  }, [load]);
   useEffect(() => {
     const element = root.current;
     if (!element || value === kept.current || element.ownerDocument.activeElement === element)

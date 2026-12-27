@@ -353,6 +353,15 @@ export function Compose({
               </div>
             )}
             <div className="flex flex-wrap items-center gap-1 border-t border-hair p-(--space-1-5)">
+              <Button
+                type="submit"
+                size="sm"
+                className="mr-1"
+                disabled={!ready}
+                title={`From ${MY_ID}@tidewater.example  ⌘ Enter`}
+              >
+                Send
+              </Button>
               {tools}
               <span aria-hidden className="mx-0.5 h-4 w-px bg-hair-2" />
               <Button
@@ -411,14 +420,6 @@ export function Compose({
                   }}
                 >
                   Discard
-                </Button>
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={!ready}
-                  title={`From ${MY_ID}@tidewater.example  ⌘ Enter`}
-                >
-                  Send
                 </Button>
               </span>
             </div>

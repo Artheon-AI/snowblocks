@@ -30,7 +30,10 @@ export function NotePaper({
   const list = note.list ? data.lists[note.list] : undefined;
   const meeting = note.meeting ? data.meetings[note.meeting] : undefined;
   useEffect(() => {
-    if (autoFocus) title.current?.focus();
+    if (!autoFocus) return;
+    // Notes for a meeting have its name already.
+    if (title.current?.value) editor.current?.focus();
+    else title.current?.focus();
   }, [autoFocus]);
   return (
     <article
@@ -108,18 +111,13 @@ export function NotePaper({
               )}
               <About value={note.about} onChange={(about) => setNote(note.id, { about })} />
             </div>
-            <div
-              className={cn(
-                "-ml-1 transition-opacity",
-                large
-                  ? "sticky top-0 z-10 bg-panel py-1"
-                  : "opacity-0 group-focus-within/note:opacity-100",
-                !large && "pointer-coarse:opacity-100",
-              )}
-            >
-              {tools}
-            </div>
+            {large && <div className="sticky top-0 z-10 -ml-1 bg-panel py-1">{tools}</div>}
             {text}
+            {!large && (
+              <div className="-ml-1 opacity-0 group-focus-within/note:opacity-100 pointer-coarse:opacity-100">
+                {tools}
+              </div>
+            )}
           </>
         )}
       </RichEditor>

@@ -4,6 +4,8 @@ import { useState } from "react";
 
 import { cn } from "@/lib/utils";
 
+import { parseAt } from "../../../nav";
+import { store } from "../../../state";
 import { Button } from "../../../ui/button";
 import { whenLabel } from "../dates";
 import { around } from "../derive";
@@ -16,10 +18,16 @@ import { gistOf } from "../values";
 let fresh: string | null = null;
 export const isFresh = (id: string): boolean => id === fresh;
 
+/** Beside a list, a note says which list it was written from. */
+export function fromList(): { list?: string } {
+  const place = parseAt(store.get().at);
+  const list = place.kind === "block" ? /^list-(.+)$/.exec(place.section ?? "")?.[1] : undefined;
+  return list ? { list } : {};
+}
 /** A new note belongs to the record, and to the company of a deal or a contact. */
 export function startNote(rec: Rec): string {
   const company = typeof rec.values.company === "string" ? [rec.values.company] : [];
-  fresh = addNote({ title: "", body: "", about: [rec.ref, ...company] });
+  fresh = addNote({ title: "", body: "", about: [rec.ref, ...company], ...fromList() });
   return fresh;
 }
 /** Notes for a meeting, about everybody and everything the meeting was about. */

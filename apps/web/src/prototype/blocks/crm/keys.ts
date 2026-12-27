@@ -14,6 +14,8 @@ const typing = (target: EventTarget | null) =>
   (target.isContentEditable ||
     // In a cell of a table that can be changed, letters are the new value.
     target.closest("[data-typing]") !== null ||
+    // An open menu finds its items by their first letters.
+    target.closest("[role=menu], [role=listbox], [data-slot=popover-content]") !== null ||
     target.closest("input:not([type=checkbox]), textarea, [cmdk-input]") !== null);
 
 /** The record in front: in the panel, or the page itself. */

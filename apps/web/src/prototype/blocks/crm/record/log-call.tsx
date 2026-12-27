@@ -167,15 +167,13 @@ export function LogCall({
           <>
             <div className="max-h-[36vh] overflow-y-auto px-3 py-2.5">{text}</div>
             <div className="flex flex-wrap items-center gap-1 border-t border-hair p-(--space-1-5)">
+              <Button type="submit" size="sm" disabled={!ready} title="⌘ Enter" className="mr-1">
+                {what === "call" ? "Log call" : "Log meeting"}
+              </Button>
               {tools}
-              <span className="ml-auto flex gap-1.5">
-                <Button type="button" variant="ghost" size="sm" onClick={close}>
-                  Cancel
-                </Button>
-                <Button type="submit" size="sm" disabled={!ready} title="⌘ Enter">
-                  {what === "call" ? "Log call" : "Log meeting"}
-                </Button>
-              </span>
+              <Button type="button" variant="ghost" size="sm" onClick={close} className="ml-auto">
+                Cancel
+              </Button>
             </div>
           </>
         )}

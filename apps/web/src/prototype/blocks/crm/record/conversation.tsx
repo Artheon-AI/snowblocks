@@ -44,7 +44,7 @@ import { FileChips } from "./file-look";
 import { LogCall } from "./log-call";
 import { Guests } from "./meetings";
 import { NoMailbox } from "./no-mailbox";
-import { isFresh, noteFor } from "./notes";
+import { fromList, isFresh, noteFor } from "./notes";
 import { Asked, Locked, Sharing } from "./thread";
 import { folded, itemsOf, type Item, type ItemKind } from "./timeline";
 import { canRead, isContact, namesOf, nearestOf, partyOf, threadsOf } from "./who";
@@ -98,7 +98,7 @@ export function Conversation({
         />
       </div>
       {/* Turned around, so that it starts at its end and stays there when something is added. */}
-      <div className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto">
+      <div className="relative flex min-h-0 flex-1 flex-col-reverse overflow-y-auto">
         <div className="mx-auto flex w-full max-w-3xl flex-col px-(--space-5) py-(--space-5) @max-xl:px-(--space-4)">
           {older > 0 && (
             <button
@@ -440,6 +440,13 @@ function Box({
       <div className="shrink-0 pt-1 pb-(--space-4) @max-xl:pb-(--space-3)">
         <div className={frame}>
           <div className="flex items-center gap-1 rounded-xl border border-hair-2 bg-card p-1 shadow-(--sh-card)">
+            {/* The kinds stand where they stay when the box is open. */}
+            {KINDS.map(([what, name, Icon]) => (
+              <Button key={what} variant="ghost" size="sm" onClick={() => open(what)}>
+                <Icon data-icon="inline-start" />
+                <span className="@max-md:sr-only">{name}</span>
+              </Button>
+            ))}
             <button
               type="button"
               onClick={() => open(connect ? "note" : "email")}
@@ -453,12 +460,6 @@ function Box({
                     ? `Write to ${nearest.name.split(" ")[0] ?? ""}`
                     : "Write an email"}
             </button>
-            {KINDS.map(([what, name, Icon]) => (
-              <Button key={what} variant="ghost" size="sm" onClick={() => open(what)}>
-                <Icon data-icon="inline-start" />
-                <span className="@max-md:sr-only">{name}</span>
-              </Button>
-            ))}
           </div>
         </div>
       </div>
@@ -545,7 +546,7 @@ function QuickNote({ rec, close }: { rec: Rec; close: () => void }) {
     if (!ready) return;
     const company = typeof rec.values.company === "string" ? [rec.values.company] : [];
     close();
-    const id = addNote({ title: title.trim(), body, about: [rec.ref, ...company] });
+    const id = addNote({ title: title.trim(), body, about: [rec.ref, ...company], ...fromList() });
     toast("Note added", { id, action: { label: "Undo", onClick: () => deleteNote(id) } });
   };
   return (
@@ -577,10 +578,11 @@ function QuickNote({ rec, close }: { rec: Rec; close: () => void }) {
           <>
             <div className="max-h-[36vh] overflow-y-auto px-3 py-2.5">{text}</div>
             <div className="flex flex-wrap items-center gap-1 border-t border-hair p-(--space-1-5)">
-              {tools}
-              <Button type="submit" size="sm" disabled={!ready} title="⌘ Enter" className="ml-auto">
+              {/* First, where a message about what was just done never covers it. */}
+              <Button type="submit" size="sm" disabled={!ready} title="⌘ Enter" className="mr-1">
                 Add note
               </Button>
+              {tools}
             </div>
           </>
         )}

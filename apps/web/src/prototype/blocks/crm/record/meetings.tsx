@@ -165,7 +165,7 @@ export function Meetings({
       {logging ? (
         <LogCall data={data} rec={rec} close={() => onLogging(false)} />
       ) : (
-        <div className="-mb-(--space-4) flex items-center justify-between">
+        <div className="flex items-center justify-between">
           <span className="text-text-2">
             {meetings.length === 0
               ? "No meetings yet"

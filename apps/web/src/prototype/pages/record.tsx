@@ -20,6 +20,7 @@ import {
   usePlace,
   useWorkspace,
 } from "../nav";
+import { InCrm } from "../blocks/crm/connect/lead";
 import CrmRecord from "../blocks/crm/record";
 import { ActorAvatar, BlockIcon, WorkspaceAvatar } from "../shared/identity";
 import { useProto } from "../state";
@@ -308,6 +309,17 @@ function Heading({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {large && <OpenButton record={record} context={context} page />}
+        {record.type === "lead" && (
+          <InCrm
+            person={{
+              name: record.title,
+              lead: record.ref,
+              title: record.subtitle.split(", ")[0],
+              company: record.subtitle.split(", ")[1],
+              from: "leads",
+            }}
+          />
+        )}
         <HandOff record={record} />
       </div>
     </div>

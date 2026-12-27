@@ -16,15 +16,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-import {
-  go,
-  openOverlay,
-  openSettings,
-  showRail,
-  simulateAgentEdit,
-  simulateArrival,
-  switchWorkspace,
-} from "./nav";
+import { MOMENTS } from "./blocks/crm/connect/moments";
+import { go, openOverlay, openSettings, showRail, simulateArrival, switchWorkspace } from "./nav";
 import { nameWorkspace, restartFirstRun } from "./pages/start-model";
 import { store, useProto } from "./state";
 import { setTweak, tweaksFor, useDark, useTweak, type TweakDef } from "./tweaks";
@@ -416,11 +409,7 @@ const JOURNEYS: { label: string; note: string; run: () => void }[] = [
   {
     label: "Hand off to your agent, then return",
     note: "The agent changes the record. No notification arrives.",
-    run: () => {
-      switchWorkspace("labs");
-      go("b/crm/companies", { peek: "company:halden" });
-      window.setTimeout(() => simulateAgentEdit("company:halden"), 1200);
-    },
+    run: () => MOMENTS.find((one) => one.label === "Your agent changes one company")?.run(),
   },
   {
     label: "An automation needs you",
@@ -474,6 +463,12 @@ function StatesPanel() {
           <Group title="CRM">
             {group("crm").map((tweak) => (
               <Segmented key={tweak.id} tweak={tweak} />
+            ))}
+            {MOMENTS.map(({ label, run }) => (
+              <ActionButton key={label} onClick={run}>
+                <Play className="size-3.5 shrink-0 text-neutral-500" />
+                {label}
+              </ActionButton>
             ))}
           </Group>
         )}

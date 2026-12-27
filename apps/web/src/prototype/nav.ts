@@ -5,6 +5,7 @@ import { useMemo, useSyncExternalStore } from "react";
 
 import { appOf, type App } from "./apps";
 import { agentEdit } from "./blocks/crm/agent";
+import { useCrmInbox } from "./blocks/crm/connect/inbox";
 import { useCrmVersion } from "./blocks/crm/model";
 import {
   blocksFor,
@@ -774,6 +775,19 @@ export function putOnRail(id: string): void {
 
 export type InboxView = InboxItem & { resolved?: string };
 
+/** The CRM's own among the others, by the time they came. */
+const withCrm = (own: InboxItem[]): InboxItem[] => {
+  const all = [...own.filter((item) => item.needsYou), ...INBOX];
+  for (const item of own) {
+    if (item.needsYou) continue;
+    const next = all.findIndex(
+      (one) => one.ws === item.ws && !one.needsYou && (one.day !== "Today" || one.when < item.when),
+    );
+    all.splice(next === -1 ? all.length : next, 0, item);
+  }
+  return all;
+};
+
 export function useInbox(): {
   items: InboxView[];
   needsYou: InboxView[];
@@ -784,10 +798,11 @@ export function useInbox(): {
   const read = useProto((s) => s.inboxRead);
   const resolved = useProto((s) => s.inboxResolved);
   const arrivals = useProto((s) => s.simulatedArrivals);
+  const fromCrm = useCrmInbox();
   const blocks = useBlocks();
   return useMemo(() => {
     const installed = new Set([...blocks.map((block) => block.id), "shell"]);
-    const source = [...(arrivals > 0 ? [SIMULATED_ARRIVAL] : []), ...INBOX];
+    const source = [...(arrivals > 0 ? [SIMULATED_ARRIVAL] : []), ...withCrm(fromCrm)];
     const items: InboxView[] = source
       .filter((item) => item.ws === ws && installed.has(item.block))
       .map((item) => ({
@@ -798,7 +813,7 @@ export function useInbox(): {
     const needsYou = items.filter((item) => item.needsYou && !item.resolved);
     const rest = items.filter((item) => !item.needsYou || item.resolved);
     return { items, needsYou, rest, unread: items.filter((item) => item.unread).length };
-  }, [ws, read, resolved, arrivals, blocks]);
+  }, [ws, read, resolved, arrivals, blocks, fromCrm]);
 }
 
 export function markRead(id: string): void {

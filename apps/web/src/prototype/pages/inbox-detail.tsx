@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
+import { CrmNeeds } from "../blocks/crm/connect/inbox-parts";
 import { findRecord, type Block, type RecordItem } from "../data";
 import { openRecord, resolveInbox, useBlocks, useInbox, type InboxView } from "../nav";
 import { ActorAvatar, BlockIcon } from "../shared/identity";
@@ -168,6 +169,8 @@ function Resolved({ how }: { how: string }) {
 }
 
 function Needs({ item }: { item: InboxView }) {
+  // The CRM's own, which know by themselves when they are dealt with.
+  if (item.id.startsWith("crm-")) return <CrmNeeds item={item} />;
   if (item.kind === "approval") {
     const plan = APPROVALS[item.id];
     return (

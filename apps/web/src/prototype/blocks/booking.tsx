@@ -4,10 +4,13 @@ import { Copy, Link2, Plus, Video } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-import { findRecord, type RecordItem } from "../data";
+import { findRecord, PEOPLE, type RecordItem } from "../data";
 import { openRecord } from "../nav";
+import { ActorAvatar } from "../shared/identity";
 import { useProto } from "../state";
 import { Button } from "../ui/button";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../ui/popover";
+import { InCrm } from "./crm/connect/lead";
 import { Switch } from "../ui/switch";
 import { TableCell } from "../ui/table";
 import {
@@ -58,7 +61,7 @@ const MEETINGS = {
       start: 13,
       minutes: 30,
       title: "Discovery call, Brakel",
-      with: "Lotte Vermeer",
+      with: "Lotte Vermeer, Joost Hendriks",
       kind: "external",
     },
     { day: 1, start: 9, minutes: 15, title: "Standup", with: "Team", kind: "internal" },
@@ -109,6 +112,14 @@ const MEETINGS = {
       kind: "external",
     },
     {
+      day: 3,
+      start: 11,
+      minutes: 20,
+      title: "Intro call, Nordhavn",
+      with: "Mikkel Aas, Signe Toft",
+      kind: "external",
+    },
+    {
       day: 4,
       start: 13,
       minutes: 60,
@@ -151,6 +162,23 @@ const MEETINGS = {
 const clock = (hours: number) =>
   `${String(Math.floor(hours)).padStart(2, "0")}:${String(Math.round((hours % 1) * 60)).padStart(2, "0")}`;
 
+const COLLEAGUES = new Set(["Team", ...PEOPLE.map((person) => person.name)]);
+/** Who comes from outside, each with the contact they are, or the way to make them one. */
+function Guests({ meeting }: { meeting: Meeting }) {
+  const guests = meeting.with.split(", ").filter((name) => !COLLEAGUES.has(name));
+  return (
+    <ul className="flex flex-col gap-(--space-1-5)">
+      {guests.map((name) => (
+        <li key={name} className="flex min-h-(--ctl-sm) items-center gap-2">
+          <ActorAvatar who={{ type: "person", name }} size="sm" />
+          <span className="min-w-0 flex-1 truncate">{name}</span>
+          <InCrm person={{ name, from: "booking" }} className="shrink-0" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function MeetingBlock({ meeting, record }: { meeting: Meeting; record?: RecordItem | undefined }) {
   const peek = useProto((s) => s.peek);
   const tall = meeting.minutes >= 45;
@@ -161,7 +189,7 @@ function MeetingBlock({ meeting, record }: { meeting: Meeting; record?: RecordIt
     meeting.kind === "external" && "border-info/30 bg-info/10",
     meeting.kind === "internal" && "border-transparent bg-(--wash-on) text-muted-foreground",
     meeting.kind === "proposed" && "border-dashed border-hair-3 bg-background",
-    record && "cursor-pointer hover:border-info/60",
+    (record || meeting.kind !== "internal") && "cursor-pointer hover:border-info/60",
     record && peek === record.ref && "border-info ring-1 ring-info",
   );
   const style = {
@@ -182,6 +210,23 @@ function MeetingBlock({ meeting, record }: { meeting: Meeting; record?: RecordIt
       )}
     </>
   );
+  if (!record && meeting.kind !== "internal")
+    return (
+      <Popover>
+        <PopoverTrigger render={<button type="button" className={className} style={style} />}>
+          {body}
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-80 gap-(--space-3) p-(--space-3-5)">
+          <div>
+            <PopoverTitle>{meeting.title}</PopoverTitle>
+            <p className="text-text-2 tabular-nums">
+              {DAYS[meeting.day]?.join(" ")} December, {clock(meeting.start)}, {meeting.minutes} min
+            </p>
+          </div>
+          <Guests meeting={meeting} />
+        </PopoverContent>
+      </Popover>
+    );
   if (!record) {
     return (
       <div className={className} style={style}>
@@ -302,8 +347,14 @@ function AgendaItem({ meeting }: { meeting: Meeting }) {
           <span className="truncate font-medium">{meeting.title}</span>
         )}
         <span className="truncate text-xs text-muted-foreground">
-          {meeting.minutes} min, {meeting.with}
+          {meeting.minutes} min
+          {(record || meeting.kind === "internal") && `, ${meeting.with}`}
         </span>
+        {!record && meeting.kind !== "internal" && (
+          <span className="-ml-px pt-1">
+            <Guests meeting={meeting} />
+          </span>
+        )}
         {(meeting.company || meeting.kind === "proposed") && (
           <span className="flex items-center gap-2 text-xs">
             {meeting.company && <XLink to={meeting.company} />}

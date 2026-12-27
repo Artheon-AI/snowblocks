@@ -2,6 +2,7 @@
 // folder is built. The data is in model.ts and seed/, and data.ts reads its records from bridge.ts.
 import { Companies } from "./companies";
 import { MailboxLine } from "./connect/mailbox";
+import { RunLine } from "./connect/run-parts";
 import { FirstRun, isEmpty } from "./connect/setup";
 import { Contacts } from "./contacts";
 import { Deals } from "./deals";
@@ -22,6 +23,7 @@ export default function Crm({ section }: { section: string }) {
   return (
     <>
       {!first && <MailboxLine />}
+      {!first && <RunLine />}
       {first ? <FirstRun /> : <Page section={section} />}
     </>
   );

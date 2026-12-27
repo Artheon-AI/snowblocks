@@ -2,7 +2,21 @@
 // It saves at once under its own name, and every change can be taken back.
 import { at } from "./dates";
 import { nextStep } from "./derive";
-import { AGENT, addNote, addTask, crm, recordIn, setField, setTask, type Ref } from "./model";
+import { setRuns } from "./connect/runs";
+import {
+  AGENT,
+  addNote,
+  addTask,
+  crm,
+  newId,
+  recordIn,
+  recordsOf,
+  setField,
+  setTask,
+  type Ref,
+  type Value,
+  type Who,
+} from "./model";
 
 export function agentEdit(ref: Ref): void {
   const data = crm();
@@ -25,5 +39,40 @@ export function agentEdit(ref: Ref): void {
       about: [ref],
     },
     AGENT,
+  );
+}
+
+/** Many records for one request, one value after the other, as an agent works. */
+export function agentRun(): void {
+  const data = crm();
+  const id = newId("run");
+  const who: Who = { ...AGENT, run: id, asked: "Bring our prospects up to date" };
+  const old = recordsOf(data, "company")
+    .filter((rec) => rec.values.status === "prospect")
+    .slice(0, 14);
+  const steps = old.flatMap((rec, index): (() => void)[] => {
+    const set = (ref: Ref, field: string, value: Value) => () => setField(ref, field, value, who);
+    const staff = Number(rec.values.employees ?? 40);
+    const [contact] = recordsOf(data, "person").filter((one) => one.values.company === rec.ref);
+    return [
+      set(rec.ref, "employees", Math.round(staff * 1.08) + 3),
+      ...(index % 3 === 0 ? [set(rec.ref, "industry", index % 2 ? "Freight" : "Warehousing")] : []),
+      ...(index % 4 === 1 ? [set(rec.ref, "owner", index % 2 ? "jonas" : "mara")] : []),
+      ...(contact && index % 2 ? [set(contact.ref, "title", "Head of Operations")] : []),
+    ];
+  });
+  setRuns({ working: id });
+  steps.forEach((step, index) => window.setTimeout(step, 260 * (index + 1)));
+  window.setTimeout(
+    () => {
+      const [first] = old;
+      if (first)
+        addTask(
+          { title: `Ask ${first.name} who plans the shifts`, about: [first.ref], due: at(2) },
+          who,
+        );
+      setRuns({ working: null });
+    },
+    260 * (steps.length + 1),
   );
 }

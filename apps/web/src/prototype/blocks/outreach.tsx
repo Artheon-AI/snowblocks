@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { recordsIn, type RecordItem } from "../data";
 import { ActorAvatar } from "../shared/identity";
 import { Button } from "../ui/button";
+import { InCrm } from "./crm/connect/lead";
 import { TableCell } from "../ui/table";
 import {
   Count,
@@ -252,6 +253,16 @@ function Replies() {
                     reply.sequenceName
                   )}
                 </span>
+                <InCrm
+                  person={{
+                    name: reply.who,
+                    lead: reply.lead,
+                    company: reply.company,
+                    from: "outreach",
+                  }}
+                  // Whoever wants to hear more is worth a deal, and the others only a look.
+                  deal={reply.label === "Interested"}
+                />
               </div>
             </div>
           </li>

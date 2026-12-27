@@ -111,6 +111,7 @@ export type InboxKind =
   | "meeting"
   | "change"
   | "automation"
+  | "task"
   | "system";
 
 export type InboxItem = {

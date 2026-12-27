@@ -5,6 +5,7 @@ import {
   CalendarClock,
   CircleHelp,
   KeyRound,
+  ListChecks,
   PencilLine,
   Reply,
   Server,
@@ -25,6 +26,7 @@ export const KIND: Record<InboxKind, { icon: LucideIcon; label: string }> = {
   meeting: { icon: CalendarClock, label: "Meeting" },
   change: { icon: PencilLine, label: "Change" },
   automation: { icon: Workflow, label: "Automation" },
+  task: { icon: ListChecks, label: "Tasks" },
   system: { icon: Server, label: "Instance" },
 };
 

@@ -2,6 +2,10 @@
 import { FileUp, Telescope } from "lucide-react";
 
 import { recordsIn, type RecordItem } from "../data";
+import { openRecord } from "../nav";
+import { InCrm } from "./crm/connect/lead";
+import { contactOf, type Person } from "./crm/connect/leads";
+import { useCrm } from "./crm/model";
 import { Button } from "../ui/button";
 import { TableCell } from "../ui/table";
 import {
@@ -41,8 +45,8 @@ type Lead = {
 
 const FILLER: Lead[] = [
   [
-    "Mikkel Aas",
-    "Head of Warehouse, Nordhavn Cold Chain",
+    "Signe Toft",
+    "Site lead, Nordhavn Cold Chain",
     86,
     "Warehouse operators, Nordics",
     "Opened a second site in Aarhus",
@@ -73,16 +77,16 @@ const FILLER: Lead[] = [
     "Replied",
   ],
   [
-    "Daan Kuipers",
-    "Head of Logistics, Veldhoven Parts",
+    "Nils Arnesen",
+    "Head of Logistics, Skagen Frost",
     69,
     "Warehouse operators, Benelux",
     "New funding announced",
     "In sequence",
   ],
   [
-    "Isla Mortimer",
-    "Founder, Kettle & Crate",
+    "Wessel Aarden",
+    "Head of Planning, Kwint Pallets",
     64,
     "Food distribution, UK",
     "Three new delivery routes",
@@ -97,8 +101,8 @@ const FILLER: Lead[] = [
     "Skipped",
   ],
   [
-    "Noor Haddad",
-    "CFO, Paysail",
+    "Imke Laurens",
+    "COO, Paysail",
     55,
     "Seed-stage fintech",
     "Raised a seed round in October",
@@ -113,8 +117,8 @@ const FILLER: Lead[] = [
     "Skipped",
   ],
   [
-    "Ada Kowalczyk",
-    "Ops manager, Vistula Express",
+    "Colm Devane",
+    "Ops manager, Tamarside Dairies",
     47,
     "Food distribution, UK",
     "No recent signal",
@@ -151,6 +155,14 @@ function fromRecord(record: RecordItem): Lead {
   };
 }
 
+const personOf = (lead: Lead): Person => ({
+  name: lead.name,
+  lead: lead.record?.ref,
+  title: lead.role,
+  company: lead.company,
+  from: "leads",
+});
+
 const STATUS_TONE: Record<string, Tone> = {
   "To review": "info",
   Replied: "success",
@@ -171,7 +183,15 @@ function Fit({ value }: { value: number }) {
 
 function AllLeads() {
   const ws = useWs();
-  const rows = [...recordsIn(ws, "leads", "leads").map(fromRecord), ...FILLER];
+  const crm = useCrm();
+  const all = [...recordsIn(ws, "leads", "leads").map(fromRecord), ...FILLER];
+  // The status follows the CRM: whoever is a contact there is no lead to review any more.
+  const rows = all.map((lead) => ({
+    ...lead,
+    contact: contactOf(crm, personOf(lead)),
+    status: lead.status === "In CRM" ? "To review" : lead.status,
+  }));
+  const review = 27 + rows.filter((lead) => !lead.contact && lead.status === "To review").length;
   return (
     <>
       <Toolbar>
@@ -179,7 +199,7 @@ function AllLeads() {
         <Filter label="List" value="All lists" />
         <Filter label="Status" value="Any" />
         <Spacer />
-        <Count>148 leads, 31 to review</Count>
+        <Count>148 leads, {review} to review</Count>
         <Button size="sm">
           <Telescope data-icon="inline-start" />
           Find leads
@@ -194,11 +214,14 @@ function AllLeads() {
             <Th className="@max-4xl:hidden">List</Th>
             <Th className="@max-5xl:hidden">Signal</Th>
             <Th>Status</Th>
+            <Th className="@max-2xl:hidden">
+              <span className="sr-only">CRM</span>
+            </Th>
           </>
         }
       >
         {rows.map((row) => (
-          <Row key={row.key} record={row.record}>
+          <Row key={row.key} record={row.record} className="group/line">
             <TableCell className="max-w-64 @max-2xl:max-w-48">
               <Stack
                 title={<Primary record={row.record}>{row.name}</Primary>}
@@ -225,7 +248,24 @@ function AllLeads() {
               {row.signal}
             </TableCell>
             <TableCell>
-              <Status tone={STATUS_TONE[row.status] ?? "muted"}>{row.status}</Status>
+              {row.contact ? (
+                <button
+                  type="button"
+                  aria-label={`Open ${row.name} in the CRM`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    openRecord(row.contact?.ref ?? "");
+                  }}
+                  className="rounded-sm underline-offset-[3px] outline-none hover:underline hover:decoration-foreground/40 focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Status tone="neutral">In CRM</Status>
+                </button>
+              ) : (
+                <Status tone={STATUS_TONE[row.status] ?? "muted"}>{row.status}</Status>
+              )}
+            </TableCell>
+            <TableCell className="w-36 text-right @max-2xl:hidden">
+              {!row.contact && <InCrm person={personOf(row)} quiet />}
             </TableCell>
           </Row>
         ))}

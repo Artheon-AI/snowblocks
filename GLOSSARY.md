@@ -67,10 +67,10 @@ The **client** for a terminal, `snowblocks`. Texts for people call it the comman
 A **client**'s remembered link to an **instance**. It can remain on the client after the person signs out. Removing it leaves the **instance** and its **user accounts** intact.
 
 **Block**:
-An independently useful app in a **workspace**. Each app is a block in its own right, whether it is a **native block**, an **external block** or a **custom block**.
+An app in a **workspace**. Each app is a block in its own right, whether it is a **native block**, an **external block** or a **custom block**.
 
 **Native block**:
-A **block** that Snowblocks builds and maintains, such as **Leads** or **CRM**.
+A **block** that Snowblocks builds and maintains, such as **Leads** or **CRM**. A **workspace** has each at most once. Together they are one suite with the CRM as its base. The CRM is always there, and the others are optional. One that is removed stops its work and keeps its data.
 _Avoid_: Official block, built-in block
 
 **External block**:
@@ -99,7 +99,7 @@ A **custom block** that its author has published as a **plugin** for other peopl
 A collection of **blocks** a member groups together in their **personal layout**. A folder changes where that member finds a block and has no effect on access.
 
 **Personal layout**:
-One member's arrangement of the **blocks** they have in a **workspace**. It has two parts: the order and **folders** of the blocks on their rail, and the blocks that are **off the rail**. It follows that member across **clients** and leaves other members' layouts unchanged.
+One member's arrangement of the **blocks** they have in a **workspace**. It has two parts: the order and **folders** of the blocks on their rail, and the blocks that are **off the rail**. It follows that member across **clients** and leaves other members' layouts unchanged. The **CRM** stands above it, in the same place for everyone.
 
 **Off the rail**:
 A **workspace block** that one member took off their own rail stays off it until they put it back. It stays in the **workspace**, and search, links and access to it are as before. A block that the **personal layout** does not mention is new, and stands at the end of the rail, a **personal block** after the others. A personal block is removed and never taken off the rail.
@@ -111,13 +111,29 @@ An installable package that can add one or more **blocks** or extend what an exi
 ## Go-to-market blocks
 
 **Leads**:
-The **block** for finding, researching and qualifying prospects. A prospect can stay in Leads without entering the **CRM**.
+The **block** for finding, researching and qualifying **leads**. It keeps a lead that became a **contact**, with where it came from, and marks it as in the **CRM**.
+
+**Lead**:
+A person or **company** that a team found and has no relationship with yet. After a reply or a booking a lead becomes a **contact**, or when a member decides so.
+_Avoid_: Prospect
 
 **Outreach**:
 The **block** for initiating conversations and following up across email, phone, messaging and social channels. It includes calling and campaign sequences.
 
 **CRM**:
-The **block** for managing relationships, active sales opportunities and customer follow-ups.
+The **block** for managing relationships, **deals** and customer follow-ups. It holds the **contacts** and **companies** that every other **native block** works with. It is in every **workspace**, and nobody removes it or takes it off their rail.
+
+**Contact**:
+Someone outside the team that the team has a relationship with, such as a customer, a partner or somebody who replied. One timeline shows what happened with them in every **native block**.
+_Avoid_: Person
+
+**Company**:
+A business or another organization that **contacts** belong to.
+_Avoid_: Account
+
+**Deal**:
+A possible sale to a **contact** or **company** that a team follows until it is won or lost.
+_Avoid_: Opportunity
 
 **Advertising**:
 The **block** for managing paid campaigns across ad platforms, including budgets, placement and results.

@@ -6,9 +6,7 @@ import { useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { findRecord } from "../../../data";
-import { openRecord } from "../../../nav";
-import { useProto } from "../../../state";
+import { openRecord, useLinked } from "../../../nav";
 import { Button } from "../../../ui/button";
 import { agoLabel, dayAndTime, daysTo, NOW, timeOf } from "../dates";
 import { around, nextStep, openDeals, sortTasks } from "../derive";
@@ -183,8 +181,7 @@ export function MeetingLine({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const ws = useProto((s) => s.ws);
-  const booking = meeting.booking ? findRecord(ws, meeting.booking) : undefined;
+  const [booking] = useLinked([meeting.booking]);
   const company = !rec
     ? recordIn(
         data,

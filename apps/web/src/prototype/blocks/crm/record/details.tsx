@@ -5,11 +5,10 @@ import { useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { findRecord, KNOWN_BLOCKS } from "../../../data";
-import { go, openRecord } from "../../../nav";
+import { KNOWN_BLOCKS } from "../../../data";
+import { go, openRecord, useLinked } from "../../../nav";
 import { typeLabel } from "../../../pages/record-data";
 import { BlockIcon } from "../../../shared/identity";
-import { useProto } from "../../../state";
 import { Button } from "../../../ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../ui/popover";
 import { openWindow, told } from "../actions";
@@ -279,8 +278,7 @@ function Lists({ data, rec }: { data: Data; rec: Rec }) {
 }
 
 function Elsewhere({ rec }: { rec: Rec }) {
-  const ws = useProto((s) => s.ws);
-  const linked = (rec.links ?? []).flatMap((ref) => findRecord(ws, ref) ?? []);
+  const linked = useLinked(rec.links ?? []);
   if (linked.length === 0) return null;
   return (
     <Part title="In other blocks">

@@ -5,9 +5,7 @@ import { useState } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { findRecord } from "../../../data";
-import { openRecord } from "../../../nav";
-import { useProto } from "../../../state";
+import { openRecord, useLinked } from "../../../nav";
 import { Button } from "../../../ui/button";
 import { told } from "../actions";
 import { useConnect } from "../connect/mailbox";
@@ -40,10 +38,9 @@ export function Guests({ data, meeting }: { data: Data; meeting: Meeting }) {
 }
 
 function One({ data, rec, meeting }: { data: Data; rec: Rec; meeting: Meeting }) {
-  const ws = useProto((s) => s.ws);
   const ahead = meeting.start > NOW;
   const [brief, setBrief] = useState(ahead && daysTo(meeting.start) <= 1);
-  const booking = meeting.booking ? findRecord(ws, meeting.booking) : undefined;
+  const [booking] = useLinked([meeting.booking]);
   const notes = Object.values(data.notes).filter((note) => note.meeting === meeting.id);
   return (
     <li className="group/meet flex gap-(--space-4) border-b border-hair py-(--space-3) @max-lg:flex-col @max-lg:gap-1">

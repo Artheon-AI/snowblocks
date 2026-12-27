@@ -272,6 +272,16 @@ export function useBlocks(): Block[] {
   );
 }
 
+/** Records of other blocks by their refs, without those of a block that this workspace leaves out. */
+export function useLinked(refs: (string | undefined)[]): RecordItem[] {
+  const ws = useProto((s) => s.ws);
+  const blocks = useBlocks();
+  return refs.flatMap((ref) => {
+    const record = ref && findRecord(ws, ref);
+    return record && blocks.some((block) => block.id === record.block) ? [record] : [];
+  });
+}
+
 /** The same blocks, split into those on this member's rail and those they took off it. */
 export function useRailBlocks(): { on: Block[]; off: Block[] } {
   const blocks = useBlocks();

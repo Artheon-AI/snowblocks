@@ -116,19 +116,27 @@ export function openDealsBehind(
   filters: Filter[],
   extra: string[] = [],
 ): void {
-  const found = viewsOf(data, "deals").find(
-    (entry) => entry.id === `deals-${view === "ended" ? "won" : view}`,
+  const [pipeline, one] = ["pipeline", view].map((id) =>
+    viewsOf(data, "deals").find((entry) => entry.id === `deals-${id}`),
   );
+  const found = view === "ended" ? pipeline : one;
   if (!found) return;
-  const own = view === "ended" ? [where("stage", "is", ["won", "lost"])] : found.filters;
-  const columns = [...(view === "ended" ? ["stage"] : []), ...extra]
-    .filter((field) => !found.columns.some((column) => column.field === field))
-    .map((field) => ({ field }));
-  const [name, ...rest] = found.columns;
+  const ended = view === "ended";
+  const own = ended ? [where("stage", "is", ["won", "lost"])] : found.filters;
+  const [name, ...rest] = ended
+    ? ["name", "stage", "value", "closed", "company", "owner"].map((field) => ({ field }))
+    : found.columns;
+  const columns = [
+    ...extra
+      .filter((field) => !rest.some((column) => column.field === field))
+      .map((field) => ({ field })),
+    ...rest,
+  ];
   openViewWith(found, {
     layout: "table",
     filters: [...own, ...filters],
-    columns: name ? [name, ...columns, ...rest] : columns,
+    columns: name ? [name, ...columns] : columns,
+    ...(ended ? { sorts: [{ field: "closed", dir: "desc" as const }] } : {}),
     ...(extra.includes("weighted") ? { calcs: { ...found.calcs, weighted: "sum" as const } } : {}),
   });
 }

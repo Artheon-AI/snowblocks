@@ -107,7 +107,7 @@ const Quiet = ({ children }: { children: ReactNode }) => (
 function Months({ months, open }: { months: Month[]; open: Open }) {
   const most = Math.max(1, ...months.map((month) => worth(month.deals)));
   return (
-    <ol className="flex h-52 items-stretch border-b border-hair-3">
+    <ol className="flex min-h-52 flex-1 items-stretch border-b border-hair-3">
       {months.map((month, index) => {
         const sum = worth(month.deals);
         const now = index === months.length - 1;
@@ -200,8 +200,12 @@ function Stages({ data, list, open }: { data: Data; list: Rec[]; open: Open }) {
                   />
                 </span>
               </span>
-              <span className="w-5 shrink-0 text-right text-text-3 tabular-nums">{own.length}</span>
-              <span className="w-18 shrink-0 text-right tabular-nums">{euro(sum)}</span>
+              <span className="w-5 shrink-0 text-right text-text-3 tabular-nums">
+                {own.length || ""}
+              </span>
+              <span className={cn("w-18 shrink-0 text-right tabular-nums", !sum && "text-text-3")}>
+                {sum ? euro(sum) : "–"}
+              </span>
             </button>
           </li>
         );
@@ -434,12 +438,12 @@ function Owners({
   );
 }
 
-function Soon({ data, list }: { data: Data; list: Rec[] }) {
+function Lines({ data, list, day }: { data: Data; list: Rec[]; day: "close" | "closed" }) {
   return (
     <ul className="border-t border-hair">
-      {list.slice(0, 6).map((deal) => {
+      {list.map((deal) => {
         const company = recordIn(data, String(deal.values.company ?? ""));
-        const close = String(deal.values.close);
+        const on = String(deal.values[day] ?? "");
         return (
           <li key={deal.ref} className="border-b border-hair">
             <button
@@ -450,13 +454,13 @@ function Soon({ data, list }: { data: Data; list: Rec[] }) {
               <RecordMark rec={company ?? deal} />
               <span className="min-w-0 flex-1 truncate">{deal.name}</span>
               <span
-                title={fullDate(close)}
+                title={fullDate(on)}
                 className={cn(
                   "shrink-0 tabular-nums",
-                  isLate(close) ? "text-destructive" : "text-text-2",
+                  day === "close" && isLate(on) ? "text-destructive" : "text-text-2",
                 )}
               >
-                {dayLabel(close)}
+                {dayLabel(on)}
               </span>
               <span className="w-18 shrink-0 text-right tabular-nums">
                 {euro(total(deal.values.value))}
@@ -509,6 +513,8 @@ export function Results() {
   const [before, now] = months.slice(-2);
   const said = (month: Month | undefined) =>
     month && month.deals.length ? euro(worth(month.deals)) : "nothing";
+  // One or two bars say less than the deals themselves.
+  const fewMonths = months.filter((month) => month.deals.length > 0).length < 3;
   const ended = all.won.length + all.lost.length;
   const people = memberChoices().filter((one) => recordsHave(resultsOf(data, "").all, one.id));
   return (
@@ -552,20 +558,24 @@ export function Results() {
           </Figures>
         </div>
         <div className="grid gap-x-(--space-10) gap-y-(--space-8) @4xl:grid-cols-2">
-          <Part
-            title="Won by month"
-            aside={
-              ended ? `${euro(worth(months.flatMap((month) => month.deals)))} in a year` : undefined
-            }
-          >
-            {all.won.length ? (
-              <div className="@container pb-6">
+          {fewMonths ? (
+            <Part title="Won">
+              {all.won.length ? (
+                <Lines data={data} list={all.won.slice(0, 7)} day="closed" />
+              ) : (
+                <Quiet>Nothing was won yet.</Quiet>
+              )}
+            </Part>
+          ) : (
+            <Part
+              title="Won by month"
+              aside={`${euro(worth(months.flatMap((month) => month.deals)))} in a year`}
+            >
+              <div className="@container flex flex-1 flex-col pb-6">
                 <Months months={months} open={show} />
               </div>
-            ) : (
-              <Quiet>Nothing was won yet. The first one shows here.</Quiet>
-            )}
-          </Part>
+            </Part>
+          )}
           <Part
             title="Open by stage"
             aside={
@@ -582,7 +592,7 @@ export function Results() {
             )}
             {soon.length > 0 && (
               <Part title="Closing soon" aside="Next 45 days" className="pt-(--space-6)">
-                <Soon data={data} list={soon.slice(0, 4)} />
+                <Lines data={data} list={soon.slice(0, 3)} day="close" />
               </Part>
             )}
           </Part>
@@ -631,20 +641,20 @@ export function Results() {
               </Figures>
             </div>
             <div className="grid gap-x-(--space-10) gap-y-(--space-8) @4xl:grid-cols-2">
-              <Part title="Where deals get lost">
-                {won.length + lost.length ? (
-                  <Where data={data} won={won} lost={lost} open={showPeriod} />
-                ) : (
-                  <Quiet>Nothing was closed in this time.</Quiet>
-                )}
-              </Part>
-              <Part title="Why they were lost">
-                {lost.length ? (
-                  <Why data={data} lost={lost} open={showPeriod} />
-                ) : (
+              {lost.length > 0 ? (
+                <>
+                  <Part title="Where deals get lost">
+                    <Where data={data} won={won} lost={lost} open={showPeriod} />
+                  </Part>
+                  <Part title="Why they were lost">
+                    <Why data={data} lost={lost} open={showPeriod} />
+                  </Part>
+                </>
+              ) : (
+                <Part title="Where deals get lost" className="@4xl:col-span-2">
                   <Quiet>Nothing was lost in this time.</Quiet>
-                )}
-              </Part>
+                </Part>
+              )}
               {!owner && people.length > 1 && (
                 <Part title="By owner" className="@4xl:col-span-2">
                   <Owners data={data} open={open} won={won} lost={lost} show={showPeriod} />

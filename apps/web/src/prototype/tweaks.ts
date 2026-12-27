@@ -1,9 +1,7 @@
-// PROTOTYPE ONLY. The shell and its design are decided, so these only change what you look at: the
-// workspace, the connection, the window, the device, and the two choices a person has in Settings,
-// which are the theme and the look. Each is mirrored to the URL. The first option is the default
-// unless defaultValue is set.
+// Prototype controls mirror each selection in the URL. The first option is the default unless defaultValue is set.
 import { useSyncExternalStore } from "react";
 
+import { iconTweaks } from "./artwork";
 import { store, useProto, type ShellId } from "./state";
 
 export type TweakOption = {
@@ -12,7 +10,7 @@ export type TweakOption = {
   /** Where the option comes from or why it is here. Shown while it is selected. */
   hint?: string;
 };
-export type TweakGroup = "scenario" | "frame";
+export type TweakGroup = "scenario" | "frame" | "icons";
 export type TweakDef = {
   id: string;
   label: string;
@@ -46,6 +44,7 @@ export const SHELLS: ShellMeta[] = [
 ];
 
 export const TWEAKS: TweakDef[] = [
+  ...iconTweaks,
   // ---- Scenario ----
   {
     id: "look",
@@ -64,6 +63,7 @@ export const TWEAKS: TweakDef[] = [
     options: [
       { value: "mix", label: "Six months in" },
       { value: "native", label: "Native only" },
+      { value: "suite", label: "All nine + apps" },
       { value: "external", label: "External only" },
       { value: "one", label: "One block" },
       { value: "first", label: "First visit" },

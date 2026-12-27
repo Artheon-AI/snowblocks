@@ -529,6 +529,19 @@ export const customBlocksFor = (ws: string, scenario: string): Block[] =>
 const pick = (source: Record<string, Block>, ids: string[]): Block[] =>
   ids.flatMap((id) => (source[id] ? [source[id]] : []));
 
+export const iconPaints: Record<string, string> = {
+  crm: "blue",
+  leads: "orange",
+  automations: "violet",
+  outreach: "teal",
+  booking: "green",
+  advertising: "pink",
+  content: "red",
+  knowledge: "amber",
+  projects: "slate",
+};
+export const iconSuite = pick(NATIVE_BLOCKS, Object.keys(iconPaints));
+
 const LABS_NATIVE = pick(NATIVE_BLOCKS, [
   "leads",
   "outreach",
@@ -576,6 +589,8 @@ function advisoryCrmSections(): Section[] {
 export function blocksFor(ws: string, scenario: string): Block[] {
   let blocks = WORKSPACE_BLOCKS[ws] ?? [];
   if (ws === "labs") {
+    if (scenario === "suite")
+      blocks = [...iconSuite, ...pick(APP_BLOCKS, ["stripe", "linear", "notion"])];
     if (scenario === "native") blocks = LABS_NATIVE;
     if (scenario === "external") {
       blocks = pick(APP_BLOCKS, [

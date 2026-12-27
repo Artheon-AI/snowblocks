@@ -125,8 +125,8 @@ export type ProtoState = {
   /** Workspaces somebody renamed. */
   names: Record<string, string>;
   invitations: Record<string, Invitation[]>;
-  /** The states panel is open. */
-  panel: boolean;
+  panel: "states" | "icons" | null;
+  pinnedIcons: Record<string, string> | null;
   /** The rail as the person arranged it, keyed "ws|scenario". Unset means the default. */
   railOrder: Record<string, RailEntry[]>;
   /** Width of the page list in px, once its edge was dragged. Until then the look decides. */
@@ -135,7 +135,7 @@ export type ProtoState = {
   externalDirect: boolean;
 };
 
-const URL_KEYS = ["shell", "ws", "at", "peek", "pm", "record", "set", "o"] as const;
+const URL_KEYS = ["shell", "ws", "at", "peek", "pm", "record", "set", "o", "panel"] as const;
 
 function initialState(): ProtoState {
   return {
@@ -169,7 +169,8 @@ function initialState(): ProtoState {
     members: {},
     names: {},
     invitations: {},
-    panel: false,
+    panel: null,
+    pinnedIcons: null,
     railOrder: {},
     listWidth: null,
     externalDirect: false,
@@ -192,6 +193,7 @@ function readUrl(base: ProtoState): ProtoState {
   const record = q.get("record");
   return {
     ...base,
+    panel: q.get("panel") === "icons" ? "icons" : base.panel === "states" ? "states" : null,
     // A link straight to Get started skips the screen that names the workspace.
     start:
       at === "start" && q.get("scenario") === "first" && !base.start[`${ws}:first`]
@@ -217,6 +219,7 @@ function readUrl(base: ProtoState): ProtoState {
 
 function toSearch(s: ProtoState): string {
   const q = new URLSearchParams();
+  if (s.panel === "icons") q.set("panel", "icons");
   q.set("shell", s.shell);
   q.set("ws", s.ws);
   q.set("at", s.at);

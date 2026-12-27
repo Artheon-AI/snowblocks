@@ -41,7 +41,7 @@ import { Notices } from "./shared/notices";
 import { CommandPalette } from "./shared/palette";
 import { isEmbedded, store, useProto, type ShellId } from "./state";
 import { useAddress } from "./shared/address";
-import { getTweak, setTweak, useDark, useTweak } from "./tweaks";
+import { setTweak, useDark, useTweak } from "./tweaks";
 import { Toaster } from "./ui/sonner";
 import { TooltipProvider } from "./ui/tooltip";
 
@@ -78,6 +78,7 @@ function isTyping(target: EventTarget | null): boolean {
 
 /** Keys shared by the app and the prototype chrome. */
 function usePrototypeKeys() {
+  const dark = useDark();
   useEffect(() => {
     let pendingG = 0;
     const onKey = (event: KeyboardEvent) => {
@@ -119,10 +120,10 @@ function usePrototypeKeys() {
         return;
       }
       if (command || event.altKey || isTyping(event.target)) return;
-      if (event.key === "\\") store.set((s) => ({ panel: !s.panel }));
+      if (event.key === "\\") store.set((s) => ({ panel: s.panel ? null : "states" }));
       // 0 flips the theme, to judge light and dark side by side.
       else if (event.key === "0") {
-        setTweak("theme", getTweak("theme") === "dark" ? "light" : "dark");
+        setTweak("theme", dark ? "light" : "dark");
       } else if (event.key === "/" && store.get().overlay === null) {
         event.preventDefault();
         openSearch();
@@ -138,7 +139,7 @@ function usePrototypeKeys() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [dark]);
 }
 
 /** Things that happen "to" the person and are announced the same way in every shell. */

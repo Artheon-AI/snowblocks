@@ -46,6 +46,7 @@ import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 
+import { useArtwork } from "../artwork";
 import type { Block } from "../data";
 import {
   everyoneHas,
@@ -106,13 +107,10 @@ import {
 
 // ---------------------------------------------------------------- colour
 
-/**
- * A tile carries its block's hue, and theme.css paints it in the nearest palette colour.
- * A stand-in: each block is meant to get artwork of its own, the way a Discord server has an icon.
- */
-
 /** The logo of the app it opens, a block's icon, or the first letter of its name. */
 function Glyph({ block, small = false }: { block: Block; small?: boolean }) {
+  const art = useArtwork(block, small);
+  if (art) return art;
   const app = logoAppOf(block);
   if (app) return <Logo app={app} />;
   const Icon = block.icon;

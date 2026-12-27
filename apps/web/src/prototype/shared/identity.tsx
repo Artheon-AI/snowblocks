@@ -5,6 +5,7 @@ import type { CSSProperties } from "react";
 import { cn } from "@/lib/utils";
 
 import { appOf, logoOf, SQUARE, type App } from "../apps";
+import { useArtwork } from "../artwork";
 import type { Block, Workspace } from "../data";
 
 /** The palette, in hue order. A block, folder or workspace is painted in one of these. */
@@ -107,6 +108,20 @@ export function BlockIcon({
   size?: keyof typeof BOX;
   className?: string;
 }) {
+  const art = useArtwork(block, variant === "plain");
+  if (art)
+    return (
+      <span
+        aria-hidden
+        className={cn(
+          "grid shrink-0 place-items-center",
+          variant === "plain" ? "size-4 rounded-(--r-xs)" : BOX[size],
+          className,
+        )}
+      >
+        {art}
+      </span>
+    );
   const app = logoAppOf(block);
   const Icon = block.icon;
   const letter = Array.from(block.name)[0]?.toUpperCase();

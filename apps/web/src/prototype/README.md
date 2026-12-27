@@ -4,6 +4,15 @@ Run `just prototype` and open [the prototype](http://127.0.0.1:5173/prototype). 
 
 The shell borrows its layout from Discord. Blocks stand in a rail where Discord puts servers, and a block's pages fill the list where Discord puts channels. Home and Inbox are fixed at the top of that rail, your account at its foot, and the blocks scroll between them. Get started joins Home and Inbox above Home until the workspace is ready. They are pages of their own, with no page list. The title bar holds Back, Forward and search, then the tabs, with the address and Help at the right. That is the bar of Discord's desktop app, which the web app we mapped does not have.
 
+## Compare block icons
+
+Open [all nine blocks beside external apps](http://127.0.0.1:5173/prototype?panel=icons&scenario=suite&icons=redraw-1) or choose **Icons** in the bottom bar. The studies are provisional. **Original** restores the line glyphs.
+
+- Pick A for abstract logos, B for stencils or G for signs. **All sets** shows the same direction across the drawings, redraws, Icon Design studies and adapted packs. Use the arrows to step through sets. The left and right keys also work with focus in this panel.
+- **Appearance** changes the shared treatment. Neutral plates follow the theme. White stays white. Pick a block in either preview strip to change its colour. **0** switches themes.
+- **Pin look** remembers the icon settings while this page is open. **Swap** exchanges them with the current settings without changing the workspace. Copy the address to share the current look.
+- Each adapted set links to its credits. The source and licence of each pack are in its own folder under [block-icons](../../public/block-icons).
+
 ## The live app and what comes next
 
 What exists on `main` looks, reads and behaves the same here. When the live app changes, change the prototype too. The live app wins, unless a decision here is newer and the app has not caught up. Vocabulary follows the glossary, and the roles are Owner, Admin, Editor and Viewer.
@@ -141,4 +150,4 @@ The browser renders the app in its own frame so device sizes affect dialogs and 
 
 The shell lives in `shells/`: `rail.tsx` lays out the frame and the phone's drawer, `rail-tiles.tsx` draws the rail, `rail-drag.tsx` moves its tiles, `rail-list.tsx` the page list, `rail-chrome.tsx` the title bar and the account, and `rail-model.ts` holds rail order, folders and page headings. Home lives in `pages/home.tsx`, the Inbox in `pages/inbox.tsx`, search in `shared/palette.tsx` and notices in `shared/notices.tsx`. The screens before the shell are `pages/entry*.tsx`, the settings pages `pages/settings*.tsx`, and the forms and questions about one block `pages/block-forms.tsx`. The known apps are in `apps.ts` and their logos in `logos/`, with the source of each. The window behind the plus is `pages/add-window.tsx`, `pages/adding.tsx` holds what it offers and `pages/choose-blocks.tsx` the two windows of Get started. All three are drawn with `pages/shelf.tsx`, which holds the window, the grid, the tiles, their marks and the Back arrow. The line about each kind of block is in `shared/about-apps.tsx` and `shared/about-blocks.ts`. Forms and questions share the windows in `shared/form-window.tsx`. The shell renders `Content` from `shared/content.tsx` once. Use the actions in `nav.ts` for navigation. Keep sample data synthetic and use the local shadcn components and the theme's tokens. Write no colour, radius or shadow by hand in a component, and never ask which look is on: read a token.
 
-`tweaks.ts` holds the states above and mirrors each one to the URL. Nothing is open now. An open question gets a group of its own, and once it is decided, the other options and the tweak are deleted. Theme and look are choices the product keeps.
+`tweaks.ts` holds the states above and mirrors each one to the URL. The Icons panel is comparing the artwork for native blocks. An open question gets a group of its own, and once it is decided, the other options and the tweak are deleted. Theme and look are choices the product keeps.

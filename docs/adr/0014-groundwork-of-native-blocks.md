@@ -1,0 +1,57 @@
+# 14. How native blocks keep their records and work together
+
+Date: 2026-12-27. Status: accepted.
+
+## Context
+
+[ADR 13](0013-one-suite-on-the-crm.md) makes the native blocks one suite with the CRM as its base. This record says how that works underneath: where records live, how blocks tell each other what happened, and what a person can take back.
+
+None of it is built. Each part arrives with the first feature that uses it, so it is tried on something real, and it can change with what we learn.
+
+## Decision
+
+**Every block uses the same sync engine.** Changes show at once and reach everyone who has them open. The engine learns to hold lists of any size with the first screens of the CRM, and later keeps contacts, companies and deals on the device. [Shared data](../shared-data.md#when-there-is-a-lot-of-it) describes both steps.
+
+**A lead and its contact are two linked records.** Leads keeps what was found, with its source. The CRM keeps the contact. When a lead becomes a contact, the CRM finds or creates the contact, and the lead points to it from then on and shows its current details. Nothing is copied back and forth.
+
+**Our fields are columns, and a team's own fields sit beside them.** The values of its own fields are in one JSON column of the record, and one table describes the fields. Every block does it the same way. A team cannot make its own kinds of records yet.
+
+**An email address or a LinkedIn profile says who somebody is.** A person can have several addresses, and each belongs to one contact or company. A company is found by its web domain, never by that of a free mail service. The same phone number or name only suggests a duplicate.
+
+**What a person typed wins.** Information that arrives by itself fills empty fields and updates what the same source wrote before. Someone who starts an import can choose to overwrite.
+
+**Blocks call the CRM directly, because it is always there.** Everything else that happens is saved as a fact, such as "a reply arrived", together with the change itself. One list in the code says what follows from each fact, and the compiler complains when a new one is missing there. Each reaction is a job of its own that can be tried again. Automations start from the same facts. Outreach also checks for a reply or an opt-out right before each message goes out.
+
+**Work in the background waits in a table in PostgreSQL.** An instance needs no other service for it.
+
+**The timeline of a contact points to records.** Each block keeps the content, so a message or a meeting exists once and its own rules of access apply.
+
+**A block has its own folder and stays out of the others.** It has a part in Rust and a part for the web client, and a check stops it from reaching into the code of another block. Its settings are saved for each workspace.
+
+| Alternative | Why not |
+| --- | --- |
+| A ready-made sync engine, such as Zero | One more service for everyone who hosts Snowblocks, and no edits while offline |
+| One record for a person, as a lead and as a contact | Thousands of strangers in every list, search and permission of the CRM, or a filter that nobody may forget |
+| Two copies of a person that keep each other up to date | They come to differ, and nobody knows which one is right |
+| A table or a column for each field that a team adds | The database changes while people work, in every workspace differently |
+| Each block listens for the others by itself | Nobody can see in one place what a reply sets off |
+
+## Taking something back
+
+The history of a record names the person, agent, import or block behind each change.
+
+- **A change** can be undone, one or a whole bulk edit or import at a time. What somebody changed since stays.
+- **Merging** keeps one record, and links to the other lead there. A preview shows which values win, and a filled value beats an empty one. There is no button to take a merge apart. We keep what the records were, so that it can be repaired by hand.
+- **Deleting** moves a record to the trash for 30 days. The same person can be added again meanwhile. "Erase now" is for privacy requests. It removes the person from every block at once, and keeps only the address of someone who opted out, so that nobody writes to them again.
+
+When two people change the same field, the second one sees both values and chooses, as today.
+
+A block that comes back after it was removed holds overdue messages until someone has looked at them. A reply or an opt-out counts also while the block is off.
+
+## Consequences
+
+- Everyone in the workspace sees all records of the CRM. Who may read synced email is decided with the Inbox.
+- The first records of the CRM set the pattern for all blocks. They need a version on every record, an ID that is never used again, and one way to save each kind of record. Those are hard to add later.
+- Lists, imports and searches work in pages and batches, so that a workspace can grow to millions of records. We do not test or tune for that size yet.
+- A lead that became a contact needs its link in every list that shows it. If most leads became contacts, or lists of leads were small, one record would be simpler and we would look at it again.
+- A conversation in Outreach is with a lead or a contact, and is the one place that has to handle both.

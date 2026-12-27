@@ -137,16 +137,18 @@ A page needs no code of its own for any of these. It has to use the two files ab
 
 ## When there is a lot of it
 
-A workspace has one position for all its changes, and a page holds the whole list. That fits what people make by hand and everyone has on screen. 100 blocks are about 15 KB. It does not fit messages, orders or anything a machine writes, for three reasons: changes in a workspace are written one at a time, each one wakes everyone who has it open, and a page that is more than 200 changes behind reads everything again.
+The sync engine is for the records of every block, as [ADR 3](adr/0003-synchronize-working-data.md) says. Today it only knows lists that a page holds whole, with one position for all changes in a workspace. 100 blocks are about 15 KB. Contacts, leads and messages do not fit that yet, for three reasons: changes in a workspace are written one at a time, each one wakes everyone who has it open, and a page that is more than 200 changes behind reads everything again.
 
-Such records stay on the server:
+So the engine grows with the CRM, in two steps. None of it is built.
 
-- The page asks for what it shows, a page at a time. Searching, sorting, filtering and counting happen in PostgreSQL, with the same check of access in the same statement.
-- They do not take positions in the workspace. Only what belongs in the rail, on Home or in the tabs of everyone does.
-- This device keeps none of them.
-- An edit still names its operation and the version it was made from.
+**First, lists of any size.** This comes with the first screens of the CRM.
 
-How a page of such records hears of changes is not built. Decide it with the first block that needs it, and measure it there.
+- The page holds each record once, whichever lists show it, and has those that are open or about to be. Searching, sorting, filtering and counting happen in PostgreSQL, with the same check of access in the same statement.
+- An edit shows at once and follows the same rules as today. It names its operation, the version it was made from and the values it replaces.
+- An open list follows the changes of others, and holds still while someone selects or edits in it.
+- Every kind of record has one way to be saved, for people, agents, imports and automations. A save does not lock the workspace, and an import saves in batches that each announce themselves once.
+
+**Later, a copy on the device** of what stays small enough, such as contacts, companies and deals. Lists then open at once, also on a bad connection. Leads, messages and timelines stay with the server, except for what was opened. Measure with the real CRM before building it.
 
 ## Prove it
 

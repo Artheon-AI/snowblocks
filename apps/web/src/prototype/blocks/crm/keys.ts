@@ -86,11 +86,12 @@ export function useCrmKeys(section: string): void {
         done();
         tell("email");
       } else if (
-        (key === "j" || key === "k" || event.key.startsWith("Arrow")) &&
         !onRecord &&
-        document.activeElement === document.body
+        (document.activeElement === document.body
+          ? key === "j" || key === "k" || event.key.startsWith("Arrow")
+          : (key === "j" || key === "k") && !document.activeElement?.closest("main"))
       ) {
-        // Nothing has the focus yet, so the first row or card gets it.
+        // Nothing on the page has the focus yet, so the first row or card gets it.
         const first = document.querySelector<HTMLElement>(
           "main [role=grid], main [data-card], main [data-task-row]",
         );

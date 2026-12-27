@@ -19,7 +19,7 @@ import {
 
 import { cn } from "@/lib/utils";
 
-import { openRecord, useDevice } from "../../nav";
+import { closePeek, openRecord, useDevice } from "../../nav";
 import { useProto } from "../../state";
 import { Checkbox } from "../../ui/checkbox";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../../ui/context-menu";
@@ -320,6 +320,7 @@ function Grid({
       done();
       if (far) setFar(null);
       else if (ticked?.size) onTick?.(new Set());
+      else if (peek) closePeek();
       else setActive(null);
       return;
     }

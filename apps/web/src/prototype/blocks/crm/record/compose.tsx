@@ -255,6 +255,16 @@ export function Compose({
         event.preventDefault();
         send();
       }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.defaultPrevented) return;
+        event.preventDefault();
+        event.stopPropagation();
+        // What is written stays in sight. An empty one goes away.
+        const now = drafts.get(key) ?? draft;
+        if (now.body.trim() || now.subject.trim() || now.files.length > 0)
+          (event.target as HTMLElement).blur();
+        else close();
+      }}
       onDragOver={(event) => {
         event.preventDefault();
         event.stopPropagation();

@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { cn } from "@/lib/utils";
 
 import { openRecord } from "../../nav";
+import { Segmented } from "../../pages/settings-parts";
 import { Button } from "../../ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover";
 import { told } from "./actions";
@@ -99,30 +100,18 @@ export function Tasks() {
       >
         <div className="mx-auto flex max-w-4xl flex-col px-(--space-4) pb-24 @lg:px-10">
           <div className="flex items-center gap-1 py-(--space-3)">
-            <span role="group" aria-label="Whose tasks" className="flex gap-1">
-              {(
-                [
-                  ["mine", "Yours"],
-                  ["all", "Everyone’s"],
-                ] as const
-              ).map(([id, name]) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={whose === id}
-                  onClick={() => {
-                    setWhose(id);
-                    setPicked([]);
-                  }}
-                  className={cn(
-                    "h-(--ctl-sm) rounded-lg px-2.5 text-text-2 outline-none hover:bg-(--wash-hover) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-                    whose === id && "bg-(--wash-on) font-medium text-foreground",
-                  )}
-                >
-                  {name}
-                </button>
-              ))}
-            </span>
+            <Segmented
+              label="Whose tasks"
+              value={whose}
+              onChange={(next) => {
+                setWhose(next === "all" ? "all" : "mine");
+                setPicked([]);
+              }}
+              options={[
+                { value: "mine", label: "Yours" },
+                { value: "all", label: "Everyone’s" },
+              ]}
+            />
             <Button
               variant="ghost"
               size="icon-sm"

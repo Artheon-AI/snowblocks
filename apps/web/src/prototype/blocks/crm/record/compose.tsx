@@ -189,7 +189,6 @@ export function Compose({
   close,
   reopen,
   autoFocus = true,
-  bare = false,
   className,
 }: {
   data: Data;
@@ -201,8 +200,6 @@ export function Compose({
   /** It came back, because somebody took the sending back. */
   reopen: () => void;
   autoFocus?: boolean;
-  /** Without a frame of its own, where it stands in one. */
-  bare?: boolean;
   className?: string;
 }) {
   const key = keyOf(rec, thread);
@@ -275,8 +272,7 @@ export function Compose({
         attach(event.dataTransfer.files);
       }}
       className={cn(
-        "@container flex min-w-0 flex-col",
-        !bare && "rounded-lg border border-hair-2 bg-card shadow-(--sh-card)",
+        "@container flex min-w-0 flex-col rounded-lg border border-hair-2 bg-card shadow-(--sh-card)",
         className,
       )}
     >

@@ -50,13 +50,10 @@ export function filesOf(data: Data, rec: Rec): Line[] {
 export function Files({
   data,
   rec,
-  title,
   onThread,
 }: {
   data: Data;
   rec: Rec;
-  /** In a column of its own it has a heading. */
-  title?: string;
   onThread: (thread: string) => void;
 }) {
   const files = filesOf(data, rec);
@@ -87,31 +84,19 @@ export function Files({
         add(event.dataTransfer.files);
       }}
       className={cn(
-        "@container flex flex-col rounded-lg",
-        !title && "min-h-40",
+        "@container flex min-h-40 flex-col rounded-lg",
         over && "bg-(--wash) outline-2 outline-offset-4 outline-ring outline-dashed",
       )}
     >
       <div className="flex min-h-(--ctl-sm) items-center justify-between pb-(--space-2)">
-        {title ? (
-          <h3 className="font-semibold">{title}</h3>
-        ) : (
-          <span className="text-text-2">
-            {files.length === 0
-              ? "No files yet"
-              : `${String(files.length)} ${files.length === 1 ? "file" : "files"}`}
-          </span>
-        )}
-        <Button
-          data-changes
-          variant={title ? "ghost" : "outline"}
-          size={title ? "icon-xs" : "sm"}
-          aria-label="Add a file"
-          title={title && "Add a file"}
-          onClick={() => input.current?.click()}
-        >
+        <span className="text-text-2">
+          {files.length === 0
+            ? "No files yet"
+            : `${String(files.length)} ${files.length === 1 ? "file" : "files"}`}
+        </span>
+        <Button data-changes variant="outline" size="sm" onClick={() => input.current?.click()}>
           <Upload data-icon="inline-start" />
-          {!title && "Add a file"}
+          Add a file
         </Button>
         <input
           ref={input}
@@ -125,17 +110,13 @@ export function Files({
         />
       </div>
       {files.length === 0 ? (
-        title ? (
-          <p className="text-text-3">Drop a file here</p>
-        ) : (
-          <button
-            type="button"
-            onClick={() => input.current?.click()}
-            className="grid min-h-32 place-items-center rounded-lg border border-dashed border-hair-2 text-text-2 outline-none hover:bg-(--wash) focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            Drop a file here, or choose one
-          </button>
-        )
+        <button
+          type="button"
+          onClick={() => input.current?.click()}
+          className="grid min-h-32 place-items-center rounded-lg border border-dashed border-hair-2 text-text-2 outline-none hover:bg-(--wash) focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          Drop a file here, or choose one
+        </button>
       ) : (
         <ul className="border-t border-hair">
           {files.map((file) => {

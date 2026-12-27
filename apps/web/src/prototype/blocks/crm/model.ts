@@ -275,6 +275,8 @@ export type Config = {
   fields: Record<Kind, Field[]>;
   /** The view a page opens with, when somebody chose one. */
   first?: Record<PageId, string>;
+  /** The views of a page in the order somebody gave them. */
+  viewOrder?: Record<PageId, string[]>;
   /** Views the CRM came with and somebody deleted. */
   gone?: string[];
   /** Pairs that look alike and are not the same, as "company:a company:b". */

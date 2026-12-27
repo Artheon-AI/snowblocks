@@ -1,24 +1,13 @@
-// PROTOTYPE ONLY. What the CRM puts in the header of a page: the open view beside its title, and
-// on a record's page how far it is in the row it was opened from.
+// PROTOTYPE ONLY. What the CRM puts in the header of a page: on a record how far it is in the
+// row it was opened from.
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { useMemo } from "react";
 
 import { go, openRecord } from "../../nav";
 import { useProto } from "../../state";
-import { useTweak } from "../../tweaks";
 import { Button } from "../../ui/button";
-import { isEmpty } from "./connect/setup";
-import { isOpen, kindOf, KIND_NAME, recordIn, recordsOf, useCrm, type PageId } from "./model";
+import { isOpen, kindOf, KIND_NAME, recordIn, recordsOf, useCrm } from "./model";
 import { useTrail } from "./trail";
-import { ViewMenu } from "./views";
-
-/** The views, unless they stand over the table or in the page list. */
-export function HeaderViews({ page }: { page: PageId }) {
-  const inHeader = useTweak("crmViews") === "menu";
-  const has = ["companies", "contacts", "deals"].includes(page) || page.startsWith("list-");
-  const first = isEmpty(useCrm());
-  return inHeader && has && !first ? <ViewMenu page={page} /> : null;
-}
 
 const isOurs = (ref: string) => /^(company|person|deal):/.test(ref);
 

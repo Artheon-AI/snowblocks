@@ -7,7 +7,7 @@ import { Component, createContext, lazy, Suspense, useContext, type ReactNode } 
 
 import { cn } from "@/lib/utils";
 
-import { HeaderViews, Stepper } from "../blocks/crm/header";
+import { Stepper } from "../blocks/crm/header";
 import { findRecord, type Block } from "../data";
 import {
   closePeek,
@@ -279,7 +279,6 @@ function BlockPage({ place }: { place: Extract<Place, { kind: "block" }> }) {
                 : []
         }
         title={record ? record.title : (section?.name ?? block.name)}
-        inline={crm && !record ? <HeaderViews page={section?.id ?? ""} /> : undefined}
       >
         {record ? crm && <Stepper of={record.ref} page /> : !(crm && phone) && <ViewDefaultMenu />}
       </PageHeader>

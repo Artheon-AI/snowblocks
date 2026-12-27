@@ -591,7 +591,6 @@ function Previewed() {
   const blocks = useBlocks();
   const entries = useEntries();
   const crm = useCrm();
-  const look = useTweak("crmSearch");
   const place = usePlace();
   const [query, setQuery] = useState(takeSearchSeed);
   const [active, setActive] = useState("");
@@ -739,15 +738,6 @@ function Previewed() {
     </CommandItem>
   );
 
-  const chips = (
-    <>
-      {filters.map((one) => (
-        <Chip key={one.id} on={filter.id === one.id} onClick={() => setOnly(one.id)}>
-          {one.name}
-        </Chip>
-      ))}
-    </>
-  );
   const blockMenu = (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -811,13 +801,7 @@ function Previewed() {
           value={query}
           onValueChange={setQuery}
           placeholder={
-            target
-              ? "What do you want to do?"
-              : inBlock
-                ? look === "chip"
-                  ? "Search"
-                  : `Search ${inBlock.name}`
-                : `Search ${workspace.name}`
+            target ? "What do you want to do?" : inBlock ? "Search" : `Search ${workspace.name}`
           }
           className="h-full min-w-0 flex-1"
         >
@@ -827,7 +811,6 @@ function Previewed() {
               {target.name}
             </InField>
           ) : (
-            look === "chip" &&
             inBlock && (
               <InField
                 label={`Search everywhere, not only ${inBlock.name}`}
@@ -839,30 +822,6 @@ function Previewed() {
             )
           )}
         </BigField>
-        {look === "switch" && !target && start === "crm" && (
-          <div
-            role="radiogroup"
-            aria-label="Search in"
-            className="flex rounded-lg bg-(--wash) p-0.5"
-          >
-            {[
-              ["crm", "CRM"],
-              ["any", "Everywhere"],
-            ].map(([id = "", name]) => (
-              <button
-                key={id}
-                type="button"
-                role="radio"
-                aria-checked={within === id}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => setWithin(id)}
-                className="h-(--ctl-sm) rounded-md px-2.5 text-text-2 aria-checked:bg-panel aria-checked:font-medium aria-checked:text-foreground aria-checked:shadow-(--sh-card)"
-              >
-                {name}
-              </button>
-            ))}
-          </div>
-        )}
         <Button
           variant="ghost"
           size="icon-sm"
@@ -883,32 +842,16 @@ function Previewed() {
           <X />
         </Button>
       </div>
-      {look === "line" && !target && (
-        // Where it looks, and there what for. It is always in view, also before anything is typed.
-        <div className="flex h-(--strip-h) shrink-0 items-center gap-0.5 overflow-x-auto border-b px-(--space-3) no-scrollbar">
-          {blocks.some((block) => block.id === "crm") && (
-            <Chip on={inCrm} onClick={() => setWithin("crm")}>
-              CRM
-            </Chip>
-          )}
-          <Chip on={within === "any"} onClick={() => setWithin("any")}>
-            Everywhere
-          </Chip>
-          <span aria-hidden className="mx-1.5 h-4 w-px shrink-0 bg-hair-2" />
-          {filters.map((one) => (
-            <Chip key={one.id} on={filter.id === one.id} onClick={() => setOnly(one.id)}>
-              {one.name}
-            </Chip>
-          ))}
-          {!inCrm && blockMenu}
-        </div>
-      )}
       <div className="flex h-[min(56dvh,24rem)] min-h-0 max-sm:h-auto max-sm:flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Filters wait until there is something to filter. */}
-          {look !== "line" && searching && !target && (
+          {searching && !target && (
             <div className="flex shrink-0 items-center gap-0.5 overflow-x-auto px-2 pt-(--space-2) no-scrollbar">
-              {chips}
+              {filters.map((one) => (
+                <Chip key={one.id} on={filter.id === one.id} onClick={() => setOnly(one.id)}>
+                  {one.name}
+                </Chip>
+              ))}
               {!inCrm && blockMenu}
             </div>
           )}

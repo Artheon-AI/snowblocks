@@ -137,24 +137,29 @@ function lastOne(data: Data, rec: Rec, near: Around): Figure {
 }
 
 /** What somebody has to know in ten seconds, each a press away from where it comes from. */
-export function Figures({
+function Figures({
   data,
   rec,
+  beside,
   onTab,
 }: {
   data: Data;
   rec: Rec;
+  beside: boolean;
   onTab: (tab: string) => void;
 }) {
   const near = around(data, rec.ref);
-  const cells = [
-    moneyFigure(data, rec),
-    lastFigure(data, near),
-    nextFigure(near),
-    lastOne(data, rec, near),
-  ];
+  const contact = [lastFigure(data, near), nextFigure(near)];
+  // The value of a deal and its expected close are details, which are in sight on a wide page.
+  const short = beside && rec.kind === "deal";
+  const cells = short ? contact : [moneyFigure(data, rec), ...contact, lastOne(data, rec, near)];
   return (
-    <div className="grid shrink-0 grid-cols-2 gap-px overflow-hidden rounded-lg border border-hair bg-(--line) bg-clip-padding @2xl:grid-cols-4">
+    <div
+      className={cn(
+        "grid shrink-0 grid-cols-2 gap-px overflow-hidden rounded-lg border border-hair bg-(--line) bg-clip-padding",
+        !short && "@2xl:grid-cols-4",
+      )}
+    >
       {cells.map((cell) => {
         const { tab } = cell;
         const inside = (
@@ -219,11 +224,14 @@ function Said({ data, rec, onReply }: { data: Data; rec: Rec; onReply: (thread: 
 export function Overview({
   data,
   rec,
+  beside,
   onTab,
   onReply,
 }: {
   data: Data;
   rec: Rec;
+  /** The details stand beside it. */
+  beside: boolean;
   onTab: (tab: string) => void;
   /** Opens a conversation where it can be answered. */
   onReply: (thread: string) => void;
@@ -235,7 +243,7 @@ export function Overview({
   const shown = (open.length ? open : deals).slice(0, 3);
   return (
     <div className="flex flex-col gap-(--space-7)">
-      <Figures data={data} rec={rec} onTab={onTab} />
+      <Figures data={data} rec={rec} beside={beside} onTab={onTab} />
       <Said data={data} rec={rec} onReply={onReply} />
       <Part
         title={rec.kind === "deal" ? "Next steps" : "To do"}

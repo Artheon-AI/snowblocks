@@ -201,6 +201,16 @@ export function RecordsPage({
     setTicked(next);
   };
 
+  const rowMenu = (some: Row[]) => (
+    <RowMenu
+      data={data}
+      kind={kind}
+      rows={some}
+      listId={list?.id}
+      clear={() => setTicked(new Set())}
+    />
+  );
+
   // For these two views nothing to show is the good news.
   const allGood = state.dirty
     ? undefined
@@ -271,7 +281,9 @@ export function RecordsPage({
           id={`${page}/${lanePath}`}
           label={label}
           lanes={lanes}
-          card={(row) => <RecordCard row={row} columns={view.columns} group={lanePath} />}
+          card={(row) => (
+            <RecordCard row={row} columns={view.columns} group={lanePath} menu={rowMenu([row])} />
+          )}
           sorted={view.sort.length > 0}
           order={rows}
           ticked={ticked}
@@ -318,15 +330,7 @@ export function RecordsPage({
           ticked={ticked}
           onTick={setTicked}
           found={found}
-          menu={(some) => (
-            <RowMenu
-              data={data}
-              kind={kind}
-              rows={some}
-              listId={list?.id}
-              clear={() => setTicked(new Set())}
-            />
-          )}
+          menu={rowMenu}
           after={
             list ? (
               <AddToListLine list={list} />

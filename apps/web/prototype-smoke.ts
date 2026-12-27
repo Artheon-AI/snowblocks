@@ -73,7 +73,6 @@ for (const [where, set] of [
 }
 for (const mail of ["lost", "off", "unset"]) cases.push(`at=b/crm/companies&crmMail=${mail}`);
 cases.push("at=b/crm/companies&crmData=empty", "at=b/crm/companies&crmData=empty&device=phone");
-for (const look of ["line", "switch"]) cases.push(`at=b/crm/companies&o=palette&crmSearch=${look}`);
 cases.push("at=b/crm/companies&peek=company:halden&o=palette&theme=dark");
 cases.push("at=home&o=palette&device=phone");
 for (const set of [

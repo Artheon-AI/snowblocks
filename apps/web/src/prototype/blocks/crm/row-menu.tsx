@@ -1,7 +1,6 @@
 // PROTOTYPE ONLY. What a right press on a row offers, for that row or for all that are ticked.
-import { Copy, ExternalLink, GitMerge, ListPlus, ListX, PanelRight, Trash2 } from "lucide-react";
+import { Copy, GitMerge, ListPlus, ListX, Trash2 } from "lucide-react";
 
-import { openRecord } from "../../nav";
 import {
   ContextMenuGroup,
   ContextMenuItem,
@@ -13,6 +12,7 @@ import {
 import { deleteAll, openWindow, told } from "./actions";
 import type { Row } from "./derive";
 import { addToList, KIND_NAME, removeFromList, type Data, type Kind } from "./model";
+import { OpenItems } from "./open-items";
 
 export function RowMenu({
   data,
@@ -39,12 +39,7 @@ export function RowMenu({
       {single && (
         <>
           <ContextMenuGroup>
-            <ContextMenuItem onClick={() => openRecord(first.rec.ref, { force: "page" })}>
-              <ExternalLink /> Open
-            </ContextMenuItem>
-            <ContextMenuItem onClick={() => openRecord(first.rec.ref, { force: "peek" })}>
-              <PanelRight /> Open beside
-            </ContextMenuItem>
+            <OpenItems of={first.rec.ref} />
             <ContextMenuItem
               onClick={() =>
                 void navigator.clipboard?.writeText(first.rec.name).catch(() => undefined)
@@ -53,7 +48,7 @@ export function RowMenu({
               <Copy /> Copy name
             </ContextMenuItem>
           </ContextMenuGroup>
-          <ContextMenuSeparator />
+          <ContextMenuSeparator data-changes />
         </>
       )}
       <ContextMenuGroup>
@@ -85,7 +80,7 @@ export function RowMenu({
           </ContextMenuItem>
         )}
       </ContextMenuGroup>
-      <ContextMenuSeparator />
+      <ContextMenuSeparator data-changes />
       <ContextMenuGroup>
         {list && (
           <ContextMenuItem

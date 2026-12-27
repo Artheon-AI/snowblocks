@@ -1,5 +1,5 @@
-// PROTOTYPE ONLY. What can be done with a saved view. The menu beside the title, the tabs and the
-// page list all offer the same.
+// PROTOTYPE ONLY. What can be done with a saved view. The open tab has it under its
+// name, and every tab under a right press.
 import { Copy, Eye, EyeOff, PencilLine, Pin, Trash2 } from "lucide-react";
 
 import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator } from "../../ui/dropdown-menu";
@@ -28,6 +28,19 @@ function removeView(view: View): void {
   const first = firstOf(view.page);
   if (first) rememberView(view.page, first.id);
   told(`${view.name} is deleted`, id, "Everything it showed is still here.");
+}
+
+/** Put a view elsewhere among the tabs, for everyone. The page still opens with the one it did. */
+export function moveView(page: string, id: string, to: number): void {
+  const ids = viewsOf(crm(), page).map((view) => view.id);
+  const next = ids.filter((one) => one !== id).toSpliced(to, 0, id);
+  if (next.join() === ids.join()) return;
+  const { first, viewOrder } = crm().config.all;
+  const opens = firstOf(page);
+  setConfig("Moved a view", {
+    viewOrder: { ...viewOrder, [page]: next },
+    ...(opens ? { first: { ...first, [page]: opens.id } } : {}),
+  });
 }
 
 /** For the content of a menu. `view` is the saved one. */
@@ -72,7 +85,7 @@ export function ViewActions({ view, only }: { view: View; only: boolean }) {
           {mine ? <Eye /> : <EyeOff />} {mine ? "Share with everyone" : "Only for me"}
         </DropdownMenuItem>
       </DropdownMenuGroup>
-      <DropdownMenuSeparator />
+      <DropdownMenuSeparator data-changes={mine ? undefined : true} />
       <DropdownMenuGroup>
         <DropdownMenuItem
           data-changes={mine ? undefined : true}

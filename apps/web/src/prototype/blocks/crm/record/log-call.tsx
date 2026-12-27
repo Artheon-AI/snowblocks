@@ -21,13 +21,11 @@ export function LogCall({
   data,
   rec,
   close,
-  bare = false,
   className,
 }: {
   data: Data;
   rec: Rec;
   close: () => void;
-  bare?: boolean;
   className?: string;
 }) {
   const [what, setWhat] = useState<"call" | "meeting">("call");
@@ -72,8 +70,7 @@ export function LogCall({
         save();
       }}
       className={cn(
-        "flex min-w-0 flex-col",
-        !bare && "rounded-lg border border-hair-2 bg-card shadow-(--sh-card)",
+        "flex min-w-0 flex-col rounded-lg border border-hair-2 bg-card shadow-(--sh-card)",
         className,
       )}
     >

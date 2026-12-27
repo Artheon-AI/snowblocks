@@ -106,35 +106,6 @@ export const TWEAKS: TweakDef[] = [
     ],
   },
   {
-    id: "crmRecord",
-    label: "Record page",
-    group: "crm",
-    options: [
-      { value: "left", label: "Details left" },
-      { value: "right", label: "Details right" },
-      { value: "middle", label: "Conversation in the middle" },
-    ],
-  },
-  {
-    id: "crmViews",
-    label: "Saved views",
-    group: "crm",
-    options: [
-      { value: "menu", label: "Menu beside the title" },
-      { value: "tabs", label: "Tabs over the table" },
-      { value: "pages", label: "In the page list" },
-    ],
-  },
-  {
-    id: "crmCard",
-    label: "Deal card",
-    group: "crm",
-    options: [
-      { value: "calm", label: "Calm" },
-      { value: "full", label: "Full" },
-    ],
-  },
-  {
     id: "crmMail",
     label: "Mailbox",
     group: "crm",
@@ -153,16 +124,6 @@ export const TWEAKS: TweakDef[] = [
       { value: "places", label: "You and Workspace" },
       { value: "page", label: "One page" },
       { value: "blocks", label: "In each block" },
-    ],
-  },
-  {
-    id: "crmSearch",
-    label: "Search inside the CRM",
-    group: "crm",
-    options: [
-      { value: "chip", label: "Chip in the field" },
-      { value: "line", label: "Line of places under it" },
-      { value: "switch", label: "Switch at the end" },
     ],
   },
 

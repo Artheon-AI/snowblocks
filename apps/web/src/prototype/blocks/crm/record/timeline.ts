@@ -1,5 +1,4 @@
-// PROTOTYPE ONLY. What happened on a record in one row of items, for the tab Activity and for the
-// conversation in the middle of the page.
+// PROTOTYPE ONLY. What happened on a record in one row of items, for the tab Activity.
 import { NOW } from "../dates";
 import { around } from "../derive";
 import type { Data, Email, Entry, Meeting, Note, Rec, Task } from "../model";
@@ -16,12 +15,11 @@ export type Item =
   | { kind: "block"; at: string; id: string; entry: Entry };
 export type ItemKind = Item["kind"];
 
-/** Everything until now, newest first. `threads` puts a conversation where its last email is. */
-export function itemsOf(data: Data, rec: Rec, threads: boolean): Item[] {
+/** Everything until now, newest first. A conversation stands where its last email is. */
+export function itemsOf(data: Data, rec: Rec): Item[] {
   const near = around(data, rec.ref);
-  const mails = threads ? threadsOf(near.emails) : near.emails.map((mail) => [mail]);
   return [
-    ...mails.flatMap((thread): Item[] =>
+    ...threadsOf(near.emails).flatMap((thread): Item[] =>
       thread[0] ? [{ kind: "email", at: thread[0].at, id: thread[0].id, thread }] : [],
     ),
     ...near.meetings

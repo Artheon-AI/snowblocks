@@ -352,11 +352,14 @@ export const viewsOf = (data: Data, page: PageId): View[] => {
       )
     : READY_VIEWS.filter((entry) => entry.page === page);
   // A ready-made view that was changed or saved again is stored under the same id.
-  const { gone = [] } = data.config.all;
+  const { gone = [], viewOrder } = data.config.all;
+  // One that came later stands after those that were put in order.
+  const order = viewOrder?.[page] ?? [];
+  const rank = (view: View) => (order.includes(view.id) ? order.indexOf(view.id) : order.length);
   return [
     ...ready
       .filter((entry) => !gone.includes(entry.id))
       .map((entry) => saved.find((one) => one.id === entry.id) ?? early(data, entry)),
     ...saved.filter((entry) => !ready.some((one) => one.id === entry.id)),
-  ].sort((a, b) => a.order - b.order);
+  ].sort((a, b) => rank(a) - rank(b) || a.order - b.order);
 };

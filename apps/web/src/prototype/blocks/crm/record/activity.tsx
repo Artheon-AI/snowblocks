@@ -30,24 +30,26 @@ const FILTERS: [ItemKind, string][] = [
 ];
 
 /** "Today", "Monday 14 Dec", "9 Nov". */
-export const dayHead = (iso: string): string =>
+const dayHead = (iso: string): string =>
   daysSince(iso) > 1 && daysSince(iso) < 14 ? `${weekdayOf(iso)} ${dayLabel(iso)}` : dayLabel(iso);
 
-export function Filters({
+function Filters({
   items,
   value,
   onChange,
-  className,
 }: {
   items: Item[];
   value: ItemKind | "all";
   onChange: (kind: ItemKind | "all") => void;
-  className?: string;
 }) {
   const there = FILTERS.filter(([kind]) => items.some((item) => item.kind === kind));
   if (there.length < 2) return null;
   return (
-    <div role="group" aria-label="What shows" className={cn("flex flex-wrap gap-0.5", className)}>
+    <div
+      role="group"
+      aria-label="What shows"
+      className="-mx-2 flex flex-wrap gap-0.5 pb-(--space-4)"
+    >
       {([["all", "All"], ...there] as [ItemKind | "all", string][]).map(([id, name]) => (
         <button
           key={id}
@@ -81,7 +83,7 @@ export function Activity({
   const connect = useConnect();
   const [filter, setFilter] = useState<ItemKind | "all">("all");
   const [many, setMany] = useState(25);
-  const all = useMemo(() => itemsOf(data, rec, true), [data, rec]);
+  const all = useMemo(() => itemsOf(data, rec), [data, rec]);
   const fitting = useMemo(
     () => folded(filter === "all" ? all : all.filter((item) => item.kind === filter)),
     [all, filter],
@@ -92,9 +94,7 @@ export function Activity({
   return (
     <div className="flex flex-col">
       {whole && connect && <NoMailbox line {...(onLog ? { onLog } : {})} />}
-      {whole && (
-        <Filters items={all} value={filter} onChange={setFilter} className="-mx-2 pb-(--space-4)" />
-      )}
+      {whole && <Filters items={all} value={filter} onChange={setFilter} />}
       {items.length === 0 && <p className="py-(--space-3) text-text-2">Nothing here yet.</p>}
       <ol className="flex flex-col">
         {items.map((item, index) => {

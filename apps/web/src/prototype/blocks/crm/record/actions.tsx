@@ -29,6 +29,7 @@ import {
 import { deleteAll, openWindow } from "../actions";
 import { RecordLink, RecordMark } from "../marks";
 import { isOpen, KIND_NAME, setField, type Data, type Rec } from "../model";
+import { OpenItems } from "../open-items";
 import { copyText } from "./field-history";
 
 export type Do = "email" | "note" | "task" | "call";
@@ -117,41 +118,19 @@ function Description({ rec }: { rec: Rec }) {
 export function Head({
   data,
   rec,
+  mode,
   onDo,
-  form,
+  wide = false,
 }: {
   data: Data;
   rec: Rec;
+  mode: "peek" | "page" | "modal";
   onDo: (what: Do) => void;
-  /**
-   * In a column, in a narrow panel, across the whole page with the buttons at its end, or as the
-   * one line that is left when the conversation needs the room.
-   */
-  form: "tall" | "small" | "wide" | "line";
+  /** Across the whole page, with the buttons at its end. */
+  wide?: boolean;
 }) {
   const company = typeof rec.values.company === "string" ? rec.values.company : undefined;
   const title = typeof rec.values.title === "string" ? rec.values.title : "";
-  const wide = form === "wide";
-  if (form === "line")
-    return (
-      <div className="flex min-w-0 items-center gap-2.5">
-        <RecordMark rec={rec} size="md" />
-        <div className="min-w-0 flex-1">
-          <Name rec={rec} size="text-base" />
-          {company && (
-            <p className="flex min-w-0 text-text-2">
-              {title && <span className="truncate">{title} at </span>}
-              <RecordLink
-                to={company}
-                mark={false}
-                className={cn("shrink-0 text-foreground", title && "ml-1")}
-              />
-            </p>
-          )}
-        </div>
-        <More data={data} rec={rec} onDo={onDo} />
-      </div>
-    );
   const buttons = (
     <div className="flex shrink-0 items-center gap-1.5">
       <Button
@@ -178,7 +157,7 @@ export function Head({
           Log a call
         </Button>
       )}
-      <More data={data} rec={rec} onDo={onDo} />
+      <More data={data} rec={rec} mode={mode} onDo={onDo} />
     </div>
   );
   return (
@@ -186,7 +165,7 @@ export function Head({
       <div className="flex items-start gap-3">
         <RecordMark rec={rec} size="lg" />
         <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 self-center">
-          <Name rec={rec} size={form === "small" ? "text-lg" : "text-xl"} />
+          <Name rec={rec} size={wide ? "text-xl" : "text-lg"} />
           {(company ?? title) && (
             <p className="text-pretty text-text-2">
               {title}
@@ -210,7 +189,17 @@ export function Head({
   );
 }
 
-function More({ data, rec, onDo }: { data: Data; rec: Rec; onDo: (what: Do) => void }) {
+function More({
+  data,
+  rec,
+  mode,
+  onDo,
+}: {
+  data: Data;
+  rec: Rec;
+  mode: "peek" | "page" | "modal";
+  onDo: (what: Do) => void;
+}) {
   const { ws } = store.get();
   const kind = KIND_NAME[rec.kind];
   return (
@@ -218,15 +207,16 @@ function More({ data, rec, onDo }: { data: Data; rec: Rec; onDo: (what: Do) => v
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="More" />}>
         <MoreHorizontal />
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-52">
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuGroup>
+          <OpenItems of={rec.ref} from={mode} />
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuItem data-changes onClick={() => onDo("call")}>
             <PhoneCall />
             Log a call
           </DropdownMenuItem>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
           <DropdownMenuItem
             onClick={() =>
               copyText(`${window.location.origin}/${ws}/crm/${kind.page}/${rec.ref}`, "Link copied")
@@ -259,7 +249,7 @@ function More({ data, rec, onDo }: { data: Data; rec: Rec; onDo: (what: Do) => v
             </DropdownMenuItem>
           )}
         </DropdownMenuGroup>
-        <DropdownMenuSeparator />
+        <DropdownMenuSeparator data-changes />
         <DropdownMenuItem
           data-changes
           variant="destructive"

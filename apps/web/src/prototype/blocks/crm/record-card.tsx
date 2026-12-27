@@ -1,5 +1,8 @@
 // PROTOTYPE ONLY. A card of a board of companies, contacts or a list: the name, and what the first
 // columns of the view say. Changing the columns changes the card.
+import type { ReactNode } from "react";
+
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../../ui/context-menu";
 import { valueOf, type Row } from "./derive";
 import { Show } from "./fields";
 import { RecordMark } from "./marks";
@@ -22,11 +25,14 @@ export function RecordCard({
   row,
   columns,
   group,
+  menu,
 }: {
   row: Row;
   columns: Column[];
   /** The lane says this already. */
   group: string;
+  /** What a right press on it offers, as on a row of a table. */
+  menu: ReactNode;
 }) {
   const data = useCrm();
   const { rec, list } = row;
@@ -44,25 +50,39 @@ export function RecordCard({
     })
     .slice(0, 4);
   return (
-    <>
-      <div className="flex items-center gap-2">
-        <RecordMark rec={rec} />
-        <span className="min-w-0 flex-1 truncate font-medium">{rec.name}</span>
-      </div>
-      {shown.length > 0 && (
-        <dl className="flex flex-col gap-1 text-text-2">
-          {shown.map(({ path, field }) => (
-            <div key={path} title={field.name} className="flex min-w-0 items-center gap-2">
-              <dt className={PLAIN.has(field.type) ? "sr-only" : "shrink-0"}>
-                {field.name.replace(/^.* › /, "")}
-              </dt>
-              <dd className="flex min-w-0 items-center text-foreground">
-                <Show data={data} row={row} path={path} field={field} plain />
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
-    </>
+    <ContextMenu>
+      <ContextMenuTrigger
+        className="-m-(--space-2-5) flex flex-col gap-(--space-2) p-(--space-2-5)"
+        // A finger that rests on a card picks it up.
+        onTouchStart={(event) => event.preventBaseUIHandler()}
+      >
+        <div className="flex items-center gap-2">
+          <RecordMark rec={rec} />
+          <span className="min-w-0 flex-1 truncate font-medium">{rec.name}</span>
+        </div>
+        {shown.length > 0 && (
+          <dl className="flex flex-col gap-1 text-text-2">
+            {shown.map(({ path, field }) => (
+              <div key={path} title={field.name} className="flex min-w-0 items-center gap-2">
+                <dt className={PLAIN.has(field.type) ? "sr-only" : "shrink-0"}>
+                  {field.name.replace(/^.* › /, "")}
+                </dt>
+                <dd className="flex min-w-0 items-center text-foreground">
+                  <Show data={data} row={row} path={path} field={field} plain />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </ContextMenuTrigger>
+      <ContextMenuContent
+        className="w-52"
+        onClick={(event) => event.stopPropagation()}
+        onPointerDown={(event) => event.stopPropagation()}
+        onKeyDown={(event) => event.stopPropagation()}
+      >
+        {menu}
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }

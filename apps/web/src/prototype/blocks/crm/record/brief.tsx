@@ -171,14 +171,12 @@ export function MeetingLine({
   meeting,
   rec,
   onNotes,
-  className,
 }: {
   data: Data;
   meeting: Meeting;
   /** The page it stands on. Elsewhere the line says whom it is with. */
   rec?: Rec;
   onNotes?: () => void;
-  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [booking] = useLinked([meeting.booking]);
@@ -196,7 +194,7 @@ export function MeetingLine({
   return (
     <section
       aria-label={`Today: ${meeting.title}`}
-      className={cn("@container rounded-lg border border-hair bg-(--wash)", className)}
+      className="@container rounded-lg border border-hair bg-(--wash)"
     >
       <div className="flex min-h-(--ctl-lg) items-center gap-2 pr-1.5 pl-3">
         <CalendarDays className="size-4 shrink-0 text-icon" aria-hidden />

@@ -1,6 +1,6 @@
 // PROTOTYPE ONLY. The page of a company, a contact or a deal. It is a full page, a panel beside
-// the page, or a window in the centre, and shows the same in each. The "Record page" tweak decides
-// where the details stand when there is room for them.
+// the page, or a window in the centre, and shows the same in each. With room for them the details
+// stand at its right, and in a narrow place they are a tab.
 import { Maximize2, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -19,23 +19,21 @@ import { recordIn, useCrm, type Data, type Rec } from "../model";
 import { Head, type Do } from "./actions";
 import { Activity } from "./activity";
 import { MeetingLine, meetingsToday } from "./brief";
-import { Conversation, type Writing } from "./conversation";
-import { Details, Part } from "./details";
+import { Details } from "./details";
 import { Emails } from "./emails";
 import { Files, filesOf } from "./files";
 import { Meetings } from "./meetings";
 import { noteFor, RecordNotes, startNote } from "./notes";
-import { Figures, Overview } from "./overview";
+import { Overview } from "./overview";
 import { Related } from "./related";
 import { Stages } from "./stages";
 import { RecordTasks } from "./tasks";
-import type { ItemKind } from "./timeline";
 
 type Mode = "peek" | "page" | "modal";
 type Tab = { id: string; name: string; count?: number };
 
-/** The tabs of the page. With the conversation in the middle it stands for two of them. */
-function tabsOf(data: Data, rec: Rec, compact: boolean, talks: boolean): Tab[] {
+/** The tabs of the page. */
+function tabsOf(data: Data, rec: Rec, compact: boolean): Tab[] {
   const near = around(data, rec.ref);
   const tab = (id: string, name: string, count?: number): Tab => ({
     id,
@@ -43,27 +41,18 @@ function tabsOf(data: Data, rec: Rec, compact: boolean, talks: boolean): Tab[] {
     ...(count ? { count } : {}),
   });
   return [
-    ...(talks ? [tab("conversation", "Conversation")] : []),
     tab("overview", "Overview"),
     ...(compact ? [tab("details", "Details")] : []),
-    ...(talks ? [] : [tab("activity", "Activity")]),
+    tab("activity", "Activity"),
     ...(rec.kind === "person" ? [] : [tab("contacts", "Contacts", near.contacts.length)]),
     ...(rec.kind === "deal" ? [] : [tab("deals", "Deals", near.deals.length)]),
-    ...(talks
-      ? []
-      : [tab("emails", "Emails", new Set(near.emails.map((mail) => mail.thread)).size)]),
+    tab("emails", "Emails", new Set(near.emails.map((mail) => mail.thread)).size),
     tab("meetings", "Meetings", near.meetings.length),
     tab("notes", "Notes", near.notes.length),
     tab("tasks", "Tasks", near.tasks.filter((task) => !task.done).length),
     tab("files", "Files", filesOf(data, rec).length),
   ];
 }
-/** Where a tab of the other forms is in the conversation. */
-const FILTER_OF: Record<string, ItemKind> = {
-  emails: "email",
-  meetings: "meeting",
-  notes: "note",
-};
 
 export default function CrmRecord({ recordRef, mode }: { recordRef: string; mode: Mode }) {
   const data = useCrm();
@@ -118,56 +107,35 @@ function Body({ data, rec, mode }: { data: Data; rec: Rec; mode: Mode }) {
     return () => observer.disconnect();
   }, []);
   const compact = width < 700;
-  const form = useTweak("crmRecord");
-  const talks = form === "middle";
-  // With room for three columns there are no tabs: everything that was said is in the middle.
-  const wide = talks && width >= 980;
   const wanted = useTweak("crmTab");
-  const tabs = tabsOf(data, rec, compact, talks);
+  const tabs = tabsOf(data, rec, compact);
   const first = tabs[0]?.id ?? "overview";
-  const same =
-    wanted === "activity" || wanted === "emails" ? (talks ? "conversation" : wanted) : wanted;
-  const tab = tabs.find((entry) => entry.id === same)?.id ?? first;
-  const talking = wide || tab === "conversation";
-  const [writing, setWriting] = useState<Writing | null>(null);
-  const [filter, setFilter] = useState<ItemKind | "all">(
-    () => (wide && FILTER_OF[wanted ?? ""]) || "all",
-  );
+  const tab = tabs.find((entry) => entry.id === wanted)?.id ?? first;
+  /** What is being written in the tab that is open. */
+  const [writing, setWriting] = useState<"email" | "call" | null>(null);
   const [thread, setThread] = useState<string | null>(null);
-  const setTab = (id: string) => {
-    if (wide) return setFilter(FILTER_OF[id] ?? "all");
-    setTweak("crmTab", id === first ? "" : id);
-  };
-  const what = (one: Writing["what"]) => (writing?.what === one ? writing : null);
+  const setTab = (id: string) => setTweak("crmTab", id === first ? "" : id);
 
   const act = (doing: Do) => {
     if (doing === "task") {
-      if (!wide && tab !== "overview" && tab !== "tasks") setTab("tasks");
+      if (tab !== "overview" && tab !== "tasks") setTab("tasks");
       requestAnimationFrame(() => {
         requestAnimationFrame(() =>
           box.current?.querySelector<HTMLElement>("[data-crm-task]")?.focus(),
         );
       });
-    } else if (talks) {
-      setTab("conversation");
-      setWriting({ what: doing });
     } else if (doing === "note") {
       setTab("notes");
       startNote(rec);
     } else {
       setTab(doing === "email" ? "emails" : "meetings");
-      setWriting({ what: doing });
+      setWriting(doing);
     }
   };
   /** One conversation, open where it can be answered. */
   const read = (id: string) => {
-    if (talks) {
-      setTab("conversation");
-      setWriting({ what: "email", thread: id });
-    } else {
-      setThread(id);
-      setTab("emails");
-    }
+    setThread(id);
+    setTab("emails");
   };
   const latest = useRef(act);
   useEffect(() => {
@@ -196,17 +164,6 @@ function Body({ data, rec, mode }: { data: Data; rec: Rec; mode: Mode }) {
       }}
     />
   );
-  const conversation = (
-    <Conversation
-      key={rec.ref}
-      data={data}
-      rec={rec}
-      writing={writing}
-      onWriting={setWriting}
-      filter={filter}
-      onFilter={setFilter}
-    />
-  );
   const page = () => {
     switch (tab) {
       case "details":
@@ -224,8 +181,8 @@ function Body({ data, rec, mode }: { data: Data; rec: Rec; mode: Mode }) {
             data={data}
             rec={rec}
             start={thread}
-            writing={what("email") !== null}
-            onWriting={(on) => setWriting(on ? { what: "email" } : null)}
+            writing={writing === "email"}
+            onWriting={(on) => setWriting(on ? "email" : null)}
             onLog={() => act("call")}
           />
         );
@@ -234,8 +191,8 @@ function Body({ data, rec, mode }: { data: Data; rec: Rec; mode: Mode }) {
           <Meetings
             data={data}
             rec={rec}
-            logging={what("call") !== null}
-            onLogging={(on) => setWriting(on ? { what: "call" } : null)}
+            logging={writing === "call"}
+            onLogging={(on) => setWriting(on ? "call" : null)}
           />
         );
       case "notes":
@@ -248,33 +205,17 @@ function Body({ data, rec, mode }: { data: Data; rec: Rec; mode: Mode }) {
         return (
           <div className="flex flex-col gap-(--space-5)">
             {line}
-            <Overview
-              data={data}
-              rec={rec}
-              onTab={(id) =>
-                setTab(talks && (id === "emails" || id === "activity") ? "conversation" : id)
-              }
-              onReply={read}
-            />
+            <Overview data={data} rec={rec} beside={!compact} onTab={setTab} onReply={read} />
           </div>
         );
     }
   };
 
   if (compact)
-    return talking ? (
-      <div ref={box} className="@container flex min-h-0 flex-1 flex-col">
-        <div className="flex flex-col gap-(--space-2) px-(--space-4) py-(--space-3)">
-          <Head data={data} rec={rec} onDo={act} form="line" />
-          {stages}
-        </div>
-        <TabRow tabs={tabs} tab={tab} onTab={setTab} />
-        {conversation}
-      </div>
-    ) : (
+    return (
       <div ref={box} className="@container relative min-h-0 flex-1 overflow-y-auto">
         <div className="flex flex-col gap-(--space-4) px-(--space-4) pt-(--space-4) pb-(--space-3)">
-          <Head data={data} rec={rec} onDo={act} form="small" />
+          <Head data={data} rec={rec} mode={mode} onDo={act} />
           <RunLine of={rec.ref} />
           {stages}
         </div>
@@ -282,67 +223,32 @@ function Body({ data, rec, mode }: { data: Data; rec: Rec; mode: Mode }) {
         <div className="px-(--space-4) pt-(--space-4) pb-(--space-10)">{page()}</div>
       </div>
     );
-
-  const side = cn(
-    "relative flex shrink-0 flex-col overflow-y-auto border-hair",
-    width < 860 ? "w-72 p-(--space-4)" : "w-80 p-(--space-5)",
-  );
-  const main = talking ? (
-    <div className="@container flex min-w-0 flex-1 flex-col">
-      {!wide && <TabRow tabs={tabs} tab={tab} onTab={setTab} />}
-      {stages && <div className="px-(--space-5) pt-(--space-3) pb-(--space-1)">{stages}</div>}
-      {conversation}
-    </div>
-  ) : (
-    <div className="@container flex min-w-0 flex-1 flex-col">
-      <TabRow tabs={tabs} tab={tab} onTab={setTab} />
-      <div className="relative min-h-0 flex-1 overflow-y-auto px-(--space-6) pt-(--space-5) pb-(--space-10)">
-        <div className="mx-auto flex max-w-3xl flex-col gap-(--space-5)">
-          <RunLine of={rec.ref} />
-          {form !== "right" && tab === "overview" && stages}
-          {page()}
-        </div>
-      </div>
-    </div>
-  );
-  if (form === "right")
-    return (
-      <div ref={box} className="flex min-h-0 flex-1 flex-col">
-        <div className="@container flex shrink-0 flex-col gap-(--space-4) border-b border-hair px-(--space-6) py-(--space-5)">
-          <Head data={data} rec={rec} onDo={act} form="wide" />
-          {stages}
-        </div>
-        <div className="flex min-h-0 flex-1">
-          {main}
-          <aside aria-label="Details" className={cn(side, "border-l")}>
-            <Details key={rec.ref} data={data} rec={rec} />
-          </aside>
-        </div>
-      </div>
-    );
   return (
-    <div ref={box} className="flex min-h-0 flex-1">
-      <aside aria-label="Details" className={cn(side, "gap-(--space-6) border-r")}>
-        <Head data={data} rec={rec} onDo={act} form="tall" />
-        <Details key={rec.ref} data={data} rec={rec} />
-      </aside>
-      {main}
-      {wide && (
+    <div ref={box} className="flex min-h-0 flex-1 flex-col">
+      <div className="@container flex shrink-0 flex-col gap-(--space-4) border-b border-hair px-(--space-6) py-(--space-5)">
+        <Head data={data} rec={rec} mode={mode} onDo={act} wide />
+        {stages}
+      </div>
+      <div className="flex min-h-0 flex-1">
+        <div className="@container flex min-w-0 flex-1 flex-col">
+          <TabRow tabs={tabs} tab={tab} onTab={setTab} />
+          <div className="relative min-h-0 flex-1 overflow-y-auto px-(--space-6) pt-(--space-5) pb-(--space-10)">
+            <div className="mx-auto flex max-w-3xl flex-col gap-(--space-5)">
+              <RunLine of={rec.ref} />
+              {page()}
+            </div>
+          </div>
+        </div>
         <aside
-          aria-label="Around it"
-          className="@container relative flex w-76 shrink-0 flex-col gap-(--space-6) overflow-y-auto border-l border-hair p-(--space-4)"
-        >
-          <Figures data={data} rec={rec} onTab={setTab} />
-          <Part title={rec.kind === "deal" ? "Next steps" : "To do"}>
-            <RecordTasks data={data} rec={rec} limit={5} />
-          </Part>
-          {rec.kind !== "deal" && <Related data={data} rec={rec} kind="deal" title="Deals" />}
-          {rec.kind !== "person" && (
-            <Related data={data} rec={rec} kind="person" title="Contacts" />
+          aria-label="Details"
+          className={cn(
+            "relative flex shrink-0 flex-col overflow-y-auto border-l border-hair",
+            width < 860 ? "w-72 p-(--space-4)" : "w-80 p-(--space-5)",
           )}
-          <Files data={data} rec={rec} title="Files" onThread={read} />
+        >
+          <Details key={rec.ref} data={data} rec={rec} />
         </aside>
-      )}
+      </div>
     </div>
   );
 }

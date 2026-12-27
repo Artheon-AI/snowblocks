@@ -18,10 +18,10 @@ import { isContact } from "./who";
 
 /** The note that was just started, which opens with the title ready for typing. */
 let fresh: string | null = null;
-export const isFresh = (id: string): boolean => id === fresh;
+const isFresh = (id: string): boolean => id === fresh;
 
 /** Beside a list, a note says which list it was written from. */
-export function fromList(): { list?: string } {
+function fromList(): { list?: string } {
   const place = parseAt(store.get().at);
   const list = place.kind === "block" ? /^list-(.+)$/.exec(place.section ?? "")?.[1] : undefined;
   return list ? { list } : {};

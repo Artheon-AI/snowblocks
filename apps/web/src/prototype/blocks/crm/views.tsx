@@ -1,6 +1,5 @@
 // PROTOTYPE ONLY. Saved views and the line over a table: which view is open, its filters, its
-// sorting and its groups, the search, and keeping what was changed. The "Saved views" tweak decides
-// where the views stand.
+// sorting and its groups, the search, and keeping what was changed.
 import {
   ArrowDown,
   ArrowUp,
@@ -13,20 +12,29 @@ import {
   Kanban,
   ListFilter,
   Lock,
-  MoreHorizontal,
   Plus,
   RefreshCw,
   Search,
   Table2,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 import { flushSync } from "react-dom";
 
 import { cn } from "@/lib/utils";
 
-import { useTweak } from "../../tweaks";
+import { looksOnly } from "../../nav";
 import { Button } from "../../ui/button";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../../ui/context-menu";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -57,10 +65,10 @@ import {
 import { useReorder } from "./options-editor";
 import { fieldAt } from "./schema";
 import { groups, sortWords } from "./values";
-import { ViewActions } from "./view-actions";
+import { moveView, ViewActions } from "./view-actions";
 import { useView, type ViewState } from "./view-state";
 
-export const LayoutIcon = ({ layout }: { layout: View["layout"] }) =>
+const LayoutIcon = ({ layout }: { layout: View["layout"] }) =>
   layout === "board" ? <Kanban /> : <Table2 />;
 
 /** Views everyone has, and those that are only yours. */
@@ -72,29 +80,23 @@ const groupsOf = (views: View[]) =>
 
 // ---------------------------------------------------------------- picking a view
 
-/** The open view beside the page's title. Its menu has the others. */
-export function ViewMenu({ page }: { page: PageId }) {
-  const state = useView(page);
-  if (state.views.length === 0) return null;
+/** Every view by name, for a page with more of them than fit beside each other. */
+function AllViews({ state }: { state: ViewState }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
           <Button
             variant="ghost"
-            size="sm"
-            aria-label={`View: ${state.saved.name}`}
-            className="min-w-0 font-normal"
+            size="icon-xs"
+            aria-label={`All ${String(state.views.length)} views`}
+            title={`All ${String(state.views.length)} views`}
           />
         }
       >
-        <span className="contents max-sm:hidden">
-          <LayoutIcon layout={state.view.layout} />
-        </span>
-        <span className="truncate">{state.saved.name}</span>
-        <ChevronDown data-icon="inline-end" />
+        <ChevronDown />
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-60">
+      <DropdownMenuContent align="end" className="w-60">
         {groupsOf(state.views).map((group, index) => (
           <DropdownMenuGroup key={group.name ?? ""}>
             {index > 0 && <DropdownMenuSeparator />}
@@ -108,116 +110,200 @@ export function ViewMenu({ page }: { page: PageId }) {
             ))}
           </DropdownMenuGroup>
         ))}
-        <DropdownMenuGroup>
-          <DropdownMenuItem onClick={() => openWindow("view", { page })}>
-            <Plus /> New view
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuLabel className="truncate">{state.saved.name}</DropdownMenuLabel>
-        </DropdownMenuGroup>
-        <ViewActions view={state.saved} only={state.views.length < 2} />
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
 const TAB =
-  "relative flex shrink-0 items-center gap-1.5 rounded-sm text-text-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_svg]:size-3.5 [&_svg]:text-icon";
+  "relative flex h-full max-w-56 min-w-0 items-center gap-1.5 rounded-sm text-text-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_svg]:shrink-0 [&_svg]:text-icon";
 
-/** The views as a row of tabs over the table. The open one has a menu of its own. */
-export function ViewTabs({ page }: { page: PageId }) {
-  const state = useView(page);
-  const strip = useRef<HTMLDivElement>(null);
+/**
+ * The views as a row of tabs over the table. The open one has its menu under its name, and each has
+ * it under a right press. A tab is dragged to another place, or moved with Shift and an arrow.
+ */
+function ViewTabs({ page, state }: { page: PageId; state: ViewState }) {
+  const { views, saved, unsaved } = state;
+  const strip = useRef<HTMLElement>(null);
+  const press = useRef({ x: 0, was: false, moved: false });
+  const [menu, setMenu] = useState(false);
+  const [held, setHeld] = useState<string | null>(null);
+  /** The gap the held tab would land in. */
+  const [drop, setDrop] = useState<number | null>(null);
+  /** What is out of sight at either end. */
+  const [more, setMore] = useState({ before: false, after: false });
+  const names = views.map((view) => view.name).join();
+
   useEffect(() => {
     strip.current
-      ?.querySelector("[data-on]")
+      ?.querySelector("[aria-current=page]")
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [state.saved.id]);
+  }, [saved.id, names]);
+  useLayoutEffect(() => {
+    const element = strip.current;
+    if (!element) return;
+    const measure = () => {
+      const before = element.scrollLeft > 1;
+      const after = element.scrollLeft + element.clientWidth < element.scrollWidth - 1;
+      setMore((now) => (now.before === before && now.after === after ? now : { before, after }));
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    element.addEventListener("scroll", measure, { passive: true });
+    measure();
+    return () => {
+      observer.disconnect();
+      element.removeEventListener("scroll", measure);
+    };
+  }, [names, saved.id]);
+
+  const boxes = () =>
+    [...(strip.current?.querySelectorAll("[data-view]") ?? [])].map((tab) =>
+      tab.getBoundingClientRect(),
+    );
+  const gapAt = (x: number) => boxes().filter((box) => box.left + box.width / 2 < x).length;
+  const release = () => {
+    setHeld(null);
+    setDrop(null);
+  };
+  const from = views.findIndex((view) => view.id === held);
+  // Beside itself it stays where it is, so nothing is marked there.
+  const marked = drop !== null && drop !== from && drop !== from + 1 ? drop : null;
+
   return (
-    <div className="flex h-(--strip-h) shrink-0 items-stretch gap-3 border-b border-hair pr-(--space-3) pl-(--space-4)">
+    <div className="flex h-(--strip-h) shrink-0 items-stretch gap-(--space-2) border-b border-hair pr-(--space-3)">
       <nav
         ref={strip}
         aria-label="Views"
-        className="no-scrollbar flex min-w-0 items-stretch gap-4 overflow-x-auto"
+        className={cn(
+          "no-scrollbar flex min-w-0 items-stretch gap-4 overflow-x-auto pl-(--space-4) pr-0.5",
+          more.before && "mask-l-from-[calc(100%-2.5rem)]",
+          more.after && "mask-r-from-[calc(100%-2.5rem)]",
+        )}
       >
-        {state.views.map((view) => {
-          const mark =
-            view.scope === "mine" ? (
-              <Lock className="size-3!" aria-label="Only you see it" />
-            ) : null;
-          if (view.id !== state.saved.id)
-            return (
-              <button
-                key={view.id}
-                type="button"
-                onClick={() => state.open(view.id)}
-                className={TAB}
-              >
-                {view.name}
-                {mark}
-              </button>
-            );
+        {views.map((view, index) => {
+          const on = view.id === saved.id;
+          const inside = (
+            <>
+              <span className="truncate">{view.name}</span>
+              {view.scope === "mine" && <Lock className="size-3" aria-label="Only you see it" />}
+              {unsaved.has(view.id) && (
+                <span
+                  role="img"
+                  aria-label="Changed and not saved"
+                  title="Changed and not saved"
+                  className="size-1.5 shrink-0 rounded-full bg-text-3"
+                />
+              )}
+            </>
+          );
+          const drag = {
+            onPointerDown: (event: PointerEvent<HTMLElement>) => {
+              press.current = { x: event.clientX, was: menu, moved: false };
+              // A finger scrolls the row.
+              if (event.button !== 0 || event.pointerType === "touch" || looksOnly()) return;
+              event.currentTarget.setPointerCapture(event.pointerId);
+            },
+            onPointerMove: (event: PointerEvent<HTMLElement>) => {
+              if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+              if (!press.current.moved && Math.abs(event.clientX - press.current.x) < 5) return;
+              press.current.moved = true;
+              setHeld(view.id);
+              setDrop(gapAt(event.clientX));
+              const edge = strip.current?.getBoundingClientRect();
+              if (edge && event.clientX > edge.right - 32) strip.current?.scrollBy({ left: 12 });
+              if (edge && event.clientX < edge.left + 32) strip.current?.scrollBy({ left: -12 });
+            },
+            onPointerUp: () => {
+              if (press.current.moved && held && drop !== null)
+                moveView(page, held, drop > from ? drop - 1 : drop);
+              release();
+            },
+            onPointerCancel: release,
+            onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+              const by = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+              if (!by) return;
+              event.preventDefault();
+              if (!event.shiftKey) {
+                const next = strip.current?.querySelectorAll<HTMLElement>("[data-view] button");
+                next?.[index + by]?.focus();
+              } else if (!looksOnly() && views[index + by]) moveView(page, view.id, index + by);
+            },
+          };
           return (
-            <DropdownMenu key={view.id}>
-              <DropdownMenuTrigger
-                render={
-                  <button
-                    type="button"
-                    data-on=""
-                    aria-current="page"
-                    className={cn(
-                      TAB,
-                      "font-medium text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-foreground",
-                    )}
-                  />
-                }
+            <ContextMenu key={view.id}>
+              <ContextMenuTrigger
+                data-view={view.id}
+                className={cn(
+                  "relative flex shrink-0",
+                  held === view.id && "opacity-40",
+                  marked !== null &&
+                    "before:absolute before:inset-y-2 before:w-0.5 before:rounded-full",
+                  marked === index && "before:-left-[9px] before:bg-(--acc)",
+                  marked === views.length &&
+                    index === views.length - 1 &&
+                    "before:right-0 before:bg-(--acc)",
+                )}
               >
-                {view.name}
-                {mark}
-                <ChevronDown className="size-3!" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent className="w-52">
-                <ViewActions view={view} only={state.views.length < 2} />
-              </DropdownMenuContent>
-            </DropdownMenu>
+                {on ? (
+                  <DropdownMenu open={menu} onOpenChange={(next) => !next && setMenu(false)}>
+                    <DropdownMenuTrigger
+                      {...drag}
+                      onClick={() => {
+                        if (!press.current.moved) setMenu(!press.current.was);
+                        press.current = { x: 0, was: false, moved: false };
+                      }}
+                      render={
+                        <button
+                          type="button"
+                          aria-current="page"
+                          title={view.name}
+                          className={cn(
+                            TAB,
+                            "font-medium text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-foreground",
+                          )}
+                        />
+                      }
+                    >
+                      {inside}
+                      <ChevronDown className="size-3" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent className="w-52">
+                      <ViewActions view={view} only={views.length < 2} />
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                ) : (
+                  <button
+                    {...drag}
+                    type="button"
+                    title={view.name}
+                    onClick={() => !press.current.moved && state.open(view.id)}
+                    className={TAB}
+                  >
+                    {inside}
+                  </button>
+                )}
+              </ContextMenuTrigger>
+              <ContextMenuContent className="w-52">
+                <ViewActions view={view} only={views.length < 2} />
+              </ContextMenuContent>
+            </ContextMenu>
           );
         })}
       </nav>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className="my-auto"
-        aria-label="New view"
-        title="New view"
-        onClick={() => openWindow("view", { page })}
-      >
-        <Plus />
-      </Button>
+      <div className="flex shrink-0 items-center gap-0.5">
+        {(more.before || more.after) && <AllViews state={state} />}
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label="New view"
+          title="New view"
+          onClick={() => openWindow("view", { page })}
+        >
+          <Plus />
+        </Button>
+      </div>
     </div>
-  );
-}
-
-/** The menu of one view in the page list. */
-export function ViewMore({ view, only }: { view: View; only: boolean }) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <button
-            type="button"
-            aria-label={`More for ${view.name}`}
-            className="absolute top-1/2 right-1 grid size-(--ctl-xs) -translate-y-1/2 place-items-center rounded-md text-icon opacity-0 outline-none group-hover/view:opacity-100 hover:bg-(--wash-on) hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring aria-expanded:opacity-100"
-          />
-        }
-      >
-        <MoreHorizontal className="size-3.5" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-52">
-        <ViewActions view={view} only={only} />
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }
 
@@ -736,7 +822,6 @@ export function Toolbar({
   children?: ReactNode;
 }) {
   const state = useView(page);
-  const place = useTweak("crmViews");
   const { view } = state;
   const of = { data, kind, listId, state };
   const board = view.layout === "board";
@@ -759,7 +844,7 @@ export function Toolbar({
   };
   return (
     <>
-      {place === "tabs" && <ViewTabs page={page} />}
+      <ViewTabs page={page} state={state} />
       <div className="flex min-h-[calc(var(--line-h)+4px)] shrink-0 flex-wrap items-center justify-end gap-1 border-b border-hair py-(--space-1-5) pr-3 pl-(--space-2)">
         <div className="mr-auto flex min-w-0 flex-1 items-center gap-1">
           <FilterButton {...filtering} />

@@ -1,5 +1,5 @@
 // PROTOTYPE ONLY. Which view each page shows, what was changed in it and not saved yet, and what
-// is typed in its search. The header, the toolbar, the page list and the table all read it here.
+// is typed in its search. The tabs, the toolbar and the table all read it here.
 // The open view stands in the address as `crmView`, so a link leads to it.
 import { useMemo, useSyncExternalStore } from "react";
 
@@ -56,6 +56,8 @@ export type ViewState = {
   saved: View;
   view: View;
   dirty: boolean;
+  /** The views, by id, with changes nobody saved yet. */
+  unsaved: Set<string>;
   search: string;
   only: boolean;
   change: (patch: Partial<View>) => void;
@@ -95,6 +97,12 @@ export function useView(page: PageId): ViewState {
       saved,
       view,
       dirty: changed(view, saved),
+      unsaved: new Set(
+        views.flatMap((one) => {
+          const draft = drafts[`${ws}/${one.id}`];
+          return draft && changed(draft, one) ? [one.id] : [];
+        }),
+      ),
       search: search[`${ws}/${page}`] ?? "",
       only: only[`${ws}/${page}`] ?? false,
       change: (patch) =>
@@ -120,7 +128,7 @@ export function openViewWith(view: View, patch: Partial<View>): void {
   rememberView(view.page, view.id);
 }
 
-/** Open a page at one of its views, from the page list or from Results. */
+/** Open a page at one of its views, from search or from Results. */
 export function rememberView(page: PageId, id: string): void {
   set({ open: { ...state.open, [`${store.get().ws}/${page}`]: id } });
   setTweak("crmView", id);

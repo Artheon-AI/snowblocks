@@ -3,7 +3,7 @@
 import { MoreHorizontal, Plus } from "lucide-react";
 import { useState } from "react";
 
-import { List, ListRow, Section, SettingsCard } from "../../pages/settings-parts";
+import { List, ListRow, Section, Segmented, SettingsCard } from "../../pages/settings-parts";
 import { Button } from "../../ui/button";
 import {
   DropdownMenu,
@@ -12,16 +12,15 @@ import {
   DropdownMenuTrigger,
 } from "../../ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover";
-import { ToggleGroup, ToggleGroupItem } from "../../ui/toggle-group";
 import { DeleteField, FieldForm, typeName, usedIn } from "./field-form";
 import { FieldIcon } from "./field-list";
 import { KIND_NAME, useCrm, type Data, type Field, type Kind } from "./model";
 import { fieldsOf } from "./schema";
 
-const KINDS: { kind: Kind; name: string }[] = [
-  { kind: "company", name: "Companies" },
-  { kind: "person", name: "Contacts" },
-  { kind: "deal", name: "Deals" },
+const KINDS: { value: Kind; label: string }[] = [
+  { value: "company", label: "Companies" },
+  { value: "person", label: "Contacts" },
+  { value: "deal", label: "Deals" },
 ];
 
 /** The rows of one kind. `locked` for someone who can only look. */
@@ -34,18 +33,12 @@ export function FieldsSettings({ locked = false }: { locked?: boolean }) {
   const brought = fields.filter((field) => !field.own);
   return (
     <>
-      <ToggleGroup
-        aria-label="Fields of"
-        value={[kind]}
-        onValueChange={([next]) => next && setKind(next as Kind)}
-        className="self-start"
-      >
-        {KINDS.map((one) => (
-          <ToggleGroupItem key={one.kind} value={one.kind}>
-            {one.name}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+      <Segmented
+        label="Fields of"
+        value={kind}
+        onChange={(next) => setKind(next as Kind)}
+        options={KINDS}
+      />
       <Section
         title="Your own fields"
         action={
@@ -69,7 +62,7 @@ export function FieldsSettings({ locked = false }: { locked?: boolean }) {
       >
         {own.length === 0 ? (
           <p className="py-(--space-4) text-text-2">
-            {KINDS.find((one) => one.kind === kind)?.name} have no fields of your own yet.
+            {KINDS.find((one) => one.value === kind)?.label} have no fields of your own yet.
           </p>
         ) : (
           <List label={`Your own fields of ${KIND_NAME[kind].many}`}>

@@ -134,7 +134,14 @@ const WORDS: Record<string, string[]> = {
   place: ["location", "city", "place", "primary location", "business city", "address 1 city"],
   industry: ["industry", "sector", "categories"],
   status: ["status", "lifecycle stage", "relationship type"],
-  linkedin: ["linkedin", "linkedin url", "person linkedin url", "company linkedin url", "profile"],
+  linkedin: [
+    "linkedin",
+    "linkedin url",
+    "person linkedin url",
+    "company linkedin url",
+    "profile",
+    "profile url",
+  ],
   owner: [
     "owner",
     "account manager",
@@ -200,12 +207,15 @@ export function guess(data: Data, kind: Kind, head: string[], listId?: string): 
     ...(list ? ["list.stage"] : []),
   ];
   const taken = new Set<string>();
+  const connections = kind === "person" && programOf(head) === "LinkedIn";
   const nameOf = (path: string) => plain(fieldAt(data, kind, path, listId)?.name ?? "");
   return head.map((name) => {
     const said = plain(name);
     const fits = (path: string) => !taken.has(path);
     // Its own name says it best. "Company" in a file of companies is their name.
     const found =
+      // Its file calls the address of a profile only "URL".
+      (connections && said === "url" ? "linkedin" : undefined) ??
       paths.find((path) => fits(path) && nameOf(path) === said) ??
       paths.find(
         (path) =>

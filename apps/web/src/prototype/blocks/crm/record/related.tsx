@@ -7,6 +7,14 @@ import { cn } from "@/lib/utils";
 
 import { openRecord } from "../../../nav";
 import { Button } from "../../../ui/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuGroup,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "../../../ui/context-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../ui/popover";
 import { openWindow, told } from "../actions";
 import { agoLabel } from "../dates";
@@ -22,40 +30,31 @@ import {
   type Rec,
   type Value,
 } from "../model";
+import { OpenItems } from "../open-items";
 import { Pick, PickRecord } from "../pickers";
 import { euro, total } from "../schema";
 
 const refsOf = (value: Value): string[] => (Array.isArray(value) ? value : []);
 
-function AddContact({ rec, small }: { rec: Rec; small: boolean }) {
+function AddContact({ rec }: { rec: Rec }) {
   const [open, setOpen] = useState(false);
   if (rec.kind !== "deal")
     return (
       <Button
         data-changes
-        variant={small ? "ghost" : "outline"}
-        size={small ? "icon-xs" : "sm"}
-        aria-label="New contact"
+        variant="outline"
+        size="sm"
         onClick={() => openWindow("new-contact", { values: { company: rec.ref } })}
       >
         <Plus data-icon="inline-start" />
-        {!small && "New contact"}
+        New contact
       </Button>
     );
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <Button
-            data-changes
-            variant={small ? "ghost" : "outline"}
-            size={small ? "icon-xs" : "sm"}
-            aria-label="Add a contact"
-          />
-        }
-      >
+      <PopoverTrigger render={<Button data-changes variant="outline" size="sm" />}>
         <Plus data-icon="inline-start" />
-        {!small && "Add a contact"}
+        Add a contact
       </PopoverTrigger>
       <PopoverContent align="end" className="w-64 p-1">
         <PickRecord
@@ -130,51 +129,70 @@ export function RelatedLine({
       : undefined;
   const title = [String(rec.values.title ?? ""), elsewhere].filter(Boolean).join(" at ");
   return (
-    <li className="group/related flex items-center gap-1 border-b border-hair hover:bg-(--wash-hover)">
-      <button
-        type="button"
-        onClick={() => openRecord(rec.ref)}
-        className="flex min-h-(--item-h) min-w-0 flex-1 items-center gap-(--space-2-5) py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+    <ContextMenu>
+      <ContextMenuTrigger
+        render={
+          <li className="group/related flex items-center gap-1 border-b border-hair hover:bg-(--wash-hover) data-popup-open:bg-(--wash-hover)" />
+        }
       >
-        <RecordMark rec={rec} size="md" />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate font-medium">{rec.name}</span>
-          <span className="flex min-w-0 items-center gap-2 text-text-2">
-            {rec.kind === "deal" ? (
-              <>
-                {stage && <OptionMark option={stage} className="shrink-0" />}
-                {step && <span className="truncate text-text-3">{step.title}</span>}
-              </>
-            ) : (
-              <span className="truncate">
-                {title || String(rec.values.email ?? "") || "No job title"}
-              </span>
-            )}
-          </span>
-        </span>
-        {rec.kind === "deal" ? (
-          <span className="shrink-0 tabular-nums">{euro(total(rec.values.value))}</span>
-        ) : (
-          <span className="shrink-0 text-xs text-text-3 @max-sm:hidden" title="Last contact">
-            {last ? agoLabel(last) : ""}
-          </span>
-        )}
-      </button>
-      {beside?.kind === "deal" && rec.kind === "person" && (
-        <Role data={data} deal={beside} contact={rec} />
-      )}
-      {onRemove && (
         <button
           type="button"
-          aria-label={`Remove ${rec.name} from the deal`}
-          title="Remove from the deal"
-          onClick={onRemove}
-          className="grid size-(--ctl-xs) shrink-0 place-items-center rounded-md text-icon opacity-0 outline-none group-focus-within/related:opacity-100 group-hover/related:opacity-100 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:opacity-100"
+          onClick={(event) => openRecord(rec.ref, { newTab: event.metaKey || event.ctrlKey })}
+          className="flex min-h-(--item-h) min-w-0 flex-1 items-center gap-(--space-2-5) py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         >
-          <X className="size-3.5" />
+          <RecordMark rec={rec} size="md" />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate font-medium">{rec.name}</span>
+            <span className="flex min-w-0 items-center gap-2 text-text-2">
+              {rec.kind === "deal" ? (
+                <>
+                  {stage && <OptionMark option={stage} className="shrink-0" />}
+                  {step && <span className="truncate text-text-3">{step.title}</span>}
+                </>
+              ) : (
+                <span className="truncate">
+                  {title || String(rec.values.email ?? "") || "No job title"}
+                </span>
+              )}
+            </span>
+          </span>
+          {rec.kind === "deal" ? (
+            <span className="shrink-0 tabular-nums">{euro(total(rec.values.value))}</span>
+          ) : (
+            <span className="shrink-0 text-xs text-text-3 @max-sm:hidden" title="Last contact">
+              {last ? agoLabel(last) : ""}
+            </span>
+          )}
         </button>
-      )}
-    </li>
+        {beside?.kind === "deal" && rec.kind === "person" && (
+          <Role data={data} deal={beside} contact={rec} />
+        )}
+        {onRemove && (
+          <button
+            type="button"
+            aria-label={`Remove ${rec.name} from the deal`}
+            title="Remove from the deal"
+            onClick={onRemove}
+            className="grid size-(--ctl-xs) shrink-0 place-items-center rounded-md text-icon opacity-0 outline-none group-focus-within/related:opacity-100 group-hover/related:opacity-100 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:opacity-100"
+          >
+            <X className="size-3.5" />
+          </button>
+        )}
+      </ContextMenuTrigger>
+      <ContextMenuContent className="w-52">
+        <ContextMenuGroup>
+          <OpenItems of={rec.ref} />
+        </ContextMenuGroup>
+        {onRemove && (
+          <>
+            <ContextMenuSeparator data-changes />
+            <ContextMenuItem data-changes onClick={onRemove}>
+              <X /> Remove from the deal
+            </ContextMenuItem>
+          </>
+        )}
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }
 
@@ -182,13 +200,10 @@ export function Related({
   data,
   rec,
   kind,
-  title,
 }: {
   data: Data;
   rec: Rec;
   kind: Exclude<Kind, "company">;
-  /** In a column of its own it has a heading, and in a tab it says how many. */
-  title?: string;
 }) {
   const near = around(data, rec.ref);
   const list = kind === "person" ? near.contacts : near.deals;
@@ -199,30 +214,24 @@ export function Related({
   return (
     <div className="@container flex flex-col">
       <div className="flex min-h-(--ctl-sm) items-center justify-between pb-(--space-2)">
-        {title ? (
-          <h3 className="font-semibold">{title}</h3>
-        ) : (
-          <span className="text-text-2">
-            {list.length === 0
-              ? kind === "person"
-                ? "No contacts yet"
-                : "No deals yet"
-              : kind === "person"
-                ? `${String(list.length)} ${list.length === 1 ? "contact" : "contacts"}`
-                : open.length
-                  ? `${String(open.length)} open, ${euro(open.reduce((sum, deal) => sum + total(deal.values.value), 0))}`
-                  : "None open"}
-          </span>
-        )}
+        <span className="text-text-2">
+          {list.length === 0
+            ? kind === "person"
+              ? "No contacts yet"
+              : "No deals yet"
+            : kind === "person"
+              ? `${String(list.length)} ${list.length === 1 ? "contact" : "contacts"}`
+              : open.length
+                ? `${String(open.length)} open, ${euro(open.reduce((sum, deal) => sum + total(deal.values.value), 0))}`
+                : "None open"}
+        </span>
         {kind === "person" ? (
-          <AddContact rec={rec} small={title !== undefined} />
+          <AddContact rec={rec} />
         ) : (
           <Button
             data-changes
-            variant={title ? "ghost" : "outline"}
-            size={title ? "icon-xs" : "sm"}
-            aria-label="New deal"
-            title={title && "New deal"}
+            variant="outline"
+            size="sm"
             onClick={() =>
               openWindow("new-deal", {
                 values: {
@@ -233,13 +242,10 @@ export function Related({
             }
           >
             <Plus data-icon="inline-start" />
-            {!title && "New deal"}
+            New deal
           </Button>
         )}
       </div>
-      {title && list.length === 0 && (
-        <p className="text-text-3">{kind === "person" ? "No contacts yet" : "No deals yet"}</p>
-      )}
       {list.length > 0 && (
         <ul className="border-t border-hair">
           {shown.map((one) => (

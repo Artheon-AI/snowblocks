@@ -2,6 +2,7 @@ import type { At } from "./edits";
 import * as steps from "./steps";
 import type { Did } from "./steps";
 import type { Store } from "./store";
+import type { Undos } from "./undos";
 import type { Named, Problem, Requests, TakenValue, Undone } from "./types";
 
 /** Something that this person did to whole records, or took back. */
@@ -41,6 +42,7 @@ export function createActs({
   store,
   requests,
   edits,
+  undos,
   changed,
   wake,
 }: {
@@ -54,6 +56,8 @@ export function createActs({
     /** The cell of an edit that the server refused. */
     refused: (edit: string) => At | undefined;
   };
+  /** Those of runs that are not finished, also after a reload. */
+  undos: Undos;
   /** One of them says something else. */
   changed: () => void;
   /** Records changed, so ask at once what. */
@@ -125,12 +129,14 @@ export function createActs({
       if (!answer) return;
       if ("problem" in answer) {
         done = steps.dropped(done, act.id);
+        undos.delete(target);
         return set(act.id, { state: "refused", problem: answer.problem });
       }
       const { revision, mark, linked, people, left, records } = answer;
       store.take({ revision, mark, records: [], linked, people });
       const change = records ? { change: act.id } : {};
       // Whatever it did not change is nothing that can be taken back.
+      if (!left) undos.delete(target);
       if (!left && !records) done = steps.dropped(done, act.id);
       const state = !left ? "done" : stopping.has(act.id) ? "stopped" : "doing";
       set(act.id, { state, undone: answer, ...change });
@@ -144,9 +150,22 @@ export function createActs({
     line = line.then(undo).finally(() => inLine--);
   }
 
-  /** Take back a change or a run, whoever did it. */
+  function goOn(id: string) {
+    const act = now(id);
+    if (act?.state !== "stopped") return;
+    stopping.delete(id);
+    queue(() => undoing(act));
+  }
+
+  /** Take back a change or a run, whoever did it. One that was begun before goes on. */
   function undo(target: string, what: Did) {
-    const id = crypto.randomUUID();
+    const begun = undos.get(target);
+    if (begun && now(begun)) {
+      goOn(begun);
+      return begun;
+    }
+    const id = begun ?? crypto.randomUUID();
+    if (what.did === "run") undos.set(target, id);
     const next = steps.undone(done, { change: target, what }, id);
     done = next.steps;
     const { isAgain } = next;
@@ -209,12 +228,7 @@ export function createActs({
     },
     /** Finish with the changes that the server is at. */
     stop: (id: string) => void stopping.add(id),
-    goOn: (id: string) => {
-      const act = now(id);
-      if (act?.state !== "stopped") return;
-      stopping.delete(id);
-      queue(() => undoing(act));
-    },
+    goOn,
 
     /** This person added records. The last one is what they were after. */
     added(record: Named, { mark }: { mark: string }) {
@@ -240,6 +254,7 @@ export function createActs({
       [all, done] = [[], steps.none];
       waiting.forEach((go) => go(undefined));
       waiting.clear();
+      undos.clear();
       askAgain();
       changed();
     },

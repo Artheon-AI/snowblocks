@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { kinds } from "../src/features/crm/kinds";
 import { createRecords } from "../src/sync/records/records";
+import { forgetUndos, undosOf } from "../src/sync/records/undos";
 import type { Field, News, Problem, RecordData, Requests } from "../src/sync/records/types";
 
 beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] }));
@@ -28,7 +29,7 @@ const aRun = { did: "run", changes: 1200 } as const;
  * A page with one contact, and a server that keeps what each operation did, as the real one does.
  * A run has 1,200 changes, and one request takes back 500 of them.
  */
-async function page() {
+async function page(undos = new Map<string, string>(), changes = 1200) {
   let revision = 1;
   let record: Contact = { ...ada, version: 1, name: "Ada" };
   const nobody = { linked: [], people: [] };
@@ -60,7 +61,7 @@ async function page() {
     back.set(point().mark, () => change({ location, trashed_at }));
     return { ...point(), version: record.version };
   }
-  let left = 1200;
+  let left = changes;
   const nothing = () => Promise.resolve(undefined);
   const requests: Requests = {
     ...{ list: nothing, ids: nothing, history: nothing, similar: nothing, add: nothing },
@@ -82,7 +83,7 @@ async function page() {
         asked.push(["undo", operation]);
         left = Math.max(0, left - 500);
         revision++;
-        return said(1200 - left, left);
+        return said(changes - left, left);
       }
       return once("undo", operation, () => {
         const isNew = ![...undone.values()].includes(id);
@@ -99,6 +100,7 @@ async function page() {
   const records = createRecords(kinds, requests, {
     restored: () => {},
     unsaved: (count) => (heard.unsaved = count),
+    undos,
   });
   await records.learn("contact");
   records.show(["ada"]);
@@ -246,4 +248,44 @@ test("nothing is left to take back in a restored database", async () => {
   await settled();
   await p.news({ known: false, changed: [] });
   expect([p.records.acts(), p.records.undoLast(), p.heard.unsaved]).toEqual([[], false, 0]);
+});
+
+test("a run that was stopped goes on as the same undo after a reload", async () => {
+  const undos = new Map<string, string>();
+  const p = await page(undos);
+  const id = p.records.undo(run, aRun);
+  p.records.stop(id);
+  await settled();
+  expect([...undos]).toEqual([[run, id]]);
+  const again = await page(undos, 700);
+  expect(again.records.undoing(run)).toBe(id);
+  expect(again.records.undo(run, aRun)).toBe(id);
+  await settled();
+  expect(again.records.acts().at(-1)).toMatchObject({ id, state: "done" });
+  // It is over, and the next one is another undo.
+  expect([...undos]).toEqual([]);
+  expect(again.records.undo(run, aRun)).not.toBe(id);
+});
+
+test("a restored database has no undo to go on with", async () => {
+  const undos = new Map([[run, "earlier"]]);
+  const p = await page(undos);
+  await p.news({ known: false, changed: [] });
+  expect([...undos]).toEqual([]);
+});
+
+test("the undos on this machine go with the session or the membership", () => {
+  const actor = { instance_id: "north", account_id: "nora" };
+  const [one, other] = ["one", "other"].map((workspace_id) =>
+    undosOf({ actor, workspace_id, membership_id: `in-${workspace_id}` }),
+  );
+  one!.set(run, "a");
+  one!.set("another", "b");
+  other!.set(run, "c");
+  one!.delete("another");
+  expect([one!.get(run), one!.get("another"), other!.get(run)]).toEqual(["a", undefined, "c"]);
+  forgetUndos((_, membership) => membership === "in-one");
+  expect([one!.get(run), other!.get(run)]).toEqual([undefined, "c"]);
+  forgetUndos((at) => at.account_id === "nora");
+  expect(other!.get(run)).toBeUndefined();
 });

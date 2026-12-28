@@ -1,7 +1,7 @@
-import { BookOpen, Building2, ContactRound, Flag, Home, Keyboard } from "lucide-react";
+import { BookOpen, Building2, ContactRound, Flag, History, Home, Keyboard } from "lucide-react";
 
 import { recordKinds } from "@/features/crm/kinds";
-import { recordIn, type Place } from "@/lib/place";
+import { changesIn, recordIn, type Place } from "@/lib/place";
 
 /** Pages every workspace has. Blocks are places too, described by their own records. */
 export const places = {
@@ -21,6 +21,11 @@ export const places = {
     icon: Building2,
     description: "The companies your contacts work at.",
   },
+  "crm-changes": {
+    title: "Recent changes",
+    icon: History,
+    description: "What people and agents changed, and the way back.",
+  },
   help: {
     title: "Getting around",
     icon: BookOpen,
@@ -37,9 +42,18 @@ export const places = {
  * Something with several pages of its own. Its list stands beside them, and the header
  * names the page that is open instead of the workspace.
  */
-export type Section = { title: string; pages: readonly (keyof typeof places)[] };
+export type Section = {
+  title: string;
+  pages: readonly (keyof typeof places)[];
+  /** Below a line, because they are about the ones above. */
+  below?: Section["pages"];
+};
 export const help: Section = { title: "Help", pages: ["help", "shortcuts"] };
-export const crm: Section = { title: "CRM", pages: ["crm-contacts", "crm-companies"] };
+export const crm = {
+  title: "CRM",
+  pages: ["crm-contacts", "crm-companies"],
+  below: ["crm-changes"],
+} as const satisfies Section;
 const sections = [crm, help];
 /** The section of a page, and the page of it that a place belongs to. */
 export function sectionOf(
@@ -50,8 +64,9 @@ export function sectionOf(
     const { many, page } = recordKinds[record.kind];
     return { section: crm, title: many, page };
   }
+  const known = changesIn(place) ? "crm-changes" : place;
   for (const section of sections) {
-    const page = section.pages.find((one) => one === place);
+    const page = [...section.pages, ...(section.below ?? [])].find((one) => one === known);
     if (page) return { section, page, title: places[page].title };
   }
   return undefined;

@@ -1,16 +1,17 @@
 import { ChevronRight } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { called, PersonPicture } from "@/components/person";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { time } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import type { About, Change } from "@/sync/records/types";
 import { isOver } from "@/sync/records/acts";
 import { useActs, useFields, useSeen, useShown, useTimeline } from "@/sync/records/use-records";
 import { earlierIn, namedIn, partsOf, whatOf, type Earlier, type Part } from "./changes";
+import { useRecordLink } from "./record-link";
 import { Did, isLong, Listed, Named, Said, Saved, Whole } from "./sentence";
 import { personIn, useSource, wordsOf } from "./source";
+import { Face, Who } from "./who";
 
 const midnight = (at: Date) => new Date(at).setHours(0, 0, 0, 0);
 /** "Today", "Monday 14 December" or "9 November 2026", for whoever looks. */
@@ -53,6 +54,20 @@ export function Activity({
     if (isAtEnd && document.activeElement === document.body)
       list.current?.focus({ preventScroll: true });
   }, [isAtEnd]);
+  // Nobody presses a button fourteen times to look through a run.
+  const more = useRef<HTMLButtonElement>(null);
+  const goesOn = !about.kind && hasMore && !isReading && !failed;
+  useEffect(() => {
+    if (!goesOn || !more.current) return;
+    const near = new IntersectionObserver(
+      ([one]) => {
+        if (one?.isIntersecting) void timeline.older();
+      },
+      { rootMargin: "400px" },
+    );
+    near.observe(more.current);
+    return () => near.disconnect();
+  }, [timeline, goesOn, entries]);
   if (!entries)
     return failed ? (
       <div role="alert" className="flex flex-col items-start gap-2">
@@ -88,6 +103,7 @@ export function Activity({
       </ol>
       {hasMore && (
         <Button
+          ref={more}
           variant="outline"
           className="self-start max-sm:h-11"
           aria-disabled={isReading}
@@ -99,7 +115,7 @@ export function Activity({
           {isReading ? "Loading…" : "Show older"}
         </Button>
       )}
-      {asked && failed && (
+      {(asked || !about.kind) && failed && (
         <p role="alert" className="pt-2 text-text-2">
           Could not load more. Try again.
         </p>
@@ -122,9 +138,18 @@ function Entry({
 }) {
   const { canEdit } = useSource();
   // Nobody brings back who was erased.
-  const isErased = entry.entry === "change" && entry.what === "erased";
+  const isErased = (entry.entry === "change" ? entry : entry.records[0])?.what === "erased";
+  /** In the list of everything it stands for its whole run. People look at that before they undo it. */
+  const run =
+    !about.kind && !about.id && (entry.of_run?.changes ?? 0) > 1 ? entry.of_run! : undefined;
+  /** The page of a change has the buttons for all of it above. */
+  const isOwn = entry.id === about.id;
+  const isShort = entry.count > (entry.entry === "change" ? 1 : entry.records.length);
+  const canUndo =
+    canEdit && !run && !isOwn && !about.fields && entry.in_force && entry.count > 0 && !isErased;
+  const { gone, end } = run ? leftOfRun(run) : leftOf(entry);
   return (
-    <div className={cn("relative flex gap-3 pb-4", isGone(entry) && "[&_p_*]:text-text-2")}>
+    <div className={cn("relative flex gap-3 pb-4", gone && "[&_p_*]:text-text-2")}>
       {joins && (
         <span
           aria-hidden
@@ -133,27 +158,68 @@ function Entry({
       )}
       <Face entry={entry} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        {entry.entry === "save" ? (
-          <Line entry={entry}>
+        {run ? (
+          <Line {...{ entry, gone, end }}>
+            {entry.undoes ? "took back" : "made"} {numbered(run.changes, "change")}
+          </Line>
+        ) : entry.entry === "save" ? (
+          <Line {...{ entry, gone, end }}>
             <Saved entry={entry} />
           </Line>
         ) : (
-          <Changed {...{ entry, about }} />
+          <Changed {...{ entry, about, gone, end }} />
         )}
         {canEdit && entry.entry === "change" && about.fields && (
           <Restore {...{ entry, restored }} fields={about.fields} />
         )}
-        {canEdit && !about.fields && entry.in_force && entry.count > 0 && !isErased && (
-          <Undo entry={entry} />
-        )}
+        <div className="flex flex-wrap gap-x-2 empty:hidden">
+          {run && <ShowAll id={entry.run!} what={numbered(run.changes, "change")} />}
+          {!run && !isOwn && !about.fields && isShort && !isErased && (
+            <ShowAll id={entry.id} what={numbered(entry.count, "record")} />
+          )}
+          {canUndo && <Undo entry={entry} />}
+        </div>
       </div>
     </div>
   );
 }
-/** Whether nothing is left of it. */
-const isGone = (entry: Change) => !entry.in_force && !entry.stayed;
+/** "340 changes" */
+const numbered = (count: number, one: string) =>
+  `${count.toLocaleString("en")} ${one}${count === 1 ? "" : "s"}`;
+/** Whether nothing is left of it, and what a sentence about it ends with. */
+type Left = { gone: boolean; end: string };
+const leftOf = ({ in_force, stayed }: Change): Left => ({
+  gone: !in_force && !stayed,
+  end:
+    (in_force ? "" : ", taken back since") +
+    (stayed === "all"
+      ? ", but everything stayed as it was"
+      : stayed
+        ? ", but some of it stayed as it was"
+        : ""),
+});
+const leftOfRun = ({ changes, in_force, stayed }: NonNullable<Change["of_run"]>): Left => ({
+  gone: !in_force && !stayed,
+  end:
+    (!in_force
+      ? ", taken back since"
+      : in_force < changes
+        ? `, ${(changes - in_force).toLocaleString("en")} of ${changes.toLocaleString("en")} taken back since`
+        : "") +
+    (stayed ? `, but in ${stayed.toLocaleString("en")} of them something stayed as it was` : ""),
+});
 
 const below = "-ml-2 self-start text-text-2 max-sm:h-11";
+function ShowAll({ id, what }: { id: string; what: string }) {
+  return (
+    <a
+      {...useRecordLink("changes", id)}
+      className={cn(buttonVariants({ variant: "ghost", size: "sm" }), below)}
+    >
+      Show all {what}
+    </a>
+  );
+}
 function Undo({ entry }: { entry: Change }) {
   const { records } = useSource();
   const kind = entry.entry === "change" ? entry.kind : undefined;
@@ -221,17 +287,15 @@ function Restore({
 }
 
 /** The sentence with its time, and what it opens below. */
-function Line({ entry, children }: { entry: Change; children: ReactNode }) {
+function Line({ entry, gone, end, children }: { entry: Change; children: ReactNode } & Left) {
   const at = new Date(entry.at);
   return (
     <div className="flex min-h-5 items-baseline gap-3">
       <p className="min-w-0 flex-1 text-pretty wrap-anywhere text-text-2">
-        <span className={cn(isGone(entry) && "line-through decoration-text-3")}>
+        <span className={cn(gone && "line-through decoration-text-3")}>
           <Who entry={entry} /> {children}
         </span>
-        {!entry.in_force && ", taken back since"}
-        {entry.stayed === "all" && ", but everything stayed as it was"}
-        {entry.stayed === "some" && ", but some of it stayed as it was"}
+        {end}
       </p>
       <time
         dateTime={entry.at}
@@ -244,7 +308,11 @@ function Line({ entry, children }: { entry: Change; children: ReactNode }) {
   );
 }
 
-function Changed({ entry, about }: { entry: Extract<Change, { entry: "change" }>; about: About }) {
+function Changed({
+  entry,
+  about,
+  ...left
+}: { entry: Extract<Change, { entry: "change" }>; about: About } & Left) {
   const { records } = useSource();
   const { fields } = useFields(records, entry.kind);
   const [open, setOpen] = useState(false);
@@ -257,7 +325,7 @@ function Changed({ entry, about }: { entry: Extract<Change, { entry: "change" }>
     // Somebody else has some of it by now.
     const without = what === "restored" ? parts : [];
     return (
-      <Line entry={entry}>
+      <Line {...{ entry, ...left }}>
         <Whole {...{ what, it, undone }} />
         {without.length > 0 && <Without parts={without} />}
       </Line>
@@ -267,7 +335,7 @@ function Changed({ entry, about }: { entry: Extract<Change, { entry: "change" }>
   const count = `made ${String(parts.length)} changes`;
   return (
     <>
-      <Line entry={entry}>
+      <Line {...{ entry, ...left }}>
         {undone && "took back "}
         {isMany ? (
           <>
@@ -320,27 +388,3 @@ const Without = ({ parts }: { parts: Part[] }) => (
     />
   </>
 );
-
-/** An agent is named with the person it works for, and the server by itself has nobody. */
-function Who({ entry: { person, agent } }: { entry: Change }) {
-  if (!person) return <b className="font-medium text-foreground">Snowblocks</b>;
-  if (!agent) return <b className="font-medium text-foreground">{called(person)}</b>;
-  return (
-    <>
-      <b className="font-medium text-foreground">{agent}</b> for {called(person)}
-    </>
-  );
-}
-function Face({ entry: { person } }: { entry: Change }) {
-  const { members } = useSource();
-  if (!person)
-    return <span aria-hidden className="size-5 shrink-0 rounded-full bg-(--wash-press)" />;
-  const member = [...(members?.values() ?? [])].find(
-    ({ username }) => username === person.username,
-  );
-  return (
-    <span aria-hidden className="shrink-0">
-      <PersonPicture person={member ?? person} className="size-5 text-[0.625rem]" />
-    </span>
-  );
-}

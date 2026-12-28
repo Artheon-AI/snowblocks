@@ -7,6 +7,7 @@ import type { At } from "./edits";
 import { createRecords, type RecordsOfPage } from "./records";
 import { requestsOf } from "./requests";
 import type { About, Kind, Query } from "./types";
+import { undosOf } from "./undos";
 
 /**
  * Give the work of this membership its records. They go with it, so nothing of them is left when
@@ -33,6 +34,7 @@ export function useRecordsOf(
       {
         restored: () => change({ restored: true }),
         unsaved: (unsaved) => change({ unsaved }),
+        undos: undosOf(own),
       },
     );
     change({ records });

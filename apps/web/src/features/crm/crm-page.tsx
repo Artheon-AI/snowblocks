@@ -3,11 +3,12 @@ import { Toast } from "@base-ui/react/toast";
 import { useCallback, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 
 import { Scrim } from "@/components/window";
+import { ChangesPage } from "@/features/records/changes-page";
 import { Messages, useUndoLast } from "@/features/records/messages";
 import { RecordsProvider, useSource, type Opening } from "@/features/records/source";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { TeamProps } from "@/features/team/types";
-import { recordIn, recordPlace, type RecordKind } from "@/lib/place";
+import { changesIn, changesPlace, recordIn, recordPlace, type RecordKind } from "@/lib/place";
 import { editsRecords } from "@/lib/roles";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { Query } from "@/sync/records/types";
@@ -37,8 +38,11 @@ export function CrmPage({
   useLayoutEffect(() => void (latest.current = nav));
   // It stays the same, or every cell would be drawn again with the page.
   const open = useCallback(
-    (kind: RecordKind, id: string, { separate, from }: Opening = {}) => {
-      const tab = latest.current.go(recordPlace(kind, id), separate);
+    (kind: RecordKind | "changes", id: string, { separate, from }: Opening = {}) => {
+      const tab = latest.current.go(
+        kind === "changes" ? changesPlace(id) : recordPlace(kind, id),
+        separate,
+      );
       if (from) trails.set(tab, from);
     },
     [trails],
@@ -93,9 +97,13 @@ function Pages({
     setAdding(true);
   };
   const close = () => setAdding(false);
+  const { place } = nav.tab;
+  const changes = changesIn(place);
   return (
     <>
-      {record ? (
+      {changes || place === "crm-changes" ? (
+        <ChangesPage key={place} id={changes} />
+      ) : record ? (
         <RecordPage
           {...{ ...record, trail }}
           add={canEdit ? (company, added) => add({ kind: "contact", company, added }) : undefined}

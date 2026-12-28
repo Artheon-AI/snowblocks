@@ -5,6 +5,7 @@ import { createList, plainQuery, type List } from "./list";
 import { createStore } from "./store";
 import { createTimeline, type Timeline } from "./timeline";
 import { createTold } from "./told";
+import type { Undos } from "./undos";
 import type {
   About,
   Adding,
@@ -33,11 +34,14 @@ export function createRecords(
   {
     restored,
     unsaved,
+    undos = new Map<string, string>(),
   }: {
     /** The database went back to a copy. */
     restored: () => void;
     /** How many cells and acts have something that is not known to be saved. */
     unsaved: (count: number) => void;
+    /** Where the undos of runs are kept that are not finished. */
+    undos?: Undos;
   },
 ) {
   const told = createTold();
@@ -118,7 +122,7 @@ export function createRecords(
   });
   store.show(edits.needed);
   const acts = createActs({
-    ...{ store, requests, edits, wake: () => ask() },
+    ...{ store, requests, edits, undos, wake: () => ask() },
     changed() {
       told.tell("acts");
       count();
@@ -274,6 +278,8 @@ export function createRecords(
     acts: acts.all,
     watchActs: (changed: () => void) => told.watch("acts", changed),
     ...{ delete: acts.delete, restore: acts.restore, undo: acts.undo },
+    /** The undo of a run that somebody can go on with. */
+    undoing: (run: string) => undos.get(run),
     ...{ undoLast: acts.undoLast, stop: acts.stop, goOn: acts.goOn },
     nameOf: edits.nameOf,
 

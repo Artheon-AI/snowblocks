@@ -14,7 +14,7 @@ import WorkspaceSwitcher, { type Switcher } from "@/features/workspace/workspace
 import { useDesktop } from "@/lib/desktop";
 import { continueHere } from "@/lib/focus";
 import { useNarrow } from "@/lib/narrow";
-import { recordIn } from "@/lib/place";
+import { changesIn, recordIn } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import { placeLook } from "./place-look";
 import { sectionOf } from "./places";
@@ -70,11 +70,12 @@ export function TopBar({
   const desktop = useDesktop();
   const { place, back, forward } = nav.tab;
   const section = missing ? undefined : sectionOf(place);
-  const isRecord = !!section && !!recordIn(place);
+  /** One record, or one change, which belongs to the page with all of them. */
+  const isOne = !!section && !!(recordIn(place) || changesIn(place));
   // On a wider window the rail and the tabs say which page it is.
   const title = missing
     ? undefined
-    : (narrow && place !== "home") || isRecord
+    : (narrow && place !== "home") || isOne
       ? placeLook(place, blocks, nav.names).title
       : section?.title;
   return (
@@ -102,7 +103,7 @@ export function TopBar({
           </Tool>
         </>
       )}
-      {isRecord && !narrow && <Above {...section} go={nav.go} />}
+      {isOne && !narrow && <Above {...section} go={nav.go} />}
       <h1
         ref={continueHere}
         tabIndex={-1}

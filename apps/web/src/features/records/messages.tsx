@@ -45,9 +45,9 @@ export function useUndoLast() {
 
 /** Says what became of everything that this person did, wherever they went meanwhile. */
 export function Messages() {
-  const { records } = useSource();
+  const { records, open } = useSource();
   const acts = useActs(records);
-  const { toasts, add } = Toast.useToastManager<About>();
+  const { toasts, add, close } = Toast.useToastManager<About>();
   useEffect(() => {
     for (const act of acts)
       if (isNews(records, act))
@@ -63,7 +63,22 @@ export function Messages() {
               {act ? (
                 <Message act={act} />
               ) : (
-                toast.id === NOTHING && <Bar>Nothing to undo here</Bar>
+                toast.id === NOTHING && (
+                  <Bar
+                    actions={
+                      <Action
+                        act={() => {
+                          close(NOTHING);
+                          open("changes", "");
+                        }}
+                      >
+                        Recent changes
+                      </Action>
+                    }
+                  >
+                    Nothing to undo here
+                  </Bar>
+                )
               )}
             </Toast.Root>
           );
@@ -104,7 +119,7 @@ function Action({ children, act }: { children: string; act: () => void }) {
 function Message({ act }: { act: Act }) {
   const { records, canEdit, open } = useSource();
   const { close } = Toast.useToastManager();
-  const { what, state, unsaved, change, undone, taken } = act;
+  const { what, does, target, state, unsaved, change, undone, taken } = act;
   const id = "id" in what ? what.id : what.did === "edited" ? what.at.id : undefined;
   const others = [...(undone?.stayed ?? []), ...(taken ?? []).flatMap(({ has }) => has ?? [])];
   const ids = [...(id ? [id] : []), ...others.map((one) => one.id)].join(" ");
@@ -116,6 +131,8 @@ function Message({ act }: { act: Act }) {
     close(act.id);
     does();
   };
+  /** The page of a run or of a large change names what stayed, one by one. */
+  const isLarge = does === "undo" && (what.did === "run" || what.did === "save");
   const isBack = state === "done" && isThere(act) && "id" in what;
   return (
     <Bar
@@ -126,6 +143,9 @@ function Message({ act }: { act: Act }) {
             <Action act={go(() => records.undo(change, what))}>Undo</Action>
           )}
           {state === "unknown" && <Action act={records.askAgain}>Try again</Action>}
+          {isLarge && target && (undone?.stayed_count ?? 0) > 1 && (
+            <Action act={go(() => open("changes", target))}>Show</Action>
+          )}
           {unsaved && (
             <Action act={go(() => open(unsaved.kind as RecordKind, unsaved.id))}>Show</Action>
           )}
@@ -146,7 +166,7 @@ function isThere({ what: { did }, does, isAgain }: Act) {
 /** What an act comes down to once it is done. */
 function Outcome({ act }: { act: Act }) {
   const { records } = useSource();
-  const { what, does, isAgain } = act;
+  const { what, does, isAgain, undone } = act;
   switch (what.did) {
     case "added":
     case "deleted":
@@ -179,7 +199,7 @@ function Outcome({ act }: { act: Act }) {
         : `Took back a change of ${count} records`;
     }
     case "run": {
-      const count = `${what.changes.toLocaleString("en")} changes`;
+      const count = `${(undone?.changes ?? what.changes).toLocaleString("en")} changes`;
       return isAgain ? `The ${count} count again` : `Took back ${count}`;
     }
   }

@@ -16,8 +16,8 @@ type Source = {
   canEdit: boolean;
   /** The members by their account. Nothing until they are known. */
   members: Map<string, Member> | undefined;
-  /** Go to the page of a record. */
-  open: (kind: RecordKind, id: string, how?: Opening) => void;
+  /** Go to the page of a record, or of a change or a run. The page with all changes has no ID. */
+  open: (kind: RecordKind | "changes", id: string, how?: Opening) => void;
 };
 const RecordsSource = createContext<Source | null>(null);
 

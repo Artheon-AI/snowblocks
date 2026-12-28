@@ -1,6 +1,6 @@
 import type { MouseEvent } from "react";
 
-import { recordPlace, type RecordKind } from "@/lib/place";
+import { changesPlace, recordPlace, type RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import { useOf } from "@/sync/records/use-records";
 import { useSource, type Opening } from "./source";
@@ -25,11 +25,11 @@ export function NameOf({
   return <span className={className}>{name}</span>;
 }
 
-/** What makes a link lead to the page of a record. With ⌘ or Ctrl that opens in a tab of its own. */
-export function useRecordLink(kind: RecordKind, id: string, how: Opening = {}) {
+/** What makes a link lead to the page of a record or of a change. With ⌘ or Ctrl that opens in a tab of its own. */
+export function useRecordLink(kind: RecordKind | "changes", id: string, how: Opening = {}) {
   const { open } = useSource();
   return {
-    href: `?page=${recordPlace(kind, id)}`,
+    href: `?page=${kind === "changes" ? changesPlace(id) : recordPlace(kind, id)}`,
     onClick(event: MouseEvent) {
       event.preventDefault();
       open(kind, id, { ...how, separate: event.metaKey || event.ctrlKey });

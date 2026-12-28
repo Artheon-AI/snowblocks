@@ -102,7 +102,7 @@ export function SearchWindow({
       [
         "home",
         ...(managesTeam(current.role) ? (["start"] as const) : []),
-        ...[...crm.pages, ...help.pages],
+        ...[...crm.pages, ...crm.below, ...help.pages],
       ] as const
     ).map((place) => ({
       ...go(place),

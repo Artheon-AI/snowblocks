@@ -81,6 +81,17 @@ In a browser on the same machine rows show within 300 ms after a click or the la
   | Open a record | 50 ms | 8, 8 and 8 ms |
   | Save an edit | 50 ms | 14, 15 and 14 ms |
 
+- In a browser beside the same load, in three runs with 30 of each on 28 December 2026, 19 of 20 times the rows showed within this:
+
+  | What somebody does | Limit | Three runs |
+  | --- | --- | --- |
+  | Sort by name | 300 ms | 64, 58 and 60 ms |
+  | Sort by the ones created last | 300 ms | 128, 156 and 135 ms |
+  | Filter by status | 300 ms | 151, 134 and 117 ms |
+  | Sort by company | 300 ms | 156, 154 and 127 ms |
+  | Search, from the last key | 300 ms | 237, 235 and 294 ms |
+
+  Each edit showed in the next frame. The longest frame while scrolling took 50, 33 and 17 ms. A search has the least room, because 100 ms of it are the pause after the last key. One of 90 took 343 ms. `just speed --browser` measures it.
 - With only a quarter of the first rows by name they took 98, 96 and 90 ms, so there is little room.
 - Under this load some orders go over 100 ms by themselves. The ones created last took 110, 242 and 89 ms, but that rests on 40, 44 and 32 requests, so on the slowest two of each run. Without other requests none of 219 orders and filters goes over.
 - Our own package of PostgreSQL needs `pg_trgm`, `unaccent` and ICU. It has them on Linux with both processors and on a Mac, and the account of Snowblocks may create them without being an administrator of the database. The test of a release starts the server on that package, so a missing one stops it.

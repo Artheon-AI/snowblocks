@@ -95,13 +95,17 @@ type Break =
 type Tally = Record<string, number>;
 const count = (tally: Tally, what: string) => void (tally[what] = (tally[what] ?? 0) + 1);
 
+/** The addresses that the agent adds to a contact are there. */
+const byAgent = "agent.example";
+/** Where the main address of a contact is kept beside its name. */
+const emailOf = (contact: string) => `${contact} email`;
 /** Where the name of the workspace is kept beside those of the blocks. */
 const WORKSPACE = "workspace";
 
 /** What one client asked for. */
 type Wanted = {
   who: Who;
-  /** Or a contact, or `WORKSPACE`. */
+  /** Or a contact, the address of one, or `WORKSPACE`. */
   block_id: string;
   name: string;
   /** The name that was there when they started. */
@@ -191,10 +195,11 @@ function watch() {
       const [, name] = /^(.*), opens /.exec(tile.getAttribute("aria-label") ?? "") ?? [];
       if (name) see(tile.dataset["drag"]!, name);
     }
-    for (const cell of Array.from(document.querySelectorAll('[id^="cell-"][id$="-name"]'))) {
+    for (const cell of Array.from(document.querySelectorAll('[id^="cell-"]'))) {
+      const [, id, column] = /^cell-(.*)-(name|email)$/.exec(cell.id)!;
       const input = cell.querySelector("input");
       const text = input?.value ?? cell.querySelector(".truncate")!.textContent;
-      if (!input) see(cell.id.slice("cell-".length, -"-name".length), text);
+      if (!input) see(column === "name" ? id! : `${id!} email`, text);
       if (cell.querySelector('[title="Not saved"]')) now.add(text);
     }
     for (const notice of Array.from(document.querySelectorAll("[data-notices] section")))
@@ -553,13 +558,24 @@ export async function converging(database: Postgres, browser: Browser) {
     const secret = `Secret ${String(seed)}`;
     await added(await add(await accounts.alex.enter(other), { ...sales, name: secret }));
     // The last one changes only when an event says so.
-    const contacts = ["C1", "C2", "C3", "C4"].map((name) => ({ id: crypto.randomUUID(), name }));
+    const contacts = ["C1", "C2", "C3", "C4"].map((name) => ({
+      ...{ id: crypto.randomUUID(), name },
+      emails: ["one", "two", "three"].map((at) => `${name.toLowerCase()}@${at}.example`),
+    }));
+    const companies = ["K1", "K2"].map((name) => ({
+      ...{ kind: "company" as const, id: crypto.randomUUID(), add: { name } },
+    }));
     const [open, quiet] = [contacts.slice(0, 3), contacts[3]!];
     await expect(
-      await saveContacts(
-        owner,
-        contacts.map(({ id, name }) => ({ id, add: { first_name: name } })),
-      ),
+      await saveContacts(owner, [
+        ...companies,
+        // Each has several of everything, so that a change of one value has others beside it.
+        ...contacts.map(({ id, name, emails }) => {
+          const phones = ["+420 777 123 456", "+420 222 333 444"];
+          const links = companies.map((company) => ({ id: company.id }));
+          return { id, add: { first_name: name, emails, phones, companies: links } };
+        }),
+      ]),
       200,
     );
     const revision = () =>
@@ -568,15 +584,23 @@ export async function converging(database: Postgres, browser: Browser) {
       );
     const agent = random(seed * 17);
     const ofAgent = await accounts.cam.enter(workspace_id);
-    /** An agent of Cam, who stays a member, gives a contact another name. */
+    /**
+     * An agent of Cam, who stays a member, gives a contact another name, or one more address,
+     * which nobody ever takes away.
+     */
     async function work({ id }: { id: string }) {
-      const reply = await renameContact(ofAgent, id, `G${String(++made)}`).catch(
-        (error: { name: string; actual?: unknown }) => {
-          // The instance is away.
-          if (error.name !== "TypeError" && error.actual !== 503) throw error;
-        },
-      );
-      if (reply?.ok) return count(tally, "contacts changed by an agent");
+      const want = `g${String(++made)}@${byAgent}`;
+      const adds = agent.upTo(2) > 0;
+      const reply = await (
+        adds
+          ? saveContacts(ofAgent, [{ id, edit: [{ field: "emails", saw: null, want }] }])
+          : renameContact(ofAgent, id, `G${String(made)}`)
+      ).catch((error: { name: string; actual?: unknown }) => {
+        // The instance is away.
+        if (error.name !== "TypeError" && error.actual !== 503) throw error;
+      });
+      if (reply?.ok)
+        return count(tally, adds ? "addresses added by an agent" : "contacts changed by an agent");
       // Or somebody was faster.
       if (reply) assert([409, 503].includes(reply.status), `The agent got ${String(reply.status)}`);
       count(tally, "acts given up");
@@ -625,7 +649,7 @@ export async function converging(database: Postgres, browser: Browser) {
             'last_name', nullif(last_name, '')) FROM contacts
             WHERE workspace_id='${workspace_id}' AND id='${id}'`),
         ) as Record<string, unknown>;
-        for (const field of edit) field.saw = now[field.field] ?? null;
+        for (const field of edit) if (field.field in now) field.saw = now[field.field] ?? null;
       }
       const text = JSON.stringify(save);
       overlooked.set(save.operation_id, text);
@@ -738,12 +762,12 @@ export async function converging(database: Postgres, browser: Browser) {
         await page.locator('button[aria-label="CRM"]:visible').first().press("Enter");
         await page.getByRole("grid", { name: "Contacts" }).waitFor();
       }
-      async function renameInTable(id: string) {
+      async function changeInTable(id: string, column: "name" | "email") {
         await showContacts();
-        const cell = page.locator(`[id="cell-${id}-name"]`);
+        const cell = page.locator(`[id="cell-${id}-${column}"]`);
         await cell.click({ position: { x: 8, y: 8 } });
         await page.getByRole("grid").press("F2");
-        const next = `N${String(++made)}`;
+        const next = column === "name" ? `N${String(++made)}` : `n${String(++made)}@people.example`;
         const typed = await page.waitForFunction((next) => {
           const input = document.querySelector<HTMLInputElement>('[role="grid"] input');
           if (!input) return undefined;
@@ -757,16 +781,20 @@ export async function converging(database: Postgres, browser: Browser) {
         }, next);
         const { before: saw } = (await typed.jsonValue())!;
         return async () => {
-          const wish = { who, block_id: id, name: next, saw, at: Date.now() };
+          const what = column === "name" ? id : emailOf(id);
+          const wish = { who, block_id: what, name: next, saw, at: Date.now() };
           wanted.push(wish);
           await page.locator('[role="grid"] input').press("Enter");
           wish.at = await page.evaluate(() => Date.now());
-          count(tally, "contacts changed");
+          count(tally, column === "name" ? "contacts changed" : "addresses changed");
         };
       }
       /** Fill in another name for a block, a contact or the workspace, and return what sends it. */
       async function rename(id: string) {
-        if (contacts.some((c) => c.id === id)) return renameInTable(id);
+        for (const contact of contacts) {
+          if (id === contact.id) return changeInTable(contact.id, "name");
+          if (id === emailOf(contact.id)) return changeInTable(contact.id, "email");
+        }
         if (id === WORKSPACE) await settings();
         else {
           await show(id);
@@ -980,7 +1008,9 @@ export async function converging(database: Postgres, browser: Browser) {
                 ...["move", "group", "take off", "take off", "put back", "put back"],
                 ...["add", "add", "rename", "rename twice", "remove"],
               ]);
-          const save = rename(theirs.pick(open).id).then((send) => send());
+          const { id } = theirs.pick(open);
+          const cell = theirs.upTo(3) ? id : emailOf(id);
+          const save = rename(cell).then((send) => send());
           await save.catch(gaveUp);
           await acts[what]!().catch(gaveUp);
           await delay(mine.upTo(150));
@@ -1220,6 +1250,7 @@ export async function converging(database: Postgres, browser: Browser) {
     await contest(desk, dev, first);
     await contest(desk, dev, WORKSPACE);
     await contest(desk, dev, contacts[0]!.id);
+    await contest(desk, dev, emailOf(contacts[0]!.id));
     const busy: Record<Event, Who[]> = {
       restart: [],
       "restored history": justBefore ? ["dev", "cam"] : ["cam"],
@@ -1450,13 +1481,19 @@ export async function converging(database: Postgres, browser: Browser) {
       ) as Named[];
       const ofContacts = JSON.parse(
         database.sql(`SELECT coalesce(json_agg(json_build_object('position', c.revision,
-            'id', c.record_id, 'name', f->>'after') ORDER BY c.revision), '[]')
+            'id', c.record_id || CASE f->>'field' WHEN 'main_email' THEN ' email' ELSE '' END,
+            'name', f->>'after') ORDER BY c.revision), '[]')
           FROM ${changed} c, jsonb_array_elements(c.fields) f
-          WHERE c.workspace_id='${workspace_id}' AND f->>'field' = 'first_name'`),
+          WHERE c.workspace_id='${workspace_id}' AND f->>'field' IN ('first_name', 'main_email')`),
       ) as Named[];
       const names: Names = {
         [WORKSPACE]: [here],
-        ...Object.fromEntries(contacts.map((c) => [c.id, [c.name]])),
+        ...Object.fromEntries(
+          contacts.flatMap((c) => [
+            [c.id, [c.name]],
+            [emailOf(c.id), [c.emails[0]!]],
+          ]),
+        ),
       };
       const history = [
         ...ofBlocks.map((one) => ({ ...one, last: ended.at })),
@@ -1482,6 +1519,13 @@ export async function converging(database: Postgres, browser: Browser) {
       return names;
     }
     const names = namesIn();
+    // Nobody who changed another address of a contact took one of these away.
+    const gone = database.sql(`SELECT string_agg(f->>'after', ', ')
+      FROM changed_records c, jsonb_array_elements(c.fields) f
+      WHERE c.workspace_id='${workspace_id}' AND f->>'after' LIKE '%@${byAgent}'
+        AND NOT EXISTS (SELECT FROM identities i WHERE i.workspace_id=c.workspace_id
+          AND i.record_id=c.record_id AND i.key=f->>'after')`);
+    if (gone) problems.push(`${gone} went away with another address`);
     /** What there was until the restore. Nothing else of it is left. */
     const lost = restored
       ? namesIn(`${kept}_lost`, `${kept}_lost_own`, `${kept}_lost_changed_records`)
@@ -1674,6 +1718,7 @@ export async function browserConverge(databases: Postgres[], browser: Browser, p
       ...["workspace names saved", "blocks taken off", "blocks put back"],
       ...["personal blocks added", "personal names saved", "blocks shared", "shared blocks told"],
       ...["contacts changed", "contacts changed by an agent"],
+      ...["addresses changed", "addresses added by an agent"],
     ])
       assert(total[what], `There was never ${what}`);
 }

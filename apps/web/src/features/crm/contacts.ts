@@ -54,4 +54,8 @@ const email: Column = {
   },
 };
 
-export const contacts: Kind = { name: "contact", columns: { name, email } };
+export const contacts: Kind = {
+  name: "contact",
+  columns: { name, email },
+  links: ["companies"],
+};

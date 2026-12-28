@@ -243,7 +243,7 @@ fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way> {
             "workspaces",
             id,
             "records",
-            "list" | "ids" | "read" | "save" | "history",
+            "list" | "ids" | "read" | "save" | "history" | "fields" | "similar",
         ]
         | ["workspaces", id, "members", "role" | "remove"]
         | ["workspaces", id, "crm", "settings"]

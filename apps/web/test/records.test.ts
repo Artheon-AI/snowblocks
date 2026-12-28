@@ -21,6 +21,7 @@ type Contact = {
 beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] }));
 afterEach(() => void vi.useRealTimers());
 
+const nobody = { linked: [], people: [] };
 const settled = async () => {
   for (let i = 0; i < 50; i++) await Promise.resolve();
 };
@@ -106,7 +107,7 @@ function page(count = 3) {
       const [from, all] = [Number(cursor ?? 0), order()];
       const records = all.slice(from, from + 50).map((id) => saved.get(id)!);
       const next = from + 50 < all.length ? String(from + 50) : null;
-      return answer({ revision, mark: mark(), count: all.length, records, next });
+      return answer({ revision, mark: mark(), count: all.length, records, ...nobody, next });
     },
     ids: (_, cursor) => {
       asked.ids++;
@@ -117,7 +118,7 @@ function page(count = 3) {
     read: (ids) => {
       asked.read.push(ids);
       const records = ids.flatMap((id) => saved.get(id) ?? []);
-      return answer({ revision, mark: mark(), records });
+      return answer({ revision, mark: mark(), records, linked: [] });
     },
     save: (operation, _, id, edit) => {
       asked.save.push(operation);
@@ -271,6 +272,50 @@ test("a conflict shows while somebody types, says who it was, and stays until th
   await settled();
   expect(cell()).toEqual({ text: "ada@new.example", saved: "ada@new.example" });
   expect(p.saved("id-0")!.emails).toEqual(["ada@new.example"]);
+});
+
+test("a company that changes is read again while one of its contacts is in sight", async () => {
+  const mark = "one";
+  let revision = 1;
+  const company = { kind: "company", id: "berg", version: 1, name: "Berg" };
+  const contact = {
+    ...{ kind: "contact", id: "ada", version: 1, name: "Ada" },
+    companies: [{ id: "berg", job_title: "Adviser" }],
+  };
+  const asked: string[][] = [];
+  const unused = () => Promise.resolve(undefined);
+  const records = createRecords(
+    [contacts],
+    {
+      ...{ ids: unused, save: unused, history: unused, list: unused },
+      read: (ids) => {
+        asked.push(ids);
+        const all = [contact, company].filter(({ id }) => ids.includes(id));
+        const linked = ids.includes("ada") ? [{ ...company }] : [];
+        return Promise.resolve({ revision, mark, records: all, linked });
+      },
+    },
+    { restored: () => {}, unsaved: () => {} },
+  );
+  const leave = records.show(["ada"]);
+  await settled();
+  expect(records.get("berg")!.name).toBe("Berg");
+  const told = vi.fn();
+  records.watch("berg", told);
+  const change = async (name: string) => {
+    revision++;
+    Object.assign(company, { name, version: company.version + 1 });
+    const changed = [{ kind: "company", id: "berg" }];
+    records.hear(records.point(), { revision, mark, known: true, changed, many: [] });
+    await settled();
+  };
+  await change("Berg Studio");
+  expect(records.get("berg")!.name).toBe("Berg Studio");
+  expect([asked, told.mock.calls.length]).toEqual([[["ada"], ["berg"]], 1]);
+  // Nobody looks at any contact of it any more.
+  leave();
+  await change("Berg Office");
+  expect(asked.length).toBe(2);
 });
 
 test("a conflict that only the server knows of has both values too", async () => {

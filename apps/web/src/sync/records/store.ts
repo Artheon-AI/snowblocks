@@ -20,10 +20,13 @@ export const retryAfter = (failures: number) => Math.min(10_000, 500 * 2 ** (fai
  */
 export function createStore({
   read,
+  links,
   first,
   changed,
 }: {
   read: (ids: string[]) => Promise<Records | undefined>;
+  /** The records that this one links to. */
+  links: (record: RecordData) => string[];
   /** The page has its first records, and can hear of changes from now on. */
   first: () => void;
   /** Another record is there now, or none, or it was read again and is the same. */
@@ -60,12 +63,12 @@ export function createStore({
    * made in. Of two versions the higher one counts. Without a record there is no version, so
    * the later revision counts.
    */
-  function take({ revision, mark, records }: Records, asked: string[] = []) {
+  function take({ revision, mark, records, linked }: Records, asked: string[] = []) {
     if (!point) {
       point = { revision, mark };
       first();
     }
-    const found = new Map(records.map((record) => [record.id, record]));
+    const found = new Map([...linked, ...records].map((record) => [record.id, record]));
     for (const id of new Set([...asked, ...found.keys()])) {
       const [now, before] = [found.get(id), held.get(id)];
       const isOlder =
@@ -87,7 +90,13 @@ export function createStore({
     isQueued = true;
     queueMicrotask(() => {
       isQueued = false;
-      const wanted = new Set([...viewers].flatMap((ids) => ids()));
+      const inSight = [...viewers].flatMap((ids) => ids());
+      // Whoever looks at a record sees what those are called that it links to.
+      const behind = inSight.flatMap((id) => {
+        const record = held.get(id)?.record;
+        return record ? links(record) : [];
+      });
+      const wanted = new Set([...inSight, ...behind]);
       const old = [...wanted].filter((id) => !loading.has(id) && isOld(id));
       for (let from = 0; from < old.length && lanes < LANES; from += BATCH)
         void ask(old.slice(from, from + BATCH));

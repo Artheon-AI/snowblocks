@@ -37,8 +37,14 @@ export function createRecords(
     needing = next;
     told.tell("needing");
   }
+  const linksOf = new Map(kinds.map(({ name, links = [] }) => [name, links]));
   const store = createStore({
     read: requests.read,
+    links: (record) =>
+      (linksOf.get(record.kind) ?? []).flatMap((field) => {
+        const all = (record as Record<string, unknown>)[field] as { id: string }[] | undefined;
+        return all?.map(({ id }) => id) ?? [];
+      }),
     first: () => ask(),
     changed(id) {
       edits.read(id);

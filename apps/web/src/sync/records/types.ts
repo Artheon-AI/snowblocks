@@ -21,7 +21,12 @@ export type Column = {
   edit: (saw: RecordData, want: string) => EditField[];
 };
 /** What the engine has to know of a kind of record. Each block describes its own. */
-export type Kind = { name: string; columns: Record<string, Column> };
+export type Kind = {
+  name: string;
+  columns: Record<string, Column>;
+  /** The fields with links to other records, such as the companies of a contact. */
+  links?: string[];
+};
 
 /** Why an edit was not saved. The first ones come from the save, see `RecordProblemReason`. */
 export type Problem =
@@ -32,7 +37,8 @@ export type Problem =
   | "restored";
 
 type Saved = { version: number } | { problem: Problem; has?: RecordName | undefined };
-export type Records = RecordPoint & { records: RecordData[] };
+/** `linked` are the records that those link to. */
+export type Records = RecordPoint & { records: RecordData[]; linked: RecordData[] };
 /** What the engine asks the server for. Nothing comes back when it did not answer. */
 export type Requests = {
   list: (query: Query, cursor?: string) => Promise<Schemas["RecordList"] | undefined>;

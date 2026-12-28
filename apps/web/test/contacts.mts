@@ -28,8 +28,8 @@ export const contactsOf = async (place: Place) =>
     ),
   ) as Contacts;
 type Edit = { field: string; saw: string | null; want: string | null };
-type Saving = { id: string; add: object } | { id: string; edit: Edit[] };
-/** Save contacts like another program does, all of them or none. */
+type Saving = { kind?: "company"; id: string } & ({ add: object } | { edit: Edit[] });
+/** Save contacts, or companies, like another program does, all of them or none. */
 export const saveContacts = (place: Place, records: Saving[]) =>
   place.send("records/save", {
     ...{ workspace: place.context, operation_id: crypto.randomUUID() },
@@ -76,8 +76,13 @@ export const asTable = ({ count, records }: Contacts, rows: number) => ({
 /** Copies of the records of a workspace, to go back to one of them later. */
 export function recordCopies(workspace: string, table: string) {
   const all = {
-    contacts: "workspace_id, id, version, first_name, last_name, main_email",
+    companies: `workspace_id, id, version, name, website, linkedin, status, industry, source, owner,
+      description, location, employees, own, created_at, added_by, added_with`,
+    contacts: `workspace_id, id, version, first_name, last_name, linkedin, status, source, owner,
+      location, own, created_at, added_by, added_with, main_email, main_phone, main_company`,
+    contact_companies: "*",
     identities: "workspace_id, type, key, written, kind, record_id",
+    phones: "workspace_id, kind, record_id, key, written",
     record_revisions: "*",
     record_changes: "*",
     changed_records: "*",
@@ -187,7 +192,7 @@ export async function browserContacts(database: Postgres, browser: Browser) {
     assert(!isError, JSON.stringify(structuredContent));
   };
   const changing = (id: string, name: string) =>
-    record("record_edit", { record: id, name, workspace: "North" });
+    record("record_edit", { records: [{ id, set: { name } }], workspace: "North" });
   await dev.edit(ida, "Ida Storm");
   await promptly(cam.shows(ida, "Ida Storm"), "Dev’s change", soon);
   await cam.edit(wen, "li@wen.example", "email");

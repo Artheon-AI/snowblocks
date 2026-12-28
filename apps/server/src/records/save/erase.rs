@@ -82,7 +82,8 @@ pub(crate) async fn erase(
             ids,
         });
     }
-    // However many contacts a company had, this has to be possible at some time.
+    // A company with 20,000 contacts takes almost three seconds. Until the revision at the end only
+    // whoever changes one of these waits.
     write.extend().await?;
     let done = wipe(&mut write, actor.workspace, kinds, &ids).await?;
     let missing: Vec<_> = ids
@@ -320,7 +321,7 @@ async fn empty(db: &Database, kinds: Kinds) -> Result<(), Failure> {
                 break;
             };
             due.retain(|(of, ..)| *of == workspace);
-            match erase_due(db, kinds, *kind, workspace, &due, most == 1).await {
+            match erase_due(db, kinds, *kind, workspace, &due).await {
                 Ok(()) => most = MOST,
                 // Such as a company with very many contacts. Less at once takes less time.
                 Err(_) if most > 1 => most = most.min(due.len()).div_ceil(2),
@@ -340,16 +341,13 @@ async fn erase_due(
     kind: &'static dyn Kind,
     workspace: Uuid,
     due: &[(Uuid, Uuid, String)],
-    alone: bool,
 ) -> Result<(), Failure> {
     let mut write = Write::in_line(db, &format!("records/{workspace}")).await?;
     let operation = super::new_id().ok_or(Failure::Unavailable)?.to_string();
     let actor = By::Server { workspace }
         .enter(&mut write, &operation)
         .await?;
-    if alone {
-        write.extend().await?;
-    }
+    write.extend().await?;
     let all: Vec<_> = due.iter().map(|(_, id, _)| *id).collect();
     kind.lock(write.db(), workspace, &all).await?;
     // Somebody may have brought it back since, and deleted it again.

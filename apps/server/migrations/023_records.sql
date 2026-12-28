@@ -226,8 +226,8 @@ CREATE TABLE contacts (
     version bigint NOT NULL,
     first_name text NOT NULL,
     last_name text NOT NULL,
-    name text COLLATE neutral NOT NULL
-        GENERATED ALWAYS AS (btrim(first_name || ' ' || last_name)) STORED,
+    name text COLLATE neutral
+        GENERATED ALWAYS AS (nullif(btrim(first_name || ' ' || last_name), '')) STORED,
     alike text COLLATE "C" NOT NULL
         GENERATED ALWAYS AS (alike(first_name || ' ' || last_name)) STORED,
     linkedin text,
@@ -251,8 +251,7 @@ CREATE TABLE contacts (
     PRIMARY KEY (workspace_id, id)
 );
 -- The order of the list. Those without a name come last.
-CREATE INDEX contacts_by_name ON contacts (workspace_id, (name = ''), name, id)
-    WHERE trashed_at IS NULL;
+CREATE INDEX contacts_by_name ON contacts (workspace_id, name, id) WHERE trashed_at IS NULL;
 CREATE INDEX contacts_in_trash ON contacts (workspace_id, trashed_at, id)
     WHERE trashed_at IS NOT NULL;
 CREATE INDEX contacts_alike ON contacts (workspace_id, alike, id);

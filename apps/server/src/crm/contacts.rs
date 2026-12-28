@@ -183,8 +183,8 @@ impl Kind for Contacts {
                 r#"SELECT (SELECT count(*) FROM contacts c WHERE c.workspace_id = $1
                         AND c.trashed_at IS NULL) AS "count!",
                     ARRAY(SELECT contact_row(c) FROM contacts c
-                        WHERE c.workspace_id = $1 AND c.trashed_at IS NULL AND (c.name = '', c.name, c.id) > ($5, $2, $3)
-                        ORDER BY c.name = '', c.name, c.id LIMIT $4) AS "rows!: Vec<Json<Row>>""#,
+                        WHERE c.workspace_id = $1 AND c.trashed_at IS NULL AND (c.name IS NULL, coalesce(c.name, ''), c.id) > ($5, $2, $3)
+                        ORDER BY c.name, c.id LIMIT $4) AS "rows!: Vec<Json<Row>>""#,
                 workspace,
                 name,
                 id,
@@ -209,9 +209,9 @@ impl Kind for Contacts {
         Box::pin(async move {
             let (name, id) = start(from)?;
             let rows = sqlx::query!(
-                r#"SELECT c.id, c.name AS "name!" FROM contacts c
-                WHERE c.workspace_id = $1 AND c.trashed_at IS NULL AND (c.name = '', c.name, c.id) > ($5, $2, $3)
-                ORDER BY c.name = '', c.name, c.id LIMIT $4"#,
+                r#"SELECT c.id, coalesce(c.name, '') AS "name!" FROM contacts c
+                WHERE c.workspace_id = $1 AND c.trashed_at IS NULL AND (c.name IS NULL, coalesce(c.name, ''), c.id) > ($5, $2, $3)
+                ORDER BY c.name, c.id LIMIT $4"#,
                 workspace,
                 name,
                 id,

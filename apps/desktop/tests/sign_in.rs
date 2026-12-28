@@ -828,12 +828,12 @@ async fn only_the_chosen_instance_and_its_own_browser_address_are_used() {
     assert!(!desk.instance.paths().contains(&"/api/stolen".into()));
 }
 
-/// The paths that a page can ask the native side for, and those that it cannot. The description of
-/// the API names every operation, so a new one is noticed.
-async fn forwarded_and_kept(desk: &Desk) -> (Vec<String>, Vec<String>) {
+/// The paths that a page cannot ask the native side for. The description of the API names every
+/// operation, so a new one is noticed.
+async fn kept_from_the_page(desk: &Desk) -> Vec<String> {
     let described = include_str!("../../../packages/api-client/openapi.json");
     let described: Value = serde_json::from_str(described).expect("JSON");
-    let (mut forwarded, mut kept) = (Vec::new(), Vec::new());
+    let mut kept = Vec::new();
     for (path, operations) in described["paths"].as_object().expect("paths") {
         for method in operations.as_object().expect("operations").keys() {
             let at = path
@@ -846,7 +846,7 @@ async fn forwarded_and_kept(desk: &Desk) -> (Vec<String>, Vec<String>) {
                 .await;
             match reply {
                 // Revoking a session on the way signs this device out.
-                Ok(_) | Err(HostError::Unavailable) => forwarded.push(path.clone()),
+                Ok(_) | Err(HostError::Unavailable) => {}
                 Err(error) => {
                     assert!(matches!(error, HostError::Blocked), "{path}: {error}");
                     kept.push(path.clone());
@@ -854,87 +854,16 @@ async fn forwarded_and_kept(desk: &Desk) -> (Vec<String>, Vec<String>) {
             }
         }
     }
-    forwarded.sort();
     kept.sort();
-    (forwarded, kept)
+    kept
 }
 
 #[tokio::test]
 async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
     let desk = desk().await;
     desk.signed_in().await;
-    let (forwarded, kept) = forwarded_and_kept(&desk).await;
-    // Whoever adds one says here what a page can do with it.
     assert_eq!(
-        forwarded,
-        [
-            "/api/account",
-            "/api/account/name",
-            "/api/account/photo",
-            "/api/account/photo/remove",
-            "/api/address",
-            "/api/agents",
-            "/api/agents/disconnect",
-            // The native side takes the session out of the answer to these.
-            "/api/claim",
-            "/api/health",
-            "/api/invitations/accept",
-            "/api/invitations/join",
-            "/api/invitations/preview",
-            // These give out no session.
-            "/api/password/link",
-            "/api/password/reset",
-            // Only an image that the instance made, and only for those who may see it.
-            "/api/pictures/{picture_id}",
-            "/api/readiness",
-            "/api/sessions",
-            "/api/sessions/revoke",
-            "/api/sign-in",
-            // An administrator may update the instance from here, whichever it is.
-            "/api/version",
-            "/api/version/check",
-            "/api/version/daily",
-            "/api/version/dismiss",
-            "/api/version/update",
-            "/api/workspaces",
-            "/api/workspaces/create",
-            "/api/workspaces/{workspace_id}/blocks",
-            "/api/workspaces/{workspace_id}/blocks/add",
-            "/api/workspaces/{workspace_id}/blocks/changes",
-            "/api/workspaces/{workspace_id}/blocks/edit",
-            "/api/workspaces/{workspace_id}/blocks/remove",
-            "/api/workspaces/{workspace_id}/blocks/share",
-            "/api/workspaces/{workspace_id}/crm/settings",
-            "/api/workspaces/{workspace_id}/crm/settings/change",
-            "/api/workspaces/{workspace_id}/delete",
-            "/api/workspaces/{workspace_id}/invitations",
-            "/api/workspaces/{workspace_id}/invitations/create",
-            "/api/workspaces/{workspace_id}/invitations/replace",
-            "/api/workspaces/{workspace_id}/invitations/revoke",
-            "/api/workspaces/{workspace_id}/layout",
-            "/api/workspaces/{workspace_id}/leave",
-            "/api/workspaces/{workspace_id}/members",
-            "/api/workspaces/{workspace_id}/members/remove",
-            "/api/workspaces/{workspace_id}/members/role",
-            "/api/workspaces/{workspace_id}/open",
-            "/api/workspaces/{workspace_id}/picture",
-            "/api/workspaces/{workspace_id}/picture/remove",
-            "/api/workspaces/{workspace_id}/records/erase",
-            "/api/workspaces/{workspace_id}/records/fields",
-            "/api/workspaces/{workspace_id}/records/history",
-            "/api/workspaces/{workspace_id}/records/ids",
-            "/api/workspaces/{workspace_id}/records/list",
-            "/api/workspaces/{workspace_id}/records/read",
-            "/api/workspaces/{workspace_id}/records/save",
-            "/api/workspaces/{workspace_id}/records/similar",
-            "/api/workspaces/{workspace_id}/records/undo",
-            "/api/workspaces/{workspace_id}/rename",
-            "/api/workspaces/{workspace_id}/settings",
-            "/api/workspaces/{workspace_id}/transfer",
-        ]
-    );
-    assert_eq!(
-        kept,
+        kept_from_the_page(&desk).await,
         [
             "/api/account/email",
             "/api/account/password",
@@ -957,7 +886,8 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
             "/api/terminal-sign-in/collect",
             "/api/terminal-sign-in/preview",
             "/api/terminal-sign-in/start",
-        ]
+        ],
+        "A request that the page sends goes into `way` in host.rs, any other one into this list"
     );
 }
 

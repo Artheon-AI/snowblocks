@@ -214,7 +214,7 @@ export class Postgres {
     const result = spawnSync(path.join(this.#bin, command), args, options);
     if (result.status !== 0)
       throw new Error(
-        `PostgreSQL ${command} failed. Check SNOWBLOCKS_PG_BIN and the data directory.`,
+        `PostgreSQL ${command} failed: ${result.stderr?.trim() || String(result.error)}`,
       );
     return result.stdout.trim();
   }
@@ -295,9 +295,10 @@ export class Postgres {
   }
 
   /** The schema and every row. */
-  dump() {
+  dump(...options: string[]) {
+    const dumped = this.#run("pg_dump", ["--no-owner", ...options, "snowblocks"]);
     // Newer versions begin and end it with a word that is new each time.
-    return this.#run("pg_dump", ["--no-owner", "snowblocks"]).replace(/^\\(un)?restrict .*$/gm, "");
+    return dumped.replace(/^\\(un)?restrict .*$/gm, "");
   }
 
   /** Start as a new cluster that holds a dump of another one. */

@@ -10,7 +10,7 @@ Work in a checkout of your own with a clean `git status`, and note the base comm
 
 It is done when, after merging the integration branch:
 
-- `just check` passes with the journeys of the change,
+- `just test-all` passes, which takes about two minutes. The journeys that somebody names miss what the change broke elsewhere,
 - the implementer used the change once, as [AGENTS.md](../../AGENTS.md#check-it) describes,
 - a new action has its command, its agent tool and its page in the [feature map](../../.agents/skills/verify-snowblocks/features/README.md), or a written reason for having none.
 

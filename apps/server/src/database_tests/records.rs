@@ -505,11 +505,13 @@ async fn a_list_is_in_one_order_and_goes_on_where_it_was() {
     assert_eq!(called(&list), expected);
     assert_eq!((&list["count"], &list["next"]), (&8.into(), &Value::Null));
 
-    // Three pages. Between them somebody adds one at the beginning, which moves nothing.
-    let more: Vec<_> = (0..120)
-        .map(
-            |at| json!({ "kind": "contact", "add": { "first_name": format!("Mo {:03}", at / 2) } }),
-        )
+    // Three pages, and one begins among those without a name. Between them somebody adds one at the
+    // beginning, which moves nothing.
+    let named = |at: i32| json!({ "first_name": format!("Mo {:03}", at / 2) });
+    let unnamed = |at: i32| json!({ "emails": [format!("{at}@many.example")], "companies": [] });
+    let more = (0..60).map(named).chain((60..120).map(unnamed));
+    let more: Vec<_> = more
+        .map(|fields| json!({ "kind": "contact", "add": fields }))
         .collect();
     office.save(owner, json!(more)).await;
     let all = office

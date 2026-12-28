@@ -1,9 +1,8 @@
 import { Button } from "@/components/ui/button";
-import { needsYou, reasonFor } from "@/features/records/notice";
+import { needsYou, Notice } from "@/features/records/notice";
 import { useSource, wordsOf } from "@/features/records/source";
-import { goneFrom } from "@/features/records/way";
 import type { At } from "@/sync/records/edits";
-import { useCell, useOf } from "@/sync/records/use-records";
+import { useCell } from "@/sync/records/use-records";
 
 /** The cells of a table that wait for their person. */
 export function NotSaved({
@@ -11,8 +10,8 @@ export function NotSaved({
   openerOf,
 }: {
   needing: At[];
-  /** Goes to a cell, or to the page of its record. */
-  openerOf: (at: At) => () => void;
+  /** Goes to a cell. Missing when the table has no row or no column for it. */
+  openerOf: (at: At) => (() => void) | undefined;
 }) {
   if (!needing.length) return null;
   return (
@@ -31,17 +30,16 @@ export function NotSaved({
   );
 }
 
-/** One cell that waits for its person, also when its record is gone. */
-function Needing({ at, open }: { at: At; open: () => void }) {
+/** One cell that waits for its person, also when it is not in the table. */
+function Needing({ at, open }: { at: At; open: (() => void) | undefined }) {
   const source = useSource();
   const { records } = source;
-  const isGone = useOf(records, at.id, () => !!goneFrom(records, at.id));
   const cell = useCell(records, at);
   const column = records.column(at)!;
   const words = (text: string) => wordsOf(source, column.is, text);
   if (!needsYou(cell)) return null;
   const name = records.nameOf(at) || "No name";
-  if (!isGone)
+  if (open)
     return (
       <Button variant="outline" size="sm" className="max-w-60" onClick={open}>
         <span className="truncate">
@@ -50,13 +48,11 @@ function Needing({ at, open }: { at: At; open: () => void }) {
       </Button>
     );
   return (
-    <span className="flex min-w-0 flex-wrap items-center gap-2">
-      <span className="min-w-0 wrap-anywhere">
-        {name}: {words(cell.text)}. {reasonFor(cell, column, words)}
+    <div className="flex max-w-80 min-w-0 flex-col gap-1 rounded-lg border border-hair-2 bg-panel p-(--space-2-5)">
+      <span className="wrap-anywhere">
+        {name}, {column.label.toLowerCase()}: {words(cell.text)}
       </span>
-      <Button variant="outline" size="sm" onClick={() => records.useSaved(at)}>
-        Discard
-      </Button>
-    </span>
+      <Notice {...{ at, cell, column }} done={() => {}} />
+    </div>
   );
 }

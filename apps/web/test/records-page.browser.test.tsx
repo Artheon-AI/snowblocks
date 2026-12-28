@@ -146,19 +146,21 @@ it("offers nothing to do with the selected rows to whoever only reads by now", a
   expect(page.getByRole("button", { name: "Delete" }).query()).toBeNull();
 });
 
-it("leads to what was not saved also where the table does not show it", async () => {
+it("shows what was not saved also where the table has no place for it", async () => {
   const p = await open({ layout: only("name", "location") });
   const refused = async (id: string, column: string) => {
     p.records.set({ kind: "contact", id, column }, "half typed");
     await expect.poll(() => p.records.needing().length).toBeGreaterThan(0);
   };
   await refused("id-1", "main_email");
-  await page.getByRole("button", { name: "Bea, email" }).click();
-  expect(p.opened).toEqual(["id-1"]);
+  const strip = page.getByRole("region", { name: "Not saved" });
+  const said = "Bea, email: half typedThis is not an email address.Discard";
+  await expect.poll(() => strip.query()?.textContent).toContain(said);
+  await strip.getByRole("button", { name: "Discard" }).click();
+  await expect.element(strip).not.toBeInTheDocument();
   // Where the table has it, that is where it leads.
   await refused("id-2", "location");
   await page.getByRole("button", { name: "Cy, location" }).click();
-  expect(p.opened).toEqual(["id-1"]);
   await expect
     .element(page.getByRole("grid"))
     .toHaveAttribute("aria-activedescendant", "cell-id-2-location");

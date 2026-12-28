@@ -185,7 +185,7 @@ function Known({ kind, layout = {}, arrange, asked, ask, start, leave, add }: Pr
           const column = columnFor(at);
           if (ids.includes(at.id) && columns.some(({ name }) => name === column))
             return () => goTo({ ...at, column });
-          return () => open(kind, at.id);
+          return undefined;
         }}
       />
       {count === undefined ? (

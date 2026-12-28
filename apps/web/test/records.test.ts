@@ -1147,6 +1147,32 @@ test("what is typed before a record is read is kept whole, wherever they go mean
   expect(p.records.needing()).toEqual([p.at("id-3")]);
 });
 
+test("a job title stays with its person when the record or its company is gone", async () => {
+  const p = page();
+  await p.open();
+  const title = (id: string) => p.at(id, "companies#");
+  p.link("id-0", { id: "berg", job_title: "CEO" });
+  await p.news();
+  p.records.show(["id-0", "id-1"]);
+  await settled();
+  p.records.type(title("id-0"), "Chair");
+  p.remove("id-0");
+  await p.news();
+  p.records.leave(title("id-0"));
+  expect(p.records.cell(title("id-0"))).toMatchObject({ text: "Chair", problem: "missing" });
+  // Nobody knew yet that this one is at no company.
+  p.records.show([]);
+  p.other("id-2", "name", "Cy Berg");
+  await p.news();
+  p.records.type(title("id-2"), "Adviser");
+  p.records.leave(title("id-2"));
+  await wait(0);
+  p.records.show(["id-2"]);
+  await settled();
+  expect(p.records.cell(title("id-2"))).toMatchObject({ text: "Adviser", problem: "nowhere" });
+  expect(p.records.needing()).toEqual([title("id-0"), title("id-2")]);
+});
+
 test("an undo says nothing of whoever was erased since", async () => {
   const p = page();
   await p.open();

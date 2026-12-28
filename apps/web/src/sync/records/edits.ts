@@ -93,6 +93,14 @@ export function createEdits({
       .edit(saw, want)
       .filter(({ field }) => columnOf(at).fields.includes(field))
       .filter((edit) => isClash(fields(at.kind), now, edit));
+  /** Something was typed that this record has no place for, such as a job title without a company. */
+  function isNowhere(at: At, saw: RecordData, want: string) {
+    const { through, edit, read } = columnOf(at);
+    const text = want.trim();
+    return !!through && !!text && !edit(saw, text).length && read(saw) !== text;
+  }
+  const isOther = (at: At, saw: RecordData, want: string) =>
+    columnOf(at).edit(saw, want).length > 0 || isNowhere(at, saw, want);
   /** The record with these edits in it. */
   const having = (record: RecordData, all: { fields: EditField[] }[]) =>
     edited(
@@ -151,6 +159,7 @@ export function createEdits({
       if (!now) return store.isGone(edit.at.id) ? "missing" : undefined;
       if (now.trashed_at) return "trashed";
       if (clashes(now, edit.at, edit.saw, edit.want).length) return "changed";
+      if (isNowhere(edit.at, edit.saw, edit.want)) return "nowhere";
       return { ...edit, fields: columnOf(edit.at).edit(edit.saw, edit.want) };
     },
     async send({ id, at, fields }) {
@@ -191,7 +200,7 @@ export function createEdits({
 
   function add(at: At, saw: RecordData, want: string) {
     const old = refusedIn(at);
-    if (!columnOf(at).edit(saw, want).length) {
+    if (!isOther(at, saw, want)) {
       if (old) queue.discard(old.id);
       return;
     }
@@ -207,7 +216,7 @@ export function createEdits({
   }
 
   /** Whether they changed the text, and did not only open the cell. */
-  const isTyped = ({ saw, text, ...at }: Draft) => !saw || columnOf(at).edit(saw, text).length > 0;
+  const isTyped = ({ saw, text, ...at }: Draft) => !saw || isOther(at, saw, text);
 
   function conflictIn(at: At) {
     const draft = drafts.get(keyOf(at));
@@ -447,7 +456,7 @@ export function createEdits({
   /** Whether the record says already what they wanted. */
   function says({ at, want }: Edit) {
     const now = savedNow(at.id);
-    return !!now && !columnOf(at).edit(now, want).length;
+    return !!now && !isOther(at, now, want);
   }
 }
 export type Edits = ReturnType<typeof createEdits>;

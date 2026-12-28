@@ -80,7 +80,9 @@ export type Problem =
   | Schemas["Failure"]["error"]
   | Schemas["RecordsRefused"]["error"]
   /** The database went back to a copy before it was saved. */
-  | "restored";
+  | "restored"
+  /** The cell needs another record, such as a job title a company, and there is none. */
+  | "nowhere";
 
 /** Without a point if nothing changed. */
 type Saved =

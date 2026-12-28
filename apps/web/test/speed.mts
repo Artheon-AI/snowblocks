@@ -16,6 +16,11 @@ function watching() {
   const heard = (event: Event) => void (from = event.timeStamp);
   for (const type of ["click", "keydown"]) addEventListener(type, heard, { capture: true });
   const frame = () => new Promise<number>((done) => requestAnimationFrame(done));
+  /** Whether something did not come for so long that nobody waits for it, or never began. */
+  const waiting = (long: number) => {
+    const end = performance.now() + long;
+    return () => performance.now() > end;
+  };
   /** After the frame that is being made is painted. */
   const painted = () =>
     new Promise<number>((done) => {
@@ -38,41 +43,44 @@ function watching() {
       async list(search?: string) {
         from = NaN;
         let hasBegun = false;
+        const isLost = waiting(20_000);
         for (;;) {
           await frame();
+          if (isLost()) return Infinity;
           const field = document.querySelector<HTMLInputElement>('[role="searchbox"]');
           const isAsked = search === undefined || field?.value === search;
           if (Number.isNaN(from) || !isAsked) continue;
           if (!isShown()) hasBegun = true;
           else if (hasBegun) return (await painted()) - from;
-          if (performance.now() - from > 20_000) return Infinity;
         }
       },
       /** From the last key until this cell says this, and in which frame that was. */
       async cell(id: string, text: string) {
         from = NaN;
+        const isLost = waiting(20_000);
         for (let frames = 0; ;) {
           await frame();
+          if (isLost()) return { ms: Infinity, frames };
           if (Number.isNaN(from)) continue;
           frames++;
           const cell = document.getElementById(id);
           if (!cell?.querySelector("input") && cell?.textContent === text)
             return { ms: (await painted()) - from, frames };
-          if (performance.now() - from > 20_000) return { ms: Infinity, frames };
         }
       },
       /** From the key until the last row is there with its name. */
       async end() {
         from = NaN;
+        const isLost = waiting(60_000);
         for (;;) {
           await frame();
+          if (isLost()) return Infinity;
           const grid = document.querySelector('[role="grid"]')!;
           const last = grid.querySelector(
             `[aria-rowindex="${grid.getAttribute("aria-rowcount")!}"]`,
           );
           if (from && last?.querySelector(".truncate")?.textContent)
             return (await painted()) - from;
-          if (performance.now() - from > 60_000) return Infinity;
         }
       },
       /** How long each frame took from now on, until it is called again. */
@@ -132,10 +140,18 @@ async function work(
   let asked = 0;
   page.on("request", (request) => void (asked += Number(request.url().endsWith("/records/list"))));
   /** How long the last step of this takes until the rows are there. */
-  async function list(last: () => Promise<unknown>, search?: string) {
-    const shown = page.evaluate((search) => globalThis.speed.list(search), search);
+  async function list(what: string, last: () => Promise<unknown>, search?: string) {
+    // The page listens before the key comes, or it would wait for another one.
+    const shown = await page.evaluateHandle(
+      (search) => ({ ms: globalThis.speed.list(search) }),
+      search,
+    );
     await last();
-    const ms = await shown;
+    const ms = await shown.evaluate(({ ms }) => ms);
+    if (ms === Infinity) {
+      const says = (await page.locator("body").innerText()).replaceAll(/\n+/g, " | ");
+      console.error(`${what} never came. The page says: ${says.slice(0, 1500)}`);
+    }
     // A person looks at it.
     await delay(700);
     return ms;
@@ -149,7 +165,7 @@ async function work(
   }
   async function sort(column: string, order: string) {
     const item = await choose(column, order);
-    return list(() => item.click());
+    return list(column, () => item.click());
   }
   const seen: Record<string, number[]> = {};
   const add = (what: string, ms: number) => void (seen[what] ??= []).push(ms);
@@ -171,13 +187,13 @@ async function work(
     await page.getByRole("menuitem", { name: "Filter" }).click();
     const customer = page.getByRole("option", { name: "Customer", exact: true });
     await customer.waitFor();
-    add("Status is Customer", await list(() => customer.click()));
+    add("Status is Customer", await list("Status", () => customer.click()));
     await page.getByRole("button", { name: "Remove the filter Status" }).click();
     await delay(700);
 
     const word = words[at % words.length]!;
     await page.keyboard.press("ControlOrMeta+f");
-    add("Search", await list(() => page.keyboard.type(word, { delay: 60 }), word));
+    add("Search", await list(word, () => page.keyboard.type(word, { delay: 60 }), word));
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await delay(700);
@@ -197,12 +213,12 @@ async function work(
     const text = `Harbour ${String(at)}`;
     await cell.click();
     await page.keyboard.type(text);
-    const saved = page.evaluate(([id, text]) => globalThis.speed.cell(id, text), [
-      id,
-      text,
-    ] as const);
+    const saved = await page.evaluateHandle(
+      ([id, text]) => ({ took: globalThis.speed.cell(id, text) }),
+      [id, text] as const,
+    );
     await page.keyboard.press("Enter");
-    const took = await saved;
+    const took = await saved.evaluate(({ took }) => took);
     add("An edit is in its cell", took.ms);
     frames.push(took.frames);
     await delay(300);
@@ -233,9 +249,9 @@ async function work(
   await grid.focus();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ControlOrMeta+ArrowUp");
-  const last = page.evaluate(() => globalThis.speed.end());
+  const last = await page.evaluateHandle(() => ({ ms: globalThis.speed.end() }));
   await page.keyboard.press("ControlOrMeta+ArrowDown");
-  const end = await last;
+  const end = await last.evaluate(({ ms }) => ms);
   const lists = ["By name", "Last created first", "Status is Customer", "By company", "Search"];
   return {
     asked,

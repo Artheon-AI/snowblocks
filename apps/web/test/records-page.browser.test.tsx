@@ -1,0 +1,139 @@
+import { Dialog } from "@base-ui/react/dialog";
+import { createClientWith } from "@snowblocks/api-client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState, type ComponentProps } from "react";
+import { expect, it } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { render } from "vitest-browser-react";
+
+import { AddRecord } from "@/features/crm/add-record";
+import { kinds } from "@/features/crm/kinds";
+import { RecordsPage } from "@/features/crm/records-page";
+import { RecordsProvider } from "@/features/records/source";
+import type { TableLayout } from "@/features/records/table/layout";
+import { createRecords } from "@/sync/records/records";
+import type { Added, Field, SimilarTo } from "@/sync/records/types";
+import "@/styles/globals.css";
+
+const about = (field: string, name: string) => ({
+  ...{ field, name, needed: false, made: false },
+  operators: [],
+});
+const line = { type: "text", longest: 200, lines: false } as const;
+const fields: Field[] = [
+  { ...about("first_name", "First name"), ...line },
+  { ...about("emails", "Email addresses"), type: "email", most: 20 },
+  { ...about("main_email", "Main email address"), type: "main", of: "emails" },
+  { ...about("location", "Location"), ...line },
+];
+const people = ["Ada", "Bea", "Cy"].map((name, at) => ({
+  ...{ kind: "contact", id: `id-${String(at)}`, version: 1, name, first_name: name },
+}));
+const only = (...names: string[]): TableLayout => ({
+  columns: names.map((name) => ({ name, width: 200 })),
+});
+type Asked = ComponentProps<typeof RecordsPage>["asked"];
+
+/** All contacts, or the window for a new one, on a server that does what `now` says. */
+async function open({ layout = only("name", "main_email"), isAdding = false } = {}) {
+  const point = { revision: 1, mark: "one" };
+  const nobody = { linked: [], people: [] };
+  const now = {
+    isOffline: false,
+    /** An answer to a search waits until somebody lets it go. */
+    letGo: [] as (() => void)[],
+    similar: { similar: [], links_to: null } as SimilarTo | undefined,
+    added: undefined as Added | undefined,
+  };
+  const sent: object[] = [];
+  const nothing = () => Promise.resolve(undefined);
+  const records = createRecords(
+    kinds,
+    {
+      ...{ ids: nothing, history: nothing, move: nothing, undo: nothing, erase: nothing },
+      async list({ search }) {
+        if (now.isOffline) return undefined;
+        if (search) await new Promise<void>((go) => now.letGo.push(go));
+        const found = people.filter(({ name }) => name.includes(search ?? ""));
+        const answer = { ...point, ...nobody, depends_on: ["contact"], next: null };
+        return { ...answer, count: found.length, records: found };
+      },
+      read: (ids) =>
+        Promise.resolve({ ...point, ...nobody, records: people.filter((p) => ids.includes(p.id)) }),
+      save: () => Promise.resolve({ problem: "invalid" }),
+      fields: () => Promise.resolve(fields),
+      similar: () => Promise.resolve(now.similar),
+      add: (_, all) => {
+        sent.push(...all);
+        return Promise.resolve(now.added);
+      },
+    },
+    { restored: () => {}, unsaved: () => {} },
+  );
+  await Promise.all(["contact", "company"].map(records.learn));
+  const team = {
+    client: createClientWith("https://north.example.test", () =>
+      Promise.resolve(Response.json([])),
+    ),
+    ...{ actor: { instance_id: "one", account_id: "nora" }, workspace: {} },
+    ...{ signedOut: () => {}, recheck: () => {} },
+  } as unknown as ComponentProps<typeof RecordsProvider>["people"];
+  const opened: string[] = [];
+  function Page({ canEdit }: { canEdit: boolean }) {
+    const [asked, ask] = useState<Asked>({ where: [], search: "" });
+    const shared = { records, canEdit, people: team };
+    return (
+      <RecordsProvider {...shared} open={(_, id) => void opened.push(id)}>
+        <div className="flex h-96 w-200 flex-col">
+          <RecordsPage
+            {...{ kind: "contact", layout, asked, start: undefined, add: undefined }}
+            ask={(change) => ask((before) => ({ ...before, ...change }))}
+            arrange={() => {}}
+            leave={() => {}}
+          />
+        </div>
+        <Dialog.Root open={isAdding}>
+          <Dialog.Portal>
+            <AddRecord
+              {...{ kind: "contact", company: undefined, finalFocus: () => false }}
+              added={(id) => void opened.push(id)}
+              close={() => {}}
+            />
+          </Dialog.Portal>
+        </Dialog.Root>
+      </RecordsProvider>
+    );
+  }
+  const cache = new QueryClient();
+  const drawn = (canEdit: boolean) => (
+    <QueryClientProvider client={cache}>
+      <Page canEdit={canEdit} />
+    </QueryClientProvider>
+  );
+  await page.viewport(1200, 700);
+  const { rerender } = await render(drawn(true));
+  if (!isAdding) {
+    await expect.element(page.getByText("3 contacts")).toBeVisible();
+    (page.getByRole("grid").element() as HTMLElement).focus();
+  }
+  return { now, sent, opened, records, may: (canEdit: boolean) => rerender(drawn(canEdit)) };
+}
+const selected = page.getByText(/ selected$/);
+
+it("leads to what was not saved also where the table does not show it", async () => {
+  const p = await open({ layout: only("name", "location") });
+  const refused = async (id: string, column: string) => {
+    p.records.set({ kind: "contact", id, column }, "half typed");
+    await expect.poll(() => p.records.needing().length).toBeGreaterThan(0);
+  };
+  await refused("id-1", "main_email");
+  await page.getByRole("button", { name: "Bea, email" }).click();
+  expect(p.opened).toEqual(["id-1"]);
+  // Where the table has it, that is where it leads.
+  await refused("id-2", "location");
+  await page.getByRole("button", { name: "Cy, location" }).click();
+  expect(p.opened).toEqual(["id-1"]);
+  await expect
+    .element(page.getByRole("grid"))
+    .toHaveAttribute("aria-activedescendant", "cell-id-2-location");
+});

@@ -1,8 +1,9 @@
 import { Button } from "@/components/ui/button";
 import { needsYou, reasonFor } from "@/features/records/notice";
 import { useSource, wordsOf } from "@/features/records/source";
+import { goneFrom } from "@/features/records/way";
 import type { At } from "@/sync/records/edits";
-import { useCell } from "@/sync/records/use-records";
+import { useCell, useOf } from "@/sync/records/use-records";
 
 /** The cells of a table that wait for their person. */
 export function NotSaved({
@@ -10,8 +11,8 @@ export function NotSaved({
   openerOf,
 }: {
   needing: At[];
-  /** Goes to a cell. Missing when its record is in no row. */
-  openerOf: (at: At) => (() => void) | undefined;
+  /** Goes to a cell, or to the page of its record. */
+  openerOf: (at: At) => () => void;
 }) {
   if (!needing.length) return null;
   return (
@@ -30,23 +31,17 @@ export function NotSaved({
   );
 }
 
-/** One cell that waits for its person, also when its row is far away or gone. */
-function Needing({
-  at,
-  open,
-}: {
-  at: At;
-  /** Missing when the record is in no row. */
-  open: (() => void) | undefined;
-}) {
+/** One cell that waits for its person, also when its record is gone. */
+function Needing({ at, open }: { at: At; open: () => void }) {
   const source = useSource();
   const { records } = source;
+  const isGone = useOf(records, at.id, () => !!goneFrom(records, at.id));
   const cell = useCell(records, at);
   const column = records.column(at)!;
   const words = (text: string) => wordsOf(source, column.is, text);
   if (!needsYou(cell)) return null;
   const name = records.nameOf(at) || "No name";
-  if (open)
+  if (!isGone)
     return (
       <Button variant="outline" size="sm" className="max-w-60" onClick={open}>
         <span className="truncate">

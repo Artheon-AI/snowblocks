@@ -81,6 +81,10 @@ export const TableCell = memo(function TableCell({
       several &&
       othersOf(records, at).some((other) => needsYou(records.cell({ ...at, column: other }))),
   );
+  // It closed because somebody deleted the record, or took a role or a company away.
+  useEffect(() => {
+    if (isEdited && way !== "free") records.leave({ kind, id, column });
+  }, [records, isEdited, way, kind, id, column]);
   const control = useRef<HTMLElement>(null);
   const below = useRef<HTMLDivElement>(null);
   const isOpen = isEdited && way === "free";

@@ -182,8 +182,10 @@ function Known({ kind, layout = {}, arrange, asked, ask, start, leave, add }: Pr
         openerOf={(at) => {
           // On a phone a cell is changed on the page of its record.
           if (isNarrow) return () => open(kind, at.id);
-          if (ids.includes(at.id)) return () => goTo({ ...at, column: columnFor(at) });
-          return undefined;
+          const column = columnFor(at);
+          if (ids.includes(at.id) && columns.some(({ name }) => name === column))
+            return () => goTo({ ...at, column });
+          return () => open(kind, at.id);
         }}
       />
       {count === undefined ? (

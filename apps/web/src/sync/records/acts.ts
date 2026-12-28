@@ -36,6 +36,15 @@ const MOST = 50;
 export const isOver = ({ state }: Act) =>
   state === "done" || state === "refused" || state === "stopped";
 
+/** What an undo said, without what stayed of a field of this record or because of it. */
+function withoutValuesOf(undone: Undone, id: string): Undone {
+  const isKept = (one: Undone["stayed"][number]) =>
+    !one.field || (one.id !== id && one.has?.id !== id);
+  const stayed = undone.stayed.filter(isKept);
+  const gone = undone.stayed.length - stayed.length;
+  return { ...undone, stayed, stayed_count: undone.stayed_count - gone };
+}
+
 /** Whether the records are there after it, and not in the trash. */
 export function isThere({ what: { did }, does, isAgain }: Act) {
   const isUndone = does === "undo" && !isAgain;
@@ -162,14 +171,7 @@ export function createActs({
       !isOver(act) || act.does === "erase" || !steps.isAbout(act.what, id);
     all = all.filter(isLeft).map(({ undone, taken, ...act }) => ({
       ...act,
-      ...(undone && {
-        undone: {
-          ...undone,
-          stayed: undone.stayed.filter(
-            (one) => !one.field || (one.id !== id && one.has?.id !== id),
-          ),
-        },
-      }),
+      ...(undone && { undone: withoutValuesOf(undone, id) }),
       ...(taken && { taken: taken.filter(({ has }) => has?.id !== id) }),
     }));
     changed();
@@ -194,7 +196,8 @@ export function createActs({
       if (!left) undos.delete(target);
       if (!left && !records) done = steps.dropped(done, act.id);
       const state = !left ? "done" : stopping.has(act.id) ? "stopped" : "doing";
-      set(act.id, { state, undone: answer, ...change });
+      // Whoever has the records says what they are called, for as long as they are there.
+      set(act.id, { state, undone: { ...answer, linked: [], people: [] }, ...change });
       const { what } = act;
       const ids = steps.idsOf(what);
       ids.forEach(store.reread);

@@ -198,6 +198,12 @@ it("shows a Viewer the same without a control", async () => {
   expect(page.getByRole("button").elements()).toHaveLength(0);
 });
 
+it("offers no way back once a record was erased", async () => {
+  await open("gone", [edited(0, { id: "gone", run: null, what: "erased", fields: [] })]);
+  await expect.element(page.getByText(/^A change of 1 record, today at /)).toBeVisible();
+  expect(page.getByRole("button", { name: /^Undo/ }).elements()).toHaveLength(0);
+});
+
 it("names every record of a change, and takes all of it back at once", async () => {
   const all = people.map((_, at) => edited(at, { ...ofRun(1), id: "large", count: 60 }));
   await open("large", all);

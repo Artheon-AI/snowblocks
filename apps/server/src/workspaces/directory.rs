@@ -131,8 +131,8 @@ pub(crate) async fn create(
     // workspace was deleted can still make another one.
     let made = sqlx::query_scalar!(
         "INSERT INTO workspaces (created_by, creation_id, name, first_setup, time_zone)
-        SELECT $1, $2, $3, $4, coalesce((SELECT z.name FROM pg_timezone_names z WHERE z.name = $5),
-            'UTC') WHERE NOT $4 OR NOT EXISTS (SELECT FROM workspaces)
+        SELECT $1, $2, $3, $4, coalesce((SELECT z.name FROM pg_timezone_names z
+            WHERE z.name = $5 AND z.name <> 'Factory'), 'UTC') WHERE NOT $4 OR NOT EXISTS (SELECT FROM workspaces)
         ON CONFLICT DO NOTHING RETURNING id",
         account,
         creation_id,

@@ -136,7 +136,9 @@ async fn known(
 ) -> Result<(), Failure> {
     let found = sqlx::query!(
         r#"SELECT EXISTS (SELECT FROM record_changes c
-                WHERE c.workspace_id = $1 AND (c.mark = $2 OR c.run = $2)) AS "there!",
+                WHERE c.workspace_id = $1 AND (c.mark = $2 OR c.run = $2) AND NOT EXISTS
+                    (SELECT FROM changed_records r WHERE r.workspace_id = $1
+                        AND r.revision = c.revision AND r.what = 'erased')) AS "there!",
             EXISTS (SELECT FROM record_changes u LEFT JOIN record_changes c
                 ON c.workspace_id = $1 AND c.revision = u.undoes AND (c.mark = $2 OR c.run = $2)
                 WHERE u.workspace_id = $1 AND u.run = $3

@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { needsYou, reasonFor } from "@/features/records/notice";
+import { needsYou, Notice } from "@/features/records/notice";
 import { useSource, wordsOf } from "@/features/records/source";
 import type { At } from "@/sync/records/edits";
 import { useCell } from "@/sync/records/use-records";
@@ -10,7 +10,7 @@ export function NotSaved({
   openerOf,
 }: {
   needing: At[];
-  /** Goes to a cell. Missing when its record is in no row. */
+  /** Goes to a cell. Missing when the table has no row or no column for it. */
   openerOf: (at: At) => (() => void) | undefined;
 }) {
   if (!needing.length) return null;
@@ -30,15 +30,8 @@ export function NotSaved({
   );
 }
 
-/** One cell that waits for its person, also when its row is far away or gone. */
-function Needing({
-  at,
-  open,
-}: {
-  at: At;
-  /** Missing when the record is in no row. */
-  open: (() => void) | undefined;
-}) {
+/** One cell that waits for its person, also when it is not in the table. */
+function Needing({ at, open }: { at: At; open: (() => void) | undefined }) {
   const source = useSource();
   const { records } = source;
   const cell = useCell(records, at);
@@ -55,13 +48,11 @@ function Needing({
       </Button>
     );
   return (
-    <span className="flex min-w-0 flex-wrap items-center gap-2">
-      <span className="min-w-0 wrap-anywhere">
-        {name}: {words(cell.text)}. {reasonFor(cell, column, words)}
+    <div className="flex max-w-80 min-w-0 flex-col gap-1 rounded-lg border border-hair-2 bg-panel p-(--space-2-5)">
+      <span className="wrap-anywhere">
+        {name}, {column.label.toLowerCase()}: {words(cell.text)}
       </span>
-      <Button variant="outline" size="sm" onClick={() => records.useSaved(at)}>
-        Discard
-      </Button>
-    </span>
+      <Notice {...{ at, cell, column }} done={() => {}} />
+    </div>
   );
 }

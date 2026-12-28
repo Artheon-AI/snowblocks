@@ -24,12 +24,14 @@ CREATE FUNCTION fold(text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE
     RETURN CASE WHEN octet_length($1) = length($1) THEN lower($1 COLLATE "C")
         ELSE public.without_accents($1) END;
 
--- What two names have in common that only differ in accents, capital letters, punctuation or the
--- legal form at the end. Empty for a name of nothing else.
+-- What two names have in common that only differ in accents, capital letters or punctuation. Empty
+-- for a name of nothing else.
+CREATE FUNCTION plain(name text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    RETURN btrim(regexp_replace(public.fold(name) COLLATE public.neutral, '[^[:alnum:]]+', ' ', 'g'));
+
+-- The same for companies, whose names can also differ in the legal form at the end.
 CREATE FUNCTION alike(name text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE
-    RETURN btrim(regexp_replace(regexp_replace(
-        ' ' || public.fold(name) COLLATE public.neutral || ' ',
-        '[^[:alnum:]]+', ' ', 'g'),
+    RETURN btrim(regexp_replace(' ' || public.plain(name) || ' ',
         '( (ltd|limited|inc|incorporated|llc|corp|corporation|co|plc|gmbh|ag|kg|ug|bv|nv|sa|sas|sarl'
         '|srl|spa|ab|as|oy|aps|sro|s r o|a s|spol|s a|b v|s l|sl|sp z o o|k s))+ $', ''));
 
@@ -134,7 +136,8 @@ BEGIN
 END
 $$;
 
--- What stayed as it was when a change was taken back: `all`, `some` or nothing.
+-- What stayed as it was when a change was taken back: `all`, `some` or nothing. A run can have
+-- several changes of a record. That it could not go says something only of the one that added it.
 CREATE FUNCTION stayed_of(workspace uuid, wanted bigint) RETURNS text LANGUAGE sql STABLE AS $$
     SELECT CASE WHEN EXISTS (SELECT FROM changed_records r
             WHERE r.workspace_id = workspace AND r.revision = u.revision) THEN 'some' ELSE 'all' END
@@ -142,7 +145,11 @@ CREATE FUNCTION stayed_of(workspace uuid, wanted bigint) RETURNS text LANGUAGE s
     WHERE u.workspace_id = workspace AND u.undoes = wanted AND in_force(workspace, u.revision)
         AND EXISTS (SELECT FROM changed_records r JOIN record_undo_kept k
             ON k.workspace_id = workspace AND k.run = u.run AND k.record_id = r.record_id
-                AND (k.field = '' OR r.fields @> jsonb_build_array(jsonb_build_object('field', k.field)))
+                AND CASE WHEN k.field = ''
+                    THEN r.what <> 'edited' OR k.because NOT IN ('changed', 'linked')
+                    -- It came back without an address, which this change never had to name.
+                    ELSE r.what = 'deleted' AND k.because = 'taken'
+                        OR r.fields @> jsonb_build_array(jsonb_build_object('field', k.field)) END
             WHERE r.workspace_id = workspace AND r.revision = wanted)
 $$;
 
@@ -268,7 +275,7 @@ CREATE TABLE contacts (
     name text COLLATE neutral
         GENERATED ALWAYS AS (nullif(btrim(first_name || ' ' || last_name), '')) STORED,
     alike text COLLATE "C" NOT NULL
-        GENERATED ALWAYS AS (alike(first_name || ' ' || last_name)) STORED,
+        GENERATED ALWAYS AS (plain(first_name || ' ' || last_name)) STORED,
     linkedin text,
     -- Their own, which counts while they have no company. Otherwise that of the main one does.
     status uuid NOT NULL,

@@ -113,10 +113,12 @@ export function recordCopies(workspace: string, table: string) {
       search`,
     contact_companies: "*",
     identities: "workspace_id, type, key, written, kind, record_id, trashed",
-    phones: "workspace_id, kind, record_id, key, written",
+    phones: "workspace_id, kind, record_id, key, written, trashed",
     record_revisions: "*",
+    record_counts: "*",
     record_changes: "*",
     changed_records: "*",
+    record_undo_kept: "*",
   };
   const of = `WHERE workspace_id='${workspace}'`;
   const each = (sql: (name: string, columns: string) => string) =>

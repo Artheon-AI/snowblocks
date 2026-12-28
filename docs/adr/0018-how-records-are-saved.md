@@ -70,7 +70,7 @@ The first records set the pattern for all blocks, so we tried this against Postg
 
 **Only the Owner and Admins erase something earlier, and only from the trash. No agent can**, as with [handing over a workspace](0011-agents.md#what-it-can-never-do).
 
-**Erasing removes the record, its addresses, every value of it in the history, and the digests of the changes it was in.** What stays is its random ID, and who changed and erased it and when. A digest could tell whether somebody with a certain address was in a change. Without it, repeating that change is refused and saves nothing.
+**Erasing removes the record, its addresses, every value of it in the history, and the digests of the changes it was in.** What stays is its random ID, and who changed and erased it and when. A digest could tell whether somebody with a certain address was in a change. Without it, repeating that change is refused and saves nothing. The digest has only the ID of a record that a save named and left as it was, because no change of that record leads to it.
 
 **Erasing a company changes a contact only if they have another one.** That becomes the main one, with a line in their history. Whoever had only this company sees no difference, because nobody was shown a company in the trash.
 

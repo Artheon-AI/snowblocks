@@ -200,7 +200,9 @@ async fn write(writer: usize, office: Arc<Office>, shared: Arc<Shared>) -> HashM
         );
         for (status, answer) in once.into_iter().chain([again]) {
             // Two that wait for each other show here, because PostgreSQL ends one of them.
-            let fine = status == StatusCode::OK || status == StatusCode::CONFLICT;
+            // Nobody takes back that something was erased.
+            let not_that = path == "records/undo" && answer["error"] == "change_unknown";
+            let fine = status == StatusCode::OK || status == StatusCode::CONFLICT || not_that;
             assert!(fine, "{what:?}: {status} {answer}");
             let did = match path {
                 "records/undo" => answer["records"].as_i64() > Some(0),

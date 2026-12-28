@@ -39,7 +39,7 @@ export function reasonFor(
 ) {
   if (state === "unknown") return "Could not confirm that this was saved.";
   if (state === "conflict") {
-    const what = isOne ? "removed" : "trashed";
+    const what = isOne ? "removed" : "emptied";
     if (!saved) return who ? `${who} ${what} this` : `This was ${what}`;
     return who ? `${who} changed this to ${words(saved)}` : `This was changed to ${words(saved)}`;
   }

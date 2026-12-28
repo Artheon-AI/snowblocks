@@ -95,6 +95,26 @@ async fn a_person_and_an_agent_change_one_contact() {
         assert!(!taken[ours].as_str().unwrap().contains("Nora"), "{taken}");
     }
 
+    // A version that nobody can have read, and a name that is no text.
+    for (wrong, error) in [
+        (
+            json!({ "version": 9, "set": { "location": "Oslo" } }),
+            "no_version",
+        ),
+        (
+            json!({ "version": 3, "set": { "name": ["Nora", "Berg"] } }),
+            "usage",
+        ),
+    ] {
+        let (refused, failed) = call(&door, &theirs, "record_edit", change(wrong)).await;
+        assert!(failed, "{refused}");
+        assert_eq!(refused["error"], error, "{refused}");
+    }
+    let nobody =
+        json!({ "kind": "contact", "records": [{ "name": 5, "emails": ["five@x.example"] }] });
+    let (refused, _) = call(&door, &theirs, "record_add", nobody).await;
+    assert_eq!(refused["error"], "usage", "{refused}");
+
     let more = change(json!({ "version": 3, "set": { "name": "Nora van Berg" } }));
     call(&door, &theirs, "record_edit", more).await;
     // Saying the same again changes nothing, and it is no mistake.
@@ -401,13 +421,13 @@ async fn many_new_contacts_come_back_as_ids_and_names() {
     assert!(!failed, "{added}");
     let records = added["records"].as_array().unwrap();
     assert_eq!(records.len(), 500);
+    let last = records[499].as_object().unwrap();
+    assert_eq!(last.len(), 3, "{last:?}");
+    // The next change of it asks for the version.
     assert_eq!(
-        records[499].as_object().unwrap().len(),
-        2,
-        "{}",
-        records[499]
+        (&last["name"], &last["version"]),
+        (&"Person 499".into(), &1.into())
     );
-    assert_eq!(records[499]["name"], "Person 499");
     let [company] = &added["also"].as_array().unwrap()[..] else {
         panic!("All of them have the same company: {}", added["also"]);
     };

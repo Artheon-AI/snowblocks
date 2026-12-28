@@ -47,6 +47,21 @@ export function useLosing(caches: QueryClient | QueryClient[]) {
   return all && `${all}. This device forgets ${/^1 /.test(all) ? "it" : "them"} if you go on.`;
 }
 
+/**
+ * Ask before a reload or a closed tab takes changes that may not be saved, in the browser's own
+ * words.
+ */
+export function useAskBeforeLeaving() {
+  const cache = useQueryClient();
+  const isLosing = !!unsaved(useUnfinished([cache])[0]!);
+  useEffect(() => {
+    if (!isLosing) return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [isLosing]);
+}
+
 type Forms = { open: number; later?: (() => void) | undefined };
 /** By the cache of the page that they are on. */
 const forms = new WeakMap<QueryClient, Forms>();

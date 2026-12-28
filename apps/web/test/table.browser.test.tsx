@@ -87,8 +87,10 @@ const names = ["name", "main_email", "status", "owner", "location"];
 const query = { kind: "contact" };
 
 /** A table of contacts, and a server that saves what it is sent. */
-async function open({ rows = 10, canEdit = true, columns = names, first = {} } = {}) {
+async function open({ rows = 10, canEdit = true, columns = names, first = {}, lind = {} } = {}) {
   let revision = 1;
+  /** What each answer about single records waits for. */
+  const now: { reads?: Promise<void> } = {};
   const saved = new Map<string, Saved>();
   for (let i = 0; i < rows; i++) {
     const [id, name] = [`id-${String(i)}`, `Person ${String(i).padStart(3, "0")}`];
@@ -101,8 +103,10 @@ async function open({ rows = 10, canEdit = true, columns = names, first = {} } =
   }
   const companies = [
     { kind: "company", id: "berg", version: 1, name: "Berg", status: "c" },
-    { kind: "company", id: "lind", version: 1, name: "Lind" },
+    { kind: "company", id: "lind", version: 1, name: "Lind", ...lind },
   ];
+  /** Whoever searches for a company waits until these are called. */
+  const searches: (() => void)[] = [];
   const point = () => ({
     ...{ revision, mark: "one", depends_on: ["contact"], linked: companies, people: [] },
   });
@@ -134,11 +138,16 @@ async function open({ rows = 10, canEdit = true, columns = names, first = {} } =
   const records = createRecords(
     kinds,
     {
-      list: () =>
-        Promise.resolve({
+      async list({ kind }) {
+        if (kind === "company") {
+          await new Promise<void>((go) => searches.push(go));
+          return { ...point(), count: 2, next: null, records: companies };
+        }
+        return {
           ...{ ...point(), count: there().length, next: "50" },
           records: structuredClone(there().slice(0, 50)),
-        }),
+        };
+      },
       ids: () =>
         Promise.resolve({
           ...point(),
@@ -147,11 +156,13 @@ async function open({ rows = 10, canEdit = true, columns = names, first = {} } =
             .slice(50),
           next: null,
         }),
-      read: (ids) =>
-        Promise.resolve({
+      async read(ids) {
+        await now.reads;
+        return {
           ...point(),
           records: structuredClone(ids.flatMap((one) => saved.get(one) ?? [])),
-        }),
+        };
+      },
       save: (_, __, of, edits) => {
         save(of, edits);
         const { version } = saved.get(of)!;
@@ -203,7 +214,17 @@ async function open({ rows = 10, canEdit = true, columns = names, first = {} } =
   await expect.element(page.getByText("Person 000")).toBeVisible();
   (grid.element() as HTMLElement).focus();
   return {
-    ...{ grid, saved, records, opened, moves },
+    ...{ grid, saved, records, opened, moves, searches, now },
+    /** Somebody else changes this one. */
+    async change(id: string, fields: object) {
+      const before = { revision, mark: "one", seen: [] };
+      const record = saved.get(id)!;
+      saved.set(id, { ...record, ...fields, version: record.version + 1 });
+      revision++;
+      const changed = [{ kind: "contact", id }];
+      records.hear(before, { revision, mark: "one", known: true, changed, many: [] });
+      await Promise.resolve();
+    },
     /** Somebody else deletes these. */
     async other(ids: string[]) {
       const before = { revision, mark: "one", seen: [] };
@@ -325,6 +346,70 @@ it("empties with Backspace, never with Space, and pastes what was copied", async
   await userEvent.keyboard(`{Home}${held("c")}{ArrowRight}{ArrowRight}${held("v")}`);
   await expect.element(page.getByText("Status has no option “Person 001”.")).toBeVisible();
   expect(p.saved.get("id-1")!["status"]).toBe("c");
+});
+
+it("pastes the name of a company only while the cell says what it said", async () => {
+  const p = await open({ rows: 2, columns: ["name", "location", "main_company"] });
+  const cell = { kind: "contact", id: "id-0", column: "main_company" };
+  // The name of a company, copied as a text.
+  p.records.set({ ...cell, column: "location" }, "Berg");
+  await expect.poll(p.sent).toBe(1);
+  const paste = async (times: number) => {
+    await userEvent.keyboard(held("v"));
+    await expect.poll(() => p.searches.length).toBe(times);
+  };
+  await userEvent.keyboard(`{ArrowDown}{ArrowRight}${held("c")}{ArrowRight}`);
+  await paste(1);
+  p.records.set(cell, "lind");
+  await expect.poll(p.sent).toBe(2);
+  p.searches[0]!();
+  await expect.element(page.getByText("This changed meanwhile. Paste again.")).toBeVisible();
+  expect(p.records.cell(cell).text).toBe("lind");
+  await paste(2);
+  p.searches[1]!();
+  await expect.poll(() => p.records.cell(cell).text).toBe("berg");
+});
+
+it("copies nothing of a company in the trash, which the cell does not show", async () => {
+  const p = await open({
+    ...{ rows: 2, columns: ["name", "main_company"] },
+    first: { companies: [{ id: "lind" }], main_company: "lind" },
+    lind: { trashed_at: "2026-01-06T10:00:00Z" },
+  });
+  await userEvent.keyboard("{ArrowDown}{ArrowRight}");
+  expect(p.cell(0, "main_company").textContent).toBe("");
+  const event = new ClipboardEvent("copy", { clipboardData: new DataTransfer() });
+  document.dispatchEvent(event);
+  expect([...event.clipboardData!.types]).toEqual([]);
+});
+
+it("opens a cell only once its record is there, so that nothing typed is lost", async () => {
+  const p = await open({ rows: 50 });
+  // It is far from what is in sight, so the page lets it go.
+  await p.change("id-49", { location: "Oslo" });
+  let read = () => {};
+  p.now.reads = new Promise((go) => (read = go));
+  await userEvent.keyboard(`{ArrowDown}${held("{ArrowDown}")}{End}`);
+  await expect.poll(p.at).toBe("49 location");
+  await userEvent.keyboard("{F2}");
+  expect(p.cell(49, "location").querySelector("input")).toBeNull();
+  read();
+  await expect.element(p.grid.getByRole("textbox")).toHaveValue("Oslo");
+  await userEvent.keyboard(" West{Enter}");
+  await expect.poll(() => p.saved.get("id-49")!["location"]).toBe("Oslo West");
+});
+
+it("names a text as not saved once its cell closed under it", async () => {
+  const p = await open({ rows: 2 });
+  await userEvent.keyboard("{ArrowDown}{End}{Enter}, Finland");
+  expect(p.records.needing()).toEqual([]);
+  await p.other(["id-0"]);
+  await expect
+    .poll(p.records.needing)
+    .toEqual([{ kind: "contact", id: "id-0", column: "location" }]);
+  expect(p.records.cell(p.records.needing()[0]!)).toMatchObject({
+    ...{ text: "Turku, Finland", state: "refused", problem: "trashed" },
+  });
 });
 
 it("says why a cell cannot be changed here, and leads to where it can", async () => {

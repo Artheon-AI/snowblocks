@@ -485,6 +485,63 @@ async fn nothing_is_left_of_what_was_erased() {
     );
 }
 
+/// A save can name a record and leave it as it is, as an import does that says everything again.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_save_keeps_nothing_of_a_record_that_it_left_alone() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let named = |name: &str| json!({ "kind": "contact", "add": { "first_name": name } });
+    let both = office.save(owner, json!([named("Nora"), named("Omar")]));
+    let both = both.await["records"].clone();
+    let says = |id: &Value, saw: Value, want: &str| {
+        json!({ "kind": "contact", "id": id, "edit": [
+            { "field": "first_name", "saw": saw, "want": want }] })
+    };
+    let (nora, omar) = (&both[0]["id"], &both[1]["id"]);
+    let mut asked = saving(json!([
+        says(nora, json!("Nora"), "Nora"),
+        says(omar, json!("Omar"), "Omid"),
+    ]));
+    let answer = office.ok(owner, "records/save", asked.clone()).await;
+    office.save(owner, json!([trash("contact", nora)])).await;
+    office
+        .ok(owner, "records/erase", erasing(json!([nora])))
+        .await;
+    assert_eq!(
+        office.ok(owner, "records/save", asked.clone()).await,
+        answer
+    );
+    // Nobody can find out what it said by trying names, because none is the wrong one.
+    asked["records"][0] = says(nora, json!("Somebody"), "Else");
+    assert_eq!(
+        office.ok(owner, "records/save", asked.clone()).await,
+        answer
+    );
+    asked["records"][1] = says(omar, json!("Omar"), "Else");
+    let (_, refused) = office.post(owner, "records/save", asked).await;
+    assert_eq!(refused["error"], "operation_reused");
+}
+
+/// The same save gives the address to somebody new.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn whoever_comes_back_hears_who_took_the_address_in_the_same_save() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let nora = |name: &str| {
+        json!({ "kind": "contact", "add": { "first_name": name,
+            "emails": ["nora@x.example"], "companies": [] } })
+    };
+    let first = office.save(owner, json!([nora("Nora")])).await["records"][0]["id"].clone();
+    office.save(owner, json!([trash("contact", &first)])).await;
+    let asked = saving(json!([nora("Nina"), back("contact", &first)]));
+    let answer = office.ok(owner, "records/save", asked.clone()).await;
+    let has = json!({ "kind": "contact", "id": answer["records"][0]["id"], "name": "Nina" });
+    assert_eq!(answer["records"][1]["taken"][0]["has"], has, "{answer}");
+    assert_eq!(office.ok(owner, "records/save", asked).await, answer);
+}
+
 /// Say that all in the trash went there so many days ago.
 async fn days_ago(office: &Office, days: i32) {
     sqlx::query!(

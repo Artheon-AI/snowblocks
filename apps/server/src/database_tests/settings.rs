@@ -164,6 +164,8 @@ async fn a_new_workspace_is_where_its_owner_is() {
         (json!("Europe/Prague"), "Europe/Prague"),
         (Value::Null, "UTC"),
         (json!("Etc/Unknown"), "UTC"),
+        // PostgreSQL knows this one, and no browser does.
+        (json!("Factory"), "UTC"),
     ] {
         let actor = json!({ "instance_id": db.id(), "account_id": guest.account.to_string() });
         let wish = json!({

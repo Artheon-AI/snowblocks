@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { useEffect, type ComponentProps } from "react";
+import { useEffect, useRef, type ComponentProps } from "react";
 
 import { NameOf } from "@/features/records/record-link";
 import { useSource } from "@/features/records/source";
@@ -16,8 +16,12 @@ export function Stepper({ kind, id, trail }: { kind: RecordKind; id: string; tra
   const { list, ids, count = 0 } = useList(records, trail);
   const at = ids.indexOf(id);
   const company = companyIn(trail);
-  // They can be far down in it.
-  useEffect(() => void list.reach(at < 0 ? ids.length : at), [list, ids, at]);
+  const seen = useRef<string>(undefined);
+  // They can be far down in it. One that left the list is nowhere in it.
+  useEffect(() => {
+    if (at >= 0) seen.current = id;
+    if (at >= 0 || seen.current !== id) void list.reach(at < 0 ? ids.length : at);
+  }, [list, ids, at, id]);
   const step = (to: number) => {
     const next = ids[at + to];
     if (at >= 0 && next) open(kind, next);

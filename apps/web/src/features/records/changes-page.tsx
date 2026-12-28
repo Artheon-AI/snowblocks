@@ -51,7 +51,10 @@ function Head({ id }: { id: string }) {
   const left = act?.undone && before === entries ? act.undone.left : counting;
   const hasStayed =
     !!act?.undone?.stayed_count || (isRun ? newest.of_run!.stayed > 0 : !!newest?.stayed);
-  const canUndo = canEdit && isKnown && (isUnderWay || left > 0);
+  // Nobody can take back that something was erased.
+  const isErased =
+    !isRun && (newest?.entry === "change" ? newest : newest?.records[0])?.what === "erased";
+  const canUndo = canEdit && isKnown && !isErased && (isUnderWay || left > 0);
   // The button that had the keyboard is gone.
   useEffect(() => {
     if (isKnown && !canUndo && document.activeElement === document.body)

@@ -182,7 +182,9 @@ function Known({ kind, layout = {}, arrange, asked, ask, start, leave, add }: Pr
         openerOf={(at) => {
           // On a phone a cell is changed on the page of its record.
           if (isNarrow) return () => open(kind, at.id);
-          if (ids.includes(at.id)) return () => goTo({ ...at, column: columnFor(at) });
+          const column = columnFor(at);
+          if (ids.includes(at.id) && columns.some(({ name }) => name === column))
+            return () => goTo({ ...at, column });
           return undefined;
         }}
       />
@@ -249,24 +251,26 @@ function Known({ kind, layout = {}, arrange, asked, ask, start, leave, add }: Pr
           <p role="status">
             {count.toLocaleString("en")} {(count === 1 ? one : many).toLowerCase()}
           </p>
-          <Ticked
-            ticks={ticks}
-            remove={(ids) => {
-              records.deleteAll(
-                ids.map((id) => ({ kind, id })),
-                many.toLowerCase(),
-              );
-              ticks.clear();
-              document.querySelector<HTMLElement>('[role="grid"]')?.focus();
-            }}
-            clear={() => {
-              ticks.clear();
-              document.querySelector<HTMLElement>('[role="grid"]')?.focus();
-            }}
-          />
-          {failed && ids.length < count && (
+          {canEdit && (
+            <Ticked
+              ticks={ticks}
+              remove={(ids) => {
+                records.deleteAll(
+                  ids.map((id) => ({ kind, id })),
+                  many.toLowerCase(),
+                );
+                ticks.clear();
+                document.querySelector<HTMLElement>('[role="grid"]')?.focus();
+              }}
+              clear={() => {
+                ticks.clear();
+                document.querySelector<HTMLElement>('[role="grid"]')?.focus();
+              }}
+            />
+          )}
+          {failed && (
             <p role="alert" className="flex items-center gap-2">
-              Could not load more
+              {ids.length < count ? "Could not load more" : "Could not update this list"}
               <button
                 type="button"
                 onClick={list.retry}

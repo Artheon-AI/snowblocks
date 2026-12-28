@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.revision AS \"revision!\", c.mark AS \"mark!\",\n            c.account_id = $3 AND c.request = $4 AS \"same!\", r.place AS \"place!\",\n            r.kind AS \"kind!\", r.record_id AS \"id!\", r.version AS \"version!\", r.what AS \"what!\",\n            r.fields\n        FROM record_changes c\n        JOIN changed_records r ON r.workspace_id = c.workspace_id AND r.revision = c.revision\n        WHERE c.workspace_id = $1 AND c.operation_id = $2 ORDER BY r.place",
+  "query": "SELECT c.revision AS \"revision!\", c.mark AS \"mark!\",\n            c.account_id = $3 AS \"theirs!\", c.request AS \"request!\", r.place AS \"place!\",\n            r.kind AS \"kind!\", r.record_id AS \"id!\", r.version AS \"version!\", r.what AS \"what!\",\n            r.fields\n        FROM record_changes c\n        JOIN changed_records r ON r.workspace_id = c.workspace_id AND r.revision = c.revision\n        WHERE c.workspace_id = $1 AND c.operation_id = $2 ORDER BY r.place",
   "describe": {
     "columns": [
       {
@@ -27,12 +27,23 @@
       },
       {
         "ordinal": 2,
-        "name": "same!",
+        "name": "theirs!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
         "ordinal": 3,
+        "name": "request!",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "request"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
         "name": "place!",
         "type_info": "Int4",
         "origin": {
@@ -43,7 +54,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "kind!",
         "type_info": "Text",
         "origin": {
@@ -54,7 +65,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "id!",
         "type_info": "Uuid",
         "origin": {
@@ -65,7 +76,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "version!",
         "type_info": "Int8",
         "origin": {
@@ -76,7 +87,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "what!",
         "type_info": "Text",
         "origin": {
@@ -87,7 +98,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "fields",
         "type_info": "Jsonb",
         "origin": {
@@ -102,8 +113,7 @@
       "Left": [
         "Uuid",
         "Text",
-        "Uuid",
-        "Bytea"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -115,8 +125,9 @@
       false,
       false,
       false,
+      false,
       true
     ]
   },
-  "hash": "52bd737855ee70648167940524a3ca890fb4f5d29091daac2fe0bbd0f56ffa8a"
+  "hash": "8ba9c17cb0eb00b1b4ab77f97c0f62c357eb509c7c2793227ba6cd3f5367f452"
 }

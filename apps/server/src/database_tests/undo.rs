@@ -256,10 +256,18 @@ async fn an_undo_leaves_what_the_trash_and_erasing_took() {
 
     office.save(owner, moved(true)).await;
     let erase = json!({ "operation_id": Uuid::new_v4(), "ids": [id] });
-    office.ok(owner, "records/erase", erase).await;
+    let erased = office.ok(owner, "records/erase", erase).await;
     let undone = undo(&office, owner, &undone["undo"]).await;
     assert_eq!(because(&undone), "erased");
     assert_eq!(undone["linked"], json!([]));
+    // Erasing itself is nothing that can be taken back, and nobody is told that it was.
+    let entries = office.ok(owner, "records/history", json!({})).await["entries"].clone();
+    let of = entries.as_array().unwrap().iter();
+    let erasing: Vec<_> = of.filter(|one| one["what"] == "erased").collect();
+    assert_eq!(erasing.len(), 1, "{erased}");
+    let asked = undoing(&erasing[0]["id"]);
+    let (_, answer) = office.post(owner, "records/undo", asked).await;
+    assert_eq!(answer["error"], "change_unknown");
 }
 
 #[tokio::test]
@@ -534,6 +542,44 @@ async fn a_change_whose_values_stayed_says_so() {
     assert_eq!(each[0]["stayed"], Value::Null);
     let whole = json!({ "changes": 3, "in_force": 3, "stayed": 0 });
     assert_eq!(each[0]["of_run"], whole);
+}
+
+/// Only the change that something of stayed says so, and nothing that stayed is left out.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn each_change_says_only_what_stayed_of_itself() {
+    let office = Office::open().await;
+    let Business { owner, admin, .. } = &office.business;
+    at_a_terminal(&office, owner).await;
+    // An agent adds somebody and says more about them, and a colleague changes something else.
+    let ada = contact(json!({ "first_name": "Ada", "companies": [] }));
+    let ada = &agent(&office, owner, json!([ada])).await["records"][0]["id"];
+    let place = json!([{ "field": "location", "want": "Oslo" }]);
+    agent(&office, owner, json!([edit(ada, place)])).await;
+    let run = run_of(&office, owner, ada).await;
+    let other = json!([{ "field": "last_name", "want": "Berg" }]);
+    office.save(admin, json!([edit(ada, other)])).await;
+    undo(&office, admin, &run).await;
+    let each = told(&office, admin, &run).await;
+    let stayed: Vec<_> = each
+        .iter()
+        .map(|one| (&one["what"], &one["stayed"]))
+        .collect();
+    let all = [
+        (&json!("edited"), &Value::Null),
+        (&json!("added"), &json!("all")),
+    ];
+    assert_eq!(stayed, all);
+
+    // Whoever comes back out of the trash without their address does not come back whole.
+    let mine = json!({ "first_name": "Bo", "emails": ["bo@x.example"], "companies": [] });
+    let bo = &office.save(admin, json!([contact(mine.clone())])).await["records"][0]["id"];
+    let gone = json!([{ "kind": "contact", "id": bo, "trash": true }]);
+    let gone = &office.save(admin, gone).await["mark"];
+    office.save(admin, json!([contact(mine)])).await;
+    undo(&office, admin, gone).await;
+    let each = told(&office, admin, gone).await;
+    assert_eq!(each[0]["stayed"], "some", "{each:?}");
 }
 
 /// Another page would offer to take it back once more.

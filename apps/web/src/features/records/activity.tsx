@@ -56,8 +56,9 @@ export function Activity({
   useEffect(() => {
     if (!goesOn || !more.current) return;
     const near = new IntersectionObserver(
-      ([one]) => {
-        if (one?.isIntersecting) void timeline.older();
+      // It can come into sight and be out of it before that in one call. The last one counts.
+      (all) => {
+        if (all.at(-1)?.isIntersecting) void timeline.older();
       },
       { rootMargin: "400px" },
     );

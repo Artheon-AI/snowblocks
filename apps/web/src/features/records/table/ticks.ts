@@ -15,7 +15,7 @@ const none: ReadonlySet<string> = new Set();
  */
 export function useTicks(
   records: RecordsOfPage,
-  { ids: listed, count = 0 }: Pick<RowsHeld, "ids" | "count">,
+  { ids: listed, count = 0, isReading }: Pick<RowsHeld, "ids" | "count" | "isReading">,
   /** What the list is asked for. */
   scope: string,
 ) {
@@ -24,7 +24,8 @@ export function useTicks(
   const [known, setState] = useState<State>({ scope, ids: none, wantsAll: false });
   let state = known;
   if (state.scope !== scope) setState((state = { scope, ids: none, wantsAll: false }));
-  const isKnown = listed.length >= count;
+  // Until there is an answer, the rows are still those of the last search.
+  const isKnown = !isReading && listed.length >= count;
   if (state.wantsAll && isKnown)
     setState(
       (state = { scope, ids: new Set(listed.filter((id) => !isGone(id))), wantsAll: false }),
@@ -49,7 +50,7 @@ export function useTicks(
     isWaiting: wantsAll,
     isAll: ids.size > 0 && isKnown && listed.every((id) => ids.has(id) || isGone(id)),
     toggle(id: string) {
-      if (isGone(id)) return;
+      if (isReading || isGone(id)) return;
       const next = new Set(ids);
       if (!next.delete(id)) next.add(id);
       setState({ scope, ids: next, wantsAll: false });

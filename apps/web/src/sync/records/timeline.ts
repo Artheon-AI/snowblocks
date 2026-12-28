@@ -103,6 +103,7 @@ export function createTimeline(
     get: () => now,
     watch: (changed: () => void) => watch("timeline", changed),
     show: () => runner.show(),
+    isShown: runner.isShown,
     older,
     hear({ changed, many }: News) {
       const isAbout = ({ kind, id }: { kind: string; id: string }) =>

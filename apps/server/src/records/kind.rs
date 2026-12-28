@@ -240,7 +240,8 @@ pub(crate) trait Kind: Sync {
     }
 
     /// Those that may be the same as one of `these` because of their name. Of each it gives up to
-    /// `limit` others, with the place of that one, and those in the trash come last.
+    /// `limit` others, with the place of that one. Those in the trash come last, and before the others
+    /// those whose name is the very same.
     fn alike<'a>(
         &'a self,
         db: &'a mut PgConnection,

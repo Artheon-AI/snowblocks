@@ -31,13 +31,8 @@ async fn trace_request(request: Request, next: Next) -> Response {
         .get::<MatchedPath>()
         .map(MatchedPath::as_str);
     let span = tracing::info_span!("request", id, method = %request.method(), route);
-    let patience = if route.is_some_and(pictures::brings_a_file) {
-        60
-    } else {
-        12
-    };
     let mut response = tokio::time::timeout(
-        std::time::Duration::from_secs(patience),
+        std::time::Duration::from_secs(patience(route)),
         next.run(request).instrument(span.clone()),
     )
     .await
@@ -53,6 +48,21 @@ async fn trace_request(request: Request, next: Next) -> Response {
         tracing::debug!(parent: &span, %status, "Request completed");
     }
     response
+}
+
+/// How many seconds a request may take. One that ends early changes nothing, so whoever repeats it
+/// starts again. What removes much at once has 30 seconds of its own in the database.
+fn patience(route: Option<&str>) -> u64 {
+    let removes = |route: &str| {
+        ["/records/erase", "/delete"]
+            .iter()
+            .any(|end| route.strip_prefix("/api/workspaces/{workspace_id}") == Some(end))
+    };
+    if route.is_some_and(|route| pictures::brings_a_file(route) || removes(route)) {
+        60
+    } else {
+        12
+    }
 }
 
 #[derive(OpenApi)]
@@ -192,4 +202,29 @@ pub fn openapi_json() -> Result<String, serde_json::Error> {
     let mut json = serde_json::to_string_pretty(&openapi_document())?;
     json.push('\n');
     Ok(json)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_removes_much_gets_its_time() {
+        let paths = openapi_document().paths.paths;
+        let mut long: Vec<_> = paths
+            .keys()
+            .filter(|path| patience(Some(path)) == 60)
+            .collect();
+        long.sort();
+        assert_eq!(
+            long,
+            [
+                "/api/account/photo",
+                "/api/workspaces/{workspace_id}/delete",
+                "/api/workspaces/{workspace_id}/picture",
+                "/api/workspaces/{workspace_id}/records/erase",
+            ]
+        );
+        assert_eq!(patience(None), 12);
+    }
 }

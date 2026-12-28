@@ -152,6 +152,12 @@ pub(crate) fn typed(values: &mut Values, name: &str, edits: bool) -> Result<Valu
     let version = values.remove(VERSION);
     let first = record.as_ref().map(text).or(words.first().copied());
     if first == Some(INPUT) {
+        let alone = words.len() == usize::from(record.is_none()) && version.is_none();
+        if !alone {
+            let message = "Beside - nothing else can stand, because each record has its own.";
+            let next = "Write the fields and the version into the JSON.";
+            return Err(Problem::new("usage", message, next));
+        }
         return from_input();
     }
     if !edits {
@@ -756,6 +762,20 @@ mod tests {
 
     fn rendered(text: fn(&Value, &Here) -> Text, answer: &Value) -> String {
         text(answer, &Here::named("snowblocks")).render(false)
+    }
+
+    #[test]
+    fn standard_input_stands_alone() {
+        let with = |record: Value, words: Value, version: Value| {
+            let given = json!({ "record": record, "changes": words, "version": version });
+            let mut given = given.as_object().unwrap().clone();
+            given.retain(|_, value| !value.is_null());
+            typed(&mut given.into_iter().collect(), "changes", true).unwrap_err()
+        };
+        let guarded = with("-".into(), Value::Null, "3".into());
+        assert_eq!(guarded.error, "usage", "{guarded:?}");
+        let more = with("-".into(), json!(["name=Nora"]), Value::Null);
+        assert_eq!(more.error, "usage", "{more:?}");
     }
 
     #[test]

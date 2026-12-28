@@ -426,7 +426,12 @@ export async function browserRestore(database: Postgres, browser: Browser) {
   await one.page.keyboard.press("Control+k");
   await one.page.getByRole("combobox").fill("Lost");
   await delay(300);
-  assert.equal(await one.page.getByRole("option", { name: /Lost/ }).count(), 0);
+  // Only the way to look for it elsewhere has the word that was typed.
+  const offered = await one.page.getByRole("option", { name: /Lost/ }).allInnerTexts();
+  assert.deepEqual(
+    offered.filter((text) => !text.startsWith("Search contacts for")),
+    [],
+  );
   assert(!(await one.page.evaluate(() => JSON.stringify(localStorage))).includes(lost.block_id));
   assert.equal(other.name, "Other");
   for (const { context, page } of [one, two, three] as Visitor[]) {

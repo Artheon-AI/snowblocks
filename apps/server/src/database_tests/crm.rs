@@ -125,6 +125,25 @@ async fn company_of(office: &Office, fields: Value) -> Value {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
+async fn a_new_contact_has_a_name_or_an_address() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    for nobody in [json!({}), json!({ "first_name": " ", "location": "Oslo" })] {
+        let problems = office.refused(owner, json!([contact(nobody)])).await;
+        assert_eq!(
+            (&problems[0]["reason"], &problems[0]["field"]),
+            (&"invalid".into(), &"name".into())
+        );
+    }
+    let two = json!([
+        contact(json!({ "last_name": "Lind" })),
+        contact(json!({ "emails": ["a@x.example"] }))
+    ]);
+    office.save(owner, two).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
 async fn whoever_adds_a_contact_hears_before_which_company_it_gets() {
     let office = Office::open().await;
     let owner = &office.business.owner;
@@ -462,11 +481,10 @@ async fn a_number_can_be_shared_and_a_profile_cannot() {
         "linkedin": "linkedin.com/company/lind" });
     office.save(owner, json!([company(same)])).await;
     let twice = json!([
-        contact(
-            json!({ "phones": ["+420222111000"], "linkedin": "cz.linkedin.com/in/nora-lind/" })
-        ),
+        contact(json!({ "first_name": "Ida", "phones": ["+420222111000"],
+                "linkedin": "cz.linkedin.com/in/nora-lind/" })),
         contact(json!({ "emails": ["INFO@x.example"] })),
-        contact(json!({ "linkedin": "linkedin.com/company/other" })),
+        contact(json!({ "first_name": "Ola", "linkedin": "linkedin.com/company/other" })),
     ]);
     let problems = office.refused(owner, twice).await;
     let told: Vec<_> = problems
@@ -484,7 +502,7 @@ async fn a_number_can_be_shared_and_a_profile_cannot() {
     // Whoever gives it up lets somebody else have it.
     let gone = json!([{ "field": "linkedin", "saw": now["linkedin"] }]);
     office.save(owner, edits("contact", &json!(id), gone)).await;
-    let free = json!({ "linkedin": "linkedin.com/in/nora-lind" });
+    let free = json!({ "first_name": "Ida", "linkedin": "linkedin.com/in/nora-lind" });
     office.save(owner, json!([contact(free)])).await;
 }
 
@@ -845,6 +863,70 @@ async fn whoever_looks_alike_is_found_with_the_reason() {
     let many = json!({ "ids": vec!["x"; 101] });
     let (status, _) = office.post(owner, "records/similar", many).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+/// A name says who somebody is, and never more of it than there is.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn whoever_has_the_very_same_name_comes_first() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let id = |at: u8| format!("00000000-0000-4000-8000-0000000000{at:02x}");
+    let named = |at: u8, first: &str, phone: &str| {
+        json!({ "kind": "contact", "id": id(at), "add": {
+            "first_name": first, "last_name": "Lind", "phones": [phone], "companies": [] } })
+    };
+    let mut all: Vec<_> = (1..=6)
+        .map(|at| named(at, "Nóra", "+421 777 123 456"))
+        .collect();
+    all.push(named(9, "Nora", "+420 777 000 001"));
+    all.push(named(10, "Omar", "+420 777 123 456"));
+    // Two letters at the end of a person are their name, and of a company its legal form.
+    all.push(contact(
+        json!({ "first_name": "Maria", "last_name": "Sá", "companies": [] }),
+    ));
+    office.save(owner, json!(all)).await;
+    let like = async |fields: Value| {
+        let asked = json!({ "draft": { "kind": "contact", "add": fields } });
+        let found = office.ok(owner, "records/similar", asked).await;
+        let first = found["similar"][0]["records"].as_array().cloned();
+        let ids = first.unwrap_or_default().into_iter();
+        ids.map(|one| one["id"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let same = like(json!({ "first_name": "Nora", "last_name": "Lind" })).await;
+    assert_eq!((same.len(), same.contains(&id(9))), (5, true), "{same:?}");
+    let same = like(json!({ "phones": ["+420 777 123 456"] })).await;
+    assert_eq!((same.len(), same.contains(&id(10))), (5, true), "{same:?}");
+    assert_eq!(like(json!({ "first_name": "Maria" })).await, [""; 0]);
+    assert_eq!(
+        like(json!({ "first_name": "Maria", "last_name": "Sa" }))
+            .await
+            .len(),
+        1
+    );
+}
+
+/// Nobody says at which company, because the address does.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_namesake_at_another_company_is_somebody_else() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let nora = |email: &str| json!({ "first_name": "Nora", "emails": [email] });
+    let there = office.add(owner, nora("nora@lind.example")).await;
+    let like = async |fields: Value| {
+        let asked = json!({ "draft": { "kind": "contact", "add": fields } });
+        let found = office.ok(owner, "records/similar", asked).await;
+        found["similar"][0]["records"][0]["id"].clone()
+    };
+    assert_eq!(like(nora("n.berg@lind.example")).await, *there);
+    office
+        .add(owner, json!({ "emails": ["a@berg.example"] }))
+        .await;
+    assert_eq!(like(nora("nora@berg.example")).await, Value::Null);
+    // Nobody is at a company that is not there yet.
+    assert_eq!(like(nora("nora@new.example")).await, Value::Null);
 }
 
 /// The timeline of a company has what happened to whoever is linked to it now, and to nobody else.

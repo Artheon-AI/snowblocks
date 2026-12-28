@@ -12,7 +12,7 @@ import { flushSync } from "react-dom";
 
 import { isLeft, type Leaving } from "@/features/records/leaving";
 import { chooseIn } from "@/features/records/picker";
-import { useSource, wordsOf } from "@/features/records/source";
+import { isTrashed, useSource, wordsOf } from "@/features/records/source";
 import { linkedFrom, wayOf } from "@/features/records/way";
 import { continueHere } from "@/lib/focus";
 import type { RecordKind } from "@/lib/place";
@@ -89,7 +89,6 @@ export function RecordTable({
   const length = Math.max(count, ids.length);
   const { height, from, to } = useRows(box, probe, length);
   const shown = ids.slice(from, to);
-  useShown(records, shown);
 
   const names = columns.map(({ name }) => name);
   const [selected, setSelected] = useState<Selected | undefined>(() => {
@@ -97,6 +96,8 @@ export function RecordTable({
     const isThere = cell && ids.includes(cell.id) && names.includes(cell.column);
     return isThere ? { ...cell, isEdited: false } : undefined;
   });
+  // Whoever scrolls away can still copy the cell that they chose.
+  useShown(records, selected ? [...new Set([...shown, selected.id])] : shown);
   const [hasMenu, setMenu] = useState(false);
   const [menu, setRowMenu] = useState<MenuAt>();
   const isTicking = !!ticks && (ticks.ids.size > 0 || ticks.isWaiting);
@@ -328,9 +329,10 @@ export function RecordTable({
       event.preventDefault();
       return ticks.clear();
     }
+    const isValue = at && at.column !== "name";
     const spot = !at
       ? "nowhere"
-      : at.column !== "name" && wayOf(records, at, canEdit) === "free"
+      : isValue && ["free", "unread"].includes(wayOf(records, at, canEdit))
         ? "value"
         : "command";
     const what = actOf(event.nativeEvent, spot);
@@ -352,7 +354,8 @@ export function RecordTable({
     const [borrows, linked] = [records.borrows(cell), linkedFrom(records, cell)];
     if (linked === "" && !borrows) return undefined;
     const from = borrows && linked ? { ...cell, kind: borrows.kind, id: linked } : cell;
-    return { is: records.column(from)!.is, text: records.cell(from).text };
+    const [{ is }, { text }] = [records.column(from)!, records.cell(from)];
+    return isTrashed(records, is, text) ? undefined : { is, text };
   }
   function copy(event: ClipboardEvent) {
     const value = at && valueAt(at);
@@ -374,7 +377,11 @@ export function RecordTable({
     }));
     let what = pasted({ is, label }, given, people);
     if (what && "find" in what && is.type === "link") {
+      const before = records.cell(at).text;
       const answer = await records.find(is.kind, what.find);
+      // Nobody replaces what they did not see.
+      if (records.cell(at).text !== before || wayOf(records, at, canEdit) !== "free")
+        return say("This changed meanwhile. Paste again.");
       what = answer
         ? theOne(answer.found, what.find, `No ${is.kind} is called “${what.find}”.`)
         : { problem: "Could not search. Check your connection." };

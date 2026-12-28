@@ -20,11 +20,13 @@ const MANAGERS: Expected = [OK, OK, NO, NO];
 const NOBODY_HERE: Expected = [NO, NO, NO, NO];
 
 /// One after the other, so that each finds what the ones before left. `member` and the
-/// `invitations` belong to the workspace, and so does the `contact`.
+/// `invitations` belong to the workspace, and so does the `contact`, which
+/// the change `added` made.
 fn steps(
     member: &Person,
     invitations: &[Value],
     contact: &Value,
+    added: &Value,
 ) -> Vec<(&'static str, Value, Expected)> {
     let member = member.membership.to_string();
     let own = |app: &str| json!({ "app": app, "address": "own.example", "personal": true });
@@ -71,6 +73,9 @@ fn steps(
             json!({ "records": [{ "id": contact, "version": 1, "set": { "name": "Nina" } }] }),
             EDITORS,
         ),
+        ("record_remove", json!({ "records": [contact] }), EDITORS),
+        ("record_restore", json!({ "records": [contact] }), EDITORS),
+        ("record_undo", json!({ "id": added }), EDITORS),
         ("member_list", json!({}), EVERYONE),
         (
             "member_role",
@@ -146,7 +151,12 @@ async fn each_role_gets_its_refusals_with_a_next_step() {
         let (nora, _) = call(&door, &owner, "record_add", nora).await;
         let invitations = invited(&door, &owner).await;
 
-        for (tool, given, expected) in steps(&member, &invitations, &nora["records"][0]["id"]) {
+        for (tool, given, expected) in steps(
+            &member,
+            &invitations,
+            &nora["records"][0]["id"],
+            &nora["change"],
+        ) {
             let (answer, failed) = call(&door, &access, tool, given).await;
             assert_eq!(
                 answer["error"].as_str().unwrap_or_default(),
@@ -230,6 +240,21 @@ async fn an_agent_says_where_its_person_hands_over_or_deletes_a_workspace() {
     }
     let (kept, _) = call(&door, &owner, "workspace_list", json!({})).await;
     assert_eq!(kept["workspaces"][0]["role"], "owner", "{kept}");
+    let contact = json!({ "kind": "contact", "records": [{ "name": "Nora" }] });
+    let (contact, _) = call(&door, &owner, "record_add", contact).await;
+    let contact = json!([contact["records"][0]["id"]]);
+    call(
+        &door,
+        &owner,
+        "record_remove",
+        json!({ "records": contact }),
+    )
+    .await;
+    let given = json!({ "records": contact });
+    let (answer, _) = call(&door, &owner, "record_erase", given).await;
+    let next = answer["next"].as_str().unwrap();
+    let trash = "in the Trash in the app, or with snowblocks record erase in a terminal";
+    assert!(next.contains(trash), "{next}");
     // Whatever else leads there says the same, and names no tool that is not there.
     let own = json!({ "member": business.owner.membership.to_string(), "role": "viewer" });
     for (tool, given) in [("workspace_leave", json!({})), ("member_role", own)] {

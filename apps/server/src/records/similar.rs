@@ -138,16 +138,21 @@ pub(super) async fn similar(
             // A company with only a website gets its name from that.
             join_domain(shape.of(kind), &Fields::new(), &mut fields);
             kind.settle(&Fields::new(), &mut fields);
-            let record = Loaded {
+            let mut record = Loaded {
                 id: Uuid::nil(),
                 version: 0,
                 trashed_at: None,
                 fields,
             };
             let brings = whom_it_brings(shape.of(kind), &draft.add, &record.fields);
-            if let Some((_, of, domain, written)) = brings {
+            if let Some((mut link, of, domain, written)) = brings {
                 let of = find(kinds, of).ok_or(Failure::Unavailable)?;
                 links_to = would_link(&mut reading, of, &domain, &written, &record.fields).await?;
+                // Then it is somewhere, as if somebody had said so. Nobody is at a new one yet.
+                if let Some(to) = &links_to {
+                    link.key = to.id.unwrap_or_default().to_string();
+                    record.fields.insert(link, Value::Null);
+                }
             }
             vec![(kind, record)]
         }
@@ -292,8 +297,8 @@ async fn by_phone(reading: &mut Reading, asked: &mut [Asked]) -> Result<(), Fail
         FROM unnest($2::int[], $3::text[], $4::text[]) AS g (at, kind, key)
         CROSS JOIN LATERAL (SELECT p.record_id FROM phones p
             WHERE p.workspace_id = $1 AND p.tail = right(g.key, 9) AND p.kind = g.kind
-                AND p.record_id <> ($5::uuid[])[g.at + 1] 
-                ORDER BY p.trashed, p.record_id LIMIT $6) found"#,
+                AND p.record_id <> ($5::uuid[])[g.at + 1]
+            ORDER BY p.trashed, p.key <> g.key, p.record_id LIMIT $6) found"#,
         reading.workspace,
         &places,
         &kinds,

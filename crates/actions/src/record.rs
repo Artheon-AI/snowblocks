@@ -42,7 +42,7 @@ pub const GROUP: Group = Group {
         },
         Refusal {
             reason: "change_unknown",
-            message: "This workspace has no change and no run with this ID.",
+            message: "This workspace has no change and no run with this ID that can be taken back.",
             next: "{record history} has the id and the run of each change.",
         },
         Refusal {
@@ -226,6 +226,7 @@ pub const ERASE: Action = Action {
     look: None,
     run: Run::ByAPerson(
         |work| Box::pin(trash::erase(work)),
+        "the Trash",
         "What an agent reads can mislead it, and nobody could take this back. What is in the trash \
          goes by itself after 30 days.",
     ),

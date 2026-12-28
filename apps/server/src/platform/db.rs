@@ -274,6 +274,9 @@ fn checked_pool(place: &Place, id: &str, refused: &Refused, connections: u8) -> 
         ("statement_timeout", "4s"),
         // A write that froze between two statements lets the next one through.
         ("idle_in_transaction_session_timeout", "2s"),
+        // PostgreSQL compiles a statement that looks expensive, each time anew. That took ten
+        // times as long as a search through 100,000 contacts itself.
+        ("jit", "off"),
     ]);
     let id: Arc<str> = id.into();
     let refused = refused.clone();

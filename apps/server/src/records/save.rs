@@ -816,8 +816,8 @@ pub(crate) async fn save(
     let (records, also) = done.split_at(asked.len());
     let [mut records, also] =
         [records, also].map(|all| all.iter().map(Done::answer).collect::<Vec<_>>());
-    whose(&mut write, actor.workspace, kinds, &mut records).await?;
     if !done.iter().any(Done::changes) {
+        whose(&mut write, actor.workspace, kinds, &mut records).await?;
         return Ok(Saved {
             revision: None,
             mark: None,
@@ -826,6 +826,8 @@ pub(crate) async fn save(
         });
     }
     store(&mut write, actor.workspace, kinds, &found, &done).await?;
+    // It may be somebody whom this save adds.
+    whose(&mut write, actor.workspace, kinds, &mut records).await?;
     let (revision, mark) = record(write, &actor, &operation, &done, None).await?;
     Ok(Saved {
         revision: Some(revision),

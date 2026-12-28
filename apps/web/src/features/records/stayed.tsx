@@ -44,7 +44,7 @@ export function StayedValue({ one }: { one: Stayed }) {
         </>
       )}{" "}
       {because === "taken" && (
-        <>{has ? <Named kind={has.kind} id={has.id} /> : "Another record"} has it now.</>
+        <>{has ? <Named kind={has.kind} id={has.id} /> : "Another record"} had it already.</>
       )}
       {because === "changed" && !isGone && "It changed since."}
       {because === "invalid" && "The field does not take this any more."}

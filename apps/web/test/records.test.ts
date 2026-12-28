@@ -1234,7 +1234,10 @@ test("an undo says nothing of whoever was erased since", async () => {
   expect([undone().stayed_count, undone().linked]).toEqual([3, []]);
   p.remove("id-1");
   await p.news();
-  expect(undone()).toMatchObject({ stayed: [{ id: "id-2", has: null }], stayed_count: 1 });
+  // That an address did not come back is true all the same.
+  const left = { id: "id-2", want: "a@x.example", has: null };
+  expect(undone()).toMatchObject({ stayed: [left, left], stayed_count: 2 });
+  expect(JSON.stringify(undone())).not.toContain("Bea");
 });
 
 test("a company that was erased can be replaced, although its contact is no newer", async () => {

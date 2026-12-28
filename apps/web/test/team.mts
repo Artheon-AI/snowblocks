@@ -431,13 +431,17 @@ export async function checkTeam(database: Postgres) {
     assert(!logs.includes(value), "Private team data in diagnostics");
 }
 
-/** Every body the instance sent this page, whether or not it was drawn. */
+/** Every body the instance sent this page, whether or not it was drawn, but those about `without`. */
 function receivedBy(page: Page) {
-  const bodies: Promise<string>[] = [];
+  const bodies: { url: string; body: Promise<string> }[] = [];
   page.on("response", (response) => {
-    if (response.url().includes("/api/")) bodies.push(response.text().catch(() => ""));
+    const url = response.url();
+    if (url.includes("/api/")) bodies.push({ url, body: response.text().catch(() => "") });
   });
-  return async () => (await Promise.all(bodies)).join("\n");
+  return async (without: string) => {
+    const others = bodies.filter(({ url }) => !url.includes(without));
+    return (await Promise.all(others.map(({ body }) => body))).join("\n");
+  };
 }
 
 /** Nothing is wider than the screen, and a phone does not zoom into a field on it. */
@@ -621,8 +625,9 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   assert.equal(cam.page.url(), address(south.context.workspace_id));
   await cam.page.goto(address(north.context.workspace_id));
   await cam.page.getByRole("heading", { name: "North", exact: true }).waitFor();
-  // The instance named the members of North to Cam, and nobody who is only in South.
-  const camReceived = await cam.received();
+  // The instance named the members of North to Cam, and nobody who is only in South. The page of
+  // South was open a moment ago, and its own answer names everybody there if it still arrived.
+  const camReceived = await cam.received(south.context.workspace_id);
   assert(camReceived.includes('"username":"dev"'));
   assert(!camReceived.includes('"username":"bea"'));
 

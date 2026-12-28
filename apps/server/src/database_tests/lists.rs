@@ -318,7 +318,7 @@ async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
         let own = json!({
             "first_name": every(at, 6, json!(words[at % 5])),
             "last_name": every(at, 4, json!(words[(at / 3) % 6])),
-            "emails": every(at, 5, json!([format!("P{at}@home.example"), format!("a{at}@work.example")])),
+            "emails": every(at + 2, 5, json!([format!("P{at}@home.example"), format!("a{at}@work.example")])),
             "phones": every(at, 3, json!([format!("+420 777 000 {:03}", 400 - at)])),
             "linkedin": every(at, 4, json!(format!("linkedin.com/in/p{at}"))),
             "companies": match at % 4 {

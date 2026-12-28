@@ -134,10 +134,15 @@ impl Kind for Contacts {
         FIELDS
     }
 
-    /// Both names together are as long as one can be.
-    fn settle(&self, _before: &Fields, after: &mut Fields) -> Vec<&'static str> {
-        let long = self.title(after).chars().count() > LONGEST_NAME;
-        long.then_some("name").into_iter().collect()
+    /// Both names together are as long as one can be. A new one has a name or an address, or nobody
+    /// would know who it is.
+    fn settle(&self, before: &Fields, after: &mut Fields) -> Vec<&'static str> {
+        let name = self.title(after);
+        let known = !before.is_empty()
+            || !name.is_empty()
+            || after.keys().any(|field| field.name == EMAILS);
+        let wrong = !known || name.chars().count() > LONGEST_NAME;
+        wrong.then_some("name").into_iter().collect()
     }
 
     fn title(&self, fields: &Fields) -> String {

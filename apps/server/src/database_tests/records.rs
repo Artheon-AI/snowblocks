@@ -488,7 +488,15 @@ async fn a_list_is_in_one_order_and_goes_on_where_it_was() {
         "Ångström",
         "Bo",
     ];
-    let first = named.map(|name| json!({ "kind": "contact", "add": { "first_name": name } }));
+    let first = named.map(|name| {
+        let nameless = json!({ "emails": ["nobody@x.example"], "companies": [] });
+        let one = if name.is_empty() {
+            nameless
+        } else {
+            json!({ "first_name": name })
+        };
+        json!({ "kind": "contact", "add": one })
+    });
     office.save(owner, json!(first)).await;
     let called = |list: &Value| {
         let records = list["records"].as_array().unwrap().iter();

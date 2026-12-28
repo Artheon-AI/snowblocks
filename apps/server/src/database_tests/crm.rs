@@ -125,6 +125,25 @@ async fn company_of(office: &Office, fields: Value) -> Value {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
+async fn a_new_contact_has_a_name_or_an_address() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    for nobody in [json!({}), json!({ "first_name": " ", "location": "Oslo" })] {
+        let problems = office.refused(owner, json!([contact(nobody)])).await;
+        assert_eq!(
+            (&problems[0]["reason"], &problems[0]["field"]),
+            (&"invalid".into(), &"name".into())
+        );
+    }
+    let two = json!([
+        contact(json!({ "last_name": "Lind" })),
+        contact(json!({ "emails": ["a@x.example"] }))
+    ]);
+    office.save(owner, two).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
 async fn whoever_adds_a_contact_hears_before_which_company_it_gets() {
     let office = Office::open().await;
     let owner = &office.business.owner;
@@ -462,11 +481,10 @@ async fn a_number_can_be_shared_and_a_profile_cannot() {
         "linkedin": "linkedin.com/company/lind" });
     office.save(owner, json!([company(same)])).await;
     let twice = json!([
-        contact(
-            json!({ "phones": ["+420222111000"], "linkedin": "cz.linkedin.com/in/nora-lind/" })
-        ),
+        contact(json!({ "first_name": "Ida", "phones": ["+420222111000"],
+                "linkedin": "cz.linkedin.com/in/nora-lind/" })),
         contact(json!({ "emails": ["INFO@x.example"] })),
-        contact(json!({ "linkedin": "linkedin.com/company/other" })),
+        contact(json!({ "first_name": "Ola", "linkedin": "linkedin.com/company/other" })),
     ]);
     let problems = office.refused(owner, twice).await;
     let told: Vec<_> = problems
@@ -484,7 +502,7 @@ async fn a_number_can_be_shared_and_a_profile_cannot() {
     // Whoever gives it up lets somebody else have it.
     let gone = json!([{ "field": "linkedin", "saw": now["linkedin"] }]);
     office.save(owner, edits("contact", &json!(id), gone)).await;
-    let free = json!({ "linkedin": "linkedin.com/in/nora-lind" });
+    let free = json!({ "first_name": "Ida", "linkedin": "linkedin.com/in/nora-lind" });
     office.save(owner, json!([contact(free)])).await;
 }
 

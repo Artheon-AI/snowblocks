@@ -634,6 +634,10 @@ fn said_about(names: &Names<'_>, problem: &Value) -> Option<(&'static str, &'sta
             "One that many share, such as that of a mail service, stands for no company. Leave it \
              out.",
         ),
+        ("invalid", "") if problem["kind"] == "contact" && problem["field"] == "name" => (
+            "This contact cannot be saved, so nothing was saved.",
+            "It needs a name or an email address, and a name has up to 200 characters.",
+        ),
         ("invalid", _) => (
             "One of these values cannot be saved, so nothing was saved.",
             "The answer says which. {record fields} says what each field takes.",

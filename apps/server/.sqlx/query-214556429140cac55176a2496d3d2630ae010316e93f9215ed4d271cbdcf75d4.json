@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT g.at AS \"at!\", g.kind AS \"kind!\", found.record_id AS \"id!\"\n        FROM unnest($2::int[], $3::text[], $4::text[]) AS g (at, kind, key)\n        CROSS JOIN LATERAL (SELECT p.record_id FROM phones p\n            WHERE p.workspace_id = $1 AND p.tail = right(g.key, 9) AND p.kind = g.kind\n                AND p.record_id <> ($5::uuid[])[g.at + 1] ORDER BY p.record_id LIMIT $6) found",
+  "query": "SELECT g.at AS \"at!\", g.kind AS \"kind!\", found.record_id AS \"id!\"\n        FROM unnest($2::int[], $3::text[], $4::text[]) AS g (at, kind, key)\n        CROSS JOIN LATERAL (SELECT p.record_id FROM phones p\n            WHERE p.workspace_id = $1 AND p.tail = right(g.key, 9) AND p.kind = g.kind\n                AND p.record_id <> ($5::uuid[])[g.at + 1] \n                ORDER BY p.trashed, p.record_id LIMIT $6) found",
   "describe": {
     "columns": [
       {
@@ -43,5 +43,5 @@
       false
     ]
   },
-  "hash": "22b7efc49f46055c00074670fe731f3f0d3ca00aa69ee106fcddd41fa85a2032"
+  "hash": "214556429140cac55176a2496d3d2630ae010316e93f9215ed4d271cbdcf75d4"
 }

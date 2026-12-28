@@ -77,6 +77,15 @@ pub(super) async fn fill(seed: &Seed<'_>, agent: &Agent) -> Result<(), Outcome> 
     ] });
     agent.call("record_edit", edits).await?;
 
+    // Somebody whom Félix added twice, by another address, and then deleted.
+    let twice = id()?;
+    let jiri = json!({
+        "first_name": "Jirka", "last_name": "Dvořák", "emails": ["jirka@dvorak.example"],
+        "companies": [],
+    });
+    save(seed, "felix", TIDEWELL, vec![contact(&twice, &jiri)]).await?;
+    save(seed, "felix", TIDEWELL, vec![deleted(&twice)]).await?;
+
     // The bakery knows the agency, and one who supplies it.
     let known = vec![
         new(
@@ -125,6 +134,16 @@ fn edit(id: &str, field: &str, want: Value) -> SaveRecord {
         add: None,
         edit: Some(vec![field]),
         trash: None,
+    }
+}
+
+fn deleted(id: &str) -> SaveRecord {
+    SaveRecord {
+        kind: "contact".to_owned(),
+        id: Some(id.to_owned()),
+        add: None,
+        edit: None,
+        trash: Some(true),
     }
 }
 

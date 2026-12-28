@@ -76,7 +76,7 @@ export function TitleBar({
       >
         {nav.tabs.map((tab, index) => {
           const selected = tab.id === nav.active;
-          const { icon, title } = placeLook(tab.place, blocks);
+          const { icon, title } = placeLook(tab.place, blocks, nav.names);
           return (
             <div
               key={tab.id}

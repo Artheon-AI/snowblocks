@@ -21,6 +21,7 @@ mod settings;
 mod startup;
 mod trash;
 mod turn;
+mod undo;
 mod versions;
 
 use std::time::Duration;

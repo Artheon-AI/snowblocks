@@ -4,28 +4,41 @@ The people and companies a workspace knows. People change them in the table of t
 
 ## Sub-features
 
-- **The table** has a row for each contact with the name and the main address. Companies and the other fields have no screen yet. A cell is changed in place, and everyone else sees it within 1.5 seconds.
+- **The table** has a row for each contact with the name and the main address. `+1` beside it counts the others. The table of companies does not exist yet. A cell is changed in place, and everyone else sees it within 1.5 seconds.
+- **The page of a contact or a company** has every detail, each changed where it stands. A new name shows at once in every tab and on Home. The status of a contact with a company is only shown there, with a link to the company.
+- **Activity** on that page has everything that happened, the newest first and 25 at a time, with **Show older** up to the first entry. A company has the entries of the contacts that are linked to it now too, each with the name of the contact. Three or more fields of one save are one line, which **Show all of it** opens. An undo says what it took back, and what does not count any more is struck through.
+- **The history of one field** is in the menu **More about …** of its line.
+- **A narrow window** has the tabs **Details** and **Activity**, and begins with the details.
+- **A record is a place:** a tab, a recent place, a link for a colleague. A link into another workspace, of the wrong kind or with an ID that never was says **Page unavailable**. `record show` takes the link too.
+- **Previous and next** go through the list from which somebody opened the page, as `2 of 5 in Contacts`. After a reload or from a link they are not there.
+- **Several addresses:** an open address cell has all of them below it. Each is changed by a press on it. **Add another** adds one, and the menu **More for** an address has **Make it the main one**, **Copy** and **Remove**. One that is refused stays there with the reason and **Discard**.
 - **A conflict in a cell** shows what the person typed, what is saved now and who changed it, also while they still type. It stays until they press **Use saved** or **Keep mine**.
 - **Not saved** stands above the table with a button for each cell that waits for its person. It opens the cell.
 - **Holding still:** order and count wait while a cell is selected. Values change all the same.
-- **Adding** a contact or a company with any of its fields, up to 500 at once from JSON. The first address, phone or company is the main one.
+- **The window for adding** takes a name or an address, or for a company a name or a website. While somebody types it says **Already here**, which cannot be added, or **Might be the same**, with the reason. It says which company will be linked or created, with **No company**. A lost answer is asked for again, and nobody is added twice.
+- **Adding in a terminal:** a contact or a company with any of its fields, up to 500 at once from JSON. The first address, phone or company is the main one.
 - **The company of a new contact** is the one with the domain of their address, or a new one. The answer names it under `also`. Free mail, `companies=` and the switch prevent it.
 - **What says who somebody is belongs to one record:** an email address, a LinkedIn profile, a domain. A second one with it is refused, with the ID and the name of the one that has it.
 - **Look-alikes** are added, and the answer lists them under `similar` with the reason, `name` or `phone`.
 - **Editing** says what it replaced. Different fields merge, and so do different addresses of one contact. The same field, changed since the version that somebody read, is refused with both values, and nothing of that edit is saved.
 - **Removing the main address** makes the next one the main one in the same change.
-- **Deleting** moves up to 500 records to the trash as one change. They are in no list then, nobody is like them, and others can have their addresses. Whoever has the ID still sees everything they had, and nothing changes them there. A contact keeps the link to a deleted company, and neither shows it nor its status.
+- **Deleting** moves up to 500 records to the trash as one change. They are in no list then but that of the trash, and others can have their addresses. Whoever has the ID still sees everything they had, and nothing changes them there. A contact keeps the link to a deleted company, and neither shows it nor its status.
+- **The trash** has a list of its own, with the last one first. A look-alike in it is named too, after the others and with `trashed_at`.
+- **Bringing back** gives a record everything it had. An address that somebody else has now stays with them, and the answer names it under `taken`.
+- **Undoing** takes back one change, or a whole run from the newest change on. A field goes back only if nobody changed it since. The answer names what stayed under `stayed`, with the reason. An undo has an ID and can be undone.
+- **A long run** goes back in parts. The command repeats until `left` is 0, and an agent calls the tool again as `next` says. Whoever stops it goes on with `--undo` and the ID of the undo.
+- **Erasing** removes a record in the trash for good, with all that the history says about it. Only the Owner and Admins can, and no agent. The server does it by itself after 30 days, once an hour.
 - **Names instead of IDs:** options, people and companies. A name that fits twice or not at all changes nothing, and the answer says which there are.
 - **The status of a contact** is that of its main company, and is changed there.
 - **The list** is by name, 50 at a time, with the number of all.
-- **The history** tells who changed what and when, with the agent and its run if an agent did it.
+- **The history** tells who changed what and when, with the agent and its run if an agent did it. It is about one record, one run or the whole CRM, 25 changes at a time, and says which changes were taken back.
 - **The settings of the CRM** have one switch, **Create the company of a new contact**. Everyone sees it, and the Owner and Admins change it.
 - **Roles:** every member reads. The Owner, Admins and Editors change.
 - **Following:** a request that waits for changes hears of a changed record by its kind and ID.
 
 ## How to get to it
 
-**CRM** below **Home** in the rail, on a phone behind **Open navigation**. The address ends in `?page=crm-contacts`. Or in a terminal, or through an agent. Contacts are added only there. The switch is under **Settings**, then **CRM**.
+**CRM** below **Home** in the rail, on a phone behind **Open navigation**. The address ends in `?page=crm-contacts`. Or in a terminal, or through an agent. **Open** in the cell with a name leads to the page of that contact, and the address ends in `?page=record-contact-<ID>` then, or `record-company-<ID>`. The page of a company opens from a contact. The switch is under **Settings**, then **CRM**.
 
 ## Commands and tools
 
@@ -36,6 +49,9 @@ The people and companies a workspace knows. People change them in the table of t
 | `record add` | `record_add` |
 | `record edit` | `record_edit` |
 | `record remove` | `record_remove` |
+| `record restore` | `record_restore` |
+| `record undo` | `record_undo` |
+| `record erase` | None. What an agent reads can mislead it, and nobody could take this back. What is in the trash goes by itself after 30 days. |
 | `record history` | `record_history` |
 | `record fields` | `record_fields` |
 | `crm show` | `crm_show` |
@@ -43,15 +59,26 @@ The people and companies a workspace knows. People change them in the table of t
 
 ## Driving the table
 
-`just fresh` puts five contacts and four companies into Tidewell, and two of each into Oatfield Bakery. Nora added those in Tidewell. Félix and the agent of Nora changed some, so the history of Zoë Lindgren has all three.
+`just fresh` puts five contacts and four companies into Tidewell, and two of each into Oatfield Bakery. A sixth contact, Jirka Dvořák, is in the trash. Nora added those in Tidewell. Félix and the agent of Nora changed some, so the history of Zoë Lindgren has all three.
 
 | Do | With |
 | --- | --- |
-| Find a cell | `[id="cell-<ID of the contact>-name"]` or `-email`. The table has the role `grid` and the name **Contacts** |
+| Find a cell | `[id="cell-<ID of the contact>-name"]` or `-main_email`. The table has the role `grid` and the name **Contacts** |
 | Move | The arrow keys, once a cell is selected. Tab leaves the table |
 | Change a cell | Double-click, Enter or F2 to go on with what is there. Typing replaces it |
 | Save | Enter and then the cell below, Tab and then the next one, or a click elsewhere |
+| Go to the other addresses | Arrow down in an open address cell |
 | Take it back | Esc |
+| Open the page | The link **Open** in the cell with the name, with ⌘ or Ctrl in another tab |
+| Go through the list on a page | J and K, or **Next** and **Previous** |
+| Add somebody | **New contact**, **New company**, or N while no cell is selected |
+| Change a value on a page | The button **Change …**, such as **Change status** |
+| Read what happened | The list **Activity** |
+| See the history of a field | **More about status**, then **History** |
+
+To see both warnings, press **New contact** in Tidewell as Nora. `zoe lindgren` might be the same, `zoe@nordlys.example` is here already, and `ada@nordlys.example` will be linked to Nordlys.
+
+To see Activity live, open the page of Zoë Lindgren as Nora and that of Nordlys as Félix, and change the location as Nora. Both lists have it at the top within 1.5 seconds, and that of Nordlys ends in `for Zoë Lindgren`. While a page changes often, its list follows at most every two seconds.
 
 To see a conflict, open the same cell as Nora and as Félix, type in both and press Enter as Félix. Under Nora's cell stands `Félix Moreau changed this to …`, and the text of Nora is still there. Change it with an agent instead, and it is named with its person. Do the same with Nora offline: their text stays in the cell with an amber dot, and is saved or asked about once Nora is back. Mia is a Viewer and can select a cell but not type in it.
 
@@ -125,7 +152,22 @@ just snowblocks record edit "$ID" name="Ida Holm" -w Tidewell --as nora
 just snowblocks record add contact name="Ida Falk" emails=ida@storm.example -w Tidewell --as nora
 ```
 
-Mia is refused with `forbidden`. After Nora deleted it, Mia still sees the contact with all it had and `trashed_at`. The edit is refused with the reason `trashed`, and the new contact gets the address.
+Mia is refused with `forbidden`. After Nora deleted it, Mia still sees the contact with all it had and `trashed_at`. The edit is refused with the reason `trashed`, and the new contact gets the address. It has the deleted one under `similar`.
+
+```sh
+just snowblocks record list contact --trash -w Tidewell --as mia
+just snowblocks record restore "$ID" -w Tidewell --as felix
+CHANGE=$(just snowblocks record history "$ID" -w Tidewell --as mia | jq -r '.entries[0].id')
+just snowblocks record undo "$CHANGE" -w Tidewell --as nora
+just snowblocks record erase "$ID" --confirm "Ida Storm" -w Tidewell --as felix
+just snowblocks record erase "$ID" --confirm "Ida Storm" -w Tidewell --as nora
+just snowblocks record show "$ID" -w Tidewell --as mia
+just snowblocks record history "$ID" -w Tidewell --as mia
+```
+
+The trash has Ida first and then Jirka. Ida comes back without `ida@storm.example`, and `taken` names the new contact. The undo puts Ida into the trash again. Félix is an Editor and may not erase. Nora may, and in a terminal without `--confirm` the command asks for the name. After that `no_record` is the answer for the ID, and the history still says who changed it and when, with no value in it.
+
+For a run, sign a terminal in as [Command line](command-line.md) says and let an agent change a few records there. `record history` without an ID has the `run`, and `record undo RUN` takes all of it back. Press Ctrl-C in between, and `record history` has the run of the undo for `--undo`.
 
 `just journey agent-tools` runs an agent beside a person. To see an agent in the history, connect one as [Agents](agents.md) shows, or let it use a terminal that is [signed in](command-line.md). Ask for two changes: both entries have its name and the same `run`.
 
@@ -137,4 +179,5 @@ Mia is refused with `forbidden`. After Nora deleted it, Mia still sees the conta
 - With `--as` the entry says `browser` and names no agent, also when an agent types it. Only a terminal that a person signed in says which agent is at work.
 - Without `--version` an edit is compared with what the command read a moment before. It then replaces what somebody else saved since the person looked.
 - What a field with several values says comes sorted and not with the main one first.
+- A new contact without a name is the last one in the table.
 - An edit that changes nothing succeeds, has nothing under `replaced` and leaves no entry.

@@ -12,7 +12,7 @@ use crate::work::{Place, Work};
 
 /// What is known by now of the names in one workspace.
 pub(super) struct Names<'p> {
-    place: &'p Place,
+    pub(super) place: &'p Place,
     /// The fields of each kind, as `describeFields` has them.
     fields: HashMap<String, Vec<Value>>,
     /// Everybody in the workspace, once somebody was looked for by name.
@@ -236,6 +236,8 @@ impl<'p> Names<'p> {
         let like = all(&said["similar"][0]["records"]).iter();
         let like: Vec<_> = like
             .filter(|one| all(&one["because"]).contains(&"name".into()))
+            // Nobody can link to those in the trash.
+            .filter(|one| one["trashed_at"].is_null())
             .collect();
         let exactly = like
             .iter()

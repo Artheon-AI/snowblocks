@@ -1164,6 +1164,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/records/erase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Erases up to 500 records in the trash for good, also from the history. */
+        post: operations["eraseRecords"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/records/fields": {
         parameters: {
             query?: never;
@@ -1277,6 +1294,23 @@ export interface paths {
         put?: never;
         /** Finds records that may be the same as a new one or as these, and says why. */
         post: operations["findSimilar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/records/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes back a change or a run, about 500 records at a time. What others changed since stays. */
+        post: operations["undoRecords"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1626,6 +1660,25 @@ export interface components {
             /** @description The current password. */
             password: string;
         };
+        /** @description Who changed something, and when. */
+        ChangeMade: {
+            /** @description What the agent called itself that did it for this person. Nobody checked that. */
+            agent?: string | null;
+            at: string;
+            /** @description Names the change, such as for taking it back. */
+            id: string;
+            /** @description Whether it still counts. One that was taken back does not. */
+            in_force: boolean;
+            person?: components["schemas"]["Person"] | null;
+            /** Format: int64 */
+            revision: number;
+            /** @description What an agent did in one go has the same run, and so has all that one undo took back. */
+            run?: string | null;
+            /** @description Where it was done: `browser`, `desktop`, `terminal`, `agent` or `server`. */
+            source: string;
+            /** @description The change that this one took back. */
+            undoes?: string | null;
+        };
         ChangeName: {
             actor: components["schemas"]["AccountContext"];
             /** @description The name that this replaces, as the person saw it. */
@@ -1838,6 +1891,20 @@ export interface components {
             operation_id: string;
             workspace: components["schemas"]["WorkspaceContext"];
         };
+        EraseRecords: {
+            /** @description Of any kinds, and all of them in the trash. All are erased, or none. */
+            ids: string[];
+            operation_id: string;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
+        /** @description What was erased, also when it is repeated. */
+        ErasedRecords: {
+            ids: string[];
+            /** @description Names this revision in this history. */
+            mark: string;
+            /** Format: int64 */
+            revision: number;
+        };
         ExchangeClientCode: {
             code: string;
             instance_id: string;
@@ -1905,6 +1972,9 @@ export interface components {
         } | {
             /** @enum {string} */
             error: "history_unavailable";
+        } | {
+            /** @enum {string} */
+            error: "change_unknown";
         } | {
             /** @enum {string} */
             error: "client_too_old";
@@ -2188,10 +2258,13 @@ export interface components {
          */
         HealthStatus: "ok";
         /** @description One thing that happened. A client leaves out those that it does not know. */
-        HistoryEntry: components["schemas"]["RecordChange"] & {
+        HistoryEntry: (components["schemas"]["RecordChange"] & {
             /** @enum {string} */
             entry: "change";
-        };
+        }) | (components["schemas"]["RecordsChange"] & {
+            /** @enum {string} */
+            entry: "save";
+        });
         /** @description An invitation as managers see it. Its link was only ever shown to whoever made it. */
         Invitation: {
             accepted_by?: components["schemas"]["Person"] | null;
@@ -2289,6 +2362,14 @@ export interface components {
             block: string;
         } | {
             folder: components["schemas"]["Folder"];
+        };
+        LinksTo: {
+            /** @description By which they are found, or which the new one gets. */
+            domain: string;
+            /** @description None if the save would add them. */
+            id?: string | null;
+            kind: string;
+            name: string;
         };
         /** @description Which list, and from where. */
         ListRecords: {
@@ -2423,8 +2504,13 @@ export interface components {
         ReadHistory: {
             /** @description What `next` was in the answer before. None for the newest. */
             cursor?: string | null;
-            /** @description Which record. */
-            id: string;
+            /** @description Only what changed one of these fields of that record itself. */
+            fields?: string[] | null;
+            /**
+             * @description Which record or which run. None for everything that happened in this workspace. A company has
+             *     what happened to the contacts that are linked to it now as well.
+             */
+            id?: string | null;
             workspace: components["schemas"]["WorkspaceContext"];
         };
         ReadRecords: {
@@ -2496,36 +2582,29 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        RecordChange: {
-            /** @description What the agent called itself that did it for this person. Nobody checked that. */
-            agent?: string | null;
-            at: string;
+        RecordChange: components["schemas"]["ChangeMade"] & {
             /**
              * @description Empty for a new record, which has its values itself, and for one that went to the trash with
-             *     all of them.
+             *     all of them. For one that came back it is what it came back without.
              */
             fields: components["schemas"]["ReplacedField"][];
-            person: components["schemas"]["Person"];
-            /** Format: int64 */
-            revision: number;
-            /** @description What an agent did in one go has the same run. */
-            run?: string | null;
-            /** @description Where it was done: `browser`, `desktop`, `terminal` or `agent`. */
-            source: string;
+            /** @description Which record it changed. In the timeline of a company it can be a contact. */
+            kind: string;
+            record_id: string;
             /**
              * Format: int64
              * @description The version that the record has since.
              */
             version: number;
-            /** @description `added`, `edited` or `deleted`. */
+            /** @description `added`, `edited`, `deleted`, `restored` or `erased`. */
             what: string;
         };
         RecordHistory: {
-            /** @description The newest first. Empty for a record that was never here. */
+            /** @description The newest first. Empty for a record or a run that was never here. */
             entries: components["schemas"]["HistoryEntry"][];
-            /** @description What kind of record it is. None if the answer has no entry. */
+            /** @description What kind of record it is. None if it is about no record, or there is no entry. */
             kind?: string | null;
-            /** @description The records that those changes linked it to or took away from it, as they are now. */
+            /** @description The records that the entries name, as they are now. One that was erased is missing. */
             linked: components["schemas"]["Record"][];
             /** @description Where to go on. None after the first change. */
             next?: string | null;
@@ -2619,7 +2698,7 @@ export interface components {
             want?: unknown;
         };
         /** @enum {string} */
-        RecordProblemReason: "invalid" | "changed" | "taken" | "missing" | "used" | "trashed";
+        RecordProblemReason: "invalid" | "changed" | "taken" | "missing" | "used" | "trashed" | "not_trashed";
         Records: {
             /** @description The records that those link to, as they are now. */
             linked: components["schemas"]["Record"][];
@@ -2633,6 +2712,15 @@ export interface components {
             records: components["schemas"]["Record"][];
             /** Format: int64 */
             revision: number;
+        };
+        RecordsChange: components["schemas"]["ChangeMade"] & {
+            /**
+             * Format: int64
+             * @description How many records it changed. None for an undo that found nothing to put back.
+             */
+            count: number;
+            /** @description The first of them. */
+            records: components["schemas"]["TouchedRecord"][];
         };
         RecordsRefused: {
             error: components["schemas"]["RefusedBecause"];
@@ -2741,7 +2829,7 @@ export interface components {
             kind: string;
             /**
              * @description `true` puts it in the trash. It keeps everything that it says, and others can have its
-             *     addresses.
+             *     addresses. `false` brings it back, without those that somebody else has by then.
              */
             trash?: boolean | null;
         };
@@ -2760,10 +2848,12 @@ export interface components {
             id: string;
             kind: string;
             /**
-             * @description What was there before, for each field that changed. Empty for a new record and for one that
-             *     went to the trash.
+             * @description What was there before, for each field that changed. Empty for a new record. For one that came
+             *     back it is what it came back without.
              */
             replaced: components["schemas"]["ReplacedField"][];
+            /** @description Who has the addresses now that it came back without. */
+            taken?: components["schemas"]["TakenValue"][];
             /**
              * Format: int64
              * @description The version that this save left.
@@ -2863,7 +2953,10 @@ export interface components {
         Similar: {
             /** @description The record that was asked about. None for the draft. */
             id?: string | null;
-            /** @description Up to five, and first those that are the same for certain. */
+            /**
+             * @description Up to five. First those that are not in the trash, and of them those that are the same for
+             *     certain.
+             */
             records: components["schemas"]["SimilarRecord"][];
         };
         /**
@@ -2873,8 +2966,11 @@ export interface components {
         SimilarBecause: "email" | "profile" | "domain" | "name" | "phone";
         SimilarRecord: components["schemas"]["RecordName"] & {
             because: components["schemas"]["SimilarBecause"][];
+            /** @description When it went to the trash. Whoever brings it back does not have it twice. */
+            trashed_at?: string | null;
         };
         SimilarRecords: {
+            links_to?: components["schemas"]["LinksTo"] | null;
             /** @description Only those that somebody is like. */
             similar: components["schemas"]["Similar"][];
         };
@@ -2907,11 +3003,40 @@ export interface components {
             /** @description Where a person allows it, on any device. */
             link: string;
         };
+        StayedField: {
+            because: components["schemas"]["StaysBecause"];
+            /** @description None if it is about the whole record. */
+            field?: string | null;
+            has?: components["schemas"]["RecordName"] | null;
+            id: string;
+            kind: string;
+            /** @description What is there now. */
+            now?: unknown;
+            /** @description What the undo wanted there. None if it wanted nothing there. */
+            want?: unknown;
+        };
+        /**
+         * @description Why it stays.
+         * @enum {string}
+         */
+        StaysBecause: "changed" | "taken" | "missing" | "invalid" | "trashed" | "erased" | "linked";
+        /** @description An address that somebody else has now. */
+        TakenValue: {
+            field: string;
+            has?: components["schemas"]["RecordName"] | null;
+            value: unknown;
+        };
         TerminalPreview: {
             code: string;
             expires_at: string;
             /** @description The terminal says so, and nobody checked it. */
             name: string;
+        };
+        TouchedRecord: {
+            id: string;
+            kind: string;
+            /** @description As in the history of a record. */
+            what: string;
         };
         TransferOwnership: {
             /** @description The role shown when the person chose them. */
@@ -2927,6 +3052,56 @@ export interface components {
          * @enum {string}
          */
         Underneath: "ready" | "starting" | "needs_attention";
+        UndoRecords: {
+            /** @description As in a save. */
+            agent?: string | null;
+            /** @description Which change, as the history says it, or which run. */
+            id: string;
+            /**
+             * @description A random UUID, which names this undo. Send the same one again to go on with what is left,
+             *     and give it as `id` to take back the undo.
+             */
+            operation_id: string;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
+        /** @description What an undo did until now, over all requests with its ID. */
+        UndoneRecords: {
+            /**
+             * Format: int64
+             * @description How many changes it took back.
+             */
+            changes: number;
+            /**
+             * Format: int64
+             * @description How many changes are left. Repeat the request until there are none.
+             */
+            left: number;
+            /**
+             * @description The records that those are about, that they name and that have their addresses, as they are
+             *     now.
+             */
+            linked: components["schemas"]["Record"][];
+            /** @description Names this revision in this history. */
+            mark: string;
+            /** @description Everybody whom those values name. */
+            people: components["schemas"]["RecordPerson"][];
+            /**
+             * Format: int64
+             * @description How many times it changed a record for that.
+             */
+            records: number;
+            /** Format: int64 */
+            revision: number;
+            /** @description What stayed as it is, up to 20. */
+            stayed: components["schemas"]["StayedField"][];
+            /**
+             * Format: int64
+             * @description How many there are in all.
+             */
+            stayed_count: number;
+            /** @description The ID of this undo. */
+            undo: string;
+        };
         /** @description Why nothing was saved. */
         Unsaved: components["schemas"]["RecordsRefused"] | components["schemas"]["Failure"];
         /** @description Why an update did not work, in the words of the program that updates. */
@@ -7321,6 +7496,74 @@ export interface operations {
             };
         };
     };
+    eraseRecords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EraseRecords"];
+            };
+        };
+        responses: {
+            /** @description What this operation erased, also when it is repeated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErasedRecords"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Nothing was erased. `problems` names those that are not in the trash, or the operation ID already stands for something else. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Unsaved"];
+                };
+            };
+            /** @description The outcome is unknown. Repeat the same operation. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
     describeFields: {
         parameters: {
             query?: never;
@@ -7781,6 +8024,83 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    undoRecords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UndoRecords"];
+            };
+        };
+        responses: {
+            /** @description What this undo did until now. Repeat it while `left` is not 0. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UndoneRecords"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description No change and no run has this ID. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The operation ID already stands for something else. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The outcome is unknown. Repeat the same operation. */
             503: {
                 headers: {
                     [name: string]: unknown;

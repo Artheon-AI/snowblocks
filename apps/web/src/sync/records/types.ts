@@ -8,16 +8,36 @@ export type RecordName = Schemas["RecordName"];
 export type EditField = Schemas["EditField"];
 export type News = Schemas["RecordNews"];
 export type Change = Schemas["HistoryEntry"];
+export type History = Schemas["RecordHistory"];
 /** A revision, and the mark that it has in its history. Another history has another mark there. */
 export type RecordPoint = { revision: number; mark: string };
 /** Up to where the page heard of every change, and the later points that answers were from. */
 export type Relied = RecordPoint & { seen: RecordPoint[] };
 
+/** What the server says about one field of a kind: its name, its type and what it can hold. */
+export type Field = Schemas["FieldDescription"];
+export type FieldType = Schemas["FieldType"];
+export type Option = Schemas["FieldOption"];
+/** Somebody whom a record names, also after they left. */
+export type RecordPerson = Schemas["RecordPerson"];
+
 /** What a cell shows of a record, and what an edit there changes. */
 export type Column = {
   label: string;
+  /** Decides how the cell looks and how it is edited. */
+  is: FieldType;
+  /** It cannot be empty. */
+  needed?: boolean;
+  /** Snowblocks says it, and nobody changes it. */
+  made?: boolean;
+  /** The field with several values that the cell is about, and the one that names the main one. */
+  of?: string;
+  main?: string;
+  /** It is about one of several values, and has nothing to show once there is another one. */
+  isOne?: boolean;
   /** The fields that the cell shows. An edit conflicts only over these. */
   fields: string[];
+  /** Of a choice, a person or a link it is the ID. */
   read: (record: RecordData) => string;
   /** What to send so that a record they saw says this. Nothing if it does already. */
   edit: (saw: RecordData, want: string) => EditField[];
@@ -25,9 +45,14 @@ export type Column = {
 /** What the engine has to know of a kind of record. Each block describes its own. */
 export type Kind = {
   name: string;
-  columns: Record<string, Column>;
+  /** Cells that show something else than one field, such as a name in two parts. */
+  columns?: Record<string, Column>;
+  /** What a field is called where it stands alone, if its description says it at length. */
+  labels?: Record<string, string>;
   /** The fields with links to other records, such as the companies of a contact. */
   links?: string[];
+  /** The kinds of records whose changes are in the history of this one too. */
+  joins?: string[];
 };
 
 /** Why an edit was not saved. The first ones come from the save, see `RecordProblemReason`. */
@@ -42,8 +67,21 @@ export type Problem =
 type Saved =
   | ({ version: number } & Partial<RecordPoint>)
   | { problem: Problem; has?: RecordName | undefined };
-/** `linked` are the records that those link to. */
-export type Records = RecordPoint & { records: RecordData[]; linked: RecordData[] };
+/** A new record, with an ID of its own from the start. */
+export type Adding = { kind: string; id: string; add: Record<string, unknown> };
+/** Who is like a draft, and whom a save would link it to. */
+export type SimilarTo = Schemas["SimilarRecords"];
+export type SimilarRecord = Schemas["SimilarRecord"];
+/** What became of new records. Without an answer nobody knows. */
+export type Added =
+  | { also: { kind: string; id: string }[]; revision: number; mark: string }
+  | { problem: Problem; problems: Schemas["RecordProblem"][] };
+/** `linked` are the records that those link to, and `people` whoever they name. */
+export type Records = RecordPoint & {
+  records: RecordData[];
+  linked: RecordData[];
+  people: RecordPerson[];
+};
 /** What the engine asks the server for. Nothing comes back when it did not answer. */
 export type Requests = {
   list: (query: Query, cursor?: string) => Promise<Schemas["RecordList"] | undefined>;
@@ -56,8 +94,20 @@ export type Requests = {
     id: string,
     edit: EditField[],
   ) => Promise<Saved | undefined>;
-  history: (id: string) => Promise<Change[] | undefined>;
+  /** The newest first, a page at a time. */
+  history: (about: About, cursor?: string) => Promise<History | undefined>;
+  /** What the records of a kind can say. */
+  fields: (kind: string) => Promise<Field[] | undefined>;
+  /** New records, all or none. The same operation gets the same answer again. */
+  add: (operation: string, records: Adding[]) => Promise<Added | undefined>;
+  /** Who is there already that is like a new record with these fields. */
+  similar: (kind: string, add: Adding["add"]) => Promise<SimilarTo | undefined>;
 };
 
+/**
+ * What a history is about: a record, some of its fields, or a run, which has no kind. Without an
+ * ID it is everything.
+ */
+export type About = { kind?: string; id?: string; fields?: string[] };
 /** Which list it is. */
 export type Query = { kind: string };

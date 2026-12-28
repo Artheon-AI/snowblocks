@@ -5,8 +5,9 @@ import { type Person } from "@/components/person";
 import { Button } from "@/components/ui/button";
 import { hostOf, progressNames } from "@/features/blocks/catalog";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
+import { recordKinds } from "@/features/crm/kinds";
 import type { Navigation } from "@/features/tabs/use-navigation";
-import { blockIn } from "@/lib/place";
+import { blockIn, recordIn } from "@/lib/place";
 import { placeLook } from "./place-look";
 import { sectionOf } from "./places";
 
@@ -17,6 +18,7 @@ export function HomePage({
   add,
   search,
   recent,
+  names,
   list,
   pick,
 }: {
@@ -27,6 +29,7 @@ export function HomePage({
   add: () => void;
   search: () => void;
   recent: Navigation["recent"];
+  names: Navigation["names"];
   list: WorkspaceBlocks;
   pick: Navigation["go"];
 }) {
@@ -50,7 +53,7 @@ export function HomePage({
               </span>
             </button>
           </div>
-          <Recent {...{ recent, list, pick, add }} />
+          <Recent {...{ recent, names, list, pick, add }} />
         </div>
       </div>
     </div>
@@ -59,11 +62,17 @@ export function HomePage({
 /** What this person opened last here. Each place is described by its own record. */
 function Recent({
   recent,
+  names,
   list,
   pick,
   add,
-}: Pick<Parameters<typeof HomePage>[0], "recent" | "list" | "pick" | "add">) {
+}: Pick<Parameters<typeof HomePage>[0], "recent" | "names" | "list" | "pick" | "add">) {
   const cards = recent.flatMap((place) => {
+    const record = recordIn(place);
+    if (record) {
+      if (!names.has(place)) return [{ place, note: undefined }];
+      return names.get(place) === undefined ? [] : [{ place, note: recordKinds[record.kind].one }];
+    }
     const id = blockIn(place);
     if (id === undefined) return [{ place, note: sectionOf(place)?.section.title }];
     if (list.gone(id)) return [];
@@ -83,7 +92,7 @@ function Recent({
         </Button>
       </div>
     );
-  // A block that is not in the list yet is still on its way, or could not be read.
+  // A block or record that is not in the list yet is still on its way, or could not be read.
   const missing = cards.some((card) => card.note === undefined);
   const known = list.failed ? cards.filter((card) => card.note !== undefined) : cards;
   return (
@@ -101,7 +110,7 @@ function Recent({
           {known.map(({ place, note }) => {
             if (note === undefined)
               return <li key={place} aria-hidden className="skeleton h-22 rounded-xl" />;
-            const { title, icon } = placeLook(place, list.blocks);
+            const { title, icon } = placeLook(place, list.blocks, names);
             return (
               // Two columns on a phone, so four cards.
               <li key={place} className="nth-[n+5]:@max-xl:hidden">
@@ -123,7 +132,7 @@ function Recent({
       )}
       {missing && list.failed && (
         <div role="alert" className="flex flex-wrap items-center gap-3 px-1 text-text-2">
-          <p>Could not load your recent blocks.</p>
+          <p>Could not load your recent places.</p>
           <Button
             variant="outline"
             className="max-sm:h-11"

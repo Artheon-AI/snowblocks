@@ -1,10 +1,11 @@
 import { createQueue, type Queued } from "@/sync/queue";
+import { edited, isClash } from "./columns";
 import type { Store } from "./store";
 import type {
   Change,
   Column,
   EditField,
-  Kind,
+  Field,
   Problem,
   RecordData,
   RecordName,
@@ -49,18 +50,19 @@ export type Cell = {
 };
 
 const keyOf = ({ id, column }: At) => `${id} ${column}`;
-const valueOf = (record: RecordData, field: string) =>
-  (record as Record<string, unknown>)[field] ?? null;
 
 /** Everything that this person did to records and is not known to be saved. */
 export function createEdits({
   store,
-  kinds,
+  fields,
+  columnOf,
   requests,
   changed,
 }: {
   store: Store;
-  kinds: Kind[];
+  /** What the records of a kind can say. */
+  fields: (kind: string) => Field[];
+  columnOf: (at: At) => Column;
   requests: Pick<Requests, "save" | "history">;
   /** A cell of this record says something else now. */
   changed: (id: string) => void;
@@ -73,29 +75,18 @@ export function createEdits({
   /** The last answer for each cell, so that one that says the same is the same. */
   const cells = new Map<string, Cell>();
 
-  const columnOf = ({ kind, column }: At): Column =>
-    kinds.find((k) => k.name === kind)!.columns[column]!;
   /** The fields of a cell that somebody else changed to something that this person did not want. */
   const clashes = (now: RecordData, at: At, saw: RecordData, want: string) =>
     columnOf(at)
       .edit(saw, want)
       .filter(({ field }) => columnOf(at).fields.includes(field))
-      .filter((edit) => {
-        const value = valueOf(now, edit.field);
-        return value !== (edit.saw ?? null) && value !== (edit.want ?? null);
-      });
+      .filter((edit) => isClash(fields(at.kind), now, edit));
   /** The record with these edits in it. */
-  const having = (record: RecordData, all: { at: At; fields: EditField[] }[]) =>
-    all.reduce(
-      (known, { at, fields }) => ({
-        ...known,
-        ...Object.fromEntries(
-          fields
-            .filter(({ field }) => columnOf(at).fields.includes(field))
-            .map(({ field, want }) => [field, want ?? undefined]),
-        ),
-      }),
+  const having = (record: RecordData, all: { fields: EditField[] }[]) =>
+    edited(
+      fields(record.kind),
       record,
+      all.flatMap((edit) => edit.fields),
     );
   const of = <T extends { at: At }>(all: T[], id: string) => all.filter(({ at }) => at.id === id);
   /** What is saved. */
@@ -111,7 +102,7 @@ export function createEdits({
       saved &&
       having(
         saved,
-        open.map(({ at, saw, want }) => ({ at, fields: columnOf(at).edit(saw, want) })),
+        open.map(({ at, saw, want }) => ({ fields: columnOf(at).edit(saw, want) })),
       )
     );
   }
@@ -211,10 +202,10 @@ export function createEdits({
     if (authors.has(key)) return;
     // Asked once for each version, however often the cell is drawn.
     authors.set(key, undefined);
-    const history = await requests.history(at.id);
-    if (!history) return void authors.delete(key);
     const names = fields.map(({ field }) => field);
-    authors.set(key, authorOf(history, names));
+    const history = await requests.history({ kind: at.kind, id: at.id, fields: names });
+    if (!history) return void authors.delete(key);
+    authors.set(key, authorOf(history.entries, names));
     changed(at.id);
   }
 
@@ -234,12 +225,15 @@ export function createEdits({
         ...{ text: draft.text, saved: text, state: "typing" },
         ...conflict,
       };
+    // A space at the end changes nothing, and they may go on after it.
+    if (draft && seen && !column.edit(seen, draft.text).length)
+      return { text: draft.text, saved: text };
     if (!own) return { text, saved: text };
     const kept = { text: own.want, saved: saved ? column.read(saved) : "" };
     if (own.state !== "refused")
       return {
         // With what others did meanwhile, such as another first name.
-        ...{ text, saved: kept.saved },
+        ...{ text: column.isOne ? own.want : text, saved: kept.saved },
         state: own.state === "unknown" || own.retried ? "unknown" : own.slow ? "slow" : "saving",
       };
     // Until it is read again, nobody can say what it was changed to.
@@ -253,7 +247,26 @@ export function createEdits({
     };
   }
 
+  /** Somebody changed the text in a cell. */
+  function type(at: At, text: string) {
+    const draft = drafts.get(keyOf(at));
+    const saw = draft && isTyped(draft) ? draft.saw : (refusedIn(at)?.saw ?? seenNow(at.id));
+    if (!saw) return;
+    drafts.set(keyOf(at), { ...at, saw, text });
+    changed(at.id);
+  }
+  /** Somebody left a cell, so what they typed there is saved. */
+  function leave(at: At) {
+    const draft = drafts.get(keyOf(at));
+    if (!draft) return;
+    drafts.delete(keyOf(at));
+    add({ kind: draft.kind, id: draft.id, column: draft.column }, draft.saw, draft.text.trim());
+    changed(at.id);
+  }
+
   return {
+    /** The record with what this person did to it. */
+    seen: seenNow,
     /** What a cell shows. The same object as before while it says the same. */
     cell: (at: At): Cell => {
       const [next, last] = [look(at), cells.get(keyOf(at))];
@@ -262,21 +275,14 @@ export function createEdits({
       cells.set(keyOf(at), next);
       return next;
     },
-    /** Somebody changed the text in a cell. */
-    type: (at: At, text: string) => {
-      const draft = drafts.get(keyOf(at));
-      const saw = draft && isTyped(draft) ? draft.saw : (refusedIn(at)?.saw ?? seenNow(at.id));
-      if (!saw) return;
-      drafts.set(keyOf(at), { ...at, saw, text });
-      changed(at.id);
-    },
-    /** Somebody left a cell, so what they typed there is saved. */
-    leave: (at: At) => {
-      const draft = drafts.get(keyOf(at));
-      if (!draft) return;
-      drafts.delete(keyOf(at));
-      add(at, draft.saw, draft.text.trim());
-      changed(at.id);
+    type,
+    leave,
+    /** Leave every cell of a record in which somebody typed. */
+    finish: (id: string) => [...drafts.values()].filter((draft) => draft.id === id).forEach(leave),
+    /** Say something else in a cell at once, such as another choice. */
+    set: (at: At, want: string) => {
+      type(at, want);
+      leave(at);
     },
     /** Forget what was typed in a cell. */
     cancel: (at: At) => {
@@ -371,6 +377,10 @@ export type Edits = ReturnType<typeof createEdits>;
 
 /** Who changed one of these fields last. An agent is named with the person it works for. */
 function authorOf(history: Change[], fields: string[]) {
-  const last = history.find((entry) => entry.fields.some(({ field }) => fields.includes(field)));
-  return last && (last.agent ? `${last.agent} for ${last.person.name}` : last.person.name);
+  const last = history.find(
+    (entry) => entry.entry === "change" && entry.fields.some(({ field }) => fields.includes(field)),
+  );
+  // Nobody for what the server did by itself.
+  const person = last?.person?.name;
+  return person && last.agent ? `${last.agent} for ${person}` : person;
 }

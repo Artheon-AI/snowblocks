@@ -534,6 +534,10 @@ async fn an_agent_is_refused_what_only_its_person_does() {
             owner.asks(json!({ "operation_id": secret().unwrap() })),
         ),
         (
+            "/api/workspaces/{workspace_id}/records/erase",
+            owner.asks(json!({ "operation_id": secret().unwrap(), "ids": [to] })),
+        ),
+        (
             "/api/agent-access/answer",
             json!({ "actor": actor, "request": link, "allow": true }),
         ),

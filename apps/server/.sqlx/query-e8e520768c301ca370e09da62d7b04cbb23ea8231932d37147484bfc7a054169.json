@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT g.at AS \"at!\", found.id AS \"id!\"\n                FROM jsonb_to_recordset($2) AS g (at int, id uuid, name text)\n                CROSS JOIN LATERAL (SELECT c.id FROM companies c\n                    WHERE c.workspace_id = $1 AND c.alike = alike(g.name) AND c.alike <> ''\n                        AND c.trashed_at IS NULL\n                        AND c.id <> g.id\n                    ORDER BY c.id LIMIT $3) found",
+  "query": "SELECT g.at AS \"at!\", found.id AS \"id!\"\n                FROM jsonb_to_recordset($2) AS g (at int, id uuid, name text)\n                CROSS JOIN LATERAL (SELECT c.id FROM companies c\n                    WHERE c.workspace_id = $1 AND c.alike = alike(g.name) AND c.alike <> ''\n                        AND c.id <> g.id\n                    ORDER BY c.trashed_at IS NOT NULL, c.id LIMIT $3) found",
   "describe": {
     "columns": [
       {
@@ -33,5 +33,5 @@
       false
     ]
   },
-  "hash": "7265c6f4c6bd64a88ab499b311b5975a3eea800b87a01962b55711b680e73609"
+  "hash": "e8e520768c301ca370e09da62d7b04cbb23ea8231932d37147484bfc7a054169"
 }

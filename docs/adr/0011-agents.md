@@ -25,13 +25,13 @@ An agent cannot change the password of anyone, and it cannot sign anyone in: no 
 
 It also cannot hand over a workspace or delete one. A text that an agent reads can mislead it, and these two cannot be undone by the person alone: only the new Owner can give a workspace back, and a deleted one comes back only from a backup of the whole instance. They are done rarely, so little is lost. The person does them in the app or types the command, and an agent that is asked for one says where.
 
-The same will hold for erasing a record from the [trash](0018-how-records-are-saved.md#trash-and-erasing), once there is one. An agent can delete a contact, and its person can bring it back. It will also read mail from strangers. As long as it cannot erase, whatever such a mail talks it into can be undone.
+The same holds for erasing a record from the [trash](0018-how-records-are-saved.md#trash-and-erasing). An agent can delete a contact, and it or its person can bring it back. It will also read mail from strangers. As long as it cannot erase, whatever such a mail talks it into can be undone.
 
 Everything else that the person can do, it may do too, even where it has no tool for it yet. The page that asks says so, and it has no choice of less, because a smaller access that we do not check everywhere would promise too much.
 
-This holds twice. What an agent sends from outside counts only at `/mcp`, and the routes for passwords, for sign-ins and for these two refuse it once more from inside. So the limit does not depend on the list of tools.
+This holds twice. What an agent sends from outside counts only at `/mcp`, and the routes for passwords, for sign-ins and for these three refuse it once more from inside. So the limit does not depend on the list of tools.
 
-| Alternative for the two | Why not |
+| Alternative for the three | Why not |
 | --- | --- |
 | Only mark them, as we did at first | A program that ignores the mark does them without a question, and Snowblocks cannot tell |
 | Wait for a yes of the person in the browser | It is a request, a page and a text for the agent of their own. It may come later, and could give the tools back |
@@ -78,7 +78,8 @@ A tool can end what its own agent works with, or do something that nobody can un
 | `account_end` | A browser, app or terminal is signed out | Signing in again is all it takes. No agent is on that list |
 | `address_remove` | Whoever comes through the domain, also the agent | The address of the server still works, and an administrator can set the domain again |
 | `workspace_leave`, `member_remove` | A membership, with the rail and the personal blocks | The program asks the person |
-| `record_remove` | Up to 500 records go to the trash | They keep everything there |
+| `record_remove` | Up to 500 records go to the trash | They keep everything there, and `record_restore` brings them back |
+| `record_undo` | What someone changed, also many changes at once | Only what nobody changed since goes back, and an undo can be undone |
 | `block_share` | A personal block belongs to everyone from then on | The program asks the person |
 
 - **The last two rows are marked**, with `anthropic/requiresUserInteraction` beside the usual hint for something destructive. Snowblocks does not ask by itself and has no argument to confirm, because an agent would answer for its person.

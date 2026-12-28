@@ -228,8 +228,19 @@ pub(crate) trait Kind: Sync {
         records: &'a [&'a Loaded],
     ) -> Pending<'a, ()>;
 
-    /// Those outside the trash that may be the same as one of `these` because of their name. Of each it gives up to
-    /// `limit` others, with the place of that one.
+    /// Other records whose entries are in the timeline of this one as well, such as the contacts of
+    /// a company.
+    fn joined<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _id: Uuid,
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// Those that may be the same as one of `these` because of their name. Of each it gives up to
+    /// `limit` others, with the place of that one, and those in the trash come last.
     fn alike<'a>(
         &'a self,
         db: &'a mut PgConnection,
@@ -238,8 +249,60 @@ pub(crate) trait Kind: Sync {
         limit: i64,
     ) -> Pending<'a, Vec<(usize, Uuid)>>;
 
+    /// Remove these for good, with everything that is in tables of its own.
+    fn erase<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        ids: &'a [Uuid],
+    ) -> Pending<'a, ()>;
+
+    /// Up to `limit` that have been in the trash for 30 days, each with its workspace and since
+    /// when. Those of one workspace stand together. `except` names workspaces to leave out.
+    fn due<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        except: &'a [Uuid],
+        limit: i64,
+    ) -> Pending<'a, Vec<(Uuid, Uuid, String)>>;
+
+    /// Those of this kind outside the trash that link to one of `these`, each with that one. Empty
+    /// for a kind without links.
+    fn linked_to<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _these: &'a [Uuid],
+    ) -> Pending<'a, Vec<(Uuid, Uuid)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// Those of this kind that link to one of these, which are about to be erased. It holds them so
+    /// that nobody links to them any more. Empty for a kind without links.
+    fn left_by<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _gone: &'a [Uuid],
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// Empty the main link of those of `these` that have one of `gone` there. Gives each of them
+    /// with what it was.
+    fn let_go<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _these: &'a [Uuid],
+        _gone: &'a [Uuid],
+    ) -> Pending<'a, Vec<(Uuid, Uuid)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
     /// What a new record of this kind says that somebody brings along, because their email address
-    /// has this domain, which the engine adds. `by` is what they say themselves. None for a kind that nobody brings along.
+    /// has this domain, which the engine adds. `by` is what they say themselves. None for a kind
+    /// that nobody brings along.
     fn brought(&self, _domain: &str, _by: &Fields) -> Option<Fields> {
         None
     }

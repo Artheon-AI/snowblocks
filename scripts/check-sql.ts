@@ -28,7 +28,15 @@ for (const file of new Glob(".sqlx/query-*.json").scanSync({ cwd: server, dot: t
 
 // Positions follow the order of commits only because a turn gives them out under its lock, and
 // revisions of records only because a save does.
-const writers = [
+type Writer = {
+  only: string;
+  beside?: string;
+  tests: string;
+  see: string;
+  tables: string;
+  counter?: string;
+};
+const writers: Writer[] = [
   {
     only: "src/platform/turn.rs",
     tests: "",
@@ -38,17 +46,18 @@ const writers = [
   },
   {
     only: "src/records/save.rs",
+    beside: "src/records/save/erase.rs",
     // They need a history that is old or long.
     tests: "src/database_tests/records.rs",
     see: "record",
     tables: "(?:record_revisions|record_changes|changed_records)",
   },
 ];
-const histories = writers.map(({ only, tests, see, tables, counter }) => {
+const histories = writers.map(({ only, beside = "", tests, see, tables, counter }) => {
   const table = String.raw`(?:only\s+)?(?:public\.)?"?${tables}\b`;
   const writes = String.raw`\b(?:insert\s+into|update|delete\s+from|merge\s+into|truncate(?:\s+table)?|copy)\s+${table}`;
   const counts = counter ? String.raw`|\bset\b[^;]*?\b${counter}\s*=` : "";
-  const allowed = [only, tests].map((file) => path.normalize(file));
+  const allowed = [only, beside, tests].map((file) => path.normalize(file));
   return { only, see, allowed, writes: new RegExp(writes + counts, "i") };
 });
 for (const file of new Glob("src/**/*.{rs,sql}").scanSync({ cwd: server })) {

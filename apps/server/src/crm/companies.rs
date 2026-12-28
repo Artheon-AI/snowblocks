@@ -196,6 +196,64 @@ impl Kind for Companies {
         })
     }
 
+    fn joined<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        id: Uuid,
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async move {
+            Ok(sqlx::query_scalar!(
+                "SELECT contact_id FROM contact_companies WHERE workspace_id = $1 AND company_id = $2",
+                workspace,
+                id,
+            )
+            .fetch_all(db)
+            .await?)
+        })
+    }
+
+    fn erase<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        ids: &'a [Uuid],
+    ) -> Pending<'a, ()> {
+        Box::pin(async move {
+            sqlx::query!(
+                "DELETE FROM companies WHERE workspace_id = $1 AND id = ANY($2)",
+                workspace,
+                ids,
+            )
+            .execute(db)
+            .await?;
+            Ok(())
+        })
+    }
+
+    fn due<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        except: &'a [Uuid],
+        limit: i64,
+    ) -> Pending<'a, Vec<(Uuid, Uuid, String)>> {
+        Box::pin(async move {
+            let rows = sqlx::query!(
+                r#"SELECT workspace_id, id, moment(trashed_at) AS "since!" FROM companies
+                WHERE trashed_at < now() - interval '30 days' AND workspace_id <> ALL($1)
+                ORDER BY workspace_id, trashed_at LIMIT $2"#,
+                except,
+                limit,
+            )
+            .fetch_all(db)
+            .await?;
+            let rows = rows.into_iter();
+            Ok(rows
+                .map(|row| (row.workspace_id, row.id, row.since))
+                .collect())
+        })
+    }
+
     fn alike<'a>(
         &'a self,
         db: &'a mut PgConnection,
@@ -209,9 +267,8 @@ impl Kind for Companies {
                 FROM jsonb_to_recordset($2) AS g (at int, id uuid, name text)
                 CROSS JOIN LATERAL (SELECT c.id FROM companies c
                     WHERE c.workspace_id = $1 AND c.alike = alike(g.name) AND c.alike <> ''
-                        AND c.trashed_at IS NULL
                         AND c.id <> g.id
-                    ORDER BY c.id LIMIT $3) found"#,
+                    ORDER BY c.trashed_at IS NOT NULL, c.id LIMIT $3) found"#,
                 workspace,
                 named(self, these, ""),
                 limit,

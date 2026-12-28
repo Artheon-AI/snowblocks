@@ -4,7 +4,7 @@ Date: 2026-12-27. Status: accepted.
 
 ## Context
 
-People type somebody in, an agent adds them, an import brings them, and later a mail comes from them. All of these have to find the same contact. [ADR 14](0014-groundwork-of-native-blocks.md) says that an email address or a LinkedIn profile decides who it is, and the web domain which company. This record says how. Bringing back, merging and leads are not built yet.
+People type somebody in, an agent adds them, an import brings them, and later a mail comes from them. All of these have to find the same contact. [ADR 14](0014-groundwork-of-native-blocks.md) says that an email address or a LinkedIn profile decides who it is, and the web domain which company. This record says how. Merging and leads are not built yet.
 
 ## Decision
 
@@ -18,11 +18,11 @@ People type somebody in, an agent adds them, an import brings them, and later a 
 
 **A phone number or a name only suggests a duplicate.** Numbers are in a table of their own and can repeat. They are alike when their last nine digits are the same. Names are compared without accents, capital letters and legal forms such as Ltd. Two contacts with the same name at different companies are no duplicates.
 
-**A person is warned before, an agent is told after.** Somebody with an address that is taken cannot be added, whoever asks, and the answer names the record that has it. If somebody only looks alike, or is in the trash, a person sees it in the window and decides. For an agent and the command line the record is added, and the answer lists the similar ones, each with its ID and why it is alike. An argument to add it anyway would soon be passed every time, and an addition can be undone.
+**A person is warned before, an agent is told after.** Somebody with an address that is taken cannot be added, whoever asks, and the answer names the record that has it. If somebody only looks alike, or is in the trash, a person sees it in the window and decides. For an agent and the command line the record is added, and the answer lists the similar ones, each with its ID, why it is alike and since when it is in the trash. Up to five are named, and those in the trash come last. An argument to add it anyway would soon be passed every time, and an addition can be undone.
 
 ### What the trash does
 
-A record in the trash does not hold its addresses, so somebody can be added again. It only remembers them, in the same table. If it comes back and an address is taken, it comes back without it, and the answer says who has it.
+A record in the trash does not hold its addresses, so somebody can be added again. It only remembers them, in the same table. If it comes back and an address is taken, it comes back without it, and the answer says who has it. The history says what it lost. If two come back at once and remember the same address, the first one gets it.
 
 A contact keeps the link to a company in the trash, and does not show it. When the company comes back, so does the link. Erasing the company removes the link.
 

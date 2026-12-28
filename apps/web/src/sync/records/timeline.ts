@@ -1,0 +1,117 @@
+import { createRunner } from "./runner";
+import type { Store } from "./store";
+import { createTold } from "./told";
+import type { About, Change, News, Requests } from "./types";
+
+export type Told = {
+  /** The newest first. Missing until the first answer. */
+  entries?: Change[];
+  /** There are older ones. */
+  hasMore: boolean;
+  /** Older ones are on their way. */
+  isReading: boolean;
+  /** The last request was not answered. */
+  failed: boolean;
+};
+type Found = { entries: Change[]; next: string | undefined };
+
+/**
+ * What happened to a record, in a run or everywhere. It is read again after something changed that
+ * it is about, with as many entries as are known, because one that was there can count no more.
+ */
+export function createTimeline(
+  about: About,
+  {
+    requests,
+    store,
+    kinds,
+  }: {
+    requests: Pick<Requests, "history">;
+    store: Store;
+    /** The kinds whose changes can be in it beside those of the record. */
+    kinds: string[];
+  },
+) {
+  const { tell, watch } = createTold();
+  let now: Told = { hasMore: false, isReading: false, failed: false };
+  let next: string | undefined;
+  /** Somebody asked for older ones while it was read again. */
+  let isWaiting = false;
+
+  function set(change: Partial<Told>) {
+    now = { ...now, ...change };
+    tell("timeline");
+  }
+  function apply(found: Found) {
+    next = found.next;
+    set({ entries: found.entries, hasMore: !!next });
+  }
+  async function page(isLate: () => boolean, from?: Found): Promise<Found | undefined> {
+    const history = await requests.history(about, from?.next);
+    if (!history || isLate()) return undefined;
+    const { linked, people } = history;
+    const entries = [...(from?.entries ?? []), ...history.entries];
+    // The answer is from after its newest entry, so the page has to hear when that is gone.
+    const [newest] = entries;
+    if (newest)
+      store.take({ revision: newest.revision, mark: newest.id, records: [], linked, people });
+    return { entries, next: history.next ?? undefined };
+  }
+  const runner = createRunner({
+    store,
+    async read(isLate) {
+      const known = now.entries?.length ?? 0;
+      let found = await page(isLate);
+      while (found?.next && found.entries.length < known) found = await page(isLate, found);
+      return found;
+    },
+    done(found: Found | undefined) {
+      if (found) apply(found);
+      if (now.failed || !found) set({ failed: !found });
+      if (!isWaiting) return;
+      isWaiting = false;
+      if (found) void older();
+      else set({ isReading: false });
+    },
+  });
+  /** Read the ones before the last one. */
+  async function older() {
+    const { entries } = now;
+    if (!next || !entries) return set({ isReading: false });
+    set({ isReading: true });
+    if (runner.isRunning()) return void (isWaiting = true);
+    const from = { entries, next };
+    await runner.more(
+      (isLate) => page(isLate, from),
+      (found) => {
+        if (found) apply(found);
+        set({ failed: !found });
+      },
+    );
+    set({ isReading: false });
+  }
+
+  return {
+    get: () => now,
+    watch: (changed: () => void) => watch("timeline", changed),
+    show: () => runner.show(),
+    older,
+    hear({ changed, many }: News) {
+      const isAbout = ({ kind, id }: { kind: string; id: string }) =>
+        !about.kind || id === about.id || kinds.includes(kind);
+      const isIn = (kind: string) => !about.kind || kind === about.kind || kinds.includes(kind);
+      if (changed.some(isAbout) || many.some(isIn)) runner.hear();
+    },
+    retry: () => {
+      if (now.failed) runner.restart();
+    },
+    /** The database went back to a copy, so nothing of it counts. */
+    restart() {
+      [next, isWaiting] = [undefined, false];
+      now = { hasMore: false, isReading: false, failed: false };
+      tell("timeline");
+      runner.restart();
+    },
+  };
+}
+export type Timeline = ReturnType<typeof createTimeline>;

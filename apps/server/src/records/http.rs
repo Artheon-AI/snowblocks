@@ -9,7 +9,7 @@ use utoipa_axum::routes;
 use super::history::{self, History, ReadHistory};
 use super::kind::Kinds;
 use super::list::{self, Found, List, ListRecords, OnlyIds, ReadRecords};
-use super::save::{self, SaveRecords, Saved, Unsaved};
+use super::save::{self, EraseRecords, Erased, SaveRecords, Saved, UndoRecords, Undone, Unsaved};
 use super::shape::{self, DescribeFields, Described};
 use super::similar::{self, FindSimilar, Found as Similar};
 use crate::platform::{Database, Failure, readable, request, session_token};
@@ -21,6 +21,7 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
             // Room for 500 records with everything that people type into them.
             routes!(save_records).layer(DefaultBodyLimit::max(1024 * 1024)),
         )
+        .routes(routes!(undo_records))
         .routes(routes!(list_records))
         .routes(routes!(list_record_ids))
         .routes(routes!(read_records))
@@ -28,6 +29,12 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
         .routes(routes!(describe_fields))
         // A draft can have a long description.
         .routes(routes!(find_similar).layer(DefaultBodyLimit::max(64 * 1024)))
+}
+
+/// What only a person may do.
+pub(crate) fn person_routes() -> OpenApiRouter<Database> {
+    // Room for the IDs of 500 records.
+    OpenApiRouter::new().routes(routes!(erase_records).layer(DefaultBodyLimit::max(64 * 1024)))
 }
 
 /// Adds and changes up to 500 records at once. All of them are saved, or none.
@@ -58,6 +65,77 @@ async fn save_records(
         let (instance, input) = request::<SaveRecords>(database.id(), &headers, &body)?;
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         save::save(&database, kinds, input, token, &workspace_id)
+            .await
+            .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+/// Takes back a change or a run, about 500 records at a time. What others changed since stays.
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/records/undo",
+    params(("workspace_id" = String, Path)),
+    operation_id = "undoRecords",
+    tag = "records",
+    request_body = UndoRecords,
+    responses(
+        (status = 200, description = "What this undo did until now. Repeat it while `left` is not 0.", body = Undone),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 404, description = "No change and no run has this ID.", body = Failure),
+        (status = 409, description = "The operation ID already stands for something else.", body = Failure),
+        (status = 503, description = "The outcome is unknown. Repeat the same operation.", body = Failure)
+    )
+)]
+async fn undo_records(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<Database>,
+    Extension(kinds): Extension<Kinds>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request::<UndoRecords>(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        save::undo(&database, kinds, input, token, &workspace_id)
+            .await
+            .map(Json)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+/// Erases up to 500 records in the trash for good, also from the history.
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/records/erase",
+    params(("workspace_id" = String, Path)),
+    operation_id = "eraseRecords",
+    tag = "records",
+    request_body = EraseRecords,
+    responses(
+        (status = 200, description = "What this operation erased, also when it is repeated.", body = Erased),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "Nothing was erased. `problems` names those that are not in the trash, or the operation ID already stands for something else.", body = Unsaved),
+        (status = 503, description = "The outcome is unknown. Repeat the same operation.", body = Failure)
+    )
+)]
+async fn erase_records(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<Database>,
+    Extension(kinds): Extension<Kinds>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request::<EraseRecords>(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        save::erase(&database, kinds, input, token, &workspace_id)
             .await
             .map(Json)
     }

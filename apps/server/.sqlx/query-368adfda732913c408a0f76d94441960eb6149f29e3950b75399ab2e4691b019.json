@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE record_changes c SET request = '' WHERE c.workspace_id = $1 AND c.request <> ''\n            AND c.revision IN (SELECT r.revision FROM changed_records r\n                WHERE r.workspace_id = $1 AND r.record_id = ANY($2))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "368adfda732913c408a0f76d94441960eb6149f29e3950b75399ab2e4691b019"
+}

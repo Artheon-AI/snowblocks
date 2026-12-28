@@ -51,18 +51,30 @@ CREATE TABLE record_changes (
     operation_id text NOT NULL,
     -- The digest of what was asked for, so that another request with the same ID is refused.
     request bytea NOT NULL,
-    account_id uuid NOT NULL REFERENCES accounts,
+    -- Empty for what the server did itself.
+    account_id uuid REFERENCES accounts,
     -- The kind of the session.
-    source text NOT NULL CHECK (source IN ('browser', 'desktop', 'terminal', 'agent')),
+    source text NOT NULL CHECK (source IN ('browser', 'desktop', 'terminal', 'agent', 'server')),
     -- What the agent called itself then. It stays when the person disconnects it.
     agent text,
-    -- What an agent does in one go. A new one starts after ten minutes without a change.
+    -- What an agent does in one go. A new one starts after ten minutes without a change. All that
+    -- one undo takes back has a run too, whoever does it.
     run uuid,
+    -- The change that this one takes back. It is in force until then.
+    undoes bigint,
     at timestamptz NOT NULL DEFAULT clock_timestamp(),
     PRIMARY KEY (workspace_id, revision),
     UNIQUE (workspace_id, operation_id),
-    CHECK ((agent IS NULL) = (run IS NULL))
+    CHECK ((account_id IS NULL) = (source = 'server')),
+    CHECK ((agent IS NULL AND undoes IS NULL) = (run IS NULL)),
+    CHECK (undoes < revision)
 );
+-- People name a change by its mark, which belongs to no other one, also after going back to a copy.
+CREATE UNIQUE INDEX record_changes_by_mark ON record_changes (workspace_id, mark);
+CREATE INDEX record_changes_by_run
+    ON record_changes (workspace_id, run, revision) WHERE run IS NOT NULL;
+CREATE INDEX record_changes_undone
+    ON record_changes (workspace_id, undoes) WHERE undoes IS NOT NULL;
 CREATE INDEX record_changes_of_agents
     ON record_changes (workspace_id, account_id, source, agent, revision) WHERE agent IS NOT NULL;
 
@@ -76,17 +88,44 @@ CREATE TABLE changed_records (
     record_id uuid NOT NULL,
     -- The version that the record has since.
     version bigint NOT NULL,
-    what text NOT NULL CHECK (what IN ('added', 'edited', 'deleted')),
+    what text NOT NULL CHECK (what IN ('added', 'edited', 'deleted', 'restored', 'erased')),
     -- Each field that changed with its value before and after. A new record has its values itself.
+    -- Once a record is erased, nothing is left in here.
     fields jsonb,
     PRIMARY KEY (workspace_id, revision, place),
     FOREIGN KEY (workspace_id, revision) REFERENCES record_changes ON DELETE CASCADE,
-    CHECK ((what = 'edited') = (fields IS NOT NULL))
+    CHECK (CASE what WHEN 'edited' THEN fields IS NOT NULL
+        WHEN 'added' THEN fields IS NULL WHEN 'erased' THEN fields IS NULL ELSE true END)
 );
 CREATE INDEX changed_records_by_record ON changed_records (workspace_id, record_id, revision);
 CREATE INDEX changed_records_by_kind ON changed_records (workspace_id, kind, revision);
 -- An ID is never used again. It also says of which kind a record is.
 CREATE UNIQUE INDEX record_ids ON changed_records (workspace_id, record_id) WHERE what = 'added';
+
+-- What an undo could not put back, for its answer. The history says what it did put back.
+CREATE TABLE record_undo_kept (
+    workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
+    -- The run of the undo.
+    run uuid NOT NULL,
+    kind text NOT NULL,
+    record_id uuid NOT NULL,
+    -- Empty if it is about the whole record. The key says which one of several values.
+    field text NOT NULL,
+    key text NOT NULL,
+    -- What the undo wanted there.
+    want jsonb,
+    because text NOT NULL,
+    PRIMARY KEY (workspace_id, run, record_id, field, key)
+);
+CREATE INDEX record_undo_kept_by_record ON record_undo_kept (workspace_id, record_id);
+
+-- Whether a change still counts. One that was taken back does not, unless that was taken back too.
+CREATE FUNCTION in_force(workspace uuid, wanted bigint) RETURNS boolean LANGUAGE plpgsql STABLE AS $$
+BEGIN
+    RETURN NOT EXISTS (SELECT FROM record_changes u
+        WHERE u.workspace_id = workspace AND u.undoes = wanted AND in_force(workspace, u.revision));
+END
+$$;
 
 -- The fields that a team added. The values are in the column `own` of the record, under the key
 -- without `own.`.
@@ -197,6 +236,8 @@ CREATE TABLE companies (
 CREATE INDEX companies_by_name ON companies (workspace_id, name, id) INCLUDE (status)
     WHERE trashed_at IS NULL;
 CREATE INDEX companies_searched ON companies USING gin (search gin_trgm_ops);
+CREATE INDEX companies_in_trash ON companies (workspace_id, trashed_at, id)
+    WHERE trashed_at IS NOT NULL;
 CREATE INDEX companies_alike ON companies (workspace_id, alike, id);
 
 CREATE TABLE contacts (
@@ -237,6 +278,8 @@ CREATE TABLE contacts (
 CREATE INDEX contacts_by_name ON contacts (workspace_id, name, id) INCLUDE (main_company, status)
     WHERE trashed_at IS NULL;
 CREATE INDEX contacts_searched ON contacts USING gin (search gin_trgm_ops);
+CREATE INDEX contacts_in_trash ON contacts (workspace_id, trashed_at, id)
+    WHERE trashed_at IS NOT NULL;
 CREATE INDEX contacts_alike ON contacts (workspace_id, alike, id);
 
 -- Where a contact works, and as what.
@@ -276,6 +319,7 @@ CREATE TABLE identities (
         DEFERRABLE INITIALLY DEFERRED
 );
 CREATE UNIQUE INDEX identities_once ON identities (workspace_id, type, key) WHERE NOT trashed;
+CREATE INDEX identities_in_trash ON identities (workspace_id, record_id) WHERE trashed;
 CREATE INDEX identities_of_contact ON identities (workspace_id, contact_id);
 CREATE INDEX identities_of_company ON identities (workspace_id, company_id);
 
@@ -289,6 +333,8 @@ CREATE TABLE phones (
     written text NOT NULL,
     -- What two numbers have in common if only one of them has the prefix of its country.
     tail text COLLATE "C" NOT NULL GENERATED ALWAYS AS (right(key, 9)) STORED,
+    -- Whether the record is in the trash.
+    trashed boolean NOT NULL DEFAULT false,
     -- One column for each kind, as in `identities`.
     contact_id uuid GENERATED ALWAYS AS (CASE kind WHEN 'contact' THEN record_id END) STORED,
     company_id uuid GENERATED ALWAYS AS (CASE kind WHEN 'company' THEN record_id END) STORED,

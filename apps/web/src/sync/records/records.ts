@@ -1,8 +1,24 @@
+import { columnOf } from "./columns";
 import { createEdits, type At } from "./edits";
 import { createList, type List } from "./list";
 import { createStore } from "./store";
+import { createTimeline, type Timeline } from "./timeline";
 import { createTold } from "./told";
-import type { Kind, News, Query, Relied, Requests } from "./types";
+import type {
+  About,
+  Adding,
+  Column,
+  Field,
+  Kind,
+  News,
+  Query,
+  RecordData,
+  Relied,
+  Requests,
+} from "./types";
+
+/** A name as somebody may type it, without accents and capital letters. */
+const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
 
 /**
  * The records of one membership, as far as this page has them, with what its person did to them.
@@ -24,15 +40,21 @@ export function createRecords(
   const told = createTold();
   let ask = () => {};
   const lists = new Map<string, List>();
+  const timelines = new Map<string, Timeline>();
   /** The cells with something that is not known to be saved. */
   let open: At[] = [];
   /** Those of them that wait for the person. */
   let needing: At[] = [];
+  /** Records with what this person did to them, until something about them changes. */
+  const seen = new Map<string, RecordData | undefined>();
+  /** The cells of a record that are open, as the same list while they are the same. */
+  const openIn = new Map<string, At[]>();
   function changed(id: string) {
-    told.tell(id);
     const [now, next] = [edits.unsaved(), edits.needing()];
     if (now.length !== open.length) unsaved(now.length);
     open = now;
+    seen.delete(id);
+    told.tell(id);
     if (JSON.stringify(next) === JSON.stringify(needing)) return;
     needing = next;
     told.tell("needing");
@@ -51,8 +73,62 @@ export function createRecords(
       changed(id);
     },
   });
-  const edits = createEdits({ store, kinds, requests, changed });
+  /** What the records of each kind can say, once the server answered. */
+  const fields = new Map<string, Field[]>();
+  const learning = new Map<string, "asked" | "failed">();
+  async function learn(kind: string) {
+    if (learning.get(kind) === "asked") return;
+    learning.set(kind, "asked");
+    told.tell("fields");
+    const answer = await requests.fields(kind);
+    if (answer) {
+      fields.set(kind, answer);
+      learning.delete(kind);
+    } else learning.set(kind, "failed");
+    told.tell("fields");
+  }
+  const columns = new Map<string, { of: Field[] | undefined; column: Column | undefined }>();
+  /** What a cell is about. Nothing as long as nobody knows the fields of its kind. */
+  function column({ kind, column: name }: Pick<At, "kind" | "column">) {
+    const [key, of] = [`${kind} ${name}`, fields.get(kind)];
+    const known = columns.get(key);
+    if (known && known.of === of) return known.column;
+    const made = columnOf(
+      kinds.find((one) => one.name === kind)!,
+      of ?? [],
+      name,
+    );
+    columns.set(key, { of, column: made });
+    return made;
+  }
+  const edits = createEdits({
+    ...{ store, requests, changed },
+    fields: (kind) => fields.get(kind) ?? [],
+    columnOf: (at) => column(at)!,
+  });
   store.show(edits.needed);
+
+  /** The records of a kind whose name has this text in it, for a choice of one. */
+  async function find(kind: string, text: string) {
+    const list = await requests.list({ kind });
+    if (!list) return undefined;
+    store.take(list);
+    const found = list.records.filter(({ name }) => plain(name).includes(plain(text)));
+    const isAll = list.count <= list.records.length;
+    // Of a longer list only whoever is called exactly like this can be found so far.
+    const similar = isAll || !text ? { similar: [] } : await requests.similar(kind, { name: text });
+    if (!similar) return undefined;
+    // Nobody chooses one in the trash.
+    const called = similar.similar.flatMap(({ records }) =>
+      records.filter(({ trashed_at }) => !trashed_at).map(({ id }) => id),
+    );
+    const missing = called.filter((id) => !found.some((record) => record.id === id));
+    const others = missing.length ? await requests.read(missing) : undefined;
+    if (missing.length && !others) return undefined;
+    if (others) store.take(others);
+    const records = [...found, ...(others?.records ?? [])];
+    return { found: records.map(({ id, name }) => ({ id, name })), isAll };
+  }
 
   /** Ask at once what changed. */
   const wake = () => ask();
@@ -69,14 +145,68 @@ export function createRecords(
       lists.set(key, list);
       return list;
     },
+    /** What happened, by what it is about. */
+    timeline(about: About) {
+      const key = JSON.stringify(about);
+      const joined = kinds.find(({ name }) => name === about.kind)?.joins;
+      const timeline =
+        timelines.get(key) ??
+        createTimeline(about, { requests, store, kinds: (!about.fields && joined) || [] });
+      timelines.set(key, timeline);
+      return timeline;
+    },
     /** Keep these records up to date while somebody looks at them. */
     show: (ids: string[]) => store.show(() => ids),
     get: store.get,
+    /** Whether the server said that no record of this kind has this ID. */
+    isGone(kind: string, id: string) {
+      const record = store.get(id);
+      return record ? record.kind !== kind : store.isGone(id);
+    },
+    /** Whether the server said that there is no record with this ID, such as one that was erased. */
+    isMissing: store.isGone,
+    /** What people call a record. Some have only an address. Nothing until it is read. */
+    called(id: string) {
+      const record: (RecordData & { main_email?: string }) | undefined = store.get(id);
+      return record && (record.name || record.main_email || "No name");
+    },
+    person: store.person,
+    find,
+    similar: requests.similar,
+    /** Add new records. Whoever got no answer asks again with the same operation. */
+    async add(operation: string, records: Adding[]) {
+      const answer = await requests.add(operation, records);
+      if (answer && "also" in answer) {
+        store.rely(answer);
+        // The lists learn of it by the news.
+        wake();
+      }
+      return answer;
+    },
+    /** What the records of a kind can say. */
+    fields: (kind: string) => fields.get(kind),
+    hasNoFields: (kind: string) => learning.get(kind) === "failed",
+    learn,
+    column,
+    /** A record with what this person did to it. The same object while it says the same. */
+    seen(id: string) {
+      if (!seen.has(id)) seen.set(id, edits.seen(id));
+      return seen.get(id);
+    },
+    /** The cells of a record with something that is not known to be saved. */
+    open(id: string) {
+      const [now, last] = [open.filter((at) => at.id === id), openIn.get(id)];
+      if (last && JSON.stringify(last) === JSON.stringify(now)) return last;
+      openIn.set(id, now);
+      return now;
+    },
     watch: told.watch,
     watchNeeding: (changed: () => void) => told.watch("needing", changed),
     cell: edits.cell,
     type: edits.type,
     leave: edits.leave,
+    finish: edits.finish,
+    set: edits.set,
     cancel: edits.cancel,
     keepMine: edits.keepMine,
     useSaved: edits.useSaved,
@@ -90,14 +220,20 @@ export function createRecords(
     hear(asked: Relied | undefined, news: News | undefined) {
       if (asked && news && store.hear(asked, news)) {
         const kinds = [...news.changed.map((r) => r.kind), ...news.many];
-        if (news.known) lists.forEach((list) => list.hear(kinds));
-        else {
+        if (news.known) {
+          lists.forEach((list) => list.hear(kinds));
+          timelines.forEach((timeline) => timeline.hear(news));
+        } else {
           edits.restored();
+          for (const kind of fields.keys()) void learn(kind);
           lists.forEach((list) => list.restart());
+          timelines.forEach((timeline) => timeline.restart());
           restored();
         }
       }
       lists.forEach((list) => list.retry());
+      timelines.forEach((timeline) => timeline.retry());
+      for (const [kind, state] of learning) if (state === "failed") void learn(kind);
       store.load();
       edits.askAgain();
     },

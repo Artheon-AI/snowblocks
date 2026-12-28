@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT revision, mark, account_id = $3 AND request = $4 AS \"same!\" FROM record_changes\n        WHERE workspace_id = $1 AND operation_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "revision",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "mark",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "mark"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "same!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "5e0a5e952f7480ce1f9720b80cfae9371c8ee1e0cc320757f6e77b8ee9b57734"
+}

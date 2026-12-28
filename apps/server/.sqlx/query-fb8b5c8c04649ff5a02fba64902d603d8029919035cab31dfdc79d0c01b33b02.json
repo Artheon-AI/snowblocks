@@ -1,0 +1,90 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT kind, record_id, field, key, want, because FROM record_undo_kept\n        WHERE workspace_id = $1 AND run = $2 ORDER BY record_id, field, key LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "record_undo_kept",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "record_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "record_undo_kept",
+            "name": "record_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "field",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "record_undo_kept",
+            "name": "field"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "record_undo_kept",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "want",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "record_undo_kept",
+            "name": "want"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "because",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "record_undo_kept",
+            "name": "because"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "fb8b5c8c04649ff5a02fba64902d603d8029919035cab31dfdc79d0c01b33b02"
+}

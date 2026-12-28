@@ -192,6 +192,7 @@ mod tests {
         let list = serde_json::to_string(&tools()).unwrap();
         // English text has about four bytes to a token and JSON fewer.
         let tokens = (list.len() + INSTRUCTIONS.len()) / 3;
+        println!("The tools take some {tokens} tokens");
         // Records are what an agent works with most, and one group has the tools for all kinds.
         assert!(
             tokens < 8_000,
@@ -208,6 +209,7 @@ mod tests {
             "workspace_picture",
             "workspace_transfer",
             "workspace_delete",
+            "record_erase",
             "account_photo",
             "account_email",
             "account_password",
@@ -351,6 +353,8 @@ mod tests {
                 ("record_add", false, Some(false), false),
                 ("record_edit", false, Some(false), false),
                 ("record_remove", false, Some(true), false),
+                ("record_restore", false, Some(false), false),
+                ("record_undo", false, Some(false), false),
                 ("record_history", true, None, false),
                 ("record_fields", true, None, false),
                 ("crm_show", true, None, false),

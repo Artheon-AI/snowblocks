@@ -341,6 +341,8 @@ async fn a_save_that_changes_nothing_takes_no_revision() {
         // Somebody else was faster and wanted the same.
         { "field": "first_name", "saw": "Nina", "want": "Nora" },
         { "field": "last_name", "saw": null, "want": " " },
+        // Such as an agent that empties a field without looking.
+        { "field": "location", "saw": null, "want": null },
         { "field": "emails", "saw": "gone@x.example", "want": null },
     ] }]);
     let answer = office.save(owner, same).await;

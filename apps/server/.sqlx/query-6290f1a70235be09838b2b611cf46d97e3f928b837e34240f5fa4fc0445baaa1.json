@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT record_id, version, what, fields FROM changed_records\n        WHERE workspace_id = $1 AND record_id = ANY($2) AND version > $3 AND what <> 'added'\n        ORDER BY revision DESC",
+  "query": "SELECT r.record_id, r.version, r.what, r.fields, CASE r.what WHEN 'restored' THEN\n            (SELECT moment(c.at) FROM changed_records d JOIN record_changes c\n                ON c.workspace_id = $1 AND c.revision = d.revision\n                WHERE d.workspace_id = $1 AND d.record_id = r.record_id\n                    AND d.revision < r.revision AND d.what = 'deleted'\n                ORDER BY d.revision DESC LIMIT 1) END AS trashed_at\n        FROM changed_records r\n        WHERE r.workspace_id = $1 AND r.record_id = ANY($2) AND r.version > $3\n            AND r.what <> 'added'\n        ORDER BY r.revision DESC",
   "describe": {
     "columns": [
       {
@@ -46,6 +46,12 @@
             "name": "fields"
           }
         }
+      },
+      {
+        "ordinal": 4,
+        "name": "trashed_at",
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -59,8 +65,9 @@
       false,
       false,
       false,
-      true
+      true,
+      null
     ]
   },
-  "hash": "36c8fcccdd4ed82ac6cad6b218e8bb3ed14eae9cedf9c108a45572b0b49c8e18"
+  "hash": "6290f1a70235be09838b2b611cf46d97e3f928b837e34240f5fa4fc0445baaa1"
 }

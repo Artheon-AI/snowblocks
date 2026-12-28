@@ -5149,6 +5149,94 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/records/erase": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Erases up to 500 records in the trash for good, also from the history.",
+        "operationId": "eraseRecords",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EraseRecords"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What this operation erased, also when it is repeated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErasedRecords"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing was erased. `problems` names those that are not in the trash, or the operation ID already stands for something else.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unsaved"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The outcome is unknown. Repeat the same operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/records/fields": {
       "post": {
         "tags": [
@@ -5748,6 +5836,104 @@
             }
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/records/undo": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Takes back a change or a run, about 500 records at a time. What others changed since stays.",
+        "operationId": "undoRecords",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoRecords"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What this undo did until now. Repeat it while `left` is not 0.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UndoneRecords"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No change and no run has this ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation ID already stands for something else.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The outcome is unknown. Repeat the same operation.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6783,6 +6969,70 @@
         },
         "additionalProperties": false
       },
+      "ChangeMade": {
+        "type": "object",
+        "description": "Who changed something, and when.",
+        "required": [
+          "id",
+          "revision",
+          "at",
+          "source",
+          "in_force"
+        ],
+        "properties": {
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the agent called itself that did it for this person. Nobody checked that."
+          },
+          "at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "description": "Names the change, such as for taking it back."
+          },
+          "in_force": {
+            "type": "boolean",
+            "description": "Whether it still counts. One that was taken back does not."
+          },
+          "person": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Person",
+                "description": "None for the server, which erases what was in the trash for 30 days."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "run": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What an agent did in one go has the same run, and so has all that one undo took back."
+          },
+          "source": {
+            "type": "string",
+            "description": "Where it was done: `browser`, `desktop`, `terminal`, `agent` or `server`."
+          },
+          "undoes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The change that this one took back."
+          }
+        }
+      },
       "ChangeName": {
         "type": "object",
         "required": [
@@ -7493,6 +7743,57 @@
         },
         "additionalProperties": false
       },
+      "EraseRecords": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "operation_id",
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Of any kinds, and all of them in the trash. All are erased, or none.",
+            "maxItems": 500,
+            "minItems": 1
+          },
+          "operation_id": {
+            "type": "string"
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ErasedRecords": {
+        "type": "object",
+        "description": "What was erased, also when it is repeated.",
+        "required": [
+          "revision",
+          "mark",
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mark": {
+            "type": "string",
+            "description": "Names this revision in this history."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "ExchangeClientCode": {
         "type": "object",
         "required": [
@@ -7797,6 +8098,20 @@
                 "type": "string",
                 "enum": [
                   "history_unavailable"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "change_unknown"
                 ]
               }
             }
@@ -8944,7 +9259,7 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/RecordChange",
-                "description": "Somebody saved it."
+                "description": "What a change did to the record."
               },
               {
                 "type": "object",
@@ -8961,7 +9276,30 @@
                 }
               }
             ],
-            "description": "Somebody saved it."
+            "description": "What a change did to the record."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RecordsChange",
+                "description": "A change with all of its records, in the history of a run or of everything."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "entry"
+                ],
+                "properties": {
+                  "entry": {
+                    "type": "string",
+                    "enum": [
+                      "save"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A change with all of its records, in the history of a run or of everything."
           }
         ],
         "description": "One thing that happened. A client leaves out those that it does not know."
@@ -9274,6 +9612,33 @@
           }
         ],
         "description": "A block by its ID, or a folder of blocks."
+      },
+      "LinksTo": {
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "domain"
+        ],
+        "properties": {
+          "domain": {
+            "type": "string",
+            "description": "By which they are found, or which the new one gets."
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "None if the save would add them."
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
       },
       "ListRecords": {
         "type": "object",
@@ -9659,8 +10024,7 @@
       "ReadHistory": {
         "type": "object",
         "required": [
-          "workspace",
-          "id"
+          "workspace"
         ],
         "properties": {
           "cursor": {
@@ -9670,9 +10034,22 @@
             ],
             "description": "What `next` was in the answer before. None for the newest."
           },
+          "fields": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Only what changed one of these fields of that record itself."
+          },
           "id": {
-            "type": "string",
-            "description": "Which record."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Which record or which run. None for everything that happened in this workspace. A company has\nwhat happened to the contacts that are linked to it now as well."
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
@@ -9912,62 +10289,46 @@
         "additionalProperties": {}
       },
       "RecordChange": {
-        "type": "object",
-        "required": [
-          "revision",
-          "at",
-          "person",
-          "source",
-          "what",
-          "version",
-          "fields"
-        ],
-        "properties": {
-          "agent": {
-            "type": [
-              "string",
-              "null"
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ChangeMade"
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "record_id",
+              "what",
+              "version",
+              "fields"
             ],
-            "description": "What the agent called itself that did it for this person. Nobody checked that."
-          },
-          "at": {
-            "type": "string"
-          },
-          "fields": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ReplacedField"
-            },
-            "description": "Empty for a new record, which has its values itself, and for one that went to the trash with\nall of them."
-          },
-          "person": {
-            "$ref": "#/components/schemas/Person"
-          },
-          "revision": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "run": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "What an agent did in one go has the same run."
-          },
-          "source": {
-            "type": "string",
-            "description": "Where it was done: `browser`, `desktop`, `terminal` or `agent`."
-          },
-          "version": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The version that the record has since."
-          },
-          "what": {
-            "type": "string",
-            "description": "`added`, `edited` or `deleted`."
+            "properties": {
+              "fields": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReplacedField"
+                },
+                "description": "Empty for a new record, which has its values itself, and for one that went to the trash with\nall of them. For one that came back it is what it came back without."
+              },
+              "kind": {
+                "type": "string",
+                "description": "Which record it changed. In the timeline of a company it can be a contact."
+              },
+              "record_id": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer",
+                "format": "int64",
+                "description": "The version that the record has since."
+              },
+              "what": {
+                "type": "string",
+                "description": "`added`, `edited`, `deleted`, `restored` or `erased`."
+              }
+            }
           }
-        }
+        ]
       },
       "RecordHistory": {
         "type": "object",
@@ -9982,21 +10343,21 @@
             "items": {
               "$ref": "#/components/schemas/HistoryEntry"
             },
-            "description": "The newest first. Empty for a record that was never here."
+            "description": "The newest first. Empty for a record or a run that was never here."
           },
           "kind": {
             "type": [
               "string",
               "null"
             ],
-            "description": "What kind of record it is. None if the answer has no entry."
+            "description": "What kind of record it is. None if it is about no record, or there is no entry."
           },
           "linked": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Record"
             },
-            "description": "The records that those changes linked it to or took away from it, as they are now."
+            "description": "The records that the entries name, as they are now. One that was erased is missing."
           },
           "next": {
             "type": [
@@ -10275,7 +10636,8 @@
           "taken",
           "missing",
           "used",
-          "trashed"
+          "trashed",
+          "not_trashed"
         ]
       },
       "Records": {
@@ -10317,6 +10679,34 @@
             "format": "int64"
           }
         }
+      },
+      "RecordsChange": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ChangeMade"
+          },
+          {
+            "type": "object",
+            "required": [
+              "count",
+              "records"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "format": "int64",
+                "description": "How many records it changed. None for an undo that found nothing to put back."
+              },
+              "records": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TouchedRecord"
+                },
+                "description": "The first of them."
+              }
+            }
+          }
+        ]
       },
       "RecordsRefused": {
         "type": "object",
@@ -10651,7 +11041,7 @@
               "boolean",
               "null"
             ],
-            "description": "`true` puts it in the trash. It keeps everything that it says, and others can have its\naddresses."
+            "description": "`true` puts it in the trash. It keeps everything that it says, and others can have its\naddresses. `false` brings it back, without those that somebody else has by then."
           }
         },
         "additionalProperties": false
@@ -10709,7 +11099,14 @@
             "items": {
               "$ref": "#/components/schemas/ReplacedField"
             },
-            "description": "What was there before, for each field that changed. Empty for a new record and for one that\nwent to the trash."
+            "description": "What was there before, for each field that changed. Empty for a new record. For one that came\nback it is what it came back without."
+          },
+          "taken": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TakenValue"
+            },
+            "description": "Who has the addresses now that it came back without."
           },
           "version": {
             "type": "integer",
@@ -10991,7 +11388,7 @@
             "items": {
               "$ref": "#/components/schemas/SimilarRecord"
             },
-            "description": "Up to five, and first those that are the same for certain."
+            "description": "Up to five. First those that are not in the trash, and of them those that are the same for\ncertain."
           }
         }
       },
@@ -11022,6 +11419,13 @@
                 "items": {
                   "$ref": "#/components/schemas/SimilarBecause"
                 }
+              },
+              "trashed_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "When it went to the trash. Whoever brings it back does not have it twice."
               }
             }
           }
@@ -11033,6 +11437,17 @@
           "similar"
         ],
         "properties": {
+          "links_to": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LinksTo",
+                "description": "Whom a save would link the draft to by its address, such as the company of a contact."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "similar": {
             "type": "array",
             "items": {
@@ -11112,6 +11527,87 @@
           }
         }
       },
+      "StayedField": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "because"
+        ],
+        "properties": {
+          "because": {
+            "$ref": "#/components/schemas/StaysBecause"
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "None if it is about the whole record."
+          },
+          "has": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordName",
+                "description": "Who has the address now."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "now": {
+            "description": "What is there now."
+          },
+          "want": {
+            "description": "What the undo wanted there. None if it wanted nothing there."
+          }
+        }
+      },
+      "StaysBecause": {
+        "type": "string",
+        "description": "Why it stays.",
+        "enum": [
+          "changed",
+          "taken",
+          "missing",
+          "invalid",
+          "trashed",
+          "erased",
+          "linked"
+        ]
+      },
+      "TakenValue": {
+        "type": "object",
+        "description": "An address that somebody else has now.",
+        "required": [
+          "field",
+          "value"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "has": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordName",
+                "description": "None if they gave it away again since."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value": {}
+        }
+      },
       "TerminalPreview": {
         "type": "object",
         "required": [
@@ -11129,6 +11625,26 @@
           "name": {
             "type": "string",
             "description": "The terminal says so, and nobody checked it."
+          }
+        }
+      },
+      "TouchedRecord": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "what"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string",
+            "description": "As in the history of a record."
           }
         }
       },
@@ -11167,6 +11683,106 @@
           "starting",
           "needs_attention"
         ]
+      },
+      "UndoRecords": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "operation_id",
+          "id"
+        ],
+        "properties": {
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As in a save."
+          },
+          "id": {
+            "type": "string",
+            "description": "Which change, as the history says it, or which run."
+          },
+          "operation_id": {
+            "type": "string",
+            "description": "A random UUID, which names this undo. Send the same one again to go on with what is left,\nand give it as `id` to take back the undo."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UndoneRecords": {
+        "type": "object",
+        "description": "What an undo did until now, over all requests with its ID.",
+        "required": [
+          "undo",
+          "changes",
+          "records",
+          "left",
+          "stayed",
+          "stayed_count",
+          "linked",
+          "people",
+          "revision",
+          "mark"
+        ],
+        "properties": {
+          "changes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many changes it took back."
+          },
+          "left": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many changes are left. Repeat the request until there are none."
+          },
+          "linked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            },
+            "description": "The records that those are about, that they name and that have their addresses, as they are\nnow."
+          },
+          "mark": {
+            "type": "string",
+            "description": "Names this revision in this history."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordPerson"
+            },
+            "description": "Everybody whom those values name."
+          },
+          "records": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many times it changed a record for that."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "stayed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StayedField"
+            },
+            "description": "What stayed as it is, up to 20."
+          },
+          "stayed_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many there are in all."
+          },
+          "undo": {
+            "type": "string",
+            "description": "The ID of this undo."
+          }
+        }
       },
       "Unsaved": {
         "oneOf": [

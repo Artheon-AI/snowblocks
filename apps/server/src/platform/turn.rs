@@ -25,7 +25,8 @@ use super::input::digest;
 /// How long a write may hold a workspace. It takes a few milliseconds, and everyone else who
 /// changes that workspace waits for it.
 pub(crate) const LONGEST: &str = "2s";
-/// The same for deleting a workspace, which takes longer the more it has. Nobody works there after.
+/// The same for what takes longer the more there is: deleting a workspace, where nobody works after,
+/// and erasing records for good, which others can save beside.
 const LONGEST_DELETION: &str = "30s";
 /// A write that takes longer than this is worth a look.
 const SLOW: Duration = Duration::from_millis(500);
@@ -122,7 +123,7 @@ impl Write {
     }
 
     /// Give this write `LONGEST_DELETION` from now on.
-    async fn extend(&mut self) -> Result<(), Failure> {
+    pub(crate) async fn extend(&mut self) -> Result<(), Failure> {
         let limit = self.limit();
         // The time of a transaction runs already. PostgreSQL begins another one only after there
         // was none. Every connection limits each statement as well.

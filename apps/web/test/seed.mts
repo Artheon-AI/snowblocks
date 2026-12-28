@@ -298,6 +298,13 @@ export async function checkSeed(a: Postgres, b: Postgres) {
     for (const { agent, person } of history.entries) by.add(agent ?? person.username);
   }
   assert.deepEqual([...by].sort(), ["Claude Code (snowblocks)", "felix", "nora"]);
+  const trash = await done<{ records: Known[] }>([
+    ...["record", "list", "contact", "--trash", "-w", "Tidewell", "--as", "mia"],
+  ]);
+  assert.deepEqual(
+    trash.records.map(({ name }) => name),
+    ["Jirka Dvořák"],
+  );
 
   // Adam signs in with both of his names, as in a browser.
   const { instance_id } = await readiness(url);

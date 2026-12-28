@@ -10,7 +10,7 @@ use uuid::Uuid;
 use super::field::{Type, find as described};
 use super::kind::{Fields, Kind, Kinds, Loaded, find};
 use super::list::Reading;
-use super::save::{Holder, Identity, added, identified};
+use super::save::{Holder, Identity, Whom, added, identified, join_domain, whom, whom_it_brings};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, WorkspaceContext, id};
 
@@ -43,6 +43,19 @@ pub(crate) struct Draft {
 pub(crate) struct Found {
     /// Only those that somebody is like.
     similar: Vec<Similar>,
+    /// Whom a save would link the draft to by its address, such as the company of a contact.
+    links_to: Option<LinksTo>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct LinksTo {
+    kind: &'static str,
+    /// None if the save would add them.
+    #[schema(value_type = Option<String>)]
+    id: Option<Uuid>,
+    name: String,
+    /// By which they are found, or which the new one gets.
+    domain: String,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -50,7 +63,8 @@ struct Similar {
     /// The record that was asked about. None for the draft.
     #[schema(value_type = Option<String>)]
     id: Option<Uuid>,
-    /// Up to five, and first those that are the same for certain.
+    /// Up to five. First those that are not in the trash, and of them those that are the same for
+    /// certain.
     records: Vec<Alike>,
 }
 
@@ -59,6 +73,9 @@ struct Similar {
 struct Alike {
     #[serde(flatten)]
     record: Holder,
+    /// When it went to the trash. Whoever brings it back does not have it twice.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    trashed_at: Option<String>,
     because: Vec<Because>,
 }
 
@@ -112,16 +129,26 @@ pub(super) async fn similar(
     token: &str,
 ) -> Result<Found, Failure> {
     let mut reading = Reading::open(db, &input.workspace, token).await?;
+    let mut links_to = None;
     let mut asked = match (input.draft, input.ids) {
         (Some(draft), None) => {
             let kind = find(kinds, &draft.kind).ok_or(Failure::InvalidRequest)?;
             let shape = Shape::read(reading.write.db(), kinds, reading.workspace).await?;
+            let mut fields = added(shape.of(kind), &draft.add, &mut Vec::new());
+            // A company with only a website gets its name from that.
+            join_domain(shape.of(kind), &Fields::new(), &mut fields);
+            kind.settle(&Fields::new(), &mut fields);
             let record = Loaded {
                 id: Uuid::nil(),
                 version: 0,
                 trashed_at: None,
-                fields: added(shape.of(kind), &draft.add, &mut Vec::new()),
+                fields,
             };
+            let brings = whom_it_brings(shape.of(kind), &draft.add, &record.fields);
+            if let Some((_, of, domain, written)) = brings {
+                let of = find(kinds, of).ok_or(Failure::Unavailable)?;
+                links_to = would_link(&mut reading, of, &domain, &written, &record.fields).await?;
+            }
             vec![(kind, record)]
         }
         (None, Some(ids)) if ids.len() <= MOST => {
@@ -146,8 +173,7 @@ pub(super) async fn similar(
 
     let names = asked.iter().flat_map(|one| one.alike.keys().copied());
     let names: Vec<_> = names.collect::<HashSet<_>>().into_iter().collect();
-    let mut names = reading.records(kinds, &names).await?;
-    names.retain(|_, (_, record)| record.trashed_at.is_none());
+    let names = reading.records(kinds, &names).await?;
     for one in &mut asked {
         one.alike.retain(|id, _| names.contains_key(id));
     }
@@ -157,19 +183,62 @@ pub(super) async fn similar(
             because.sort_unstable();
             because.dedup();
             let name = names.get(&id);
+            let trashed_at = name.and_then(|(_, record)| record.trashed_at.clone());
             let name = name.map_or_default(|(kind, record)| kind.title(&record.fields));
-            let record = Holder { kind, id, name };
-            Alike { record, because }
+            Alike {
+                record: Holder { kind, id, name },
+                trashed_at,
+                because,
+            }
         });
         let mut records: Vec<_> = records.collect();
-        records.sort_by(|a, b| a.because.cmp(&b.because));
+        records.sort_by(|a, b| {
+            let place = |one: &Alike| one.trashed_at.is_some();
+            (place(a), &a.because).cmp(&(place(b), &b.because))
+        });
         records.truncate(FEW);
         similar.push(Similar {
             id: one.id,
             records,
         });
     }
-    Ok(Found { similar })
+    Ok(Found { similar, links_to })
+}
+
+/// The save decides it with the same function, when it is there.
+async fn would_link(
+    reading: &mut Reading,
+    kind: &'static dyn Kind,
+    domain: &str,
+    written: &str,
+    by: &Fields,
+) -> Result<Option<LinksTo>, Failure> {
+    let workspace = reading.workspace;
+    let holder = sqlx::query!(
+        "SELECT kind, record_id FROM identities
+        WHERE workspace_id = $1 AND type = 'domain' AND key = $2 AND NOT trashed",
+        workspace,
+        domain,
+    )
+    .fetch_optional(reading.write.db())
+    .await?;
+    let holder = holder.map(|row| (row.kind, row.record_id));
+    let may = kind.is_brought(reading.write.db(), workspace).await?;
+    let (id, fields) = match whom(kind, written, by, holder.as_ref(), may) {
+        None => return Ok(None),
+        Some(Whom::New(fields)) => (None, fields),
+        Some(Whom::There(id)) => {
+            let there = kind.load(reading.write.db(), workspace, &[id]).await?;
+            let there = there.into_iter().next().ok_or(Failure::Unavailable)?;
+            (Some(id), there.fields)
+        }
+    };
+    Ok(Some(LinksTo {
+        kind: kind.name(),
+        id,
+        name: kind.title(&fields),
+        domain: written.to_owned(),
+    }))
 }
 
 async fn by_identity(reading: &mut Reading, asked: &mut [Asked]) -> Result<(), Failure> {
@@ -181,8 +250,6 @@ async fn by_identity(reading: &mut Reading, asked: &mut [Asked]) -> Result<(), F
             }
         }
     }
-    // What is saved belongs to nobody else.
-    wanted.retain(|_, all| all.iter().any(|at| asked[*at].id.is_none()));
     if wanted.is_empty() {
         return Ok(());
     }
@@ -190,7 +257,7 @@ async fn by_identity(reading: &mut Reading, asked: &mut [Asked]) -> Result<(), F
     let rows = sqlx::query!(
         "SELECT i.type, i.key, i.kind, i.record_id FROM identities i
         JOIN unnest($2::text[], $3::text[]) AS g (type, key) ON i.type = g.type AND i.key = g.key
-        WHERE i.workspace_id = $1 AND NOT i.trashed",
+        WHERE i.workspace_id = $1",
         reading.workspace,
         &types,
         &keys,
@@ -225,7 +292,8 @@ async fn by_phone(reading: &mut Reading, asked: &mut [Asked]) -> Result<(), Fail
         FROM unnest($2::int[], $3::text[], $4::text[]) AS g (at, kind, key)
         CROSS JOIN LATERAL (SELECT p.record_id FROM phones p
             WHERE p.workspace_id = $1 AND p.tail = right(g.key, 9) AND p.kind = g.kind
-                AND p.record_id <> ($5::uuid[])[g.at + 1] ORDER BY p.record_id LIMIT $6) found"#,
+                AND p.record_id <> ($5::uuid[])[g.at + 1] 
+                ORDER BY p.trashed, p.record_id LIMIT $6) found"#,
         reading.workspace,
         &places,
         &kinds,

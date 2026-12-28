@@ -6,7 +6,7 @@ import { workKey, type Work } from "@/sync/work";
 import type { At } from "./edits";
 import { createRecords, type RecordsOfPage } from "./records";
 import { requestsOf } from "./requests";
-import type { Kind, Query } from "./types";
+import type { About, Kind, Query } from "./types";
 
 /**
  * Give the work of this membership its records. They go with it, so nothing of them is left when
@@ -49,6 +49,12 @@ export function useList(records: RecordsOfPage, query: Query) {
   useEffect(() => list.show(), [list]);
   return { list, ...useSyncExternalStore(list.watch, list.get) };
 }
+/** What happened, up to date for as long as this is on screen. */
+export function useTimeline(records: RecordsOfPage, about: About) {
+  const timeline = records.timeline(about);
+  useEffect(() => timeline.show(), [timeline]);
+  return { timeline, ...useSyncExternalStore(timeline.watch, timeline.get) };
+}
 /** Keep these records up to date for as long as this is on screen. */
 export function useShown(records: RecordsOfPage, ids: string[]) {
   const all = ids.join(" ");
@@ -59,6 +65,39 @@ export const useCell = (records: RecordsOfPage, at: At) =>
   useSyncExternalStore(
     (changed) => records.watch(at.id, changed),
     () => records.cell(at),
+  );
+/** What the records of a kind can say. Nothing until the server answered. */
+export function useFields(records: RecordsOfPage, kind: string) {
+  const fields = useSyncExternalStore(
+    (changed) => records.watch("fields", changed),
+    () => records.fields(kind),
+  );
+  const failed = useSyncExternalStore(
+    (changed) => records.watch("fields", changed),
+    () => records.hasNoFields(kind),
+  );
+  useEffect(() => {
+    if (!records.fields(kind)) void records.learn(kind);
+  }, [records, kind]);
+  return { fields, failed };
+}
+/** A part of one record, or nothing while it is not there. */
+export const useOf = <T extends string | number | boolean | undefined>(
+  records: RecordsOfPage,
+  id: string,
+  part: () => T,
+) => useSyncExternalStore((changed) => records.watch(id, changed), part);
+/** One record with what this person did to it. */
+export const useSeen = (records: RecordsOfPage, id: string) =>
+  useSyncExternalStore(
+    (changed) => records.watch(id, changed),
+    () => records.seen(id),
+  );
+/** The cells of a record with something that is not known to be saved. */
+export const useOpen = (records: RecordsOfPage, id: string) =>
+  useSyncExternalStore(
+    (changed) => records.watch(id, changed),
+    () => records.open(id),
   );
 /** The cells with something that waits for this person. */
 export const useNeeding = (records: RecordsOfPage) =>

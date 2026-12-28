@@ -1,0 +1,127 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.revision AS \"revision!\", c.mark AS \"mark!\", moment(c.at) AS \"at!\", a.username AS \"username?\",\n            a.name AS \"name?\", c.agent, c.source AS \"source!\", c.run, u.mark AS \"undoes?\",\n            in_force($1, c.revision) AS \"in_force!\"\n        FROM record_changes c\n        LEFT JOIN accounts a ON a.id = c.account_id\n        LEFT JOIN record_changes u ON u.workspace_id = $1 AND u.revision = c.undoes\n        WHERE c.workspace_id = $1 AND c.revision = ANY($2) ORDER BY c.revision DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "revision!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "mark!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "mark"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "username?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "agent",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "agent"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "source!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "run",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "run"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "undoes?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "mark"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "in_force!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "1473d898e7fcaf62d39b5aad5fba523d58e541842289321b8d8f7b2ebebf28ac"
+}

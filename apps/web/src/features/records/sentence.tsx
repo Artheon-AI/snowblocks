@@ -1,0 +1,153 @@
+import { Fragment, type ReactNode } from "react";
+
+import type { RecordKind } from "@/lib/place";
+import type { Change } from "@/sync/records/types";
+import { useOf } from "@/sync/records/use-records";
+import type { Part } from "./changes";
+import { RecordLink } from "./record-link";
+import { useSource, wordsOf } from "./source";
+
+/** So much of a value stands in a sentence. */
+const LONG = 80;
+/** Whether a sentence shows only the beginning of it. */
+export const isLong = ({ is, before, after }: Part) =>
+  is.type === "text" && [before, after].some((text) => text.length > LONG || text.includes("\n"));
+
+/** What a value was called. A record has the name that it has now. */
+export function Said({
+  part: { is },
+  text,
+  whole = false,
+}: {
+  part: Part;
+  text: string;
+  whole?: boolean;
+}) {
+  const source = useSource();
+  if (is.type === "link") return <Named kind={is.kind} id={text} missing="(erased)" />;
+  const words = wordsOf(source, is, text) || "something that is gone";
+  const line = words.split("\n", 1)[0]!.slice(0, LONG);
+  return (
+    <span className="wrap-anywhere whitespace-pre-line text-foreground">
+      {whole || line === words ? words : `${line.trimEnd()}…`}
+    </span>
+  );
+}
+/** A record by its name, with a link to it while there is one. */
+export function Named({
+  kind,
+  id,
+  missing = `an erased ${kind}`,
+}: {
+  kind: string;
+  id: string;
+  /** Stands there once it was erased. */
+  missing?: string;
+}) {
+  const { records } = useSource();
+  if (useOf(records, id, () => records.isMissing(id))) return missing;
+  return <RecordLink kind={kind as RecordKind} id={id} className="wrap-anywhere text-foreground" />;
+}
+
+/** "a, b and c" */
+export const Listed = ({ all }: { all: ReactNode[] }) =>
+  all.map((one, at) => (
+    <Fragment key={at}>
+      {at > 0 && (at === all.length - 1 ? " and " : ", ")}
+      {one}
+    </Fragment>
+  ));
+
+/** As in "took back changing the status". */
+const doing: Record<Part["did"], string> = {
+  ...{ changed: "changing", set: "setting", cleared: "clearing" },
+  ...{ added: "adding", removed: "removing", made: "making" },
+};
+/** One thing that a change did, such as "changed the status from Prospect to Customer". */
+export function Did({
+  part,
+  undone = false,
+  whole = false,
+}: {
+  part: Part;
+  /** It was taken back. */
+  undone?: boolean;
+  /** Nothing of a long value is left out. */
+  whole?: boolean;
+}) {
+  const { did, what, before, after, at, title } = part;
+  const said = (text: string) => <Said {...{ part, text, whole }} />;
+  const verb = undone ? doing[did] : did;
+  const as = title && <> as {title}</>;
+  if (did === "added" || did === "removed")
+    return (
+      <>
+        {verb} the {what} {said(after || before)}
+        {as}
+      </>
+    );
+  if (did === "made")
+    return (
+      <>
+        {verb} {said(after)} the {what}
+      </>
+    );
+  return (
+    <>
+      {verb} the {what}
+      {at && (
+        <>
+          {" "}
+          at <Named {...at} />
+        </>
+      )}
+      {did === "cleared" ? (
+        before && <>, which was {said(before)}</>
+      ) : (
+        <>
+          {before && <> from {said(before)}</>} to {said(after)}
+          {as}
+        </>
+      )}
+    </>
+  );
+}
+
+const verbs: Record<string, [string, string]> = {
+  added: ["added", ""],
+  deleted: ["moved", " to the trash"],
+  restored: ["brought", " back from the trash"],
+  erased: ["erased", " for good"],
+};
+/** What happened to records as a whole, such as "moved Ida Falk to the trash". */
+export function Whole({ what, it, undone }: { what: string; it: ReactNode; undone: boolean }) {
+  const [verb, end] = verbs[what] ?? ["changed", ""];
+  if (undone && !verbs[what]) return <>took back a change of {it}</>;
+  return (
+    <>
+      {undone && "took back a change, which "}
+      {verb} {it}
+      {end}
+    </>
+  );
+}
+
+/** What one save did to several records, in the history of a run or of everything. */
+export function Saved({
+  entry: { records, count, undoes },
+}: {
+  entry: Extract<Change, { entry: "save" }>;
+}) {
+  if (!count) return "found nothing to take back";
+  const names = records.map(({ kind, id }) => <Named key={id} {...{ kind, id }} />);
+  const others = count - records.length;
+  const it = (
+    <Listed all={others > 0 ? [...names, `${others.toLocaleString("en")} more`] : names} />
+  );
+  const [first] = records;
+  if (first?.what === "erased")
+    return `erased ${count === 1 ? `a ${first.kind}` : `${count.toLocaleString("en")} records`} for good`;
+  // Nobody knows here what happened to those that are not named.
+  const isSame = !others && records.every(({ what }) => what === first!.what);
+  return <Whole what={isSame ? first!.what : "edited"} it={it} undone={!!undoes} />;
+}

@@ -39,6 +39,7 @@ A copied data directory only starts with the same major version of PostgreSQL th
    - who was an instance administrator then. Whoever was removed since is one again, and whoever became one since is not
    - ownership that was transferred since. The former Owner is the Owner again, with every right that goes with it, and the member who took over has their earlier role
    - workspaces that were deleted since, with their blocks, rails and members. Nobody is told that one is back
+   - contacts and companies that were erased since. [Erase them again](#erase-again-who-was-erased-since)
    - the domain of the instance. If you open the copy at an IP address, new links lead to that domain, so look at it under **Settings → Snowblocks instance**. Otherwise it does not count
    - the first setup, if the copy is older than the claim. Then whoever has a new setup code can claim the instance, so keep it private until you have.
 
@@ -66,6 +67,27 @@ A copied data directory only starts with the same major version of PostgreSQL th
    `DELETE FROM workspaces WHERE id = 'WORKSPACE_ID';` deletes a workspace with everything in it.
 
    The copy also forgot which transfers, departures and deletions were already done. Nobody repeats one by accident, because everyone has to sign in again first.
+
+## Erase again who was erased since
+
+Somebody who was erased after the copy was made is back with everything about them, and nobody is told. If you still have the database you replaced, it knows their IDs and nothing else about them. Ask it with the time of the copy:
+
+```sql
+SELECT w.name AS workspace, r.kind, r.record_id FROM changed_records r
+JOIN record_changes c ON c.workspace_id = r.workspace_id AND c.revision = r.revision
+JOIN workspaces w ON w.id = r.workspace_id
+WHERE r.what = 'erased' AND c.at > 'TIME_OF_THE_COPY'
+ORDER BY w.name, r.kind;
+```
+
+It also lists what the server erased by itself after 30 days in the trash. The Owner or an Admin of the workspace then does it again, once Snowblocks runs:
+
+```sh
+snowblocks record remove ID -w WORKSPACE
+snowblocks record erase ID -w WORKSPACE
+```
+
+Both take up to 500 IDs. An ID that is refused as `missing` was added after the copy was made and is not in it. Leave it out. Without the old database, only the people who asked for it know whom to erase. Every other copy that you keep has them too, until you delete it.
 
 ## Open the database while Snowblocks is stopped
 

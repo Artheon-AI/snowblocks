@@ -19,11 +19,12 @@ mod similar;
 pub(crate) use self::{
     domains::name as name_of_domain,
     field::{All, Description, Elsewhere, LONGEST_NAME, LONGEST_TEXT, Start, Type},
-    http::routes,
+    http::{person_routes, routes},
     kind::{Beside, Field, Fields, Kind, Kinds, Loaded, Pending, Row, Table, named, names, said},
     news::{Known, News, subject},
 };
 
+pub(crate) use self::save::tidy;
 pub use self::save::{EditField, SaveRecord, SaveRecords};
 /// For the tests, which write as people do.
 #[cfg(test)]

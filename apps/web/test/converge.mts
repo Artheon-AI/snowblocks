@@ -196,9 +196,9 @@ function watch() {
       if (name) see(tile.dataset["drag"]!, name);
     }
     for (const cell of Array.from(document.querySelectorAll('[id^="cell-"]'))) {
-      const [, id, column] = /^cell-(.*)-(name|email)$/.exec(cell.id)!;
+      const [, id, column] = /^cell-(.*)-(name|main_email)$/.exec(cell.id)!;
       const input = cell.querySelector("input");
-      const text = input?.value ?? cell.querySelector(".truncate")!.textContent;
+      const text = input?.value ?? cell.querySelector(".truncate")?.textContent ?? "";
       if (!input) see(column === "name" ? id! : `${id!} email`, text);
       if (cell.querySelector('[title="Not saved"]')) now.add(text);
     }
@@ -762,7 +762,7 @@ export async function converging(database: Postgres, browser: Browser) {
         await page.locator('button[aria-label="CRM"]:visible').first().press("Enter");
         await page.getByRole("grid", { name: "Contacts" }).waitFor();
       }
-      async function changeInTable(id: string, column: "name" | "email") {
+      async function changeInTable(id: string, column: "name" | "main_email") {
         await showContacts();
         const cell = page.locator(`[id="cell-${id}-${column}"]`);
         await cell.click({ position: { x: 8, y: 8 } });
@@ -793,7 +793,7 @@ export async function converging(database: Postgres, browser: Browser) {
       async function rename(id: string) {
         for (const contact of contacts) {
           if (id === contact.id) return changeInTable(contact.id, "name");
-          if (id === emailOf(contact.id)) return changeInTable(contact.id, "email");
+          if (id === emailOf(contact.id)) return changeInTable(contact.id, "main_email");
         }
         if (id === WORKSPACE) await settings();
         else {

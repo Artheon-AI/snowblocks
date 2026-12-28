@@ -4,7 +4,8 @@ The people and companies a workspace knows. People change them in the table of t
 
 ## Sub-features
 
-- **The table** has a row for each contact with the name and the main address. Companies and the other fields have no screen yet. A cell is changed in place, and everyone else sees it within 1.5 seconds.
+- **The table** has a row for each contact with the name and the main address. `+1` beside it counts the others. Companies and the other fields have no screen yet. A cell is changed in place, and everyone else sees it within 1.5 seconds.
+- **Several addresses:** an open address cell has all of them below it. Each is changed by a press on it. **Add another** adds one, and the menu **More for** an address has **Make it the main one**, **Copy** and **Remove**. One that is refused stays there with the reason and **Discard**.
 - **A conflict in a cell** shows what the person typed, what is saved now and who changed it, also while they still type. It stays until they press **Use saved** or **Keep mine**.
 - **Not saved** stands above the table with a button for each cell that waits for its person. It opens the cell.
 - **Holding still:** order and count wait while a cell is selected. Values change all the same.
@@ -47,10 +48,11 @@ The people and companies a workspace knows. People change them in the table of t
 
 | Do | With |
 | --- | --- |
-| Find a cell | `[id="cell-<ID of the contact>-name"]` or `-email`. The table has the role `grid` and the name **Contacts** |
+| Find a cell | `[id="cell-<ID of the contact>-name"]` or `-main_email`. The table has the role `grid` and the name **Contacts** |
 | Move | The arrow keys, once a cell is selected. Tab leaves the table |
 | Change a cell | Double-click, Enter or F2 to go on with what is there. Typing replaces it |
 | Save | Enter and then the cell below, Tab and then the next one, or a click elsewhere |
+| Go to the other addresses | Arrow down in an open address cell |
 | Take it back | Esc |
 
 To see a conflict, open the same cell as Nora and as Félix, type in both and press Enter as Félix. Under Nora's cell stands `Félix Moreau changed this to …`, and the text of Nora is still there. Change it with an agent instead, and it is named with its person. Do the same with Nora offline: their text stays in the cell with an amber dot, and is saved or asked about once Nora is back. Mia is a Viewer and can select a cell but not type in it.

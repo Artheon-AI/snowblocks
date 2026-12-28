@@ -54,7 +54,7 @@ export function table() {
   const place = (row: Element) => Number(row.getAttribute("aria-rowindex"));
   /** What a cell says, or what somebody types in it. */
   const says = (cell: Element) =>
-    cell.querySelector("input")?.value ?? cell.querySelector(".truncate")!.textContent;
+    cell.querySelector("input")?.value ?? cell.querySelector(".truncate")?.textContent ?? "";
   const count = Array.from(document.querySelectorAll('#sheet p[role="status"]'), (p) =>
     /^([\d,]+) contacts?$/.exec(p.textContent),
   ).find((found) => found);
@@ -202,8 +202,8 @@ export async function browserContacts(database: Postgres, browser: Browser) {
     record("record_edit", { records: [{ id, set: { name } }], workspace: "North" });
   await dev.edit(ida, "Ida Storm");
   await promptly(cam.shows(ida, "Ida Storm"), "Dev’s change", soon);
-  await cam.edit(wen, "li@wen.example", "email");
-  await promptly(dev.shows(wen, "li@wen.example", "email"), "Cam’s change", soon);
+  await cam.edit(wen, "li@wen.example", "main_email");
+  await promptly(dev.shows(wen, "li@wen.example", "main_email"), "Cam’s change", soon);
   await changing(bea, "Bea Holm");
   await promptly(
     Promise.all([dev, cam].map((c) => c.shows(bea, "Bea Holm"))),
@@ -237,11 +237,11 @@ export async function browserContacts(database: Postgres, browser: Browser) {
   await program.close();
 
   // What cannot be saved says why, with the contact that has the address.
-  await cam.edit(bea, "li@wen.example", "email");
+  await cam.edit(bea, "li@wen.example", "main_email");
   await cam.button("Bea Moss, email").press("Enter");
   await cam.says("Wen has this already.");
   await cam.answer("Discard");
-  await cam.shows(bea, "bea@long.example", "email");
+  await cam.shows(bea, "bea@long.example", "main_email");
 
   // Without a connection the text stays, and it is saved once there is one again.
   await cam.context.setOffline(true);

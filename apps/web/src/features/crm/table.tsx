@@ -7,32 +7,32 @@ import {
   type KeyboardEvent,
 } from "react";
 
+import { isLeft, type Leaving } from "@/features/records/leaving";
+import { useSource } from "@/features/records/source";
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
-import type { RecordsOfPage } from "@/sync/records/records";
-import type { Kind } from "@/sync/records/types";
 import { useList, useShown } from "@/sync/records/use-records";
-import { TableCell, type Leaving } from "./cell";
+import { TableCell } from "./cell";
 import { useRows } from "./use-rows";
 
-type Selected = { id: string; column: string; isEdited: boolean };
+type Selected = { id: string; column: string; isEdited: boolean; typed?: string };
 
 /** All records of a kind. Only the rows in sight are drawn. */
 export function Table({
-  records,
   kind,
+  columns,
   label,
-  canEdit,
   asked,
 }: {
-  records: RecordsOfPage;
-  kind: Kind;
+  kind: string;
+  /** The names of the cells in a row, whose fields are known by now. */
+  columns: string[];
   label: string;
-  canEdit: boolean;
   /** A cell to go to. Each time it is another object. */
   asked: At | undefined;
 }) {
-  const { list, ids, count = 0 } = useList(records, { kind: kind.name });
+  const { records, canEdit } = useSource();
+  const { list, ids, count = 0 } = useList(records, { kind });
   const box = useRef<HTMLDivElement>(null);
   const probe = useRef<HTMLSpanElement>(null);
   // Beyond the IDs that are known the table is as long as it will be.
@@ -55,8 +55,7 @@ export function Table({
   const isWorking = !!selected;
   // Nothing moves under the hands of a person.
   useEffect(() => (isWorking ? list.hold() : undefined), [list, isWorking]);
-  const columns = Object.keys(kind.columns);
-  const at = selected && { kind: kind.name, id: selected.id, column: selected.column };
+  const at = selected && { kind, id: selected.id, column: selected.column };
   const row = selected ? ids.indexOf(selected.id) : -1;
 
   function reveal(id: string) {
@@ -74,7 +73,7 @@ export function Table({
     reveal(id);
   }
   function finish() {
-    if (at && selected.isEdited) records.leave(at);
+    if (selected?.isEdited) records.finish(selected.id);
   }
   // Whoever goes to another page while they type leaves the cell.
   const onEnd = useEffectEvent(finish);
@@ -87,11 +86,16 @@ export function Table({
       finish();
       setSelected({ id, column, isEdited: false });
     },
-    edit: () => setSelected((now) => now && { ...now, isEdited: true }),
+    edit: () =>
+      setSelected((now) =>
+        now && !records.column({ kind, column: now.column })!.made
+          ? { id: now.id, column: now.column, isEdited: true }
+          : now,
+      ),
     leave: (to: Leaving) => {
       if (!selected) return;
       finish();
-      setSelected({ ...selected, isEdited: false });
+      setSelected({ id: selected.id, column: selected.column, isEdited: false });
       if (to === "away") return;
       box.current?.focus({ preventScroll: true });
       const column = columns.indexOf(selected.column);
@@ -137,10 +141,9 @@ export function Table({
     else if (event.key === "Escape") setSelected(undefined);
     else if (!at || !canEdit) return;
     else if (event.key === "Enter" || event.key === "F2") edit();
-    else if (event.key.length === 1) {
+    else if (event.key.length === 1 && !records.column(at)!.made) {
       // What they type takes the place of what is there.
-      records.type(at, event.key);
-      edit();
+      setSelected({ id: at.id, column: at.column, isEdited: true, typed: event.key });
     } else return;
     event.preventDefault();
   }
@@ -160,10 +163,9 @@ export function Table({
       aria-activedescendant={selected && `cell-${selected.id}-${selected.column}`}
       onScroll={measure}
       onKeyDown={keydown}
-      onBlur={({ relatedTarget, currentTarget }) => {
-        if (currentTarget.contains(relatedTarget) || !document.hasFocus()) return;
+      onBlur={(event) => {
         // An input that goes away takes the keyboard with it, and the table gets it back.
-        if (relatedTarget) setSelected(undefined);
+        if (event.relatedTarget && isLeft(event)) setSelected(undefined);
       }}
       className="page-scroll relative min-h-0 flex-1 overflow-auto outline-none"
     >
@@ -173,14 +175,14 @@ export function Table({
         aria-rowindex={1}
         className="sticky top-0 z-10 grid h-(--line-h) grid-cols-[minmax(12rem,20rem)_minmax(14rem,1fr)] border-b border-hair bg-panel text-xs font-medium text-text-2"
       >
-        {Object.entries(kind.columns).map(([name, column], place) => (
+        {columns.map((name, place) => (
           <span
             key={name}
             role="columnheader"
             aria-colindex={place + 1}
             className="flex items-center border-r border-hair px-(--space-3)"
           >
-            {column.label}
+            {records.column({ kind, column: name })!.label}
           </span>
         ))}
       </div>
@@ -202,18 +204,18 @@ export function Table({
               id === selected?.id ? "z-1" : "hover:bg-(--wash-hover)",
             )}
           >
-            {Object.entries(kind.columns).map(([name, column], place) => {
+            {columns.map((name, place) => {
               const isSelected = id === selected?.id && name === selected.column;
               return (
                 <TableCell
                   key={name}
-                  {...{ records, id, select, leave }}
-                  kind={kind.name}
+                  {...{ kind, id, select, leave }}
                   column={name}
-                  label={column.label}
+                  label={records.column({ kind, column: name })!.label}
                   place={place + 1}
                   isSelected={isSelected}
                   isEdited={isSelected && selected.isEdited}
+                  typed={isSelected ? selected.typed : undefined}
                   edit={canEdit ? edit : undefined}
                 />
               );

@@ -30,6 +30,7 @@ import { FolderSettings } from "@/features/rail/folder-settings";
 import { Rail } from "@/features/rail/rail";
 import { TakenOffNotice } from "@/features/rail/taken-off";
 import { useArranging } from "@/features/rail/use-arranging";
+import { RecordsProvider } from "@/features/records/source";
 import { useNavigation } from "@/features/tabs/use-navigation";
 import { Invite } from "@/features/team/invite";
 import type { TeamProps } from "@/features/team/types";
@@ -388,7 +389,12 @@ export default function Station({
               />
             ) : nav.tab.place === "crm-contacts" ? (
               list.records && (
-                <ContactsPage records={list.records} canEdit={editsRecords(current.role)} />
+                <RecordsProvider
+                  {...{ people, records: list.records }}
+                  canEdit={editsRecords(current.role)}
+                >
+                  <ContactsPage />
+                </RecordsProvider>
               )
             ) : (
               <HelpPage shortcuts={nav.tab.place === "shortcuts"} role={current.role} />

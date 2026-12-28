@@ -1,4 +1,4 @@
-import type { News, RecordData, RecordPoint, Records, Relied } from "./types";
+import type { News, RecordData, RecordPerson, RecordPoint, Records, Relied } from "./types";
 
 type Held = {
   /** Missing once a read left it out. */
@@ -35,6 +35,8 @@ export function createStore({
   changed: (id: string) => void;
 }) {
   let held = new Map<string, Held>();
+  /** Everybody whom an answer named, by their account. The last one knows their name best. */
+  let people = new Map<string, RecordPerson>();
   /** The revision with which the server last named a record, or a kind with many changes. */
   let heard = new Map<string, number>();
   let many = new Map<string, number>();
@@ -79,8 +81,9 @@ export function createStore({
    * made in. Of two versions the higher one counts. Without a record there is no version, so
    * the later revision counts.
    */
-  function take({ revision, mark, records, linked }: Records, asked: string[] = []) {
+  function take({ revision, mark, records, linked, people: named }: Records, asked: string[] = []) {
     rely({ revision, mark });
+    for (const person of named) people.set(person.account_id, person);
     const found = new Map([...linked, ...records].map((record) => [record.id, record]));
     for (const id of new Set([...asked, ...found.keys()])) {
       const [now, before] = [found.get(id), held.get(id)];
@@ -136,6 +139,7 @@ export function createStore({
 
   return {
     get: (id: string) => held.get(id)?.record,
+    person: (account: string) => people.get(account),
     /** Whether the server said that there is no such record. */
     isGone: (id: string) => held.has(id) && !held.get(id)!.record,
     /** Whether what is known of it is all that the server told of. */
@@ -177,7 +181,7 @@ export function createStore({
       // Versions of another history say nothing about those here.
       history++;
       const ids = [...held.keys()];
-      [held, heard, many] = [new Map(), new Map(), new Map()];
+      [held, heard, many, people] = [new Map(), new Map(), new Map(), new Map()];
       [again, loading] = [new Set(), new Set()];
       ids.forEach(changed);
       load();

@@ -1,17 +1,18 @@
-import { memo, useEffect, useRef, type KeyboardEvent } from "react";
+import { memo, useEffect, useRef } from "react";
 
+import { Editor } from "@/features/records/editor";
+import { isLeft, type Leaving } from "@/features/records/leaving";
+import { Mark } from "@/features/records/mark";
+import { needsYou, Notice } from "@/features/records/notice";
+import { Others, othersOf } from "@/features/records/several";
+import { useShown, useSource } from "@/features/records/source";
+import { Value } from "@/features/records/value";
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
-import type { RecordsOfPage } from "@/sync/records/records";
-import { useCell } from "@/sync/records/use-records";
-import { CellNotice, needsYou } from "./cell-notice";
-
-/** Where the keyboard goes once the text in a cell was left. "away" if it is gone already. */
-export type Leaving = "away" | "here" | "down" | "right" | "left";
+import { useCell, useOf } from "@/sync/records/use-records";
 
 /** One value of one record. It is drawn again only when it says something else. */
 export const TableCell = memo(function TableCell({
-  records,
   kind,
   id,
   column,
@@ -19,64 +20,60 @@ export const TableCell = memo(function TableCell({
   place,
   isSelected,
   isEdited,
+  typed,
   select,
   edit,
   leave,
 }: At & {
-  records: RecordsOfPage;
   label: string;
   /** Its column in the table, from 1. */
   place: number;
   isSelected: boolean;
   isEdited: boolean;
+  /** The letter that opened it. */
+  typed?: string | undefined;
   select: (id: string, column: string) => void;
   /** Missing for whoever may only read. */
   edit: (() => void) | undefined;
   leave: (to: Leaving) => void;
 }) {
   const at = { kind, id, column };
+  const { records } = useSource();
   const cell = useCell(records, at);
-  const own = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLInputElement>(null);
-  const notice = useRef<HTMLDivElement>(null);
+  const { is, of } = records.column(at)!;
+  const shown = useShown(is, cell.text);
+  const others = useOf(records, id, () => othersOf(records, at).length);
+  /** Something beside the first value waits for them, which only the editor shows. */
+  const asksBeside = useOf(records, id, () =>
+    othersOf(records, at).some((other) => needsYou(records.cell({ ...at, column: other }))),
+  );
+  const control = useRef<HTMLElement>(null);
+  const below = useRef<HTMLDivElement>(null);
   const asks = needsYou(cell);
   const isTold = asks && isSelected;
+  const hasOthers = isEdited && !!of && (others > 0 || !!cell.saved);
+  const isBelow = isTold || hasOthers;
   useEffect(() => {
-    if (isTold) notice.current?.scrollIntoView({ block: "nearest" });
-  }, [isTold]);
-  function keydown(event: KeyboardEvent) {
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-    const to =
-      event.key === "Enter"
-        ? "down"
-        : event.key === "Escape"
-          ? "here"
-          : // From a cell with a question Tab goes to its answers.
-            event.key === "Tab" && !asks
-            ? event.shiftKey
-              ? "left"
-              : "right"
-            : undefined;
-    // The table has other uses for these keys.
-    event.stopPropagation();
-    if (!to) return;
-    event.preventDefault();
-    if (event.key === "Escape") records.cancel(at);
-    leave(to);
-  }
+    if (isBelow) below.current?.scrollIntoView({ block: "nearest" });
+  }, [isBelow, others]);
   return (
     <div
-      ref={own}
       role={place === 1 ? "rowheader" : "gridcell"}
       aria-colindex={place}
       aria-selected={isSelected}
       id={`cell-${id}-${column}`}
       onPointerDown={() => select(id, column)}
-      onDoubleClick={edit}
-      onBlur={({ relatedTarget }) => {
-        // Another window of the computer takes the keyboard for a while, and nobody left the cell.
-        if (!isEdited || own.current?.contains(relatedTarget) || !document.hasFocus()) return;
-        leave("away");
+      onDoubleClick={isEdited ? undefined : edit}
+      onBlur={(event) => {
+        if (isEdited && isLeft(event)) leave("away");
+      }}
+      onKeyDown={(event) => {
+        if (!isEdited || event.defaultPrevented) return;
+        // The values below are one step further down.
+        if (event.key === "ArrowDown" && event.target === control.current && hasOthers) {
+          event.preventDefault();
+          below.current?.querySelector("button")?.focus();
+        } else if (event.key === "Escape") leave("here");
       }}
       className={cn(
         "relative flex min-w-0 items-center border-r border-hair",
@@ -86,37 +83,37 @@ export const TableCell = memo(function TableCell({
       )}
     >
       {isEdited ? (
-        <input
-          ref={input}
-          aria-label={label}
-          aria-invalid={asks}
-          autoComplete="off"
-          autoFocus
-          value={cell.text}
-          onChange={(event) => records.type(at, event.target.value)}
-          onKeyDown={keydown}
-          className="h-full w-full min-w-0 bg-card px-(--space-3) outline-none"
-        />
+        <Editor {...{ at, label, typed, leave }} controlRef={control} place="cell" />
       ) : (
-        <span className="min-w-0 flex-1 truncate px-(--space-3)">{cell.text}</span>
-      )}
-      {(asks || cell.state === "slow") && (
-        <span
-          title={asks ? "Not saved" : "Saving…"}
-          className={cn(
-            "mr-(--space-3) size-1.5 shrink-0 rounded-full",
-            asks ? "bg-mark-amber" : "animate-pulse bg-icon",
-          )}
-        >
-          <span className="sr-only">{asks ? "Not saved" : "Saving…"}</span>
+        <span className="flex min-w-0 flex-1 items-center gap-1.5 px-(--space-3)">
+          <Value is={is} text={shown} />
+          {others > 0 && <span className="shrink-0 font-normal text-text-2">+{others}</span>}
         </span>
       )}
-      {isTold && (
-        <div ref={notice} className="absolute top-full left-0 z-20 pt-1 pb-3">
-          <CellNotice
-            {...{ records, at, cell }}
-            done={(typing) => (typing && isEdited ? input.current?.focus() : leave("here"))}
-          />
+      {(asksBeside || asks || cell.state === "slow") && (
+        <Mark
+          cell={asksBeside && !asks ? { ...cell, state: "refused" } : cell}
+          className="mr-(--space-3)"
+        />
+      )}
+      {isBelow && (
+        <div ref={below} className="absolute top-full left-0 z-20 pt-1 pb-3">
+          <div className="flex max-h-72 w-80 max-w-[calc(100vw-2rem)] cursor-default flex-col overflow-y-auto rounded-xl border border-hair-2 bg-popover font-normal whitespace-normal shadow-(--sh-toast)">
+            {isTold && (
+              <div className="p-3">
+                <Notice
+                  {...{ at, cell }}
+                  column={records.column(at)!}
+                  done={(typing) => (typing && isEdited ? control.current?.focus() : leave("here"))}
+                />
+              </div>
+            )}
+            {hasOthers && (
+              <div className={cn("p-1", isTold && "border-t border-hair")}>
+                <Others at={at} />
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>

@@ -2,23 +2,38 @@ import { useState } from "react";
 
 import { Centred } from "@/components/centred";
 import { Button } from "@/components/ui/button";
+import { needsYou, reasonFor } from "@/features/records/notice";
+import { useSource, wordsOf } from "@/features/records/source";
 import type { At } from "@/sync/records/edits";
-import type { RecordsOfPage } from "@/sync/records/records";
-import { useCell, useList, useNeeding } from "@/sync/records/use-records";
-import { needsYou, reasonFor } from "./cell-notice";
-import { contacts } from "./contacts";
+import { useCell, useFields, useList, useNeeding } from "@/sync/records/use-records";
+import { contactColumns, contacts } from "./contacts";
 import { Table } from "./table";
 
 /** The table of all contacts. */
-export function ContactsPage({ records, canEdit }: { records: RecordsOfPage; canEdit: boolean }) {
+export function ContactsPage() {
+  const { records, canEdit } = useSource();
   const { list, count, ids, failed } = useList(records, { kind: contacts.name });
+  const { fields, failed: hasNoFields } = useFields(records, contacts.name);
+  /** The cell of the table that shows this one, such as that of all addresses for the second. */
+  const columnFor = (at: At) => {
+    const { of } = records.column(at)!;
+    const shows = contactColumns.find((column) => records.column({ ...at, column })!.of === of);
+    return (of && shows) || at.column;
+  };
   const [asked, ask] = useState<At>();
   const needing = useNeeding(records);
-  if (count === undefined)
-    return failed ? (
+  if (count === undefined || !fields)
+    return (count === undefined && failed) || (!fields && hasNoFields) ? (
       <Centred role="alert">
         <h2 className="type-title text-lg">Could not load the contacts</h2>
-        <Button variant="outline" className="max-sm:h-11" onClick={list.retry}>
+        <Button
+          variant="outline"
+          className="max-sm:h-11"
+          onClick={() => {
+            list.retry();
+            if (!fields) void records.learn(contacts.name);
+          }}
+        >
           Retry
         </Button>
       </Centred>
@@ -41,14 +56,14 @@ export function ContactsPage({ records, canEdit }: { records: RecordsOfPage; can
           {needing.map((at) => (
             <Needing
               key={`${at.id} ${at.column}`}
-              {...{ records, at }}
-              open={ids.includes(at.id) ? () => ask({ ...at }) : undefined}
+              at={at}
+              open={ids.includes(at.id) ? () => ask({ ...at, column: columnFor(at) }) : undefined}
             />
           ))}
         </section>
       )}
       {count ? (
-        <Table {...{ records, canEdit, asked }} kind={contacts} label="Contacts" />
+        <Table kind={contacts.name} columns={contactColumns} asked={asked} label="Contacts" />
       ) : (
         <Centred>
           <p className="text-text-2">{canEdit ? "No contacts yet" : "Nobody here yet"}</p>
@@ -66,30 +81,32 @@ export function ContactsPage({ records, canEdit }: { records: RecordsOfPage; can
 
 /** One cell that waits for its person, also when its row is far away or gone. */
 function Needing({
-  records,
   at,
   open,
 }: {
-  records: RecordsOfPage;
   at: At;
   /** Missing when the record is in no row. */
   open: (() => void) | undefined;
 }) {
+  const source = useSource();
+  const { records } = source;
   const cell = useCell(records, at);
+  const column = records.column(at)!;
+  const words = (text: string) => wordsOf(source, column.is, text);
   if (!needsYou(cell)) return null;
   const name = records.nameOf(at) || "No name";
   if (open)
     return (
       <Button variant="outline" size="sm" className="max-w-60" onClick={open}>
         <span className="truncate">
-          {name}, {contacts.columns[at.column]!.label.toLowerCase()}
+          {name}, {column.label.toLowerCase()}
         </span>
       </Button>
     );
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-2">
       <span className="min-w-0 wrap-anywhere">
-        {name}: {cell.text}. {reasonFor(cell)}
+        {name}: {words(cell.text)}. {reasonFor(cell, column, words)}
       </span>
       <Button variant="outline" size="sm" onClick={() => records.useSaved(at)}>
         Discard

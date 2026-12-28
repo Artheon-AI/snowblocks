@@ -278,8 +278,13 @@ pub(crate) fn options(action: &Action, places: &[&str]) -> Vec<Arg> {
             Kind::Secret => arg
                 .value_name(INPUT)
                 .help(format!("Read the {name} from standard input")),
-            Kind::Texts if argument.need == Need::Optional => arg.value_name(value).num_args(0..),
-            Kind::Texts => arg.value_name(value).num_args(1..),
+            // Several behind one flag, or the flag again for each.
+            Kind::Texts => {
+                let fewest = usize::from(argument.need != Need::Optional);
+                arg.value_name(value)
+                    .num_args(fewest..)
+                    .action(ArgAction::Append)
+            }
         };
         let arg = match argument.need {
             Need::Optional => arg,
@@ -324,4 +329,35 @@ pub(crate) fn values(action: &Action, options: &[Arg], given: &Values) -> Values
         }
     }
     values
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::Command;
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn several_texts_stand_behind_one_flag_or_each_behind_its_own() {
+        const TAKES: Action = Action {
+            arguments: &[Argument::new("email", "ADDRESS", Kind::Texts, "Addresses")],
+            ..snowblocks_actions::block::LIST
+        };
+        let options = options(&TAKES, &[]);
+        for line in [
+            &["add", "--email", "a@x.example", "b@x.example"][..],
+            &["add", "--email", "a@x.example", "--email", "b@x.example"],
+        ] {
+            let command = Command::new("add").args(options.clone());
+            let typed = command.try_get_matches_from(line).unwrap();
+            let raw = typed.get_raw("email").unwrap();
+            let all: Vec<_> = raw.map(|one| one.to_string_lossy().into_owned()).collect();
+            let given = Values::from_iter([("email".to_owned(), json!(all))]);
+            assert_eq!(
+                values(&TAKES, &options, &given)["email"],
+                json!(["a@x.example", "b@x.example"]),
+            );
+        }
+    }
 }

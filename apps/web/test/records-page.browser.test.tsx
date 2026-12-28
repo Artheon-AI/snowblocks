@@ -173,3 +173,23 @@ it("says that the rows are old when it could not read them again", async () => {
   await page.getByRole("button", { name: "Retry" }).click();
   await expect.element(page.getByText(/^Could not update this list/)).not.toBeInTheDocument();
 });
+
+it("adds nobody before it could ask who is there already", async () => {
+  const p = await open({ isAdding: true });
+  p.now.similar = undefined;
+  await page.getByLabelText("Name or email address").fill("Ada Holm");
+  await page.getByLabelText("Job title").fill("CEO");
+  await userEvent.keyboard("{Enter}");
+  const said = "Could not check whether this contact is here. Try again.";
+  await expect.element(page.getByText(said)).toBeVisible();
+  expect(page.getByText("A job title needs a company.").query()).toBeNull();
+  expect(p.sent).toEqual([]);
+  p.now.similar = { similar: [], links_to: null };
+  await page.getByLabelText("Job title").fill("");
+  // Both names together are longer than one can be.
+  const name = { id: "x", kind: "contact", field: "name", reason: "invalid" };
+  p.now.added = { problem: "invalid", problems: [name] } as unknown as Added;
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByText("This name is too long.")).toBeVisible();
+  await expect.element(page.getByLabelText("Name or email address")).toHaveFocus();
+});

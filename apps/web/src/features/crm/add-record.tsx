@@ -103,6 +103,9 @@ export function AddRecord({
       await ask(latest.current);
       return setWrong({ all: "Something here changed meanwhile. Check it and try again." });
     }
+    // It is of both names together.
+    if (kind === "contact" && problem?.field === "name")
+      return refuse("who", "This name is too long.");
     const field = fields?.find((one) => one.field === problem?.field);
     const line = lineOf[problem?.field ?? ""] ?? (problem?.field as Name | undefined);
     if (!field || !line || !(line in empty))
@@ -124,14 +127,18 @@ export function AddRecord({
     // Whoever is quick hears it before it is saved as well.
     const isNew = answer?.about !== about;
     const now = isNew ? await ask(about) : answer.found;
-    const others = now?.similar[0]?.records ?? [];
+    if (!now) {
+      setState(undefined);
+      return setWrong({ all: `Could not check whether this ${what} is here. Try again.` });
+    }
+    const others = now.similar[0]?.records ?? [];
     if (others.some(isSame) || (isNew && others.length)) return setState(undefined);
-    if (draft.title.trim() && !draft.company && !(draft.company === undefined && now?.links_to)) {
+    if (draft.title.trim() && !draft.company && !(draft.company === undefined && now.links_to)) {
       setState(undefined);
       return refuse("title", "A job title needs a company.");
     }
     const [id, companyId] = [crypto.randomUUID(), crypto.randomUUID()];
-    const all = saving(kind, draft, now?.links_to ?? undefined, id, companyId);
+    const all = saving(kind, draft, now.links_to ?? undefined, id, companyId);
     sent.current = { operation: crypto.randomUUID(), all };
     await send();
   }

@@ -641,7 +641,8 @@ pub(super) fn added(
             Value::Array(all) => (true, &all[..]),
             one => (false, std::slice::from_ref(one)),
         };
-        let of = described(all, name).filter(|of| of.most.is_some() == several && !of.made);
+        let known = described(all, name).filter(|of| !of.made);
+        let of = known.filter(|of| of.most.is_some() == several);
         for value in values {
             match of.map(|of| of.read(all, value)) {
                 Some(Ok((field, value))) => {
@@ -649,7 +650,7 @@ pub(super) fn added(
                     fields.entry(field).or_insert(value.unwrap_or_default());
                 }
                 // Nothing at all is no list either.
-                _ if value.is_null() && !several => {}
+                _ if value.is_null() && !several && known.is_some() => {}
                 _ => wrong.push(Problem {
                     field: Some(name.clone()),
                     want: Some(value.clone()),

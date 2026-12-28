@@ -78,8 +78,8 @@ export function createEdits({
   let answered: Answered[] = [];
   /** Who made a record another one in a cell, by the version that they made. */
   const authors = new Map<string, string | undefined>();
-  /** The last answer for each cell, so that one that says the same is the same. */
-  const cells = new Map<string, Cell>();
+  /** The last answer for each cell of a record, so that one that says the same is the same. */
+  const cells = new Map<string, Map<string, Cell>>();
 
   /** The fields of a cell that somebody else changed to something that this person did not want. */
   const clashes = (now: RecordData, at: At, saw: RecordData, want: string) =>
@@ -289,10 +289,11 @@ export function createEdits({
     seen: seenNow,
     /** What a cell shows. The same object as before while it says the same. */
     cell: (at: At): Cell => {
-      const [next, last] = [look(at), cells.get(keyOf(at))];
+      const own = cells.get(at.id) ?? new Map<string, Cell>();
+      const [next, last] = [look(at), own.get(at.column)];
       const names = ["text", "saved", "state", "problem", "has", "who"] as const;
       if (last && names.every((name) => last[name] === next[name])) return last;
-      cells.set(keyOf(at), next);
+      cells.set(at.id, own.set(at.column, next));
       return next;
     },
     type,
@@ -338,6 +339,20 @@ export function createEdits({
       for (const [key, draft] of drafts) if (draft.id === id) drafts.delete(key);
       for (const edit of of(edits, id)) if (edit.state === "refused") queue.discard(edit.id);
     },
+    /** Somebody erased the record. What this person typed is theirs, and the rest of it goes. */
+    erased(id: string) {
+      const bare = ({ kind, version }: RecordData) => ({ kind, id, version }) as RecordData;
+      for (const [key, draft] of drafts)
+        if (draft.id === id && !isTyped(draft)) drafts.delete(key);
+        else if (draft.id === id) drafts.set(key, { ...draft, saw: bare(draft.saw) });
+      edits = edits.map((edit) => {
+        if (edit.at.id !== id) return edit;
+        const saw = bare(edit.saw);
+        const fields = edit.fields && columnOf(edit.at).edit(saw, edit.want);
+        return { ...edit, saw, ...(fields && { fields }) };
+      });
+      answered = answered.filter(({ at }) => at.id !== id);
+    },
     /** Ask again about everything that nobody answered. */
     askAgain: () => {
       if (edits.some((e) => e.state === "unknown")) queue.askAgain();
@@ -353,6 +368,7 @@ export function createEdits({
     /** Another version of a record was read. */
     read(id: string) {
       const version = store.get(id)?.version ?? Infinity;
+      if (!store.get(id)) cells.delete(id);
       answered = answered.filter((a) => a.at.id !== id || a.version > version);
       // Somebody else saved the same. That leaves nothing to choose.
       for (const edit of of(edits, id))

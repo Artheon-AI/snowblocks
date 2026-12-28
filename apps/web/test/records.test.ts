@@ -1039,6 +1039,79 @@ test("whoever was erased is in no list, act or cell of the page any more", async
   expect([p.records.undoLast(), p.heard.unsaved]).toEqual([false, 0]);
 });
 
+test("whoever a colleague erased leaves only what this person typed", async () => {
+  const p = page();
+  await p.open();
+  p.records.show(["id-0", "id-1"]);
+  await settled();
+  p.records.type(p.at("id-0"), "Ada Typed");
+  // A cell that is only open has nothing of theirs.
+  p.records.type(p.at("id-0", "main_email"), "ada.king@example.com");
+  p.offline(true);
+  await p.edit("id-1", "name", "Bea Sent");
+  p.offline(false);
+  ["id-0", "id-1"].forEach(p.remove);
+  await p.news();
+  await wait(5000);
+  const cells = () => [p.at("id-0"), p.at("id-1")].map((at) => p.records.cell(at));
+  expect(cells()).toMatchObject([
+    { text: "Ada Typed", saved: "" },
+    { text: "Bea Sent", saved: "", state: "refused", problem: "missing" },
+  ]);
+  expect(p.records.cell(p.at("id-0", "main_email")).text).toBe("");
+  const names = () => [p.at("id-0"), p.at("id-1")].map(p.records.nameOf);
+  expect(names()).toEqual(["An erased contact", "An erased contact"]);
+  // Until the page reads them anew it goes by what it kept.
+  const copy = p.copy();
+  p.other("id-2", "name", "Cy Berg");
+  await p.news();
+  p.restore(copy);
+  p.hold();
+  await p.news();
+  expect(names().map((name) => name || "nothing")).toEqual(["nothing", "nothing"]);
+});
+
+test("what changed out of sight is not there until somebody looks at it", async () => {
+  const p = page();
+  await p.open();
+  const leave = p.records.show(["id-0"]);
+  p.records.show(["id-1"]);
+  await settled();
+  expect(p.records.cell(p.at("id-0")).text).toBe("Ada King");
+  leave();
+  p.remove("id-0");
+  p.other("id-1", "name", "Bea Berg");
+  await p.news();
+  expect(p.records.get("id-0")).toBeUndefined();
+  expect(p.records.get("id-1")!.name).toBe("Bea Berg");
+  // Nothing happened to this one.
+  expect(p.records.get("id-2")!.name).toBe("Cy Moss");
+  p.records.show(["id-0"]);
+  await settled();
+  expect(p.records.isMissing("id-0")).toBe(true);
+});
+
+test("an undo says nothing of whoever was erased since", async () => {
+  const p = page();
+  await p.open();
+  p.records.show(["id-0", "id-1", "id-2"]);
+  const stayed = (id: string, has?: string) => ({
+    ...{ kind: "contact", id, field: "emails", because: "taken" as const },
+    ...{ want: "a@x.example", now: null },
+    has: has ? { kind: "contact", id: has, name: p.saved(has)!.name } : null,
+  });
+  p.stays.push(stayed("id-1"), stayed("id-2", "id-1"), stayed("id-2"));
+  p.records.delete({ kind: "contact", id: "id-0" });
+  await settled();
+  p.records.undoLast();
+  await settled();
+  const undone = () => p.records.acts().at(-1)!.undone!;
+  expect([undone().stayed_count, undone().linked]).toEqual([3, []]);
+  p.remove("id-1");
+  await p.news();
+  expect(undone()).toMatchObject({ stayed: [{ id: "id-2", has: null }], stayed_count: 1 });
+});
+
 test("a company that was erased can be replaced, although its contact is no newer", async () => {
   let revision = 1;
   let isErased = false;
@@ -1087,4 +1160,18 @@ test("what was asked before a restore is asked for again after it", async () => 
   expect([await found, await added]).toEqual([undefined, undefined]);
   expect(p.records.acts()).toEqual([]);
   expect(p.records.get("id-0")?.name).not.toBe("Ada Gone");
+});
+
+test("what happened to a record is let go a while after nobody looks at it", async () => {
+  const p = page();
+  const about = { kind: "contact", id: "id-0" };
+  const timeline = p.records.timeline(about);
+  const hide = timeline.show();
+  await wait(70_000);
+  expect(p.records.timeline(about)).toBe(timeline);
+  hide();
+  await wait(50_000);
+  expect(p.records.timeline(about)).toBe(timeline);
+  await wait(20_000);
+  expect(p.records.timeline(about)).not.toBe(timeline);
 });

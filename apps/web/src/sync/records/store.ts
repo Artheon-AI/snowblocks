@@ -172,8 +172,9 @@ export function createStore({
     /** What the page tells the server that it knows. Nothing before the first record. */
     point: (): Relied | undefined => point && { ...point, seen },
     /**
-     * Take in what changed since `asked`. Only records in sight are read again. The others wait
-     * until somebody looks at them. Gives false if the page moved on since it asked.
+     * Take in what changed since `asked`. Only records in sight are read again. The others go until
+     * somebody looks at them, because one of them can have been erased. Gives false if the page
+     * moved on since it asked.
      */
     hear(asked: Relied, news: News) {
       if (asked.mark !== point?.mark) return false;
@@ -185,6 +186,10 @@ export function createStore({
       if (news.known) {
         for (const { id } of news.changed) heard.set(id, news.revision);
         for (const kind of news.many) many.set(kind, news.revision);
+        const seen = inSight();
+        const gone = [...held.keys()].filter((id) => !seen.has(id) && isOld(id));
+        gone.forEach((id) => held.delete(id));
+        gone.forEach(changed);
         load();
         return true;
       }

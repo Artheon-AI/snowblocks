@@ -89,7 +89,6 @@ export function RecordTable({
   const length = Math.max(count, ids.length);
   const { height, from, to } = useRows(box, probe, length);
   const shown = ids.slice(from, to);
-  useShown(records, shown);
 
   const names = columns.map(({ name }) => name);
   const [selected, setSelected] = useState<Selected | undefined>(() => {
@@ -97,6 +96,8 @@ export function RecordTable({
     const isThere = cell && ids.includes(cell.id) && names.includes(cell.column);
     return isThere ? { ...cell, isEdited: false } : undefined;
   });
+  // Whoever scrolls away can still copy the cell that they chose.
+  useShown(records, selected ? [...new Set([...shown, selected.id])] : shown);
   const [hasMenu, setMenu] = useState(false);
   const [menu, setRowMenu] = useState<MenuAt>();
   const isTicking = !!ticks && (ticks.ids.size > 0 || ticks.isWaiting);

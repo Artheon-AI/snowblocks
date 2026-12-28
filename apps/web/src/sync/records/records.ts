@@ -19,7 +19,7 @@ import type {
   Requests,
 } from "./types";
 
-/** So long a list stays after the last one who looked at it, for whoever goes back to it. */
+/** So long a list or a timeline stays after the last one who looked at it. */
 const KEPT = 60_000;
 /** The server reads no longer search. */
 const LONGEST = 200;
@@ -46,6 +46,13 @@ export function createRecords(
 ) {
   const told = createTold();
   let ask = () => {};
+  /** Say that nobody looks at it any more. It goes after a while, for whoever comes back to it. */
+  function letGo<T extends { isShown: () => boolean }>(all: Map<string, T>, key: string, one: T) {
+    clearTimeout(leaving.get(one));
+    const go = () => !one.isShown() && all.get(key) === one && all.delete(key);
+    leaving.set(one, setTimeout(go, KEPT));
+  }
+  const leaving = new WeakMap<object, ReturnType<typeof setTimeout>>();
   const lists = new Map<string, List>();
   const timelines = new Map<string, Timeline>();
   /** The cells with something that is not known to be saved. */
@@ -83,6 +90,7 @@ export function createRecords(
       }),
     first: () => ask(),
     changed(id) {
+      if (store.isGone(id)) edits.erased(id);
       edits.read(id);
       changed(id);
     },
@@ -178,14 +186,6 @@ export function createRecords(
       const known = lists.get(key);
       if (known) return known;
       const made = createList(plain, { requests, store });
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      /** Also for a list that nobody ever looked at. */
-      const leave = () => {
-        clearTimeout(timer);
-        timer = setTimeout(() => {
-          if (!made.isShown() && lists.get(key) === list) lists.delete(key);
-        }, KEPT);
-      };
       const list: List = {
         ...made,
         show() {
@@ -194,22 +194,37 @@ export function createRecords(
           const hide = made.show();
           return () => {
             hide();
-            leave();
+            letGo(lists, key, list);
           };
         },
       };
       lists.set(key, list);
-      leave();
+      // Also one that nobody ever looks at.
+      letGo(lists, key, list);
       return list;
     },
     /** What happened, by what it is about. */
-    timeline(about: About) {
+    timeline(about: About): Timeline {
       const key = JSON.stringify(about);
+      const known = timelines.get(key);
+      if (known) return known;
       const joined = kinds.find(({ name }) => name === about.kind)?.joins;
-      const timeline =
-        timelines.get(key) ??
-        createTimeline(about, { requests, store, kinds: (!about.fields && joined) || [] });
+      const made = createTimeline(about, {
+        ...{ requests, store, kinds: (!about.fields && joined) || [] },
+      });
+      const timeline: Timeline = {
+        ...made,
+        show() {
+          if (!timelines.has(key)) timelines.set(key, timeline);
+          const hide = made.show();
+          return () => {
+            hide();
+            letGo(timelines, key, timeline);
+          };
+        },
+      };
       timelines.set(key, timeline);
+      letGo(timelines, key, timeline);
       return timeline;
     },
     /** Keep these records up to date while somebody looks at them. */

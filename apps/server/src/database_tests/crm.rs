@@ -102,6 +102,64 @@ async fn a_new_contact_brings_their_company_along() {
     assert_eq!(office.read(owner, id).await["main_company"], northwind);
 }
 
+/// What `similar` says of the company of a new contact, once it was compared with what a save of the
+/// same contact does then.
+async fn company_of(office: &Office, fields: Value) -> Value {
+    let owner = &office.business.owner;
+    let draft = json!({ "draft": { "kind": "contact", "add": fields } });
+    let mut said = office.ok(owner, "records/similar", draft).await;
+    let said = said["links_to"].take();
+    let saved = office.save(owner, json!([contact(fields.clone())])).await;
+    let id = saved["records"][0]["id"].as_str().unwrap();
+    let company = office.read(owner, id).await["main_company"].take();
+    let also = saved["also"].as_array().unwrap();
+    assert_eq!(said.is_null(), company.is_null(), "{fields}: {said}");
+    if let Some(company) = company.as_str() {
+        assert_eq!(office.read(owner, company).await["name"], said["name"]);
+        let is_new = also.iter().any(|one| one["id"] == company);
+        assert_eq!(said["id"].is_null(), is_new, "{fields}: {said}");
+        assert!(is_new || said["id"] == company, "{fields}: {said}");
+    }
+    said
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn whoever_adds_a_contact_hears_before_which_company_it_gets() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let of = async |email: &str| company_of(&office, json!({ "emails": [email] })).await;
+    let named = |id: &Value, name: &str| json!({ "kind": "company", "id": id, "name": name });
+
+    assert_eq!(of("nora@gmail.com").await, Value::Null, "free mail");
+    let new = of("a@NorthWind.co.uk").await;
+    assert_eq!(new, named(&Value::Null, "Northwind"));
+    let known = of("b@northwind.co.uk").await;
+    assert!(known["id"].is_string(), "{known}");
+    // By the name that the company has now.
+    let berg = json!([company(
+        json!({ "name": "Berg Studio", "domains": ["berg.example"] })
+    )]);
+    let berg = office.save(owner, berg).await["records"][0]["id"].clone();
+    assert_eq!(of("a@berg.example").await, named(&berg, "Berg Studio"));
+    let nobody = json!({ "emails": ["c@berg.example"], "companies": [] });
+    assert_eq!(company_of(&office, nobody).await, Value::Null);
+    // In the trash it has no domain, so the next one of there gets a new company.
+    let trash = json!([{ "kind": "company", "id": berg, "trash": true }]);
+    office.save(owner, trash).await;
+    assert_eq!(of("d@berg.example").await, named(&Value::Null, "Berg"));
+
+    sqlx::query!(
+        "INSERT INTO crm_settings (workspace_id, creates_companies) VALUES ($1, false)",
+        office.business.workspace,
+    )
+    .execute(office.db.pool().unwrap())
+    .await
+    .unwrap();
+    assert_eq!(of("a@lind.example").await, Value::Null);
+    assert_eq!(of("e@northwind.co.uk").await, known);
+}
+
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn nobody_brings_a_company_who_should_not() {

@@ -2266,6 +2266,12 @@ export interface components {
         } | {
             folder: components["schemas"]["Folder"];
         };
+        LinksTo: {
+            /** @description None if the save would add them. */
+            id?: string | null;
+            kind: string;
+            name: string;
+        };
         /** @description Which list, and from where. */
         ListRecords: {
             /** @description What `next` was in the answer before. None for the beginning. */
@@ -2833,6 +2839,7 @@ export interface components {
             because: components["schemas"]["SimilarBecause"][];
         };
         SimilarRecords: {
+            links_to?: components["schemas"]["LinksTo"] | null;
             /** @description Only those that somebody is like. */
             similar: components["schemas"]["Similar"][];
         };

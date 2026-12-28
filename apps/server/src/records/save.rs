@@ -558,7 +558,7 @@ fn place(of: &Description) -> Field {
 
 /// The field, the kind and the domain of whom a new record is linked to. None if somebody said to
 /// whom, or that it is nobody. The main address counts, or else the first that says a domain.
-fn whom_it_brings(
+pub(super) fn whom_it_brings(
     all: &[Description],
     given: &Map<String, Value>,
     added: &Fields,
@@ -1221,6 +1221,29 @@ fn join_domain(all: &[Description], before: &Fields, after: &mut Fields) {
     }
 }
 
+/// Whom a new record is linked to by the domain of its address.
+pub(super) enum Whom {
+    There(Uuid),
+    /// Nobody has the domain yet, and this is what they would say.
+    New(Fields),
+}
+
+/// `holder` has the domain now. `may` says whether somebody new can be made of this kind here.
+/// Nobody if somebody of another kind has it.
+pub(super) fn whom(
+    kind: &'static dyn Kind,
+    written: &str,
+    by: &Fields,
+    holder: Option<&(String, Uuid)>,
+    may: bool,
+) -> Option<Whom> {
+    match holder {
+        Some((of, id)) => (of == kind.name()).then_some(Whom::There(*id)),
+        None if may => kind.brought(written, by).map(Whom::New),
+        None => None,
+    }
+}
+
 /// Link new records to whoever has their domain, and make those that nobody is yet.
 fn link(
     places: usize,
@@ -1235,43 +1258,37 @@ fn link(
             continue;
         };
         let domain = ("domain".to_owned(), brings.domain.clone());
-        let new = |also: &[Done]| {
-            let may = found.brought.contains(brings.kind.name());
-            let fields = brings.kind.brought(&brings.written, &draft.after);
-            let fields = fields.filter(|_| may).map(|mut fields| {
+        let may = found.brought.contains(brings.kind.name());
+        let holder = holders.get(&domain);
+        let id = match whom(brings.kind, &brings.written, &draft.after, holder, may) {
+            None => continue,
+            Some(Whom::There(id)) => id,
+            Some(Whom::New(mut fields)) => {
                 join_domain(brings.kind.fields(), &Fields::new(), &mut fields);
                 // Whoever adds the one adds the other. The kind says everything else.
                 let made = brings.kind.fields().iter().filter(|of| of.made);
                 start(made, &Map::new(), actor, &mut fields);
-                fields
-            });
-            fields.map(|fields| Done {
-                at: places + also.len(),
-                kind: brings.kind,
-                happens: Happens::Added,
-                record: Loaded {
-                    id: brings.id,
-                    version: 1,
-                    trashed_at: None,
-                    fields,
-                },
-                replaced: Vec::new(),
-            })
+                holders.insert(domain, (brings.kind.name().to_owned(), brings.id));
+                also.push(Done {
+                    at: places + also.len(),
+                    kind: brings.kind,
+                    happens: Happens::Added,
+                    record: Loaded {
+                        id: brings.id,
+                        version: 1,
+                        trashed_at: None,
+                        fields,
+                    },
+                    replaced: Vec::new(),
+                });
+                brings.id
+            }
         };
-        if !holders.contains_key(&domain)
-            && let Some(done) = new(&also)
-        {
-            holders.insert(domain.clone(), (brings.kind.name().to_owned(), brings.id));
-            also.push(done);
-        }
-        let holder = holders.get(&domain);
-        if let Some((_, id)) = holder.filter(|(kind, _)| kind == brings.kind.name()) {
-            let place = Field {
-                name: brings.field.name.clone(),
-                key: id.to_string(),
-            };
-            draft.after.insert(place, json!({ "id": id }));
-        }
+        let place = Field {
+            name: brings.field.name.clone(),
+            key: id.to_string(),
+        };
+        draft.after.insert(place, json!({ "id": id }));
     }
     also
 }

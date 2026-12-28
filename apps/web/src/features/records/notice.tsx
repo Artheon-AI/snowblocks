@@ -8,7 +8,7 @@ export const needsYou = ({ state }: Cell) =>
   state === "conflict" || state === "refused" || state === "unknown";
 
 /** What is wrong with a value that the server refused. */
-function invalid(is: FieldType) {
+export function invalid(is: FieldType) {
   switch (is.type) {
     case "text":
       return `This does not fit. ${is.longest.toLocaleString("en")} characters are the most.`;

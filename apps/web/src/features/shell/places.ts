@@ -1,6 +1,7 @@
 import { BookOpen, ContactRound, Flag, Home, Keyboard } from "lucide-react";
 
-import type { Place } from "@/lib/place";
+import { recordKinds } from "@/features/crm/kinds";
+import { recordIn, type Place } from "@/lib/place";
 
 /** Pages every workspace has. Blocks are places too, described by their own records. */
 export const places = {
@@ -35,10 +36,18 @@ export type Section = { title: string; pages: readonly (keyof typeof places)[] }
 export const help: Section = { title: "Help", pages: ["help", "shortcuts"] };
 export const crm: Section = { title: "CRM", pages: ["crm-contacts"] };
 const sections = [crm, help];
-export function sectionOf(place: Place) {
+/** The section of a page, and the page of it that a place belongs to. */
+export function sectionOf(
+  place: Place,
+): { section: Section; title: string; page?: keyof typeof places } | undefined {
+  const record = recordIn(place);
+  if (record) {
+    const { many, page } = recordKinds[record.kind];
+    return { section: crm, title: many, ...(page && { page }) };
+  }
   for (const section of sections) {
     const page = section.pages.find((one) => one === place);
-    if (page) return { section, title: places[page].title };
+    if (page) return { section, page, title: places[page].title };
   }
   return undefined;
 }

@@ -22,7 +22,7 @@ import { BlockSettings } from "@/features/blocks/block-settings";
 import { EditBlock } from "@/features/blocks/edit-block";
 import { UnsavedEdits } from "@/features/blocks/unsaved-edits";
 import { useBlocks } from "@/features/blocks/use-blocks";
-import { ContactsPage } from "@/features/crm/contacts-page";
+import { CrmPage, type Trails } from "@/features/crm/crm-page";
 import { CrmSettings } from "@/features/crm/crm-settings";
 import { kinds } from "@/features/crm/kinds";
 import type { Arrange } from "@/features/rail/arrange";
@@ -30,7 +30,6 @@ import { FolderSettings } from "@/features/rail/folder-settings";
 import { Rail } from "@/features/rail/rail";
 import { TakenOffNotice } from "@/features/rail/taken-off";
 import { useArranging } from "@/features/rail/use-arranging";
-import { RecordsProvider } from "@/features/records/source";
 import { useNavigation } from "@/features/tabs/use-navigation";
 import { Invite } from "@/features/team/invite";
 import type { TeamProps } from "@/features/team/types";
@@ -42,7 +41,7 @@ import { saveId } from "@/lib/browser-id";
 import { focusClicked, useHeldFocus } from "@/lib/focus";
 import { useNarrow } from "@/lib/narrow";
 import { blockIn } from "@/lib/place";
-import { addTitle, editsRecords, managesBlock, managesTeam, sharesBlock } from "@/lib/roles";
+import { addTitle, managesBlock, managesTeam, sharesBlock } from "@/lib/roles";
 import { useUpdating } from "@/lib/updating";
 import { cn } from "@/lib/utils";
 import { inForm } from "@/sync/edits";
@@ -59,7 +58,7 @@ import { OwnerNotice } from "./owner-notice";
 import { PageList, ResizeHandle, ShowStart } from "./page-list";
 import { PhoneMenu } from "./phone-menu";
 import { PhoneTabs } from "./phone-tabs";
-import { help, sectionOf, type Section } from "./places";
+import { crm, help, sectionOf, type Section } from "./places";
 import { isQuestion, Questions } from "./questions";
 import { SearchWindow } from "./search-window";
 import { SettingsWindow, type SettingsPage } from "./settings-window";
@@ -131,6 +130,7 @@ export default function Station({
   const renaming = useRenaming(list);
   const [before] = useState(() => device.current.places);
   const nav = useNavigation(actor, current, list, before);
+  const [trails] = useState<Trails>(() => new Map());
   const home = nav.tab.place === "home";
   const block = blockIn(nav.tab.place);
   const starting = nav.tab.place === "start";
@@ -156,7 +156,7 @@ export default function Station({
   const pick: typeof nav.go = (place, separate) => {
     hide();
     // The menu of a phone opens everything in the same tab.
-    nav.go(place, separate && !(visible && windowName === "menu"));
+    return nav.go(place, separate && !(visible && windowName === "menu"));
   };
   function search() {
     openedBy(document.activeElement);
@@ -373,6 +373,7 @@ export default function Station({
                 add={rail.add}
                 name={current.name}
                 recent={nav.recent}
+                names={nav.names}
               />
             ) : starting ? (
               <StartPage
@@ -387,15 +388,8 @@ export default function Station({
                   open(how);
                 }}
               />
-            ) : nav.tab.place === "crm-contacts" ? (
-              list.records && (
-                <RecordsProvider
-                  {...{ people, records: list.records }}
-                  canEdit={editsRecords(current.role)}
-                >
-                  <ContactsPage />
-                </RecordsProvider>
-              )
+            ) : section?.section === crm ? (
+              <CrmPage {...{ people, nav, trails }} records={list.records} />
             ) : (
               <HelpPage shortcuts={nav.tab.place === "shortcuts"} role={current.role} />
             )}

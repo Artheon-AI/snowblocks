@@ -4,6 +4,7 @@ import { contacts } from "../src/features/crm/contacts";
 import { columnOf } from "../src/sync/records/columns";
 import { createRecords } from "../src/sync/records/records";
 import type {
+  SimilarRecord,
   Change,
   EditField,
   Field,
@@ -116,6 +117,8 @@ function page(count = 3) {
     history.set(id, [entry, ...(history.get(id) ?? [])]);
     return { version, revision, mark: mark() };
   }
+  /** Whom the server finds by a name that is not in the first rows of the list. */
+  const alike: SimilarRecord[] = [];
   const requests: Requests = {
     list: (_, cursor) => {
       asked.list++;
@@ -151,7 +154,8 @@ function page(count = 3) {
       return answer(history.get(id) ?? []);
     },
     fields: () => Promise.resolve(fields),
-    called: () => answer([]),
+    similar: () => answer({ similar: [{ id: null, records: alike }], links_to: null }),
+    add: () => answer(undefined),
   };
   const heard = { woken: 0, restored: 0, unsaved: 0 };
   const records = createRecords([contacts], requests, {
@@ -164,7 +168,7 @@ function page(count = 3) {
   });
   const at = (id: string, column = "name") => ({ kind: "contact", id, column });
   return {
-    ...{ asked, heard, records, at },
+    ...{ alike, asked, heard, records, at },
     list: records.list({ kind: "contact" }),
     open: async () => {
       records.list({ kind: "contact" }).show();
@@ -316,7 +320,8 @@ test("a company that changes is read again while one of its contacts is in sight
         history: unused,
         list: unused,
         fields: unused,
-        called: unused,
+        similar: unused,
+        add: unused,
       },
       read: (ids) => {
         asked.push(ids);
@@ -643,4 +648,15 @@ test("a space at the end of what is there stays while somebody goes on typing", 
   p.other("id-0", "main_email", "ada@new.example");
   await p.news();
   expect(cell()).toEqual({ text: "ada@new.example", saved: "ada@new.example" });
+});
+
+test("nobody can choose a record in the trash", async () => {
+  const p = page(60);
+  const like = (id: string) => ({ ...{ kind: "contact", id, name: "Same" }, because: ["name"] });
+  p.alike.push(
+    like("id-58") as SimilarRecord,
+    { ...like("id-59"), trashed_at: "2026-12-28T10:00:00.000Z" } as SimilarRecord,
+  );
+  const found = await p.records.find("contact", "Same");
+  expect(found?.found.map(({ id }) => id)).toEqual(["id-58"]);
 });

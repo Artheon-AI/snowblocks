@@ -206,6 +206,7 @@ export async function apart(
         ]);
         if (shown !== wanted) await delay(25);
       }
+      const called = (await contactsOf(place)).records.map(({ name }) => name);
       const names = fresh.blocks.map((b) => b.name).toSorted();
       const personal = fresh.blocks.filter((b) => b.personal).length;
       const marks = await c.page.locator('nav [aria-label$=", personal"]:visible').count();
@@ -214,7 +215,10 @@ export async function apart(
       const block = open && fresh.blocks.find((b) => b.destination === open.destination);
       if (open) assert.equal(open.name, block?.name, `${c.who} has another page open`);
       for (const tab of tabs)
-        assert(["Home", "Contacts", ...names].includes(tab), `${c.who} has a tab ${tab}`);
+        assert(
+          ["Home", "Contacts", ...names, ...called].includes(tab),
+          `${c.who} has a tab ${tab}`,
+        );
       await c.drawer();
       await c.contacts.open();
       const contacts = await contactsOf(place);
@@ -225,6 +229,10 @@ export async function apart(
         assert(waited < 5000, `${c.who} sees the contacts ${now} and not ${people}`);
         await delay(25);
       }
+      // One contact has the same ID in every business.
+      const own = contacts.records.find(({ id }) => id === ida)!.name;
+      await c.contacts.cell(ida).getByRole("link", { name: "Open" }).press("Enter");
+      await c.page.locator("#sheet h2").getByText(own, { exact: true }).waitFor();
       if (block) await c.open(block.block_id);
       if (c.phone) return;
       const { button, page } = c;
@@ -236,7 +244,7 @@ export async function apart(
         assert(cards.length > 0, `${c.who} has no recent places`);
         for (const card of cards)
           assert(
-            ["Contacts", ...names].some((name) => card.includes(name)),
+            ["Contacts", own, ...names].some((name) => card.includes(name)),
             `${c.who} visited ${card}`,
           );
       }
@@ -377,6 +385,11 @@ export async function apart(
       for (const [where, text] of Object.entries(all))
         for (const secret of c.never)
           assert(!text.includes(secret), `${c.who} got ${secret} in ${where}`);
+      // A tab and a recent place keep which record it is, and never what it is called.
+      for (const where of ["its storage", "its tab"] as const) {
+        const name = /(Ida|Mine|Theirs) /.exec(all[where]);
+        assert(!name, `${c.who} keeps the name of a contact in ${where}`);
+      }
     }
     async function enter(next: Step) {
       step = next;

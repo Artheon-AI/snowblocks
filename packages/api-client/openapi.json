@@ -9537,6 +9537,33 @@
         ],
         "description": "A block by its ID, or a folder of blocks."
       },
+      "LinksTo": {
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "domain"
+        ],
+        "properties": {
+          "domain": {
+            "type": "string",
+            "description": "By which they are found, or which the new one gets."
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "None if the save would add them."
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "ListRecords": {
         "type": "object",
         "description": "Which list, and from where.",
@@ -11272,6 +11299,17 @@
           "similar"
         ],
         "properties": {
+          "links_to": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LinksTo",
+                "description": "Whom a save would link the draft to by its address, such as the company of a contact."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "similar": {
             "type": "array",
             "items": {

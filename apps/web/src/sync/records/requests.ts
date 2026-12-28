@@ -69,14 +69,31 @@ export function requestsOf(
       );
       return described?.fields;
     },
-    async called(kind, name) {
-      const found = await reading(
+    similar: (kind, add) =>
+      reading(
         client.POST("/api/workspaces/{workspace_id}/records/similar", {
           ...options(10_000),
-          body: { workspace, draft: { kind, add: { name } } },
+          body: { workspace, draft: { kind, add } },
         }),
-      );
-      return found?.similar.flatMap(({ records }) => records.map(({ id }) => id));
+      ),
+    async add(operation_id, records) {
+      try {
+        const answer = await client.POST("/api/workspaces/{workspace_id}/records/save", {
+          ...options(15_000),
+          body: { workspace, operation_id, records },
+        });
+        // Something new always has a revision.
+        if (answer.data)
+          return { ...answer.data, revision: answer.data.revision!, mark: answer.data.mark! };
+        const problem = knownRefusal(answer);
+        if (!problem) return undefined;
+        const problems = answer.error && "problems" in answer.error ? answer.error.problems : [];
+        if (!problems.length) refused();
+        return { problem, problems };
+      } catch {
+        // Nobody answered.
+        return undefined;
+      }
     },
     async save(operation_id, kind, id, edit) {
       try {

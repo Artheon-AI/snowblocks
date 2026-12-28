@@ -55,6 +55,14 @@ const groups: { title: string; rows: [string, ComponentProps<typeof Keys>][] }[]
     ],
   },
   {
+    title: "In the CRM",
+    rows: [
+      ["New contact, in the table", { keys: ["N"] }],
+      ["Next in the list, on a page", { keys: ["J"] }],
+      ["Previous in the list, on a page", { keys: ["K"] }],
+    ],
+  },
+  {
     title: "On a tab",
     rows: [
       ["Go to the tab beside it", { keys: ["←", "→"], between: "or" }],

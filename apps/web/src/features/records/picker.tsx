@@ -1,5 +1,12 @@
 import { ChevronDown } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type KeyboardEvent,
+} from "react";
 
 import { called, PersonPicture } from "@/components/person";
 import { ComboboxList, ComboboxRoot, ComboboxTrigger, type Item } from "@/components/ui/combobox";
@@ -21,12 +28,12 @@ type Offer = {
 };
 
 /** Everything that this field can say, as far as it is known here. */
-function useOffer(is: FieldType, text: string, taken: string[]): Offer {
+function useOffer(is: FieldType, text: string, taken: string[], isOpen: boolean): Offer {
   const { records, members } = useSource();
   const kind = is.type === "link" ? is.kind : undefined;
   const [answer, setAnswer] = useState<Awaited<ReturnType<typeof records.find>> | "asked">("asked");
   useEffect(() => {
-    if (!kind) return;
+    if (!kind || !isOpen) return;
     let isLate = false;
     const timer = setTimeout(
       () => void records.find(kind, text).then((found) => isLate || setAnswer(found)),
@@ -36,7 +43,7 @@ function useOffer(is: FieldType, text: string, taken: string[]): Offer {
       isLate = true;
       clearTimeout(timer);
     };
-  }, [records, kind, text]);
+  }, [records, kind, text, isOpen]);
   return useMemo(() => {
     if (is.type === "choice")
       return {
@@ -64,36 +71,52 @@ function useOffer(is: FieldType, text: string, taken: string[]): Offer {
   }, [is, members, answer, taken]);
 }
 
-/** Chooses an option, a person or another record. What somebody chooses is saved at once. */
-export function Picker({ at, label, place, typed = "", leave, controlRef }: EditorProps) {
+const none: string[] = [];
+/** Chooses an option, a person or another record. */
+export function Choice({
+  is,
+  label,
+  now,
+  nothing,
+  taken = none,
+  typed = "",
+  startsOpen = false,
+  choose,
+  closed,
+  onKeyDown,
+  onListKeyDown,
+  className,
+  children,
+  ...trigger
+}: {
+  is: FieldType;
+  label: string;
+  /** What is chosen, or empty. */
+  now: string;
+  /** What choosing nothing is called. Without it something has to be chosen. */
+  nothing?: string | undefined;
+  /** These are chosen elsewhere already. */
+  taken?: string[];
+  /** The first letters of the search. */
+  typed?: string;
+  startsOpen?: boolean;
+  choose: (value: string) => void;
+  /** The list went without a choice. */
+  closed?: (how: "away" | "escape" | "other") => void;
+  onListKeyDown?: (event: KeyboardEvent) => void;
+} & Omit<ComponentProps<typeof ComboboxTrigger>, "aria-label" | "className" | "is"> & {
+    className: string;
+  }) {
   const source = useSource();
-  const { records } = source;
-  const column = records.column(at)!;
-  const { is, needed, of } = column;
-  const saved = useCell(records, at).text;
-  const now = useShown(is, saved);
-  const seen = useSeen(records, at.id);
   const [text, setText] = useState(typed);
-  // Whoever has a company already sees all of them first, with their job titles.
-  const [isOpen, setOpen] = useState(!(of && !column.isOne && now) || !!typed);
-  const trigger = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (controlRef) controlRef.current = trigger.current;
-  }, [controlRef]);
-  const taken = useMemo(
-    () => (of && seen ? textsOf(seen, of).filter((one) => one !== now) : []),
-    [of, seen, now],
-  );
-  const { items, status } = useOffer(is, text, taken);
-  const nothing: Item[] =
-    needed || !now || text
-      ? []
-      : [{ value: "", label: is.type === "person" ? "Nobody" : "Leave empty" }];
+  const [isOpen, setOpen] = useState(startsOpen);
+  const { items, status } = useOffer(is, text, taken, isOpen);
+  const empty: Item[] = nothing && !text ? [{ value: "", label: nothing }] : [];
   const isLink = is.type === "link";
   const chosen = now ? { value: now, label: wordsOf(source, is, now) } : null;
   return (
     <ComboboxRoot
-      items={[...items, ...nothing]}
+      items={[...items, ...empty]}
       // The server looks for records, and the list here is what it found.
       {...(isLink && { filter: null })}
       value={chosen}
@@ -111,51 +134,25 @@ export function Picker({ at, label, place, typed = "", leave, controlRef }: Edit
         setOpen(open);
         if (open) return setText("");
         if (reason === "item-press") return;
-        // Behind the list are the other companies.
-        if (reason === "escape-key" && of && !column.isOne && now) return;
-        leave(reason === "outside-press" || reason === "focus-out" ? "away" : "here");
+        const isAway = reason === "outside-press" || reason === "focus-out";
+        closed?.(isAway ? "away" : reason === "escape-key" ? "escape" : "other");
       }}
-      onValueChange={(next: Item | null) => {
-        if (next && next.value !== now) {
-          if (saved && !now && column.main) {
-            // The main one is in the trash and keeps its link, so this one goes beside it.
-            records.set({ ...at, column: cellOf.added(of!) }, next.value);
-            records.set({ ...at, column: cellOf.chosen(column.main) }, next.value);
-          } else records.set(at, next.value);
-        }
-        leave("here");
-      }}
+      onValueChange={(next: Item | null) => choose(next ? next.value : now)}
     >
       <ComboboxTrigger
-        ref={trigger}
-        autoFocus
         aria-label={label}
         onKeyDown={(event) => {
-          if (event.key === "Escape") leave("here");
-          else if (event.key === "Tab" && place === "cell") {
-            event.preventDefault();
-            leave(event.shiftKey ? "left" : "right");
-          } else if (
-            event.key.length === 1 &&
-            event.key !== " " &&
-            !event.metaKey &&
-            !event.ctrlKey
-          ) {
-            event.preventDefault();
-            setText(event.key);
-            setOpen(true);
-          }
+          onKeyDown?.(event);
+          const isLetter = event.key.length === 1 && event.key !== " ";
+          if (event.defaultPrevented || !isLetter || event.metaKey || event.ctrlKey) return;
+          event.preventDefault();
+          setText(event.key);
+          setOpen(true);
         }}
-        className={cn(
-          "flex w-full min-w-0 cursor-pointer items-center gap-2 bg-card text-left",
-          place === "cell"
-            ? "h-full px-(--space-3) outline-none"
-            : "h-(--row-h) rounded-md px-2 outline-2 outline-ring max-sm:h-11",
-        )}
+        className={cn("flex w-full min-w-0 cursor-pointer items-center gap-2 text-left", className)}
+        {...trigger}
       >
-        <span className="flex min-w-0 flex-1">
-          <Value is={is} text={now} />
-        </span>
+        <span className="flex min-w-0 flex-1">{children ?? <Value is={is} text={now} />}</span>
         <ChevronDown aria-hidden className="size-3.5 shrink-0 text-icon" />
       </ComboboxTrigger>
       <ComboboxList
@@ -165,12 +162,67 @@ export function Picker({ at, label, place, typed = "", leave, controlRef }: Edit
         search={isLink ? `Find a ${is.kind}` : `Search ${label.toLowerCase()}`}
         empty={status && !items.length ? "" : undefined}
         status={status}
-        onKeyDown={(event) => {
-          if (event.key !== "Tab") return;
-          event.preventDefault();
-          leave(place === "page" ? "here" : event.shiftKey ? "left" : "right");
-        }}
+        {...(onListKeyDown && { onKeyDown: onListKeyDown })}
       />
     </ComboboxRoot>
+  );
+}
+
+/** Chooses the value of a cell. What somebody chooses is saved at once. */
+export function Picker({ at, label, place, typed = "", leave, controlRef }: EditorProps) {
+  const { records } = useSource();
+  const column = records.column(at)!;
+  const { is, needed, of } = column;
+  const saved = useCell(records, at).text;
+  const now = useShown(is, saved);
+  const seen = useSeen(records, at.id);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (controlRef) controlRef.current = trigger.current;
+  }, [controlRef]);
+  const taken = useMemo(
+    () => (of && seen ? textsOf(seen, of).filter((one) => one !== now) : []),
+    [of, seen, now],
+  );
+  /** Whoever has a company already sees all of them behind the list, with their job titles. */
+  const hasMore = !!of && !column.isOne && !!now;
+  return (
+    <Choice
+      {...{ is, label, now, taken, typed }}
+      ref={trigger}
+      autoFocus
+      startsOpen={!hasMore || !!typed}
+      nothing={needed || !now ? undefined : is.type === "person" ? "Nobody" : "Leave empty"}
+      choose={(next) => {
+        if (next !== now) {
+          if (saved && !now && column.main) {
+            // The main one is in the trash and keeps its link, so this one goes beside it.
+            records.set({ ...at, column: cellOf.added(of!) }, next);
+            records.set({ ...at, column: cellOf.chosen(column.main) }, next);
+          } else records.set(at, next);
+        }
+        leave("here");
+      }}
+      closed={(how) => {
+        if (how !== "escape" || !hasMore) leave(how === "away" ? "away" : "here");
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") leave("here");
+        else if (event.key === "Tab" && place === "cell") {
+          event.preventDefault();
+          leave(event.shiftKey ? "left" : "right");
+        }
+      }}
+      onListKeyDown={(event) => {
+        if (event.key !== "Tab") return;
+        event.preventDefault();
+        leave(place === "page" ? "here" : event.shiftKey ? "left" : "right");
+      }}
+      className={
+        place === "cell"
+          ? "h-full bg-card px-(--space-3) outline-none"
+          : "h-(--row-h) rounded-md bg-card px-2 outline-2 outline-ring max-sm:h-11"
+      }
+    />
   );
 }

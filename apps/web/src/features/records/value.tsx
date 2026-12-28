@@ -1,8 +1,9 @@
 import { OutsideLink } from "@/components/outside";
 import { PersonName, PersonPicture } from "@/components/person";
 import { cn } from "@/lib/utils";
+import type { RecordKind } from "@/lib/place";
 import type { FieldType, Option } from "@/sync/records/types";
-import { useOf } from "@/sync/records/use-records";
+import { NameOf, RecordLink } from "./record-link";
 import { personIn, useSource, wordsOf } from "./source";
 
 export const Dot = ({ option }: { option: Option }) => (
@@ -29,7 +30,7 @@ export function Value({
 }: {
   is: FieldType;
   text: string;
-  /** A web address can be followed. */
+  /** A web address can be followed, and so can another record. */
   links?: boolean;
   /** Nothing is cut off. */
   whole?: boolean;
@@ -60,7 +61,12 @@ export function Value({
       )
     );
   }
-  if (is.type === "link") return <NameOf id={text} className={line} />;
+  if (is.type === "link")
+    return links ? (
+      <RecordLink kind={is.kind as RecordKind} id={text} className={line} />
+    ) : (
+      <NameOf id={text} className={line} />
+    );
   const page = links ? pageOf(is, text) : undefined;
   if (page)
     return (
@@ -79,13 +85,4 @@ export function Value({
       {wordsOf(source, is, text)}
     </span>
   );
-}
-
-/** What another record is called now. */
-function NameOf({ id, className }: { id: string; className: string }) {
-  const { records } = useSource();
-  const name = useOf(records, id, () => records.get(id)?.name);
-  if (name === undefined)
-    return <span aria-label="Loading…" className="skeleton h-3 w-24 rounded-xs" />;
-  return <span className={className}>{name || "No name"}</span>;
 }

@@ -2339,6 +2339,14 @@ export interface components {
         } | {
             folder: components["schemas"]["Folder"];
         };
+        LinksTo: {
+            /** @description By which they are found, or which the new one gets. */
+            domain: string;
+            /** @description None if the save would add them. */
+            id?: string | null;
+            kind: string;
+            name: string;
+        };
         /** @description Which list, and from where. */
         ListRecords: {
             /** @description What `next` was in the answer before. None for the beginning. */
@@ -2914,6 +2922,7 @@ export interface components {
             trashed_at?: string | null;
         };
         SimilarRecords: {
+            links_to?: components["schemas"]["LinksTo"] | null;
             /** @description Only those that somebody is like. */
             similar: components["schemas"]["Similar"][];
         };

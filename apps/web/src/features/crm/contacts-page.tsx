@@ -1,17 +1,26 @@
+import { Plus } from "lucide-react";
 import { useState } from "react";
 
 import { Centred } from "@/components/centred";
 import { Button } from "@/components/ui/button";
 import { needsYou, reasonFor } from "@/features/records/notice";
 import { useSource, wordsOf } from "@/features/records/source";
+import type { RecordKind } from "@/lib/place";
 import type { At } from "@/sync/records/edits";
 import { useCell, useFields, useList, useNeeding } from "@/sync/records/use-records";
 import { contactColumns, contacts } from "./contacts";
 import { Table } from "./table";
+import { useKeys } from "./use-keys";
 
 /** The table of all contacts. */
-export function ContactsPage() {
-  const { records, canEdit } = useSource();
+export function ContactsPage({
+  add,
+}: {
+  /** Missing for whoever only reads. */
+  add: ((kind: RecordKind) => void) | undefined;
+}) {
+  const { records } = useSource();
+  useKeys({ n: add && (() => add("contact")) });
   const { list, count, ids, failed } = useList(records, { kind: contacts.name });
   const { fields, failed: hasNoFields } = useFields(records, contacts.name);
   /** The cell of the table that shows this one, such as that of all addresses for the second. */
@@ -44,6 +53,22 @@ export function ContactsPage() {
     );
   return (
     <>
+      {add && (
+        <div className="flex shrink-0 justify-end gap-2 border-b border-hair px-(--space-4) py-(--space-1-5)">
+          <Button variant="ghost" size="sm" className="max-sm:h-11" onClick={() => add("company")}>
+            New company
+          </Button>
+          <Button
+            size="sm"
+            className="max-sm:h-11"
+            aria-keyshortcuts="N"
+            title="New contact  N"
+            onClick={() => add("contact")}
+          >
+            <Plus aria-hidden /> New contact
+          </Button>
+        </div>
+      )}
       {needing.length > 0 && (
         <section
           aria-label="Not saved"
@@ -66,7 +91,7 @@ export function ContactsPage() {
         <Table kind={contacts.name} columns={contactColumns} asked={asked} label="Contacts" />
       ) : (
         <Centred>
-          <p className="text-text-2">{canEdit ? "No contacts yet" : "Nobody here yet"}</p>
+          <p className="text-text-2">{add ? "No contacts yet" : "Nobody here yet"}</p>
         </Centred>
       )}
       <p

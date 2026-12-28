@@ -1,0 +1,49 @@
+import type { MouseEvent } from "react";
+
+import { recordPlace, type RecordKind } from "@/lib/place";
+import { cn } from "@/lib/utils";
+import { useOf } from "@/sync/records/use-records";
+import { useSource, type Opening } from "./source";
+
+/** What another record is called now. */
+export function NameOf({ id, className }: { id: string; className?: string }) {
+  const { records } = useSource();
+  const name = useOf(records, id, () => records.called(id));
+  if (name === undefined)
+    return <span aria-label="Loading…" className="skeleton h-3 w-24 rounded-xs" />;
+  return <span className={className}>{name}</span>;
+}
+
+/** What makes a link lead to the page of a record. With ⌘ or Ctrl that opens in a tab of its own. */
+export function useRecordLink(kind: RecordKind, id: string, how: Opening = {}) {
+  const { open } = useSource();
+  return {
+    href: `?page=${recordPlace(kind, id)}`,
+    onClick(event: MouseEvent) {
+      event.preventDefault();
+      open(kind, id, { ...how, separate: event.metaKey || event.ctrlKey });
+    },
+  };
+}
+/** Another record by its name, which leads to its page. */
+export function RecordLink({
+  kind,
+  id,
+  className,
+}: {
+  kind: RecordKind;
+  id: string;
+  className?: string;
+}) {
+  return (
+    <a
+      {...useRecordLink(kind, id)}
+      className={cn(
+        "rounded-sm underline decoration-hair-3 underline-offset-[3px] hover:decoration-foreground",
+        className,
+      )}
+    >
+      <NameOf id={id} />
+    </a>
+  );
+}

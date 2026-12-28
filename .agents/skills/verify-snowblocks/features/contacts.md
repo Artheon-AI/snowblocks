@@ -4,12 +4,16 @@ The people and companies a workspace knows. People change them in the table of t
 
 ## Sub-features
 
-- **The table** has a row for each contact with the name and the main address. `+1` beside it counts the others. Companies and the other fields have no screen yet. A cell is changed in place, and everyone else sees it within 1.5 seconds.
+- **The table** has a row for each contact with the name and the main address. `+1` beside it counts the others. The table of companies does not exist yet. A cell is changed in place, and everyone else sees it within 1.5 seconds.
+- **The page of a contact or a company** has every detail, each changed where it stands. A new name shows at once in every tab and on Home. The status of a contact with a company is only shown there, with a link to the company.
+- **A record is a place:** a tab, a recent place, a link for a colleague. A link into another workspace, of the wrong kind or with an ID that never was says **Page unavailable**. `record show` takes the link too.
+- **Previous and next** go through the list from which somebody opened the page, as `2 of 5 in Contacts`. After a reload or from a link they are not there.
 - **Several addresses:** an open address cell has all of them below it. Each is changed by a press on it. **Add another** adds one, and the menu **More for** an address has **Make it the main one**, **Copy** and **Remove**. One that is refused stays there with the reason and **Discard**.
 - **A conflict in a cell** shows what the person typed, what is saved now and who changed it, also while they still type. It stays until they press **Use saved** or **Keep mine**.
 - **Not saved** stands above the table with a button for each cell that waits for its person. It opens the cell.
 - **Holding still:** order and count wait while a cell is selected. Values change all the same.
-- **Adding** a contact or a company with any of its fields, up to 500 at once from JSON. The first address, phone or company is the main one.
+- **The window for adding** takes a name or an address, or for a company a name or a website. While somebody types it says **Already here**, which cannot be added, or **Might be the same**, with the reason. It says which company will be linked or created, with **No company**. A lost answer is asked for again, and nobody is added twice.
+- **Adding in a terminal:** a contact or a company with any of its fields, up to 500 at once from JSON. The first address, phone or company is the main one.
 - **The company of a new contact** is the one with the domain of their address, or a new one. The answer names it under `also`. Free mail, `companies=` and the switch prevent it.
 - **What says who somebody is belongs to one record:** an email address, a LinkedIn profile, a domain. A second one with it is refused, with the ID and the name of the one that has it.
 - **Look-alikes** are added, and the answer lists them under `similar` with the reason, `name` or `phone`.
@@ -31,7 +35,7 @@ The people and companies a workspace knows. People change them in the table of t
 
 ## How to get to it
 
-**CRM** below **Home** in the rail, on a phone behind **Open navigation**. The address ends in `?page=crm-contacts`. Or in a terminal, or through an agent. Contacts are added only there. The switch is under **Settings**, then **CRM**.
+**CRM** below **Home** in the rail, on a phone behind **Open navigation**. The address ends in `?page=crm-contacts`. Or in a terminal, or through an agent. **Open** in the cell with a name leads to the page of that contact, and the address ends in `?page=record-contact-<ID>` then, or `record-company-<ID>`. The page of a company opens from a contact. The switch is under **Settings**, then **CRM**.
 
 ## Commands and tools
 
@@ -62,6 +66,12 @@ The people and companies a workspace knows. People change them in the table of t
 | Save | Enter and then the cell below, Tab and then the next one, or a click elsewhere |
 | Go to the other addresses | Arrow down in an open address cell |
 | Take it back | Esc |
+| Open the page | The link **Open** in the cell with the name, with ⌘ or Ctrl in another tab |
+| Go through the list on a page | J and K, or **Next** and **Previous** |
+| Add somebody | **New contact**, **New company**, or N while no cell is selected |
+| Change a value on a page | The button **Change …**, such as **Change status** |
+
+To see both warnings, press **New contact** in Tidewell as Nora. `zoe lindgren` might be the same, `zoe@nordlys.example` is here already, and `ada@nordlys.example` will be linked to Nordlys.
 
 To see a conflict, open the same cell as Nora and as Félix, type in both and press Enter as Félix. Under Nora's cell stands `Félix Moreau changed this to …`, and the text of Nora is still there. Change it with an agent instead, and it is named with its person. Do the same with Nora offline: their text stays in the cell with an amber dot, and is saved or asked about once Nora is back. Mia is a Viewer and can select a cell but not type in it.
 
@@ -162,4 +172,5 @@ For a run, sign a terminal in as [Command line](command-line.md) says and let an
 - With `--as` the entry says `browser` and names no agent, also when an agent types it. Only a terminal that a person signed in says which agent is at work.
 - Without `--version` an edit is compared with what the command read a moment before. It then replaces what somebody else saved since the person looked.
 - What a field with several values says comes sorted and not with the main one first.
+- A new contact without a name is the last one in the table.
 - An edit that changes nothing succeeds, has nothing under `replaced` and leaves no entry.

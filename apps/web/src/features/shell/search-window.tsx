@@ -106,7 +106,7 @@ export function SearchWindow({
       ] as const
     ).map((place) => ({
       ...go(place),
-      ...placeLook(place, undefined),
+      ...placeLook(place, undefined, new Map()),
       kind: "Page",
       description: places[place].description,
     })),

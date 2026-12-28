@@ -10,7 +10,7 @@ use uuid::Uuid;
 use super::field::{Type, find as described};
 use super::kind::{Fields, Kind, Kinds, Loaded, find};
 use super::list::Reading;
-use super::save::{Holder, Identity, added, identified};
+use super::save::{Holder, Identity, Whom, added, identified, join_domain, whom, whom_it_brings};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, WorkspaceContext, id};
 
@@ -43,6 +43,19 @@ pub(crate) struct Draft {
 pub(crate) struct Found {
     /// Only those that somebody is like.
     similar: Vec<Similar>,
+    /// Whom a save would link the draft to by its address, such as the company of a contact.
+    links_to: Option<LinksTo>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct LinksTo {
+    kind: &'static str,
+    /// None if the save would add them.
+    #[schema(value_type = Option<String>)]
+    id: Option<Uuid>,
+    name: String,
+    /// By which they are found, or which the new one gets.
+    domain: String,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -116,16 +129,26 @@ pub(super) async fn similar(
     token: &str,
 ) -> Result<Found, Failure> {
     let mut reading = Reading::open(db, &input.workspace, token).await?;
+    let mut links_to = None;
     let mut asked = match (input.draft, input.ids) {
         (Some(draft), None) => {
             let kind = find(kinds, &draft.kind).ok_or(Failure::InvalidRequest)?;
             let shape = Shape::read(reading.write.db(), kinds, reading.workspace).await?;
+            let mut fields = added(shape.of(kind), &draft.add, &mut Vec::new());
+            // A company with only a website gets its name from that.
+            join_domain(shape.of(kind), &Fields::new(), &mut fields);
+            kind.settle(&Fields::new(), &mut fields);
             let record = Loaded {
                 id: Uuid::nil(),
                 version: 0,
                 trashed_at: None,
-                fields: added(shape.of(kind), &draft.add, &mut Vec::new()),
+                fields,
             };
+            let brings = whom_it_brings(shape.of(kind), &draft.add, &record.fields);
+            if let Some((_, of, domain, written)) = brings {
+                let of = find(kinds, of).ok_or(Failure::Unavailable)?;
+                links_to = would_link(&mut reading, of, &domain, &written, &record.fields).await?;
+            }
             vec![(kind, record)]
         }
         (None, Some(ids)) if ids.len() <= MOST => {
@@ -179,7 +202,43 @@ pub(super) async fn similar(
             records,
         });
     }
-    Ok(Found { similar })
+    Ok(Found { similar, links_to })
+}
+
+/// The save decides it with the same function, when it is there.
+async fn would_link(
+    reading: &mut Reading,
+    kind: &'static dyn Kind,
+    domain: &str,
+    written: &str,
+    by: &Fields,
+) -> Result<Option<LinksTo>, Failure> {
+    let workspace = reading.workspace;
+    let holder = sqlx::query!(
+        "SELECT kind, record_id FROM identities
+        WHERE workspace_id = $1 AND type = 'domain' AND key = $2 AND NOT trashed",
+        workspace,
+        domain,
+    )
+    .fetch_optional(reading.write.db())
+    .await?;
+    let holder = holder.map(|row| (row.kind, row.record_id));
+    let may = kind.is_brought(reading.write.db(), workspace).await?;
+    let (id, fields) = match whom(kind, written, by, holder.as_ref(), may) {
+        None => return Ok(None),
+        Some(Whom::New(fields)) => (None, fields),
+        Some(Whom::There(id)) => {
+            let there = kind.load(reading.write.db(), workspace, &[id]).await?;
+            let there = there.into_iter().next().ok_or(Failure::Unavailable)?;
+            (Some(id), there.fields)
+        }
+    };
+    Ok(Some(LinksTo {
+        kind: kind.name(),
+        id,
+        name: kind.title(&fields),
+        domain: written.to_owned(),
+    }))
 }
 
 async fn by_identity(reading: &mut Reading, asked: &mut [Asked]) -> Result<(), Failure> {

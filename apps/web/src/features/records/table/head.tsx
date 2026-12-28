@@ -1,6 +1,13 @@
 import { Menu } from "@base-ui/react/menu";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, EyeOff } from "lucide-react";
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, EyeOff, ListFilter } from "lucide-react";
+import {
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 
 import { MenuItem, MenuRule, menuSurface } from "@/components/menu";
 import { useSource } from "@/features/records/source";
@@ -18,6 +25,8 @@ export function Headings({
   arrange,
   pull,
   opened,
+  filter,
+  lead,
   style,
 }: {
   kind: string;
@@ -28,6 +37,10 @@ export function Headings({
   pull: (column?: Shown) => void;
   /** Whether a menu is open. */
   opened: (is: boolean) => void;
+  /** A new condition about this field. */
+  filter: (field: string) => void;
+  /** Stands before the names. */
+  lead?: ReactNode;
   style: CSSProperties;
 }) {
   const row = useRef<HTMLDivElement>(null);
@@ -35,7 +48,7 @@ export function Headings({
   const [current, setCurrent] = useState(0);
   /** The gap in which the one that is being dragged would land. */
   const [gap, setGap] = useState<number>();
-  const headings = () => [...row.current!.children] as HTMLElement[];
+  const headings = () => [...row.current!.querySelectorAll<HTMLElement>("[data-column]")];
   /** The gap that is nearest to the pointer. The name stays first. */
   function gapAt(x: number) {
     const boxes = headings().map((one) => one.getBoundingClientRect());
@@ -72,11 +85,13 @@ export function Headings({
       style={style}
       className="sticky top-0 z-20 grid h-(--line-h) grid-cols-(--cols) border-b border-hair bg-panel text-xs font-medium text-text-2"
     >
+      {lead}
       {columns.map((column, at) => (
         <Heading
           key={column.name}
-          {...{ kind, column, sort, opened, pull }}
+          {...{ kind, column, sort, opened, pull, filter }}
           place={at}
+          hasLead={!!lead}
           count={columns.length}
           line={gap === at ? "before" : gap === columns.length && at === gap - 1 ? "after" : ""}
           isStop={at === Math.min(current, columns.length - 1)}
@@ -119,6 +134,8 @@ function Heading({
   hide,
   pull,
   opened,
+  filter,
+  hasLead,
   onKeyDown,
 }: {
   kind: string;
@@ -137,17 +154,21 @@ function Heading({
   hide: () => void;
   pull: (column?: Shown) => void;
   opened: (is: boolean) => void;
+  filter: (field: string) => void;
+  hasLead: boolean;
   onKeyDown: (event: KeyboardEvent) => void;
 }) {
   const { records } = useSource();
-  const { label, is, by } = records.column({ kind, column: name })!;
+  const { label, is, by, asks } = records.column({ kind, column: name })!;
   const [isOpen, setOpen] = useState(false);
   const isName = place === 0;
   const isSorted = (sort?.field ?? "name") === by;
   const [up, down] = sortWords(is);
   const press = useRef({ x: 0, isMoved: false, wasOpen: false });
   const pulled = useRef({ x: 0, width: 0 });
+  const isFiltering = useRef(false);
   const change = (open: boolean) => {
+    if (open) isFiltering.current = false;
     setOpen(open);
     opened(open);
   };
@@ -157,11 +178,12 @@ function Heading({
   return (
     <div
       role="columnheader"
-      aria-colindex={place + 1}
+      data-column=""
+      aria-colindex={place + (hasLead ? 2 : 1)}
       aria-sort={isSorted ? (sort?.descending ? "descending" : "ascending") : undefined}
       className={cn(
         "group/head relative flex min-w-0 border-r border-hair",
-        isName && "left-0 z-10 bg-panel sm:sticky",
+        isName && "left-(--lead) z-10 bg-panel sm:sticky",
         line &&
           "before:absolute before:inset-y-0 before:z-20 before:w-0.5 before:bg-ring before:content-['']",
         line === "before" && "before:-left-0.5",
@@ -204,16 +226,28 @@ function Heading({
         </Menu.Trigger>
         <Menu.Portal>
           <Menu.Positioner align="start" sideOffset={4} collisionPadding={8} className="z-50">
-            <Menu.Popup className={menuSurface}>
+            <Menu.Popup
+              className={menuSurface}
+              // The filter asks for its value then.
+              finalFocus={() => !isFiltering.current}
+            >
               <MenuItem onClick={() => sortBy(false, by)}>
                 <ArrowUp aria-hidden /> {up}
               </MenuItem>
               <MenuItem onClick={() => sortBy(true, by)}>
                 <ArrowDown aria-hidden /> {down}
               </MenuItem>
+              <MenuRule />
+              <MenuItem
+                onClick={() => {
+                  isFiltering.current = true;
+                  filter(asks);
+                }}
+              >
+                <ListFilter aria-hidden /> Filter
+              </MenuItem>
               {!isName && (
                 <>
-                  <MenuRule />
                   <MenuItem disabled={place === 1} onClick={() => move(-1)}>
                     <ArrowLeft aria-hidden /> Move left
                   </MenuItem>

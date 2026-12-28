@@ -4,6 +4,7 @@ import { useCallback, useLayoutEffect, useRef, useState, type ComponentProps } f
 
 import { Scrim } from "@/components/window";
 import { RecordsProvider, useSource, type Opening } from "@/features/records/source";
+import { useAsked, type Views } from "@/features/records/table/views";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { TeamProps } from "@/features/team/types";
 import { recordIn, recordPlace, type RecordKind } from "@/lib/place";
@@ -25,12 +26,14 @@ export function CrmPage({
   people,
   nav,
   trails,
+  views,
 }: {
   /** Missing until this membership has its records. */
   records: RecordsOfPage | undefined;
   people: TeamProps;
   nav: Navigation;
   trails: Trails;
+  views: Views;
 }) {
   const latest = useRef(nav);
   useLayoutEffect(() => void (latest.current = nav));
@@ -48,7 +51,7 @@ export function CrmPage({
   return (
     <RecordsProvider {...{ people, records, open }} canEdit={editsRecords(people.workspace.role)}>
       <Toast.Provider>
-        <Pages {...{ record, kind, nav }} trail={trails.get(nav.active)} />
+        <Pages {...{ record, kind, nav, views }} trail={trails.get(nav.active)} />
         <AddedMessages />
       </Toast.Provider>
     </RecordsProvider>
@@ -67,11 +70,13 @@ type Adding = {
 function Pages({
   record,
   nav,
+  views,
   kind: shown,
   trail,
 }: {
   record: ReturnType<typeof recordIn>;
   nav: Navigation;
+  views: Views;
   /** The kind of the table, where no record is open. */
   kind: RecordKind;
   trail: ComponentProps<typeof RecordPage>["trail"];
@@ -82,6 +87,8 @@ function Pages({
   /** Each time it is a new window. One that still fades out is saving, and would stay locked. */
   const [opened, setOpened] = useState(0);
   const said = useAdded();
+  const tab = nav.active;
+  const asked = useAsked(views, tab, shown);
   const wasAdded = useRef(false);
   const add = (next: Adding) => {
     wasAdded.current = false;
@@ -99,10 +106,15 @@ function Pages({
         />
       ) : (
         <RecordsPage
-          key={shown}
+          // Each tab looks for something else.
+          key={`${tab} ${shown}`}
           kind={shown}
           layout={nav.tables[shown]}
           arrange={(change) => nav.arrange(shown, change)}
+          asked={asked}
+          ask={(change) => views.ask(tab, shown, change)}
+          start={views.spot(tab, shown)}
+          leave={(spot) => views.leave(tab, shown, spot)}
           add={canEdit ? (added) => add({ kind: shown, added }) : undefined}
         />
       )}

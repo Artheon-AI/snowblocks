@@ -59,6 +59,11 @@ function Rows({ columns }: { columns: { name: string; width: number }[] }) {
       sort={undefined}
       arrange={() => {}}
       asked={undefined}
+      begun={undefined}
+      ticks={undefined}
+      filter={() => {}}
+      start={undefined}
+      leave={() => {}}
       label="Contacts"
     />
   );

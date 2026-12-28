@@ -6,6 +6,7 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent,
+  type MouseEvent,
 } from "react";
 import { flushSync } from "react-dom";
 
@@ -13,6 +14,7 @@ import { isLeft, type Leaving } from "@/features/records/leaving";
 import { chooseIn } from "@/features/records/picker";
 import { useSource, wordsOf } from "@/features/records/source";
 import { linkedFrom, wayOf } from "@/features/records/way";
+import { continueHere } from "@/lib/focus";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
@@ -23,8 +25,16 @@ import { copied, OWN, pasted, theOne } from "./clipboard";
 import { Headings } from "./head";
 import { actOf, type Act } from "./keys";
 import { sortWords, type Shown, type TableLayout } from "./layout";
+import { rowOf } from "./lines";
+import { RowMenu, type MenuAt } from "./row-menu";
+import { Tick, TickAll } from "./tick";
+import type { Ticks } from "./ticks";
 import { useHold, type RowsHeld } from "./use-rows-held";
 import { useRows } from "./use-rows";
+import type { Spot } from "./views";
+
+/** How wide the column with the ticks is. */
+const LEAD = 40;
 
 type Selected = { id: string; column: string; isEdited: boolean; typed?: string };
 
@@ -38,8 +48,13 @@ export function RecordTable({
   arrange,
   label,
   asked,
+  begun,
+  ticks,
+  filter,
+  start,
+  leave,
 }: {
-  kind: string;
+  kind: RecordKind;
   /** The list that somebody goes through who opens a record. */
   query: Query;
   rows: RowsHeld;
@@ -50,6 +65,15 @@ export function RecordTable({
   label: string;
   /** A cell to go to. Each time it is another object. */
   asked: At | undefined;
+  /** Somebody wants to go to the first row. Each time it is another object. */
+  begun: object | undefined;
+  /** Missing for whoever only reads. */
+  ticks: Ticks | undefined;
+  /** A new condition about this field. */
+  filter: (field: string) => void;
+  /** Where they were in it when they left it last. */
+  start: Spot | undefined;
+  leave: (spot: Spot) => void;
 }) {
   const source = useSource();
   const { records, canEdit, open, members } = source;
@@ -67,25 +91,30 @@ export function RecordTable({
   const shown = ids.slice(from, to);
   useShown(records, shown);
 
-  const [selected, setSelected] = useState<Selected>();
+  const names = columns.map(({ name }) => name);
+  const [selected, setSelected] = useState<Selected | undefined>(() => {
+    const cell = start?.cell;
+    const isThere = cell && ids.includes(cell.id) && names.includes(cell.column);
+    return isThere ? { ...cell, isEdited: false } : undefined;
+  });
   const [hasMenu, setMenu] = useState(false);
-  const isWorking = !!selected || hasMenu;
+  const [menu, setRowMenu] = useState<MenuAt>();
+  const isTicking = !!ticks && (ticks.ids.size > 0 || ticks.isWaiting);
+  const isWorking = !!selected || hasMenu || !!menu || isTicking;
   // Nothing moves under the hands of a person.
   useHold(list, isWorking);
   const at = selected && { kind, id: selected.id, column: selected.column };
   const row = selected ? ids.indexOf(selected.id) : -1;
-  const names = columns.map(({ name }) => name);
   const place = selected ? names.indexOf(selected.column) : 0;
   /** What the last key could not do. */
   const [said, say] = useState("");
 
   /** The column whose last row they want to see, once all rows are known. */
   const [wanted, want] = useState<number>();
-  useEffect(
-    () => void list.reach(wanted === undefined ? to : length),
-    [list, to, ids, wanted, length],
-  );
+  const far = wanted !== undefined || ticks?.isWaiting ? length : to;
+  useEffect(() => void list.reach(far), [list, far, ids]);
 
+  const lead = ticks ? LEAD : 0;
   function reveal(id: string, column: string) {
     const [{ scrollTop, clientHeight, scrollLeft, clientWidth }, index] = [
       box.current!,
@@ -100,8 +129,8 @@ export function RecordTable({
     const at = names.indexOf(column);
     if (at <= 0) return;
     const start = columns.slice(0, at).reduce((sum, { width }) => sum + width, 0);
-    const over = window.matchMedia("(min-width: 40rem)").matches ? columns[0]!.width : 0;
-    const end = start + columns[at]!.width - clientWidth;
+    const over = columns[0]!.width;
+    const end = lead + start + columns[at]!.width - clientWidth;
     if (start - over < scrollLeft) box.current!.scrollLeft = start - over;
     else if (end > scrollLeft) box.current!.scrollLeft = Math.min(end, start - over);
   }
@@ -156,6 +185,26 @@ export function RecordTable({
     setSelected(undefined);
   }
 
+  const now = useRef({ ids, selected, leave });
+  useLayoutEffect(() => void (now.current = { ids, selected, leave }));
+  // Whoever comes back finds the same rows, and the keyboard where it was.
+  const onStart = useEffectEvent(() => {
+    box.current!.scrollTop = rowOf(start, ids) * probe.current!.offsetHeight;
+    if (selected) continueHere(box.current);
+  });
+  useLayoutEffect(() => {
+    const [at, row] = [box.current!, probe.current!.offsetHeight];
+    onStart();
+    return () => {
+      const first = Math.round(at.scrollTop / row);
+      const { ids, selected, leave } = now.current;
+      leave({
+        top: ids[first] === undefined ? undefined : { id: ids[first], row: first },
+        cell: selected && { id: selected.id, column: selected.column },
+      });
+    };
+  }, []);
+
   function finish() {
     if (selected?.isEdited) records.finish(selected.id);
   }
@@ -205,6 +254,11 @@ export function RecordTable({
     setAnswered(asked);
     if (asked) goTo(asked);
   }
+  const [answeredBegun, setAnsweredBegun] = useState(begun);
+  if (begun !== answeredBegun && !isReading) {
+    setAnsweredBegun(begun);
+    if (begun && ids.length) goTo({ id: ids[0]!, column: names[0]! });
+  }
   const onGoal = useEffectEvent((to: Pick<At, "id" | "column">) => {
     reveal(to.id, to.column);
     box.current?.focus({ preventScroll: true });
@@ -245,8 +299,17 @@ export function RecordTable({
         if (wayOf(records, at, canEdit) !== "free") return edit();
         if (!records.column(at)!.needed && records.cell(at).text) records.set(at, "");
         return;
+      case "tick":
+        return at && ticks?.toggle(at.id);
+      case "all":
+        return ticks?.all();
+      case "menu": {
+        const cell = at && document.getElementById(`cell-${at.id}-${at.column}`);
+        if (cell) setRowMenu({ id: at.id, anchor: cell });
+        return;
+      }
       case "open":
-        return at && open(kind as RecordKind, at.id, { from: query });
+        return at && open(kind, at.id, { from: query });
       case "deselect":
         return setSelected(undefined);
       case "nothing":
@@ -261,6 +324,10 @@ export function RecordTable({
       return box.current!.focus({ preventScroll: true });
     }
     if (event.nativeEvent.isComposing) return;
+    if (event.key === "Escape" && isTicking) {
+      event.preventDefault();
+      return ticks.clear();
+    }
     const spot = !at
       ? "nowhere"
       : at.column !== "name" && wayOf(records, at, canEdit) === "free"
@@ -332,6 +399,11 @@ export function RecordTable({
     };
   }, []);
 
+  /** The keyboard goes on in the table after a press on a box. */
+  const keepKeyboard = {
+    onMouseDown: (event: MouseEvent) => event.preventDefault(),
+    onClick: () => box.current?.focus({ preventScroll: true }),
+  };
   // The row in which somebody works is drawn wherever they scroll, so that their cursor stays.
   const drawn = shown.map((id, index) => ({ id, index: from + index }));
   if (selected && row >= 0 && (row < from || row >= to))
@@ -342,8 +414,9 @@ export function RecordTable({
       .map((name) => records.column({ kind, column: name })!)
       .find(({ by }) => by === sort?.field) ?? byName;
   const style = {
-    "--cols": `${columns.map(({ width }) => `${String(width)}px`).join(" ")} minmax(0,1fr)`,
-    minWidth: columns.reduce((sum, { width }) => sum + width, 0),
+    "--lead": `${String(lead)}px`,
+    "--cols": `${[...(lead ? [{ width: lead }] : []), ...columns].map(({ width }) => `${String(width)}px`).join(" ")} minmax(0,1fr)`,
+    minWidth: columns.reduce((sum, { width }) => sum + width, lead),
   } as CSSProperties;
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -353,17 +426,22 @@ export function RecordTable({
         tabIndex={0}
         aria-label={label}
         aria-rowcount={length + 1}
-        aria-colcount={columns.length}
+        aria-colcount={columns.length + (ticks ? 1 : 0)}
+        aria-multiselectable={!!ticks}
         aria-activedescendant={selected && `cell-${selected.id}-${selected.column}`}
         onKeyDown={keydown}
         onBlur={(event) => {
           // An input that goes away takes the keyboard with it, and the table gets it back.
-          if (event.relatedTarget && isLeft(event)) setSelected(undefined);
+          if (event.relatedTarget && !menu && isLeft(event)) setSelected(undefined);
         }}
         className="page-scroll relative min-h-0 flex-1 overflow-auto outline-none"
       >
         <span ref={probe} aria-hidden className="invisible absolute h-(--line-h) w-0" />
-        <Headings {...{ kind, columns, sort, arrange, pull, style }} opened={setMenu} />
+        <Headings
+          {...{ kind, columns, sort, arrange, pull, filter, style }}
+          opened={setMenu}
+          lead={ticks && <TickAll {...{ ticks, isTicking }} {...keepKeyboard} />}
+        />
         <div
           role="rowgroup"
           // Room for the question below the last row.
@@ -372,19 +450,40 @@ export function RecordTable({
           inert={isReading}
           className="relative mb-32 inert:opacity-50 inert:transition-opacity inert:delay-150"
           style={{ ...style, height: length * height }}
+          onContextMenu={(event) => {
+            const target = event.target as Element;
+            const id = target.closest<HTMLElement>("[data-row]")?.dataset["row"];
+            // A text and a link in a cell have the menu of the browser.
+            if (!id || target.closest("input, textarea, [data-note]")) return;
+            event.preventDefault();
+            const { clientX, clientY } = event;
+            const point = new DOMRect(clientX, clientY, 0, 0);
+            setRowMenu({ id, anchor: { getBoundingClientRect: () => point } });
+          }}
         >
           {drawn.map(({ id, index }) => (
             <div
               key={id}
               role="row"
+              data-row={id}
               aria-rowindex={index + 2}
+              aria-selected={ticks?.ids.has(id)}
               style={{ top: index * height }}
               className={cn(
-                "group/row absolute inset-x-0 grid h-(--line-h) grid-cols-(--cols) border-b border-hair",
+                "group/row absolute inset-x-0 grid h-(--line-h) grid-cols-(--cols) border-b border-hair aria-selected:bg-(--wash-on)",
                 // Its question lies over the rows below and over their names.
                 id === selected?.id ? "z-11" : "hover:bg-(--wash-hover)",
               )}
             >
+              {ticks && (
+                <Tick
+                  id={id}
+                  isTicked={ticks.ids.has(id)}
+                  isShown={isTicking}
+                  toggle={() => ticks.toggle(id)}
+                  {...keepKeyboard}
+                />
+              )}
               {names.map((name, at) => {
                 const isSelected = id === selected?.id && name === selected.column;
                 return (
@@ -393,7 +492,8 @@ export function RecordTable({
                     {...{ kind, id, query, isSelected, ...steady }}
                     column={name}
                     label={records.column({ kind, column: name })!.label}
-                    place={at + 1}
+                    place={at + (ticks ? 2 : 1)}
+                    isFirst={at === 0}
                     isNew={at === 0 && added.includes(id)}
                     isEdited={isSelected && selected.isEdited}
                     typed={isSelected ? selected.typed : undefined}
@@ -404,6 +504,14 @@ export function RecordTable({
           ))}
         </div>
       </div>
+      <RowMenu
+        {...{ kind, query, say }}
+        at={menu}
+        close={() => {
+          setRowMenu(undefined);
+          box.current?.focus({ preventScroll: true });
+        }}
+      />
       <p role="status" className="sr-only">
         {isWaiting && "The order changed. Update rows shows it."}
       </p>

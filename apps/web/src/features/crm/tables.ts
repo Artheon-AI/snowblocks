@@ -1,3 +1,4 @@
+import type { LineCells } from "@/features/records/table/lines";
 import type { Shown } from "@/features/records/table/layout";
 import type { RecordKind } from "@/lib/place";
 import { cellOf } from "@/sync/records/columns";
@@ -23,4 +24,14 @@ export const startColumns: Record<RecordKind, Shown[]> = {
     { name: "added_by", width: 160 },
     { name: "created_at", width: 140 },
   ],
+};
+
+/** What a line on a phone says beside the name. */
+export const lineCells: Record<RecordKind, LineCells> = {
+  contact: {
+    beside: "status",
+    below: [cellOf.title("companies"), "main_company"],
+    instead: "main_email",
+  },
+  company: { beside: "status", below: ["website", "location"] },
 };

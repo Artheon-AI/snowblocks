@@ -9,6 +9,8 @@ import { kinds } from "@/features/crm/kinds";
 import { useRowsHeld } from "@/features/records/table/use-rows-held";
 import { RecordsProvider, useSource } from "@/features/records/source";
 import { RecordTable } from "@/features/records/table/record-table";
+import { useTicks } from "@/features/records/table/ticks";
+import { goneFrom } from "@/features/records/way";
 import { cellOf } from "@/sync/records/columns";
 import { createRecords } from "@/sync/records/records";
 import type { EditField, Field, RecordData } from "@/sync/records/types";
@@ -41,14 +43,27 @@ const people = [
   { account_id: "mia", name: "Mia Lind", username: "mia" },
 ];
 /** The table with its rows, as a page has it. */
-function Held({ kind, columns }: { kind: string; columns: { name: string; width: number }[] }) {
-  const rows = useRowsHeld(useSource().records, query);
+function Held({
+  kind,
+  columns,
+}: {
+  kind: "contact" | "company";
+  columns: { name: string; width: number }[];
+}) {
+  const { records, canEdit } = useSource();
+  const rows = useRowsHeld(records, query);
+  const ticks = useTicks(rows, "", (id) => !!goneFrom(records, id));
   return (
     <RecordTable
       {...{ kind, query, rows, columns }}
       sort={undefined}
       arrange={() => {}}
       asked={undefined}
+      begun={undefined}
+      ticks={canEdit ? ticks : undefined}
+      filter={() => {}}
+      start={undefined}
+      leave={() => {}}
       label="Contacts"
     />
   );
@@ -213,6 +228,33 @@ it("goes to every place with the keyboard, and leaves with Tab once no cell is s
   await expect.element(p.grid).toHaveFocus();
   await userEvent.keyboard("{Tab}");
   await expect.element(p.grid).not.toHaveFocus();
+  expect(p.sent()).toBe(0);
+});
+
+it("selects rows, also those that nobody has seen yet, and leaves them with Escape", async () => {
+  const p = await open({ rows: 200 });
+  const ticked = () => p.grid.element().querySelectorAll('[role="row"][aria-selected="true"]');
+  const everything = p.grid.getByRole("checkbox", { name: "Select all" });
+  await userEvent.keyboard("{ArrowDown}xjx");
+  await expect.poll(() => ticked().length).toBe(2);
+  await expect.element(everything).toHaveAttribute("aria-checked", "mixed");
+  await userEvent.keyboard(held("a"));
+  await expect.element(everything).toBeChecked();
+  await userEvent.keyboard(`${held("{ArrowDown}")}`);
+  await expect.poll(p.at).toBe("199 name");
+  await expect.element(p.grid.getByRole("checkbox", { name: "Select Person 199" })).toBeChecked();
+  // One less than all, and the cell stays when they clear the rest.
+  await userEvent.keyboard("x");
+  await expect.element(everything).toHaveAttribute("aria-checked", "mixed");
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => ticked().length).toBe(0);
+  expect(p.at()).toBe("199 name");
+  // The menu of a row gives the keyboard back.
+  await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+  await expect.element(page.getByRole("menuitem", { name: "Copy name" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(p.grid).toHaveFocus();
+  expect(p.at()).toBe("199 name");
   expect(p.sent()).toBe(0);
 });
 

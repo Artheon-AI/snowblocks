@@ -25,6 +25,7 @@ import { useBlocks } from "@/features/blocks/use-blocks";
 import { CrmPage, type Trails } from "@/features/crm/crm-page";
 import { CrmSettings } from "@/features/crm/crm-settings";
 import { kinds } from "@/features/crm/kinds";
+import { createViews } from "@/features/records/table/views";
 import type { Arrange } from "@/features/rail/arrange";
 import { FolderSettings } from "@/features/rail/folder-settings";
 import { Rail } from "@/features/rail/rail";
@@ -131,6 +132,7 @@ export default function Station({
   const [before] = useState(() => device.current.places);
   const nav = useNavigation(actor, current, list, before);
   const [trails] = useState<Trails>(() => new Map());
+  const [views] = useState(createViews);
   const home = nav.tab.place === "home";
   const block = blockIn(nav.tab.place);
   const starting = nav.tab.place === "start";
@@ -389,7 +391,7 @@ export default function Station({
                 }}
               />
             ) : section?.section === crm ? (
-              <CrmPage {...{ people, nav, trails }} records={list.records} />
+              <CrmPage {...{ people, nav, trails, views }} records={list.records} />
             ) : (
               <HelpPage shortcuts={nav.tab.place === "shortcuts"} role={current.role} />
             )}

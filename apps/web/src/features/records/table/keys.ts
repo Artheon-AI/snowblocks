@@ -14,7 +14,7 @@ export type Act =
   | { do: "page"; by: 1 | -1 }
   /** To the cell beside it, on into the next row. */
   | { do: "next"; by: 1 | -1 }
-  | { do: "edit" | "clear" | "deselect" | "open" | "nothing" }
+  | { do: "edit" | "clear" | "deselect" | "open" | "tick" | "all" | "menu" | "nothing" }
   | { do: "write"; text: string }
   /** The key goes on in the cell that opens, because more of the letter comes. */
   | { do: "begin" };
@@ -42,6 +42,7 @@ export function actOf(pressed: Pressed, spot: Spot): Act | undefined {
     if (!isCommand) return { do: "move", rows, columns };
     return isNowhere ? undefined : { do: "end", rows, columns };
   }
+  if (isCommand && !altKey && !shiftKey && key.toLowerCase() === "a") return { do: "all" };
   // Some keyboards write letters with Alt, or with both.
   const isLetter = key.length === 1 && (!isCommand || (pressed.ctrlKey && altKey));
   if (isLetter || key === "Dead" || keyCode === 229) {
@@ -55,6 +56,7 @@ export function actOf(pressed: Pressed, spot: Spot): Act | undefined {
     const letter = key.toLowerCase();
     if (letter === "j") return { do: "move", rows: 1, columns: 0 };
     if (letter === "k") return { do: "move", rows: -1, columns: 0 };
+    if (letter === "x" && !isNowhere) return { do: "tick" };
     return undefined;
   }
   if (isNowhere || altKey) return undefined;
@@ -76,6 +78,10 @@ export function actOf(pressed: Pressed, spot: Spot): Act | undefined {
     case "Backspace":
     case "Delete":
       return { do: "clear" };
+    case "F10":
+      return shiftKey ? { do: "menu" } : undefined;
+    case "ContextMenu":
+      return { do: "menu" };
     case "Escape":
       return { do: "deselect" };
     default:

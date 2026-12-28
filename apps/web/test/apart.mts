@@ -224,12 +224,13 @@ export async function apart(
       await c.drawer();
       await c.contacts.open();
       const contacts = await contactsOf(place);
-      const people = JSON.stringify(asTable(contacts, contacts.count));
+      const people = JSON.stringify(asTable(contacts, contacts.count, c.phone));
       const column = c.page.getByRole("columnheader", { name: "Added by" });
       for (let waited = 0; ; waited += 25) {
         const now = JSON.stringify(await c.page.evaluate(table));
         const isShown = (await column.count()) === 1;
-        if (now === people && isShown === (c.hides !== c.business)) break;
+        // A phone has no columns.
+        if (now === people && (c.phone || isShown === (c.hides !== c.business))) break;
         assert(
           waited < 5000 || now === people,
           `${c.who} sees the contacts ${now} and not ${people}`,
@@ -240,7 +241,7 @@ export async function apart(
       // One contact has the same ID in every business.
       const own = contacts.records.find(({ id }) => id === ida)!.name;
       // The menu of a phone gives the keyboard back when it closes. A click waits for that.
-      await c.contacts.cell(ida).getByRole("link", { name: "Open" }).click();
+      await c.contacts.link(ida).click();
       await c.page.locator("#sheet h2").getByText(own, { exact: true }).waitFor();
       if (block) await c.open(block.block_id);
       if (c.phone) return;
@@ -470,7 +471,7 @@ export async function apart(
     const theirPages = [desk, cam, bea, away];
     for (const c of theirPages) {
       await c.contacts.open();
-      await c.contacts.cell(ida).getByRole("link", { name: "Open" }).press("Enter");
+      await c.contacts.link(ida).press("Enter");
       const activity = c.page.getByRole("list", { name: "Activity" });
       const isHere = c === desk || c === cam;
       await activity

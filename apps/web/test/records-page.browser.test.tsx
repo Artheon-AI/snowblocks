@@ -172,6 +172,20 @@ it("goes to a row only for the search that Enter was pressed in", async () => {
   expect(p.saves()).toBe(0);
 });
 
+it("clears the selected rows with the first letter of another search", async () => {
+  const p = await open();
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
+  await expect.element(selected).toHaveTextContent("3 selected");
+  await userEvent.keyboard("{ControlOrMeta>}f{/ControlOrMeta}C");
+  // Nobody was asked for the other rows yet.
+  expect(p.now.letGo).toEqual([]);
+  expect(selected.query()).toBeNull();
+  // And until they are there, those of the last search cannot be selected.
+  (page.getByRole("grid").element() as HTMLElement).focus();
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
+  expect(selected.query()).toBeNull();
+});
+
 it("offers nothing to do with the selected rows to whoever only reads by now", async () => {
   const p = await open();
   await userEvent.keyboard("{ArrowDown}x");

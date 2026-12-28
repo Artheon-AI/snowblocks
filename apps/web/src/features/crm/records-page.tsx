@@ -84,7 +84,13 @@ function Known({ kind, layout = {}, arrange, asked, ask, start, leave, add }: Pr
   );
   const rows = useRowsHeld(records, query);
   const { list, count, ids, failed, isReading } = rows;
-  const ticks = useTicks(records, rows, JSON.stringify([where, search]));
+  // From the first letter of another search on, the rows are those of the last one.
+  const isLate = isReading || search !== asked.search;
+  const ticks = useTicks(
+    records,
+    { ids, count, isReading: isLate },
+    JSON.stringify([where, asked.search]),
+  );
   /** The cell of the table that shows this one, such as that of all addresses for the second. */
   const columnFor = (at: At) => {
     if (columns.some(({ name }) => name === at.column)) return at.column;

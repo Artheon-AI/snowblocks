@@ -567,15 +567,19 @@ export async function converging(database: Postgres, browser: Browser) {
         database.sql(`SELECT revision FROM record_revisions WHERE workspace_id='${workspace_id}'`),
       );
     const agent = random(seed * 17);
-    /** An agent of Dev gives a contact another name. It may meet somebody, or no instance. */
+    const ofAgent = await accounts.cam.enter(workspace_id);
+    /** An agent of Cam, who stays a member, gives a contact another name. */
     async function work({ id }: { id: string }) {
-      try {
-        const name = `G${String(++made)}`;
-        const { ok } = await renameContact(await accounts.dev.enter(here), id, name);
-        if (ok) count(tally, "contacts changed by an agent");
-      } catch {
-        count(tally, "acts given up");
-      }
+      const reply = await renameContact(ofAgent, id, `G${String(++made)}`).catch(
+        (error: { name: string; actual?: unknown }) => {
+          // The instance is away.
+          if (error.name !== "TypeError" && error.actual !== 503) throw error;
+        },
+      );
+      if (reply?.ok) return count(tally, "contacts changed by an agent");
+      // Or somebody was faster.
+      if (reply) assert([409, 503].includes(reply.status), `The agent got ${String(reply.status)}`);
+      count(tally, "acts given up");
     }
     const address = `${origin}/instances/${instance_id}/workspaces/${workspace_id}`;
     let made = 0;

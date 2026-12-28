@@ -660,7 +660,7 @@ fn remove(
             happens,
             name: &name,
             command: &command.join(" "),
-            what: "",
+            what: &[],
         };
         let given = confirmed.map(String::as_str);
         confirm(&risk, given, asks, None, |command| here.elsewhere(command))?;

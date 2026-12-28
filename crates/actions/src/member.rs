@@ -148,7 +148,7 @@ async fn remove(work: &mut Work<'_>) -> Result<Value, Outcome> {
             ),
             name,
             command: "member remove",
-            what: name,
+            what: &[name],
         })?;
     }
     let values = json!({

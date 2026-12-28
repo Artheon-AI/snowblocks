@@ -1,5 +1,5 @@
 import { textOf } from "@/sync/records/columns";
-import type { Stayed } from "@/sync/records/types";
+import type { Stayed, Undone } from "@/sync/records/types";
 import { useFields } from "@/sync/records/use-records";
 import { small } from "./changes";
 import { Named, Said } from "./sentence";
@@ -62,8 +62,12 @@ function WholeRecord({ one: { kind, id, because } }: { one: Stayed }) {
   }
 }
 
-/** "3 values stayed as they were" */
-export const howMany = (count: number) =>
-  count === 1
-    ? "one value stayed as it was"
-    : `${count.toLocaleString("en")} values stayed as they were`;
+/** "3 values stayed as they were". What came or went as a whole is a record and not a value. */
+export function howMany({ stayed, stayed_count: count }: Undone) {
+  const isAll = stayed.length === count;
+  const whole = stayed.filter(({ field }) => !field).length;
+  const what = !isAll || (whole && whole < count) ? "both" : whole ? "record" : "value";
+  if (count === 1) return `one ${what} stayed as it was`;
+  const several = what === "both" ? "values and records" : `${what}s`;
+  return `${count.toLocaleString("en")} ${several} stayed as they were`;
+}

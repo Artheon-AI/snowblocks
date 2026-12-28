@@ -24,6 +24,9 @@ const [ada, other] = [
   { kind: "contact", id: "ada", version: 1, name: "Ada Holm" },
   { kind: "contact", id: "other", version: 1, name: "Other Ida" },
 ];
+const others = [1, 2, 3, 4, 5].map((n) => {
+  return { kind: "contact", id: `ida-${n}`, version: 1, name: "One Ida" };
+});
 const point = { revision: 1, mark: "one" };
 let searches = 0;
 const nothing = () => {};
@@ -45,7 +48,7 @@ async function open(undone: Partial<Undone> = {}, taken: object[] = []) {
     {
       ...{ list: nothing, ids: nothing, similar: nothing, add: nothing, history: nothing },
       save: () => Promise.resolve({ version: 2, revision: 2, mark: "two" }),
-      read: () => Promise.resolve({ ...point, records: [ada, other], ...nobody }),
+      read: () => Promise.resolve({ ...point, records: [ada, other, ...others], ...nobody }),
       fields: () => Promise.resolve(fields),
       move: () => Promise.resolve({ ...point, mark: "moved", taken: taken as never }),
       undo: (undo) => {
@@ -96,6 +99,29 @@ it("says who went to the trash, and Undo brings them back", async () => {
   await expect.element(page.getByRole("button", { name: "Open" })).toBeVisible();
 });
 
+it("lets the message about something go once it was taken back, wherever that was", async () => {
+  const records = await open();
+  const ends = async (said: string) => {
+    await says(said);
+    await expect.poll(() => page.getByRole("dialog").elements().length).toBe(1);
+  };
+  records.delete(ada!);
+  await says("Ada Holm is in the trash");
+  await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
+  await ends("Ada Holm is back");
+  // The page of a change has an Undo as well, and a record in the trash has Restore.
+  records.undo(records.acts().at(-1)!.change!, { did: "deleted", ...ada! });
+  await ends("Ada Holm is in the trash");
+  records.restore(ada!);
+  await ends("Ada Holm is back");
+  // Something else that happened to the record is still true.
+  records.set({ ...ada!, column: "location" }, "Oslo");
+  await expect.poll(() => records.open("ada")).toHaveLength(0);
+  await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
+  await says("Took back the location of Ada Holm");
+  await expect.element(page.getByText("Ada Holm is back")).toBeVisible();
+});
+
 it("takes back the last thing with the keyboard, but not while somebody types", async () => {
   const records = await open();
   records.set({ ...ada!, column: "location" }, "Oslo");
@@ -112,7 +138,7 @@ it("takes back the last thing with the keyboard, but not while somebody types", 
 
 it("hears the keys however many messages there are", async () => {
   const records = await open();
-  for (let i = 0; i < 5; i++) records.delete(ada!);
+  for (const { id } of others) records.delete({ kind: "contact", id });
   await expect.poll(() => document.querySelector("[role=dialog][inert]")).not.toBeNull();
   // One whose buttons do nothing is not shown.
   await expect.element(page.getByRole("button", { name: "Undo" }).nth(2)).toBeVisible();
@@ -121,7 +147,7 @@ it("hears the keys however many messages there are", async () => {
   await userEvent.keyboard("{Control>}k{/Control}");
   expect(searches).toBe(1);
   await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
-  await says("Ada Holm is back");
+  await says("One Ida is back");
 });
 
 it("never says that something went back while its values stayed", async () => {
@@ -133,10 +159,26 @@ it("never says that something went back while its values stayed", async () => {
 
 it("says how much of a run stayed, and stays until somebody read it", async () => {
   const taken = { ...stayed, field: "emails", because: "taken" } as const;
-  const undone = { changes: 340, records: 338, stayed: [stayed, taken], stayed_count: 3 };
+  const undone = { changes: 340, records: 338, stayed: [stayed, taken], stayed_count: 2 };
   const records = await open(undone);
   records.undo("run", { did: "run", changes: 340 });
-  await says("Took back 340 changes, but 3 values stayed as they were.");
+  await says("Took back 340 changes, but 2 values stayed as they were.");
+});
+
+it("tells records that stayed from values that did", async () => {
+  const whole = { kind: "contact", id: "ada", because: "changed" } as const;
+  const none = { changes: 1, records: 0 };
+  const records = await open({ ...none, stayed: [whole, whole], stayed_count: 2 });
+  records.undo("change", { did: "save", records: 2 });
+  await says("Nothing was taken back: 2 records stayed as they were.");
+});
+
+it("counts values and records that stayed when it was both", async () => {
+  const whole = { kind: "contact", id: "ada", because: "changed" } as const;
+  const undone = { changes: 9, records: 4, stayed: [whole, stayed], stayed_count: 5 };
+  const records = await open(undone);
+  records.undo("run", { did: "run", changes: 9 });
+  await says("Took back 9 changes, but 5 values and records stayed as they were.");
 });
 
 it("names the address that somebody else has now", async () => {

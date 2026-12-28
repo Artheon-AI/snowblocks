@@ -34,6 +34,23 @@ function isNews(records: RecordsOfPage, { id, does, state }: Act) {
 /** Whether somebody has to read it, and not only may. */
 const needsReading = ({ state, undone }: Act) => state !== "done" || !!undone?.stayed_count;
 
+/**
+ * Whether something after it made its message wrong: it was taken back, wherever somebody pressed
+ * that, or the whole record went to the trash or came back since.
+ */
+function isOutdated(act: Act, acts: Act[]) {
+  const id = "id" in act.what ? act.what.id : undefined;
+  return acts
+    .slice(acts.indexOf(act) + 1)
+    .some(
+      ({ state, does, target, what }) =>
+        state === "done" &&
+        (does === "undo"
+          ? !!act.change && target === act.change
+          : !!id && does !== "add" && "id" in what && what.id === id),
+    );
+}
+
 /** Takes back what this person did last, and says so, or that there is nothing. */
 export function useUndoLast() {
   const { records } = useSource();
@@ -50,9 +67,10 @@ export function Messages() {
   const { toasts, add, close } = Toast.useToastManager<About>();
   useEffect(() => {
     for (const act of acts)
-      if (isNews(records, act))
+      if (isOutdated(act, acts)) close(act.id);
+      else if (isNews(records, act))
         add({ id: act.id, data: { act: act.id }, timeout: needsReading(act) ? 0 : LONG_ENOUGH });
-  }, [records, acts, add]);
+  }, [records, acts, add, close]);
   return (
     <Toast.Portal>
       <Toast.Viewport className="fixed inset-x-2 bottom-12 z-10 flex flex-col items-center gap-2 outline-none sm:inset-x-auto sm:left-1/2 sm:w-96 sm:-translate-x-1/2">
@@ -263,7 +281,7 @@ function Words({ act }: { act: Act }) {
           <Outcome act={act} />
         )}
         {undone!.records ? ", but " : ": "}
-        {howMany(stayed)}. {stayed === 1 && <StayedValue one={first} />}
+        {howMany(undone!)}. {stayed === 1 && <StayedValue one={first} />}
       </>
     );
   }

@@ -1,4 +1,4 @@
-import { BookOpen, ContactRound, Flag, Home, Keyboard } from "lucide-react";
+import { BookOpen, Building2, ContactRound, Flag, Home, Keyboard } from "lucide-react";
 
 import { recordKinds } from "@/features/crm/kinds";
 import { recordIn, type Place } from "@/lib/place";
@@ -15,6 +15,11 @@ export const places = {
     title: "Contacts",
     icon: ContactRound,
     description: "Everyone your team knows.",
+  },
+  "crm-companies": {
+    title: "Companies",
+    icon: Building2,
+    description: "The companies your contacts work at.",
   },
   help: {
     title: "Getting around",
@@ -34,7 +39,7 @@ export const places = {
  */
 export type Section = { title: string; pages: readonly (keyof typeof places)[] };
 export const help: Section = { title: "Help", pages: ["help", "shortcuts"] };
-export const crm: Section = { title: "CRM", pages: ["crm-contacts"] };
+export const crm: Section = { title: "CRM", pages: ["crm-contacts", "crm-companies"] };
 const sections = [crm, help];
 /** The section of a page, and the page of it that a place belongs to. */
 export function sectionOf(
@@ -43,7 +48,7 @@ export function sectionOf(
   const record = recordIn(place);
   if (record) {
     const { many, page } = recordKinds[record.kind];
-    return { section: crm, title: many, ...(page && { page }) };
+    return { section: crm, title: many, page };
   }
   for (const section of sections) {
     const page = section.pages.find((one) => one === place);

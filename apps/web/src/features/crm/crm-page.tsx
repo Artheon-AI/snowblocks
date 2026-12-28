@@ -12,8 +12,9 @@ import type { RecordsOfPage } from "@/sync/records/records";
 import type { Query } from "@/sync/records/types";
 import { AddRecord } from "./add-record";
 import { AddedMessages, useAdded } from "./added";
-import { ContactsPage } from "./contacts-page";
+import { recordKinds } from "./kinds";
 import { RecordPage } from "./record-page";
+import { RecordsPage } from "./records-page";
 
 /** The list that somebody goes through in a tab, by the ID of the tab. Only this page knows it. */
 export type Trails = Map<string, Query>;
@@ -43,10 +44,11 @@ export function CrmPage({
   );
   if (!records) return null;
   const record = recordIn(nav.tab.place);
+  const kind = nav.tab.place === recordKinds.company.page ? "company" : "contact";
   return (
     <RecordsProvider {...{ people, records, open }} canEdit={editsRecords(people.workspace.role)}>
       <Toast.Provider>
-        <Pages {...{ record }} trail={trails.get(nav.active)} />
+        <Pages {...{ record, kind }} trail={trails.get(nav.active)} />
         <AddedMessages />
       </Toast.Provider>
     </RecordsProvider>
@@ -56,9 +58,12 @@ export function CrmPage({
 /** The page of this tab, and the window for adding over it. */
 function Pages({
   record,
+  kind: shown,
   trail,
 }: {
   record: ReturnType<typeof recordIn>;
+  /** The kind of the table, where no record is open. */
+  kind: RecordKind;
   trail: ComponentProps<typeof RecordPage>["trail"];
 }) {
   const { canEdit } = useSource();
@@ -78,7 +83,7 @@ function Pages({
       {record ? (
         <RecordPage {...record} trail={trail} />
       ) : (
-        <ContactsPage add={canEdit ? add : undefined} />
+        <RecordsPage key={shown} kind={shown} add={canEdit ? () => add(shown) : undefined} />
       )}
       <Dialog.Root
         open={isAdding && canEdit}

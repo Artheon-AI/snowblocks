@@ -7,6 +7,7 @@ export type Place =
   | "shortcuts"
   // The CRM is in every workspace, so its pages are always there.
   | "crm-contacts"
+  | "crm-companies"
   | `block-${string}`
   | `record-${RecordKind}-${string}`;
 /** The kinds of records that have a page. */
@@ -18,6 +19,7 @@ export function isPlace(value: unknown): value is Place {
     value === "help" ||
     value === "shortcuts" ||
     value === "crm-contacts" ||
+    value === "crm-companies" ||
     (typeof value === "string" &&
       ((value.startsWith("block-") && uuid.test(value.slice(6))) || !!recordIn(value)))
   );

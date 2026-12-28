@@ -86,7 +86,7 @@ export function createList(
     get: () => now,
     watch: (changed: () => void) => watch("list", changed),
     /** Follow it while somebody looks at it. */
-    show: runner.show,
+    show: () => runner.show(),
     /** Keep the order and the count as they are, until the returned function is called. */
     hold() {
       holding++;

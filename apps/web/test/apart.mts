@@ -231,7 +231,8 @@ export async function apart(
       }
       // One contact has the same ID in every business.
       const own = contacts.records.find(({ id }) => id === ida)!.name;
-      await c.contacts.cell(ida).getByRole("link", { name: "Open" }).press("Enter");
+      // The menu of a phone gives the keyboard back when it closes. A click waits for that.
+      await c.contacts.cell(ida).getByRole("link", { name: "Open" }).click();
       await c.page.locator("#sheet h2").getByText(own, { exact: true }).waitFor();
       if (block) await c.open(block.block_id);
       if (c.phone) return;

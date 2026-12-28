@@ -21,6 +21,7 @@ import type { Postgres } from "../../../scripts/postgres.ts";
 type Workspace = { workspace_id: string; membership_id: string; name: string; role: string };
 type Member = {
   membership_id: string;
+  account_id: string;
   username: string;
   name: string;
   role: string;
@@ -128,6 +129,7 @@ async function members(place: Awaited<ReturnType<Person["enter"]>>) {
   const list = (await response.json()) as Member[];
   for (const member of list) {
     assert.deepEqual(Object.keys(member).sort(), [
+      "account_id",
       "assignable_roles",
       "current",
       "membership_id",
@@ -138,6 +140,7 @@ async function members(place: Awaited<ReturnType<Person["enter"]>>) {
       "username",
     ]);
     assert.match(member.membership_id, uuid);
+    assert.match(member.account_id, uuid);
   }
   return Object.fromEntries(list.map((member) => [member.username, member]));
 }

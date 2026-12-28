@@ -2094,6 +2094,8 @@ export interface components {
             secret: string;
         };
         Member: {
+            /** @description What a record says of its owner. It stays when they leave and join again. */
+            account_id: string;
             /**
              * @description Roles the person asking may give this member. Empty means they can
              *     neither change this member's role nor remove them.

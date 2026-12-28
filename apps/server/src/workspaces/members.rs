@@ -18,6 +18,8 @@ pub(crate) struct MemberReset {
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Member {
     membership_id: String,
+    /// What a record says of its owner. It stays when they leave and join again.
+    account_id: String,
     username: String,
     name: String,
     /// The ID of their photo, or nothing while they have none.
@@ -37,9 +39,9 @@ pub(crate) async fn list(
     token: &str,
 ) -> Result<Vec<Member>, Failure> {
     let rows = sqlx::query!(
-        r#"SELECT m.id::text AS "id?", a.username AS "username?", a.name AS "name?",
-            p.id::text AS "photo?", m.role AS "role?: Role",
-            m.id = actor.membership_id AS "current?",
+        r#"SELECT m.id::text AS "id?", a.id::text AS "account?",
+            a.username AS "username?", a.name AS "name?", p.id::text AS "photo?",
+            m.role AS "role?: Role", m.id = actor.membership_id AS "current?",
             assignable_roles(actor.role, m.role) AS "assignable?: Vec<Role>",
             maker.username AS "by?", maker.name AS "by_name?",
             to_char(v.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "at?"
@@ -71,6 +73,7 @@ pub(crate) async fn list(
         .map(|row| {
             Some(Member {
                 membership_id: row.id?,
+                account_id: row.account?,
                 username: row.username?,
                 name: row.name?,
                 photo: row.photo,

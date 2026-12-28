@@ -8393,6 +8393,7 @@
         "type": "object",
         "required": [
           "membership_id",
+          "account_id",
           "username",
           "name",
           "role",
@@ -8400,6 +8401,10 @@
           "assignable_roles"
         ],
         "properties": {
+          "account_id": {
+            "type": "string",
+            "description": "What a record says of its owner. It stays when they leave and join again."
+          },
           "assignable_roles": {
             "type": "array",
             "items": {

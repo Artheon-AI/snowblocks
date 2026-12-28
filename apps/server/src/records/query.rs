@@ -22,6 +22,8 @@ use super::kind::{Kind, Row};
 use crate::platform::{Failure, id};
 
 const MOST_CONDITIONS: usize = 20;
+/// The most fields that one list is sorted by.
+const MOST_SORTS: usize = 10;
 const MOST_SHOWN: usize = 100;
 /// A hundred years.
 const MOST_DAYS: u64 = 36_500;
@@ -252,6 +254,13 @@ impl Statement {
         this
     }
 
+    /// The number of a key, behind its letter.
+    fn at(&mut self, place: usize) -> &mut Self {
+        #[expect(clippy::disallowed_methods, reason = "a number is no text of anybody")]
+        self.0.push(place);
+        self
+    }
+
     fn sql(&mut self, text: &'static str) -> &mut Self {
         #[expect(clippy::disallowed_methods, reason = "it is text from our own code")]
         self.0.push(text);
@@ -449,12 +458,18 @@ struct Seen<'a> {
     text: String,
 }
 
+/// One field that a list sorts by.
+struct By<'a> {
+    field: &'a Description,
+    is: &'a Type,
+    descending: bool,
+}
+
 /// A list, read and ready to be asked for.
 pub(super) struct Query<'a> {
     kind: &'static dyn Kind,
-    sort: &'a Description,
-    sorts: &'a Type,
-    descending: bool,
+    /// The first one counts most. There is always one.
+    order: Vec<By<'a>>,
     conditions: Vec<Fits<'a>>,
     words: Vec<Word>,
     seen: Option<Seen<'a>>,
@@ -465,7 +480,7 @@ pub(super) struct Query<'a> {
 #[derive(FromRow)]
 pub(super) struct Hit {
     pub(super) id: Uuid,
-    key: Option<String>,
+    keys: Vec<Option<String>>,
     pub(super) fits: Vec<i32>,
 }
 
@@ -485,7 +500,7 @@ pub(super) struct Listed<T> {
 #[derive(Deserialize)]
 struct Keyed {
     row: Row,
-    key: Option<String>,
+    keys: Vec<Option<String>>,
 }
 
 /// What a request says about a list, beside whose it is.
@@ -493,7 +508,7 @@ pub(super) struct Asked<'a> {
     pub(super) search: Option<&'a str>,
     /// The search looks at what these fields say as well.
     pub(super) shown: &'a [String],
-    pub(super) sort: Option<&'a Sort>,
+    pub(super) sort: &'a [Sort],
     pub(super) conditions: &'a [Condition],
     pub(super) trash: bool,
 }
@@ -507,12 +522,25 @@ impl<'a> Query<'a> {
         asked: Asked<'_>,
     ) -> Result<Self, Failure> {
         let field = |key: &str| listed(all, key).ok_or(Failure::InvalidRequest);
-        let sort = match asked.sort {
-            Some(sort) => field(&sort.field)?,
-            None if asked.trash => &TRASHED,
-            None => field("name")?,
+        let by = |field, descending| By {
+            field,
+            is: kept(all, field),
+            descending,
         };
-        if asked.conditions.len() > MOST_CONDITIONS || asked.shown.len() > MOST_SHOWN {
+        let order = match asked.sort {
+            [] if asked.trash => vec![by(&TRASHED, true)],
+            [] => vec![by(field("name")?, false)],
+            several => {
+                let several = several
+                    .iter()
+                    .map(|one| Ok(by(field(&one.field)?, one.descending)));
+                several.collect::<Result<_, Failure>>()?
+            }
+        };
+        if asked.conditions.len() > MOST_CONDITIONS
+            || asked.shown.len() > MOST_SHOWN
+            || order.len() > MOST_SORTS
+        {
             return Err(Failure::InvalidRequest);
         }
         let shown = asked.shown.iter().map(|key| {
@@ -567,9 +595,7 @@ impl<'a> Query<'a> {
         let words: BTreeSet<_> = search.split_whitespace().collect();
         Ok(Self {
             kind,
-            sort,
-            sorts: kept(all, sort),
-            descending: asked.sort.map_or(asked.trash, |sort| sort.descending),
+            order,
             conditions,
             words: words.into_iter().map(Word::new).collect(),
             seen: (!shown.is_empty() && !search.trim().is_empty()).then(|| Seen {
@@ -593,7 +619,7 @@ impl<'a> Query<'a> {
             .iter()
             .map(|one| one.field)
             .chain(self.shown())
-            .chain([self.sort]);
+            .chain(self.order.iter().map(|by| by.field));
         let mut kinds: Vec<_> = fields
             .filter_map(|field| match field.stored {
                 Stored::Elsewhere(at) => at.reads,
@@ -609,10 +635,13 @@ impl<'a> Query<'a> {
         kinds
     }
 
-    /// Which list a cursor belongs to, as far as its key is of that order.
-    fn order(&self) -> String {
-        let direction = if self.descending { "-" } else { "" };
-        format!("{direction}{}", self.sort.key)
+    /// Which list a cursor belongs to, as far as its keys are of that order.
+    fn name(&self) -> String {
+        let all = self.order.iter().map(|by| {
+            let direction = if by.descending { "-" } else { "" };
+            format!("{direction}{}", by.field.key)
+        });
+        all.collect::<Vec<_>>().join(",")
     }
 
     /// What is in the list, as `found` with the key that orders it.
@@ -631,8 +660,11 @@ impl<'a> Query<'a> {
         all.sql(", found AS ")
             .sql(if is_whole { "NOT " } else { "" });
         all.sql("MATERIALIZED (SELECT r.id, ");
-        self.key(&mut all)?;
-        all.sql(if hits { " AS key, h.fits" } else { " AS key" });
+        for (at, by) in self.order.iter().enumerate() {
+            by.key(&mut all, at)?;
+            all.sql(" AS k").at(at).sql(", ");
+        }
+        all.sql(if hits { "h.fits" } else { "NULL AS fits" });
         all.sql(" FROM ").sql(table.name).sql(" r");
         let mut joined: Vec<&str> = Vec::new();
         for field in self
@@ -640,7 +672,7 @@ impl<'a> Query<'a> {
             .iter()
             .map(|one| one.field)
             .chain(self.shown())
-            .chain([self.sort])
+            .chain(self.order.iter().map(|by| by.field))
         {
             if let Stored::Elsewhere(at) = field.stored {
                 for join in at.joins {
@@ -651,15 +683,19 @@ impl<'a> Query<'a> {
                 }
             }
         }
-        if matches!(self.sorts, Type::Person) {
+        for (at, by) in self.order.iter().enumerate() {
+            if !matches!(by.is, Type::Person) {
+                continue;
+            }
             // Whoever left is still called something. A field of the team has the ID as a text, so
             // it is made one for each account once, and not for each row.
-            all.sql(if matches!(self.sort.stored, Stored::Own) {
-                " LEFT JOIN (SELECT id::text AS id, name FROM accounts OFFSET 0) p ON p.id = "
+            all.sql(if matches!(by.field.stored, Stored::Own) {
+                " LEFT JOIN (SELECT id::text AS id, name FROM accounts OFFSET 0) p"
             } else {
-                " LEFT JOIN accounts p ON p.id = "
+                " LEFT JOIN accounts p"
             });
-            all.value(self.sort)?;
+            all.at(at).sql(" ON p").at(at).sql(".id = ");
+            all.value(by.field)?;
         }
         if let Some(seen) = self.seen.as_ref().filter(|_| hits) {
             // Without the offset PostgreSQL would work all of it out twice.
@@ -704,68 +740,71 @@ impl<'a> Query<'a> {
         Ok(all)
     }
 
-    /// What the list sorts by.
-    fn key(&self, all: &mut Statement) -> Result<(), Failure> {
-        match (self.sorts, self.sort.stored) {
-            (Type::Choice { options, .. }, stored) => {
-                // By their place, which is the order of this list.
-                let ids = options.iter().map(|Choice { id, .. }| *id);
-                all.sql("array_position(");
-                if matches!(stored, Stored::Own) {
-                    all.bind(ids.map(|id| id.to_string()).collect::<Vec<_>>());
-                } else {
-                    all.bind(ids.collect::<Vec<_>>());
-                }
-                all.sql(", ").value(self.sort)?.sql(")");
-            }
-            (Type::Person, _) => {
-                all.sql("p.name");
-            }
-            (_, Stored::Elsewhere(at)) => {
-                all.sql(at.order.unwrap_or(at.value));
-            }
-            _ => {
-                all.value(self.sort)?;
-            }
-        }
-        // Only a text has an order to choose.
-        if let Some((_, order)) = cast(self.sort, self.sorts).split_once(' ') {
-            all.sql(" ").sql(order);
-        }
-        Ok(())
-    }
-
     /// Those of `found` that come after this row, up to a limit, in their order.
     fn after(&self, all: &mut Statement, from: Option<&Cursor>, limit: i64) -> Result<(), Failure> {
-        all.sql("SELECT f.id, f.key FROM found f");
+        all.sql("SELECT * FROM found f");
         if let Some(Cursor { values, id }) = from {
-            match &values[..] {
-                [Value::String(order), key] if *order == self.order() => match key {
-                    Value::Null => {
-                        all.sql(" WHERE f.key IS NULL AND f.id > ").bind(*id);
-                    }
-                    Value::String(key) => {
-                        let cast = cast(self.sort, self.sorts);
-                        all.sql(" WHERE (f.key ")
-                            .sql(if self.descending { "<" } else { ">" });
-                        all.sql(" ").bind(key.clone()).sql(cast);
-                        all.sql(" OR f.key = ").bind(key.clone()).sql(cast);
-                        all.sql(" AND f.id > ").bind(*id).sql(" OR f.key IS NULL)");
-                    }
-                    _ => return Err(Failure::InvalidRequest),
-                },
+            let keys = match &values[..] {
+                [Value::String(name), keys @ ..] if *name == self.name() => keys,
                 _ => return Err(Failure::InvalidRequest),
+            };
+            if keys.len() != self.order.len() {
+                return Err(Failure::InvalidRequest);
             }
+            // One comes after it by the first key that is another one, and else by its ID.
+            all.sql(" WHERE (");
+            for at in 0..self.order.len() {
+                if keys[at].is_null() {
+                    // Nothing comes after an empty value.
+                    continue;
+                }
+                self.same(all, &keys[..at])?;
+                let by = &self.order[at];
+                all.sql("(f.k").at(at).sql(" ");
+                all.sql(if by.descending { "<" } else { ">" }).sql(" ");
+                all.bind(written(&keys[at])?).sql(cast(by.field, by.is));
+                all.sql(" OR f.k").at(at).sql(" IS NULL) OR ");
+            }
+            self.same(all, keys)?;
+            all.sql("f.id > ").bind(*id).sql(")");
         }
-        all.sql(" ORDER BY f.key")
-            .sql(self.direction())
-            .sql(" NULLS LAST, f.id LIMIT ");
-        all.bind(limit);
+        self.in_order(all, "f");
+        all.sql(" LIMIT ").bind(limit);
         Ok(())
     }
 
-    const fn direction(&self) -> &'static str {
-        if self.descending { " DESC" } else { "" }
+    /// Whether a row has these first keys. Another condition has to follow.
+    fn same(&self, all: &mut Statement, keys: &[Value]) -> Result<(), Failure> {
+        for (at, (by, key)) in self.order.iter().zip(keys).enumerate() {
+            all.sql("f.k").at(at).sql(" ");
+            if key.is_null() {
+                all.sql("IS NULL AND ");
+            } else {
+                all.sql("= ").bind(written(key)?);
+                all.sql(cast(by.field, by.is)).sql(" AND ");
+            }
+        }
+        Ok(())
+    }
+
+    /// The order of the list, for the rows with this name.
+    fn in_order(&self, all: &mut Statement, rows: &'static str) {
+        all.sql(" ORDER BY ");
+        for (at, by) in self.order.iter().enumerate() {
+            all.sql(rows).sql(".k").at(at);
+            all.sql(if by.descending { " DESC" } else { "" })
+                .sql(" NULLS LAST, ");
+        }
+        all.sql(rows).sql(".id");
+    }
+
+    /// The keys of a row as texts, for the cursor.
+    fn keys(&self, all: &mut Statement, rows: &'static str) {
+        for at in 0..self.order.len() {
+            all.sql(if at == 0 { "ARRAY[" } else { ", " });
+            all.sql(rows).sql(".k").at(at).sql("::text");
+        }
+        all.sql("]");
     }
 
     /// The rows without the one that was only asked for to see whether there are more.
@@ -773,7 +812,7 @@ impl<'a> Query<'a> {
         &self,
         mut rows: Vec<T>,
         limit: i64,
-        last: impl Fn(&T) -> (Uuid, Value),
+        last: impl Fn(&T) -> (Uuid, Vec<Option<String>>),
     ) -> Listed<T> {
         let limit = usize::try_from(limit).unwrap_or_default();
         let more = rows.len() > limit;
@@ -782,8 +821,11 @@ impl<'a> Query<'a> {
             .last()
             .filter(|_| more)
             .map(last)
-            .map(|(id, key)| Cursor {
-                values: vec![self.order().into(), key],
+            .map(|(id, keys)| Cursor {
+                values: [self.name().into()]
+                    .into_iter()
+                    .chain(keys.into_iter().map(Value::from))
+                    .collect(),
                 id,
             });
         Listed { rows, next }
@@ -804,13 +846,16 @@ impl<'a> Query<'a> {
         } else {
             all.sql("SELECT (SELECT count(*) FROM found)");
         }
-        all.sql(", ARRAY(SELECT jsonb_build_object('key', p.key::text, 'row', ");
+        all.sql(", ARRAY(SELECT jsonb_build_object('keys', ");
+        self.keys(&mut all, "p");
+        all.sql(", 'row', ");
         all.sql(table.row).sql("(z)) FROM (");
         self.after(&mut all, from, limit + 1)?;
         all.sql(") p JOIN ")
             .sql(table.name)
-            .sql(" z ON z.workspace_id = $1 AND z.id = p.id ORDER BY p.key");
-        all.sql(self.direction()).sql(" NULLS LAST, p.id)");
+            .sql(" z ON z.workspace_id = $1 AND z.id = p.id");
+        self.in_order(&mut all, "p");
+        all.sql(")");
         Ok(all)
     }
 
@@ -831,7 +876,7 @@ impl<'a> Query<'a> {
             .await?;
         let rows = rows.into_iter().map(|Json(row)| row).collect();
         let listed = self.page(rows, limit, |last: &Keyed| {
-            (last.row.id(), last.key.clone().into())
+            (last.row.id(), last.keys.clone())
         });
         let rows = listed.rows.into_iter().map(|one| one.row).collect();
         Ok((
@@ -856,11 +901,12 @@ impl<'a> Query<'a> {
             return Err(Failure::InvalidRequest);
         }
         let mut all = self.found_with(workspace, true)?;
-        all.sql("SELECT p.id, p.key::text, z.fits, (SELECT sum(cardinality(fits)) FROM found) AS count FROM (");
+        all.sql("SELECT p.id, ");
+        self.keys(&mut all, "p");
+        all.sql(" AS keys, p.fits, (SELECT sum(cardinality(fits)) FROM found) AS count FROM (");
         self.after(&mut all, from, limit + 1)?;
-        all.sql(") p JOIN found z ON z.id = p.id ORDER BY p.key")
-            .sql(self.direction())
-            .sql(" NULLS LAST, p.id");
+        all.sql(") p");
+        self.in_order(&mut all, "p");
         let rows: Vec<Counted> = all
             .0
             .build_query_as()
@@ -869,7 +915,7 @@ impl<'a> Query<'a> {
             .await?;
         let count = rows.first().map_or(0, |row| row.count);
         let rows = rows.into_iter().map(|row| row.hit).collect();
-        let last = |last: &Hit| (last.id, last.key.clone().into());
+        let last = |last: &Hit| (last.id, last.keys.clone());
         Ok((self.page(rows, limit, last), count))
     }
 
@@ -882,24 +928,64 @@ impl<'a> Query<'a> {
         limit: i64,
     ) -> Result<Listed<Uuid>, Failure> {
         let mut all = self.found(workspace)?;
-        all.sql("SELECT p.id, p.key::text FROM (");
+        all.sql("SELECT p.id, ");
+        self.keys(&mut all, "p");
+        all.sql(" FROM (");
         self.after(&mut all, from, limit + 1)?;
-        all.sql(") p ORDER BY p.key")
-            .sql(self.direction())
-            .sql(" NULLS LAST, p.id");
+        all.sql(") p");
+        self.in_order(&mut all, "p");
         // PostgreSQL plans it for these values and keeps nothing. The next one asks for something else.
-        let rows: Vec<(Uuid, Option<String>)> = all
+        let rows: Vec<(Uuid, Vec<Option<String>>)> = all
             .0
             .build_query_as()
             .persistent(false)
             .fetch_all(db)
             .await?;
-        let listed = self.page(rows, limit, |(id, key)| (*id, key.clone().into()));
+        let listed = self.page(rows, limit, |(id, keys)| (*id, keys.clone()));
         let rows = listed.rows.into_iter().map(|(id, _)| id).collect();
         Ok(Listed {
             rows,
             next: listed.next,
         })
+    }
+}
+
+/// A key as the cursor has it.
+fn written(key: &Value) -> Result<String, Failure> {
+    let text = key.as_str().ok_or(Failure::InvalidRequest)?;
+    Ok(text.to_owned())
+}
+
+impl By<'_> {
+    /// What the list sorts by, as the key at this place.
+    fn key(&self, all: &mut Statement, at: usize) -> Result<(), Failure> {
+        match (self.is, self.field.stored) {
+            (Type::Choice { options, .. }, stored) => {
+                // By their place, which is the order of this list.
+                let ids = options.iter().map(|Choice { id, .. }| *id);
+                all.sql("array_position(");
+                if matches!(stored, Stored::Own) {
+                    all.bind(ids.map(|id| id.to_string()).collect::<Vec<_>>());
+                } else {
+                    all.bind(ids.collect::<Vec<_>>());
+                }
+                all.sql(", ").value(self.field)?.sql(")");
+            }
+            (Type::Person, _) => {
+                all.sql("p").at(at).sql(".name");
+            }
+            (_, Stored::Elsewhere(at)) => {
+                all.sql(at.order.unwrap_or(at.value));
+            }
+            _ => {
+                all.value(self.field)?;
+            }
+        }
+        // Only a text has an order to choose.
+        if let Some((_, order)) = cast(self.field, self.is).split_once(' ') {
+            all.sql(" ").sql(order);
+        }
+        Ok(())
     }
 }
 

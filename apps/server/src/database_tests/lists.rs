@@ -395,7 +395,7 @@ async fn every_field_sorts_and_filters_both_kinds() {
         for field in &all {
             for descending in [false, true] {
                 let sort = json!({ "field": field["field"], "descending": descending });
-                let list = json!({ "kind": kind, "sort": sort });
+                let list = json!({ "kind": kind, "sort": [sort] });
                 let list = office.ok(owner, "records/ids", list).await;
                 let expected = known.list(field, descending, |_| true);
                 assert_eq!(list["ids"], json!(expected), "{kind}: {sort}");
@@ -441,11 +441,11 @@ async fn a_cursor_misses_and_repeats_nothing_while_others_work() {
     let there = ids(&office.save(owner, contacts.collect()).await);
     for descending in [false, true] {
         let sort = json!({ "field": "location", "descending": descending });
-        let whole = json!({ "kind": "contact", "sort": sort });
+        let whole = json!({ "kind": "contact", "sort": [sort] });
         let whole = office.ok(owner, "records/ids", whole).await["ids"].clone();
         let (mut seen, mut cursor, mut came, mut gone) = (Vec::new(), Value::Null, 0, Vec::new());
         loop {
-            let asked = json!({ "kind": "contact", "sort": sort, "cursor": cursor });
+            let asked = json!({ "kind": "contact", "sort": [sort], "cursor": cursor });
             let mut page = office.ok(owner, "records/list", asked).await;
             let rows = page["records"].as_array().unwrap();
             seen.extend(rows.iter().map(|one| one["id"].clone()));
@@ -487,17 +487,61 @@ async fn a_cursor_misses_and_repeats_nothing_while_others_work() {
     }
 
     // A place in one order is none in another.
-    let asked = json!({ "kind": "contact", "sort": { "field": "location" } });
+    let asked = json!({ "kind": "contact", "sort": [{ "field": "location" }] });
     let next = office.ok(owner, "records/list", asked).await["next"].clone();
     for sort in [
         json!({ "field": "location", "descending": true }),
         json!({ "field": "name" }),
         Value::Null,
     ] {
-        let asked = json!({ "kind": "contact", "sort": sort, "cursor": next });
+        let asked = json!({ "kind": "contact", "sort": [sort], "cursor": next });
         let (status, _) = office.post(owner, "records/list", asked).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{sort}");
     }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_list_is_in_the_order_of_several_fields() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let places = [None, Some("Brno"), Some("Oslo")];
+    let contacts = (0..130).map(|at: usize| {
+        let mut one = json!({ "first_name": format!("Mo {:03}", at / 2),
+            "last_name": format!("Berg {}", at % 7) });
+        if let Some(place) = places[at % 3] {
+            one["location"] = place.into();
+        }
+        new("contact", &one)
+    });
+    office.save(owner, contacts.collect()).await;
+    let sort = json!([{ "field": "location", "descending": true }, { "field": "last_name" },
+        { "field": "first_name", "descending": true }]);
+    let (mut seen, mut cursor) = (Vec::new(), Value::Null);
+    loop {
+        let asked = json!({ "kind": "contact", "sort": sort, "cursor": cursor });
+        let mut page = office.ok(owner, "records/list", asked).await;
+        seen.extend(page["records"].as_array().unwrap().clone());
+        cursor = page["next"].take();
+        if cursor.is_null() {
+            break;
+        }
+    }
+    let key = |one: &Value| {
+        let text = |field: &str| one[field].as_str().unwrap_or_default().to_owned();
+        // Oslo, Brno, and nothing comes last in both directions.
+        (
+            std::cmp::Reverse(text("location")),
+            text("last_name"),
+            std::cmp::Reverse(text("first_name")),
+        )
+    };
+    assert_eq!(seen.len(), 130);
+    assert!(seen.is_sorted_by_key(key));
+    let whole = json!({ "kind": "contact", "sort": sort });
+    let whole = office.ok(owner, "records/ids", whole).await["ids"].clone();
+    let seen: Vec<_> = seen.iter().map(|one| one["id"].clone()).collect();
+    assert_eq!(whole, json!(seen));
 }
 
 #[tokio::test]
@@ -666,7 +710,7 @@ async fn a_table_says_in_which_cells_something_stands() {
     ] {
         assert_eq!(hits(search, json!({})).await, found, "{search}");
     }
-    let last_first = json!({ "sort": { "field": "name", "descending": true } });
+    let last_first = json!({ "sort": [{ "field": "name", "descending": true }] });
     let found = hits("brno", last_first).await;
     assert_eq!(found, [one(bo, json!([6])), one(ada, json!([4]))]);
     let only = json!({ "where": [{ "field": "owner", "is": "empty" }] });
@@ -713,15 +757,15 @@ async fn a_list_says_what_it_depends_on_and_what_does_not_fit() {
     for (more, kinds) in [
         (json!({}), &["contact"][..]),
         (
-            json!({ "sort": { "field": "owner" }, "where": filter("location") }),
+            json!({ "sort": [{ "field": "owner" }], "where": filter("location") }),
             &["contact"],
         ),
         (
-            json!({ "sort": { "field": "main_company" } }),
+            json!({ "sort": [{ "field": "main_company" }] }),
             &["company", "contact"],
         ),
         (
-            json!({ "sort": { "field": "status" } }),
+            json!({ "sort": [{ "field": "status" }] }),
             &["company", "contact"],
         ),
         (
@@ -748,8 +792,8 @@ async fn a_list_says_what_it_depends_on_and_what_does_not_fit() {
     let condition = |field: &str, is: &str, value: Value| json!({ "where": [{ "field": field, "is": is, "value": value }] });
     let nowhere = "00000000-0000-4000-8000-000000000001";
     for wrong in [
-        json!({ "sort": { "field": "shoe" } }),
-        json!({ "sort": { "field": "name; DROP TABLE contacts" } }),
+        json!({ "sort": [{ "field": "shoe" }] }),
+        json!({ "sort": [{ "field": "name; DROP TABLE contacts" }] }),
         json!({ "search": "x".repeat(201) }),
         condition("name) OR (true", "filled", Value::Null),
         condition("name", "more_than", 1.into()),
@@ -806,7 +850,7 @@ async fn a_list_shows_nothing_of_another_workspace() {
     for more in [
         json!({}),
         json!({ "search": "nora" }),
-        json!({ "sort": { "field": "owner" } }),
+        json!({ "sort": [{ "field": "owner" }] }),
         json!({ "where": [{ "field": "status", "is": "filled" }] }),
         json!({ "trash": true }),
     ] {
@@ -830,7 +874,7 @@ async fn a_list_shows_nothing_of_another_workspace() {
     }
     let asked = json!({ "kind": "contact", "trash": true });
     assert_eq!(names(&office, owner, asked).await, ["Omar", "Ina"]);
-    let asked = json!({ "kind": "contact", "trash": true, "sort": { "field": "name" } });
+    let asked = json!({ "kind": "contact", "trash": true, "sort": [{ "field": "name" }] });
     assert_eq!(names(&office, owner, asked).await, ["Ina", "Omar"]);
     assert_eq!(
         names(&office, owner, json!({ "kind": "contact" })).await,
@@ -876,7 +920,7 @@ async fn a_company_in_the_trash_gives_a_contact_nothing() {
     };
     let by = async |field: &str| {
         let sort = json!({ "field": field });
-        names(&office, owner, json!({ "kind": "contact", "sort": sort })).await
+        names(&office, owner, json!({ "kind": "contact", "sort": [sort] })).await
     };
     let nobody = [] as [&str; 0];
     assert_eq!(by("main_company").await, ["Nora", "Omar"]);
@@ -921,7 +965,7 @@ async fn a_long_text_can_be_the_place_where_a_list_goes_on() {
     });
     office.save(owner, many.collect()).await;
     let order = json!({ "field": "description", "descending": false });
-    let mut asked = json!({ "kind": "company", "sort": order });
+    let mut asked = json!({ "kind": "company", "sort": [order] });
     let first = office.ok(owner, "records/list", asked.clone()).await;
     asked["cursor"] = first["next"].clone();
     let rest = office.ok(owner, "records/list", asked).await;
@@ -960,7 +1004,7 @@ async fn a_day_begins_in_the_time_zone_of_the_workspace() {
     }
     let sorted = json!({ "field": "created_at" });
     let found = async |season: &str, is: &str, day: &str| {
-        let asked = json!({ "kind": "contact", "search": season, "sort": sorted,
+        let asked = json!({ "kind": "contact", "search": season, "sort": [sorted],
             "where": [{ "field": "created_at", "is": is, "value": day }] });
         names(&office, owner, asked).await
     };
@@ -990,7 +1034,7 @@ async fn a_day_begins_in_the_time_zone_of_the_workspace() {
         came.execute(pool).await.unwrap();
     }
     let since = async |is: &str| {
-        let asked = json!({ "kind": "contact", "search": "day", "sort": sorted,
+        let asked = json!({ "kind": "contact", "search": "day", "sort": [sorted],
             "where": [{ "field": "created_at", "is": is, "value": 1 }] });
         names(&office, owner, asked).await
     };

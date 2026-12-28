@@ -2,8 +2,12 @@ import type { FieldType, Query } from "@/sync/records/types";
 
 /** A column by the name of its cells, and how wide it is. */
 export type Shown = { name: string; width: number };
+/** How a record opens: beside the page, in a window in the centre, or as a page of its own. */
+export type OpenIn = "side" | "center" | "page";
 /** What somebody made of a table. What they left as it was is missing. */
 export type TableLayout = {
+  /** How a press on a record opens it. Beside the page until they choose something else. */
+  opens?: OpenIn | undefined;
   /** The first one is the name. */
   columns?: Shown[] | undefined;
   /** By name without it. */
@@ -22,7 +26,7 @@ export function readLayouts(saved: unknown): Record<string, TableLayout> {
   return Object.fromEntries(all.map(([kind, one]) => [kind, readLayout(one)]));
 }
 function readLayout(saved: TableLayout | null): TableLayout {
-  const { columns, sort } = saved ?? {};
+  const { columns, sort, opens } = saved ?? {};
   const known = Array.isArray(columns)
     ? columns.filter(
         (one: Shown | null, at) =>
@@ -35,6 +39,7 @@ function readLayout(saved: TableLayout | null): TableLayout {
     ...(known.length && {
       columns: known.map(({ name, width }) => ({ name, width: fittingWidth(width) })),
     }),
+    ...((opens === "center" || opens === "page") && { opens }),
     ...(typeof sort?.field === "string" && {
       sort: { field: sort.field, descending: sort.descending === true },
     }),

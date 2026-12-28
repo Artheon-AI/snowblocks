@@ -3,9 +3,18 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
-import type { TableLayout } from "@/features/records/table/layout";
+import type { OpenIn, TableLayout } from "@/features/records/table/layout";
 import { read, subscribe, write } from "@/lib/browser-store";
-import { blockIn, isPlace, recordIn, type Place } from "@/lib/place";
+import {
+  blockIn,
+  isPlace,
+  isUnderRecords,
+  readPeek,
+  recordIn,
+  viewOf,
+  type Peek,
+  type Place,
+} from "@/lib/place";
 import {
   activeTab,
   arrive,
@@ -41,14 +50,20 @@ export function useNavigation(
         ? next
         : null,
   });
-  const linked = location && (new URLSearchParams(location.searchStr).get("page") ?? "home");
+  const search = location && new URLSearchParams(location.searchStr);
+  const linked = search && (search.get("page") ?? "home");
   const { __TSR_key: entry, position: stands, resumed = false } = location?.state ?? {};
   const position = stands?.member === member.membership_id ? stands : undefined;
   // Whoever is sent back to where a membership that ended was, came back as somebody new.
   const outdated = resumed && !position;
   const place = outdated ? "home" : isPlace(linked) ? linked : undefined;
   const [previous, setPrevious] = useState(entry);
-  const [known, setLayout] = useState(() => start(key, place, position));
+  /** Where the address leads, with the record over it. */
+  const at = place && {
+    place,
+    peek: outdated ? undefined : readPeek(place, search?.get("peek"), search?.get("as")),
+  };
+  const [known, setLayout] = useState(() => start(key, at, position));
   // Another window saved these meanwhile. Only news or a later list can rule them out.
   const [newer, setNewer] = useState(() =>
     before ? savedPlaces(actor, member).filter((other) => !before.includes(other)) : [],
@@ -59,9 +74,12 @@ export function useNavigation(
   let layout = known;
   if (location && previous !== entry) {
     setPrevious(entry);
-    if (place) layout = arrive(layout, place, position);
+    if (at) layout = arrive(layout, at, position);
   }
-  const names = useNames(list.records, [...layout.tabs.map((one) => one.place), ...device.recent]);
+  const names = useNames(list.records, [
+    ...layout.tabs.flatMap(({ place, peek }) => [place, ...(peek ? [peek.place] : [])]),
+    ...device.recent,
+  ]);
   /** The server has no such record, or not for them. */
   const isMissing = (other: Place) => names.has(other) && names.get(other) === undefined;
   const gone = (other: Place) => {
@@ -82,7 +100,7 @@ export function useNavigation(
     setLayout(next);
     const at = activeTab(next);
     const state = { position: positionOf(at, member) };
-    void navigate({ to: ".", search: searchFor(at.place), state, replace });
+    void navigate({ to: ".", search: searchFor(at), state, replace });
   }
   useLayoutEffect(() => {
     latest.current = { commit, layout };
@@ -115,11 +133,18 @@ export function useNavigation(
     tab.place !== "start" &&
     (!block || !!list.blocks?.some((item) => item.block_id === block)) &&
     (!recordIn(tab.place) || names.get(tab.place) !== undefined);
+  const peeked = tab.peek && names.get(tab.peek.place) !== undefined ? tab.peek.place : undefined;
   useEffect(() => {
-    if (!exists) return;
-    const others = savedDevice(key).recent.filter((other) => other !== tab.place);
-    save(key, { recent: [tab.place, ...others].slice(0, 6) });
-  }, [key, exists, tab.id, tab.step, tab.place]);
+    const note = (place: Place) => {
+      const others = savedDevice(key).recent.filter((other) => other !== place);
+      save(key, { recent: [place, ...others].slice(0, 6) });
+    };
+    if (exists) note(tab.place);
+    if (!peeked) return;
+    // Whoever goes down a table with a record beside it did not open each of them.
+    const timer = setTimeout(() => note(peeked), 1000);
+    return () => clearTimeout(timer);
+  }, [key, exists, tab.id, tab.step, tab.place, peeked]);
 
   // Another window can add a block and open it while this one still has an
   // older list. Only a list requested after a place was saved can rule it out,
@@ -142,6 +167,30 @@ export function useNavigation(
     if (kept.length < recent.length) save(key, { recent: kept });
   });
 
+  /** The records that they saw in the peek that is open now, before and after this one. */
+  const [seen, setSeen] = useState<{ step: string; back: Place[]; ahead: Place[] }>();
+  const { back: passed, ahead } = seen?.step === tab.step ? seen : { back: [], ahead: [] };
+  function show(over: Place, peek: Peek | undefined, back: Place[] = [], next: Place[] = []) {
+    const to = visit(layout, over, peek);
+    if (to === layout) return layout.active;
+    setSeen({ step: activeTab(to).step, back, ahead: next });
+    commit(to);
+    return to.active;
+  }
+  /**
+   * Open a record the way they like it in this view: beside the page, in a window in the centre,
+   * or as a page. One that is opened from an open one takes its place. Gives the ID of the tab.
+   */
+  function open(
+    to: Place,
+    { as, separate, over = tab.place }: { as?: OpenIn; separate?: boolean; over?: Place } = {},
+  ) {
+    const now = over === tab.place ? tab.peek : undefined;
+    const how = as ?? now?.as ?? device.tables[viewOf(over)]?.opens ?? "side";
+    if (separate || how === "page" || !isUnderRecords(over)) return go(to, separate);
+    if (now?.place === to) return show(over, { place: to, as: how }, passed, ahead);
+    return show(over, { place: to, as: how }, now ? [...passed, now.place] : []);
+  }
   /** Gives the ID of the tab that shows it. */
   function go(to: Place, separate = false) {
     const added = separate ? newTab(to) : undefined;
@@ -165,6 +214,26 @@ export function useNavigation(
     /** What the records are called that have a tab or are recent. One that is gone has no name. */
     names,
     go,
+    open,
+    /** What was open over the page is gone, and the page stays. */
+    closePeek: () => show(tab.place, undefined),
+    /** Back and forward through the records seen in the peek. */
+    peekBack: passed.length
+      ? () =>
+          show(tab.place, { ...tab.peek!, place: passed.at(-1)! }, passed.slice(0, -1), [
+            tab.peek!.place,
+            ...ahead,
+          ])
+      : undefined,
+    peekForward: ahead.length
+      ? () =>
+          show(
+            tab.place,
+            { ...tab.peek!, place: ahead[0]! },
+            [...passed, tab.peek!.place],
+            ahead.slice(1),
+          )
+      : undefined,
     step: (direction: "back" | "forward") => {
       if (tab[direction].length) commit(updateTab(layout, move(tab, direction, 1)));
     },

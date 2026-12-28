@@ -9815,15 +9815,12 @@
             "maxItems": 100
           },
           "sort": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Sort",
-                "description": "By name if nothing is said, and in the trash the last one first."
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Sort"
+            },
+            "description": "The first one counts most, and the next one says how those stand that are the same by it. By\nname if nothing is said, and in the trash the last one first.",
+            "maxItems": 10
           },
           "trash": {
             "type": "boolean",

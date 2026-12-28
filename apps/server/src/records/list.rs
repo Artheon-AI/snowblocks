@@ -39,9 +39,11 @@ pub(crate) struct ListRecords {
     #[serde(default)]
     #[schema(max_items = 100)]
     shown: Vec<String>,
-    /// By name if nothing is said, and in the trash the last one first.
+    /// The first one counts most, and the next one says how those stand that are the same by it. By
+    /// name if nothing is said, and in the trash the last one first.
     #[serde(default)]
-    sort: Option<Sort>,
+    #[schema(max_items = 10)]
+    sort: Vec<Sort>,
     /// All of these have to fit.
     #[serde(default, rename = "where")]
     #[schema(max_items = 20)]
@@ -343,7 +345,7 @@ impl ListRecords {
         Asked {
             search: self.search.as_deref(),
             shown: &self.shown,
-            sort: self.sort.as_ref(),
+            sort: &self.sort,
             conditions: &self.conditions,
             trash: self.trash,
         }

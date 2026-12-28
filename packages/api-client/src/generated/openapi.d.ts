@@ -2429,7 +2429,11 @@ export interface components {
              *     them says there, such as a status or the name of an owner.
              */
             shown?: string[];
-            sort?: components["schemas"]["Sort"] | null;
+            /**
+             * @description The first one counts most, and the next one says how those stand that are the same by it. By
+             *     name if nothing is said, and in the trash the last one first.
+             */
+            sort?: components["schemas"]["Sort"][];
             /** @description Whether to list the trash, and not what is outside of it. */
             trash?: boolean;
             /** @description All of these have to fit. */

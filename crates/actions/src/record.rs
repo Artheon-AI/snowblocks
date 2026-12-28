@@ -75,7 +75,7 @@ pub const LIST: Action = Action {
             "All have to fit. FIELD OPERATOR VALUE, such as owner is not nora (also those with \
              none), location contains oslo, phones is empty, created_at in the last 30 days",
         ),
-        Argument::text("sort", "FIELD", "Such as created_at desc"),
+        Argument::text("sort", "FIELD", "Such as status, created_at desc"),
         Argument::flag("trash", "The trash instead"),
         Argument::text(
             "cursor",
@@ -324,7 +324,7 @@ async fn asked(work: &mut Work<'_>, names: &mut Names<'_>, kind: &str) -> Result
     let sort = sort.map(|given| condition::sort(kind, &fields, given));
     Ok(json!({
         "kind": kind, "cursor": work.text("cursor"), "search": search, "where": read,
-        "sort": sort.transpose()?,
+        "sort": sort.transpose()?.unwrap_or_else(|| json!([])),
     }))
 }
 

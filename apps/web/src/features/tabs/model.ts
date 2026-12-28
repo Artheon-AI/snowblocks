@@ -1,11 +1,14 @@
 import type { components } from "@snowblocks/api-client";
 
 import type { TableLayout } from "@/features/records/table/layout";
-import type { Place } from "@/lib/place";
+import { isSamePeek, type Peek, type Place } from "@/lib/place";
 
 type Role = components["schemas"]["Role"];
-/** One stop on a tab's way. Its ID tells apart two visits to the same place. */
-export type Step = { step: string; place: Place };
+/**
+ * One stop on a tab's way, with the record that is open over the page. Its ID tells apart two
+ * visits to the same place.
+ */
+export type Step = { step: string; place: Place; peek?: Peek | undefined };
 /** Where a tab is, with the steps before and after it, nearest first. */
 export type Tab = Step & { id: string; back: Step[]; forward: Step[] };
 /** Each window has its own. A new window starts with a copy of the one used last. */
@@ -45,10 +48,10 @@ declare module "@tanstack/react-router" {
   }
 }
 
-const newStep = (place: Place): Step => ({ step: crypto.randomUUID(), place });
-export const newTab = (place: Place): Tab => ({
+const newStep = (place: Place, peek?: Peek): Step => ({ step: crypto.randomUUID(), place, peek });
+export const newTab = (place: Place, peek?: Peek): Tab => ({
   id: crypto.randomUUID(),
-  ...newStep(place),
+  ...newStep(place, peek),
   back: [],
   forward: [],
 });
@@ -60,37 +63,46 @@ export const positionOf = (
 ): Position => ({
   ...{ member, tab: id, step, back },
 });
-export const searchFor = (place: Place) => (place === "home" ? {} : { page: place });
+/** The address of a step. Whoever gets it sees the same page with the same record over it. */
+export const searchFor = ({ place, peek }: Pick<Step, "place" | "peek">) => ({
+  ...(place !== "home" && { page: place }),
+  ...(peek && { peek: peek.place, ...(peek.as === "center" && { as: "center" }) }),
+});
 
 export const updateTab = (layout: Tabs, tab: Tab): Tabs => ({
   tabs: layout.tabs.map((item) => (item.id === tab.id ? tab : item)),
   active: tab.id,
 });
-export function visit(layout: Tabs, place: Place) {
+export function visit(layout: Tabs, place: Place, peek?: Peek) {
   const { id, back, forward: _, ...here } = activeTab(layout);
-  if (here.place === place) return layout;
+  if (here.place === place && isSamePeek(here.peek, peek)) return layout;
   return updateTab(layout, {
     id,
-    ...newStep(place),
+    ...newStep(place, peek),
     back: [here, ...back].slice(0, 100),
     forward: [],
   });
 }
 /** Move along a tab's own way. */
 export function move(tab: Tab, direction: "back" | "forward", count: number): Tab {
-  const { step, place } = tab;
+  const { step, place, peek } = tab;
   const other = direction === "back" ? "forward" : "back";
   const passed = tab[direction].slice(0, count - 1).toReversed();
   return {
     ...tab,
+    peek: undefined,
     ...tab[direction][count - 1]!,
     [direction]: tab[direction].slice(count),
-    [other]: [...passed, { step, place }, ...tab[other]],
+    [other]: [...passed, { step, place, peek }, ...tab[other]],
   };
 }
 /** Show what a history entry stands for, in the tab it stands for and no other. */
-export function arrive(layout: Tabs, place: Place, position: Position | undefined): Tabs {
-  if (!position) return visit(layout, place);
+export function arrive(
+  layout: Tabs,
+  { place, peek }: Pick<Step, "place" | "peek">,
+  position: Position | undefined,
+): Tabs {
+  if (!position) return visit(layout, place, peek);
   const { tab: id, step, back } = position;
   const tab = layout.tabs.find((item) => item.id === id);
   if (tab) {
@@ -101,6 +113,6 @@ export function arrive(layout: Tabs, place: Place, position: Position | undefine
     }
   }
   // The person has since gone another way in that tab, or closed it.
-  const found: Tab = { id, step, place, back, forward: [] };
+  const found: Tab = { id, step, place, peek, back, forward: [] };
   return tab ? updateTab(layout, found) : { tabs: [...layout.tabs, found], active: id };
 }

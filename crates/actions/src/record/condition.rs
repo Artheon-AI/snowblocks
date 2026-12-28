@@ -227,8 +227,18 @@ fn examples(field: &Value) -> Value {
     has.collect()
 }
 
-/// The order that somebody wrote: a field, and `desc` behind it to begin with the last.
+/// The order that somebody wrote: a field, and `desc` behind it to begin with the last. After a
+/// comma comes the next one. A name of a field can have one as well.
 pub(super) fn sort(kind: &str, fields: &[Value], given: &str) -> Result<Value, Problem> {
+    let whole = by(kind, fields, given);
+    if whole.is_ok() || !given.contains(',') {
+        return Ok(json!([whole?]));
+    }
+    let all = given.split(',').map(|one| by(kind, fields, one));
+    Ok(Value::Array(all.collect::<Result<_, _>>()?))
+}
+
+fn by(kind: &str, fields: &[Value], given: &str) -> Result<Value, Problem> {
     let given = given.trim();
     let mut descending = ["desc", "descending"].into_iter();
     let descending = descending.find_map(|word| before(given, word));
@@ -433,10 +443,16 @@ mod tests {
             let order = sort("contact", &fields(), given);
             order.map_err(|problem| Outcome::from(problem).output(None))
         };
-        let order = |field, descending| Ok(json!({ "field": field, "descending": descending }));
+        let by = |field, descending| json!({ "field": field, "descending": descending });
+        let order = |field, descending| Ok(json!([by(field, descending)]));
         assert_eq!(read("status"), order("status", false));
         assert_eq!(read("Main company DESC"), order("main_company", true));
         assert_eq!(read("created_at asc"), order("created_at", false));
+        assert_eq!(
+            read("status, main_company desc"),
+            Ok(json!([by("status", false), by("main_company", true)]))
+        );
+        assert_eq!(read("status, stat").unwrap_err()["error"], "no_field");
         assert_eq!(read("stat desc").unwrap_err()["error"], "no_field");
         let wrong = read("status upwards").unwrap_err();
         assert_eq!(wrong["next"], "Write a field, or status desc.");

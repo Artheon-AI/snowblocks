@@ -415,10 +415,10 @@ async fn those_who_erase_one_import_do_not_wait_for_each_other() {
     let office = Arc::new(Office::open().await);
     let owner = &office.business.owner;
     let add = json!({ "kind": "contact", "add": { "first_name": "0", "companies": [] } });
-    let saved = office.save(owner, json!(vec![add; 8])).await;
+    let saved = office.save(owner, json!(vec![add; 100])).await;
     let ids = saved["records"].as_array().unwrap().iter();
     let ids: Vec<_> = ids.map(|one| one["id"].clone()).collect();
-    for step in 0..30 {
+    for step in 0..60 {
         let edit = json!([{ "field": "first_name", "saw": step.to_string(),
             "want": (step + 1).to_string() }]);
         let all = ids.iter();
@@ -439,5 +439,5 @@ async fn those_who_erase_one_import_do_not_wait_for_each_other() {
                 .await
         });
     }
-    assert_eq!(erased.join_all().await.len(), 8);
+    assert_eq!(erased.join_all().await.len(), 100);
 }

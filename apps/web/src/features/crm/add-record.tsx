@@ -30,11 +30,14 @@ export function AddRecord({
   kind,
   added,
   close,
+  finalFocus,
 }: {
   kind: RecordKind;
   /** It is saved under this ID. */
   added: (id: string) => void;
   close: () => void;
+  /** Whether the keyboard goes back to where it was. */
+  finalFocus: () => boolean;
 }) {
   const { records, open } = useSource();
   const { fields } = useFields(records, kind);
@@ -140,7 +143,7 @@ export function AddRecord({
     ...{ wrong: wrong[name], readOnly: isFixed },
   });
   return (
-    <FormWindow title={`New ${what}`}>
+    <FormWindow title={`New ${what}`} finalFocus={finalFocus}>
       <form
         ref={form}
         noValidate

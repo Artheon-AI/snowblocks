@@ -58,6 +58,7 @@ export function createEdits({
   columnOf,
   requests,
   changed,
+  made,
 }: {
   store: Store;
   /** What the records of a kind can say. */
@@ -66,6 +67,8 @@ export function createEdits({
   requests: Pick<Requests, "save" | "history">;
   /** A cell of this record says something else now. */
   changed: (id: string) => void;
+  /** This person left something else in a cell. */
+  made: () => void;
 }) {
   let drafts = new Map<string, Draft>();
   let edits: Edit[] = [];
@@ -170,6 +173,7 @@ export function createEdits({
       if (old) queue.discard(old.id);
       return;
     }
+    made();
     const edit: Edit = { id: crypto.randomUUID(), state: "waiting", at, saw, want };
     queue.add(edit, (all) => {
       const waiting = all.find(

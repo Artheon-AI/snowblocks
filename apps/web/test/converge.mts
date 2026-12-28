@@ -196,10 +196,11 @@ function watch() {
       if (name) see(tile.dataset["drag"]!, name);
     }
     for (const cell of Array.from(document.querySelectorAll('[id^="cell-"]'))) {
-      const [, id, column] = /^cell-(.*)-(name|main_email)$/.exec(cell.id)!;
+      const [, id, column] = /^cell-(.*)-(name|main_email)$/.exec(cell.id) ?? [];
+      if (!id) continue;
       const input = cell.querySelector("input");
       const text = input?.value ?? cell.querySelector(".truncate")?.textContent ?? "";
-      if (!input) see(column === "name" ? id! : `${id!} email`, text);
+      if (!input) see(column === "name" ? id : `${id} email`, text);
       if (cell.querySelector('[title="Not saved"]')) now.add(text);
     }
     for (const notice of Array.from(document.querySelectorAll("[data-notices] section")))
@@ -274,6 +275,14 @@ function tidyContacts() {
     return asked.textContent;
   }
   if (grid.querySelector('[title="Saving…"]')) return "something unsaved";
+  // Whoever changed something keeps their rows until they ask for the order of now.
+  const update = Array.from(document.querySelectorAll("button")).find(
+    (b) => b.textContent.trim() === "Update rows",
+  );
+  if (update) {
+    press(update);
+    return "an order of before";
+  }
   if (!grid.querySelector('[aria-selected="true"]')) return "";
   grid.focus();
   grid.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));

@@ -29,6 +29,7 @@ export const TableCell = memo(function TableCell({
   label,
   query,
   place,
+  isNew,
   isSelected,
   isEdited,
   typed,
@@ -41,6 +42,8 @@ export const TableCell = memo(function TableCell({
   query: Query;
   /** Its column in the table, from 1. */
   place: number;
+  /** They just added the record. */
+  isNew: boolean;
   isSelected: boolean;
   /** It is open. If it cannot be changed here, it says why. */
   isEdited: boolean;
@@ -63,6 +66,7 @@ export const TableCell = memo(function TableCell({
   const shown = useShown(is, !isBorrowed && linked === "" && through ? "" : cell.text);
   const way = useOf(records, id, () => wayOf(records, at, canEdit));
   const isRead = useOf(records, id, () => !!records.get(id) || records.isMissing(id));
+  const isGone = useOf(records, id, () => !!goneFrom(records, id));
   const several = !!of && !through && !isBorrowed;
   const others = useOf(records, id, () => (several ? othersOf(records, at).length : 0));
   /** Something beside the first value waits for them, which only the editor shows. */
@@ -123,9 +127,14 @@ export const TableCell = memo(function TableCell({
           className="mx-(--space-3) h-3 w-3/5 rounded-xs bg-(--wash-on)"
         />
       ) : (
-        <span className="flex min-w-0 flex-1 items-center gap-1.5 px-(--space-3)">
+        <span
+          className={cn(
+            "flex min-w-0 flex-1 items-center gap-1.5 px-(--space-3)",
+            isGone && "opacity-55",
+          )}
+        >
           {column === "name" ? (
-            <Name {...{ kind, id, records }} name={shown} />
+            <Name {...{ kind, id, records, isNew }} name={shown} />
           ) : (
             <Value is={is} text={shown} />
           )}
@@ -181,11 +190,13 @@ function Name({
   kind,
   id,
   name,
+  isNew,
   records,
 }: {
   kind: string;
   id: string;
   name: string;
+  isNew: boolean;
   records: RecordsOfPage;
 }) {
   const called = useOf(records, id, () => records.called(id));
@@ -195,6 +206,11 @@ function Name({
     <>
       <RecordMark {...{ kind }} name={name || called} className="size-5 text-[0.625rem]" />
       <span className={cn("truncate", !name && "font-normal text-text-2")}>{name || called}</span>
+      {isNew && !gone && (
+        <span className="shrink-0 rounded-md bg-(--wash-press) px-1.5 text-xs font-medium">
+          New
+        </span>
+      )}
       {gone && <span className="shrink-0 font-normal text-text-2">In the trash</span>}
     </>
   );

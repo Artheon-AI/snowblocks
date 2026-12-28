@@ -827,7 +827,8 @@ test("another order says that it waits, and comes when they ask for it", async (
   await p.news();
   await wait(2000);
   expect(p.list.get()).toMatchObject({ ids: ["id-0", "id-1", "id-2"], isWaiting: true });
-  p.list.renew();
+  void p.list.renew();
+  await wait(0);
   expect(p.list.get()).toMatchObject({ ids: ["id-1", "id-2", "id-0"], isWaiting: false });
   // They still hold it.
   p.other("id-0", "name", "Ada King");
@@ -862,6 +863,72 @@ test("the rows of the last search stay until the next is answered, and an older 
   await act(() => wait(0));
   expect(result.current).toMatchObject({ ids: [], isReading: false, failed: true });
   unmount();
+});
+
+test("whoever asks for the order of now gets it, also what the list has not heard of yet", async () => {
+  const p = page();
+  await p.open();
+  p.list.hold();
+  p.other("id-0", "name", "Zoe King");
+  // The page has no news of it, and it is within the pause.
+  void p.list.renew();
+  await wait(0);
+  expect(p.list.get()).toMatchObject({ ids: ["id-1", "id-2", "id-0"], isWaiting: false });
+  // A run that began before they asked is not the answer.
+  p.hold();
+  p.other("id-1", "name", "Yan Long");
+  await p.news();
+  await wait(2500);
+  p.other("id-2", "name", "Ada Moss");
+  let isDone = false;
+  void p.list.renew().then(() => (isDone = true));
+  await p.release();
+  await wait(0);
+  expect([isDone, p.list.get().ids]).toEqual([true, ["id-2", "id-1", "id-0"]]);
+  // Without a connection they get what waits, and not nothing.
+  p.other("id-2", "name", "Zed Moss");
+  await p.news();
+  await wait(2500);
+  expect(p.list.get().isWaiting).toBe(true);
+  p.offline(true);
+  void p.list.renew();
+  await wait(0);
+  expect(p.list.get()).toMatchObject({ ids: ["id-1", "id-2", "id-0"], isWaiting: false });
+});
+
+test("an order that is held goes on further down, and the count waits with it", async () => {
+  const p = page(20_100);
+  await p.open();
+  p.list.hold();
+  p.remove("id-2");
+  await p.news();
+  await wait(3000);
+  // The same names in another number are another list.
+  expect(p.list.get()).toMatchObject({ count: 20_100, isWaiting: true });
+  await p.list.reach(10_040);
+  const { ids, count } = p.list.get();
+  expect([ids.length, ids[0], ids.includes("id-2"), count]).toEqual([20_050, "id-0", true, 20_100]);
+  // What waits is as long as what they see.
+  await p.news();
+  void p.list.renew();
+  await wait(0);
+  expect(p.list.get()).toMatchObject({ count: 20_099, isWaiting: false });
+  expect(p.list.get().ids.length).toBeGreaterThanOrEqual(20_050);
+});
+
+test("the end of a long list comes although it is asked for while the list runs", async () => {
+  const p = page(20_100);
+  await p.open();
+  p.other("id-0", "name", "Zoe King");
+  await p.news();
+  p.hold();
+  await wait(2500);
+  // It runs now, and nothing else asks again.
+  await p.list.reach(20_099);
+  expect(p.list.get().ids.length).toBe(10_050);
+  await p.release();
+  await wait(0);
+  expect(p.list.get().ids.length).toBe(20_100);
 });
 
 test("a choice finds by the search of the server, further down than its first rows", async () => {

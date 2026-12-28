@@ -74,7 +74,12 @@ function Pages({
   /** Each time it is a new window. One that still fades out is saving, and would stay locked. */
   const [opened, setOpened] = useState(0);
   const said = useAdded();
-  const add = (next: RecordKind) => {
+  /** Whoever wants to know what was added. */
+  const wants = useRef<(id: string) => void>(undefined);
+  const wasAdded = useRef(false);
+  const add = (next: RecordKind, added: (id: string) => void) => {
+    wants.current = added;
+    wasAdded.current = false;
     setKind(next);
     setOpened((times) => times + 1);
     setAdding(true);
@@ -90,7 +95,7 @@ function Pages({
           kind={shown}
           layout={nav.tables[shown]}
           arrange={(change) => nav.arrange(shown, change)}
-          add={canEdit ? () => add(shown) : undefined}
+          add={canEdit ? (added) => add(shown, added) : undefined}
         />
       )}
       <Dialog.Root
@@ -104,9 +109,13 @@ function Pages({
           <AddRecord
             key={opened}
             {...{ kind, close }}
+            // The table selects the new one, and has the keyboard then.
+            finalFocus={() => !wasAdded.current}
             added={(id) => {
               close();
               said({ kind, id });
+              wasAdded.current = true;
+              wants.current?.(id);
             }}
           />
         </Dialog.Portal>

@@ -145,13 +145,25 @@ export function driver(page: Page) {
       const at = cell(id, column);
       const input = at.locator("input");
       for (let waited = 0; ; waited += 10) {
-        const now = (await input.count()) ? await input.inputValue() : await at.innerText();
-        if (now.split("\n")[0] === text) return;
-        assert(waited < 7000, `It shows ${now} and not ${text}`);
+        // Beside its text a cell can have a letter, a dot or a question.
+        const now = (await input.count())
+          ? await input.inputValue()
+          : (await at.locator(".truncate").first().allTextContents())[0];
+        if (now === text) return;
+        assert(waited < 7000, `It shows ${String(now)} and not ${text}`);
         await delay(10);
       }
     },
     answer: (what: string) => button(what).press("Enter"),
+    /** Wait until these stand first, in this order. */
+    async stand(ids: string[]) {
+      for (let waited = 0; ; waited += 25) {
+        const { rows } = await page.evaluate(table);
+        if (ids.every((id, at) => rows[at]?.id === id)) return;
+        assert(waited < 5000, `The order is ${rows.map(({ name }) => name).join()}`);
+        await delay(25);
+      }
+    },
   };
 }
 
@@ -343,6 +355,14 @@ async function addingAContact(
   assert.equal(aaron?.companies[0]?.job_title, "Adviser");
   assert.equal(abel?.companies[0]?.id, aaron.companies[0]?.id);
 
+  // They stand first until Dev asks for the order of now, and no reload brings them back there.
+  await dev.stand([ids[1]!, ids[0]!]);
+  assert.equal(await dev.page.getByRole("rowheader").getByText("New", { exact: true }).count(), 2);
+  await dev.says(new RegExp(`^${String(before + 2)} contacts$`));
+  await dev.button("Update rows").press("Enter");
+  await dev.stand((await contactsOf(north)).records.slice(0, 10).map(({ id }) => id));
+  assert.equal(await dev.page.getByRole("rowheader").getByText("New", { exact: true }).count(), 0);
+
   // Somebody in the trash is named and does not keep their address.
   await expect(await saveContacts(north, [{ id: ids[0]!, trash: true }]), 200);
   await dev.button("New contact").press("Enter");
@@ -412,6 +432,25 @@ export async function browserContacts(database: Postgres, browser: Browser) {
     "The change of the agent",
     soon,
   );
+
+  // The rows stay as Dev left them, whoever changes them, until Dev asks for the order of now.
+  await dev.edit(ida, "Zed Storm");
+  await dev.page.keyboard.press("Escape");
+  // Cam changed something too, and has the order of now from here on.
+  await cam.page.keyboard.press("Escape");
+  await cam.button("Update rows").click();
+  await cam.stand([bea, wen, ida]);
+  await changing(bea, "Yara Holm");
+  await cam.stand([wen, bea, ida]);
+  await dev.shows(bea, "Yara Holm");
+  await dev.button("Update rows").waitFor();
+  await dev.stand([bea, ida, wen]);
+  await dev.button("Update rows").click();
+  await dev.stand([wen, bea, ida]);
+  assert.equal(await dev.button("Update rows").count(), 0, "It has nothing more to do");
+  await changing(ida, "Ida Storm");
+  await changing(bea, "Bea Holm");
+  await dev.stand([bea, ida, wen]);
 
   // Somebody else changes what Dev types in. Both values are there, and Dev goes on typing.
   await dev.type(ida, "Ida Lund");

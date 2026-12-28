@@ -146,6 +146,8 @@ export async function apart(
         ...{ who, username, at, business, address, heard },
         account: await signIn(running.url, instance_id, username),
         device: await deviceOf(context, origin),
+        /** The business in which they took a column out of their table. */
+        hides: undefined as string | undefined,
         /** What must never have reached this browser. */
         never: [] as string[],
         tileOf: (id: string) => page.locator(`nav [data-drag="${id}"]:visible`),
@@ -223,10 +225,16 @@ export async function apart(
       await c.contacts.open();
       const contacts = await contactsOf(place);
       const people = JSON.stringify(asTable(contacts, contacts.count));
+      const column = c.page.getByRole("columnheader", { name: "Added by" });
       for (let waited = 0; ; waited += 25) {
         const now = JSON.stringify(await c.page.evaluate(table));
-        if (now === people) break;
-        assert(waited < 5000, `${c.who} sees the contacts ${now} and not ${people}`);
+        const isShown = (await column.count()) === 1;
+        if (now === people && isShown === (c.hides !== c.business)) break;
+        assert(
+          waited < 5000 || now === people,
+          `${c.who} sees the contacts ${now} and not ${people}`,
+        );
+        assert(waited < 5000, `${c.who} has the columns of another table`);
         await delay(25);
       }
       // One contact has the same ID in every business.
@@ -449,6 +457,15 @@ export async function apart(
     await cam.contacts.input.press("Enter");
     await desk.contacts.shows(ida, `Mine ${host}`);
     for (const c of [bea, away]) c.never.push("Mine", "Theirs");
+    // Each has their own columns in each business.
+    for (const c of [desk, cam]) {
+      await c.page
+        .getByRole("columnheader", { name: "Added by" })
+        .getByRole("button")
+        .press("Enter");
+      await c.page.getByRole("menuitem", { name: "Hide" }).press("Enter");
+      c.hides = c.business;
+    }
     // The page of that contact tells each what happened to their own.
     const theirPages = [desk, cam, bea, away];
     for (const c of theirPages) {
@@ -591,6 +608,7 @@ export async function apart(
     // The page learns of a new membership when someone looks for it.
     await cam.recheck();
     await cam.enter("Harbour");
+    cam.hides = undefined;
     await cam.heading("Welcome back, cam");
     assert.deepEqual((await cam.page.evaluate(look)).tabs, ["Home"], "The old tabs came back");
     const visited = cam.page.getByRole("region", { name: "Recently visited" });

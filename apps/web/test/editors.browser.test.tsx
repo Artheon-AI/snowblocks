@@ -9,7 +9,8 @@ import { companies as companyKind } from "@/features/crm/companies";
 import { contacts } from "@/features/crm/contacts";
 import { RecordPage } from "@/features/crm/record-page";
 import { FieldLine } from "@/features/records/field-line";
-import { RecordsProvider } from "@/features/records/source";
+import { useRowsHeld } from "@/features/records/table/use-rows-held";
+import { RecordsProvider, useSource } from "@/features/records/source";
 import { RecordTable } from "@/features/records/table/record-table";
 import { createRecords } from "@/sync/records/records";
 import type { EditField, Field, Problem, Query, RecordData } from "@/sync/records/types";
@@ -49,6 +50,19 @@ const people = [
 ];
 
 const query = { kind: "contact" };
+function Rows({ columns }: { columns: { name: string; width: number }[] }) {
+  const rows = useRowsHeld(useSource().records, query);
+  return (
+    <RecordTable
+      {...{ query, rows, columns }}
+      kind="contact"
+      sort={undefined}
+      arrange={() => {}}
+      asked={undefined}
+      label="Contacts"
+    />
+  );
+}
 /** A record on a page and in a table, and a server that saves what it is sent. */
 async function open({
   canEdit = true,
@@ -137,15 +151,7 @@ async function open({
           ))}
         </dl>
         <div className="flex h-96 w-200 flex-col">
-          <RecordTable
-            kind="contact"
-            query={query}
-            columns={columns.slice(0, 2).map((name) => ({ name, width: 300 }))}
-            sort={undefined}
-            arrange={() => {}}
-            asked={undefined}
-            label="Contacts"
-          />
+          <Rows columns={columns.slice(0, 2).map((name) => ({ name, width: 300 }))} />
         </div>
       </RecordsProvider>
     </QueryClientProvider>,

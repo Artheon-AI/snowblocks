@@ -4,7 +4,9 @@ The people and companies a workspace knows. People change them in the table of t
 
 ## Sub-features
 
-- **The table** has a row for each contact with the name and the main address. `+1` beside it counts the others. The table of companies does not exist yet. A cell is changed in place, and everyone else sees it within 1.5 seconds.
+- **The table of contacts and the table of companies** have a row for each. `+1` in a cell counts the other addresses or companies. A cell is changed in place, and everyone else sees it within 1.5 seconds. A cell that is changed elsewhere, such as the status of a contact with a company, says where and leads there.
+- **The keyboard** does everything a spreadsheet does with one cell: move, jump, page, type, empty, copy and paste. On the name and for a Viewer a letter is a command, such as N and J.
+- **Columns** are sorted, moved, hidden and made wider at their heading, and added with **Columns**. Each membership has its own on each machine, and a restart keeps them.
 - **The page of a contact or a company** has every detail, each changed where it stands. A new name shows at once in every tab and on Home. The status of a contact with a company is only shown there, with a link to the company.
 - **Activity** on that page has everything that happened, the newest first and 25 at a time, with **Show older** up to the first entry. A company has the entries of the contacts that are linked to it now too, each with the name of the contact. Three or more fields of one save are one line, which **Show all of it** opens. An undo says what it took back, and what does not count any more is struck through.
 - **The history of one field** is in the menu **More about …** of its line.
@@ -14,7 +16,7 @@ The people and companies a workspace knows. People change them in the table of t
 - **Several addresses:** an open address cell has all of them below it. Each is changed by a press on it. **Add another** adds one, and the menu **More for** an address has **Make it the main one**, **Copy** and **Remove**. One that is refused stays there with the reason and **Discard**.
 - **A conflict in a cell** shows what the person typed, what is saved now and who changed it, also while they still type. It stays until they press **Use saved** or **Keep mine**.
 - **Not saved** stands above the table with a button for each cell that waits for its person. It opens the cell.
-- **Holding still:** order and count wait while a cell is selected. Values change all the same.
+- **Holding still:** order and count wait while a cell is selected, and after somebody changed a cell or added a record. A new record stands first with **New**. Values change all the same. **Update rows** puts all in place, and so does another order or page. A record that a colleague deleted stays with **In the trash** until then.
 - **The window for adding** takes a name or an address, or for a company a name or a website. While somebody types it says **Already here**, which cannot be added, or **Might be the same**, with the reason. It says which company will be linked or created, with **No company**. A lost answer is asked for again, and nobody is added twice.
 - **Adding in a terminal:** a contact or a company with any of its fields, up to 500 at once from JSON. The first address, phone or company is the main one.
 - **The company of a new contact** is the one with the domain of their address, or a new one. The answer names it under `also`. Free mail, `companies=` and the switch prevent it.
@@ -38,7 +40,7 @@ The people and companies a workspace knows. People change them in the table of t
 
 ## How to get to it
 
-**CRM** below **Home** in the rail, on a phone behind **Open navigation**. The address ends in `?page=crm-contacts`. Or in a terminal, or through an agent. **Open** in the cell with a name leads to the page of that contact, and the address ends in `?page=record-contact-<ID>` then, or `record-company-<ID>`. The page of a company opens from a contact. The switch is under **Settings**, then **CRM**.
+**CRM** below **Home** in the rail, on a phone behind **Open navigation**, with **Contacts** and **Companies**. The address ends in `?page=crm-contacts` or `?page=crm-companies`. Or in a terminal, or through an agent. **Open** in the cell with a name leads to the page of that contact, and the address ends in `?page=record-contact-<ID>` then, or `record-company-<ID>`. The page of a company opens from its table or from a contact. The switch is under **Settings**, then **CRM**.
 
 ## Commands and tools
 
@@ -63,15 +65,19 @@ The people and companies a workspace knows. People change them in the table of t
 
 | Do | With |
 | --- | --- |
-| Find a cell | `[id="cell-<ID of the contact>-name"]` or `-main_email`. The table has the role `grid` and the name **Contacts** |
-| Move | The arrow keys, once a cell is selected. Tab leaves the table |
-| Change a cell | Double-click, Enter or F2 to go on with what is there. Typing replaces it |
+| Find a cell | `[id="cell-<ID of the record>-<column>"]`, such as `-name` or `-main_email`. The table has the role `grid` and the name **Contacts** or **Companies** |
+| Move | The arrow keys, Tab, Home, End, Page Up and Page Down, once a cell is selected. ⌘ or Ctrl with an arrow goes to the end. After Esc, Tab goes to the headings and then out of the table |
+| Change a cell | Double-click, Enter or F2 to go on with what is there. Typing replaces it, but not in the name |
+| Empty a cell | Backspace or Delete |
+| Sort, move or hide a column | Press its heading for the menu, or drag it |
+| Make a column wider | Drag its edge, or Shift with the left and right arrow on its heading |
+| See the order of now | **Update rows**, which is there only when something would move |
 | Save | Enter and then the cell below, Tab and then the next one, or a click elsewhere |
 | Go to the other addresses | Arrow down in an open address cell |
 | Take it back | Esc |
 | Open the page | The link **Open** in the cell with the name, with ⌘ or Ctrl in another tab |
 | Go through the list on a page | J and K, or **Next** and **Previous** |
-| Add somebody | **New contact**, **New company**, or N while no cell is selected |
+| Add somebody | **New contact** or **New company** above their table, or N while no cell is selected or the name is |
 | Change a value on a page | The button **Change …**, such as **Change status** |
 | Read what happened | The list **Activity** |
 | See the history of a field | **More about status**, then **History** |
@@ -173,7 +179,7 @@ For a run, sign a terminal in as [Command line](command-line.md) says and let an
 
 ## Gotchas
 
-- While a cell is selected, a new contact or another order does not show. Press Esc in the table first.
+- While a cell is selected, or after a change of your own, a new contact of somebody else or another order does not show. Press **Update rows**.
 - After **Keep mine** in a cell that is still open the person goes on typing. It is saved once they leave the cell.
 - A name is typed as one and saved as two, divided at the first space. A part that was not touched stays as it was.
 - With `--as` the entry says `browser` and names no agent, also when an agent types it. Only a terminal that a person signed in says which agent is at work.

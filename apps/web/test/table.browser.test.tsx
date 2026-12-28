@@ -6,7 +6,8 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
 import { kinds } from "@/features/crm/kinds";
-import { RecordsProvider } from "@/features/records/source";
+import { useRowsHeld } from "@/features/records/table/use-rows-held";
+import { RecordsProvider, useSource } from "@/features/records/source";
 import { RecordTable } from "@/features/records/table/record-table";
 import { cellOf } from "@/sync/records/columns";
 import { createRecords } from "@/sync/records/records";
@@ -39,6 +40,19 @@ const people = [
   { account_id: "nora", name: "Nora Berg", username: "nora" },
   { account_id: "mia", name: "Mia Lind", username: "mia" },
 ];
+/** The table with its rows, as a page has it. */
+function Held({ kind, columns }: { kind: string; columns: { name: string; width: number }[] }) {
+  const rows = useRowsHeld(useSource().records, query);
+  return (
+    <RecordTable
+      {...{ kind, query, rows, columns }}
+      sort={undefined}
+      arrange={() => {}}
+      asked={undefined}
+      label="Contacts"
+    />
+  );
+}
 type Saved = RecordData & Record<string, unknown>;
 const names = ["name", "main_email", "status", "owner", "location"];
 const query = { kind: "contact" };
@@ -120,15 +134,7 @@ async function open({ rows = 10, canEdit = true, columns = names, first = {} } =
         open={(_, one) => void opened.push(one)}
       >
         <div className="flex h-96 w-200 flex-col">
-          <RecordTable
-            {...{ query }}
-            kind="contact"
-            columns={columns.map((name) => ({ name, width: 220 }))}
-            sort={undefined}
-            arrange={() => {}}
-            asked={undefined}
-            label="Contacts"
-          />
+          <Held kind="contact" columns={columns.map((name) => ({ name, width: 220 }))} />
         </div>
       </RecordsProvider>
     </QueryClientProvider>,

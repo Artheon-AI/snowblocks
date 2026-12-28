@@ -14,11 +14,12 @@ import { needsYou, reasonFor } from "@/features/records/notice";
 import { useSource, wordsOf } from "@/features/records/source";
 import { ColumnsButton } from "@/features/records/table/columns";
 import type { TableLayout } from "@/features/records/table/layout";
+import { useRowsHeld } from "@/features/records/table/use-rows-held";
 import { RecordTable } from "@/features/records/table/record-table";
 import type { RecordKind } from "@/lib/place";
 import type { At } from "@/sync/records/edits";
 import type { RecordsOfPage } from "@/sync/records/records";
-import { useCell, useChangingList, useNeeding } from "@/sync/records/use-records";
+import { useCell, useNeeding } from "@/sync/records/use-records";
 import { kinds, recordKinds } from "./kinds";
 import { startColumns } from "./tables";
 import { useKeys } from "./use-keys";
@@ -45,11 +46,10 @@ export function RecordsPage({
   /** What this person made of the table. */
   layout: TableLayout | undefined;
   arrange: (change: TableLayout) => void;
-  /** Missing for whoever only reads. */
-  add: (() => void) | undefined;
+  /** Opens the window for a new one, and says its ID then. Missing for whoever only reads. */
+  add: ((added: (id: string) => void) => void) | undefined;
 }) {
   const { records } = useSource();
-  useKeys({ n: add });
   const { one, many } = recordKinds[kind];
   const { isKnown, hasFailed, learn } = useAllFields(records, needs(kind));
   const columnOf = (column: string) => records.column({ kind, column });
@@ -65,7 +65,8 @@ export function RecordsPage({
     () => ({ kind, ...(field && { sort: { field, descending } }) }),
     [kind, field, descending],
   );
-  const { list, count, ids, failed } = useChangingList(records, query);
+  const rows = useRowsHeld(records, query);
+  const { list, count, ids, failed } = rows;
   /** The cell of the table that shows this one, such as that of all addresses for the second. */
   const columnFor = (at: At) => {
     if (columns.some(({ name }) => name === at.column)) return at.column;
@@ -77,6 +78,14 @@ export function RecordsPage({
     return (of && shows?.name) || at.column;
   };
   const [asked, ask] = useState<At>();
+  const addOne =
+    add &&
+    (() =>
+      add((id) => {
+        rows.add(id);
+        ask({ kind, id, column: columns[0]!.name });
+      }));
+  useKeys({ n: addOne });
   // What was not saved in the other table waits there.
   const needing = useNeeding(records).filter((at) => at.kind === kind);
   if (count === undefined || !isKnown)
@@ -102,6 +111,24 @@ export function RecordsPage({
   return (
     <>
       <div className="flex shrink-0 justify-end gap-2 border-b border-hair px-(--space-4) py-(--space-1-5)">
+        {rows.canUpdate && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="max-sm:h-11"
+            // The cell in which they work stays selected.
+            data-no-focus
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              // The button goes away, and the keyboard goes on in the table. What they typed is
+              // saved by that.
+              document.querySelector<HTMLElement>('[role="grid"]')?.focus();
+              void rows.update();
+            }}
+          >
+            Update rows
+          </Button>
+        )}
         <ColumnsButton {...{ kind, columns, arrange }} />
         {add && (
           <Button
@@ -109,7 +136,7 @@ export function RecordsPage({
             className="max-sm:h-11"
             aria-keyshortcuts="N"
             title={`New ${one.toLowerCase()}  N`}
-            onClick={add}
+            onClick={addOne}
           >
             <Plus aria-hidden /> New {one.toLowerCase()}
           </Button>
@@ -134,7 +161,7 @@ export function RecordsPage({
         </section>
       )}
       {count ? (
-        <RecordTable {...{ kind, query, columns, sort, arrange, asked }} label={many} />
+        <RecordTable {...{ kind, query, rows, columns, sort, arrange, asked }} label={many} />
       ) : (
         <Centred>
           <p className="text-text-2">{nothing[kind][add ? "toAdd" : "toRead"]}</p>

@@ -25,6 +25,8 @@ export function createRunner<Found>({
   let failures = 0;
   /** Not to run before. What takes long runs less often. */
   let earliest = 0;
+  /** Somebody asked for it anew since it began to run, and waits for no pause. */
+  let isUrgent = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   /** Run when it is time, if anybody looks at it. */
@@ -48,12 +50,12 @@ export function createRunner<Found>({
     // More of it is on its way, and this runs right after.
     if (isRunning) return;
     const started = performance.now();
-    isOld = false;
+    [isOld, isUrgent] = [false, false];
     const found = await ask(read);
     if (found?.answer) {
       failures = 0;
       const ended = performance.now();
-      earliest = ended + Math.max(PAUSE, 10 * (ended - started));
+      earliest = isUrgent ? 0 : ended + Math.max(PAUSE, 10 * (ended - started));
       done(found.answer);
     } else if (found) {
       isOld = true;
@@ -88,9 +90,9 @@ export function createRunner<Found>({
       if (found) take(found.answer);
       plan();
     },
-    /** Run again without a pause, because it failed or nothing of it counts any more. */
+    /** Run again without a pause, because it failed, or somebody waits for what there is now. */
     restart() {
-      [isOld, earliest] = [true, 0];
+      [isOld, earliest, isUrgent] = [true, 0, true];
       plan();
     },
   };

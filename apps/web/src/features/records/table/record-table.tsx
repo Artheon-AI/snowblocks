@@ -17,12 +17,13 @@ import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
 import type { Query } from "@/sync/records/types";
-import { useChangingList, useShown } from "@/sync/records/use-records";
+import { useShown } from "@/sync/records/use-records";
 import { inNote, TableCell } from "./cell";
 import { copied, OWN, pasted, theOne } from "./clipboard";
 import { Headings } from "./head";
 import { actOf, type Act } from "./keys";
 import { sortWords, type Shown, type TableLayout } from "./layout";
+import { useHold, type RowsHeld } from "./use-rows-held";
 import { useRows } from "./use-rows";
 
 type Selected = { id: string; column: string; isEdited: boolean; typed?: string };
@@ -31,6 +32,7 @@ type Selected = { id: string; column: string; isEdited: boolean; typed?: string 
 export function RecordTable({
   kind,
   query,
+  rows,
   columns: arranged,
   sort,
   arrange,
@@ -38,8 +40,9 @@ export function RecordTable({
   asked,
 }: {
   kind: string;
-  /** The list that it shows. */
+  /** The list that somebody goes through who opens a record. */
   query: Query;
+  rows: RowsHeld;
   /** The first one is the name. The fields of all are known by now. */
   columns: Shown[];
   sort: TableLayout["sort"];
@@ -50,7 +53,7 @@ export function RecordTable({
 }) {
   const source = useSource();
   const { records, canEdit, open, members } = source;
-  const { list, ids, count = 0 } = useChangingList(records, query);
+  const { list, ids, count = 0, added, isReading, canUpdate: isWaiting } = rows;
   /** A column whose edge they have in their hand. */
   const [pulled, pull] = useState<Shown>();
   const columns = pulled
@@ -61,16 +64,6 @@ export function RecordTable({
   // Beyond the IDs that are known the table is as long as it will be.
   const length = Math.max(count, ids.length);
   const { height, from, to, measure } = useRows(box, probe, length);
-  // The first row in sight stays where it is when the list gets another order.
-  const last = useRef(ids);
-  useLayoutEffect(() => {
-    const [before, at] = [last.current, box.current!];
-    last.current = ids;
-    const first = Math.floor(at.scrollTop / height);
-    // At the top they want to see what comes first.
-    const now = first ? ids.indexOf(before[first] ?? "") : -1;
-    if (before !== ids && now >= 0) at.scrollTop += (now - first) * height;
-  }, [ids, height]);
   const shown = ids.slice(from, to);
   useShown(records, shown);
 
@@ -78,7 +71,7 @@ export function RecordTable({
   const [hasMenu, setMenu] = useState(false);
   const isWorking = !!selected || hasMenu;
   // Nothing moves under the hands of a person.
-  useEffect(() => (isWorking ? list.hold() : undefined), [list, isWorking]);
+  useHold(list, isWorking);
   const at = selected && { kind, id: selected.id, column: selected.column };
   const row = selected ? ids.indexOf(selected.id) : -1;
   const names = columns.map(({ name }) => name);
@@ -134,6 +127,33 @@ export function RecordTable({
   if (wanted !== undefined && ids.length >= count) {
     want(undefined);
     if (ids.length) goTo({ id: ids.at(-1)!, column: names[wanted]! });
+  }
+
+  // When the list gets another order, the row in which somebody works stays where it is, or else
+  // the first one in sight.
+  const last = useRef({ list, ids });
+  useLayoutEffect(() => {
+    const [{ list: from, ids: before }, at] = [last.current, box.current!];
+    last.current = { list, ids };
+    // Another list begins at its first row.
+    if (from !== list) return void (at.scrollTop = 0);
+    if (before === ids) return;
+    const first = Math.floor(at.scrollTop / height);
+    const own = before.indexOf(selected?.id ?? "");
+    const isInSight = own >= first && own * height < at.scrollTop + at.clientHeight;
+    const was = isInSight ? own : first;
+    const now = ids.indexOf(before[was] ?? "");
+    // At the top they want to see what comes first.
+    if (now >= 0 && (isInSight || first)) at.scrollTop += (now - was) * height;
+  }, [list, ids, height, selected?.id]);
+
+  // Another list has other rows, and "Update rows" can put this one out of the list. What they
+  // typed is saved by then.
+  const [shownList, setShownList] = useState(list);
+  const isGone = selected !== undefined && row < 0 && !isReading;
+  if (shownList !== list || isGone) {
+    setShownList(list);
+    setSelected(undefined);
   }
 
   function finish() {
@@ -316,9 +336,11 @@ export function RecordTable({
   const drawn = shown.map((id, index) => ({ id, index: from + index }));
   if (selected && row >= 0 && (row < from || row >= to))
     drawn.push({ id: selected.id, index: row });
-  const sorted = names
-    .map((name) => records.column({ kind, column: name })!)
-    .find(({ by }) => by === (sort?.field ?? "name"))!;
+  const byName = records.column({ kind, column: "name" })!;
+  const sorted =
+    names
+      .map((name) => records.column({ kind, column: name })!)
+      .find(({ by }) => by === sort?.field) ?? byName;
   const style = {
     "--cols": `${columns.map(({ width }) => `${String(width)}px`).join(" ")} minmax(0,1fr)`,
     minWidth: columns.reduce((sum, { width }) => sum + width, 0),
@@ -346,7 +368,10 @@ export function RecordTable({
         <div
           role="rowgroup"
           // Room for the question below the last row.
-          className="relative mb-32"
+          // The old rows make way only for an answer that takes a while, so that a search does
+          // not flicker with every key.
+          inert={isReading}
+          className="relative mb-32 inert:opacity-50 inert:transition-opacity inert:delay-150"
           style={{ ...style, height: length * height }}
         >
           {drawn.map(({ id, index }) => (
@@ -370,6 +395,7 @@ export function RecordTable({
                     column={name}
                     label={records.column({ kind, column: name })!.label}
                     place={at + 1}
+                    isNew={at === 0 && added.includes(id)}
                     isEdited={isSelected && selected.isEdited}
                     typed={isSelected ? selected.typed : undefined}
                   />
@@ -379,6 +405,9 @@ export function RecordTable({
           ))}
         </div>
       </div>
+      <p role="status" className="sr-only">
+        {isWaiting && "The order changed. Update rows shows it."}
+      </p>
       <p role="status" className="sr-only">
         {`Sorted by ${sorted.label.toLowerCase()}, ${sortWords(sorted.is)[sort?.descending ? 1 : 0]}.`}
       </p>

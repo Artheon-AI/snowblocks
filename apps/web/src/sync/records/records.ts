@@ -104,7 +104,7 @@ export function createRecords(
     return made;
   }
   const edits = createEdits({
-    ...{ store, requests, changed },
+    ...{ store, requests, changed, made: () => told.tell("made") },
     fields: (kind) => fields.get(kind) ?? [],
     columnOf: (at) => column(at)!,
   });
@@ -236,6 +236,8 @@ export function createRecords(
       return now;
     },
     watch: told.watch,
+    /** Hear of each value that this person changes. */
+    watchMade: (made: () => void) => told.watch("made", made),
     watchNeeding: (changed: () => void) => told.watch("needing", changed),
     cell: edits.cell,
     type: edits.type,

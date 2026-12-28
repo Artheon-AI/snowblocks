@@ -1,6 +1,7 @@
 import { Button as BaseButton } from "@base-ui/react/button";
+import type { BaseUIEvent } from "@base-ui/react/types";
 import { cva, type VariantProps } from "class-variance-authority";
-import type { ComponentProps } from "react";
+import type { ComponentProps, KeyboardEvent } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -40,12 +41,19 @@ export const buttonVariants = cva(
 
 export type ButtonProps = ComponentProps<typeof BaseButton> & VariantProps<typeof buttonVariants>;
 
+/** A dimmed button keeps the keyboard, and only what would press it is nothing for the page. */
+const passKeys = (event: BaseUIEvent<KeyboardEvent<HTMLButtonElement>>) => {
+  if (event.key !== "Enter" && event.key !== " ") event.preventBaseUIHandler();
+};
+
 export function Button({ className, variant, size, ...props }: ButtonProps) {
+  const isDimmed = props.disabled && props.focusableWhenDisabled && !props.render;
   return (
     <BaseButton
       data-slot="button"
       className={cn(buttonVariants({ variant, size }), className)}
       {...props}
+      {...(isDimmed && { render: <button onKeyDown={passKeys} /> })}
     />
   );
 }

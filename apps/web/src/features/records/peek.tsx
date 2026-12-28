@@ -10,7 +10,7 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, type ReactNode, type RefObject } from "react";
 
 import { MenuChoice, MenuItem, MenuLabel, MenuRule, menuSurface, Submenu } from "@/components/menu";
 import { buttonVariants, Button } from "@/components/ui/button";
@@ -158,7 +158,9 @@ export function PeekFrame({
   children: ReactNode;
 }) {
   const isNarrow = useNarrow();
+  /** The record is about to be shown in another way, and keeps the keyboard. */
   const isSwitched = useRef(false);
+  const window = useRef<HTMLDivElement>(null);
   function show(mode: OpenIn | "tab") {
     isSwitched.current = mode !== as;
     change(mode);
@@ -214,7 +216,8 @@ export function PeekFrame({
       {children}
     </>
   );
-  if (!isNarrow && as === "side") return <Beside {...{ label, close, under }}>{inside}</Beside>;
+  if (!isNarrow && as === "side")
+    return <Beside {...{ label, close, under, isSwitched }}>{inside}</Beside>;
   return (
     <Dialog.Root
       open={!away || isNarrow}
@@ -226,8 +229,14 @@ export function PeekFrame({
       <Dialog.Portal>
         <Scrim />
         <Dialog.Popup
+          ref={window}
           data-peek=""
           aria-label={label}
+          // The record has the keyboard, and none of its buttons.
+          initialFocus={() => {
+            isSwitched.current = false;
+            return window.current;
+          }}
           // In another way of showing it the record takes the keyboard itself.
           finalFocus={() => (isSwitched.current ? false : under())}
           className={cn(
@@ -249,16 +258,22 @@ function Beside({
   label,
   close,
   under,
+  isSwitched,
   children,
 }: {
   label: string;
   close: () => void;
   under: () => HTMLElement | null;
+  /** It was in a window until now, and keeps the keyboard. */
+  isSwitched: RefObject<boolean>;
   children: ReactNode;
 }) {
   const part = useRef<HTMLElement>(null);
   const onFocus = useHeldFocus(part);
   useEscape(close);
+  useEffect(() => {
+    if (isSwitched.current) part.current!.focus();
+  }, [isSwitched]);
   // The keyboard goes back to the page only from in here.
   useHandOn(part, () => under()?.focus({ preventScroll: true }));
   return (

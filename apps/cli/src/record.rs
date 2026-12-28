@@ -640,15 +640,20 @@ fn history(answer: &Value, here: &Here) -> Text {
         } else {
             ", to undo a change"
         };
-        let since = if one["taken_back"] == true {
-            ", undone since"
-        } else {
-            ""
+        let since = match (one["taken_back"] == true, text(&one["stayed"])) {
+            (false, _) => "",
+            (_, "all") => ", undone since, but all of it stayed",
+            (_, "some") => ", undone since, but some of it stayed",
+            _ => ", undone since",
         };
         let at = time(text(&one["at"]));
         let mut rows = changes(answer, &one["fields"]);
         rows.push(Row::new("ID", text(&one["id"])));
         rows.extend(one["run"].as_str().map(|run| Row::new("Run", run)));
+        // Among everything a run has one entry, whatever it did. Its own history has them all.
+        if one["run"] != answer["record"]["id"] {
+            rows.extend(in_all(&one["of_run"]));
+        }
         history = history
             .line(&format!("{at}: {who}{agent} {what}{undo}{since}"))
             .rows(&rows);
@@ -663,6 +668,20 @@ fn history(answer: &Value, here: &Here) -> Text {
         }
         None => history.next(&here.command("record undo ID")),
     }
+}
+
+/// How much a run did, if that was more than the one change that stands for it.
+fn in_all(run: &Value) -> Option<Row> {
+    let all = run["changes"].as_u64().filter(|all| *all > 1)?;
+    let mut says = format!("{} in this run", count(&run["changes"], "change"));
+    let undone = all.saturating_sub(run["in_force"].as_u64().unwrap_or(all));
+    if undone > 0 {
+        says += &format!(", {undone} undone since");
+    }
+    if run["stayed"].as_u64().is_some_and(|stayed| stayed > 0) {
+        says += &format!(", something stayed in {}", run["stayed"]);
+    }
+    Some(Row::new("In all", &says))
 }
 
 /// A change with all of its records.
@@ -881,6 +900,36 @@ mod tests {
 
 "
         );
+    }
+
+    #[test]
+    fn a_history_says_how_much_a_run_did_and_what_stayed() {
+        let entries = json!([{
+            "entry": "change", "id": "m5", "at": "2030-01-31T09:30:00.000Z", "agent": "Helper",
+            "person": { "username": "nora", "name": "Nora Berg" }, "what": "edited", "version": 4,
+            "record": { "id": "c1", "kind": "contact", "name": "Ina" }, "fields": [],
+            "taken_back": true, "stayed": "all",
+            "run": "r1", "of_run": { "changes": 5, "in_force": 2, "stayed": 1 },
+        }]);
+        assert_eq!(
+            rendered(history, &json!({ "cursor": "next", "entries": entries })),
+            "
+  History  the newest first
+
+  2030-01-31 09:30 UTC: Nora Berg (nora) with Helper changed Ina, version 4,
+  undone since, but all of it stayed
+
+  ID      m5
+  Run     r1
+  In all  5 changes in this run, 3 undone since, something stayed in 1
+
+  Next: snowblocks record history --cursor next
+
+"
+        );
+        // The run itself lists them all.
+        let run = json!({ "record": { "id": "r1" }, "cursor": null, "entries": entries });
+        assert!(!rendered(history, &run).contains("In all"));
     }
 
     #[test]

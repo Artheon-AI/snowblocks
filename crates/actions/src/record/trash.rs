@@ -36,7 +36,9 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
         .map(|one| text(&one["kind"]))
         .collect();
     for kind in kinds {
-        names.describe(work, kind).await?;
+        // The changes are taken back by now, so this may not say that nothing happened. Without it
+        // the fields have only their keys.
+        let _ = names.describe(work, kind).await;
     }
     let stayed = all(&undone["stayed"]).iter().map(|one| {
         let (kind, field) = (text(&one["kind"]), text(&one["field"]));

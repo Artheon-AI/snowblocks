@@ -90,8 +90,11 @@ function Pages({
   const tab = nav.active;
   const asked = useAsked(views, tab, shown);
   const wasAdded = useRef(false);
+  /** What had the keyboard. The window takes it before anything else could note that. */
+  const opener = useRef<Element>(null);
   const add = (next: Adding) => {
     wasAdded.current = false;
+    opener.current = document.activeElement;
     setAbout(next);
     setOpened((times) => times + 1);
     setAdding(true);
@@ -132,7 +135,11 @@ function Pages({
             company={about.company}
             close={close}
             // The table selects the new one, and has the keyboard then.
-            finalFocus={() => !!record || !wasAdded.current}
+            finalFocus={() => {
+              if (!record && wasAdded.current) return false;
+              const from = opener.current;
+              return from instanceof HTMLElement && from.isConnected ? from : true;
+            }}
             added={(id) => {
               close();
               said({ kind: about.kind, id });

@@ -844,6 +844,8 @@ async function setupBusinesses(database: Postgres) {
     name: "North",
     picture: null,
     role: "owner",
+    time_zone: "UTC",
+    currency: "EUR",
   });
   assert.deepEqual(await retry.json(), north);
   assert.equal((await create({ name: "Changed" })).status, 409);
@@ -857,6 +859,8 @@ async function setupBusinesses(database: Postgres) {
     name: "South",
     picture: null,
     role: "owner",
+    time_zone: "UTC",
+    currency: "EUR",
   });
   await running.stop();
   database.stop();

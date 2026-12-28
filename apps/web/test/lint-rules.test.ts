@@ -21,6 +21,8 @@ test("the engine knows no kind, and a block no other block", () => {
   expect(says("sync/records/store.ts", "@/features/crm/contacts")).toMatch(/may not import/);
   expect(says("features/crm/table.tsx", "@/features/blocks/use-blocks")).toMatch(/do not know/);
   expect(says("features/blocks/use-blocks.ts", "@/features/crm/contacts")).toMatch(/do not know/);
+  expect(says("features/records/source.tsx", "@/features/crm/kinds")).toMatch(/know no block/);
+  expect(says("features/crm/table.tsx", "@/features/records/source")).toBeUndefined();
   expect(says("features/crm/table.tsx", "@/sync/records/use-records")).toBeUndefined();
   expect(says("features/shell/station.tsx", "@/features/crm/table")).toBeUndefined();
 });

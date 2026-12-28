@@ -37,6 +37,8 @@ function wrongWay(filename: string, wanted: string) {
     return "The shell puts the features together, so no feature may import from it. Pass in what it needs.";
   if (from.feature !== to.feature && isBlock(from.feature) && isBlock(to.feature))
     return "Blocks do not know each other. The shell joins them, so pass in what this one needs.";
+  if (from.feature === "records" && isBlock(to.feature))
+    return "The records know no block. Pass in what they need from it.";
   return undefined;
 }
 

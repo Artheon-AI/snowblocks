@@ -307,8 +307,15 @@ export function createEdits({
   function begin(id: string, saw: RecordData) {
     for (const draft of [...drafts.values()]) {
       if (draft.id !== id || draft.saw) continue;
-      const text = `${draft.isMore ? columnOf(draft).read(saw) : ""}${draft.text}`;
-      drafts.set(keyOf(draft), { ...cellOf(draft), saw, text });
+      const column = columnOf(draft);
+      if (draft.isMore && draft.isLeft) {
+        // They never saw what is there. So to them it was empty, and otherwise they are asked.
+        const empty = having(saw, [{ fields: column.edit(saw, "") }]);
+        drafts.set(keyOf(draft), { ...cellOf(draft), saw: empty, text: draft.text });
+      } else {
+        const text = `${draft.isMore ? column.read(saw) : ""}${draft.text}`;
+        drafts.set(keyOf(draft), { ...cellOf(draft), saw, text });
+      }
       if (draft.isLeft) leave(draft);
     }
   }

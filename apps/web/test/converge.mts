@@ -847,7 +847,8 @@ export async function converging(database: Postgres, browser: Browser) {
         const typed = await page.waitForFunction(
           ([next, field]) => {
             const input = document.querySelector<HTMLInputElement>(field);
-            if (!input) return undefined;
+            // Whoever goes on with what is there waits until they see it.
+            if (!input || input.placeholder === "Loading…") return undefined;
             const before = input.value;
             Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
               input,

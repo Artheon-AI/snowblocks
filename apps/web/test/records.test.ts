@@ -1142,10 +1142,10 @@ test("an answer from before somebody was erased does not bring them back", async
 });
 
 test("what is typed before a record is read is kept whole, wherever they go meanwhile", async () => {
-  const p = page(4);
+  const p = page(5);
   await p.open();
   const leave = p.records.show(["id-0"]);
-  for (const id of ["id-1", "id-2", "id-3"]) p.other(id, "main_email", `${id}@new.example`);
+  for (const id of ["id-1", "id-2", "id-3", "id-4"]) p.other(id, "main_email", `${id}@new.example`);
   await p.news();
   p.hold();
   expect(p.records.get("id-1")).toBeUndefined();
@@ -1153,21 +1153,26 @@ test("what is typed before a record is read is kept whole, wherever they go mean
   for (const text of ["B", "Be", "Bex"]) p.records.type(p.at("id-1"), text);
   for (const text of [" ", " J", " Jr"]) p.records.type(p.at("id-2"), text, true);
   p.records.type(p.at("id-3"), "Never read");
+  p.records.type(p.at("id-4"), " Jr", true);
   expect(p.records.cell(p.at("id-1"))).toMatchObject({ text: "Bex", state: "typing" });
-  p.records.finish("id-1");
-  p.records.finish("id-2");
-  p.records.finish("id-3");
+  for (const id of ["id-1", "id-2", "id-3"]) p.records.finish(id);
   leave();
-  expect(p.heard.unsaved).toBe(3);
+  expect(p.heard.unsaved).toBe(4);
   p.remove("id-3");
   await p.release();
   await p.news();
   await wait(1000);
-  expect([p.saved("id-1")!.name, p.saved("id-2")!.name]).toEqual(["Bex", "Cy Moss Jr"]);
+  expect([p.saved("id-1")!.name, p.saved("id-2")!.name]).toEqual(["Bex", "Cy Moss"]);
+  // Who went on after a value and left before they saw it is asked, and who is still there sees it.
+  expect(p.records.cell(p.at("id-2"))).toMatchObject({
+    ...{ text: "Jr", saved: "Cy Moss", state: "conflict" },
+  });
+  const still = p.records.cell(p.at("id-4"));
+  expect(still).toMatchObject({ text: `${still.saved} Jr`, state: "typing" });
   expect(p.records.cell(p.at("id-3"))).toMatchObject({
     ...{ text: "Never read", state: "refused", problem: "missing" },
   });
-  expect(p.records.needing()).toEqual([p.at("id-3")]);
+  expect(p.records.needing()).toEqual([p.at("id-2"), p.at("id-3")]);
 });
 
 test("a refused edit names nobody who was erased, and no trash that they left", async () => {

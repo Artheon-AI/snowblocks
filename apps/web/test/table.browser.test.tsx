@@ -9,8 +9,8 @@ import { kinds } from "@/features/crm/kinds";
 import { useRowsHeld } from "@/features/records/table/use-rows-held";
 import { RecordsProvider, useSource } from "@/features/records/source";
 import { RecordTable } from "@/features/records/table/record-table";
+import { Ticked } from "@/features/records/table/ticked";
 import { useTicks } from "@/features/records/table/ticks";
-import { goneFrom } from "@/features/records/way";
 import { cellOf } from "@/sync/records/columns";
 import { createRecords } from "@/sync/records/records";
 import type { EditField, Field, RecordData } from "@/sync/records/types";
@@ -52,20 +52,34 @@ function Held({
 }) {
   const { records, canEdit } = useSource();
   const rows = useRowsHeld(records, query);
-  const ticks = useTicks(rows, "", (id) => !!goneFrom(records, id));
+  const ticks = useTicks(records, rows, "");
   return (
-    <RecordTable
-      {...{ kind, query, rows, columns }}
-      sort={undefined}
-      arrange={() => {}}
-      asked={undefined}
-      begun={undefined}
-      ticks={canEdit ? ticks : undefined}
-      filter={() => {}}
-      start={undefined}
-      leave={() => {}}
-      label="Contacts"
-    />
+    <>
+      <RecordTable
+        {...{ kind, query, rows, columns }}
+        sort={undefined}
+        arrange={() => {}}
+        asked={undefined}
+        begun={undefined}
+        ticks={canEdit ? ticks : undefined}
+        filter={() => {}}
+        start={undefined}
+        leave={() => {}}
+        label="Contacts"
+      />
+      <p>{rows.count} contacts</p>
+      <Ticked
+        ticks={ticks}
+        remove={(ids) => (
+          records.deleteAll(
+            ids.map((id) => ({ kind, id })),
+            "contacts",
+          ),
+          ticks.clear()
+        )}
+        clear={ticks.clear}
+      />
+    </>
   );
 }
 type Saved = RecordData & Record<string, unknown>;
@@ -106,15 +120,33 @@ async function open({ rows = 10, canEdit = true, columns = names, first = {} } =
     revision++;
     sent++;
   }
+  const there = () => [...saved.values()].filter((one) => !one.trashed_at);
+  /** The IDs of each change, the last one last. */
+  const moves: string[][] = [];
+  function trash(ids: string[], trashed_at: string | null) {
+    revision++;
+    moves.push(ids);
+    for (const one of ids) {
+      const record = saved.get(one)!;
+      saved.set(one, { ...record, trashed_at, version: record.version + 1 });
+    }
+  }
   const records = createRecords(
     kinds,
     {
       list: () =>
         Promise.resolve({
-          ...{ ...point(), count: saved.size, next: "50" },
-          records: structuredClone([...saved.values()].slice(0, 50)),
+          ...{ ...point(), count: there().length, next: "50" },
+          records: structuredClone(there().slice(0, 50)),
         }),
-      ids: () => Promise.resolve({ ...point(), ids: [...saved.keys()].slice(50), next: null }),
+      ids: () =>
+        Promise.resolve({
+          ...point(),
+          ids: there()
+            .map((one) => one.id)
+            .slice(50),
+          next: null,
+        }),
       read: (ids) =>
         Promise.resolve({
           ...point(),
@@ -129,7 +161,18 @@ async function open({ rows = 10, canEdit = true, columns = names, first = {} } =
       fields: () => Promise.resolve(fields),
       similar: () => Promise.resolve({ similar: [], links_to: null }),
       add: () => Promise.resolve(undefined),
-      ...{ move: () => Promise.resolve(undefined), undo: () => Promise.resolve(undefined) },
+      move: (_, all) => {
+        trash(
+          all.map((one) => one.id),
+          "2026-01-06T10:00:00Z",
+        );
+        return Promise.resolve({ revision, mark: "one", taken: [] });
+      },
+      undo: (undo) => {
+        trash(moves.at(-1)!, null);
+        const none = { changes: 1, records: 1, left: 0, stayed: [], stayed_count: 0 };
+        return Promise.resolve({ undo, ...none, ...point() });
+      },
       erase: () => Promise.resolve(undefined),
     },
     { restored: () => {}, unsaved: () => {} },
@@ -160,7 +203,15 @@ async function open({ rows = 10, canEdit = true, columns = names, first = {} } =
   await expect.element(page.getByText("Person 000")).toBeVisible();
   (grid.element() as HTMLElement).focus();
   return {
-    ...{ grid, saved, records, opened },
+    ...{ grid, saved, records, opened, moves },
+    /** Somebody else deletes these. */
+    async other(ids: string[]) {
+      const before = { revision, mark: "one", seen: [] };
+      trash(ids, "2026-01-06T10:00:00Z");
+      const changed = ids.map((id) => ({ kind: "contact", id }));
+      records.hear(before, { revision, mark: "one", known: true, changed, many: [] });
+      await Promise.resolve();
+    },
     sent: () => sent,
     /** The selected cell, such as "3 status". */
     at: () => {
@@ -305,4 +356,51 @@ it("lets whoever only reads go around and copy, and change nothing", async () =>
   expect(p.grid.getByRole("combobox").query()).toBeNull();
   expect(p.cell(1, "status").getAttribute("aria-readonly")).toBe("true");
   expect(p.sent()).toBe(0);
+});
+
+it("deletes the selected rows as one, and brings them back where they were", async () => {
+  const p = await open();
+  const rows = () =>
+    [...p.grid.element().querySelectorAll("[data-row]")].map((row) => row.getAttribute("data-row"));
+  const all = rows();
+  await userEvent.keyboard("{ArrowDown}x{ArrowDown}{ArrowDown}x{ArrowDown}x");
+  await expect.element(page.getByText("3 selected")).toBeVisible();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect.element(page.getByText("7 contacts")).toBeVisible();
+  expect(p.moves).toEqual([["id-0", "id-2", "id-3"]]);
+  expect(rows()).toEqual(all.filter((id) => !p.moves[0]!.includes(id!)));
+  expect(page.getByText(/selected$/).query()).toBeNull();
+  p.records.undoLast();
+  await expect.element(page.getByText("10 contacts")).toBeVisible();
+  expect(rows()).toEqual(all);
+});
+
+it("does not count a selected row any more once somebody else deleted it", async () => {
+  const p = await open({ rows: 200 });
+  await userEvent.keyboard(`{ArrowDown}x${held("{ArrowDown}")}`);
+  await expect.poll(p.at).toBe("199 name");
+  await userEvent.keyboard("x{ArrowUp}x");
+  await expect.element(page.getByText("3 selected")).toBeVisible();
+  // One in sight, and one far away from it.
+  await p.other(["id-0", "id-198"]);
+  await expect.element(page.getByText("1 selected")).toBeVisible();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect.poll(() => p.moves.at(-1)).toEqual(["id-199"]);
+});
+
+it("deletes no part of what is more than one change can hold", async () => {
+  const p = await open({ rows: 501 });
+  await userEvent.keyboard(held("a"));
+  await expect.element(page.getByText("501 selected")).toBeVisible();
+  await expect.element(page.getByText("Up to 500 can be deleted at once.")).toBeVisible();
+  await page.getByRole("button", { name: "Delete" }).click({ force: true });
+  expect(p.moves).toEqual([]);
+  await userEvent.keyboard("{ArrowDown}");
+  p.grid
+    .element()
+    .querySelector<HTMLElement>("[data-row] [role=checkbox], [data-row] input")!
+    .click();
+  await expect.element(page.getByText("500 selected")).toBeVisible();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect.poll(() => p.moves.at(-1)?.length).toBe(500);
 });

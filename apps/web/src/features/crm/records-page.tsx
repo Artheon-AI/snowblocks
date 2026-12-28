@@ -4,7 +4,6 @@ import { useMemo, useRef, useState } from "react";
 import { Centred } from "@/components/centred";
 import { Button } from "@/components/ui/button";
 import { useSource } from "@/features/records/source";
-import { goneFrom } from "@/features/records/way";
 import { ColumnsButton } from "@/features/records/table/columns";
 import { Conditions, FilterButton } from "@/features/records/table/filter";
 import type { TableLayout } from "@/features/records/table/layout";
@@ -85,7 +84,7 @@ function Known({ kind, layout = {}, arrange, asked, ask, start, leave, add }: Pr
   );
   const rows = useRowsHeld(records, query);
   const { list, count, ids, failed, isReading } = rows;
-  const ticks = useTicks(rows, JSON.stringify([where, search]), (id) => !!goneFrom(records, id));
+  const ticks = useTicks(records, rows, JSON.stringify([where, search]));
   /** The cell of the table that shows this one, such as that of all addresses for the second. */
   const columnFor = (at: At) => {
     if (columns.some(({ name }) => name === at.column)) return at.column;
@@ -252,6 +251,14 @@ function Known({ kind, layout = {}, arrange, asked, ask, start, leave, add }: Pr
           </p>
           <Ticked
             ticks={ticks}
+            remove={(ids) => {
+              records.deleteAll(
+                ids.map((id) => ({ kind, id })),
+                many.toLowerCase(),
+              );
+              ticks.clear();
+              document.querySelector<HTMLElement>('[role="grid"]')?.focus();
+            }}
             clear={() => {
               ticks.clear();
               document.querySelector<HTMLElement>('[role="grid"]')?.focus();

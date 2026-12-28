@@ -401,6 +401,84 @@ async function lookingFor(north: Place, dev: Person, ida: string) {
   await only(all);
 }
 
+/** Rows go to the trash and come back as one, and the others stay where they are meanwhile. */
+async function deletingInTheTable(north: Place, { dev, cam }: Record<"dev" | "cam", Person>) {
+  const before = (await contactsOf(north)).count;
+  const ids = Array.from({ length: 5 }, () => crypto.randomUUID());
+  const adding = ids.map((id, at) => ({ id, add: { first_name: `Aa ${String(at)}` } }));
+  await expect(await saveContacts(north, adding), 200);
+  const [one, two, three, four, five] = ids as [string, string, string, string, string];
+  for (const c of [dev, cam]) await c.stand(ids);
+  const ticked = (c: Person) => c.page.getByRole("group", { name: "Selected rows" });
+  const says = (count: number) => dev.says(new RegExp(`^${String(count)} contacts$`));
+  // Cam wants to do something with two of them.
+  await cam.cell(two).click();
+  for (const key of ["x", "ArrowDown", "ArrowDown", "ArrowDown", "x"])
+    await cam.page.keyboard.press(key);
+  await ticked(cam).getByText("2 selected").waitFor();
+  await dev.cell(two).click();
+  for (const key of ["x", "ArrowDown", "x", "ArrowDown", "x"]) await dev.page.keyboard.press(key);
+  await ticked(dev).getByText("3 selected").waitFor();
+  await ticked(dev).getByRole("button", { name: "Delete" }).press("Enter");
+  await dev.page.getByRole("dialog", { name: "3 contacts are in the trash" }).waitFor();
+  await dev.stand([one, five]);
+  await says(before + 2);
+  await ticked(dev).waitFor({ state: "detached" });
+  // One of those that Cam selected is gone, and nothing else moves for Cam.
+  await ticked(cam).getByText("1 selected").waitFor();
+  await cam.stand(ids);
+  const history = async () => {
+    const answer = await north.send("records/history", { workspace: north.context });
+    const { entries } = JSON.parse(await expect(answer, 200)) as {
+      entries: { entry: string; count: number; what?: string }[];
+    };
+    return entries.slice(0, 2).map(({ entry, count }) => [entry, count]);
+  };
+  assert.deepEqual((await history())[0], ["save", 3], "They did not go as one change");
+  const isStill = async () => {
+    // Long enough for the list to run again.
+    await delay(2500);
+    assert.equal(await dev.button("Update rows").count(), 0, "The rows are not those of now");
+  };
+  await isStill();
+  await dev.page.getByRole("grid").focus();
+  await dev.page.keyboard.press("ControlOrMeta+z");
+  await dev.page.getByRole("dialog", { name: "3 contacts are back" }).waitFor();
+  await dev.stand(ids);
+  await says(before + 5);
+  assert.deepEqual(await history(), [
+    ["save", 3],
+    ["save", 3],
+  ]);
+  await isStill();
+
+  // One of them, from its menu. Taking back a name moves no row either.
+  await dev.edit(one, "Zz 0");
+  await dev.cell(four).click();
+  await dev.page.keyboard.press("Shift+F10");
+  await dev.page.getByRole("menuitem", { name: "Delete" }).press("Enter");
+  await dev.page.getByRole("dialog", { name: "Aa 3 is in the trash" }).waitFor();
+  await dev.stand([one, two, three, five]);
+  await dev.page.keyboard.press("ControlOrMeta+z");
+  await dev.stand(ids);
+  await dev.page.keyboard.press("ControlOrMeta+z");
+  await dev.shows(one, "Aa 0");
+  await dev.stand(ids);
+  await cam.page.keyboard.press("Escape");
+  await cam.page.keyboard.press("Escape");
+  await expect(
+    await saveContacts(
+      north,
+      ids.map((id) => ({ id, trash: true })),
+    ),
+    200,
+  );
+  // Dev changed something here, so for Dev they stay until then.
+  await dev.page.getByRole("grid").press("Escape");
+  await dev.button("Update rows").click();
+  for (const c of [dev, cam]) await c.says(new RegExp(`^${String(before)} contacts$`));
+}
+
 /** Somebody is added once, also when the answer is lost, and not when they are there already. */
 async function addingAContact(
   north: Place,
@@ -469,7 +547,17 @@ async function addingAContact(
   await expect(await saveContacts(north, [{ id: ids[0]!, trash: true }]), 200);
   await dev.button("New contact").press("Enter");
   await who.fill("aaron@fjord.example");
-  await dev.says("In the trash");
+  await dev.says("Is in the trash");
+  await dev.says("A contact without a name has the same email address. 30 days left.");
+  await dev.button("Bring back No name").press("Enter");
+  await who.waitFor({ state: "detached" });
+  await dev.page.getByText("aaron@fjord.example is back").waitFor();
+  assert.equal((await contactsOf(north)).count, before + 2);
+  await dev.says(new RegExp(`^${String(before + 2)} contacts$`));
+  await expect(await saveContacts(north, [{ id: ids[0]!, trash: true }]), 200);
+  await dev.button("New contact").press("Enter");
+  await who.fill("aaron@fjord.example");
+  await dev.says("Is in the trash");
   await dev.button("Add anyway").press("Enter");
   // The message about the first one can still be there. The window goes once it is saved.
   await who.waitFor({ state: "detached" });
@@ -659,6 +747,7 @@ export async function browserContacts(database: Postgres, browser: Browser) {
 
   await pageOfARecord(north, await alex.enter("South"), address, ida, { dev, cam });
   await lookingFor(north, dev, ida);
+  await deletingInTheTable(north, { dev, cam });
 
   // An import of hundreds is one piece of news. A page reads what is in sight and no more.
   const read: number[] = [];

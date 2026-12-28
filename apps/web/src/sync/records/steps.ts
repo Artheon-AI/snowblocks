@@ -30,6 +30,9 @@ export type Steps = {
 export const none: Steps = { all: [], undos: {} };
 const MOST = 50;
 
+/** The whole records that this names. */
+export const idsOf = (what: Did) =>
+  "id" in what ? [what.id] : what.did === "trashed" ? what.ids : [];
 /** Whether this names the record. */
 export const isAbout = (what: Did, id: string) =>
   "id" in what ? what.id === id : what.did === "edited" && what.at.id === id;

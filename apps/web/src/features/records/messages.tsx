@@ -6,8 +6,8 @@ import { buttonVariants } from "@/components/ui/button";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import { isThere, type Act } from "@/sync/records/acts";
-import type { Did } from "@/sync/records/steps";
 import type { RecordsOfPage } from "@/sync/records/records";
+import { idsOf } from "@/sync/records/steps";
 import { useActs, useShown } from "@/sync/records/use-records";
 import { small } from "./changes";
 import { NameOf } from "./record-link";
@@ -37,18 +37,18 @@ const needsReading = ({ state, undone }: Act) => state !== "done" || !!undone?.s
 
 /**
  * Whether something after it made its message wrong: it was taken back, wherever somebody pressed
- * that, or the whole record went to the trash or came back since.
+ * that, or a record that it names went to the trash or came back since.
  */
 function isOutdated(act: Act, acts: Act[]) {
-  const id = "id" in act.what ? act.what.id : undefined;
-  const isOf = (what: Did) =>
-    "id" in what ? what.id === id : what.did === "trashed" && !!id && what.ids.includes(id);
+  const ids = idsOf(act.what);
   return acts
     .slice(acts.indexOf(act) + 1)
     .some(
       ({ state, does, target, what }) =>
         state === "done" &&
-        (does === "undo" ? !!act.change && target === act.change : does !== "add" && isOf(what)),
+        (does === "undo"
+          ? !!act.change && target === act.change
+          : does !== "add" && idsOf(what).some((id) => ids.includes(id))),
     );
 }
 

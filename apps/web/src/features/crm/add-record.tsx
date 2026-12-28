@@ -222,6 +222,10 @@ export function AddRecord({
             close();
             open(to, id);
           }}
+          bringBack={(kind, id) => {
+            close();
+            records.restore({ kind, id });
+          }}
         />
         {wrong.all && <Alert>{wrong.all}</Alert>}
         {state === "unknown" && (

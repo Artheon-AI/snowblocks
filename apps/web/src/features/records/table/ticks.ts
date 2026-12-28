@@ -1,5 +1,9 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
+import { goneFrom } from "@/features/records/way";
+import { MOST_AT_ONCE } from "@/sync/records/acts";
+import type { RecordsOfPage } from "@/sync/records/records";
+import { useShown } from "@/sync/records/use-records";
 import type { RowsHeld } from "./use-rows-held";
 
 type State = { scope: string; ids: ReadonlySet<string>; wantsAll: boolean };
@@ -10,12 +14,13 @@ const none: ReadonlySet<string> = new Set();
  * they do not see. Another order does not.
  */
 export function useTicks(
+  records: RecordsOfPage,
   { ids: listed, count = 0 }: Pick<RowsHeld, "ids" | "count">,
   /** What the list is asked for. */
   scope: string,
-  /** One that is deleted cannot be ticked. */
-  isGone: (id: string) => boolean,
 ) {
+  /** One that is deleted cannot be ticked. */
+  const isGone = (id: string) => !!goneFrom(records, id);
   const [known, setState] = useState<State>({ scope, ids: none, wantsAll: false });
   let state = known;
   if (state.scope !== scope) setState((state = { scope, ids: none, wantsAll: false }));
@@ -25,6 +30,19 @@ export function useTicks(
       (state = { scope, ids: new Set(listed.filter((id) => !isGone(id))), wantsAll: false }),
     );
   const { ids, wantsAll } = state;
+  // Whatever somebody deletes meanwhile is not ticked any more, also far away from what is in
+  // sight. With more than these nobody can do anything.
+  const watched = useMemo(() => (ids.size > MOST_AT_ONCE ? [] : [...ids]), [ids]);
+  useShown(records, watched);
+  useEffect(() => {
+    const drop = () =>
+      setState((now) => {
+        const left = [...now.ids].filter((id) => !goneFrom(records, id));
+        return left.length === now.ids.size ? now : { ...now, ids: new Set(left) };
+      });
+    const ends = watched.map((id) => records.watch(id, drop));
+    return () => ends.forEach((end) => end());
+  }, [records, watched]);
   return {
     ids,
     /** The IDs that are missing are on their way. */

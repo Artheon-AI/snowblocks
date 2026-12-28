@@ -28,6 +28,8 @@ export type Act = {
   /** The addresses that a record came back without. */
   taken?: TakenValue[];
 };
+/** The server takes so many records as one change. */
+export const MOST_AT_ONCE = 500;
 /** So many that are over are remembered. */
 const MOST = 50;
 /** Whether nothing of it is under way any more. */
@@ -191,7 +193,7 @@ export function createActs({
       const state = !left ? "done" : stopping.has(act.id) ? "stopped" : "doing";
       set(act.id, { state, undone: answer, ...change });
       const { what } = act;
-      const ids = "id" in what ? [what.id] : what.did === "trashed" ? what.ids : [];
+      const ids = steps.idsOf(what);
       ids.forEach(store.reread);
       const stayed = answer.stayed.filter(({ field }) => !field).map(({ id }) => id);
       if (records && what.did !== "changed")
@@ -246,7 +248,7 @@ export function createActs({
     /** How many of them are not known to be saved. */
     unfinished: () => all.filter((act) => !isOver(act)).length,
     delete: (record: Named) => void move("delete", [record], { did: "deleted", ...record }),
-    /** Delete up to 500 records as one change. `called` is what people call several of them. */
+    /** Delete up to `MOST_AT_ONCE` records as one change. `called` is what people call several of them. */
     deleteAll(records: Named[], called: string) {
       const [first] = records;
       if (!first) return;

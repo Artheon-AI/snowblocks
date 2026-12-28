@@ -1,13 +1,15 @@
 import { Menu } from "@base-ui/react/menu";
-import { Copy, Link2, Maximize2, PanelTop } from "lucide-react";
+import { Copy, Link2, Maximize2, PanelTop, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { MenuItem, MenuRule, menuSurface } from "@/components/menu";
 import { useSource } from "@/features/records/source";
+import { goneFrom } from "@/features/records/way";
 import { useInstanceOrigin } from "@/lib/desktop";
 import { recordPlace, type RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { Query } from "@/sync/records/types";
+import { useOf } from "@/sync/records/use-records";
 
 /** The row that a menu is about, and where it opens: at a cell, or where the pointer is. */
 export type MenuAt = { id: string; anchor: Element | { getBoundingClientRect: () => DOMRect } };
@@ -30,11 +32,12 @@ export function RowMenu({
   /** Something that did not work. */
   say: (what: string) => void;
 }) {
-  const { records, open } = useSource();
+  const { records, canEdit, open } = useSource();
   const origin = useInstanceOrigin();
   // It stays the same while the menu fades out.
   const [last, setLast] = useState(at);
   if (at && at !== last) setLast(at);
+  const isGone = useOf(records, last?.id ?? "", () => !!last && !!goneFrom(records, last.id));
   if (!last) return null;
   const { id, anchor } = last;
   const link = `${origin}${window.location.pathname}?page=${recordPlace(kind, id)}`;
@@ -68,6 +71,14 @@ export function RowMenu({
             <MenuItem onClick={() => copy(link)}>
               <Link2 aria-hidden /> Copy link
             </MenuItem>
+            {canEdit && !isGone && (
+              <>
+                <MenuRule />
+                <MenuItem onClick={() => records.delete({ kind, id })}>
+                  <Trash2 aria-hidden /> Delete
+                </MenuItem>
+              </>
+            )}
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>

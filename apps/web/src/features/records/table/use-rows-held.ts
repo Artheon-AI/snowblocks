@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
+import { goneFrom } from "@/features/records/way";
 import type { List } from "@/sync/records/list";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { Query } from "@/sync/records/types";
@@ -12,6 +13,21 @@ export function useHold(list: List, isHeld: boolean) {
     const letGo = list.hold();
     return () => queueMicrotask(letGo);
   }, [list, isHeld]);
+}
+
+/** Those of these that nobody deleted since. */
+function useThere(records: RecordsOfPage, ids: string[]) {
+  const there = useSyncExternalStore(
+    useCallback(
+      (changed: () => void) => {
+        const ends = ids.map((id) => records.watch(id, changed));
+        return () => ends.forEach((end) => end());
+      },
+      [records, ids],
+    ),
+    () => ids.filter((id) => !goneFrom(records, id)).join(" "),
+  );
+  return useMemo(() => (there ? there.split(" ") : []), [there]);
 }
 
 /** What this person did to the rows of a list, which keeps them as they are. */
@@ -37,7 +53,8 @@ export function useRowsHeld(records: RecordsOfPage, query: Query) {
   // Another list has another order, and a restored database another past.
   if (own.list !== list || (listed === undefined && (own.hasChanged || own.added.length)))
     setOwn((own = { list, ...nothing }));
-  const { added, hasChanged } = own;
+  const { hasChanged } = own;
+  const added = useThere(records, own.added);
   useEffect(
     () =>
       records.watchMade(() =>

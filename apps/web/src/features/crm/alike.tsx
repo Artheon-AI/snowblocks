@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { daysLeft } from "@/lib/dates";
 import type { RecordKind } from "@/lib/place";
 import type { SimilarRecord } from "@/sync/records/types";
 
@@ -17,9 +18,12 @@ export const isSame = ({ because, trashed_at }: SimilarRecord) =>
 export function Alike({
   records,
   open,
+  bringBack,
 }: {
   records: SimilarRecord[];
   open: (kind: RecordKind, id: string) => void;
+  /** Take one out of the trash instead of adding it. */
+  bringBack: (kind: RecordKind, id: string) => void;
 }) {
   return (
     <div role="status" className="flex flex-col gap-2 empty:hidden">
@@ -31,7 +35,7 @@ export function Alike({
           <div className="flex min-w-0 flex-1 flex-col">
             <p className="font-medium wrap-anywhere">
               {record.trashed_at
-                ? "In the trash"
+                ? "Is in the trash"
                 : isSame(record)
                   ? "Already here"
                   : "Might be the same"}
@@ -39,16 +43,19 @@ export function Alike({
             <p className="text-pretty wrap-anywhere text-text-2">
               {record.name || `A ${record.kind} without a name`} has{" "}
               {new Intl.ListFormat("en").format(record.because.map((one) => same[one]))}.
+              {record.trashed_at && ` ${daysLeft(record.trashed_at)}.`}
             </p>
           </div>
           <Button
             variant="outline"
             size="sm"
             className="shrink-0 max-sm:h-11"
-            aria-label={`Open ${record.name || "No name"}`}
-            onClick={() => open(record.kind as RecordKind, record.id)}
+            aria-label={`${record.trashed_at ? "Bring back" : "Open"} ${record.name || "No name"}`}
+            onClick={() =>
+              (record.trashed_at ? bringBack : open)(record.kind as RecordKind, record.id)
+            }
           >
-            {isSame(record) ? "Open it" : "Open"}
+            {record.trashed_at ? "Bring back" : isSame(record) ? "Open it" : "Open"}
           </Button>
         </div>
       ))}

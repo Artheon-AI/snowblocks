@@ -8360,7 +8360,8 @@
               "field",
               "name",
               "needed",
-              "made"
+              "made",
+              "operators"
             ],
             "properties": {
               "field": {
@@ -8386,6 +8387,20 @@
               "needed": {
                 "type": "boolean",
                 "description": "It cannot be empty."
+              },
+              "operators": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FilterOperator"
+                },
+                "description": "How a list filters by it. It sorts by every field."
+              },
+              "parts": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FieldPart"
+                },
+                "description": "What each value says beside itself. A list sorts and filters by it like by a field."
               }
             }
           }
@@ -8431,6 +8446,29 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "FieldPart": {
+        "type": "object",
+        "required": [
+          "field",
+          "name",
+          "operators"
+        ],
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "Such as `companies.job_title`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "operators": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterOperator"
+            }
           }
         }
       },
@@ -8655,6 +8693,44 @@
               }
             }
           }
+        ]
+      },
+      "FilterCondition": {
+        "type": "object",
+        "description": "What a record has to say to be in the list.",
+        "required": [
+          "field",
+          "is"
+        ],
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "`name`, a field of the kind or a part of one. Of several values one has to fit."
+          },
+          "is": {
+            "$ref": "#/components/schemas/FilterOperator",
+            "description": "One of the operators of that field, see `describeFields`."
+          },
+          "value": {
+            "description": "What to compare with, if the operator needs it: a text, a number, a day such as `2026-12-27`,\nan ID, or how many days."
+          }
+        },
+        "additionalProperties": false
+      },
+      "FilterOperator": {
+        "type": "string",
+        "enum": [
+          "contains",
+          "is",
+          "is_not",
+          "more_than",
+          "less_than",
+          "before",
+          "after",
+          "in_last",
+          "more_than_ago",
+          "empty",
+          "filled"
         ]
       },
       "FindSimilar": {
@@ -9217,6 +9293,37 @@
           "kind": {
             "type": "string",
             "description": "Such as `contact`."
+          },
+          "search": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Words that all have to be in what a record is found by: its name, addresses, numbers and web\naddresses, or in those of a record that it belongs to. Accents and capital letters make no\ndifference.",
+            "maxLength": 200
+          },
+          "sort": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Sort",
+                "description": "By name if nothing is said, and in the trash the last one first."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trash": {
+            "type": "boolean",
+            "description": "Whether to list the trash, and not what is outside of it."
+          },
+          "where": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterCondition"
+            },
+            "description": "All of these have to fit.",
+            "maxItems": 20
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
@@ -9912,9 +10019,17 @@
         "required": [
           "revision",
           "mark",
-          "ids"
+          "ids",
+          "depends_on"
         ],
         "properties": {
+          "depends_on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "As in the list of whole records."
+          },
           "ids": {
             "type": "array",
             "items": {
@@ -9946,13 +10061,21 @@
           "count",
           "records",
           "linked",
-          "people"
+          "people",
+          "depends_on"
         ],
         "properties": {
           "count": {
             "type": "integer",
             "format": "int64",
             "description": "How many records the whole list has."
+          },
+          "depends_on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The kinds whose records decide what is in the list and in which order. It is another one\nonly after one of these changed."
           },
           "linked": {
             "type": "array",
@@ -10918,6 +11041,23 @@
             "description": "Only those that somebody is like."
           }
         }
+      },
+      "Sort": {
+        "type": "object",
+        "description": "In which order.",
+        "required": [
+          "field"
+        ],
+        "properties": {
+          "descending": {
+            "type": "boolean"
+          },
+          "field": {
+            "type": "string",
+            "description": "`name`, a field of the kind or a part of one. Those that say nothing there come last."
+          }
+        },
+        "additionalProperties": false
       },
       "StartTerminal": {
         "type": "object",

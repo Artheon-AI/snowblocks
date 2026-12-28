@@ -5,10 +5,10 @@ use sqlx::PgConnection;
 use sqlx::types::Json;
 use uuid::Uuid;
 
-use super::{ADDED_BY, ADDED_WITH, CREATED, LOCATION, OWNER, SOURCE, STATUS, page, place, start};
+use super::{ADDED_BY, ADDED_WITH, CREATED, LOCATION, OWNER, SOURCE, STATUS, place};
 use crate::records::{
-    Cursor, Description, Field, Fields, Kind, LONGEST_NAME, Listed, Loaded, Pending, Row, Type,
-    named, said,
+    All, Beside, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Loaded, Pending, Row,
+    Table, Type, named, said,
 };
 
 const FIRST_NAME: Field = Field::once("first_name");
@@ -19,17 +19,88 @@ const COMPANIES: &str = "companies";
 /// The most values of a field that has several.
 const MOST: usize = 20;
 
+/// The main company, as long as it is not in the trash. A page says the same.
+const MAIN: &str = "LEFT JOIN companies m ON m.workspace_id = r.workspace_id
+    AND m.id = r.main_company AND m.trashed_at IS NULL";
+const TITLE: &str = "LEFT JOIN contact_companies t ON t.workspace_id = r.workspace_id
+    AND t.contact_id = r.id AND t.company_id = m.id";
+/// Every company that is not in the trash.
+const WORKS_AT: &str = "FROM contact_companies v
+    JOIN companies k ON k.workspace_id = v.workspace_id AND k.id = v.company_id
+    WHERE v.workspace_id = r.workspace_id AND v.contact_id = r.id AND k.trashed_at IS NULL";
+const MAIN_COMPANY: Elsewhere = Elsewhere {
+    joins: &[MAIN],
+    value: "m.id",
+    order: Some("m.name"),
+    all: None,
+    reads: Some("company"),
+};
+/// Whoever has a company has its status.
+const SHOWN_STATUS: Elsewhere = Elsewhere {
+    value: "coalesce(m.status, r.status)",
+    order: None,
+    ..MAIN_COMPANY
+};
+
+/// What a contact has at each company.
+const AT_COMPANY: &[Description] =
+    &[
+        Description::new("companies.job_title", "Job title", Type::line(LONGEST_NAME))
+            .several(MOST)
+            .elsewhere(Elsewhere {
+                joins: &[MAIN, TITLE],
+                value: "t.job_title",
+                order: None,
+                all: Some(All {
+                    one: "v.job_title",
+                    from: WORKS_AT,
+                }),
+                reads: Some("company"),
+            }),
+    ];
+
 const FIELDS: &[Description] = &[
-    Description::new("first_name", "First name", Type::line(LONGEST_NAME)),
-    Description::new("last_name", "Last name", Type::line(LONGEST_NAME)),
-    Description::new(COMPANIES, "Companies", Type::Link { kind: "company" }).several(MOST),
-    Description::new("main_company", "Main company", Type::MainOf(COMPANIES)),
-    Description::new(EMAILS, "Email addresses", Type::Email).several(MOST),
+    Description::new("first_name", "First name", Type::line(LONGEST_NAME))
+        .searched()
+        .elsewhere(Elsewhere::value("nullif(r.first_name, '')")),
+    Description::new("last_name", "Last name", Type::line(LONGEST_NAME))
+        .searched()
+        .elsewhere(Elsewhere::value("nullif(r.last_name, '')")),
+    Description::new(COMPANIES, "Companies", Type::Link { kind: "company" })
+        .several(MOST)
+        .elsewhere(Elsewhere {
+            all: Some(All {
+                one: "v.company_id",
+                from: WORKS_AT,
+            }),
+            ..MAIN_COMPANY
+        })
+        .parts(AT_COMPANY),
+    Description::new("main_company", "Main company", Type::MainOf(COMPANIES))
+        .elsewhere(MAIN_COMPANY),
+    Description::new(EMAILS, "Email addresses", Type::Email)
+        .several(MOST)
+        .elsewhere(Elsewhere::several(
+            "r.main_email",
+            All {
+                one: "v.key",
+                from: "FROM identities v WHERE v.workspace_id = r.workspace_id
+                    AND v.contact_id = r.id AND v.type = 'email'",
+            },
+        )),
     Description::new("main_email", "Main email address", Type::MainOf(EMAILS)),
-    Description::new(PHONES, "Phones", Type::Phone).several(MOST),
+    Description::new(PHONES, "Phones", Type::Phone)
+        .several(MOST)
+        .elsewhere(Elsewhere::several(
+            "r.main_phone",
+            All {
+                one: "v.key",
+                from: "FROM phones v WHERE v.workspace_id = r.workspace_id AND v.contact_id = r.id",
+            },
+        )),
     Description::new("main_phone", "Main phone", Type::MainOf(PHONES)),
     Description::new("linkedin", "LinkedIn", Type::Profile { paths: &["in"] }),
-    STATUS,
+    STATUS.elsewhere(SHOWN_STATUS),
     OWNER,
     LOCATION,
     SOURCE,
@@ -43,6 +114,20 @@ pub(super) struct Contacts;
 impl Kind for Contacts {
     fn name(&self) -> &'static str {
         "contact"
+    }
+
+    fn table(&self) -> Table {
+        Table {
+            name: "contacts",
+            row: "contact_row",
+            beside: &[Beside {
+                kind: "company",
+                ids: "SELECT l.contact_id FROM contact_companies l
+                    JOIN companies k ON k.workspace_id = l.workspace_id AND k.id = l.company_id
+                    WHERE l.workspace_id = $1 AND k.trashed_at IS NULL AND ",
+                search: "k.search",
+            }],
+        }
     }
 
     fn fields(&self) -> &'static [Description] {
@@ -117,21 +202,22 @@ impl Kind for Contacts {
                         AS g (id uuid, version bigint, first_name text, last_name text,
                             linkedin text, status uuid, source uuid, owner uuid, location text,
                             main_email text, main_phone text, main_company uuid, own jsonb,
-                            added_by uuid, added_with text, trashed_at timestamptz)),
+                            added_by uuid, added_with text, trashed_at timestamptz, search text)),
                     changed AS (UPDATE contacts c SET version = g.version,
                         first_name = coalesce(g.first_name, ''),
                         last_name = coalesce(g.last_name, ''),
                         linkedin = g.linkedin, status = g.status, source = g.source,
                         owner = g.owner, location = g.location, main_email = g.main_email,
                         main_phone = g.main_phone, main_company = g.main_company,
-                        own = g.own, trashed_at = g.trashed_at
+                        own = g.own, trashed_at = g.trashed_at, search = fold(g.search)
                     FROM given g WHERE c.workspace_id = $1 AND c.id = g.id AND g.version > 1)
                 INSERT INTO contacts (workspace_id, id, version, first_name, last_name, linkedin,
                     status, source, owner, location, main_email, main_phone, main_company, own, added_by,
-                    added_with)
+                    added_with, search)
                 SELECT $1, g.id, g.version, coalesce(g.first_name, ''), coalesce(g.last_name, ''),
                     g.linkedin, g.status, g.source, g.owner, g.location, g.main_email, g.main_phone,
-                    g.main_company, g.own, g.added_by, g.added_with
+                    g.main_company, g.own, g.added_by, g.added_with,
+                    fold(g.search)
                 FROM given g WHERE g.version = 1 ORDER BY g.id",
                 workspace,
                 rows,
@@ -167,64 +253,6 @@ impl Kind for Contacts {
             .execute(db)
             .await?;
             Ok(())
-        })
-    }
-
-    fn list<'a>(
-        &'a self,
-        db: &'a mut PgConnection,
-        workspace: Uuid,
-        from: Option<&'a Cursor>,
-        limit: i64,
-    ) -> Pending<'a, (Listed<Loaded>, i64)> {
-        Box::pin(async move {
-            let (name, id) = start(from)?;
-            let found = sqlx::query!(
-                r#"SELECT (SELECT count(*) FROM contacts c WHERE c.workspace_id = $1
-                        AND c.trashed_at IS NULL) AS "count!",
-                    ARRAY(SELECT contact_row(c) FROM contacts c
-                        WHERE c.workspace_id = $1 AND c.trashed_at IS NULL AND (c.name IS NULL, coalesce(c.name, ''), c.id) > ($5, $2, $3)
-                        ORDER BY c.name, c.id LIMIT $4) AS "rows!: Vec<Json<Row>>""#,
-                workspace,
-                name,
-                id,
-                limit + 1,
-                from.is_some() && name.is_empty(),
-            )
-            .fetch_one(db)
-            .await?;
-            let rows = found.rows.into_iter().map(|Json(row)| row.loaded(FIELDS));
-            let last = |last: &Loaded| (self.title(&last.fields), last.id);
-            Ok((page(rows.collect(), limit, last), found.count))
-        })
-    }
-
-    fn ids<'a>(
-        &'a self,
-        db: &'a mut PgConnection,
-        workspace: Uuid,
-        from: Option<&'a Cursor>,
-        limit: i64,
-    ) -> Pending<'a, Listed<Uuid>> {
-        Box::pin(async move {
-            let (name, id) = start(from)?;
-            let rows = sqlx::query!(
-                r#"SELECT c.id, coalesce(c.name, '') AS "name!" FROM contacts c
-                WHERE c.workspace_id = $1 AND c.trashed_at IS NULL AND (c.name IS NULL, coalesce(c.name, ''), c.id) > ($5, $2, $3)
-                ORDER BY c.name, c.id LIMIT $4"#,
-                workspace,
-                name,
-                id,
-                limit + 1,
-                from.is_some() && name.is_empty(),
-            )
-            .fetch_all(db)
-            .await?;
-            let listed = page(rows, limit, |last| (last.name.clone(), last.id));
-            Ok(Listed {
-                rows: listed.rows.into_iter().map(|row| row.id).collect(),
-                next: listed.next,
-            })
         })
     }
 

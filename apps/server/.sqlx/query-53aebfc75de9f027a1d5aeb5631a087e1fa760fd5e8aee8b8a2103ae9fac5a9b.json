@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT fold(g.text) AS \"text!\" FROM unnest($1::text[]) WITH ORDINALITY g (text, at)\n                ORDER BY g.at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "text!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "53aebfc75de9f027a1d5aeb5631a087e1fa760fd5e8aee8b8a2103ae9fac5a9b"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE contacts SET created_at = $1::text::timestamptz WHERE id::text = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a64f26818cd40568106ca3de11b52c83397e6ee2fa7aba6cd91cad6f7f1f1f05"
+}

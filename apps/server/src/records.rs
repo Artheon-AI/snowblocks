@@ -11,16 +11,16 @@ mod http;
 mod kind;
 mod list;
 mod news;
+mod query;
 mod save;
 mod shape;
 mod similar;
 
 pub(crate) use self::{
-    cursor::Cursor,
     domains::name as name_of_domain,
-    field::{Description, LONGEST_NAME, LONGEST_TEXT, Start, Type},
+    field::{All, Description, Elsewhere, LONGEST_NAME, LONGEST_TEXT, Start, Type},
     http::routes,
-    kind::{Field, Fields, Kind, Kinds, Listed, Loaded, Pending, Row, named, names, said},
+    kind::{Beside, Field, Fields, Kind, Kinds, Loaded, Pending, Row, Table, named, names, said},
     news::{Known, News, subject},
 };
 

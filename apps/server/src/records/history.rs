@@ -9,6 +9,7 @@ use super::cursor::Cursor;
 use super::kind::{Kinds, find};
 use super::list::{Reading, Record, Somebody};
 use super::save::Replaced;
+use super::shape::Shape;
 use crate::accounts::Named;
 use crate::platform::{Database, Failure, WorkspaceContext, id};
 
@@ -138,9 +139,10 @@ pub(super) async fn history(
         values.extend(both.filter_map(|value| Some((kind?, &*one.field, value))));
     }
     let linked = reading.linked(kinds, &values, &HashSet::new()).await?;
+    let shape = Shape::read(reading.write.db(), kinds, reading.workspace).await?;
     Ok(History {
         kind: kind.map(|kind| kind.name().to_owned()),
-        people: reading.people(kinds, &values).await?,
+        people: reading.people(&shape, &values).await?,
         linked,
         entries: entries.into_iter().map(Entry::Change).collect(),
         next: next.as_ref().map(Cursor::text).transpose()?,

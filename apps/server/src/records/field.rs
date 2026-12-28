@@ -35,6 +35,64 @@ pub(crate) struct Description {
     pub(crate) starts: Start,
     /// It is written once, by the save that adds the record.
     pub(crate) made: bool,
+    /// Whether a search looks in it. It always does in what somebody is found by.
+    pub(crate) searched: bool,
+    pub(crate) stored: Stored,
+    /// What each of its values says beside itself, such as a job title. A list sorts and filters by
+    /// it like by a field.
+    pub(crate) parts: &'static [Self],
+}
+
+/// Where a list finds a field in PostgreSQL. In every piece of SQL `r` is the record and `$1` its
+/// workspace.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Stored {
+    /// In the column with the same name.
+    Column,
+    /// In `own`, as what a team added.
+    Own,
+    /// Somewhere else, or not only there.
+    Elsewhere(Elsewhere),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Elsewhere {
+    /// Each finds one row at most. The same one is joined once.
+    pub(crate) joins: &'static [&'static str],
+    /// Its value, or of several the one that counts first. Null if there is none.
+    pub(crate) value: &'static str,
+    /// What a list sorts by, if that is not the value.
+    pub(crate) order: Option<&'static str>,
+    /// All values, of a field that has several.
+    pub(crate) all: Option<All>,
+    /// The kind that this reads beside its own.
+    pub(crate) reads: Option<&'static str>,
+}
+
+impl Elsewhere {
+    pub(crate) const fn value(value: &'static str) -> Self {
+        Self {
+            joins: &[],
+            value,
+            order: None,
+            all: None,
+            reads: None,
+        }
+    }
+
+    pub(crate) const fn several(first: &'static str, all: All) -> Self {
+        let mut this = Self::value(first);
+        this.all = Some(all);
+        this
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct All {
+    /// One of the values, such as `v.key`.
+    pub(crate) one: &'static str,
+    /// Where they are, from `FROM` on. An address is in `v.key` and as it was typed in `v.written`.
+    pub(crate) from: &'static str,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -117,6 +175,9 @@ impl Description {
             needed: false,
             starts: Start::Empty,
             made: false,
+            searched: false,
+            stored: Stored::Column,
+            parts: &[],
         }
     }
 
@@ -137,6 +198,21 @@ impl Description {
         self
     }
 
+    pub(crate) const fn searched(mut self) -> Self {
+        self.searched = true;
+        self
+    }
+
+    pub(crate) const fn elsewhere(mut self, stored: Elsewhere) -> Self {
+        self.stored = Stored::Elsewhere(stored);
+        self
+    }
+
+    pub(crate) const fn parts(mut self, parts: &'static [Self]) -> Self {
+        self.parts = parts;
+        self
+    }
+
     pub(crate) const fn several(mut self, most: usize) -> Self {
         self.most = Some(most);
         self
@@ -145,6 +221,15 @@ impl Description {
     pub(crate) const fn needed(mut self) -> Self {
         self.needed = true;
         self
+    }
+
+    /// What a search looks for in this value. None if it does not look in this field.
+    pub(super) fn sought<'a>(&self, field: &'a Field, value: &'a Value) -> Option<&'a str> {
+        match self.is {
+            Type::Phone => Some(&field.key),
+            Type::Email | Type::Domain | Type::Website | Type::Profile { .. } => value.as_str(),
+            _ => value.as_str().filter(|_| self.searched),
+        }
     }
 
     fn field(&self, key: String) -> Field {
@@ -218,7 +303,7 @@ pub(super) fn domain_of(is: &Type, value: &Value) -> Option<(String, String)> {
 }
 
 /// A text without the space around it, on one line. None if it is empty.
-fn text(value: &Value, longest: usize) -> Result<Option<&str>, Invalid> {
+pub(super) fn text(value: &Value, longest: usize) -> Result<Option<&str>, Invalid> {
     let line = |text: &&str| !text.chars().any(char::is_control);
     let text = lines(value, longest)?;
     text.map(|text| Some(text).filter(line).ok_or(Invalid))
@@ -244,7 +329,7 @@ fn id_or_nothing(value: &Value) -> Result<Option<Uuid>, Invalid> {
 }
 
 /// A number in the one spelling that the database gives back, so 2.0 is 2.
-fn number(value: &Value) -> Result<Option<Value>, Invalid> {
+pub(super) fn number(value: &Value) -> Result<Option<Value>, Invalid> {
     if value.is_null() {
         return Ok(None);
     }
@@ -260,7 +345,7 @@ fn number(value: &Value) -> Result<Option<Value>, Invalid> {
     Ok(Some(whole.map_or_else(|| json!(number), Into::into)))
 }
 
-fn is_day(text: &str) -> bool {
+pub(super) fn is_day(text: &str) -> bool {
     let bytes = text.as_bytes();
     if bytes.len() != 10 || !text.is_ascii() || bytes[4] != b'-' || bytes[7] != b'-' {
         return false;

@@ -10,13 +10,26 @@ CREATE EXTENSION IF NOT EXISTS unaccent;
 -- The order of names, the same in every language.
 CREATE COLLATION neutral (provider = icu, locale = 'und');
 
+-- A text without accents and capital letters. It names everything in full, so that a copy of the
+-- database can be restored, and the order, because a database with the locale C knows no letters
+-- but the English ones.
+CREATE FUNCTION without_accents(text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+    SELECT lower(public.unaccent('public.unaccent', $1) COLLATE public.neutral) COLLATE "C"
+$$;
+
+-- The same, as a search and a filter compare it. Most texts have only English letters, for which
+-- there is a shorter way. PostgreSQL puts this one into the query itself, and the other one it
+-- calls for each row, which takes twice as long.
+CREATE FUNCTION fold(text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+    SELECT CASE WHEN octet_length($1) = length($1) THEN lower($1 COLLATE "C")
+        ELSE public.without_accents($1) END
+$$;
+
 -- What two names have in common that only differ in accents, capital letters, punctuation or the
--- legal form at the end. Empty for a name of nothing else. It names everything in full, so that a
--- copy of the database can be restored, and the order, because a database with the locale C knows
--- no letters but the English ones.
+-- legal form at the end. Empty for a name of nothing else.
 CREATE FUNCTION alike(name text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
     SELECT btrim(regexp_replace(regexp_replace(
-        ' ' || lower(public.unaccent('public.unaccent', name) COLLATE public.neutral) || ' ',
+        ' ' || public.fold(name) COLLATE public.neutral || ' ',
         '[^[:alnum:]]+', ' ', 'g'),
         '( (ltd|limited|inc|incorporated|llc|corp|corporation|co|plc|gmbh|ag|kg|ug|bv|nv|sa|sas|sarl'
         '|srl|spa|ab|as|oy|aps|sro|s r o|a s|spol|s a|b v|s l|sl|sp z o o|k s))+ $', ''))
@@ -174,9 +187,16 @@ CREATE TABLE companies (
     added_with text,
     -- When it went to the trash. Empty for one that is not there.
     trashed_at timestamptz,
+    -- What a search looks in: its name and what identifies it, as `fold` makes it.
+    search text COLLATE "C" NOT NULL,
     PRIMARY KEY (workspace_id, id)
-);
-CREATE INDEX companies_by_name ON companies (workspace_id, name, id) WHERE trashed_at IS NULL;
+) WITH (autovacuum_vacuum_scale_factor = 0.02, autovacuum_vacuum_insert_scale_factor = 0.02,
+    autovacuum_analyze_scale_factor = 0.02);
+-- It also has what a list of contacts reads of their companies, which then needs no other look.
+-- That holds only for what was vacuumed, so both tables ask for it after 2 percent and not 20.
+CREATE INDEX companies_by_name ON companies (workspace_id, name, id) INCLUDE (status)
+    WHERE trashed_at IS NULL;
+CREATE INDEX companies_searched ON companies USING gin (search gin_trgm_ops);
 CREATE INDEX companies_alike ON companies (workspace_id, alike, id);
 
 CREATE TABLE contacts (
@@ -207,10 +227,16 @@ CREATE TABLE contacts (
     main_company uuid,
     -- When it went to the trash. Empty for one that is not there.
     trashed_at timestamptz,
+    -- What a search looks in: its name and what identifies it, as `fold` makes it.
+    search text COLLATE "C" NOT NULL,
     PRIMARY KEY (workspace_id, id)
-);
--- The order of the list. Those without a name come last.
-CREATE INDEX contacts_by_name ON contacts (workspace_id, name, id) WHERE trashed_at IS NULL;
+) WITH (autovacuum_vacuum_scale_factor = 0.02, autovacuum_vacuum_insert_scale_factor = 0.02,
+    autovacuum_analyze_scale_factor = 0.02);
+-- The order of the list. Those without a name come last. It also has what a list by company or
+-- status reads.
+CREATE INDEX contacts_by_name ON contacts (workspace_id, name, id) INCLUDE (main_company, status)
+    WHERE trashed_at IS NULL;
+CREATE INDEX contacts_searched ON contacts USING gin (search gin_trgm_ops);
 CREATE INDEX contacts_alike ON contacts (workspace_id, alike, id);
 
 -- Where a contact works, and as what.

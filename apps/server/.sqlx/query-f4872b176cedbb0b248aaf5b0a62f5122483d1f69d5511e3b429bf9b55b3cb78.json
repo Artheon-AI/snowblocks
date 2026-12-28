@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH moments AS (SELECT id, date_trunc('day', now()) + interval '1 hour'\n                - (get_byte(uuid_send(id), 15) % 60) * interval '1 day' AS moment\n            FROM (SELECT id FROM contacts WHERE workspace_id = $1\n                UNION ALL SELECT id FROM companies WHERE workspace_id = $1) every),\n        done AS (UPDATE contacts c SET created_at = m.moment FROM moments m\n            WHERE c.workspace_id = $1 AND c.id = m.id)\n        UPDATE companies c SET created_at = m.moment FROM moments m\n        WHERE c.workspace_id = $1 AND c.id = m.id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f4872b176cedbb0b248aaf5b0a62f5122483d1f69d5511e3b429bf9b55b3cb78"
+}

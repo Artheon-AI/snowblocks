@@ -2035,6 +2035,10 @@ export interface components {
             name: string;
             /** @description It cannot be empty. */
             needed: boolean;
+            /** @description How a list filters by it. It sorts by every field. */
+            operators: components["schemas"]["FilterOperator"][];
+            /** @description What each value says beside itself. A list sorts and filters by it like by a field. */
+            parts?: components["schemas"]["FieldPart"][];
         };
         FieldDescriptions: {
             /** @description In the order in which people read them. */
@@ -2047,6 +2051,12 @@ export interface components {
             /** @description What Snowblocks knows it by, such as `customer`. */
             means?: string | null;
             name: string;
+        };
+        FieldPart: {
+            /** @description Such as `companies.job_title`. */
+            field: string;
+            name: string;
+            operators: components["schemas"]["FilterOperator"][];
         };
         FieldType: {
             /** @description Whether it can have several lines. */
@@ -2096,6 +2106,20 @@ export interface components {
             /** @enum {string} */
             type: "main";
         };
+        /** @description What a record has to say to be in the list. */
+        FilterCondition: {
+            /** @description `name`, a field of the kind or a part of one. Of several values one has to fit. */
+            field: string;
+            /** @description One of the operators of that field, see `describeFields`. */
+            is: components["schemas"]["FilterOperator"];
+            /**
+             * @description What to compare with, if the operator needs it: a text, a number, a day such as `2026-12-27`,
+             *     an ID, or how many days.
+             */
+            value?: unknown;
+        };
+        /** @enum {string} */
+        FilterOperator: "contains" | "is" | "is_not" | "more_than" | "less_than" | "before" | "after" | "in_last" | "more_than_ago" | "empty" | "filled";
         FindSimilar: {
             draft?: components["schemas"]["Draft"] | null;
             /** @description Or these records, up to 100. */
@@ -2272,6 +2296,17 @@ export interface components {
             cursor?: string | null;
             /** @description Such as `contact`. */
             kind: string;
+            /**
+             * @description Words that all have to be in what a record is found by: its name, addresses, numbers and web
+             *     addresses, or in those of a record that it belongs to. Accents and capital letters make no
+             *     difference.
+             */
+            search?: string | null;
+            sort?: components["schemas"]["Sort"] | null;
+            /** @description Whether to list the trash, and not what is outside of it. */
+            trash?: boolean;
+            /** @description All of these have to fit. */
+            where?: components["schemas"]["FilterCondition"][];
             workspace: components["schemas"]["WorkspaceContext"];
         };
         LoadedPicture: {
@@ -2498,6 +2533,8 @@ export interface components {
             people: components["schemas"]["RecordPerson"][];
         };
         RecordIds: {
+            /** @description As in the list of whole records. */
+            depends_on: string[];
             /** @description Up to 10,000, in the order of the list. */
             ids: string[];
             mark: string;
@@ -2512,6 +2549,11 @@ export interface components {
              * @description How many records the whole list has.
              */
             count: number;
+            /**
+             * @description The kinds whose records decide what is in the list and in which order. It is another one
+             *     only after one of these changed.
+             */
+            depends_on: string[];
             /** @description The records that those link to. */
             linked: components["schemas"]["Record"][];
             /** @description Names this revision in this history. */
@@ -2835,6 +2877,12 @@ export interface components {
         SimilarRecords: {
             /** @description Only those that somebody is like. */
             similar: components["schemas"]["Similar"][];
+        };
+        /** @description In which order. */
+        Sort: {
+            descending?: boolean;
+            /** @description `name`, a field of the kind or a part of one. Those that say nothing there come last. */
+            field: string;
         };
         StartTerminal: {
             /** @description SHA-256 of the terminal's secret in lowercase hexadecimal. */

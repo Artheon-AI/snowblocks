@@ -9,6 +9,7 @@ use uuid::Uuid;
 use super::cursor::Cursor;
 use super::field::{Type, find as described, id_in};
 use super::kind::{Field, Fields, Kind, Kinds, Loaded, find};
+use super::query::{Asked, Condition, Query, Sort};
 use super::save::Replaced;
 use super::shape::Shape;
 use crate::accounts::Named;
@@ -27,6 +28,22 @@ pub(crate) struct ListRecords {
     kind: String,
     /// What `next` was in the answer before. None for the beginning.
     cursor: Option<String>,
+    /// Words that all have to be in what a record is found by: its name, addresses, numbers and web
+    /// addresses, or in those of a record that it belongs to. Accents and capital letters make no
+    /// difference.
+    #[serde(default)]
+    #[schema(max_length = 200)]
+    search: Option<String>,
+    /// By name if nothing is said, and in the trash the last one first.
+    #[serde(default)]
+    sort: Option<Sort>,
+    /// All of these have to fit.
+    #[serde(default, rename = "where")]
+    #[schema(max_items = 20)]
+    conditions: Vec<Condition>,
+    /// Whether to list the trash, and not what is outside of it.
+    #[serde(default)]
+    trash: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -46,6 +63,9 @@ pub(crate) struct List {
     people: Vec<Somebody>,
     /// Where to go on. None after the last one.
     next: Option<String>,
+    /// The kinds whose records decide what is in the list and in which order. It is another one
+    /// only after one of these changed.
+    depends_on: Vec<&'static str>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -58,6 +78,8 @@ pub(crate) struct OnlyIds {
     ids: Vec<Uuid>,
     /// Where to go on, also for the list of whole records. None after the last one.
     next: Option<String>,
+    /// As in the list of whole records.
+    depends_on: Vec<&'static str>,
 }
 
 /// A record as it is saved. Beside these it has the fields of its kind that say something. One that
@@ -211,10 +233,9 @@ impl Reading {
     /// Everybody whom these values name, each once.
     pub(super) async fn people(
         &mut self,
-        kinds: Kinds,
+        shape: &Shape,
         values: &[Said<'_>],
     ) -> Result<Vec<Somebody>, Failure> {
-        let shape = Shape::read(self.write.db(), kinds, self.workspace).await?;
         let person = |&&(kind, field, _): &&Said<'_>| {
             let of = described(shape.of(kind), field);
             of.is_some_and(|of| matches!(of.is, Type::Person))
@@ -262,20 +283,40 @@ fn next(cursor: Option<&Cursor>) -> Result<Option<String>, Failure> {
     cursor.map(Cursor::text).transpose()
 }
 
-/// The kind and the place that a request names. Whoever may not read hears that first, so this
-/// asks before it says that there is no such list.
-async fn wanted(
-    db: &Database,
-    kinds: Kinds,
-    input: &ListRecords,
-    token: &str,
-) -> Result<(&'static dyn Kind, Option<Cursor>), Failure> {
-    let cursor = input.cursor.as_deref().map(Cursor::read).transpose();
-    if let (Some(kind), Ok(cursor)) = (find(kinds, &input.kind), cursor) {
-        return Ok((kind, cursor));
+/// Everything that a request asks of a list. Whoever may not read hears that first.
+struct Wanted {
+    kind: &'static dyn Kind,
+    reading: Reading,
+    shape: Shape,
+    from: Option<Cursor>,
+}
+
+impl Wanted {
+    async fn open(
+        db: &Database,
+        kinds: Kinds,
+        input: &ListRecords,
+        token: &str,
+    ) -> Result<Self, Failure> {
+        let mut reading = Reading::open(db, &input.workspace, token).await?;
+        Ok(Self {
+            kind: find(kinds, &input.kind).ok_or(Failure::InvalidRequest)?,
+            from: input.cursor.as_deref().map(Cursor::read).transpose()?,
+            shape: Shape::read(reading.write.db(), kinds, reading.workspace).await?,
+            reading,
+        })
     }
-    input.workspace.allows(db, token, |_| true).await?;
-    Err(Failure::InvalidRequest)
+}
+
+impl ListRecords {
+    fn asked(&self) -> Asked<'_> {
+        Asked {
+            search: self.search.as_deref(),
+            sort: self.sort.as_ref(),
+            conditions: &self.conditions,
+            trash: self.trash,
+        }
+    }
 }
 
 pub(super) async fn list(
@@ -284,24 +325,36 @@ pub(super) async fn list(
     input: &ListRecords,
     token: &str,
 ) -> Result<List, Failure> {
-    let (kind, from) = wanted(db, kinds, input, token).await?;
-    let mut reading = Reading::open(db, &input.workspace, token).await?;
-    let workspace = reading.workspace;
-    let listed = kind.list(reading.write.db(), workspace, from.as_ref(), ROWS);
-    let (listed, count) = listed.await?;
-    let records: Vec<_> = listed.rows.into_iter().map(|one| (kind, one)).collect();
+    let mut wanted = Wanted::open(db, kinds, input, token).await?;
+    let Wanted {
+        kind,
+        reading,
+        shape,
+        from,
+    } = &mut wanted;
+    let (kind, workspace, fields) = (*kind, reading.workspace, shape.of(*kind));
+    let query = Query::read(reading.write.db(), kind, fields, input.asked()).await?;
+    let (listed, count) = query
+        .rows(reading.write.db(), workspace, from.as_ref(), ROWS)
+        .await?;
+    let records = listed
+        .rows
+        .into_iter()
+        .map(|one| (kind, one.loaded(fields)));
+    let records: Vec<_> = records.collect();
     let known = records.iter().map(|(_, record)| record.id).collect();
     Ok(List {
         count,
-        people: reading.people(kinds, &values(&records)).await?,
+        people: reading.people(shape, &values(&records)).await?,
         linked: reading.linked(kinds, &values(&records), &known).await?,
         records: records
             .iter()
             .map(|(kind, one)| Record::new(*kind, one))
             .collect(),
         next: next(listed.next.as_ref())?,
+        depends_on: query.depends_on(),
         revision: reading.revision,
-        mark: reading.mark,
+        mark: std::mem::take(&mut reading.mark),
     })
 }
 
@@ -311,16 +364,24 @@ pub(super) async fn ids(
     input: &ListRecords,
     token: &str,
 ) -> Result<OnlyIds, Failure> {
-    let (kind, from) = wanted(db, kinds, input, token).await?;
-    let mut reading = Reading::open(db, &input.workspace, token).await?;
-    let workspace = reading.workspace;
-    let listed = kind.ids(reading.write.db(), workspace, from.as_ref(), MOST_IDS);
-    let listed = listed.await?;
+    let mut wanted = Wanted::open(db, kinds, input, token).await?;
+    let Wanted {
+        kind,
+        reading,
+        shape,
+        from,
+    } = &mut wanted;
+    let (workspace, fields) = (reading.workspace, shape.of(*kind));
+    let query = Query::read(reading.write.db(), *kind, fields, input.asked()).await?;
+    let listed = query
+        .ids(reading.write.db(), workspace, from.as_ref(), MOST_IDS)
+        .await?;
     Ok(OnlyIds {
         ids: listed.rows,
         next: next(listed.next.as_ref())?,
+        depends_on: query.depends_on(),
         revision: reading.revision,
-        mark: reading.mark,
+        mark: std::mem::take(&mut reading.mark),
     })
 }
 
@@ -370,8 +431,9 @@ pub(crate) async fn read(
     }
     let records: Vec<_> = ids.iter().filter_map(|id| records.remove(id)).collect();
     let known = records.iter().map(|(_, record)| record.id).collect();
+    let shape = Shape::read(reading.write.db(), kinds, at).await?;
     Ok(Found {
-        people: reading.people(kinds, &values(&records)).await?,
+        people: reading.people(&shape, &values(&records)).await?,
         linked: reading.linked(kinds, &values(&records), &known).await?,
         records: records
             .iter()

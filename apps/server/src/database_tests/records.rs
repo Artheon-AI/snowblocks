@@ -690,12 +690,12 @@ async fn a_workspace_with_many_contacts_is_deleted_in_time() {
         .unwrap();
     sqlx::query!(
         "WITH status AS (SELECT id FROM record_options WHERE workspace_id = $1 AND means = 'prospect'),
-        places AS (INSERT INTO companies (workspace_id, id, version, name, status, added_by)
-            SELECT $1, gen_random_uuid(), 1, n::text, status.id, $2
+        places AS (INSERT INTO companies (workspace_id, id, version, name, status, added_by, search)
+            SELECT $1, gen_random_uuid(), 1, n::text, status.id, $2, n::text
             FROM generate_series(1, 5000) n, status RETURNING id, name::int AS n),
         new AS (INSERT INTO contacts
-                (workspace_id, id, version, first_name, last_name, status, added_by)
-            SELECT $1, gen_random_uuid(), 1, 'Nora', n::text, status.id, $2
+                (workspace_id, id, version, first_name, last_name, status, added_by, search)
+            SELECT $1, gen_random_uuid(), 1, 'Nora', n::text, status.id, $2, 'nora ' || n
             FROM generate_series(1, 20000) n, status RETURNING id, last_name::int AS n),
         change AS (INSERT INTO record_changes
             (workspace_id, revision, operation_id, request, account_id, source)

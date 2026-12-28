@@ -6,9 +6,10 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::field::{Choice, Description, LONGEST_TEXT, Start, Type};
+use super::field::{Choice, Description, LONGEST_TEXT, Start, Stored, Type};
 use super::kind::{Kind, Kinds, find};
 use super::list::Reading;
+use super::query::{Operator, operators};
 use crate::platform::{Database, Failure, WorkspaceContext};
 
 /// The fields of every kind, with the options that this workspace has for them.
@@ -68,6 +69,9 @@ impl Shape {
                     needed: false,
                     starts: Start::Empty,
                     made: false,
+                    searched: false,
+                    stored: Stored::Own,
+                    parts: &[],
                 });
             }
         }
@@ -116,6 +120,19 @@ struct DescribedField {
     needed: bool,
     /// Snowblocks says it, and nobody changes it.
     made: bool,
+    /// How a list filters by it. It sorts by every field.
+    operators: &'static [Operator],
+    /// What each value says beside itself. A list sorts and filters by it like by a field.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    parts: Vec<FieldPart>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct FieldPart {
+    /// Such as `companies.job_title`.
+    field: String,
+    name: String,
+    operators: &'static [Operator],
 }
 
 #[derive(Serialize, ToSchema)]
@@ -157,8 +174,13 @@ enum DescribedType {
     },
 }
 
-impl From<&Description> for DescribedField {
-    fn from(one: &Description) -> Self {
+impl DescribedField {
+    fn new(all: &[Description], one: &Description) -> Self {
+        let parts = one.parts.iter().map(|part| FieldPart {
+            field: part.key.to_string(),
+            name: part.name.to_string(),
+            operators: operators(all, part),
+        });
         Self {
             field: one.key.to_string(),
             name: one.name.to_string(),
@@ -186,6 +208,8 @@ impl From<&Description> for DescribedField {
             most: one.most,
             needed: one.needed,
             made: one.made,
+            operators: operators(all, one),
+            parts: parts.collect(),
         }
     }
 }
@@ -199,7 +223,9 @@ pub(super) async fn describe(
     let mut reading = Reading::open(db, &input.workspace, token).await?;
     let kind = find(kinds, &input.kind).ok_or(Failure::InvalidRequest)?;
     let shape = Shape::read(reading.write.db(), kinds, reading.workspace).await?;
+    let all = shape.of(kind);
+    let fields = all.iter().map(|one| DescribedField::new(all, one));
     Ok(Described {
-        fields: shape.of(kind).iter().map(Into::into).collect(),
+        fields: fields.collect(),
     })
 }

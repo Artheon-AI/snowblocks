@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH given AS (SELECT * FROM jsonb_to_recordset($2)\n                        AS g (id uuid, version bigint, first_name text, last_name text,\n                            linkedin text, status uuid, source uuid, owner uuid, location text,\n                            main_email text, main_phone text, main_company uuid, own jsonb,\n                            added_by uuid, added_with text, trashed_at timestamptz, search text)),\n                    changed AS (UPDATE contacts c SET version = g.version,\n                        first_name = coalesce(g.first_name, ''),\n                        last_name = coalesce(g.last_name, ''),\n                        linkedin = g.linkedin, status = g.status, source = g.source,\n                        owner = g.owner, location = g.location, main_email = g.main_email,\n                        main_phone = g.main_phone, main_company = g.main_company,\n                        own = g.own, trashed_at = g.trashed_at, search = fold(g.search)\n                    FROM given g WHERE c.workspace_id = $1 AND c.id = g.id AND g.version > 1)\n                INSERT INTO contacts (workspace_id, id, version, first_name, last_name, linkedin,\n                    status, source, owner, location, main_email, main_phone, main_company, own, added_by,\n                    added_with, search)\n                SELECT $1, g.id, g.version, coalesce(g.first_name, ''), coalesce(g.last_name, ''),\n                    g.linkedin, g.status, g.source, g.owner, g.location, g.main_email, g.main_phone,\n                    g.main_company, g.own, g.added_by, g.added_with,\n                    fold(g.search)\n                FROM given g WHERE g.version = 1 ORDER BY g.id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "26cfd71de7b9e54f3a118c5dc1169a1cb963846840f136a4629c1f8be16ee778"
+}

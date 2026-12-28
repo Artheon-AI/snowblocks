@@ -109,13 +109,15 @@ function page(count = 3) {
       const [from, all] = [Number(cursor ?? 0), order()];
       const records = all.slice(from, from + 50).map((id) => saved.get(id)!);
       const next = from + 50 < all.length ? String(from + 50) : null;
-      return answer({ revision, mark: mark(), count: all.length, records, ...nobody, next });
+      const list = { count: all.length, records, ...nobody, next, depends_on: ["contact"] };
+      return answer({ revision, mark: mark(), ...list });
     },
     ids: (_, cursor) => {
       asked.ids++;
       const [from, all] = [Number(cursor ?? 0), order()];
       const next = from + 10_000 < all.length ? String(from + 10_000) : null;
-      return answer({ revision, mark: mark(), ids: all.slice(from, from + 10_000), next });
+      const ids = all.slice(from, from + 10_000);
+      return answer({ revision, mark: mark(), ids, next, depends_on: ["contact"] });
     },
     read: (ids) => {
       asked.read.push(ids);

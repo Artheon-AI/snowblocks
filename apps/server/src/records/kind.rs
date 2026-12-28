@@ -9,7 +9,6 @@ use serde_json::{Map, Value, json};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::cursor::Cursor;
 use super::field::{Description, Type, find as described};
 use crate::platform::Failure;
 
@@ -92,6 +91,10 @@ pub(crate) struct Row {
 }
 
 impl Row {
+    pub(super) const fn id(&self) -> Uuid {
+        self.id
+    }
+
     /// `fields` are those of its kind.
     pub(crate) fn loaded(self, fields: &[Description]) -> Loaded {
         let (mut all, mut mains) = (Fields::new(), Vec::new());
@@ -135,7 +138,7 @@ impl Row {
 
 impl Loaded {
     /// The columns of its table, for `jsonb_to_recordset`. What it has several of is not in it, and
-    /// what the fields of a team say is together in `own`.
+    /// what the fields of a team say is together in `own`. `search` is what a search looks in.
     pub(crate) fn columns(&self, fields: &[Description]) -> Value {
         let (mut row, mut own) = (Map::new(), Map::new());
         row.insert("id".to_owned(), self.id.to_string().into());
@@ -154,20 +157,40 @@ impl Loaded {
             );
         }
         row.insert("own".to_owned(), own.into());
+        let sought = self.fields.iter().filter_map(|(field, value)| {
+            described(fields, &field.name).and_then(|of| of.sought(field, value))
+        });
+        let search = sought.collect::<Vec<_>>().join(" ");
+        row.insert("search".to_owned(), search.into());
         row.into()
     }
 }
 
-/// Some rows of a list.
-pub(crate) struct Listed<T> {
-    pub(crate) rows: Vec<T>,
-    /// Where the next ones begin. None after the last.
-    pub(crate) next: Option<Cursor>,
+/// The table of a kind. It has the columns `workspace_id`, `id`, `name`, `trashed_at` and `search`.
+pub(crate) struct Table {
+    pub(crate) name: &'static str,
+    /// The function in the migration that makes a `Row` of one of them.
+    pub(crate) row: &'static str,
+    /// Which other records a search looks in.
+    pub(crate) beside: &'static [Beside],
+}
+
+/// Another kind with which a record is found, such as the company of a contact.
+pub(crate) struct Beside {
+    pub(crate) kind: &'static str,
+    /// Finds the IDs of the records whose other one matches. It ends where the condition for that
+    /// one comes, and `$1` is the workspace.
+    pub(crate) ids: &'static str,
+    /// The text of the other one for the search.
+    pub(crate) search: &'static str,
 }
 
 pub(crate) trait Kind: Sync {
     /// Such as `contact`.
     fn name(&self) -> &'static str;
+
+    /// Where a list finds its records.
+    fn table(&self) -> Table;
 
     /// Its fields, in the order in which people read them.
     fn fields(&self) -> &'static [Description];
@@ -204,24 +227,6 @@ pub(crate) trait Kind: Sync {
         workspace: Uuid,
         records: &'a [&'a Loaded],
     ) -> Pending<'a, ()>;
-
-    /// The rows after `from`, and how many records there are in all. None of them is in the trash.
-    fn list<'a>(
-        &'a self,
-        db: &'a mut PgConnection,
-        workspace: Uuid,
-        from: Option<&'a Cursor>,
-        limit: i64,
-    ) -> Pending<'a, (Listed<Loaded>, i64)>;
-
-    /// The same list with nothing but the IDs.
-    fn ids<'a>(
-        &'a self,
-        db: &'a mut PgConnection,
-        workspace: Uuid,
-        from: Option<&'a Cursor>,
-        limit: i64,
-    ) -> Pending<'a, Listed<Uuid>>;
 
     /// Those outside the trash that may be the same as one of `these` because of their name. Of each it gives up to
     /// `limit` others, with the place of that one.

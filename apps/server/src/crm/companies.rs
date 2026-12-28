@@ -5,10 +5,10 @@ use sqlx::PgConnection;
 use sqlx::types::Json;
 use uuid::Uuid;
 
-use super::{ADDED_BY, ADDED_WITH, CREATED, LOCATION, OWNER, SOURCE, STATUS, page, place, start};
+use super::{ADDED_BY, ADDED_WITH, CREATED, LOCATION, OWNER, SOURCE, STATUS, place};
 use crate::records::{
-    Cursor, Description, Field, Fields, Kind, LONGEST_NAME, Listed, Loaded, Pending, Row, Type,
-    name_of_domain, named, said,
+    All, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Loaded, Pending, Row, Table,
+    Type, name_of_domain, named, said,
 };
 
 const NAME: Field = Field::once("name");
@@ -22,8 +22,38 @@ const LINKEDIN: Type = Type::Profile {
     paths: &["company", "school", "showcase"],
 };
 
+// No value of a company is the main one, so the first key counts in the order.
+const DOMAINS_IN: Elsewhere = Elsewhere::several(
+    "(SELECT min(v.key) FROM identities v WHERE v.workspace_id = r.workspace_id
+        AND v.company_id = r.id AND v.type = 'domain')",
+    All {
+        one: "v.key",
+        from: "FROM identities v WHERE v.workspace_id = r.workspace_id
+            AND v.company_id = r.id AND v.type = 'domain'",
+    },
+);
+const EMAILS_IN: Elsewhere = Elsewhere::several(
+    "(SELECT min(v.key) FROM identities v WHERE v.workspace_id = r.workspace_id
+        AND v.company_id = r.id AND v.type = 'email')",
+    All {
+        one: "v.key",
+        from: "FROM identities v WHERE v.workspace_id = r.workspace_id
+            AND v.company_id = r.id AND v.type = 'email'",
+    },
+);
+const PHONES_IN: Elsewhere = Elsewhere::several(
+    "(SELECT min(v.key) FROM phones v WHERE v.workspace_id = r.workspace_id
+        AND v.company_id = r.id)",
+    All {
+        one: "v.key",
+        from: "FROM phones v WHERE v.workspace_id = r.workspace_id AND v.company_id = r.id",
+    },
+);
+
 const FIELDS: &[Description] = &[
-    Description::new("name", "Name", Type::line(LONGEST_NAME)).needed(),
+    Description::new("name", "Name", Type::line(LONGEST_NAME))
+        .needed()
+        .searched(),
     STATUS,
     OWNER,
     Description::new(
@@ -35,12 +65,18 @@ const FIELDS: &[Description] = &[
         },
     ),
     Description::new("website", "Website", Type::Website),
-    Description::new(DOMAINS, "Domains", Type::Domain).several(MOST),
+    Description::new(DOMAINS, "Domains", Type::Domain)
+        .several(MOST)
+        .elsewhere(DOMAINS_IN),
     Description::choice("industry", "Industry"),
     Description::new("employees", "Employees", Type::Count),
     LOCATION,
-    Description::new(EMAILS, "Email addresses", Type::Email).several(MOST),
-    Description::new("phones", "Phones", Type::Phone).several(MOST),
+    Description::new(EMAILS, "Email addresses", Type::Email)
+        .several(MOST)
+        .elsewhere(EMAILS_IN),
+    Description::new("phones", "Phones", Type::Phone)
+        .several(MOST)
+        .elsewhere(PHONES_IN),
     Description::new("linkedin", "LinkedIn", LINKEDIN),
     SOURCE,
     CREATED,
@@ -53,6 +89,14 @@ pub(super) struct Companies;
 impl Kind for Companies {
     fn name(&self) -> &'static str {
         "company"
+    }
+
+    fn table(&self) -> Table {
+        Table {
+            name: "companies",
+            row: "company_row",
+            beside: &[],
+        }
     }
 
     fn fields(&self) -> &'static [Description] {
@@ -128,18 +172,20 @@ impl Kind for Companies {
                         AS g (id uuid, version bigint, name text, website text, linkedin text,
                             status uuid, industry uuid, source uuid, owner uuid, description text,
                             location text, employees bigint, own jsonb, added_by uuid, added_with text,
-                            trashed_at timestamptz)),
+                            trashed_at timestamptz, search text)),
                     changed AS (UPDATE companies c SET version = g.version, name = g.name,
                         website = g.website, linkedin = g.linkedin, status = g.status,
                         industry = g.industry, source = g.source, owner = g.owner,
                         description = g.description, location = g.location,
-                        employees = g.employees, own = g.own, trashed_at = g.trashed_at
+                        employees = g.employees, own = g.own, trashed_at = g.trashed_at,
+                        search = fold(g.search)
                     FROM given g WHERE c.workspace_id = $1 AND c.id = g.id AND g.version > 1)
                 INSERT INTO companies (workspace_id, id, version, name, website, linkedin, status,
                     industry, source, owner, description, location, employees, own, added_by,
-                    added_with)
+                    added_with, search)
                 SELECT $1, g.id, g.version, g.name, g.website, g.linkedin, g.status, g.industry, g.source,
-                    g.owner, g.description, g.location, g.employees, g.own, g.added_by, g.added_with
+                    g.owner, g.description, g.location, g.employees, g.own, g.added_by, g.added_with,
+                    fold(g.search)
                 FROM given g WHERE g.version = 1 ORDER BY g.id",
                 workspace,
                 rows,
@@ -147,62 +193,6 @@ impl Kind for Companies {
             .execute(db)
             .await?;
             Ok(())
-        })
-    }
-
-    fn list<'a>(
-        &'a self,
-        db: &'a mut PgConnection,
-        workspace: Uuid,
-        from: Option<&'a Cursor>,
-        limit: i64,
-    ) -> Pending<'a, (Listed<Loaded>, i64)> {
-        Box::pin(async move {
-            let (name, id) = start(from)?;
-            let found = sqlx::query!(
-                r#"SELECT (SELECT count(*) FROM companies c WHERE c.workspace_id = $1
-                        AND c.trashed_at IS NULL) AS "count!",
-                    ARRAY(SELECT company_row(c) FROM companies c
-                        WHERE c.workspace_id = $1 AND c.trashed_at IS NULL AND (c.name, c.id) > ($2, $3)
-                        ORDER BY c.name, c.id LIMIT $4) AS "rows!: Vec<Json<Row>>""#,
-                workspace,
-                name,
-                id,
-                limit + 1,
-            )
-            .fetch_one(db)
-            .await?;
-            let rows = found.rows.into_iter().map(|Json(row)| row.loaded(FIELDS));
-            let last = |last: &Loaded| (self.title(&last.fields), last.id);
-            Ok((page(rows.collect(), limit, last), found.count))
-        })
-    }
-
-    fn ids<'a>(
-        &'a self,
-        db: &'a mut PgConnection,
-        workspace: Uuid,
-        from: Option<&'a Cursor>,
-        limit: i64,
-    ) -> Pending<'a, Listed<Uuid>> {
-        Box::pin(async move {
-            let (name, id) = start(from)?;
-            let rows = sqlx::query!(
-                r#"SELECT c.id, c.name AS "name!" FROM companies c
-                WHERE c.workspace_id = $1 AND c.trashed_at IS NULL AND (c.name, c.id) > ($2, $3)
-                ORDER BY c.name, c.id LIMIT $4"#,
-                workspace,
-                name,
-                id,
-                limit + 1,
-            )
-            .fetch_all(db)
-            .await?;
-            let listed = page(rows, limit, |last| (last.name.clone(), last.id));
-            Ok(Listed {
-                rows: listed.rows.into_iter().map(|row| row.id).collect(),
-                next: listed.next,
-            })
         })
     }
 

@@ -8576,7 +8576,7 @@
           },
           {
             "type": "object",
-            "description": "The address of a profile at LinkedIn.",
+            "description": "The address of a profile at `LinkedIn`.",
             "required": [
               "type"
             ],
@@ -9869,6 +9869,13 @@
               "$ref": "#/components/schemas/HistoryEntry"
             },
             "description": "The newest first. Empty for a record that was never here."
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What kind of record it is. None if the answer has no entry."
           },
           "linked": {
             "type": "array",

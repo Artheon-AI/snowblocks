@@ -60,14 +60,15 @@ fn steps(
         ("record_list", json!({ "kind": "contact" }), EVERYONE),
         ("record_show", json!({ "record": contact }), EVERYONE),
         ("record_history", json!({ "record": contact }), EVERYONE),
+        ("record_fields", json!({ "kind": "company" }), EVERYONE),
         (
             "record_add",
-            json!({ "kind": "contact", "name": "Omar" }),
+            json!({ "kind": "contact", "records": [{ "name": "Omar" }] }),
             EDITORS,
         ),
         (
             "record_edit",
-            json!({ "record": contact, "version": 1, "name": "Nina" }),
+            json!({ "records": [{ "id": contact, "version": 1, "set": { "name": "Nina" } }] }),
             EDITORS,
         ),
         ("member_list", json!({}), EVERYONE),
@@ -141,11 +142,11 @@ async fn each_role_gets_its_refusals_with_a_next_step() {
         let access = agent(&door, person).await;
         let docs = json!({ "app": "Docs", "address": "docs.example" });
         call(&door, &owner, "block_add", docs).await;
-        let nora = json!({ "kind": "contact", "name": "Nora" });
+        let nora = json!({ "kind": "contact", "records": [{ "name": "Nora" }] });
         let (nora, _) = call(&door, &owner, "record_add", nora).await;
         let invitations = invited(&door, &owner).await;
 
-        for (tool, given, expected) in steps(&member, &invitations, &nora["record"]["id"]) {
+        for (tool, given, expected) in steps(&member, &invitations, &nora["records"][0]["id"]) {
             let (answer, failed) = call(&door, &access, tool, given).await;
             assert_eq!(
                 answer["error"].as_str().unwrap_or_default(),

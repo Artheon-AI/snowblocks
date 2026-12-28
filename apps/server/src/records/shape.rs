@@ -143,7 +143,7 @@ enum DescribedType {
     Person,
     Email,
     Phone,
-    /// The address of a profile at LinkedIn.
+    /// The address of a profile at `LinkedIn`.
     Profile,
     Domain,
     Website,

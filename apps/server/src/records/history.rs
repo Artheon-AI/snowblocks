@@ -27,6 +27,8 @@ pub(crate) struct ReadHistory {
 #[derive(Serialize, ToSchema)]
 #[schema(as = RecordHistory)]
 pub(crate) struct History {
+    /// What kind of record it is. None if the answer has no entry.
+    kind: Option<String>,
     /// The newest first. Empty for a record that was never here.
     entries: Vec<Entry>,
     /// The records that those changes linked it to or took away from it, as they are now.
@@ -136,6 +138,7 @@ pub(super) async fn history(
     }
     let linked = reading.linked(kinds, &values, &HashSet::new()).await?;
     Ok(History {
+        kind: kind.map(|kind| kind.name().to_owned()),
         people: reading.people(kinds, &values).await?,
         linked,
         entries: entries.into_iter().map(Entry::Change).collect(),

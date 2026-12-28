@@ -181,7 +181,7 @@ pub(crate) async fn run(
     // One that goes on prints each thing as it comes.
     call.lines = entry.action.operations == WATCH.operations;
     let person = Person::running(app, &caller, entry, typed, call.json);
-    let given = values(entry.action, &options, &call.given);
+    let given = values(entry.action, &options, &call.given)?;
     let mut work = Work::new(entry.action, &person, &caller, typed, &given, call);
     let answer = match entry.own {
         Some(own) => own(&mut work).await,

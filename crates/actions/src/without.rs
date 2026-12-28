@@ -59,6 +59,10 @@ pub const WITHOUT: &[(&str, &str)] = &[
          scrolls. `record list` goes through the same list.",
     ),
     (
+        "findSimilar",
+        "`record add` asks it about what it added, so nobody has to think of it.",
+    ),
+    (
         "loadPicture",
         "An answer has no picture in it. `account show` and `workspace list` say whether there is one.",
     ),

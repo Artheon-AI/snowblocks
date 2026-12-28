@@ -17,6 +17,7 @@ use crate::operations::{Operation, Values, option};
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
 use crate::program::{Caller, Words};
+use crate::record;
 use crate::session::Session;
 use crate::terminal::{self, Entry, command_for};
 use crate::text::Text;
@@ -268,7 +269,7 @@ pub(crate) fn options(action: &Action, places: &[&str]) -> Vec<Arg> {
             .conflicts_with_all(argument.not_with);
         let arg = match argument.kind {
             Kind::Flag => arg.action(ArgAction::SetTrue),
-            Kind::Text => arg.value_name(value),
+            Kind::Text | Kind::Fields => arg.value_name(value),
             Kind::Choice(choices) => arg
                 .value_name(value)
                 .value_parser(PossibleValuesParser::new(choices)),
@@ -279,7 +280,7 @@ pub(crate) fn options(action: &Action, places: &[&str]) -> Vec<Arg> {
                 .value_name(INPUT)
                 .help(format!("Read the {name} from standard input")),
             // Several behind one flag, or the flag again for each.
-            Kind::Texts => {
+            Kind::Texts | Kind::Records(_) => {
                 let fewest = usize::from(argument.need != Need::Optional);
                 arg.value_name(value)
                     .num_args(fewest..)
@@ -303,7 +304,7 @@ pub(crate) fn options(action: &Action, places: &[&str]) -> Vec<Arg> {
 
 /// What was typed, as the shared actions take it. `given` has a flag as text and one of several
 /// values alone.
-pub(crate) fn values(action: &Action, options: &[Arg], given: &Values) -> Values {
+pub(crate) fn values(action: &Action, options: &[Arg], given: &Values) -> Result<Values, Problem> {
     let mut values = given.clone();
     let numbers = action.arguments.iter();
     for number in numbers.filter(|argument| argument.kind == Kind::Number) {
@@ -328,7 +329,18 @@ pub(crate) fn values(action: &Action, options: &[Arg], given: &Values) -> Values
             *value = vec![value.take()].into();
         }
     }
-    values
+    for argument in action.arguments {
+        if let Kind::Records(parts) = argument.kind {
+            let records = record::typed(&mut values, argument.name, !parts.is_empty())?;
+            if let Some(expected) = argument.kind.lacks(&records) {
+                let next = "Look at the example in the help of this command.";
+                let message = format!("What it reads has to be {expected}.");
+                return Err(Problem::new("usage", message, next));
+            }
+            values.insert(argument.name.to_owned(), records);
+        }
+    }
+    Ok(values)
 }
 
 #[cfg(test)]
@@ -355,7 +367,7 @@ mod tests {
             let all: Vec<_> = raw.map(|one| one.to_string_lossy().into_owned()).collect();
             let given = Values::from_iter([("email".to_owned(), json!(all))]);
             assert_eq!(
-                values(&TAKES, &options, &given)["email"],
+                values(&TAKES, &options, &given).unwrap()["email"],
                 json!(["a@x.example", "b@x.example"]),
             );
         }

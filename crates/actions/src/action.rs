@@ -92,6 +92,7 @@ pub enum Effect {
 }
 
 /// One value that an action takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Argument {
     pub name: &'static str,
     pub about: &'static str,
@@ -117,6 +118,11 @@ pub enum Kind {
     /// A text that opens something for whoever has it. A terminal reads it unseen, and its name is
     /// one of `meaning::is_secret`, so that no record has it.
     Secret,
+    /// Several records, each with these parts. Without any it is a new one, with its fields. A
+    /// terminal writes one as `field=value`, or reads all of them as JSON.
+    Records(&'static [Argument]),
+    /// Some fields of a record with their values.
+    Fields,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -293,7 +299,7 @@ fn is_given(value: &Value) -> bool {
 
 impl Kind {
     /// What the value should be instead, if it is something else. Null is nothing at all.
-    fn lacks(self, value: &Value) -> Option<String> {
+    pub fn lacks(self, value: &Value) -> Option<String> {
         let (fits, expected) = match self {
             Self::Text | Self::Secret => (value.is_string(), "text".to_owned()),
             Self::Texts => (
@@ -311,9 +317,36 @@ impl Kind {
                 value.as_u64().is_some_and(|number| number > 0),
                 "a whole number from 1".to_owned(),
             ),
+            Self::Records(parts) => {
+                let all = value.as_array().filter(|all| !all.is_empty());
+                let each = match parts.iter().map(|part| part.name).collect::<Vec<_>>() {
+                    names if names.is_empty() => "its fields".to_owned(),
+                    names => names.join(", "),
+                };
+                (
+                    all.is_some_and(|all| all.iter().all(|one| has_parts(parts, one))),
+                    format!("a list of records, each with {each}"),
+                )
+            }
+            Self::Fields => (value.is_object(), "fields with their values".to_owned()),
         };
         (!fits && !value.is_null()).then_some(expected)
     }
+}
+
+/// Whether this is a record with what it needs, and with nothing else.
+fn has_parts(parts: &[Argument], record: &Value) -> bool {
+    let Some(record) = record.as_object() else {
+        return false;
+    };
+    let fits = |(name, value): (&String, &Value)| {
+        let part = parts.iter().find(|part| part.name == name);
+        part.is_some_and(|part| part.kind.lacks(value).is_none())
+    };
+    let mut needed = parts.iter().filter(|part| part.need == Need::Required);
+    parts.is_empty()
+        || (record.iter().all(fits)
+            && needed.all(|part| record.get(part.name).is_some_and(is_given)))
 }
 
 #[cfg(test)]

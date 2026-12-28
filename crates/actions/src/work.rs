@@ -22,6 +22,8 @@ pub struct Work<'a> {
     given: &'a Values,
     lookup: Lookup<'a>,
     sent: Values,
+    /// Shows better than the table whether this was done.
+    look: Option<String>,
 }
 
 /// A workspace and the person in it.
@@ -39,7 +41,18 @@ impl<'a> Work<'a> {
             given,
             lookup: Lookup::new(client),
             sent: Values::new(),
+            look: None,
         }
+    }
+
+    /// The value that was given for an argument.
+    pub fn given(&self, name: &str) -> &'a Value {
+        self.given.get(name).unwrap_or(&Value::Null)
+    }
+
+    /// Say which command shows whether this was done, where only the action knows it.
+    pub fn looks(&mut self, command: String) {
+        self.look = Some(command);
     }
 
     /// The text that was given for an argument.
@@ -67,6 +80,11 @@ impl<'a> Work<'a> {
     /// What was sent last, with IDs in place of names.
     pub const fn sent(&self) -> &Values {
         &self.sent
+    }
+
+    /// Whether an agent runs it, which has arguments in place of a command line.
+    pub fn is_agent(&self) -> bool {
+        self.client.voice().is_agent()
     }
 
     /// A text of this crate, in the words of the client. See `action::said`.
@@ -288,7 +306,7 @@ impl<'a> Work<'a> {
             // An action that knows more about it than this has said so.
             Outcome::Unknown(problem) if problem.has("next_command") => Outcome::Unknown(problem),
             Outcome::Unknown(mut problem) => {
-                let Some(look) = look else {
+                let Some(look) = self.look.as_deref().or(look) else {
                     return Outcome::Unknown(problem);
                 };
                 let said = &problem.message;

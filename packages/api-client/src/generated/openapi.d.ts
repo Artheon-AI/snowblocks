@@ -2480,6 +2480,8 @@ export interface components {
         RecordHistory: {
             /** @description The newest first. Empty for a record that was never here. */
             entries: components["schemas"]["HistoryEntry"][];
+            /** @description What kind of record it is. None if the answer has no entry. */
+            kind?: string | null;
             /** @description The records that those changes linked it to or took away from it, as they are now. */
             linked: components["schemas"]["Record"][];
             /** @description Where to go on. None after the first change. */

@@ -1,9 +1,13 @@
 //! What contacts and companies make of each other, as a program sends it to the routes.
+#![expect(
+    clippy::needless_pass_by_value,
+    reason = "what a test writes down goes straight into a request"
+)]
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 
-use super::Business;
 use super::records::{Office, saving};
+use super::{Business, Person};
 
 fn contact(fields: Value) -> Value {
     json!({ "kind": "contact", "add": fields })
@@ -310,8 +314,8 @@ async fn a_contact_works_at_several_companies() {
         &theirs["records"][0]["id"],
         &"00000000-0000-4000-8000-000000000001".into(),
     ] {
-        let link = contact(json!({ "companies": [{ "id": id }] }));
-        let problems = office.refused(owner, json!([link])).await;
+        let linked = contact(json!({ "companies": [{ "id": id }] }));
+        let problems = office.refused(owner, json!([linked])).await;
         assert_eq!(
             (&problems[0]["reason"], &problems[0]["field"]),
             (&"missing".into(), &"companies".into())
@@ -520,8 +524,18 @@ async fn a_record_starts_with_its_owner_and_a_status() {
             (&reason.into(), &field.into())
         );
     }
+}
 
-    // Whoever left is still named, and what they own can be changed.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn whoever_left_is_still_named() {
+    let office = Office::open().await;
+    let Business { owner, admin, .. } = &office.business;
+    let lind = office
+        .save(admin, json!([company(json!({ "name": "Lind" }))]))
+        .await["records"][0]
+        .clone();
+    // What they own can be changed.
     sqlx::query!("DELETE FROM memberships WHERE id = $1", admin.membership)
         .execute(office.db.pool().unwrap())
         .await
@@ -635,6 +649,11 @@ async fn a_field_of_a_team_is_like_ours() {
     let theirs = json!([contact(json!({ "own.text": "38" }))]);
     assert_eq!(office.refused(&there, theirs).await[0]["reason"], "invalid");
 
+    describes_the_fields_of_a_team(&office, &there).await;
+}
+
+async fn describes_the_fields_of_a_team(office: &Office, there: &Person) {
+    let owner = &office.business.owner;
     let asked = json!({ "kind": "contact" });
     let fields = office.ok(owner, "records/fields", asked.clone()).await;
     let fields = fields["fields"].as_array().unwrap();
@@ -650,7 +669,7 @@ async fn a_field_of_a_team_is_like_ours() {
     let status = fields.iter().find(|one| one["field"] == "status").unwrap();
     assert_eq!(status["options"].as_array().unwrap().len(), 4);
     assert_eq!(status["needed"], true);
-    let ours = office.ok(&there, "records/fields", asked).await;
+    let ours = office.ok(there, "records/fields", asked).await;
     assert_eq!(fields.len(), ours["fields"].as_array().unwrap().len() + 5);
 }
 

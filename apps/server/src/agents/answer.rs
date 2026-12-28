@@ -23,7 +23,7 @@ pub(super) fn answer(said: Value, app: Option<&str>) -> Value {
         return said;
     };
     // Only a program that follows the changes needs the first, and only a terminal the others.
-    for name in ["position", "command", "status"] {
+    for name in ["position", "command", "status", "labels"] {
         said.remove(name);
     }
     if let Some(apps) = said.get_mut("apps").and_then(Value::as_array_mut) {

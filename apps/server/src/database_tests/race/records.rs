@@ -377,7 +377,11 @@ async fn read(db: Database, office: Arc<Office>, stop: Arc<AtomicBool>) -> usize
         );
         assert!(seen.main_company.is_empty(), "Main companies at {at}");
         assert!(seen.strangers.is_empty(), "Without their company at {at}");
-        assert_eq!(seen.nameless, COMPANIES as i64, "Companies at {at}");
+        assert_eq!(
+            usize::try_from(seen.nameless).unwrap(),
+            COMPANIES,
+            "Companies at {at}"
+        );
         reads += 1;
         sleep(Duration::from_millis(1)).await;
     }

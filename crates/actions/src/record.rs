@@ -3,8 +3,13 @@
 //!
 //! The API saves a field only if it still says what someone saw. So a change reads the record
 //! first, and `version` lets it be decided from what was read before.
+mod changes;
+mod names;
+
 use serde_json::{Value, json};
 
+use self::changes::{replaced, without_made};
+use self::names::{Names, all};
 use crate::action::{Action, Argument, Effect, Group, Kind, Need, Refusal, Run};
 use crate::outcome::{Outcome, Problem};
 use crate::text;
@@ -13,12 +18,12 @@ use crate::work::{MEMBERS, Place, Work};
 const EDITORS: &str = "Only the Owner, Admins and Editors of a workspace can change its records.";
 
 /// Every kind of record that the API has.
-const KINDS: &[&str] = &["contact"];
+const KINDS: &[&str] = &["contact", "company"];
 
 pub const GROUP: Group = Group {
     name: "record",
-    about: "Lists, adds and changes the records of a workspace, such as contacts.",
-    actions: &[LIST, SHOW, ADD, EDIT, HISTORY],
+    about: "Lists, adds and changes the records of a workspace: contacts and companies.",
+    actions: &[LIST, SHOW, ADD, EDIT, HISTORY, FIELDS],
     refusals: &[
         Refusal {
             reason: "records_refused",
@@ -70,60 +75,62 @@ pub const SHOW: Action = Action {
 
 pub const ADD: Action = Action {
     name: "add",
-    about: "Adds a record.",
-    more: "An email address belongs to one contact. If it is taken, the answer names that one.",
+    about: "Adds up to 500 records of one kind.",
+    more: "{record fields} says what they can have. Options, people and companies go by name. A \
+           contact is linked to the company of its email address, and creates it if it is new. \
+           similar names records that may be the same.",
     arguments: &[
         KIND,
-        Argument::text("name", "NAME", "The first word is the first name")
-            .needed(Need::Without("email")),
         Argument::new(
-            "email",
-            "ADDRESS",
-            Kind::Texts,
-            "Email addresses. The first one is the main one",
-        ),
+            "records",
+            "FIELD=VALUE",
+            Kind::Records(&[]),
+            "Each with its fields, such as name and emails",
+        )
+        .needed(Need::Required),
     ],
     in_workspace: true,
     operations: &["saveRecords"],
     effect: Effect::Changes,
     who: EDITORS,
-    look: Some("record list contact"),
-    run: Run::Everywhere(|work| Box::pin(add(work))),
+    look: None,
+    run: Run::Everywhere(|work| Box::pin(changes::add(work))),
 };
 
 pub const EDIT: Action = Action {
     name: "edit",
-    about: "Changes a record and says what it replaced.",
-    more: "Always give the {version} that you read. If someone changed the same field since, \
+    about: "Changes records and says what it replaced.",
+    more: "Always give the version that you read. If someone changed the same field since, \
            nothing is saved and you get both values. Changes to other fields stay.",
-    arguments: &[
-        RECORD,
-        Argument::new(
-            "version",
-            "NUMBER",
-            Kind::Number,
-            "The version from which you decided this",
-        ),
-        Argument::text("name", "NAME", "The first word is the first name"),
-        Argument::new("add_email", "ADDRESS", Kind::Texts, "Addresses to add"),
-        Argument::new(
-            "remove_email",
-            "ADDRESS",
-            Kind::Texts,
-            "Addresses to remove",
-        ),
-        Argument::text(
-            "main_email",
-            "ADDRESS",
-            "Which of its addresses to write to",
-        ),
-    ],
+    arguments: &[Argument::new(
+        "records",
+        "FIELD=VALUE",
+        Kind::Records(&[
+            Argument::text("id", "ID", "Its ID").needed(Need::Required),
+            Argument::new("version", "NUMBER", Kind::Number, "The one you read"),
+            Argument::new(
+                "set",
+                "",
+                Kind::Fields,
+                "Fields with one value. Null empties one",
+            ),
+            Argument::new(
+                "add",
+                "",
+                Kind::Fields,
+                "Lists for fields with several values",
+            ),
+            Argument::new("remove", "", Kind::Fields, "The same, to take away"),
+        ]),
+        "Up to 500",
+    )
+    .needed(Need::Required)],
     in_workspace: true,
     operations: &["saveRecords"],
     effect: Effect::Changes,
     who: EDITORS,
-    look: Some("record list contact"),
-    run: Run::Everywhere(|work| Box::pin(edit(work))),
+    look: None,
+    run: Run::Everywhere(|work| Box::pin(changes::edit(work))),
 };
 
 pub const HISTORY: Action = Action {
@@ -140,35 +147,64 @@ pub const HISTORY: Action = Action {
     run: Run::Everywhere(|work| Box::pin(history(work))),
 };
 
+pub const FIELDS: Action = Action {
+    name: "fields",
+    about: "Lists what the records of one kind can say, also what your team added.",
+    more: "",
+    arguments: &[KIND],
+    in_workspace: true,
+    operations: &["describeFields"],
+    effect: Effect::Reads,
+    who: MEMBERS,
+    look: None,
+    run: Run::Everywhere(|work| Box::pin(fields(work))),
+};
+
 async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
+    let kind = work.text("kind").unwrap_or_default();
     let input = json!({
-        "workspace": place.context, "kind": work.text("kind"), "cursor": work.text("cursor"),
+        "workspace": place.context, "kind": kind, "cursor": work.text("cursor"),
     });
     let mut list = work.call("listRecords", input).await?;
+    let mut names = Names::new(&place);
+    names.learn(&list);
+    names.describe(work, kind).await?;
+    let records = all(&list["records"]).iter();
+    let records: Vec<_> = records.map(|one| without_made(&names, one)).collect();
     Ok(json!({
         "workspace": place.shown,
-        "kind": work.text("kind"),
+        "kind": kind,
         "count": list["count"],
-        "records": list["records"].take(),
+        "records": records,
         "cursor": list["next"].take(),
     }))
 }
 
 async fn show(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
-    let record = read(work, &place, None).await?;
-    Ok(json!({ "workspace": place.shown, "record": record }))
+    let found = read(work, &place, &[&work.given("record").clone()], None).await?;
+    let record = all(&found["records"]).first();
+    let record = record.ok_or_else(|| nowhere(work))?;
+    let mut names = Names::new(&place);
+    names.learn(&found);
+    names.describe(work, text(&record["kind"])).await?;
+    Ok(json!({
+        "workspace": place.shown,
+        "record": names.record(record),
+        "labels": names.labels(text(&record["kind"])),
+    }))
 }
 
-/// The record that was named, as it is now or was at a version.
-async fn read(work: &mut Work<'_>, place: &Place, version: Option<u64>) -> Result<Value, Outcome> {
-    let input = json!({
-        "workspace": place.context, "ids": [work.text("record")], "version": version,
-    });
-    let mut found = work.look("readRecords", input).await?;
-    let record = found["records"].get_mut(0).map(Value::take);
-    record.ok_or_else(|| nowhere(work).into())
+/// These records as they are now or were at a version, with the names of those that they name.
+async fn read(
+    work: &mut Work<'_>,
+    place: &Place,
+    ids: &[&Value],
+    version: Option<u64>,
+) -> Result<Value, Outcome> {
+    let input = json!({ "workspace": place.context, "ids": ids, "version": version });
+    work.look("readRecords", input).await
 }
 
 fn nowhere(work: &Work<'_>) -> Problem {
@@ -177,188 +213,73 @@ fn nowhere(work: &Work<'_>) -> Problem {
     Problem::new("no_record", message, next)
 }
 
-/// The first name and what comes behind it.
-fn split(name: &str) -> (&str, &str) {
-    let name = name.trim();
-    let (first, last) = name.split_once(char::is_whitespace).unwrap_or((name, ""));
-    (first, last.trim())
-}
-
-async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let (first, last) = split(work.text("name").unwrap_or_default());
-    let emails = work.texts("email");
-    let record = json!({
-        "kind": work.text("kind"),
-        "add": {
-            "first_name": first, "last_name": last, "emails": emails, "main_email": emails.first(),
-        },
-    });
-    let place = work.workspace().await?;
-    let saved = save(work, &place, &record).await?;
-    let mut answer = json!({ "workspace": place.shown, "record": saved });
-    answer["record"]["name"] = format!("{first} {last}").trim().into();
-    // A new record replaces nothing.
-    if let Some(record) = answer["record"].as_object_mut() {
-        record.remove("replaced");
-    }
-    Ok(answer)
-}
-
-async fn edit(work: &mut Work<'_>) -> Result<Value, Outcome> {
-    let given = |name: &str| work.text(name).is_some() || !work.texts(name).is_empty();
-    if !["name", "add_email", "remove_email", "main_email"]
-        .into_iter()
-        .any(given)
-    {
-        let next = "Add {name}, {add_email}, {remove_email} or {main_email} with its new value.";
-        let message = "It is not clear what to change.";
-        return Err(Problem::new("usage", message, work.said(next)).into());
-    }
-    let place = work.workspace().await?;
-    let before = read(work, &place, work.number("version")).await?;
-    let record = json!({
-        "kind": before["kind"], "id": before["id"], "edit": edits(work, &before),
-    });
-    let mut saved = save(work, &place, &record).await?;
-    let replaced = saved["replaced"].take();
-    if let Some(saved) = saved.as_object_mut() {
-        saved.remove("replaced");
-    }
-    Ok(json!({
-        "workspace": place.shown,
-        "record": saved,
-        // What it was called when this was decided.
-        "was": { "name": before["name"] },
-        "replaced": replaced,
-    }))
-}
-
-/// Each field with what it said and what it should say.
-fn edits(work: &Work<'_>, before: &Value) -> Vec<Value> {
-    let mut edits = Vec::new();
-    let mut change = |field: &str, saw: &Value, want: Value| {
-        edits.push(json!({ "field": field, "saw": saw, "want": want }));
-    };
-    if let Some(name) = work.text("name") {
-        let (first, last) = split(name);
-        let parts = [("first_name", first), ("last_name", last)];
-        let same = |field: &str, want: &str| text(&before[field]) == want;
-        let all_same = parts.iter().all(|(field, want)| same(field, want));
-        for (field, want) in parts {
-            // Whoever writes the whole name again means only what is different, or that it stays.
-            if all_same || !same(field, want) {
-                change(field, &before[field], want.into());
-            }
-        }
-    }
-    // The same address can be typed in other letters.
-    let has = |wanted: &str| {
-        let mut all = before["emails"].as_array().into_iter().flatten();
-        let same = |one: &&Value| text(one).eq_ignore_ascii_case(wanted.trim());
-        all.find(same).cloned().unwrap_or_default()
-    };
-    for email in work.texts("add_email") {
-        change("emails", &has(email), email.into());
-    }
-    for email in work.texts("remove_email") {
-        let saw = has(email);
-        let saw = if saw.is_null() { email.into() } else { saw };
-        change("emails", &saw, Value::Null);
-    }
-    if let Some(email) = work.text("main_email") {
-        change("main_email", &before["main_email"], email.into());
-    }
-    edits
-}
-
-/// Save one record. Gives its ID, its version and what was replaced.
-async fn save(work: &mut Work<'_>, place: &Place, record: &Value) -> Result<Value, Outcome> {
-    let input = json!({ "workspace": place.context, "records": [record] });
-    match work.call("saveRecords", input).await {
-        Ok(mut saved) => Ok(saved["records"][0].take()),
-        Err(refused) => Err(explained(work, refused)),
-    }
-}
-
-/// Say what is in the way. It is only about one record, so the first problem says it best, and all
-/// of them are in the answer.
-fn explained(work: &Work<'_>, outcome: Outcome) -> Outcome {
-    let Outcome::Refused {
-        reason,
-        status,
-        message,
-        next,
-        more,
-    } = outcome
-    else {
-        return outcome;
-    };
-    let problem = more.get("problems").and_then(|all| all.get(0));
-    let said = problem.and_then(|problem| {
-        Some(match text(&problem["reason"]) {
-            "changed" => (
-                "Someone changed this meanwhile, so nothing was saved.",
-                "The answer has both values. Look at the record again with {record show}, then \
-                 decide.",
-            ),
-            "taken" => (
-                "Another record has this address, so nothing was saved.",
-                "The answer names that record. Look at it with {record show}, because it may be the \
-                 same one.",
-            ),
-            "missing" => (
-                "This record is not there any more.",
-                "{record list} shows those that there are.",
-            ),
-            "invalid" => (
-                "One of these values cannot be saved, so nothing was saved.",
-                "The answer says which. A name has up to 200 characters, a contact up to 20 \
-                 addresses, and its main address is one of them.",
-            ),
-            _ => return None,
-        })
-    });
-    let said = said.map(|(message, next)| (message.to_owned(), work.said(next)));
-    let (message, next) = said.unwrap_or((message, next));
-    Outcome::Refused {
-        reason,
-        status,
-        message,
-        next,
-        more,
-    }
-}
-
 async fn history(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
+    let id = work.given("record");
     let input = json!({
-        "workspace": place.context, "id": work.text("record"), "cursor": work.text("cursor"),
+        "workspace": place.context, "id": id, "cursor": work.text("cursor"),
     });
     let mut told = work.call("recordHistory", input).await?;
-    if told["entries"].as_array().is_none_or(Vec::is_empty) && work.text("cursor").is_none() {
+    if all(&told["entries"]).is_empty() && work.text("cursor").is_none() {
         return Err(nowhere(work).into());
+    }
+    let mut names = Names::new(&place);
+    names.learn(&told);
+    let kind = text(&told["kind"]).to_owned();
+    if !kind.is_empty() {
+        names.describe(work, &kind).await?;
+    }
+    let mut entries = told["entries"].take();
+    for entry in entries.as_array_mut().into_iter().flatten() {
+        entry["fields"] = replaced(&names, &kind, &entry["fields"]);
     }
     Ok(json!({
         "workspace": place.shown,
-        "record": { "id": work.text("record") },
-        "entries": told["entries"].take(),
+        "record": { "id": id },
+        "entries": entries,
         "cursor": told["next"].take(),
+        "labels": names.labels(&kind),
     }))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_name_has_its_first_word_first() {
-        for (name, parts) in [
-            ("Nora Lind", ("Nora", "Lind")),
-            (" Nora  van der Berg ", ("Nora", "van der Berg")),
-            ("Nora", ("Nora", "")),
-            ("", ("", "")),
-        ] {
-            assert_eq!(split(name), parts);
-        }
+async fn fields(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    let place = work.workspace().await?;
+    let kind = work.text("kind").unwrap_or_default();
+    let mut names = Names::new(&place);
+    names.describe(work, kind).await?;
+    let mut fields: Vec<_> = names
+        .fields(kind)
+        .iter()
+        .map(|one| told(work, one))
+        .collect();
+    if names.splits(kind) {
+        let about = "The first word is the first name, and the rest is the last name";
+        fields.insert(
+            0,
+            json!({ "field": "name", "name": "Name", "type": "text", "about": about }),
+        );
     }
+    Ok(json!({ "workspace": place.shown, "kind": kind, "fields": fields }))
+}
+
+/// A field with what somebody has to know who writes it.
+fn told(work: &Work<'_>, field: &Value) -> Value {
+    let mut said = field.clone();
+    let about = match text(&field["type"]) {
+        "choice" => {
+            let options = all(&field["options"]).iter().map(|one| one["name"].clone());
+            said["options"] = options.collect();
+            ""
+        }
+        _ if field["made"] == true => "",
+        "date" => "Such as 2026-12-27",
+        "person" => "A username. {member list} has them",
+        "link" => "A name or an ID, or JSON with company and job_title",
+        "domain" => "Such as berg.example, but none that many share",
+        _ => "",
+    };
+    if !about.is_empty() {
+        said["about"] = work.said(about).into();
+    }
+    said
 }

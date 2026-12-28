@@ -84,7 +84,7 @@ pub(crate) enum Type {
     Person,
     Email,
     Phone,
-    /// A page at LinkedIn whose address begins with one of these, such as `in` for a person.
+    /// A page at `LinkedIn` whose address begins with one of these, such as `in` for a person.
     Profile {
         paths: &'static [&'static str],
     },

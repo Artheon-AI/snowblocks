@@ -567,15 +567,21 @@ test("a restored database starts anew, and unsaved text stays with its person", 
   expect(p.heard.restored).toBe(1);
   const texts = ["id-0", "id-1", "id-2"].map((id) => p.records.get(id)!.name);
   expect(texts).toEqual(["Ada King", "Bea Long", "Cy Moss"]);
-  expect(p.records.cell(p.at("id-0"))).toMatchObject({ text: "Ada Typed", state: "typing" });
-  const cell = p.records.cell(p.at("id-1", "main_email"));
-  expect(cell).toMatchObject({ text: "bea@new.example", state: "refused", problem: "restored" });
+  // Also what they had not left yet, because the page closes the cell.
+  const [typed, sent] = [p.at("id-0"), p.at("id-1", "main_email")];
+  const kept = { state: "refused", problem: "restored" };
+  expect(p.records.cell(typed)).toMatchObject({ text: "Ada Typed", ...kept });
+  expect(p.records.cell(sent)).toMatchObject({ text: "bea@new.example", ...kept });
   // Nothing goes there by itself.
   await p.news();
   await wait(60_000);
   expect(p.saved("id-1")!.main_email).toBe("bea.long@example.com");
-  p.records.keepMine(p.at("id-1", "main_email"));
-  await settled();
+  expect(p.saved("id-0")!.name).toBe("Ada King");
+  for (const at of [typed, sent]) {
+    p.records.keepMine(at);
+    await settled();
+  }
+  expect(p.saved("id-0")!.name).toBe("Ada Typed");
   expect(p.saved("id-1")!.main_email).toBe("bea@new.example");
 });
 

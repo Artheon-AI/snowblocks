@@ -361,14 +361,19 @@ export function createEdits({
     },
     /**
      * The database went back to a copy. What was not saved stays with its person, and is not sent
-     * by itself. Another ID keeps a late answer away from it.
+     * by itself. Another ID keeps a late answer away from it. That is also so for what they were
+     * typing: the page reads everything anew and closes the cell, so nobody would leave it.
      */
     restored() {
       answered = [];
       authors.clear();
+      const typed = [...drafts.values()].filter(isTyped).map(({ saw, text, ...at }) => {
+        return { at, saw, want: text.trim(), problem: undefined };
+      });
+      drafts = new Map();
       update((all) => {
         const left = new Map<string, Edit>();
-        for (const { at, saw, want, problem = "restored" } of all) {
+        for (const { at, saw, want, problem = "restored" } of [...all, ...typed]) {
           const earlier = left.get(keyOf(at));
           left.set(keyOf(at), {
             ...{ id: crypto.randomUUID(), state: "refused", problem },

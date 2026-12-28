@@ -112,8 +112,25 @@ export async function browserRun(database: Postgres, browser: Browser) {
     "1,3",
   );
   // Nothing is left to go on with.
-  const kept = await page.evaluate(() => Object.keys(localStorage).join());
-  assert(!kept.includes("snowblocks:undos"), kept);
+  const keeps = async () =>
+    (await page.evaluate(() => Object.keys(localStorage).join())).includes("snowblocks:undos");
+  assert(!(await keeps()), "An undo that is finished is still on this machine");
+
+  // One that is stopped goes when they sign out. It is that of the three, undone.
+  const undo = database.sql(`SELECT run FROM record_changes WHERE workspace_id='${workspace_id}'
+    AND undoes IS NOT NULL GROUP BY run HAVING count(*) = 3`);
+  await page.goto(`${address}?page=crm-changes-${undo}`);
+  const again = await nextRequest(page, /\/records\/undo$/).holdsReply();
+  await button("Undo all").press("Enter");
+  await again.done;
+  await again.release();
+  await button("Stop").press("Enter");
+  await button("Go on").waitFor();
+  assert(await keeps(), "Nobody could go on after a reload");
+  await button("Settings").press("Enter");
+  await button("Log out this device").press("Enter");
+  await button("Sign in").waitFor();
+  assert(!(await keeps()), "An undo is still on this machine after signing out");
   await agent.close();
   await program.close();
   await running.stop();

@@ -50,7 +50,7 @@ export function Preview({
           <RecordMark {...{ kind, name }} className="size-7 text-xs" />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate font-medium">{name}</span>
-            <span className="truncate text-text-2">{text}</span>
+            <span className="text-text-2 max-sm:line-clamp-2 sm:truncate">{text}</span>
           </span>
           {children}
         </>

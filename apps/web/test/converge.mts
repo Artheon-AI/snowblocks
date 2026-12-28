@@ -313,7 +313,7 @@ function tidyContacts() {
 
 /** Rewrites what a page sends, or what it is answered. */
 type Rewriting = {
-  request?: (operation: string, body: string) => string;
+  request?: (operation: string, body: string) => string | Promise<string>;
   reply?: (operation: string, body: string) => string;
 };
 
@@ -340,14 +340,14 @@ async function network(
     });
   async function pass(route: Route, kind: string) {
     const operation = operationOf(route.request().url());
-    const body = () =>
-      rewritten ? { postData: rewritten(operation, route.request().postData()!) } : {};
+    const body = async () =>
+      rewritten ? { postData: await rewritten(operation, route.request().postData()!) } : {};
     const fetched = async () => {
-      const reply = await route.fetch(body());
+      const reply = await route.fetch(await body());
       const text = await reply.text();
       return { reply, text: reply.ok() && answered ? answered(operation, text) : text };
     };
-    if (calm && !answered) return route.continue(body());
+    if (calm && !answered) return route.continue(await body());
     if (calm) {
       const { reply, text } = await fetched();
       return route.fulfill({ response: reply, body: text });
@@ -700,6 +700,13 @@ export async function converging(database: Postgres, browser: Browser) {
       overlooked.set(save.operation_id, text);
       return text;
     }
+    let line: Promise<unknown> = Promise.resolve();
+    /** One after another. Two at once could both say it before either is saved, and break nothing. */
+    function inTurn(overlooks: (body: string) => string, body: string) {
+      const turn = line.then(() => overlooks(body));
+      line = turn.then(() => delay(150));
+      return turn;
+    }
     /** The network of one page that breaks a rule. */
     function rewriting(): Rewriting {
       if (!breaks) return {};
@@ -715,9 +722,11 @@ export async function converging(database: Postgres, browser: Browser) {
       type Feed = { records?: { known: boolean; many: string[] } };
       switch (breaks) {
         case "an edit of a block that says it saw the latest":
-          return { request: (to, body) => (to === "blocks/edit" ? overlook(body) : body) };
+          return { request: (to, body) => (to === "blocks/edit" ? inTurn(overlook, body) : body) };
         case "an edit of a contact that says it saw the latest":
-          return { request: (to, body) => (to === "records/save" ? overlookContact(body) : body) };
+          return {
+            request: (to, body) => (to === "records/save" ? inTurn(overlookContact, body) : body),
+          };
         case "an older record as the latest":
           return {
             reply: changing(/^records\/(list|read)$/, (answer: { records: Contact[] }) => {
@@ -1105,7 +1114,8 @@ export async function converging(database: Postgres, browser: Browser) {
           const said = page.getByRole("dialog", {
             name: `${name} is ${isBack ? "back" : "in the trash"}`,
           });
-          await said.getByRole("button", { name: "Undo" }).press("Enter");
+          // The newest is the first, and one from before can say the same.
+          await said.getByRole("button", { name: "Undo" }).first().press("Enter");
           count(tally, "moves taken back");
         },
         /** Close whatever is open. Only a removal under way stays until there is an answer. */
@@ -1595,7 +1605,12 @@ export async function converging(database: Postgres, browser: Browser) {
       }),
     );
     // Once more with nothing after it, because the next change would bring the list up to date.
-    if (event === "import") await happen.import();
+    if (event === "import") {
+      // A list pauses ten times as long as it took to read, and the network made some of them
+      // slow. One that still has to run would find the import by itself.
+      await delay(10000);
+      await happen.import();
+    }
     await Promise.all(left.map(compareContacts));
     await Promise.all(left.filter((c) => c.who !== "phone").map(comparePages));
 

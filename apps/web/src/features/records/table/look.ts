@@ -1,36 +1,44 @@
-import { dayFor, monthName } from "@/lib/days";
+import { bareAddress } from "@/lib/links";
+import { dayFor, dayLabel, isDay } from "@/lib/days";
 import { fold } from "@/lib/fold";
 import type { FieldType } from "@/sync/records/types";
 
-const months = "jan feb mar apr may jun jul aug sep oct nov dec";
-/** "28 dec 2026", in whichever month names the browser has. */
-const written = (day: string) =>
-  `${String(Number(day.slice(8)))} ${monthName(day).slice(0, 3)} ${day.slice(0, 4)}`.toLowerCase();
+const digitsIn = (text: string) => text.replace(/\D/g, "").replace(/^00/, "");
 
 /**
  * Whether a cell says what somebody looks for in the table. The server counts these cells in the
  * same way, see `says` in `query.rs`, and here they get their colour.
  */
-export function saysSo(is: FieldType, text: string, words: string, look: string): boolean {
+export function saysSo(
+  is: FieldType,
+  text: string,
+  /** What an option, a person or another record is called. */
+  name: string,
+  look: string,
+): boolean {
   const sought = fold(look.trim());
   if (!sought || !text) return false;
   switch (is.type) {
     case "phone": {
-      const digits = /\p{L}/u.test(sought) ? "" : sought.replace(/\D/g, "").replace(/^00/, "");
-      return !!digits && text.replace(/\D/g, "").includes(digits);
+      const digits = /\p{L}/u.test(sought) ? "" : digitsIn(sought);
+      return !!digits && digitsIn(text).includes(digits);
     }
-    case "number":
-      return text.includes(sought.replaceAll(",", ""));
+    case "number": {
+      const number = sought.replaceAll(",", "");
+      return !!number && text.includes(number);
+    }
     case "date":
     case "moment": {
-      const isPart = (part: string) => /^\d+$/.test(part) || months.includes(part);
-      if (!sought.split(/\s+/).every(isPart)) return false;
-      return written(is.type === "date" ? text : dayFor(new Date(text))).includes(sought);
+      const day = is.type === "date" ? text : dayFor(new Date(text));
+      return isDay(day) && dayLabel(day).toLowerCase().includes(sought);
     }
     case "choice":
     case "person":
     case "link":
-      return fold(words).includes(sought);
+      return fold(name).includes(sought);
+    case "website":
+    case "profile":
+      return fold(bareAddress(text)).includes(sought);
     default:
       return fold(text).includes(sought);
   }

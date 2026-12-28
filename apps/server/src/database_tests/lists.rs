@@ -742,14 +742,16 @@ async fn a_table_says_in_which_cells_something_stands() {
         ("head prospects", vec![]),
         ("of prospects", vec![one(ada, json!([1]))]),
         ("%", vec![]),
+        // A day is there as the cell has it, which is not the date for one that is near.
         (
-            year,
+            "today",
             vec![
                 one(ada, json!([7])),
                 one(bo, json!([7])),
                 one(cy, json!([7])),
             ],
         ),
+        (year, vec![]),
     ] {
         assert_eq!(hits(search, json!({})).await, found, "{search}");
     }
@@ -759,16 +761,31 @@ async fn a_table_says_in_which_cells_something_stands() {
     let only = json!({ "where": [{ "field": "owner", "is": "empty" }] });
     assert_eq!(hits("prospect", only).await, [one(cy, json!([3]))]);
 
-    // The rows with such a cell are a list too, beside those that a search finds anyway.
+    // Nothing is left of an accent by itself, so nothing says it.
+    assert_eq!(hits("\u{301}", json!({})).await, []);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_table_can_show_only_the_rows_that_say_something() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let people = ["Ada", "Bo"].map(|name| {
+        let emails = [format!("{}@brno.example", name.to_lowercase())];
+        new(
+            "contact",
+            &json!({ "first_name": name, "emails": emails, "companies": [] }),
+        )
+    });
+    office.save(owner, json!(people)).await;
     let rows = async |search: &str, shown: Value| {
         let asked = json!({ "kind": "contact", "search": search, "shown": shown });
         names(&office, owner, asked).await
     };
-    assert_eq!(
-        rows("prospect", json!(["status"])).await,
-        ["Ada", "Bo", "Cy"]
-    );
-    assert_eq!(rows("ada@brno", json!(["status"])).await, ["Ada"]);
+    assert_eq!(rows("prospect", json!(["status"])).await, ["Ada", "Bo"]);
+    // Somebody whose address has it is no such row while the table does not show it.
+    assert_eq!(rows("ada@brno", json!(["status"])).await, [] as [&str; 0]);
+    assert_eq!(rows("ada@brno", json!(["status", "emails"])).await, ["Ada"]);
     assert_eq!(rows("prospect", json!([])).await, [] as [&str; 0]);
 
     // Every field can be asked, of both kinds, and an empty search is no question.
@@ -788,6 +805,99 @@ async fn a_table_says_in_which_cells_something_stands() {
         let asked = json!({ "kind": "contact", "search": search, "shown": shown });
         let (status, _) = office.post(owner, "records/hits", asked).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_table_finds_what_people_read_in_a_cell() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let people = json!([
+        // Without a name the address stands there, as somebody wrote it.
+        new("contact", &json!({ "emails": ["Eva@Příklad.example"] })),
+        new(
+            "contact",
+            &json!({ "first_name": "Ada", "linkedin": "https://www.linkedin.com/in/ada-h/" })
+        ),
+    ]);
+    let saved = office.save(owner, people).await;
+    let [eva, ada] = &ids(&saved)[..] else {
+        panic!("{saved}")
+    };
+    let company = json!({ "name": "Tools", "employees": 1200, "domains": ["nářadí.example"] });
+    let saved = office.save(owner, json!([new("company", &company)])).await;
+    let tools = &ids(&saved)[0];
+    let db = office.db.pool().unwrap();
+    for (id, ago) in [(eva, 40), (ada, 400)] {
+        sqlx::query!(
+            "UPDATE contacts SET created_at = ((statement_timestamp() AT TIME ZONE 'UTC')::date
+                - $2::int + time '23:30') AT TIME ZONE 'UTC' WHERE id = $1",
+            id.as_str().unwrap().parse::<uuid::Uuid>().unwrap(),
+            ago,
+        )
+        .execute(db)
+        .await
+        .unwrap();
+    }
+    let on = async |ago: i32, format: &str| {
+        sqlx::query_scalar!(
+            r#"SELECT to_char((statement_timestamp() AT TIME ZONE 'UTC')::date - $1::int, $2) AS "day!""#,
+            ago,
+            format,
+        )
+        .fetch_one(db)
+        .await
+        .unwrap()
+    };
+    let hits = async |kind: &str, search: &str, zone: Value| {
+        let shown = match kind {
+            "contact" => json!(["name", "main_email", "linkedin", "created_at"]),
+            _ => json!(["employees", "domains"]),
+        };
+        let asked = json!({ "kind": kind, "search": search, "shown": shown, "time_zone": zone });
+        let found = office.ok(owner, "records/hits", asked).await;
+        let all = found["hits"].as_array().unwrap().iter();
+        all.map(|one| (one["id"].clone(), one["fields"].clone()))
+            .collect::<Vec<_>>()
+    };
+    let one = |id: &Value, at: Value| vec![(id.clone(), at)];
+    for (search, found) in [
+        ("priklad", one(eva, json!([0, 1]))),
+        ("xn--", vec![]),
+        ("com/in/ada", one(ada, json!([2]))),
+        // No cell shows how a web address begins, or that one ends with a stroke.
+        ("https", vec![]),
+        ("www.", vec![]),
+        ("ada-h/", vec![]),
+        ("ada-h", one(ada, json!([2]))),
+        (&on(400, "FMDD Mon YYYY").await, one(ada, json!([3]))),
+        // The year is missing while it is clear.
+        (&on(40, "FMDD Mon YYYY").await, vec![]),
+        (&on(40, "FMDD Mon").await, one(eva, json!([3]))),
+    ] {
+        assert_eq!(
+            hits("contact", search, json!("UTC")).await,
+            found,
+            "{search}"
+        );
+    }
+    // Somewhere else it was the next day already.
+    let next = on(39, "FMDD Mon").await;
+    let there = hits("contact", &next, json!("Europe/Prague")).await;
+    assert_eq!(there, one(eva, json!([3])));
+    // The time zone of the workspace counts for one that nobody knows.
+    assert_eq!(hits("contact", &next, json!("Mars/Base")).await, []);
+    for (search, found) in [
+        ("1,200", one(tools, json!([0]))),
+        (",", vec![]),
+        ("naradi", one(tools, json!([1]))),
+    ] {
+        assert_eq!(
+            hits("company", search, Value::Null).await,
+            found,
+            "{search}"
+        );
     }
 }
 

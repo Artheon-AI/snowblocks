@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE contacts SET created_at = ((statement_timestamp() AT TIME ZONE 'UTC')::date\n                - $2::int + time '23:30') AT TIME ZONE 'UTC' WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e9d0d7df7b79f979238ac0a7f7b6701f7642986d4abfec2b801b08409a0f94c2"
+}

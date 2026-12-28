@@ -27,7 +27,7 @@ export function createHits(
   let next: string | undefined;
   /** The kinds whose records decide it. Until the first answer it can be any. */
   let needs: string[] | undefined;
-  /** Somebody went on behind the first ones. */
+  /** Somebody went on behind the first ones, and still looks at them. */
   let wantsAll = false;
 
   const set = (change: Partial<Found>) => {
@@ -36,14 +36,17 @@ export function createHits(
   };
   const runner = createRunner<Known>({
     store,
-    read,
-    done(found) {
-      if (!found) return set({ failed: true });
-      next = found.next;
-      set({ hits: found.hits, count: found.count, failed: false });
-      if (wantsAll) void all();
+    async read(isLate) {
+      const first = await read(isLate);
+      return first && wantsAll ? rest(isLate, first) : first;
     },
+    done,
   });
+  function done(found: Known | undefined) {
+    if (!found) return set({ failed: true });
+    next = found.next;
+    set({ hits: found.hits, count: found.count, failed: false });
+  }
   async function read(isLate: () => boolean, before?: Known): Promise<Known | undefined> {
     const found = await requests.hits(query, before?.next);
     if (!found || isLate()) return undefined;
@@ -55,32 +58,37 @@ export function createHits(
       ...{ count: found.count, next: found.next ?? undefined },
     };
   }
+  /** What comes behind these, to the end. */
+  async function rest(isLate: () => boolean, known: Known): Promise<Known | undefined> {
+    while (known.next) {
+      const more = await read(isLate, known);
+      if (!more) return undefined;
+      known = more;
+    }
+    // A record that moved meanwhile can be in two answers. Whoever has all of them counts them.
+    const hits = [
+      ...new Map(known.hits.map((hit) => [`${hit.id} ${String(hit.at)}`, hit])).values(),
+    ];
+    return { hits, count: hits.length, next: undefined };
+  }
   /** Read whatever is missing. Done once it is here, or once nobody answered. */
   async function all() {
     wantsAll = true;
-    await runner.more(
-      async (isLate) => {
-        let known: Known = { hits: now.hits, count: now.count ?? 0, next };
-        while (known.next) {
-          const more = await read(isLate, known);
-          if (!more) return undefined;
-          known = more;
-        }
-        return known;
-      },
-      (found) => {
-        if (!found) return set({ failed: true });
-        next = undefined;
-        // Something changed meanwhile, and whoever is here has all of them.
-        set({ hits: found.hits, count: found.hits.length });
-      },
-    );
+    const known: Known = { hits: now.hits, count: now.count ?? 0, next };
+    await runner.more((isLate) => rest(isLate, known), done);
   }
   return {
     query,
     get: () => now,
     watch: (changed: () => void) => watch("hits", changed),
-    show: () => runner.show(),
+    show() {
+      const leave = runner.show();
+      return () => {
+        leave();
+        // Whoever comes back begins with the first ones.
+        if (!runner.isShown()) wantsAll = false;
+      };
+    },
     isShown: () => runner.isShown(),
     all,
     hear(kinds: string[]) {

@@ -28,27 +28,30 @@ export function requestsOf(
       return undefined;
     }
   }
+  /** A cell says "Today" by the clock of whoever looks. */
+  const seenHere = ({ shown }: { shown?: string[] | undefined }) =>
+    shown && { time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
   const from = (cursor?: string) => (cursor === undefined ? {} : { cursor });
   return {
     list: (query, cursor) =>
       reading(
         client.POST("/api/workspaces/{workspace_id}/records/list", {
           ...options(10_000),
-          body: { workspace, ...query, ...from(cursor) },
+          body: { workspace, ...query, ...seenHere(query), ...from(cursor) },
         }),
       ),
     ids: (query, cursor) =>
       reading(
         client.POST("/api/workspaces/{workspace_id}/records/ids", {
           ...options(10_000),
-          body: { workspace, ...query, ...from(cursor) },
+          body: { workspace, ...query, ...seenHere(query), ...from(cursor) },
         }),
       ),
     hits: ({ search = "", ...query }, cursor) =>
       reading(
         client.POST("/api/workspaces/{workspace_id}/records/hits", {
           ...options(10_000),
-          body: { workspace, ...query, search, ...from(cursor) },
+          body: { workspace, ...query, search, ...seenHere(query), ...from(cursor) },
         }),
       ),
     read: (ids) =>

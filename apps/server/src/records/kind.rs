@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::field::{Description, Type, find as described};
+use super::field::{Description, Says, Type, find as described};
 use crate::platform::Failure;
 
 /// How a kind gives the names of `these` to `alike`, for `jsonb_to_recordset`.
@@ -173,6 +173,8 @@ pub(crate) struct Table {
     pub(crate) row: &'static str,
     /// Which other records a search looks in.
     pub(crate) beside: &'static [Beside],
+    /// What the cell of the name shows, if that is not always the name.
+    pub(crate) called: Option<Says>,
 }
 
 /// Another kind with which a record is found, such as the company of a contact.

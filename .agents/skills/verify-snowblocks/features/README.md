@@ -43,4 +43,5 @@ Write commands in full, with `just snowblocks` in front. Use the commands for pe
 | `answerAgent` | Only that page calls it, for whoever is signed in there. |
 | `dismissVersionNotice` | Only the notice in the app calls it. `version show` says the same at any time. |
 | `proveDomain` | `address use` and the settings fetch it at the domain that is checked. It answers nowhere else. |
+| `findInRecords` | Only the search in a table calls it, for the cells that it marks. `record list` with a search finds the records. |
 | `allowCertificate` | Only a proxy on the machine of the instance asks it. |

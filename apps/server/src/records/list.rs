@@ -34,11 +34,17 @@ pub(crate) struct ListRecords {
     #[serde(default)]
     #[schema(max_length = 200)]
     search: Option<String>,
-    /// The fields that a table shows, `name` among them. The search then also finds what one of
-    /// them says there, such as a status or the name of an owner.
+    /// The fields that a table shows, `name` among them. The search then finds the records where
+    /// one of these cells has all of it, as people read it there: the name of an owner, or
+    /// `yesterday`.
     #[serde(default)]
     #[schema(max_items = 100)]
     shown: Vec<String>,
+    /// Where whoever looks at the table is, such as `Europe/Prague`. It decides on which day
+    /// something was. The one of the workspace if nothing is said.
+    #[serde(default)]
+    #[schema(max_length = 100)]
+    time_zone: Option<String>,
     /// The first one counts most, and the next one says how those stand that are the same by it. By
     /// name if nothing is said, and in the trash the last one first.
     #[serde(default)]
@@ -98,7 +104,8 @@ pub(crate) struct Hits {
     /// How many cells say it in the whole list.
     count: i64,
     /// Up to 10,000 records with such a cell, in the order of the list.
-    hits: Vec<OneHit>,
+    #[serde(rename = "hits")]
+    records: Vec<OneHit>,
     /// Where to go on. None after the last one.
     next: Option<String>,
     /// As in the list of whole records.
@@ -345,6 +352,7 @@ impl ListRecords {
         Asked {
             search: self.search.as_deref(),
             shown: &self.shown,
+            time_zone: self.time_zone.as_deref(),
             sort: &self.sort,
             conditions: &self.conditions,
             trash: self.trash,
@@ -366,7 +374,7 @@ pub(super) async fn list(
         from,
     } = &mut wanted;
     let (kind, workspace, fields) = (*kind, reading.workspace, shape.of(*kind));
-    let query = Query::read(reading.write.db(), kind, fields, input.asked()).await?;
+    let query = Query::read(reading.write.db(), workspace, (kind, fields), input.asked()).await?;
     let (listed, count) = query
         .rows(reading.write.db(), workspace, from.as_ref(), ROWS)
         .await?;
@@ -405,7 +413,13 @@ pub(super) async fn ids(
         from,
     } = &mut wanted;
     let (workspace, fields) = (reading.workspace, shape.of(*kind));
-    let query = Query::read(reading.write.db(), *kind, fields, input.asked()).await?;
+    let query = Query::read(
+        reading.write.db(),
+        workspace,
+        (*kind, fields),
+        input.asked(),
+    )
+    .await?;
     let listed = query
         .ids(reading.write.db(), workspace, from.as_ref(), MOST_IDS)
         .await?;
@@ -432,18 +446,34 @@ pub(super) async fn hits(
         shape,
         from,
     } = &mut wanted;
+    if input.shown.is_empty()
+        || input
+            .search
+            .as_deref()
+            .unwrap_or_default()
+            .trim()
+            .is_empty()
+    {
+        return Err(Failure::InvalidRequest);
+    }
     let (workspace, fields) = (reading.workspace, shape.of(*kind));
-    let query = Query::read(reading.write.db(), *kind, fields, input.asked()).await?;
+    let query = Query::read(
+        reading.write.db(),
+        workspace,
+        (*kind, fields),
+        input.asked(),
+    )
+    .await?;
     let (listed, count) = query
         .hits(reading.write.db(), workspace, from.as_ref(), MOST_IDS)
         .await?;
     let hits = listed.rows.into_iter().map(|hit| OneHit {
         id: hit.id,
-        fields: hit.fits,
+        fields: hit.places(),
     });
     Ok(Hits {
         count,
-        hits: hits.collect(),
+        records: hits.collect(),
         next: next(listed.next.as_ref())?,
         depends_on: query.depends_on(),
         revision: reading.revision,

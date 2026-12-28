@@ -71,6 +71,7 @@ impl Shape {
                     made: false,
                     searched: false,
                     stored: Stored::Own,
+                    says: None,
                     parts: &[],
                 });
             }

@@ -5416,7 +5416,8 @@
         "tags": [
           "records"
         ],
-        "summary": "Finds the cells of a table that say something, in the order of the list. `search` says what\nand `shown` which fields the table has.",
+        "summary": "Finds the cells of a table that say something, in the order of the list.",
+        "description": "`search` says what, and `shown` which fields the table has.",
         "operationId": "findInRecords",
         "parameters": [
           {
@@ -9816,7 +9817,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The fields that a table shows, `name` among them. The search then also finds what one of\nthem says there, such as a status or the name of an owner.",
+            "description": "The fields that a table shows, `name` among them. The search then finds the records where\none of these cells has all of it, as people read it there: the name of an owner, or\n`yesterday`.",
             "maxItems": 100
           },
           "sort": {
@@ -9826,6 +9827,14 @@
             },
             "description": "The first one counts most, and the next one says how those stand that are the same by it. By\nname if nothing is said, and in the trash the last one first.",
             "maxItems": 10
+          },
+          "time_zone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where whoever looks at the table is, such as `Europe/Prague`. It decides on which day\nsomething was. The one of the workspace if nothing is said.",
+            "maxLength": 100
           },
           "trash": {
             "type": "boolean",

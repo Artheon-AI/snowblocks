@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { copied, OWN, pasted, theOne } from "../src/features/records/table/clipboard";
 import { actOf, type Spot } from "../src/features/records/table/keys";
@@ -104,6 +104,7 @@ test("only one cell can be pasted, and nothing changes nothing", () => {
 });
 
 test("a cell says what somebody looks for as the server counts it", () => {
+  vi.useFakeTimers({ now: new Date("2026-02-04T12:00:00") });
   const says = (is: FieldType, own: string, look: string, words = own) =>
     saysSo(is, own, words, look);
   expect(says(text, "Žluťoučký kůň", " kun ")).toBe(true);
@@ -111,10 +112,19 @@ test("a cell says what somebody looks for as the server counts it", () => {
   expect(says({ type: "phone" }, "+420777123456", "00420 777 12")).toBe(true);
   expect(says({ type: "phone" }, "+420777123456", "ada 777")).toBe(false);
   expect(says({ type: "number", whole: true }, "12000", "12,000")).toBe(true);
-  expect(says({ type: "date" }, "2026-02-03", "3 feb")).toBe(true);
-  expect(says({ type: "date" }, "2026-02-03", "yesterday")).toBe(false);
+  // A comma by itself is no number.
+  expect(says({ type: "number", whole: true }, "12000", ",")).toBe(false);
+  expect(says({ type: "date" }, "2026-02-02", "2 feb")).toBe(true);
+  // A day that is near has a name there, and no date.
+  expect(says({ type: "date" }, "2026-02-03", "yester")).toBe(true);
+  expect(says({ type: "date" }, "2026-02-03", "3 feb")).toBe(false);
+  expect(says({ type: "date" }, "2026-02-02", "2026")).toBe(false);
+  expect(says({ type: "date" }, "2024-02-02", "feb 2024")).toBe(true);
+  expect(says({ type: "website" }, "https://www.tools.example/", "https")).toBe(false);
+  expect(says({ type: "website" }, "https://www.tools.example/", "tools.example")).toBe(true);
   // The ID of an option says nothing to a person.
   expect(says(status, "p", "p", "Customer")).toBe(false);
   expect(says(status, "p", "cust", "Customer")).toBe(true);
   expect(says(text, "Berg", "  ")).toBe(false);
+  vi.useRealTimers();
 });

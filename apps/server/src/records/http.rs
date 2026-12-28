@@ -217,8 +217,9 @@ async fn list_record_ids(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
-/// Finds the cells of a table that say something, in the order of the list. `search` says what
-/// and `shown` which fields the table has.
+/// Finds the cells of a table that say something, in the order of the list.
+///
+/// `search` says what, and `shown` which fields the table has.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/records/hits",

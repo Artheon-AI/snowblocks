@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, ListFilter, Search, X } from "lucide-react";
+import { ChevronDown, ChevronUp, ListFilter, RotateCw, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
@@ -16,6 +16,14 @@ export function usePaused<T extends string | unknown[]>(now: T): T {
     return () => clearTimeout(timer);
   }, [now]);
   return now.length ? late : now;
+}
+
+/** "2 of 14", or only how many there are for whoever stands at none of them. */
+function said({ at, count }: Finds) {
+  if (count === undefined) return "";
+  if (!count) return "Nothing";
+  const all = count.toLocaleString("en");
+  return at === undefined ? `${all} found` : `${(at + 1).toLocaleString("en")} of ${all}`;
 }
 
 /**
@@ -81,7 +89,7 @@ export function SearchField({
         <Search aria-hidden />
       </Button>
     );
-  const isAlone = finds?.count === undefined || finds.count < 2;
+  const isAlone = !finds?.count || (finds.count === 1 && finds.at !== undefined);
   return (
     <div
       role="search"
@@ -115,12 +123,19 @@ export function SearchField({
       {text && finds && (
         <>
           <span role="status" className="shrink-0 px-1 text-xs text-text-2 tabular-nums">
-            {finds.count === undefined
-              ? ""
-              : finds.count
-                ? `${(finds.at + 1).toLocaleString("en")} of ${finds.count.toLocaleString("en")}`
-                : "Nothing"}
+            {finds.failed ? "Could not search" : said(finds)}
           </span>
+          {finds.failed && (
+            <Button
+              variant="tool"
+              size="icon-xs"
+              aria-label="Retry"
+              title="Retry"
+              onClick={finds.retry}
+            >
+              <RotateCw aria-hidden />
+            </Button>
+          )}
           <Button
             variant="tool"
             size="icon-xs"

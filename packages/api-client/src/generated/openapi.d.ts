@@ -1225,8 +1225,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Finds the cells of a table that say something, in the order of the list. `search` says what
-         *     and `shown` which fields the table has.
+         * Finds the cells of a table that say something, in the order of the list.
+         * @description `search` says what, and `shown` which fields the table has.
          */
         post: operations["findInRecords"];
         delete?: never;
@@ -2428,8 +2428,9 @@ export interface components {
              */
             search?: string | null;
             /**
-             * @description The fields that a table shows, `name` among them. The search then also finds what one of
-             *     them says there, such as a status or the name of an owner.
+             * @description The fields that a table shows, `name` among them. The search then finds the records where
+             *     one of these cells has all of it, as people read it there: the name of an owner, or
+             *     `yesterday`.
              */
             shown?: string[];
             /**
@@ -2437,6 +2438,11 @@ export interface components {
              *     name if nothing is said, and in the trash the last one first.
              */
             sort?: components["schemas"]["Sort"][];
+            /**
+             * @description Where whoever looks at the table is, such as `Europe/Prague`. It decides on which day
+             *     something was. The one of the workspace if nothing is said.
+             */
+            time_zone?: string | null;
             /** @description Whether to list the trash, and not what is outside of it. */
             trash?: boolean;
             /** @description All of these have to fit. */

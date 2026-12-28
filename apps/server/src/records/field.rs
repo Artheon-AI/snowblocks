@@ -38,6 +38,8 @@ pub(crate) struct Description {
     /// Whether a search looks in it. It always does in what somebody is found by.
     pub(crate) searched: bool,
     pub(crate) stored: Stored,
+    /// How a list finds a text in what its cell shows, if that is not its value or takes long.
+    pub(crate) says: Option<Says>,
     /// What each of its values says beside itself, such as a job title. A list sorts and filters by
     /// it like by a field.
     pub(crate) parts: &'static [Self],
@@ -93,6 +95,14 @@ pub(crate) struct All {
     pub(crate) one: &'static str,
     /// Where they are, from `FROM` on. An address is in `v.key` and as it was typed in `v.written`.
     pub(crate) from: &'static str,
+}
+
+/// Whether the cell of a record has a text in it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Says {
+    pub(crate) joins: &'static [&'static str],
+    /// The condition. Each `?` stands for the pattern that finds the text, as `fold` made it.
+    pub(crate) sql: &'static str,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -177,6 +187,7 @@ impl Description {
             made: false,
             searched: false,
             stored: Stored::Column,
+            says: None,
             parts: &[],
         }
     }
@@ -205,6 +216,11 @@ impl Description {
 
     pub(crate) const fn elsewhere(mut self, stored: Elsewhere) -> Self {
         self.stored = Stored::Elsewhere(stored);
+        self
+    }
+
+    pub(crate) const fn says(mut self, says: Says) -> Self {
+        self.says = Some(says);
         self
     }
 

@@ -15,8 +15,7 @@ use uuid::Uuid;
 
 use super::cursor::Cursor;
 use super::field::{
-    Choice, Description, Elsewhere, LONGEST_NAME, Stored, Type, find as described, is_day, number,
-    text,
+    Choice, Description, LONGEST_NAME, Says, Stored, Type, find as described, is_day, number, text,
 };
 use super::kind::{Kind, Row};
 use crate::platform::{Failure, id};
@@ -283,11 +282,21 @@ fn anywhere(text: &str) -> String {
     pattern
 }
 
-/// Whether a day such as `27 dec 2026` can have this in it.
+/// Whether what a cell says of a day can have this in it, such as `today`, `friday`, `27 dec` or
+/// `27 dec 2026`.
 fn can_be_day(text: &str) -> bool {
     const MONTHS: &str = "jan feb mar apr may jun jul aug sep oct nov dec";
-    text.split_whitespace()
-        .all(|part| part.bytes().all(|one| one.is_ascii_digit()) || MONTHS.contains(part))
+    const NAMED: &str =
+        "yesterday today tomorrow monday tuesday wednesday thursday friday saturday sunday";
+    let is_day = |part: &str| part.bytes().all(|one| one.is_ascii_digit()) || MONTHS.contains(part);
+    NAMED.split(' ').any(|day| day.contains(text)) || text.split_whitespace().all(is_day)
+}
+
+/// Whether this can be in what a web address begins or ends with. No cell shows that.
+fn is_in_start(text: &str) -> bool {
+    text.contains('/')
+        || "https://www.".contains(text)
+        || text.trim_start_matches('w').starts_with('.')
 }
 
 /// A statement on its way.
@@ -355,13 +364,22 @@ impl Statement {
         })
     }
 
-    /// Whether a cell with this field has the text in it, as it shows the value.
-    fn says(&mut self, field: &Description, is: &Type, text: &str) -> Result<&mut Self, Failure> {
+    /// Whether the cell of a field has the text in it, as people read it there. `saysSo` in
+    /// `look.ts` gives the same cells their colour.
+    fn says(&mut self, cell: &Cell, seen: &Seen) -> Result<&mut Self, Failure> {
+        let Cell { field, is, says } = cell;
+        let text = &*seen.text;
+        if let Some(says) = says {
+            for (at, piece) in says.sql.split('?').enumerate() {
+                if at > 0 {
+                    self.bind(anywhere(text));
+                }
+                self.sql(piece);
+            }
+            return Ok(self);
+        }
         let own = matches!(field.stored, Stored::Own);
         match is {
-            Type::Email | Type::Domain => {
-                self.value(field)?.sql(" LIKE ").bind(anywhere(text));
-            }
             Type::Phone => match digits(text) {
                 Some(digits) => {
                     self.value(field)?.sql(" LIKE ").bind(anywhere(&digits));
@@ -397,51 +415,67 @@ impl Statement {
             }
             Type::Count | Type::Number => {
                 let number = text.replace(',', "");
-                self.sql("(");
-                self.value(field)?
-                    .sql(")::text LIKE ")
-                    .bind(anywhere(&number));
-            }
-            Type::Date | Type::Moment if !can_be_day(text) => {
-                self.sql("false");
-            }
-            Type::Date | Type::Moment => {
-                self.sql("lower(to_char((");
-                self.value(field)?;
-                self.sql(if matches!(is, Type::Moment) {
-                    ") AT TIME ZONE (SELECT w.time_zone FROM workspaces w WHERE w.id = $1)"
+                if number.is_empty() {
+                    self.sql("false");
                 } else {
-                    ")::date"
-                });
-                self.sql(", 'FMDD Mon YYYY')) LIKE ").bind(anywhere(text));
+                    self.sql("(");
+                    self.value(field)?
+                        .sql(")::text LIKE ")
+                        .bind(anywhere(&number));
+                }
             }
-            // A link is shown by the name that it sorts by.
-            Type::Link { .. } => match field.stored {
-                Stored::Elsewhere(Elsewhere {
-                    order: Some(name), ..
-                }) => {
-                    self.sql("fold(")
-                        .sql(name)
-                        .sql(") LIKE ")
+            Type::Date | Type::Moment => match &seen.now {
+                Some(Now { zone, today }) => {
+                    self.sql("(SELECT lower(CASE WHEN y.day - y.now BETWEEN 2 AND 6 THEN to_char(y.day, 'FMDay') WHEN y.day = y.now THEN 'today' WHEN y.day - y.now = 1 THEN 'tomorrow' WHEN y.now - y.day = 1 THEN 'yesterday' WHEN abs(y.day - y.now) > 270 THEN to_char(y.day, 'FMDD Mon YYYY') ELSE to_char(y.day, 'FMDD Mon') END) FROM (SELECT ((");
+                    self.value(field)?;
+                    if matches!(is, Type::Moment) {
+                        self.sql(") AT TIME ZONE ").bind(zone.clone());
+                    } else {
+                        self.sql(")");
+                    }
+                    self.sql(")::date AS day, ").bind(today.clone());
+                    self.sql("::text::date AS now) y) LIKE ")
                         .bind(anywhere(text));
                 }
-                _ => {
+                None => {
                     self.sql("false");
                 }
             },
-            Type::Text { .. } | Type::Profile { .. } | Type::Website | Type::MainOf(_) => {
-                self.sql("(");
-                if field.searched {
-                    // The text is in there as well, and is folded already.
-                    self.sql("r.search LIKE ").bind(anywhere(text)).sql(" AND ");
-                }
-                self.sql("fold(");
-                self.value(field)?
-                    .sql(") LIKE ")
+            Type::Profile { .. } | Type::Website if is_in_start(text) => {
+                self.sql("(r.search LIKE ").bind(anywhere(text));
+                self.sql(" AND fold(regexp_replace(regexp_replace(");
+                self.value(field)?;
+                self.sql(", '^https?://(www\\.)?', '', 'i'), '/$', '')) LIKE ")
                     .bind(anywhere(text))
                     .sql(")");
             }
+            // What a search looks in has it as well, and is folded already.
+            Type::Profile { .. } | Type::Website => {
+                self.within(field, text, !own)?;
+            }
+            _ => {
+                self.within(field, text, field.searched)?;
+            }
         }
+        Ok(self)
+    }
+
+    /// Whether the value of a field has the text in it.
+    fn within(
+        &mut self,
+        field: &Description,
+        text: &str,
+        searched: bool,
+    ) -> Result<&mut Self, Failure> {
+        self.sql("(");
+        if searched {
+            self.sql("r.search LIKE ").bind(anywhere(text)).sql(" AND ");
+        }
+        self.sql("fold(");
+        self.value(field)?
+            .sql(") LIKE ")
+            .bind(anywhere(text))
+            .sql(")");
         Ok(self)
     }
 
@@ -523,10 +557,86 @@ fn cast(field: &Description, is: &Type) -> &'static str {
 
 /// What a search looks for in the fields that a table shows.
 struct Seen<'a> {
-    /// Each with its type.
-    fields: Vec<(&'a Description, &'a Type)>,
+    cells: Vec<Cell<'a>>,
     /// All that was typed, as `fold` made it.
     text: String,
+    /// Only if a cell with a day can say it.
+    now: Option<Now>,
+}
+
+impl<'a> Seen<'a> {
+    async fn read(
+        db: &mut PgConnection,
+        workspace: Uuid,
+        cells: Vec<Cell<'a>>,
+        text: &str,
+        time_zone: Option<&str>,
+    ) -> Result<Option<Self>, Failure> {
+        if cells.is_empty() || text.is_empty() {
+            return Ok(None);
+        }
+        let is_day = |cell: &Cell| matches!(cell.is, Type::Date | Type::Moment);
+        let now = if cells.iter().any(is_day) && can_be_day(text) {
+            Some(Now::read(db, workspace, time_zone).await?)
+        } else {
+            None
+        };
+        Ok(Some(Self {
+            cells,
+            text: text.to_owned(),
+            now,
+        }))
+    }
+
+    /// How many numbers have a bit for each cell.
+    fn words(&self) -> usize {
+        self.cells.len().div_ceil(PLACES)
+    }
+}
+
+/// What a table shows of a field.
+struct Cell<'a> {
+    field: &'a Description,
+    is: &'a Type,
+    says: Option<Says>,
+}
+impl Cell<'_> {
+    /// What has to be there to look into it.
+    fn joins(&self) -> &'static [&'static str] {
+        match (self.says, self.field.stored) {
+            (Some(says), _) => says.joins,
+            (None, Stored::Elsewhere(at)) => at.joins,
+            _ => &[],
+        }
+    }
+}
+
+/// The day that it is for whoever looks, and where.
+#[derive(FromRow)]
+struct Now {
+    zone: String,
+    today: String,
+}
+impl Now {
+    /// The time zone of the workspace counts if PostgreSQL does not know the one of the reader.
+    async fn read(
+        db: &mut PgConnection,
+        workspace: Uuid,
+        zone: Option<&str>,
+    ) -> Result<Self, Failure> {
+        Ok(sqlx::query_as!(
+            Self,
+            r#"SELECT z.name AS "zone!", (statement_timestamp() AT TIME ZONE z.name)::date::text AS "today!"
+            FROM (SELECT coalesce(
+                CASE WHEN $2 = w.time_zone THEN $2
+                    WHEN $2 IS NOT NULL THEN (SELECT p.name FROM pg_timezone_names p WHERE p.name = $2)
+                END, w.time_zone) AS name FROM workspaces w WHERE w.id = $1) z"#,
+            workspace,
+            zone,
+        )
+        .fetch_one(db)
+        .await?)
+    }
 }
 
 /// One field that a list sorts by.
@@ -548,17 +658,33 @@ pub(super) struct Query<'a> {
 }
 
 /// A record with the places of the fields that say what somebody looks for.
-#[derive(FromRow)]
 pub(super) struct Hit {
     pub(super) id: Uuid,
     keys: Vec<Option<String>>,
-    pub(super) fits: Vec<i32>,
+    /// The bits of the places.
+    fits: Vec<i64>,
 }
+impl Hit {
+    pub(super) fn places(&self) -> Vec<i32> {
+        let bits = self.fits.iter().flat_map(|word| {
+            let word = *word;
+            (0..PLACES).map(move |at| word >> at & 1 == 1)
+        });
+        (0..)
+            .zip(bits)
+            .filter_map(|(at, is)| is.then_some(at))
+            .collect()
+    }
+}
+/// How many places one number of `Hit` has.
+const PLACES: usize = 60;
 
 #[derive(FromRow)]
 struct Counted {
-    #[sqlx(flatten)]
-    hit: Hit,
+    /// None if there is no row at all.
+    id: Option<Uuid>,
+    keys: Vec<Option<String>>,
+    fits: Vec<i64>,
     count: i64,
 }
 
@@ -579,17 +705,18 @@ pub(super) struct Asked<'a> {
     pub(super) search: Option<&'a str>,
     /// The search looks at what these fields say as well.
     pub(super) shown: &'a [String],
+    pub(super) time_zone: Option<&'a str>,
     pub(super) sort: &'a [Sort],
     pub(super) conditions: &'a [Condition],
     pub(super) trash: bool,
 }
 
 impl<'a> Query<'a> {
-    /// `all` are the fields of this kind.
+    /// The fields are those of this kind.
     pub(super) async fn read(
         db: &mut PgConnection,
-        kind: &'static dyn Kind,
-        all: &'a [Description],
+        workspace: Uuid,
+        (kind, all): (&'static dyn Kind, &'a [Description]),
         asked: Asked<'_>,
     ) -> Result<Self, Failure> {
         let field = |key: &str| listed(all, key).ok_or(Failure::InvalidRequest);
@@ -616,7 +743,12 @@ impl<'a> Query<'a> {
         }
         let shown = asked.shown.iter().map(|key| {
             let field = field(key)?;
-            Ok((field, kept(all, field)))
+            let called = kind.table().called.filter(|_| key == "name");
+            Ok(Cell {
+                field,
+                is: kept(all, field),
+                says: field.says.or(called),
+            })
         });
         let shown = shown.collect::<Result<Vec<_>, Failure>>()?;
         let mut conditions = Vec::new();
@@ -661,7 +793,7 @@ impl<'a> Query<'a> {
                 ORDER BY g.at"#,
                 &plain,
             )
-            .fetch_all(db)
+            .fetch_all(&mut *db)
             .await?;
         }
         let search = folded.pop().unwrap_or_default();
@@ -669,23 +801,20 @@ impl<'a> Query<'a> {
             *text = folded;
         }
         let words: BTreeSet<_> = search.split_whitespace().collect();
+        let seen = Seen::read(db, workspace, shown, search.trim(), asked.time_zone).await?;
         Ok(Self {
             kind,
             order,
             conditions,
             words: words.into_iter().map(Word::new).collect(),
-            seen: (!shown.is_empty() && !search.trim().is_empty()).then(|| Seen {
-                fields: shown,
-                text: search.trim().to_owned(),
-            }),
+            seen,
             trash: asked.trash,
         })
     }
 
-    /// The fields that the search looks at because a table shows them.
-    fn shown(&self) -> impl Iterator<Item = &'a Description> {
-        let fields = self.seen.iter().flat_map(|seen| &seen.fields);
-        fields.map(|(field, _)| *field)
+    /// The cells that the search looks at because a table shows them.
+    fn cells(&self) -> impl Iterator<Item = &Cell<'a>> {
+        self.seen.iter().flat_map(|seen| &seen.cells)
     }
 
     /// The kinds whose records decide what is in the list and in which order.
@@ -694,7 +823,7 @@ impl<'a> Query<'a> {
             .conditions
             .iter()
             .map(|one| one.field)
-            .chain(self.shown())
+            .chain(self.cells().map(|cell| cell.field))
             .chain(self.order.iter().map(|by| by.field));
         let mut kinds: Vec<_> = fields
             .filter_map(|field| match field.stored {
@@ -725,8 +854,8 @@ impl<'a> Query<'a> {
         self.found_with(workspace, false)
     }
 
-    /// With `hits` it has only those where one of the shown fields says what somebody looks for,
-    /// and which ones do as `fits`.
+    /// With `hits` it also says which of the shown fields say what somebody looks for, as the bits
+    /// of `w0` and so on. Both have only the rows where one of them does.
     fn found_with(&self, workspace: Uuid, hits: bool) -> Result<Statement, Failure> {
         let table = self.kind.table();
         let mut all = Statement::new(workspace);
@@ -735,28 +864,38 @@ impl<'a> Query<'a> {
         let is_whole = self.conditions.is_empty() && self.words.is_empty();
         all.sql(", found AS ")
             .sql(if is_whole { "NOT " } else { "" });
-        all.sql("MATERIALIZED (SELECT r.id, ");
-        for (at, by) in self.order.iter().enumerate() {
-            by.key(&mut all, at)?;
-            all.sql(" AS k").at(at).sql(", ");
+        all.sql("MATERIALIZED (");
+        if hits {
+            all.sql("SELECT * FROM (");
         }
-        all.sql(if hits { "h.fits" } else { "NULL AS fits" });
+        all.sql("SELECT r.id");
+        for (at, by) in self.order.iter().enumerate() {
+            all.sql(", ");
+            by.key(&mut all, at)?;
+            all.sql(" AS k").at(at);
+        }
+        if let Some(seen) = self.seen.as_ref().filter(|_| hits) {
+            for (word, cells) in seen.cells.chunks(PLACES).enumerate() {
+                all.sql(", 0");
+                for (at, cell) in cells.iter().enumerate() {
+                    all.sql(" + CASE WHEN ").says(cell, seen)?;
+                    all.sql(" THEN ").bind(1_i64 << at).sql(" ELSE 0 END");
+                }
+                all.sql(" AS w").at(word);
+            }
+        }
         all.sql(" FROM ").sql(table.name).sql(" r");
         let mut joined: Vec<&str> = Vec::new();
-        for field in self
-            .conditions
-            .iter()
-            .map(|one| one.field)
-            .chain(self.shown())
-            .chain(self.order.iter().map(|by| by.field))
-        {
-            if let Stored::Elsewhere(at) = field.stored {
-                for join in at.joins {
-                    if !joined.contains(join) {
-                        joined.push(join);
-                        all.sql(" ").sql(join);
-                    }
-                }
+        let fields = self.conditions.iter().map(|one| one.field);
+        let fields = fields.chain(self.order.iter().map(|by| by.field));
+        let joins = fields.flat_map(|field| match field.stored {
+            Stored::Elsewhere(at) => at.joins,
+            _ => &[],
+        });
+        for join in self.cells().flat_map(Cell::joins).chain(joins) {
+            if !joined.contains(join) {
+                joined.push(join);
+                all.sql(" ").sql(join);
             }
         }
         for (at, by) in self.order.iter().enumerate() {
@@ -773,20 +912,6 @@ impl<'a> Query<'a> {
             all.at(at).sql(" ON p").at(at).sql(".id = ");
             all.value(by.field)?;
         }
-        if let Some(seen) = self.seen.as_ref().filter(|_| hits) {
-            // Without the offset PostgreSQL would work all of it out twice.
-            all.sql(" CROSS JOIN LATERAL (SELECT array_remove(ARRAY[");
-            for (at, (field, is)) in (0_i32..).zip(&seen.fields) {
-                all.sql(if at == 0 {
-                    "CASE WHEN "
-                } else {
-                    ", CASE WHEN "
-                });
-                all.says(field, is, &seen.text)?;
-                all.sql(" THEN ").bind(at).sql(" END");
-            }
-            all.sql("], NULL) AS fits OFFSET 0) h");
-        }
         all.sql(" WHERE r.workspace_id = $1");
         // Which rows count.
         all.sql(if self.trash {
@@ -798,21 +923,28 @@ impl<'a> Query<'a> {
             all.sql(" AND ");
             one.write(&mut all)?;
         }
+        let Some(seen) = &self.seen else {
+            for word in &self.words {
+                word.write(&mut all, self.kind);
+            }
+            all.sql(") ");
+            return Ok(all);
+        };
         if hits {
-            all.sql(" AND cardinality(h.fits) > 0) ");
+            // Without the offset PostgreSQL would work each of them out twice.
+            all.sql(" OFFSET 0) s WHERE ");
+            for at in 0..seen.words() {
+                all.sql(if at == 0 { "w" } else { " OR w" }).at(at);
+                all.sql(" <> 0");
+            }
+            all.sql(") ");
             return Ok(all);
         }
-        if let Some(seen) = &self.seen {
-            all.sql(" AND (");
-            for (field, is) in &seen.fields {
-                all.says(field, is, &seen.text)?.sql(" OR ");
-            }
-            all.sql("(true");
+        for (at, cell) in seen.cells.iter().enumerate() {
+            all.sql(if at == 0 { " AND (" } else { " OR " });
+            all.says(cell, seen)?;
         }
-        for word in &self.words {
-            word.write(&mut all, self.kind);
-        }
-        all.sql(if self.seen.is_some() { "))) " } else { ") " });
+        all.sql(")) ");
         Ok(all)
     }
 
@@ -965,7 +1097,7 @@ impl<'a> Query<'a> {
     }
 
     /// Where the shown fields say what somebody looks for, in the order of the list, and in how
-    /// many cells altogether. The search has to say something.
+    /// many cells altogether.
     pub(super) async fn hits(
         &self,
         db: &mut PgConnection,
@@ -973,15 +1105,33 @@ impl<'a> Query<'a> {
         from: Option<&Cursor>,
         limit: i64,
     ) -> Result<(Listed<Hit>, i64), Failure> {
-        if self.seen.is_none() {
-            return Err(Failure::InvalidRequest);
-        }
+        let Some(seen) = &self.seen else {
+            // `fold` left nothing of what somebody typed, such as an accent by itself.
+            return Ok((
+                Listed {
+                    rows: Vec::new(),
+                    next: None,
+                },
+                0,
+            ));
+        };
+        let words = |all: &mut Statement, between, before, after| {
+            for at in 0..seen.words() {
+                all.sql(if at == 0 { "" } else { between });
+                all.sql(before).at(at).sql(after);
+            }
+        };
         let mut all = self.found_with(workspace, true)?;
         all.sql("SELECT p.id, ");
         self.keys(&mut all, "p");
-        all.sql(" AS keys, p.fits, (SELECT sum(cardinality(fits)) FROM found) AS count FROM (");
+        all.sql(" AS keys, ARRAY[");
+        words(&mut all, ", ", "coalesce(p.w", ", 0)::bigint");
+        all.sql("] AS fits, c.count FROM (SELECT coalesce(sum(");
+        words(&mut all, " + ", "bit_count(w", "::bigint::bit(64))");
+        // It says how many there are also when none is behind the cursor.
+        all.sql("), 0)::bigint AS count FROM found) c LEFT JOIN (");
         self.after(&mut all, from, limit + 1)?;
-        all.sql(") p");
+        all.sql(") p ON true");
         self.in_order(&mut all, "p");
         let rows: Vec<Counted> = all
             .0
@@ -990,7 +1140,11 @@ impl<'a> Query<'a> {
             .fetch_all(db)
             .await?;
         let count = rows.first().map_or(0, |row| row.count);
-        let rows = rows.into_iter().map(|row| row.hit).collect();
+        let rows = rows.into_iter().filter_map(|row| {
+            let Counted { id, keys, fits, .. } = row;
+            id.map(|id| Hit { id, keys, fits })
+        });
+        let rows = rows.collect();
         let last = |last: &Hit| (last.id, last.keys.clone());
         Ok((self.page(rows, limit, last), count))
     }

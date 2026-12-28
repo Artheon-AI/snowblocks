@@ -8,7 +8,7 @@ import { needsYou, Notice } from "@/features/records/notice";
 import { RecordLink } from "@/features/records/record-link";
 import { RecordMark } from "@/features/records/record-mark";
 import { Others, othersOf } from "@/features/records/several";
-import { useShown, useSource, wordsOf } from "@/features/records/source";
+import { personIn, useShown, useSource, wordsOf } from "@/features/records/source";
 import { Value } from "@/features/records/value";
 import { goneFrom, useLinked, wayOf } from "@/features/records/way";
 import type { RecordKind } from "@/lib/place";
@@ -105,7 +105,13 @@ export const TableCell = memo(function TableCell({
   useEffect(() => {
     if (isBelow) below.current?.scrollIntoView({ block: "nearest" });
   }, [isBelow, others]);
-  const isHit = !!look && saysSo(is, shown, wordsOf(source, is, shown), look);
+  // Whoever has no name is called by their address there.
+  const read = column === "name" ? shown || (records.called(id) ?? "") : shown;
+  const name = () =>
+    is.type === "person"
+      ? (personIn(source, shown)?.person.name ?? "")
+      : wordsOf(source, is, shown);
+  const isHit = !!look && saysSo(is, read, name(), look);
   /** Whether it was selected before they pressed it, so that this opens it. */
   const isAgain = useRef(false);
   return (
@@ -145,7 +151,10 @@ export const TableCell = memo(function TableCell({
           "sticky left-(--lead) z-10 border-r border-hair bg-panel font-medium group-hover/row:bg-[linear-gradient(var(--wash-hover),var(--wash-hover))] group-data-on/row:bg-[linear-gradient(var(--wash-on),var(--wash-on))]",
         isHit &&
           "bg-[linear-gradient(color-mix(in_oklab,var(--mk-amber)_22%,transparent),color-mix(in_oklab,var(--mk-amber)_22%,transparent))]!",
-        isFound && "rounded-(--r-sm) outline-2 -outline-offset-2 outline-mark-amber outline-solid",
+        // Once they wrote something else there, it is no place of the search any more.
+        isFound &&
+          isHit &&
+          "rounded-(--r-sm) outline-2 -outline-offset-2 outline-mark-amber outline-solid",
         isSelected &&
           (isOpen
             ? "rounded-(--r-sm) outline-2 -outline-offset-2 outline-ring outline-solid"

@@ -13,6 +13,8 @@ export type Asked = {
 export type Spot = {
   top?: { id: string; row: number } | undefined;
   cell?: { id: string; column: string } | undefined;
+  /** The cell in which this search stood. */
+  found?: { search: string; id: string; column: string } | undefined;
 };
 const nothing: Asked = { filters: [], search: "", only: false };
 

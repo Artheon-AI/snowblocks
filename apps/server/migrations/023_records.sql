@@ -42,6 +42,15 @@ CREATE TABLE record_revisions (
     revision bigint NOT NULL CHECK (revision > 0)
 );
 
+-- How many records of a kind are there and not in the trash, so that a list without a filter need
+-- not count them. It changes with the revision, and no row is 0.
+CREATE TABLE record_counts (
+    workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
+    kind text NOT NULL,
+    count bigint NOT NULL CHECK (count >= 0),
+    PRIMARY KEY (workspace_id, kind)
+);
+
 -- What one person or agent saved at one moment. Only `src/records/save.rs` writes it.
 CREATE TABLE record_changes (
     workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,

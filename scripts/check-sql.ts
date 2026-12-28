@@ -50,7 +50,7 @@ const writers: Writer[] = [
     // They need a history that is old or long.
     tests: "src/database_tests/records.rs",
     see: "record",
-    tables: "(?:record_revisions|record_changes|changed_records)",
+    tables: "(?:record_revisions|record_counts|record_changes|changed_records)",
   },
 ];
 const histories = writers.map(({ only, beside = "", tests, see, tables, counter }) => {

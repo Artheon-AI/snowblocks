@@ -558,3 +558,112 @@ async fn the_server_erases_what_was_in_the_trash_for_30_days() {
     );
     assert_eq!(newest["records"][0]["what"], "erased");
 }
+
+/// A list without a filter says a number that the saves keep, so here it is counted as well.
+async fn counted(office: &Office, contacts: i64, companies: i64) {
+    let there = sqlx::query!(
+        r#"SELECT (SELECT count(*) FROM contacts WHERE workspace_id = $1 AND trashed_at IS NULL)
+                AS "contacts!",
+            (SELECT count(*) FROM companies WHERE workspace_id = $1 AND trashed_at IS NULL)
+                AS "companies!""#,
+        office.business.workspace,
+    )
+    .fetch_one(office.db.pool().unwrap())
+    .await
+    .unwrap();
+    assert_eq!((there.contacts, there.companies), (contacts, companies));
+    for (kind, count) in [("contact", contacts), ("company", companies)] {
+        let owner = &office.business.owner;
+        let list = office.ok(owner, "records/list", json!({ "kind": kind }));
+        assert_eq!(list.await["count"], count, "{kind}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn the_count_of_a_list_stays_true_in_every_way_a_record_comes_and_goes() {
+    let office = Office::open().await;
+    let Business { owner, .. } = &office.business;
+    let undo = |mark: Value| {
+        let asked = json!({ "operation_id": Uuid::new_v4(), "id": mark });
+        office.ok(owner, "records/undo", asked)
+    };
+    counted(&office, 0, 0).await;
+
+    // Three contacts, of whom two bring along a company, and one more company.
+    let new = |name: &str, address: &str| json!({ "kind": "contact", "add": { "first_name": name, "emails": [address] } });
+    let lone = json!({ "kind": "company", "add": { "name": "Lone" } });
+    let all = json!([
+        new("Ada", "ada@berg.example"),
+        new("Bo", "bo@lind.example"),
+        new("Cy", "cy@lind.example"),
+        lone
+    ]);
+    let adding = saving(all);
+    let saved = office.ok(owner, "records/save", adding.clone()).await;
+    counted(&office, 3, 3).await;
+    // Neither a repeated save, nor one that changes nothing, nor an edit, nor a refused one counts.
+    office.ok(owner, "records/save", adding).await;
+    let [ada, bo, cy, lone] = [0, 1, 2, 3].map(|at| &saved["records"][at]["id"]);
+    let edited = json!([{ "field": "first_name", "saw": "Ada", "want": "Ida" }]);
+    let edited = json!({ "kind": "contact", "id": ada, "edit": edited });
+    office.save(owner, json!([edited])).await;
+    office
+        .refused(owner, json!([new("Di", "bo@lind.example")]))
+        .await;
+    counted(&office, 3, 3).await;
+
+    // Both kinds into the trash and one of them back, in one save.
+    let gone = json!([
+        trash("contact", ada),
+        trash("contact", bo),
+        trash("company", lone)
+    ]);
+    let gone = office.save(owner, gone).await;
+    counted(&office, 1, 2).await;
+    office.save(owner, json!([trash("contact", ada)])).await;
+    counted(&office, 1, 2).await;
+    office
+        .save(owner, json!([back("contact", ada), trash("contact", cy)]))
+        .await;
+    counted(&office, 1, 2).await;
+    // Of the three only two are still in the trash.
+    undo(gone["mark"].clone()).await;
+    counted(&office, 2, 3).await;
+    // This takes everybody away whom that save added and nobody changed since.
+    undo(saved["mark"].clone()).await;
+    let left = office.ok(owner, "records/list", json!({ "kind": "contact" }));
+    let left = left.await["count"].as_i64().unwrap();
+    assert!(left < 2, "Nobody was taken back");
+    let places = office.ok(owner, "records/list", json!({ "kind": "company" }));
+    let places = places.await["count"].as_i64().unwrap();
+    counted(&office, left, places).await;
+
+    // Whatever is erased was in the trash, so it is no longer in the number.
+    office
+        .ok(owner, "records/erase", erasing(json!([cy])))
+        .await;
+    counted(&office, left, places).await;
+    let more = office
+        .save(owner, json!([new("Ed", "ed@moss.example")]))
+        .await;
+    counted(&office, left + 1, places + 1).await;
+    let ed = &more["records"][0]["id"];
+    office.save(owner, json!([trash("contact", ed)])).await;
+    days_ago(&office, 31).await;
+    let tidying = tokio::spawn(tidy(office.db.clone(), KINDS));
+    let started = Instant::now();
+    while !office
+        .ok(owner, "records/read", json!({ "ids": [ed] }))
+        .await["records"]
+        .as_array()
+        .unwrap()
+        .is_empty()
+    {
+        let in_time = started.elapsed() < Duration::from_secs(20);
+        assert!(in_time, "It takes too long");
+        sleep(Duration::from_millis(20)).await;
+    }
+    tidying.abort();
+    counted(&office, left, places + 1).await;
+}

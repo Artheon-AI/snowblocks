@@ -702,6 +702,8 @@ async fn a_workspace_with_many_contacts_is_deleted_in_time() {
         change AS (INSERT INTO record_changes
             (workspace_id, revision, operation_id, request, account_id, source)
             VALUES ($1, 1, 'many', '', $2, 'browser')),
+        counts AS (INSERT INTO record_counts (workspace_id, kind, count)
+            VALUES ($1, 'contact', 20000), ($1, 'company', 5000)),
         told AS (INSERT INTO changed_records
                 (workspace_id, revision, place, kind, record_id, version, what)
             SELECT $1, 1, row_number() OVER (), kind, id, 1, 'added'
@@ -736,6 +738,7 @@ async fn a_workspace_with_many_contacts_is_deleted_in_time() {
             + (SELECT count(*) FROM contact_companies WHERE workspace_id = $1)
             + (SELECT count(*) FROM phones WHERE workspace_id = $1)
             + (SELECT count(*) FROM record_options WHERE workspace_id = $1)
+            + (SELECT count(*) FROM record_counts WHERE workspace_id = $1)
             + (SELECT count(*) FROM identities WHERE workspace_id = $1)
             + (SELECT count(*) FROM changed_records WHERE workspace_id = $1) AS "left!""#,
         workspace,

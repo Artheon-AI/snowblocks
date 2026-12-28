@@ -14,6 +14,8 @@ We measured on a server with two processors and 100,000 contacts in 20,000 compa
 
 **PostgreSQL filters, searches, sorts and counts, in the statement that checks the access.** A request names the kind of record, the filter, the search, the order, a limit and a cursor. The answer has the IDs in their order, the first rows whole, the exact count and the next cursor. The cursor holds the values of the last row and its ID, so a record that somebody adds moves nothing. Empty values come last in both directions.
 
+**A save keeps how many records of each kind there are**, in the transaction that takes the next revision. So a list without a filter or a search knows its count at once, and only the others count.
+
 **The first rows come first, and the IDs follow**, up to 10,000 of them. With the IDs a page knows how long the list is and can scroll to any place. It loads the rows it is about to show.
 
 **A page holds each record once.** A row names the records it is linked to by ID, such as the company of a contact, and the answer brings these along. A company that gets another name has it everywhere at once.

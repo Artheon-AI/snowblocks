@@ -1311,6 +1311,16 @@ fn held<'a>(
 }
 
 impl Done {
+    /// By how much there are more of its kind now that are not in the trash. Whatever is erased was
+    /// in it.
+    const fn more(&self) -> i64 {
+        match self.happens {
+            Happens::Added | Happens::Restored => 1,
+            Happens::Deleted => -1,
+            Happens::Edited | Happens::Erased | Happens::Nothing => 0,
+        }
+    }
+
     const fn changes(&self) -> bool {
         match self.happens {
             Happens::Added | Happens::Deleted | Happens::Restored | Happens::Erased => true,
@@ -1990,6 +2000,12 @@ async fn record(
         let says = one.happens == Happens::Edited || !one.replaced.is_empty();
         fields.push(says.then_some(replaced));
     }
+    let mut more: BTreeMap<_, i64> = BTreeMap::new();
+    for one in done {
+        *more.entry(one.kind.name().to_owned()).or_default() += one.more();
+    }
+    more.retain(|_, more| *more != 0);
+    let (counted, more): (Vec<_>, Vec<_>) = more.into_iter().unzip();
     // A statement after the one that waited, so it sees the last change of the same agent. Two of
     // its calls at once are then in one run. After an undo it starts another one, or what it does
     // from then on would belong to what was taken back.
@@ -2012,7 +2028,13 @@ async fn record(
         records AS (INSERT INTO changed_records
                 (workspace_id, revision, place, kind, record_id, version, what, fields)
             SELECT $1, $2, r.* FROM unnest($8::int[], $9::text[], $10::uuid[], $11::bigint[],
-                $12::text[], $13::jsonb[]) AS r)
+                $12::text[], $13::jsonb[]) AS r),
+        fewer AS (UPDATE record_counts c SET count = c.count + m.more
+            FROM unnest($16::text[], $17::bigint[]) AS m (kind, more)
+            WHERE c.workspace_id = $1 AND c.kind = m.kind RETURNING c.kind),
+        first AS (INSERT INTO record_counts (workspace_id, kind, count)
+            SELECT $1, m.kind, m.more FROM unnest($16::text[], $17::bigint[]) AS m (kind, more)
+            WHERE m.kind NOT IN (SELECT kind FROM fewer))
         SELECT mark AS "mark!" FROM change"#,
         actor.workspace,
         revision,
@@ -2029,6 +2051,8 @@ async fn record(
         &fields as &[Option<Value>],
         undoes.map(|one| one.revision),
         undoes.map(|one| one.run),
+        &counted,
+        &more,
     )
     .fetch_one(write.db())
     .await?;

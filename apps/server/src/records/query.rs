@@ -623,7 +623,14 @@ impl<'a> Query<'a> {
     ) -> Result<Statement, Failure> {
         let table = self.kind.table();
         let mut all = self.found(workspace)?;
-        all.sql("SELECT (SELECT count(*) FROM found), ARRAY(SELECT jsonb_build_object('key', p.key::text, 'row', ");
+        // Every save keeps how many there are, and only a part of them has to be counted.
+        if self.conditions.is_empty() && self.words.is_empty() && !self.trash {
+            all.sql("SELECT coalesce((SELECT c.count FROM record_counts c WHERE c.workspace_id = $1 AND c.kind = ");
+            all.bind(self.kind.name()).sql("), 0)");
+        } else {
+            all.sql("SELECT (SELECT count(*) FROM found)");
+        }
+        all.sql(", ARRAY(SELECT jsonb_build_object('key', p.key::text, 'row', ");
         all.sql(table.row).sql("(z)) FROM (");
         self.after(&mut all, from, limit + 1)?;
         all.sql(") p JOIN ")

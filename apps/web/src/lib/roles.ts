@@ -15,6 +15,9 @@ export function managesTeam(role: Role) {
   return role === "owner" || role === "admin";
 }
 
+/** Whether they may add and change records. */
+export const editsRecords = (role: Role) => role !== "viewer";
+
 type Block = components["schemas"]["Block"];
 /**
  * Whether they may give everyone this block of theirs. If everyone has the same app at the same

@@ -4,7 +4,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { Browser, Page } from "playwright";
 
 import { edit, remove } from "./block-edits.mts";
-import { add, added, crm, visit, type Block, type Place } from "./blocks.mts";
+import { add, added, sales, visit, type Block, type Place } from "./blocks.mts";
+import { asTable, contactsOf, driver, saveContacts, table, type Contacts } from "./contacts.mts";
 import { expectedRail, look, readAll as read } from "./converge.mts";
 import { deviceOf } from "./device.mts";
 import { rename as renameWorkspace } from "./workspace-name.mts";
@@ -16,7 +17,7 @@ import type { Postgres } from "../../../scripts/postgres.ts";
 /**
  * Two instances with people and businesses of the same names. Everyone works at once, and
  * after each step every client shows what its own person may see and nothing else: in the
- * rail, on the page, in the tabs, in Search and on Home, in what the instance answers when
+ * rail, in the contacts, in Recent changes, in the trash, among the members, on the page, in the tabs, in Search and on Home, in what the instance answers when
  * it is asked directly, and in whatever the browser received or kept.
  *
  * Whoever builds the next kind of block adds its views to `sees` and its requests to
@@ -26,6 +27,8 @@ const steps = [
   "start",
   "rename",
   "new name",
+  "contacts",
+  "erase",
   "own rail",
   "own blocks",
   "shared block",
@@ -48,6 +51,18 @@ type Report = {
 type Side = "here" | "there";
 const wide = { width: 1200, height: 768 };
 const small = { width: 430, height: 800 };
+/** Every business has these contacts, with the same IDs and the same addresses. */
+const ida = crypto.randomUUID();
+const wen = crypto.randomUUID();
+/** This one is in the trash of each. */
+const gone = crypto.randomUUID();
+const inTrash = async (place: Place) =>
+  JSON.parse(
+    await expect(
+      await place.send("records/list", { workspace: place.context, kind: "contact", trash: true }),
+      200,
+    ),
+  ) as Contacts;
 /** Where the blocks of one business lead. No other one may ever learn of it. */
 const hostOf = (side: Side, business: string) => `${business.toLowerCase()}-${side}.example`;
 
@@ -68,17 +83,36 @@ export async function apart(
       const { running, instance_id } = await seedTeam(database, "apart-" + crypto.randomUUID());
       servers.push(running);
       const alex = await signIn(running.url, instance_id, "alex");
+      // Dev works only in North and Bea only in South, and their addresses say so.
+      for (const [username, business] of Object.entries({ dev: "North", bea: "South" }))
+        database.sql(`UPDATE accounts SET email = '${username}@${hostOf(name, business)}'
+          WHERE username = '${username}'`);
       const blocks: Record<string, Block[]> = {};
       const places: Record<string, Place> = {};
       for (const business of ["North", "South"]) {
         const place = (places[business] = await alex.enter(business));
         blocks[business] = [];
-        for (const [i, one] of ["CRM", "Mail", "Docs"].entries()) {
+        for (const [i, one] of ["Sales", "Mail", "Docs"].entries()) {
           const destination = `https://${hostOf(name, business)}/${String(i)}`;
           blocks[business].push(
-            (await added(await add(place, { ...crm, name: one, destination }))).block,
+            (await added(await add(place, { ...sales, name: one, destination }))).block,
           );
         }
+        // Each has another last name, and one more that only this business has.
+        const last_name = hostOf(name, business);
+        const contacts = Object.entries({ Ida: ida, Wen: wen, Only: crypto.randomUUID() });
+        await expect(
+          await saveContacts(
+            place,
+            contacts.map(([first_name, id]) => ({
+              ...{ id, add: { first_name, last_name, emails: [`${first_name}@same.example`] } },
+            })),
+          ),
+          200,
+        );
+        const deleted = { id: gone, add: { first_name: "Gone", last_name } };
+        await expect(await saveContacts(place, [deleted]), 200);
+        await expect(await saveContacts(place, [{ id: gone, trash: true }]), 200);
       }
       const origin = await webOrigin(hostname, running.url);
       return { name, database, running, instance_id, alex, blocks, places, origin };
@@ -121,9 +155,12 @@ export async function apart(
       pages.push(page);
       const self = {
         ...visitor,
+        contacts: driver(page),
         ...{ who, username, at, business, address, heard },
         account: await signIn(running.url, instance_id, username),
         device: await deviceOf(context, origin),
+        /** The business in which they took a column out of their table. */
+        hides: undefined as string | undefined,
         /** What must never have reached this browser. */
         never: [] as string[],
         tileOf: (id: string) => page.locator(`nav [data-drag="${id}"]:visible`),
@@ -161,6 +198,28 @@ export async function apart(
     bea.never.push(...elsewhere, hostOf("here", "North"), north.context.workspace_id);
     away.never.push(hostOf("here", "North"), hostOf("here", "South"), sides.here.instance_id);
 
+    /** The businesses in which that one was erased, by what their contacts are called. */
+    const erased = new Set<string>();
+    /** Recent changes and the trash say what happened in this business, and in no other. */
+    async function seesChanges(c: Client, host: string) {
+      const sheet = c.page.locator("#sheet");
+      const shows = erased.has(host) ? "No contacts in the trash" : `Gone ${host}`;
+      for (const [page, one] of [
+        ["Recent changes", host],
+        ["Trash", shows],
+      ] as const) {
+        await c.button(page).first().press("Enter");
+        await sheet.getByText(one).first().waitFor();
+        const text = await sheet.innerText();
+        for (const secret of c.never)
+          assert(!text.includes(secret), `${c.who} reads ${secret} in ${page}`);
+        if (erased.has(host)) assert(!text.includes("Gone"), `${c.who} reads of Gone in ${page}`);
+        // Each business began with these. One of another business can name nobody that is known here.
+        if (step === "start" && page === "Recent changes")
+          assert.equal(await sheet.getByRole("listitem").count(), 3, `${c.who} has more changes`);
+      }
+    }
+
     /** Every view of the workspace this client has open agrees with a fresh read by its person. */
     async function sees(c: Client) {
       const place = await c.account.enter(c.business);
@@ -184,6 +243,7 @@ export async function apart(
         ]);
         if (shown !== wanted) await delay(25);
       }
+      const called = (await contactsOf(place)).records.map(({ name }) => name);
       const names = fresh.blocks.map((b) => b.name).toSorted();
       const personal = fresh.blocks.filter((b) => b.personal).length;
       const marks = await c.page.locator('nav [aria-label$=", personal"]:visible').count();
@@ -191,7 +251,35 @@ export async function apart(
       const { page: open, tabs } = await c.page.evaluate(look);
       const block = open && fresh.blocks.find((b) => b.destination === open.destination);
       if (open) assert.equal(open.name, block?.name, `${c.who} has another page open`);
-      for (const tab of tabs) assert(["Home", ...names].includes(tab), `${c.who} has a tab ${tab}`);
+      for (const tab of tabs)
+        assert(
+          ["Home", "Contacts", "Trash", ...names, ...called].includes(tab),
+          `${c.who} has a tab ${tab}`,
+        );
+      await c.drawer();
+      await c.contacts.open();
+      const contacts = await contactsOf(place);
+      const people = JSON.stringify(asTable(contacts, contacts.count, c.phone));
+      const column = c.page.getByRole("columnheader", { name: "Added by" });
+      for (let waited = 0; ; waited += 25) {
+        const now = JSON.stringify(await c.page.evaluate(table));
+        const isShown = (await column.count()) === 1;
+        // A phone has no columns.
+        if (now === people && (c.phone || isShown === (c.hides !== c.business))) break;
+        assert(
+          waited < 5000 || now === people,
+          `${c.who} sees the contacts ${now} and not ${people}`,
+        );
+        assert(waited < 5000, `${c.who} has the columns of another table`);
+        await delay(25);
+      }
+      // One contact has the same ID in every business.
+      const own = contacts.records.find(({ id }) => id === ida)!.name;
+      // The menu of a phone gives the keyboard back when it closes. A click waits for that.
+      await c.contacts.link(ida).click();
+      await c.page.locator("#sheet h2").getByText(own, { exact: true }).waitFor();
+      if (!c.phone) await seesChanges(c, own.split(" ").at(-1)!);
+      if (block) await c.open(block.block_id);
       if (c.phone) return;
       const { button, page } = c;
       await button("Home").press("Enter");
@@ -202,7 +290,9 @@ export async function apart(
         assert(cards.length > 0, `${c.who} has no recent places`);
         for (const card of cards)
           assert(
-            names.some((name) => card.includes(name)),
+            ["Contacts", "Recent changes", "Trash", own, ...names].some((name) =>
+              card.includes(name),
+            ),
             `${c.who} visited ${card}`,
           );
       }
@@ -238,9 +328,20 @@ export async function apart(
               ["blocks", { workspace, seen: [] }],
               [
                 "blocks/changes",
-                { workspace, after: 0, seen: [{ position: 0, mark: workspace_id }], wait: false },
+                {
+                  ...{ workspace, after: 0, seen: [{ position: 0, mark: workspace_id }] },
+                  ...{ wait: false, records: { revision: 0, mark: workspace_id } },
+                },
               ],
               ["open", workspace],
+              ["members", workspace],
+              ["crm/settings", workspace],
+              ["records/list", { workspace, kind: "contact" }],
+              ["records/ids", { workspace, kind: "contact" }],
+              ["records/read", { workspace, ids: [ida, wen] }],
+              ["records/list", { workspace, kind: "contact", trash: true }],
+              ["records/history", { workspace, id: ida }],
+              ["records/history", { workspace }],
               // Only someone who manages it may. For everyone else it is no different elsewhere.
               ...(mine && mine.membership_id === membership_id
                 ? []
@@ -251,6 +352,30 @@ export async function apart(
                         ...{ workspace, operation_id: crypto.randomUUID(), seen: [] },
                         ...{ version: 0, name: "Taken over" },
                       },
+                    ],
+                    [
+                      "settings",
+                      {
+                        workspace,
+                        from: { time_zone: "UTC", currency: "EUR" },
+                        to: { time_zone: "UTC", currency: "CZK" },
+                      },
+                    ],
+                    ["crm/settings/change", { workspace, creates_companies: false }],
+                    [
+                      "records/save",
+                      {
+                        ...{ workspace, operation_id: crypto.randomUUID() },
+                        records: [{ kind: "contact", add: { first_name: "Taken over" } }],
+                      },
+                    ],
+                    [
+                      "records/undo",
+                      { workspace, operation_id: crypto.randomUUID(), id: crypto.randomUUID() },
+                    ],
+                    [
+                      "records/erase",
+                      { workspace, operation_id: crypto.randomUUID(), ids: [gone] },
                     ],
                   ] as const)),
             ] as const) {
@@ -272,6 +397,42 @@ export async function apart(
             }
           }
         }
+      if (!own.some((w) => w.name === c.business)) return;
+      const place = await c.account.enter(c.business);
+      // The members are those of this workspace, with their addresses.
+      const members = JSON.parse(await expect(await place.list(), 200)) as {
+        username: string;
+        email: string | null;
+      }[];
+      const really = sides[c.at].database.sql(`SELECT coalesce(jsonb_agg(
+          jsonb_build_array(a.username, a.email) ORDER BY a.username), '[]')
+        FROM memberships m JOIN accounts a ON a.id = m.account_id
+        WHERE m.workspace_id = '${place.context.workspace_id}'`);
+      assert.deepEqual(
+        members.map((m) => [m.username, m.email]).toSorted(([a], [b]) => (a! < b! ? -1 : 1)),
+        JSON.parse(really),
+        `${c.who} sees other members`,
+      );
+      // The news name whom the list has with their company, and nobody else.
+      const point = { revision: 0, mark: place.context.workspace_id };
+      const news = await place.send("blocks/changes", {
+        ...{ workspace: place.context, after: 0, wait: false, records: point },
+        seen: [{ position: 0, mark: place.context.workspace_id }],
+      });
+      const { records } = JSON.parse(await expect(news, 200)) as {
+        records: { revision: number; changed: { id: string }[] };
+      };
+      const [list, trash] = [await contactsOf(place), await inTrash(place)];
+      // One that was erased has an ID and nothing else.
+      const known = new Set([
+        gone,
+        ...[list, trash].flatMap((one) => [...one.records, ...one.linked]).map(({ id }) => id),
+      ]);
+      assert.deepEqual(
+        [records.revision, records.changed.map(({ id }) => id).toSorted()],
+        [list.revision, [...known].toSorted()],
+        `${c.who} hears of other contacts and companies`,
+      );
     }
 
     /** Whatever arrived, is on the page or is kept in this browser. */
@@ -287,6 +448,11 @@ export async function apart(
       for (const [where, text] of Object.entries(all))
         for (const secret of c.never)
           assert(!text.includes(secret), `${c.who} got ${secret} in ${where}`);
+      // A tab and a recent place keep which record it is, and never what it is called.
+      for (const where of ["its storage", "its tab"] as const) {
+        const name = /(Ida|Mine|Theirs) /.exec(all[where]);
+        assert(!name, `${c.who} keeps the name of a contact in ${where}`);
+      }
     }
     async function enter(next: Step) {
       step = next;
@@ -306,6 +472,16 @@ export async function apart(
     };
 
     await enter("start");
+    // Each looks at the members, so that their browser has them.
+    for (const c of everyone) {
+      await c.drawer();
+      await c.button("Settings").press("Enter");
+      await c.button("Workspace").press("Enter");
+      const colleague = c.business === "North" ? "dev" : "bea";
+      await c.page.getByText(`${colleague}@${hostOf(c.at, c.business)}`).waitFor();
+      await c.page.keyboard.press("Escape");
+      await c.page.getByRole("dialog").waitFor({ state: "detached" });
+    }
     for (const c of everyone) await c.open(sides[c.at].blocks[c.business]![0]!.block_id);
     await verify();
 
@@ -320,6 +496,76 @@ export async function apart(
     await expect(await renameWorkspace(north, "Harbour", 0), 200);
     for (const c of [desk, phone, cam]) c.business = "Harbour";
     for (const c of [bea, away]) c.never.push("Harbour");
+    await verify();
+
+    // The same contact by ID and address, in each of the four businesses. Cam and Alex change it in
+    // one of them at once, and Cam learns from the history who the other one was.
+    await enter("contacts");
+    await Promise.all([desk, cam].map(async (c) => c.contacts.open()));
+    const [host, was] = [hostOf("here", "North"), `Ida ${hostOf("here", "North")}`];
+    await cam.contacts.shows(ida, was);
+    await cam.contacts.type(ida, `Mine ${host}`);
+    await desk.contacts.edit(ida, `Theirs ${host}`);
+    await cam.says(`alex changed this to Theirs ${host}`);
+    await cam.contacts.answer("Keep mine");
+    await cam.contacts.input.press("Enter");
+    await desk.contacts.shows(ida, `Mine ${host}`);
+    for (const c of [bea, away]) c.never.push("Mine", "Theirs");
+    // Each has their own columns in each business.
+    for (const c of [desk, cam]) {
+      await c.page
+        .getByRole("columnheader", { name: "Added by" })
+        .getByRole("button")
+        .press("Enter");
+      await c.page.getByRole("menuitem", { name: "Hide" }).press("Enter");
+      c.hides = c.business;
+    }
+    // The page of that contact tells each what happened to their own.
+    const theirPages = [desk, cam, bea, away];
+    for (const c of theirPages) {
+      await c.contacts.open();
+      await c.contacts.link(ida).press("Enter");
+      const activity = c.page.getByRole("list", { name: "Activity" });
+      const isHere = c === desk || c === cam;
+      await activity
+        .getByText(isHere ? "Mine" : "added this contact")
+        .first()
+        .waitFor();
+    }
+    await Promise.all(theirPages.map(received));
+    for (const c of [bea, away]) await c.open(sides[c.at].blocks[c.business]![0]!.block_id);
+    for (const c of [desk, cam]) await c.open(sides.here.blocks["North"]![0]!.block_id);
+    await verify();
+
+    // Alex erases somebody in one business. Cam has their page open, and it goes there too. The
+    // others still have the one with the same ID.
+    await enter("erase");
+    const name = `Gone ${host}`;
+    await cam.page.goto(`${cam.address("North")}?page=record-contact-${gone}`);
+    await cam.page.locator("#sheet h2").getByText(name).waitFor();
+    await desk.page.goto(`${desk.address("North")}?page=record-contact-${gone}`);
+    await desk.button("Erase now").press("Enter");
+    await desk.page.getByRole("alertdialog").getByRole("textbox").fill(name.toUpperCase());
+    await desk.page.keyboard.press("Enter");
+    // That page is gone for Alex too, so the trash says it.
+    await desk.page.getByText("The contact is erased").waitFor();
+    await desk.page.getByText("No contacts in the trash").waitFor();
+    erased.add(host);
+    await cam.page.getByRole("heading", { name: "Page unavailable" }).waitFor();
+    for (const c of [desk, cam]) {
+      for (let waited = 0; (await c.page.content()).includes(name); waited += 25) {
+        assert(waited < 5000, `${c.who} still sees who was erased`);
+        await delay(25);
+      }
+      const keeps = await c.device.everything();
+      assert(!keeps.includes(name), `The device of ${c.who} keeps who was erased`);
+      await c.open(sides.here.blocks["North"]![0]!.block_id);
+    }
+    const everywhere = Object.values(sides).flatMap(({ places }) => Object.values(places));
+    const trashes = await Promise.all(
+      everywhere.map(async (place) => (await inTrash(place)).count),
+    );
+    assert.deepEqual(trashes, [0, 1, 1, 1], "Somebody else lost theirs");
     await verify();
 
     await enter("own rail");
@@ -350,7 +596,7 @@ export async function apart(
     const mail = "https://mail.example";
     const own = async (c: Client, name: string, path: string) => {
       const place = await c.account.enter("Harbour");
-      const block = { ...crm, name, destination: `${mail}/${path}`, personal: true };
+      const block = { ...sales, name, destination: `${mail}/${path}`, personal: true };
       return { place, ...(await added(await add(place, block))) };
     };
     const camsOwn = await own(cam, "Cam’s letters", "for-cam");
@@ -408,6 +654,15 @@ export async function apart(
       Place["remove"]
     >[0][];
     const old = await cam.account.enter("Harbour");
+    // An undo of a run that Cam did not finish goes with the access, and one in South stays.
+    const keyOf = ({ context }: Place) =>
+      ["snowblocks:undos:" + context.actor.instance_id]
+        .concat(context.actor.account_id, context.workspace_id, context.membership_id)
+        .join(":");
+    const keys = [keyOf(old), keyOf(await cam.account.enter("South"))];
+    await cam.device.page.evaluate((keys) => {
+      for (const key of keys) localStorage.setItem(key, '[["run","undo"]]');
+    }, keys);
     await expect(await north.remove(members.find((m) => m.username === "cam")!), 204);
     cam.never.push("After Cam");
     await rename("here", "North", "After Cam");
@@ -419,7 +674,15 @@ export async function apart(
       assert(!left.includes(gone), `Cam's page still has ${gone}`);
     for (const { key } of await cam.device.found())
       assert.notEqual(key[2], north.context.workspace_id, "Cam's device kept the workspace");
-    await expect(await old.send("blocks", { workspace: old.context }), 403);
+    const undos = () => cam.device.page.evaluate(() => Object.keys(localStorage));
+    const kept = (await undos()).filter((key) => key.startsWith("snowblocks:undos:"));
+    assert.deepEqual(kept, keys.slice(1), "Cam's device kept an undo");
+    for (const [request, body] of [
+      ["blocks", {}],
+      ["records/list", { kind: "contact" }],
+      ["records/history", { id: ida }],
+    ] as const)
+      await expect(await old.send(request, { workspace: old.context, ...body }), 403);
     await verify();
     // Their other business, in the same page.
     const last = cam.never.splice(cam.never.indexOf("Ledger"), 1);
@@ -442,6 +705,7 @@ export async function apart(
     // The page learns of a new membership when someone looks for it.
     await cam.recheck();
     await cam.enter("Harbour");
+    cam.hides = undefined;
     await cam.heading("Welcome back, cam");
     assert.deepEqual((await cam.page.evaluate(look)).tabs, ["Home"], "The old tabs came back");
     const visited = cam.page.getByRole("region", { name: "Recently visited" });
@@ -530,7 +794,8 @@ export async function apart(
 /**
  * The journey passes, and notices an instance that forgets to look whether someone is still a
  * member, one that lets everyone who is signed in read a business, and one that forgets whose a
- * personal block is.
+ * personal block is. The same goes for one that reads the contacts of another business, tells of
+ * changes there, or lets somebody read them whose access ended.
  */
 export async function checkApart(here: Postgres, there: Postgres, browser: Browser) {
   there.start();
@@ -551,10 +816,42 @@ export async function checkApart(here: Postgres, there: Postgres, browser: Brows
     db.sql(`CREATE FUNCTION forget() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
         NEW.membership_id := NULL; RETURN NEW; END $$;
       CREATE TRIGGER forget BEFORE INSERT ON blocks FOR EACH ROW EXECUTE FUNCTION forget()`);
+  /** Whoever reads records, with another workspace or by other rules than everything else. */
+  const reader = (workspace: string, authority: string) => (db: Postgres) =>
+    db.sql(`CREATE TABLE earlier_members AS SELECT * FROM memberships;
+      CREATE OR REPLACE FUNCTION record_reader(token bytea, intended_instance text,
+        intended_account text, intended_workspace text, intended_membership text)
+      RETURNS TABLE (workspace_id uuid, revision bigint, mark text) LANGUAGE sql STABLE AS $$
+        SELECT found.id, r.revision, record_mark(found.id, r.revision)
+        FROM ${authority}
+        CROSS JOIN LATERAL (SELECT ${workspace} AS id) found
+        LEFT JOIN record_revisions r ON r.workspace_id = found.id $$`);
+  const active = `active_membership(token, intended_instance, intended_account,
+    intended_workspace, intended_membership) actor`;
+  const earlier = `active_session(token, intended_instance, intended_account) s
+    LEFT JOIN earlier_members actor ON actor.account_id = s.account_id
+      AND actor.workspace_id::text = intended_workspace AND actor.id::text = intended_membership`;
+  const gossip = (db: Postgres) => {
+    const news = "record_news(uuid,bigint,jsonb,text[])";
+    const said = db.sql(`SELECT pg_get_functiondef('${news}'::regprocedure)`);
+    const careless = said.replace(
+      "FROM changed_records WHERE workspace_id = workspace",
+      "FROM changed_records WHERE true",
+    );
+    assert.notEqual(careless, said);
+    db.sql(careless);
+  };
   for (const [step, sabotage, reason] of [
     ["revoke", authority("earlier_members m ON m.account_id = actor.account_id"), /Cam/],
     ["start", authority("memberships m ON true"), /which is not theirs/],
     ["own blocks", forgetful, /200 !== 404/],
+    [
+      "start",
+      reader("(SELECT id FROM workspaces WHERE name = 'North')", active),
+      /reads .* in Recent changes|records\/list, which is not theirs/,
+    ],
+    ["start", gossip, /hears of other contacts/],
+    ["revoke", reader("actor.workspace_id", earlier), /200 !== 403/],
   ] as const) {
     here.reset();
     there.reset();

@@ -8,7 +8,7 @@ import type { Browser, Page } from "playwright";
 import {
   add,
   added,
-  crm,
+  sales,
   cutOff,
   follow,
   hold,
@@ -93,18 +93,18 @@ export async function checkBlockEdits(database: Postgres) {
     return change;
   };
   const addition = crypto.randomUUID();
-  const first = keep(await added(await add(north, crm, addition)));
+  const first = keep(await added(await add(north, sales, addition)));
   const { block_id } = first.block;
-  const wiki = keep(await added(await add(north, { ...crm, name: "Wiki" })));
-  const theirs = await added(await add(south, { ...crm, destination: "https://south.example/" }));
+  const wiki = keep(await added(await add(north, { ...sales, name: "Wiki" })));
+  const theirs = await added(await add(south, { ...sales, destination: "https://south.example/" }));
   const inSouth = await read(south);
 
   // Alex and Dev looked at the same version. Different fields are both kept,
   // and the block keeps its identity and its place in the list.
   const icon = keep(await added(await edit(north, first.block, { glyph: "contacts" })));
   assert.deepEqual(icon.block, { ...first.block, version: 3, glyph: "contacts" });
-  const name = keep(await added(await edit(devNorth, first.block, { name: " Sales " })));
-  assert.deepEqual(name.block, { ...first.block, version: 4, glyph: "contacts", name: "Sales" });
+  const name = keep(await added(await edit(devNorth, first.block, { name: " Deals " })));
+  assert.deepEqual(name.block, { ...first.block, version: 4, glyph: "contacts", name: "Deals" });
   assert.deepEqual(await read(camNorth), { position: 4, blocks: [name.block, wiki.block] });
 
   // They compete for the name. The first save stands until someone reads it and decides.
@@ -124,14 +124,14 @@ export async function checkBlockEdits(database: Postgres) {
   // An icon can be cleared, which is different from leaving it alone.
   const cleared = keep(
     await added(
-      await edit(north, reapplied.block, { glyph: null, destination: "HTTPS://Crm.Example/x" }),
+      await edit(north, reapplied.block, { glyph: null, destination: "HTTPS://Sales.Example/x" }),
     ),
   );
   assert.deepEqual(cleared.block, {
     ...reapplied.block,
     version: 8,
     glyph: null,
-    destination: "https://crm.example/x",
+    destination: "https://sales.example/x",
   });
   // The icon changed and went back to none. Nobody's choice is lost by setting one.
   const back = keep(await added(await edit(devNorth, first.block, { glyph: "building" })));
@@ -151,7 +151,7 @@ export async function checkBlockEdits(database: Postgres) {
   await expect(await edit(north, older.block, { name: "Older" }, renaming), 409, reused);
   await expect(await edit(devNorth, back.block, { name: "Older" }, renaming), 409, reused);
   await expect(await remove(north, newer.block, renaming), 409, reused);
-  await expect(await edit(north, newer.block, { name: "CRM" }, addition), 409, reused);
+  await expect(await edit(north, newer.block, { name: "Sales" }, addition), 409, reused);
 
   // Editors, Viewers and people outside change nothing and learn nothing.
   for (const place of [camNorth, beaSouth]) {
@@ -271,7 +271,7 @@ export async function checkBlockEdits(database: Postgres) {
   assert.deepEqual(gone.clean, after);
 
   // No retry brings it back: not of the addition, an edit or the removal itself.
-  assert.deepEqual(await added(await add(north, crm, addition)), first);
+  assert.deepEqual(await added(await add(north, sales, addition)), first);
   assert.deepEqual(await added(await edit(north, back.block, { name: "Older" }, renaming)), older);
   assert.deepEqual(await removed(await remove(north, held.block, removing)), gone.changes[0]);
   await expect(await edit(devNorth, held.block, { name: "Back" }), 404, unavailable);
@@ -297,7 +297,7 @@ export async function checkBlockEdits(database: Postgres) {
 
   // A block keeps its app and its logo with another name and address. The logo can go and come
   // back. Nothing gives a block another app, and one without an app has no logo.
-  const notion = { ...crm, name: "Notion", app: "notion", glyph: "logo" };
+  const notion = { ...sales, name: "Notion", app: "notion", glyph: "logo" };
   let app = (await added(await add(north, notion))).block;
   for (const set of [
     { name: "Client wiki", destination: "https://wiki.example/" },
@@ -336,10 +336,10 @@ export async function checkBlockEdits(database: Postgres) {
   assert.deepEqual(await read(camAgain), last);
   const alexAgain = await signIn(restarted.url, instance_id, "alex");
   const northAgain = await alexAgain.enter("North");
-  assert.deepEqual(await added(await add(northAgain, crm, addition)), first);
+  assert.deepEqual(await added(await add(northAgain, sales, addition)), first);
   assert.deepEqual(await removed(await remove(northAgain, held.block, removing)), gone.changes[0]);
   assert.deepEqual(await read(camAgain), last);
-  // South had a CRM of its own all along.
+  // South had a Sales of its own all along.
   assert.deepEqual(await read(await alexAgain.enter("South")), inSouth);
   await restarted.stop();
 
@@ -347,7 +347,7 @@ export async function checkBlockEdits(database: Postgres) {
     running.logs() +
     restarted.logs() +
     readFileSync(path.join(database.socket, "data/server.log"), "utf8");
-  for (const value of ["crm.example", "Pipeline", "Newer", block_id, renaming, removing])
+  for (const value of ["sales.example", "Pipeline", "Newer", block_id, renaming, removing])
     assert(!logs.includes(value), "Private block data in diagnostics");
 }
 
@@ -380,9 +380,9 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
   const north = await owner.enter("North");
   const south = await owner.enter("South");
   const devNorth = await (await signIn(running.url, instance_id, "dev")).enter("North");
-  const { block } = await added(await add(north, { ...crm, destination: outside.url }));
-  await added(await add(north, { ...crm, name: "Wiki", paint: "green", glyph: "book" }));
-  await added(await add(south, { ...crm, destination: outside.url + "south" }));
+  const { block } = await added(await add(north, { ...sales, destination: outside.url }));
+  await added(await add(north, { ...sales, name: "Wiki", paint: "green", glyph: "book" }));
+  await added(await add(south, { ...sales, destination: outside.url + "south" }));
   const inSouth = await read(south);
   const saved = async () => (await read(north)).blocks.find((b) => b.block_id === block.block_id)!;
   /** Someone else saves something, wherever the block is now. */
@@ -413,8 +413,8 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
     await focused(name);
   };
 
-  await alex.tile("CRM").press("Enter");
-  await alex.heading("CRM");
+  await alex.tile("Sales").press("Enter");
+  await alex.heading("Sales");
   const link = page.url();
 
   // Alex picks an icon while Dev renames. Both are kept, and the form follows the name.
@@ -586,13 +586,13 @@ export async function browserBlockEdits(database: Postgres, browser: Browser) {
     }
     await late.done;
     await go(inSouthUrl);
-    await alex.heading("CRM");
+    await alex.heading("Sales");
     const rail = await watchRail(page);
     await late.release();
     await alex.recheckAnswered();
-    assert.deepEqual(await rail(), ["CRM"]);
+    assert.deepEqual(await rail(), ["Sales"]);
     assert.equal(page.url(), inSouthUrl);
-    assert.equal(await page.getByRole("heading", { name: "CRM" }).count(), 1);
+    assert.equal(await page.getByRole("heading", { name: "Sales" }).count(), 1);
   }
   assert.deepEqual((await read(north)).blocks, []);
   assert.deepEqual(await read(south), inSouth);
@@ -613,7 +613,7 @@ export async function browserBlockRecovery(database: Postgres, browser: Browser)
   const origin = await webOrigin("127.0.0.1", running.url);
   const north = await (await signIn(running.url, instance_id, "alex")).enter("North");
   const address = `${origin}/instances/${instance_id}/workspaces/${north.context.workspace_id}`;
-  const create = async (name: string) => (await added(await add(north, { ...crm, name }))).block;
+  const create = async (name: string) => (await added(await add(north, { ...sales, name }))).block;
   const saved = async (id: string) => (await read(north)).blocks.find((b) => b.block_id === id);
   const role = (to: string) =>
     database.sql(`UPDATE memberships m SET role='${to}' FROM accounts a

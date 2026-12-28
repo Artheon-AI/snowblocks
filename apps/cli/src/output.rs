@@ -11,7 +11,7 @@ use crate::app::{Call, quoted};
 use crate::outcome::PLACE;
 use crate::program::Caller;
 use crate::text::{Row, Text, clean, escaped};
-use crate::{browser, choice, instances, login, logout, server, setup, status, update};
+use crate::{browser, choice, instances, login, logout, record, server, setup, status, update};
 
 /// How to run another command in the same place as this one, also in another shell or folder.
 #[derive(Clone, Default)]
@@ -290,6 +290,9 @@ fn failure(output: &Value, by_name: bool) -> Text {
     }
     if let Some(choices) = output["choices"].as_array() {
         text = text.rows(&listed(choices));
+    }
+    if let Some(problems) = output["problems"].as_array() {
+        text = text.rows(&record::problems(problems));
     }
     match look.or(said("repeat").filter(|_| !by_name)) {
         Some(command) => text.command(command),

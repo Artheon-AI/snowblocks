@@ -21,7 +21,7 @@ use crate::output::{self, Here};
 use crate::program::Program;
 use crate::store::{self, Store};
 use crate::text::Text;
-use crate::{api, server, setup};
+use crate::{api, automated, server, setup};
 
 pub(crate) const NAME: &str = "update";
 /// What the old program runs of the new one, so that macOS does not ask for the sessions. Programs
@@ -36,18 +36,6 @@ const ASKED: &str = "updates.json";
 const A_DAY: u64 = 24 * 60 * 60;
 /// The answer to the command is there already, so nobody waits longer for this.
 const PATIENCE: Duration = Duration::from_secs(2);
-/// Whoever sets one of these is no person, also in a terminal.
-const PROGRAMS: [&str; 9] = [
-    "AI_AGENT",
-    "AGENT",
-    "CLAUDECODE",
-    "CODEX_SANDBOX",
-    "CODEX_THREAD_ID",
-    "CURSOR_AGENT",
-    "GEMINI_CLI",
-    "OPENCODE",
-    "CI",
-];
 
 pub(crate) fn command() -> Command {
     Command::new(NAME)
@@ -426,14 +414,13 @@ async fn newer(running: &Version) -> Result<Option<Release>, Refusal> {
 fn is_wanted(call: &Call) -> bool {
     let name = call.command.as_deref().unwrap_or_default();
     let group = name.split(' ').next().unwrap_or_default();
-    let set = |name: &str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
     // An operation by its name answers with JSON. The others say it themselves, or are about
     // another version.
     ![api::NAME, NAME, setup::NAME, server::NAME].contains(&group)
         && !call.json
         && !output::is_for_programs()
         && io::stderr().is_terminal()
-        && !PROGRAMS.into_iter().any(set)
+        && !automated::is_automated()
         && std::env::var_os("SNOWBLOCKS_UPDATES").is_none_or(|value| value != "off")
 }
 

@@ -36,7 +36,7 @@ export function PhoneTabs({
       <Dialog.Title className="sr-only">Open tabs</Dialog.Title>
       <ul ref={list} className="flex flex-col gap-0.5">
         {nav.tabs.map((tab, index) => {
-          const { title, icon } = placeLook(tab.place, blocks);
+          const { title, icon } = placeLook(tab.place, blocks, nav.names);
           const current = tab.id === nav.active;
           return (
             <li

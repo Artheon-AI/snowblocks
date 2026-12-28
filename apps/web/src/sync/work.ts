@@ -4,6 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { Arranging, Layout, Rail } from "./layout";
 import type { Point } from "./live";
 import type { Queued } from "./queue";
+import type { RecordsOfPage } from "./records/records";
 import type { Block, Details, Editable, Problem, Seen, WorkspaceName } from "./types";
 
 /** An edit that is not known to be saved. */
@@ -66,10 +67,15 @@ export type Work = {
   /** The person was not told yet that the last one ended, and what went with it. */
   restored: boolean;
   undone: Undone[];
+  /** The records that this page has. They change in there, and nothing that reads the work hears it. */
+  records?: RecordsOfPage;
+  /** How many cells of records have something that is not known to be saved. */
+  unsaved: number;
 };
 export const noWork: Work = {
   ...{ confirmed: {}, missing: [], edits: [], rail: { acts: [], made: [] } },
   ...{ seen: [], replied: [], asked: {}, lists: 0, history: 0, restored: false, undone: [] },
+  unsaved: 0,
 };
 
 type Context = components["schemas"]["WorkspaceContext"];

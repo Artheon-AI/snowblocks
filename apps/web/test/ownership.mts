@@ -5,7 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { Browser, Page, Route } from "playwright";
 
-import { add, crm } from "./blocks.mts";
+import { add, sales } from "./blocks.mts";
 import { inviter, invitee, visitors, type Person, type Place } from "./invitations.mts";
 import { promptly, stillWaiting } from "./live.mts";
 import { deviceOf } from "./device.mts";
@@ -187,7 +187,7 @@ export async function checkOwnership(database: Postgres) {
 
   // Now the former Owner may leave, with their rail, and only that workspace.
   const place = north.owner;
-  await expect(await add(north.admin, crm), 200);
+  await expect(await add(north.admin, sales), 200);
   await expect(
     await place.send("layout", {
       ...{ workspace: place.context, operation_id: operation(), version: 0 },
@@ -303,9 +303,9 @@ export async function checkOwnership(database: Postgres) {
     [removing, devLeaves, alexDeletes, [204, 204], ""],
     [removing, alexDeletes, devLeaves, [204, 403], ""],
     [removing, alexDeletes, alexDeletes, [204, 403], ""],
-    [removing, alexDeletes, (b) => add(b.admin, crm), [204, 403], ""],
+    [removing, alexDeletes, (b) => add(b.admin, sales), [204, 403], ""],
     [removing, alexDeletes, (b) => inviter(b.admin).invite("editor"), [204, 403], ""],
-    [removing, devLeaves, (b) => add(b.admin, crm), [204, 403], "alex:owner cam:editor"],
+    [removing, devLeaves, (b) => add(b.admin, sales), [204, 403], "alex:owner cam:editor"],
   ];
   for (const [index, [on, first, second, answers, after]] of races.entries()) {
     const at = await start();
@@ -538,8 +538,10 @@ export async function checkLiveEndings(database: Postgres) {
       [owner, 200],
       [admin, 200],
       [devNorth, 200],
+      // An Editor sees the new roles.
+      [editor, 200],
     ],
-    [editor, camSouth, beaSouth],
+    [camSouth, beaSouth],
   );
   await told(
     "Someone who leaves",
@@ -706,7 +708,7 @@ export async function browserDeparture(database: Postgres, browser: Browser) {
   const north = holder(await alexApi.enter("North"));
   const south = holder(await alexApi.enter("South"));
   const [northId, southId] = [north.context.workspace_id, south.context.workspace_id];
-  for (const place of [north, south]) await expect(await add(place, crm), 200);
+  for (const place of [north, south]) await expect(await add(place, sales), 200);
   const origin = new URL(address(northId)).origin;
 
   // Cam leaves North in one window, has it in a second one, and opens South in a third.
@@ -790,8 +792,8 @@ export async function browserDeparture(database: Postgres, browser: Browser) {
     await route.continue();
   });
   await dev.button("Open navigation").tap();
-  await dev.button(/^CRM, opens/).tap();
-  await dev.heading("CRM").waitFor();
+  await dev.button(/^Sales, opens/).tap();
+  await dev.heading("Sales").waitFor();
   for (const [name, sends] of [
     ["Sent", true],
     ["Typed", false],
@@ -833,7 +835,7 @@ export async function browserDeparture(database: Postgres, browser: Browser) {
   arrive();
   await delay(500);
   assert.equal(await dev.page.getByRole("dialog").count(), 0);
-  assert.doesNotMatch(await dev.page.innerText("body"), /North|CRM|Sent|Typed|not confirm|saved/);
+  assert.doesNotMatch(await dev.page.innerText("body"), /North|Sales|Sent|Typed|not confirm|saved/);
   await dev.says(/Your account still works/);
   assert.equal((await devDevice.found()).length, 0, "The device still has North");
   await other.goto(address(northId));

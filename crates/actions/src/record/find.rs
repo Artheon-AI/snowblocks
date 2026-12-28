@@ -1,0 +1,150 @@
+//! Finds the one record that somebody means by its name, an address, a domain or a number.
+use serde_json::{Value, json};
+
+use super::names::{all, split};
+use super::{KINDS, nowhere, page, read};
+use crate::lookup::{choices, is_id};
+use crate::outcome::{Outcome, Problem};
+use crate::text;
+use crate::work::{Place, Work};
+
+/// So many are named of those that come close.
+const FEW: usize = 5;
+
+/// The ID of the record that somebody means, and its kind if they gave the link of its page.
+/// Nobody guesses between several.
+pub(super) async fn found(
+    work: &mut Work<'_>,
+    place: &Place,
+    given: &str,
+) -> Result<(String, Option<String>), Outcome> {
+    let (id, kind) = page::meant(work, place, given)?;
+    let wanted = id.trim();
+    if is_id(wanted) {
+        return Ok((wanted.to_owned(), kind.map(str::to_owned)));
+    }
+    // It is a link of the app that leads to no record, and not the web address of a company.
+    if wanted.is_empty() || wanted.contains("/instances/") {
+        return Err(nowhere(work).into());
+    }
+    let fits = exactly(work, place, wanted).await?;
+    let is_there = |one: &&Value| one["trashed_at"].is_null();
+    let there: Vec<_> = fits.iter().filter(is_there).collect();
+    // One in the trash counts only if nothing else is called that.
+    let fits = if there.is_empty() {
+        fits.iter().collect()
+    } else {
+        there
+    };
+    match fits[..] {
+        [only] => Ok((text(&only["id"]).to_owned(), None)),
+        [] => {
+            let message = format!("No record has the name, address or number {wanted}.");
+            let close = close(work, place, wanted).await?;
+            if close.is_empty() {
+                let next = work.said("{record list} shows those that there are.");
+                return Err(Problem::new("no_record", message, next).into());
+            }
+            let problem = Problem::new("no_record", message, "Did you mean one of these?");
+            Err(problem.with("choices", offered(&close)).into())
+        }
+        _ => {
+            let message = format!("More than one record fits {wanted}.");
+            let next = "Give the ID of the right one instead.";
+            let problem = Problem::new("ambiguous_name", message, next);
+            Err(problem
+                .with(
+                    "choices",
+                    offered(&fits.into_iter().cloned().collect::<Vec<_>>()),
+                )
+                .into())
+        }
+    }
+}
+
+/// With what tells two of the same name apart.
+fn offered(records: &[Value]) -> Value {
+    let one = |one: &Value| {
+        let about = [&one["kind"], &one["main_email"], &one["domains"][0]];
+        let about: Vec<_> = about.into_iter().filter_map(Value::as_str).collect();
+        json!({ "id": one["id"], "name": one["name"], "about": about.join(", ") })
+    };
+    let records: Vec<_> = records.iter().map(one).collect();
+    choices(&records.iter().collect::<Vec<_>>(), "id", "name")
+}
+
+/// The digits of a number without what stands before it at home or abroad.
+fn digits(number: &str) -> String {
+    let digits: String = number.chars().filter(char::is_ascii_digit).collect();
+    digits.trim_start_matches('0').to_owned()
+}
+
+/// Those of both kinds that have exactly this. What a draft of a new one would be alike to is what
+/// the instance finds by its indexes, and it leaves out what a text cannot be, such as an address.
+async fn exactly(work: &mut Work<'_>, place: &Place, wanted: &str) -> Result<Vec<Value>, Outcome> {
+    let (first, last) = split(wanted);
+    let several = json!([wanted]);
+    let mut alike: Vec<Value> = Vec::new();
+    for kind in KINDS {
+        let mut add = json!({
+            "emails": several, "phones": several, "domains": several, "linkedin": wanted,
+        });
+        if *kind == "contact" {
+            add["first_name"] = first.into();
+            add["last_name"] = last.into();
+        } else {
+            add["name"] = wanted.into();
+        }
+        let input = json!({ "workspace": place.context, "draft": { "kind": kind, "add": add } });
+        let said = work.look("findSimilar", input).await?;
+        for one in all(&said["similar"][0]["records"]) {
+            if !alike.iter().any(|known| known["id"] == one["id"]) {
+                alike.push(one.clone());
+            }
+        }
+    }
+    if alike.is_empty() {
+        return Ok(alike);
+    }
+    let ids: Vec<_> = alike.iter().map(|one| &one["id"]).collect();
+    let read = read(work, place, &ids, None).await?;
+    let because = |one: &Value, all_of: &[&str]| {
+        let one = alike.iter().find(|alike| alike["id"] == one["id"]);
+        let because = one.map_or(&[][..], |one| all(&one["because"]));
+        because.iter().any(|why| all_of.contains(&text(why)))
+    };
+    let called = |one: &Value| text(&one["name"]).to_lowercase() == wanted.to_lowercase();
+    // The instance compares only the end of a number, which another country can have too.
+    let number = digits(wanted);
+    let has_number = |one: &Value| {
+        all(&one["phones"])
+            .iter()
+            .any(|has| digits(text(has)).ends_with(&number))
+    };
+    let exact = |one: &&Value| {
+        called(one)
+            || because(one, &["email", "profile", "domain"])
+            || (because(one, &["phone"]) && has_number(one))
+    };
+    let records = all(&read["records"]);
+    let exact: Vec<_> = records.iter().filter(exact).cloned().collect();
+    if !exact.is_empty() {
+        return Ok(exact);
+    }
+    // Without its legal form or its accents a name can still be the only one.
+    let same = records.iter().filter(|one| because(one, &["name"]));
+    Ok(same.cloned().collect())
+}
+
+/// Those that a search finds, if nothing has exactly this.
+async fn close(work: &mut Work<'_>, place: &Place, wanted: &str) -> Result<Vec<Value>, Outcome> {
+    let mut close = Vec::new();
+    let search: String = wanted.chars().take(super::condition::LONGEST).collect();
+    for kind in KINDS {
+        let input = json!({ "workspace": place.context, "kind": kind, "search": search });
+        let mut list = work.look("listRecords", input).await?;
+        let records = list["records"].as_array_mut().map(std::mem::take);
+        close.extend(records.unwrap_or_default().into_iter().take(FEW));
+    }
+    Ok(close)
+}

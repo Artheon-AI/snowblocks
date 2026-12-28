@@ -2,6 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Input } from "@base-ui/react/input";
 import {
   Building2,
+  ContactRound,
   Link2,
   PanelRight,
   Plus,
@@ -26,6 +27,7 @@ import { BlockMark } from "@/features/blocks/block-mark";
 import { hostOf, progressNames } from "@/features/blocks/catalog";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import { goElsewhere, useElsewhere } from "@/features/connections/elsewhere";
+import { recordKinds } from "@/features/crm/kinds";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { Switcher } from "@/features/workspace/workspace-switcher";
 import { inText, useDesktop, useInstanceHost } from "@/lib/desktop";
@@ -33,7 +35,7 @@ import { blockPlace, type Place } from "@/lib/place";
 import { addTitle, managesTeam } from "@/lib/roles";
 import type { Shown } from "@/sync/edits";
 import { placeLook } from "./place-look";
-import { help, places } from "./places";
+import { crm, help, places } from "./places";
 import { scopes, type Scope } from "./settings-window";
 
 type Result = {
@@ -54,6 +56,7 @@ export function SearchWindow({
   switcher,
   settings,
   pick,
+  searchContacts,
   add,
   finalFocus,
 }: {
@@ -62,6 +65,8 @@ export function SearchWindow({
   switcher: Switcher;
   settings: (scope: Scope) => void;
   pick: Navigation["go"];
+  /** Opens the table of contacts with this search. */
+  searchContacts: (text: string, newTab: boolean) => void;
   /** Missing for people who cannot add blocks. */
   add: () => void;
   finalFocus: () => HTMLElement | false | null;
@@ -99,10 +104,14 @@ export function SearchWindow({
       icon: <BlockMark block={block} />,
     })),
     ...(
-      ["home", ...(managesTeam(current.role) ? (["start"] as const) : []), ...help.pages] as const
+      [
+        "home",
+        ...(managesTeam(current.role) ? (["start"] as const) : []),
+        ...[...crm.pages, ...crm.below, ...help.pages],
+      ] as const
     ).map((place) => ({
       ...go(place),
-      ...placeLook(place, undefined),
+      ...placeLook(place, undefined, new Map()),
       kind: "Page",
       description: places[place].description,
     })),
@@ -145,27 +154,30 @@ export function SearchWindow({
           ],
     ),
     ...(list.blocks ? [command(addTitle(current.role), "Put apps on the rail", Plus, add)] : []),
-    ...(["You", "Workspace", "Snowblocks instance"] as const).map((scope) =>
+    ...(["You", "Workspace", "CRM", "Snowblocks instance"] as const).map((scope) =>
       command(
         scope === "You" ? "Personal settings" : scope + " settings",
         scope === "You"
           ? "Theme, password and active sessions"
           : scope === "Workspace"
-            ? "Workspace name and your role"
-            : switcher.canCreate
-              ? "Address, accounts and new workspaces"
-              : "Address and your account",
+            ? "Name, time zone, currency and your role"
+            : scope === "CRM"
+              ? "What a new contact creates"
+              : switcher.canCreate
+                ? "Address, accounts and new workspaces"
+                : "Address and your account",
         scopes[scope],
         () => settings(scope),
       ),
     ),
-    ...(managesTeam(current.role)
-      ? [
-          command("Team settings", "Members, their roles and invitations", UsersRound, () =>
-            settings("Workspace"),
-          ),
-        ]
-      : []),
+    command(
+      "Team settings",
+      managesTeam(current.role)
+        ? "Members, their roles and invitations"
+        : "Members and their roles",
+      UsersRound,
+      () => settings("Workspace"),
+    ),
     command("Join a workspace", "Use an invitation link you were sent", Link2, switcher.join),
     ...(switcher.canCreate
       ? [command("New workspace", "Start another workspace here", Plus, switcher.create)]
@@ -184,15 +196,33 @@ export function SearchWindow({
       (item) => !visited.includes(item) && [item.title, item.note, item.description].some(has),
     )
     .sort((a, b) => Number(has(b.title)) - Number(has(a.title)));
-  const results = [...visited, ...others];
+  const { failed, checking } = list;
+  // Only contacts are not in here, so they are where to go on.
+  const isNothing = !visited.length && !others.length && (!!list.blocks || failed);
+  const further: Result[] = isNothing
+    ? [
+        {
+          ...command(
+            `Search contacts for “${query.trim()}”`,
+            "By name, address, phone or company",
+            ContactRound,
+            () => {},
+          ),
+          id: "search-contacts",
+          place: recordKinds.contact.page,
+          run: (newTab) => searchContacts(query.trim(), newTab),
+        },
+      ]
+    : [];
+  const results = [...visited, ...others, ...further];
   const groups = [
     { label: "Recent", items: visited },
     { label: visited.length ? "Everything else" : undefined, items: others },
+    { label: undefined, items: further },
   ];
   // When the highlighted result goes away, Enter must not open another one in its place.
   if (chosen === undefined && results[0]) choose(results[0].id);
   const selected = results.find((result) => result.id === chosen);
-  const { failed, checking } = list;
   useLayoutEffect(() => {
     options.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
   }, [chosen, query]);
@@ -263,6 +293,11 @@ export function SearchWindow({
       </div>
       <div className="flex min-h-0 max-sm:h-[min(56dvh,24rem)] sm:flex-1">
         <div className="min-w-0 flex-1 overflow-y-auto p-(--space-2)">
+          {isNothing && !failed && (
+            <p role="status" className="p-(--space-2) text-text-2">
+              No matches
+            </p>
+          )}
           <div role="listbox" aria-label="Places and commands" id="places" ref={options}>
             {groups.map(
               ({ label, items: group }, i) =>
@@ -329,14 +364,10 @@ export function SearchWindow({
                 Retry
               </Button>
             </div>
-          ) : !list.blocks ? (
-            <p role="status" className="p-(--space-2) text-text-2">
-              Loading blocks…
-            </p>
           ) : (
-            !results.length && (
-              <p role="status" className="p-6 text-center text-text-2">
-                No matches
+            !list.blocks && (
+              <p role="status" className="p-(--space-2) text-text-2">
+                Loading blocks…
               </p>
             )
           )}

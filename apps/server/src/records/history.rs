@@ -1,0 +1,548 @@
+//! What happened to one record, in one change, in one run or to all of them, who did it and what was taken back.
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use super::cursor::Cursor;
+use super::kind::{Kinds, find};
+use super::list::{Reading, Record, Somebody};
+use super::save::Replaced;
+use super::shape::Shape;
+use crate::accounts::Named;
+use crate::platform::{Database, Failure, WorkspaceContext, id};
+
+const ENTRIES: i64 = 25;
+/// So many records of a change say what it was about.
+const FEW: i64 = 3;
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ReadHistory {
+    pub(super) workspace: WorkspaceContext,
+    /// Which record, which change or which run. None for everything that happened in this workspace,
+    /// where a run stands once, at its newest change. A change lists each of its records. A company
+    /// has what happened to the contacts that are linked to it now as well.
+    id: Option<String>,
+    /// Only what changed one of these fields of that record itself.
+    fields: Option<Vec<String>>,
+    /// What `next` was in the answer before. None for the newest.
+    cursor: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(as = RecordHistory)]
+pub(crate) struct History {
+    /// What kind of record it is. None if it is about no record, or there is no entry.
+    kind: Option<String>,
+    /// The newest first. Empty for a record or a run that was never here.
+    entries: Vec<Entry>,
+    /// The records that the entries name, as they are now. One that was erased is missing.
+    linked: Vec<Record>,
+    /// Everybody whom those values name.
+    people: Vec<Somebody>,
+    /// Where to go on. None after the first change.
+    next: Option<String>,
+}
+
+/// One thing that happened. A client leaves out those that it does not know.
+#[derive(Serialize, ToSchema)]
+#[serde(tag = "entry", rename_all = "snake_case")]
+#[schema(as = HistoryEntry)]
+enum Entry {
+    /// What a change did to the record.
+    Change(Change),
+    /// A change of several records, or of none, in the history of a run or of everything.
+    Save(Save),
+}
+
+/// Who changed something, and when.
+#[derive(Clone, Serialize, ToSchema)]
+#[schema(as = ChangeMade)]
+struct Made {
+    /// Names the change, such as for taking it back.
+    #[schema(value_type = String)]
+    id: Uuid,
+    revision: i64,
+    at: String,
+    /// None for the server, which erases what was in the trash for 30 days.
+    person: Option<Named>,
+    /// What the agent called itself that did it for this person. Nobody checked that.
+    agent: Option<String>,
+    /// Where it was done: `browser`, `desktop`, `terminal`, `agent` or `server`.
+    source: String,
+    /// What an agent did in one go has the same run, and so has all that one undo took back.
+    #[schema(value_type = Option<String>)]
+    run: Option<Uuid>,
+    /// Whether it still counts. One that was taken back does not.
+    in_force: bool,
+    /// The change that this one took back.
+    #[schema(value_type = Option<String>)]
+    undoes: Option<Uuid>,
+    /// How many records it changed. None for an undo that put nothing back.
+    count: i64,
+    /// What stayed as it was when this change was taken back. None if nothing did.
+    stayed: Option<Left>,
+    /// How much its run did. None without a run.
+    of_run: Option<OfRun>,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = StayedOfChange)]
+enum Left {
+    All,
+    Some,
+}
+
+#[derive(Clone, Copy, Serialize, ToSchema)]
+#[schema(as = ChangesOfRun)]
+struct OfRun {
+    changes: i64,
+    /// Those that still count.
+    in_force: i64,
+    /// Those that were taken back, and of which something stayed as it was.
+    stayed: i64,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(as = RecordChange)]
+struct Change {
+    #[serde(flatten)]
+    made: Made,
+    /// Which record it changed. In the timeline of a company it can be a contact.
+    kind: String,
+    #[schema(value_type = String)]
+    record_id: Uuid,
+    /// `added`, `edited`, `deleted`, `restored` or `erased`.
+    what: String,
+    /// The version that the record has since.
+    version: i64,
+    /// Empty for a new record, which has its values itself, and for one that went to the trash with
+    /// all of them. For one that came back it is what it came back without.
+    fields: Vec<Replaced>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(as = RecordsChange)]
+struct Save {
+    #[serde(flatten)]
+    made: Made,
+    /// The first of its records.
+    records: Vec<Touched>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(as = TouchedRecord)]
+struct Touched {
+    kind: String,
+    #[schema(value_type = String)]
+    id: Uuid,
+    /// As in the history of a record.
+    what: String,
+}
+
+pub(super) async fn history(
+    db: &Database,
+    kinds: Kinds,
+    input: &ReadHistory,
+    token: &str,
+) -> Result<History, Failure> {
+    let ReadHistory {
+        workspace, cursor, ..
+    } = input;
+    let from = match cursor.as_deref().map(Cursor::read) {
+        None => Some((i64::MAX, None)),
+        Some(cursor) => cursor.ok().and_then(|cursor| {
+            let [before, more @ ..] = &*cursor.values else {
+                return None;
+            };
+            let more = more.first().map(|one| one.as_i64().ok_or(())).transpose();
+            Some((before.as_i64()?, more.ok()?))
+        }),
+    };
+    let Some((before, more)) = from else {
+        workspace.allows(db, token, |_| true).await?;
+        return Err(Failure::InvalidRequest);
+    };
+    let mut reading = Reading::open(db, workspace, token).await?;
+    let about = match &input.id {
+        None => About::All,
+        Some(text) => about(&mut reading, text).await?,
+    };
+    // The plan of a query that has to do for all of them would read the whole history for one record.
+    match about {
+        About::Record(id) => {
+            let fields = input.fields.as_deref();
+            timeline(&mut reading, kinds, id, fields, (before, more)).await
+        }
+        About::Change(revision) => {
+            let place = more.unwrap_or(-1);
+            one_change(&mut reading, kinds, revision, place).await
+        }
+        About::Run(run) => {
+            let revisions = sqlx::query_scalar!(
+                "SELECT revision FROM record_changes WHERE workspace_id = $1 AND run = $2
+                    AND revision < $3 ORDER BY revision DESC LIMIT $4",
+                reading.workspace,
+                run,
+                before,
+                ENTRIES + 1,
+            )
+            .fetch_all(reading.write.db())
+            .await?;
+            changes(&mut reading, kinds, revisions, None).await
+        }
+        About::All => {
+            // Where somebody began to read. A run that goes on since stays where it was then, or
+            // whoever reads on would miss it.
+            let until = more.unwrap_or(reading.revision);
+            let revisions = sqlx::query_scalar!(
+                "SELECT revision FROM record_changes c WHERE workspace_id = $1 AND revision < $2
+                    AND revision <= $3 AND NOT EXISTS (SELECT FROM record_changes later
+                        WHERE later.workspace_id = $1 AND later.run = c.run
+                            AND later.revision > c.revision AND later.revision <= $3)
+                ORDER BY revision DESC LIMIT $4",
+                reading.workspace,
+                before,
+                until,
+                ENTRIES + 1,
+            )
+            .fetch_all(reading.write.db())
+            .await?;
+            changes(&mut reading, kinds, revisions, Some(until)).await
+        }
+    }
+}
+
+/// Take away the one that was only read to see whether there are more.
+fn shorten<T>(rows: &mut Vec<T>) -> bool {
+    let limit = usize::try_from(ENTRIES).unwrap_or_default();
+    let more = rows.len() > limit;
+    rows.truncate(limit);
+    more
+}
+
+/// What a history is about.
+#[derive(Clone, Copy)]
+enum About {
+    Record(Uuid),
+    /// Its revision.
+    Change(i64),
+    Run(Uuid),
+    All,
+}
+
+async fn about(reading: &mut Reading, text: &str) -> Result<About, Failure> {
+    let wanted = id(text).unwrap_or_default();
+    let found = sqlx::query!(
+        r#"SELECT EXISTS (SELECT FROM record_changes
+                WHERE workspace_id = $1 AND run = $2) AS "is_run!",
+            (SELECT revision FROM record_changes WHERE workspace_id = $1 AND mark = $2) AS change"#,
+        reading.workspace,
+        wanted,
+    )
+    .fetch_one(reading.write.db())
+    .await?;
+    Ok(match found.change {
+        _ if found.is_run => About::Run(wanted),
+        Some(revision) => About::Change(revision),
+        None => About::Record(wanted),
+    })
+}
+
+/// These changes from the newest, without what they did.
+async fn made(reading: &mut Reading, revisions: &[i64]) -> Result<Vec<Made>, Failure> {
+    let rows = sqlx::query!(
+        r#"SELECT c.revision AS "revision!", c.mark AS "mark!", moment(c.at) AS "at!", a.username AS "username?",
+            a.name AS "name?", c.agent, c.source AS "source!", c.run, u.mark AS "undoes?",
+            in_force($1, c.revision) AS "in_force!", stayed_of($1, c.revision) AS stayed,
+            (SELECT count(*) FROM changed_records r
+                WHERE r.workspace_id = $1 AND r.revision = c.revision) AS "count!"
+        FROM record_changes c
+        LEFT JOIN accounts a ON a.id = c.account_id
+        LEFT JOIN record_changes u ON u.workspace_id = $1 AND u.revision = c.undoes
+        WHERE c.workspace_id = $1 AND c.revision = ANY($2) ORDER BY c.revision DESC"#,
+        reading.workspace,
+        revisions,
+    )
+    .fetch_all(reading.write.db())
+    .await?;
+    let mut runs: Vec<_> = rows.iter().filter_map(|row| row.run).collect();
+    runs.sort_unstable();
+    runs.dedup();
+    let runs = of_runs(reading, &runs).await?;
+    let mut all = Vec::new();
+    for row in rows {
+        let stayed = row
+            .stayed
+            .map(|stayed| serde_json::from_value(stayed.into()));
+        all.push(Made {
+            id: row.mark,
+            revision: row.revision,
+            at: row.at,
+            person: row
+                .username
+                .zip(row.name)
+                .map(|(username, name)| Named { username, name }),
+            agent: row.agent,
+            source: row.source,
+            run: row.run,
+            in_force: row.in_force,
+            undoes: row.undoes,
+            count: row.count,
+            stayed: stayed.transpose().map_err(|_| Failure::Unavailable)?,
+            of_run: row.run.and_then(|run| runs.get(&run).copied()),
+        });
+    }
+    Ok(all)
+}
+
+/// What there is of these runs.
+async fn of_runs(reading: &mut Reading, runs: &[Uuid]) -> Result<HashMap<Uuid, OfRun>, Failure> {
+    // Only what was taken back is looked at one by one.
+    let rows = sqlx::query!(
+        r#"SELECT c.run AS "run!", count(*) AS "changes!",
+            count(*) FILTER (WHERE u.undoes IS NULL OR in_force($1, c.revision)) AS "in_force!",
+            count(*) FILTER (WHERE u.undoes IS NOT NULL
+                AND stayed_of($1, c.revision) IS NOT NULL) AS "stayed!"
+        FROM record_changes c
+        LEFT JOIN (SELECT DISTINCT undoes FROM record_changes
+            WHERE workspace_id = $1 AND undoes IS NOT NULL) u ON u.undoes = c.revision
+        WHERE c.workspace_id = $1 AND c.run = ANY($2) GROUP BY c.run"#,
+        reading.workspace,
+        runs,
+    )
+    .fetch_all(reading.write.db())
+    .await?;
+    let all = rows.into_iter().map(|row| {
+        let (changes, in_force, stayed) = (row.changes, row.in_force, row.stayed);
+        let of_run = OfRun {
+            changes,
+            in_force,
+            stayed,
+        };
+        (row.run, of_run)
+    });
+    Ok(all.collect())
+}
+
+/// What a change did to one record.
+struct Row {
+    revision: i64,
+    place: i32,
+    kind: String,
+    record_id: Uuid,
+    what: String,
+    version: i64,
+    fields: Option<Value>,
+}
+
+impl Row {
+    fn with(self, made: Made) -> Result<Entry, Failure> {
+        let fields = self.fields.unwrap_or_else(|| Value::Array(Vec::new()));
+        Ok(Entry::Change(Change {
+            made,
+            kind: self.kind,
+            record_id: self.record_id,
+            what: self.what,
+            version: self.version,
+            fields: serde_json::from_value(fields).map_err(|_| Failure::Unavailable)?,
+        }))
+    }
+}
+
+/// What happened to one record and to those that are joined to it, field by field. One save can have
+/// changed several of them, so the place in it says as well where to go on.
+async fn timeline(
+    reading: &mut Reading,
+    kinds: Kinds,
+    record: Uuid,
+    fields: Option<&[String]>,
+    (before, place): (i64, Option<i64>),
+) -> Result<History, Failure> {
+    let kind = sqlx::query_scalar!(
+        "SELECT kind FROM changed_records
+        WHERE workspace_id = $1 AND record_id = $2 AND what = 'added'",
+        reading.workspace,
+        record,
+    )
+    .fetch_optional(reading.write.db())
+    .await?;
+    let kind = kind.and_then(|kind| find(kinds, &kind));
+    let mut records = match kind {
+        Some(kind) if fields.is_none() => {
+            let joined = kind.joined(reading.write.db(), reading.workspace, record);
+            joined.await?
+        }
+        _ => Vec::new(),
+    };
+    records.push(record);
+    let rows = sqlx::query_as!(
+        Row,
+        r#"SELECT r.revision AS "revision!", r.place AS "place!", r.kind AS "kind!",
+            one.id AS "record_id!", r.what AS "what!", r.version AS "version!", r.fields
+        FROM unnest($2::uuid[]) AS one (id)
+        CROSS JOIN LATERAL (SELECT * FROM changed_records c
+            WHERE c.workspace_id = $1 AND c.record_id = one.id
+                AND (c.revision < $3 OR c.revision = $3 AND c.place > $4::bigint)
+                AND ($5::text[] IS NULL OR EXISTS (SELECT FROM jsonb_array_elements(c.fields) f
+                    WHERE f->>'field' = ANY($5)))
+            ORDER BY c.revision DESC LIMIT $6) r
+        ORDER BY r.revision DESC, r.place LIMIT $6"#,
+        reading.workspace,
+        &records,
+        before,
+        place.unwrap_or(-1),
+        fields as Option<&[String]>,
+        ENTRIES + 1,
+    )
+    .fetch_all(reading.write.db())
+    .await?;
+    let kind = kind.map(|kind| kind.name().to_owned());
+    one_by_one(reading, kinds, kind, rows).await
+}
+
+/// Every record of one change, in the order of the change.
+async fn one_change(
+    reading: &mut Reading,
+    kinds: Kinds,
+    revision: i64,
+    place: i64,
+) -> Result<History, Failure> {
+    let rows = sqlx::query_as!(
+        Row,
+        "SELECT revision, place, kind, record_id, what, version, fields FROM changed_records
+        WHERE workspace_id = $1 AND revision = $2 AND place > $3::bigint ORDER BY place LIMIT $4",
+        reading.workspace,
+        revision,
+        place,
+        ENTRIES + 1,
+    )
+    .fetch_all(reading.write.db())
+    .await?;
+    one_by_one(reading, kinds, None, rows).await
+}
+
+/// Each record is an entry.
+async fn one_by_one(
+    reading: &mut Reading,
+    kinds: Kinds,
+    kind: Option<String>,
+    mut rows: Vec<Row>,
+) -> Result<History, Failure> {
+    let more = shorten(&mut rows);
+    let next = rows.last().filter(|_| more).map(|last| Cursor {
+        values: vec![last.revision.into(), last.place.into()],
+        id: Uuid::nil(),
+    });
+    let mut revisions: Vec<_> = rows.iter().map(|row| row.revision).collect();
+    revisions.dedup();
+    let made = made(reading, &revisions).await?.into_iter();
+    let made: HashMap<_, _> = made.map(|one| (one.revision, one)).collect();
+    let entries = rows.into_iter().map(|row| {
+        let made = made.get(&row.revision).cloned();
+        row.with(made.ok_or(Failure::Unavailable)?)
+    });
+    let entries = entries.collect::<Result<_, _>>()?;
+    answer(reading, kinds, kind, entries, next).await
+}
+
+/// Each change is an entry. One of a single record says what it did, and of others there are only
+/// their first records.
+async fn changes(
+    reading: &mut Reading,
+    kinds: Kinds,
+    mut revisions: Vec<i64>,
+    until: Option<i64>,
+) -> Result<History, Failure> {
+    let more = shorten(&mut revisions);
+    let next = revisions.last().filter(|_| more).map(|last| Cursor {
+        values: [Some(*last), until]
+            .into_iter()
+            .flatten()
+            .map(Value::from)
+            .collect(),
+        id: Uuid::nil(),
+    });
+    let made = made(reading, &revisions).await?;
+    let rows = sqlx::query_as!(
+        Row,
+        r#"SELECT g.revision AS "revision!", first.place AS "place!", first.kind AS "kind!",
+            first.record_id AS "record_id!", first.what AS "what!", first.version AS "version!",
+            first.fields
+        FROM unnest($2::bigint[]) AS g (revision)
+        CROSS JOIN LATERAL (SELECT * FROM changed_records r
+            WHERE r.workspace_id = $1 AND r.revision = g.revision ORDER BY r.place LIMIT $3) first"#,
+        reading.workspace,
+        &revisions,
+        FEW,
+    )
+    .fetch_all(reading.write.db())
+    .await?;
+    let mut first: HashMap<i64, Vec<Row>> = HashMap::new();
+    for row in rows {
+        first.entry(row.revision).or_default().push(row);
+    }
+    let mut entries = Vec::new();
+    for made in made {
+        let mut rows = first.remove(&made.revision).unwrap_or_default();
+        entries.push(match rows.pop() {
+            Some(row) if made.count == 1 => row.with(made)?,
+            last => {
+                rows.extend(last);
+                let touched = rows.into_iter().map(|row| Touched {
+                    kind: row.kind,
+                    id: row.record_id,
+                    what: row.what,
+                });
+                let records = touched.collect();
+                Entry::Save(Save { made, records })
+            }
+        });
+    }
+    answer(reading, kinds, None, entries, next).await
+}
+
+/// These entries, with everything that they name.
+async fn answer(
+    reading: &mut Reading,
+    kinds: Kinds,
+    kind: Option<String>,
+    entries: Vec<Entry>,
+    next: Option<Cursor>,
+) -> Result<History, Failure> {
+    let (mut values, mut own) = (Vec::new(), Vec::new());
+    for entry in &entries {
+        let one = match entry {
+            Entry::Save(save) => {
+                own.extend(save.records.iter().map(|one| one.id));
+                continue;
+            }
+            Entry::Change(change) => change,
+        };
+        own.push(one.record_id);
+        let kind = find(kinds, &one.kind);
+        for field in &one.fields {
+            let both = field.before.iter().chain(&field.after);
+            values.extend(both.filter_map(|value| Some((kind?, &*field.field, value))));
+        }
+    }
+    own.sort_unstable();
+    own.dedup();
+    let own = reading.records(kinds, &own).await?;
+    let known = own.keys().copied().collect();
+    let mut linked = reading.linked(kinds, &values, &known).await?;
+    linked.extend(own.values().map(|(kind, one)| Record::new(*kind, one)));
+    let shape = Shape::read(reading.write.db(), kinds, reading.workspace).await?;
+    let people = reading.people(&shape, &values).await?;
+    Ok(History {
+        kind,
+        entries,
+        linked,
+        people,
+        next: next.as_ref().map(Cursor::text).transpose()?,
+    })
+}

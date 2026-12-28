@@ -1,0 +1,327 @@
+import { Toast } from "@base-ui/react/toast";
+import { X } from "lucide-react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
+
+import { buttonVariants } from "@/components/ui/button";
+import type { RecordKind } from "@/lib/place";
+import { cn } from "@/lib/utils";
+import { isThere, type Act } from "@/sync/records/acts";
+import type { RecordsOfPage } from "@/sync/records/records";
+import { idsOf } from "@/sync/records/steps";
+import { useActs, useShown } from "@/sync/records/use-records";
+import { numbered, small } from "./changes";
+import { NameOf } from "./record-link";
+import { useSource } from "./source";
+import { howMany, StayedValue } from "./stayed";
+
+/** What a message is about: something that this person did, or that there was nothing to undo. */
+type About = { act?: string };
+/** So long a message stays. Pointing at it, or having the keyboard in it, holds it. */
+const LONG_ENOUGH = 10_000;
+const NOTHING = "nothing-to-undo";
+
+/** What was said of each act already, so that nobody hears it again on the next page. */
+const saidOf = new WeakMap<RecordsOfPage, Map<string, Act["state"]>>();
+function isNews(records: RecordsOfPage, { id, does, state }: Act) {
+  const said = saidOf.get(records) ?? new Map<string, Act["state"]>();
+  saidOf.set(records, said);
+  if (said.get(id) === state) return false;
+  // Under way it has nothing to say, unless its message is there already.
+  if (state === "stopped" || (state === "waiting" && does !== "undo")) return false;
+  if (state === "doing" && !said.has(id)) return false;
+  said.set(id, state);
+  return true;
+}
+/** Whether somebody has to read it, and not only may. */
+const needsReading = ({ state, undone }: Act) => state !== "done" || !!undone?.stayed_count;
+
+/**
+ * Whether something after it made its message wrong: it was taken back, wherever somebody pressed
+ * that, or a record that it names went to the trash or came back since.
+ */
+function isOutdated(act: Act, acts: Act[]) {
+  const ids = idsOf(act.what);
+  return acts
+    .slice(acts.indexOf(act) + 1)
+    .some(
+      ({ state, does, target, what }) =>
+        state === "done" &&
+        (does === "undo"
+          ? !!act.change && target === act.change
+          : does !== "add" && idsOf(what).some((id) => ids.includes(id))),
+    );
+}
+
+/** Takes back what this person did last, and says so, or that there is nothing. */
+export function useUndoLast() {
+  const { records } = useSource();
+  const { add } = Toast.useToastManager<About>();
+  return () => {
+    if (!records.undoLast()) add({ id: NOTHING, data: {}, timeout: LONG_ENOUGH });
+  };
+}
+
+/** Says what became of everything that this person did, wherever they went meanwhile. */
+export function Messages() {
+  const { records, open } = useSource();
+  const acts = useActs(records);
+  const { toasts, add, close } = Toast.useToastManager<About>();
+  useEffect(() => {
+    for (const act of acts)
+      if (isOutdated(act, acts)) close(act.id);
+      else if (isNews(records, act))
+        add({ id: act.id, data: { act: act.id }, timeout: needsReading(act) ? 0 : LONG_ENOUGH });
+  }, [records, acts, add, close]);
+  const shown = useRef(toasts);
+  useEffect(() => void (shown.current = toasts), [toasts]);
+  // The messages go with the page. What nobody read or dismissed is there again on the next one.
+  useEffect(
+    () => () => {
+      for (const { id, transitionStatus } of shown.current) {
+        const act = records.acts().find((one) => one.id === id);
+        if (act && needsReading(act) && transitionStatus !== "ending")
+          saidOf.get(records)?.delete(id);
+      }
+    },
+    [records],
+  );
+  return (
+    <Toast.Portal>
+      <Toast.Viewport className="fixed inset-x-2 bottom-12 z-10 flex flex-col items-center gap-2 outline-none sm:inset-x-auto sm:left-1/2 sm:w-96 sm:-translate-x-1/2">
+        {toasts.map((toast) => {
+          const act = acts.find(({ id }) => id === toast.data?.act);
+          return (
+            <Toast.Root
+              key={toast.id}
+              toast={toast}
+              swipeDirection="down"
+              // More than fit wait until there is room, as nothing in them can be pressed.
+              className="w-full data-limited:hidden"
+            >
+              {act ? (
+                <Message act={act} />
+              ) : (
+                toast.id === NOTHING && (
+                  <Bar
+                    actions={
+                      <Action
+                        act={() => {
+                          close(NOTHING);
+                          open("changes", "");
+                        }}
+                      >
+                        Recent changes
+                      </Action>
+                    }
+                  >
+                    Nothing to undo here
+                  </Bar>
+                )
+              )}
+            </Toast.Root>
+          );
+        })}
+      </Toast.Viewport>
+    </Toast.Portal>
+  );
+}
+
+function Bar({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
+  return (
+    <Toast.Content className="flex items-center gap-1 rounded-xl border border-hair-2 bg-popover py-1.5 pr-1.5 pl-3 shadow-(--sh-toast)">
+      <Toast.Title render={<div />} className="min-w-0 flex-1 text-pretty wrap-anywhere">
+        {children}
+      </Toast.Title>
+      {actions}
+      <Toast.Close
+        aria-label="Dismiss"
+        className="grid size-(--ctl-sm) shrink-0 place-items-center rounded-lg text-icon hover:bg-(--wash-on) hover:text-foreground max-sm:size-11"
+      >
+        <X aria-hidden className="size-4" />
+      </Toast.Close>
+    </Toast.Content>
+  );
+}
+function Action({ children, act }: { children: string; act: () => void }) {
+  return (
+    <button
+      type="button"
+      className={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0 max-sm:h-11")}
+      onClick={act}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Message({ act }: { act: Act }) {
+  const { records, canEdit, open } = useSource();
+  const { close } = Toast.useToastManager();
+  const { what, does, target, state, unsaved, change, undone, taken } = act;
+  const id = "id" in what ? what.id : what.did === "edited" ? what.at.id : undefined;
+  const others = [...(undone?.stayed ?? []), ...(taken ?? []).flatMap(({ has }) => has ?? [])];
+  const ids = [...(id ? [id] : []), ...others.map((one) => one.id)].join(" ");
+  useShown(
+    records,
+    useMemo(() => (ids ? ids.split(" ") : []), [ids]),
+  );
+  const go = (does: () => void) => () => {
+    close(act.id);
+    does();
+  };
+  /** The page of a run or of a large change names what stayed, one by one. */
+  const isLarge = does === "undo" && (what.did === "run" || what.did === "save");
+  const isBack = state === "done" && isThere(act) && "id" in what;
+  return (
+    <Bar
+      actions={
+        <>
+          {isBack && <Action act={go(() => open(what.kind as RecordKind, what.id))}>Open</Action>}
+          {state === "done" && change && canEdit && (
+            <Action act={go(() => records.undo(change, what))}>Undo</Action>
+          )}
+          {state === "unknown" && <Action act={records.askAgain}>Try again</Action>}
+          {isLarge && target && (undone?.stayed_count ?? 0) > 1 && (
+            <Action act={go(() => open("changes", target))}>Show</Action>
+          )}
+          {unsaved && (
+            <Action act={go(() => open(unsaved.kind as RecordKind, unsaved.id))}>Show</Action>
+          )}
+        </>
+      }
+    >
+      <Words act={act} />
+    </Bar>
+  );
+}
+
+/** What an act comes down to once it is done. */
+function Outcome({ act }: { act: Act }) {
+  const { records } = useSource();
+  const { what, does, isAgain, undone } = act;
+  switch (what.did) {
+    case "added":
+    case "deleted":
+    case "restored": {
+      const name = <NameOf id={what.id} missing={`An erased ${what.kind}`} />;
+      if (does === "add") return <>{name} is added</>;
+      return isThere(act) ? <>{name} is back</> : <>{name} is in the trash</>;
+    }
+    case "trashed": {
+      const all = `${what.ids.length.toLocaleString("en")} ${what.called}`;
+      return isThere(act) ? `${all} are back` : `${all} are in the trash`;
+    }
+    // Nobody hears their name again.
+    case "erased":
+      return `The ${what.kind} is erased`;
+    case "edited": {
+      const name = <NameOf id={what.at.id} missing={`an erased ${what.at.kind}`} />;
+      const label = small(records.column(what.at)?.label ?? "value");
+      return isAgain ? (
+        <>
+          Changed the {label} of {name} again
+        </>
+      ) : (
+        <>
+          Took back the {label} of {name}
+        </>
+      );
+    }
+    case "changed": {
+      const name = <NameOf id={what.id} missing={`an erased ${what.kind}`} />;
+      return isAgain ? <>The change of {name} counts again</> : <>Took back a change of {name}</>;
+    }
+    case "save": {
+      const count = what.records.toLocaleString("en");
+      return isAgain
+        ? `The change of ${count} records counts again`
+        : `Took back a change of ${count} records`;
+    }
+    case "run": {
+      const all = undone?.changes ?? what.changes;
+      const count = numbered(all, "change");
+      return isAgain ? `The ${count} count${all === 1 ? "s" : ""} again` : `Took back ${count}`;
+    }
+  }
+}
+
+function Words({ act }: { act: Act }) {
+  const { records } = useSource();
+  const { state, does, target, unsaved, problem, isUnsure, isAgain, undone, taken = [] } = act;
+  if (unsaved) {
+    const label = small(records.column(unsaved)?.label ?? "value");
+    return (
+      <>
+        The {label} of <NameOf id={unsaved.id} missing={`an erased ${unsaved.kind}`} /> is not saved
+      </>
+    );
+  }
+  if (state === "waiting")
+    return target
+      ? "This waits for the undo before it."
+      : "Not saved yet. It is taken back once it is.";
+  if (state === "doing") return does === "undo" ? "Undoing…" : "Saving…";
+  if (state === "unknown" || (state === "refused" && isUnsure))
+    return does === "undo" ? (
+      "Could not confirm that this was taken back"
+    ) : does === "erase" ? (
+      `Could not confirm that the ${act.what.did === "erased" ? act.what.kind : "record"} is erased`
+    ) : (
+      <>
+        Could not confirm that <Outcome act={act} />
+      </>
+    );
+  if (state === "refused") {
+    const some = undone?.changes
+      ? ` ${numbered(undone.changes, "change")} ${undone.changes === 1 ? "was" : "were"} taken back.`
+      : "";
+    if (problem === "forbidden") return `You can no longer change records.${some}`;
+    if (problem === "not_trashed") return "This is not in the trash any more, so it stays.";
+    if (problem === "missing" && act.what.did === "trashed")
+      return "Nothing was deleted. One of them is not there any more.";
+    if (problem === "missing" || problem === "change_unknown") return "This is not there any more.";
+    return `This was not accepted. Check your access and try again.${some}`;
+  }
+  if (undone && !undone.changes)
+    return isAgain ? "This counts again already" : "This was taken back already";
+  const stayed = undone?.stayed_count ?? 0;
+  const [first] = undone?.stayed ?? [];
+  if (stayed && first) {
+    if (stayed === 1 && !undone!.records) return <StayedValue one={first} />;
+    // What came or went as a whole can be the one that stayed.
+    const isIt =
+      "id" in act.what &&
+      !!undone!.stayed.some((one) => "id" in act.what && one.id === act.what.id);
+    return (
+      <>
+        {!undone!.records ? (
+          "Nothing was taken back"
+        ) : isIt ? (
+          "Took back a part of it"
+        ) : (
+          <Outcome act={act} />
+        )}
+        {undone!.records ? ", but " : ": "}
+        {howMany(undone!)}. {stayed === 1 && <StayedValue one={first} />}
+      </>
+    );
+  }
+  const holder = taken[0]?.has;
+  const isOfOne = holder && taken.every(({ has }) => has?.id === holder.id);
+  if (taken.length)
+    return (
+      <>
+        <Outcome act={act} />, without{" "}
+        {taken.map(({ value }) => String(value as string)).join(", ")}.{" "}
+        {isOfOne ? (
+          <>
+            <NameOf id={holder.id} missing="Another record" /> has{" "}
+            {taken.length === 1 ? "it" : "them"} now.
+          </>
+        ) : (
+          holder && "Others have them now."
+        )}
+      </>
+    );
+  return <Outcome act={act} />;
+}

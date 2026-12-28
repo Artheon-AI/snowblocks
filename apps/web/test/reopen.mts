@@ -4,7 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { Browser, BrowserContext, Page, Route } from "playwright";
 
 import { edit, remove } from "./block-edits.mts";
-import { add, added, crm, visit, type Block, type Place } from "./blocks.mts";
+import { add, added, sales, visit, type Block, type Place } from "./blocks.mts";
 import { deviceOf, record, type Device, type List } from "./device.mts";
 import { railOf, workspaces } from "./recovery.mts";
 import { inLanes, launch, leave, setVisible, webOrigin, workspacePassword } from "./support.mts";
@@ -182,7 +182,7 @@ export async function browserReopen(database: Postgres, browser: Browser) {
     let { A } = w.here;
     for (let i = 1; i <= edits; i++)
       A = (await added(await edit(w.alex, A!, { name: `A${String(i)}` }))).block;
-    const { block: D } = await added(await add(w.alex, { ...crm, name: "D" }));
+    const { block: D } = await added(await add(w.alex, { ...sales, name: "D" }));
     await expect(await remove(w.alex, w.here["B"]!), 200);
     await arrange(await elsewhere("dev", w), [
       folder("Mine", D, A!),
@@ -263,7 +263,7 @@ export async function browserReopen(database: Postgres, browser: Browser) {
       await arrange(await elsewhere("dev", w), [folder("Private folder", w.here["Payroll"]!)]);
       const dev = await start(w, "Ledger");
       const { device, kept: own } = await closeKept(dev, w);
-      const secrets = [name, "Ledger", "Payroll", "Private folder", "crm.example"];
+      const secrets = [name, "Ledger", "Payroll", "Private folder", "sales.example"];
       // Another instance can use the same IDs. What ends here says nothing about it.
       const another = [crypto.randomUUID(), ...own.key.slice(1)];
       await device.put(another, { ...own.raw, text: "{}" });
@@ -397,7 +397,7 @@ export async function browserReopen(database: Postgres, browser: Browser) {
       const w = await world("Steps", "Ledger", "Payroll");
       const dev = await start(w, "Ledger");
       await closeKept(dev, w);
-      const secrets = ["Ledger", "Payroll", "crm.example"];
+      const secrets = ["Ledger", "Payroll", "sales.example"];
       // Access is certain, but not yet that this is still the same history.
       const back = await reopen(dev.context, w.link, /\/blocks(\/changes)?$/);
       await back.page.getByRole("heading", { name: "Steps", exact: true }).waitFor();
@@ -582,7 +582,7 @@ export async function browserReopen(database: Postgres, browser: Browser) {
       const back = await reopen(dev.context, w.link);
       await back.page.getByText("Could not reach the server.").waitFor();
       await delay(300);
-      lacks((await back.frames()).join("\n"), ["Reach", "Ledger", "crm.example"], "offline");
+      lacks((await back.frames()).join("\n"), ["Reach", "Ledger", "sales.example"], "offline");
       // Nothing was confirmed either way, so it is still there.
       assert.deepEqual((await device.found())[0]?.list, kept.list);
       await dev.context.unroute("**/api/**");
@@ -693,7 +693,7 @@ export async function browserReopenRestored(database: Postgres, browser: Browser
   const origin = await webOrigin("127.0.0.1", running.url);
   const enter = async () => (await signIn(server.url, instance_id, "alex")).enter("North");
   let north = await enter();
-  const create = async (name: string) => (await added(await add(north, { ...crm, name }))).block;
+  const create = async (name: string) => (await added(await add(north, { ...sales, name }))).block;
   const kept = await create("Kept");
   const link = `${origin}/instances/${instance_id}/workspaces/${north.context.workspace_id}`;
   const dev = await visit(browser, link, "North", "dev", wide);

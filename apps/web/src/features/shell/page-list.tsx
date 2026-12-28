@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { Navigation } from "@/features/tabs/use-navigation";
-import { places, type Section } from "./places";
+import { places, sectionOf, type Section } from "./places";
 
 const row =
   "flex h-11 w-full items-center gap-2 rounded-lg px-(--space-2) text-left text-text-2 hover:bg-(--wash-hover) aria-[current=page]:bg-(--wash-on) aria-[current=page]:font-medium aria-[current=page]:text-foreground sm:h-(--row-h) [&>svg]:size-4 [&>svg]:shrink-0";
@@ -10,7 +10,7 @@ const row =
 export function PageList({
   nav,
   pick,
-  section: { title, pages },
+  section: { title, pages, below = [] },
   children,
 }: {
   nav: Navigation;
@@ -25,19 +25,21 @@ export function PageList({
         {title}
       </h2>
       <div className="flex flex-col gap-0.5 p-(--space-2)">
-        {pages.map((place) => {
+        {[...pages, ...below].map((place) => {
           const { title, icon: Icon } = places[place];
           return (
-            <button
-              key={place}
-              type="button"
-              aria-current={nav.tab.place === place ? "page" : undefined}
-              onClick={(event) => pick(place, event.metaKey || event.ctrlKey)}
-              className={row}
-            >
-              <Icon aria-hidden />
-              <span className="truncate">{title}</span>
-            </button>
+            <Fragment key={place}>
+              {place === below[0] && <Rule />}
+              <button
+                type="button"
+                aria-current={sectionOf(nav.tab.place)?.page === place ? "page" : undefined}
+                onClick={(event) => pick(place, event.metaKey || event.ctrlKey)}
+                className={row}
+              >
+                <Icon aria-hidden />
+                <span className="truncate">{title}</span>
+              </button>
+            </Fragment>
           );
         })}
         {children}
@@ -45,12 +47,15 @@ export function PageList({
     </nav>
   );
 }
+const Rule = () => (
+  <span aria-hidden className="mx-(--space-2) my-(--space-1-5) h-px shrink-0 bg-hair" />
+);
 /** Puts Get started back in the rail and opens it. */
 export function ShowStart({ show }: { show: () => void }) {
   const { icon: Icon, title } = places.start;
   return (
     <>
-      <span aria-hidden className="mx-(--space-2) my-(--space-1-5) h-px bg-hair" />
+      <Rule />
       <button type="button" onClick={show} className={row}>
         <Icon aria-hidden />
         <span className="truncate">Show {title}</span>

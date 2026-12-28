@@ -26,6 +26,29 @@ async fn a_repeated_operation_is_saved_once() {
     assert_eq!(blocks(&db, &business).await, ["first", "second"]);
 }
 
+/// Whoever deletes a workspace with very many records has half a minute for it.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_turn_that_is_given_more_time_has_it_from_then_on() {
+    let db = connect().await;
+    let business = Business::start(&db).await;
+    let mut turn = take(&db, &business.owner).await.unwrap();
+    sqlx::query!("SELECT pg_sleep(1)")
+        .execute(turn.db())
+        .await
+        .unwrap();
+    turn.extend().await.unwrap();
+    let limit = sqlx::query_scalar!("SELECT current_setting('statement_timeout')");
+    let limit = limit.fetch_one(turn.db()).await.unwrap();
+    assert_eq!(limit.as_deref(), Some("30s"));
+    // Longer than any other turn, and in one statement.
+    sqlx::query!("SELECT pg_sleep(2.2)")
+        .execute(turn.db())
+        .await
+        .unwrap();
+    turn.commit().await.unwrap();
+}
+
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn a_client_from_another_history_changes_nothing() {

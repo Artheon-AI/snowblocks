@@ -11,8 +11,8 @@ import { help, type Section } from "./places";
 export function PhoneMenu({
   rail,
   here,
-  shown,
-  show,
+  listed,
+  list,
   pages,
   notice,
   finalFocus,
@@ -20,9 +20,9 @@ export function PhoneMenu({
   rail: ComponentProps<typeof Rail>;
   /** The section of the page that is open. */
   here: Section | undefined;
-  /** Whether the list of pages is open. */
-  shown: boolean;
-  show: (shown: boolean) => void;
+  /** The section whose pages are listed. */
+  listed: Section | undefined;
+  list: (section: Section | undefined) => void;
   pages: ReactNode;
   /** About what they just did to the rail, which would be behind this otherwise. */
   notice: ReactNode;
@@ -42,17 +42,17 @@ export function PhoneMenu({
             <button
               type="button"
               aria-label="Help"
-              aria-expanded={shown}
+              aria-expanded={listed === help}
               aria-current={here === help ? "page" : undefined}
               className={cn(tile, currentTile)}
-              onClick={() => show(!shown)}
+              onClick={() => list(listed === help ? undefined : help)}
             >
               <CircleHelp />
             </button>
           }
         />
       </div>
-      {shown && <div className="flex w-60 min-w-0">{pages}</div>}
+      {listed && <div className="flex w-60 min-w-0">{pages}</div>}
       {notice && <div className="fixed inset-x-2 bottom-2 flex flex-col">{notice}</div>}
     </Dialog.Popup>
   );

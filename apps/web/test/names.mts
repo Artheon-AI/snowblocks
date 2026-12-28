@@ -129,7 +129,7 @@ export async function browserNames(database: Postgres, browser: Browser) {
     assert.equal(await where.locator("img").count(), 0);
   }
 
-  // A photo reaches the list of an Admin and the other device of its person, and the picture of the
+  // A photo reaches the list of members and the other device of its person, and the picture of the
   // workspace everyone in it.
   await choose(alex, "Upload a photo", "portrait.jpg", photo());
   await listed.locator("img").waitFor();
@@ -137,15 +137,32 @@ export async function browserNames(database: Postgres, browser: Browser) {
   await choose(dev, "Upload a picture", "logo.png", png(300, 200, [20, 90, 160]));
   await place.locator("img").waitFor();
   await fits(dev.page);
-  // An Editor sees it in the settings of the workspace and cannot change it.
+  // An Editor sees both in the settings of the workspace and cannot change the picture.
   await cam.page.getByRole("button", { name: "Workspace", exact: true }).tap();
   await cam.says("Your role");
+  const seenByCam = cam.page.getByRole("listitem").filter({ hasText: /Nora\s*alex/ });
+  await seenByCam.locator("img").waitFor();
   assert.equal(await cam.page.getByRole("button", { name: /picture/ }).count(), 0);
+
+  // Nor the time zone and the currency, and a page that shows them has the new ones at once.
+  await cam.says("Euro (EUR)");
+  const from = { time_zone: "UTC", currency: "EUR" };
+  const to = { time_zone: "Europe/Prague", currency: "CZK" };
+  await expect(await north.send("settings", { workspace: north.context, from, to }), 204);
+  await cam.says("Czech Koruna (CZK)");
+  await cam.says("Europe/Prague");
+  await cam.page.getByRole("button", { name: "CRM", exact: true }).tap();
+  await cam.page.getByText("On", { exact: true }).waitFor();
+  const off = { workspace: north.context, creates_companies: false };
+  await expect(await north.send("crm/settings/change", off), 204);
+  await cam.page.getByText("Off", { exact: true }).waitFor();
+  assert.equal(await cam.page.getByRole("switch").count(), 0);
+  await cam.page.getByRole("button", { name: "Workspace", exact: true }).tap();
 
   // Removing them brings the letters back.
   await alex.page.getByRole("button", { name: "Remove the photo" }).tap();
   await dev.page.getByRole("button", { name: "Remove the picture" }).tap();
-  for (const where of [listed, menu, place]) {
+  for (const where of [listed, seenByCam, menu, place]) {
     await where.getByText("N", { exact: true }).waitFor();
     await where.locator("img").waitFor({ state: "detached" });
   }

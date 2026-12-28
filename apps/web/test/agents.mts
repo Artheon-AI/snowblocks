@@ -70,7 +70,7 @@ export async function browserAgents(database: Postgres, browser: Browser) {
   assert((await client.listTools()).tools.some((tool) => tool.name === "block_add"));
   const added = await client.callTool({
     name: "block_add",
-    arguments: { app: "Customers of the agent", address: "crm.example", workspace: "North" },
+    arguments: { app: "Customers of the agent", address: "sales.example", workspace: "North" },
   });
   assert(!added.isError, JSON.stringify(added));
   await block.waitFor();

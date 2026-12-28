@@ -7,7 +7,7 @@ import type { Browser } from "playwright";
 
 import { readRail, watchRails } from "./arrange.mts";
 import { edit, share } from "./block-edits.mts";
-import { add, added, crm, visit, type Block, type Place, type Visitor } from "./blocks.mts";
+import { add, added, sales, visit, type Block, type Place, type Visitor } from "./blocks.mts";
 import type { Layout } from "./layout.mts";
 import { nextRequest, webOrigin } from "./support.mts";
 import { expect, seedTeam, signIn } from "./team.mts";
@@ -28,7 +28,7 @@ export async function browserShare(database: Postgres, browser: Browser) {
     ),
   );
   const block = async (place: Place, name: string, personal = false) =>
-    (await added(await add(place, { ...crm, name, personal }))).block;
+    (await added(await add(place, { ...sales, name, personal }))).block;
   // Dev never arranged this rail, so no layout says that Mail is in the middle of it.
   await block(alex!, "Wiki");
   const mail = await block(dev!, "Draft", true);

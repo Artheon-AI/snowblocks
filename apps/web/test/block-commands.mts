@@ -93,7 +93,7 @@ export async function checkBlockCommands(database: Postgres) {
     ] as const)
       assert.partialDeepStrictEqual(await edited("--icon", icon), { app: "notion", glyph });
     const no = { outcome: "refused", error: "no_logo", status: 422 } as const;
-    await fails(1, no, as("alex", ["edit", "CRM", "--icon", "logo"]));
+    await fails(1, no, as("alex", ["edit", "Sales", "--icon", "logo"]));
 
     // Nothing is added as long as something is missing or wrong.
     const before = await rail("alex");
@@ -351,12 +351,12 @@ export async function checkBlockCommands(database: Postgres) {
   });
   await done(as("alex", ["remove", "Guide"]));
   assert.partialDeepStrictEqual(await told(3), { change: "removed", block: { name: "Guide" } });
-  const crm = await done<Changed>(as("alex", ["add", "CRM", "https://crm.example/"]));
+  const sales = await done<Changed>(as("alex", ["add", "Sales", "https://sales.example/"]));
   const watched = await watching;
   assert.equal(watched.code, 0, watched.output);
   const end = JSON.parse(watched.output.trim().split("\n").at(-1)!) as Ended;
   assert.partialDeepStrictEqual(end, {
-    ...{ ended: "changes", changes: 4, position: crm.position },
+    ...{ ended: "changes", changes: 4, position: sales.position },
     where: { workspace: { name: "North", because: "option" } },
   });
 
@@ -370,17 +370,17 @@ export async function checkBlockCommands(database: Postgres) {
       .map((line) => JSON.parse(line) as Told & Ended);
   };
   const [quiet, ...more] = await lines([]);
-  assert.partialDeepStrictEqual(quiet, { ended: "time", changes: 0, position: crm.position });
+  assert.partialDeepStrictEqual(quiet, { ended: "time", changes: 0, position: sales.position });
   assert.equal(more.length, 0);
-  const missed = await lines(["--after", String(crm.position - 2)]);
+  const missed = await lines(["--after", String(sales.position - 2)]);
   assert.deepEqual(
     missed.map(({ change, ended }) => change ?? ended),
     ["removed", "saved", "time"],
   );
   // It ends right after the last one that someone wants, so that they can go on from there.
-  const [one, first] = await lines(["--after", String(crm.position - 2), "--changes", "1"]);
+  const [one, first] = await lines(["--after", String(sales.position - 2), "--changes", "1"]);
   assert.equal(one!.change, "removed");
-  const position = crm.position - 1;
+  const position = sales.position - 1;
   assert.partialDeepStrictEqual(first, { ended: "changes", changes: 1, position });
 
   // Everyone arranges their own rail, and nobody else's.
@@ -388,34 +388,34 @@ export async function checkBlockCommands(database: Postgres) {
     await done(as("alex", ["add", name, `${name.toLowerCase()}.example`]));
   await done(as("cam", ["arrange", "Docs", "Mail", "--folder", "Daily"]));
   await done(as("cam", ["arrange", "Daily", "--first"]));
-  await done(as("cam", ["arrange", "Chat", "--before", "CRM"]));
-  assert.deepEqual(await rail("cam"), ["Daily/Docs", "Daily/Mail", "Chat", "CRM"]);
-  assert.deepEqual(await rail("alex"), ["CRM", "Mail", "Chat", "Docs"]);
+  await done(as("cam", ["arrange", "Chat", "--before", "Sales"]));
+  assert.deepEqual(await rail("cam"), ["Daily/Docs", "Daily/Mail", "Chat", "Sales"]);
+  assert.deepEqual(await rail("alex"), ["Sales", "Mail", "Chat", "Docs"]);
   // What Cam takes off stays off, also after Alex edits it, and only on Cam's own rail.
   const off = async (username: string) =>
     (await done<Listed>(as(username, ["list"]))).off_rail.map(({ name }) => name);
   await done(as("cam", ["arrange", "Mail", "Chat", "--off"]));
   await done(as("alex", ["edit", "Chat", "--name", "Talk"]));
-  assert.deepEqual(await rail("cam"), ["Daily/Docs", "CRM"]);
+  assert.deepEqual(await rail("cam"), ["Daily/Docs", "Sales"]);
   assert.deepEqual(await off("cam"), ["Mail", "Talk"]);
-  assert.deepEqual(await rail("alex"), ["CRM", "Mail", "Talk", "Docs"]);
+  assert.deepEqual(await rail("alex"), ["Sales", "Mail", "Talk", "Docs"]);
   assert.deepEqual(await off("alex"), []);
   await done(as("alex", ["edit", "Talk", "--name", "Chat"]));
   const { text: apart } = await inTerminal(as("cam", ["list"]));
   assert.match(
     apart,
-    /4 blocks, 2 off your rail\n[^]*CRM[^]*Off your rail:\n\n {2}Mail {2}[^]*Chat/,
+    /4 blocks, 2 off your rail\n[^]*Sales[^]*Off your rail:\n\n {2}Mail {2}[^]*Chat/,
   );
   await fails(2, { error: "wrong_place" }, as("cam", ["arrange", "Daily", "--off"]));
-  await fails(2, { error: "wrong_place" }, as("cam", ["arrange", "CRM", "--after", "Mail"]));
+  await fails(2, { error: "wrong_place" }, as("cam", ["arrange", "Sales", "--after", "Mail"]));
   await fails(2, { error: "usage" }, as("cam", ["arrange", "Mail", "--off", "--first"]));
   // Brought back it stands at the end, or where someone puts it.
   const { blocks: back, off_rail } = await done<Listed>(as("cam", ["arrange", "Mail", "--back"]));
   assert.deepEqual([back.at(-1)!.name, off_rail.map(({ name }) => name)], ["Mail", ["Chat"]]);
   await done(as("cam", ["arrange", "Chat", "--first"]));
-  assert.deepEqual(await rail("cam"), ["Chat", "Daily/Docs", "CRM", "Mail"]);
+  assert.deepEqual(await rail("cam"), ["Chat", "Daily/Docs", "Sales", "Mail"]);
   // Removed from the workspace and added again, it is a new block.
-  await done(as("cam", ["arrange", "Chat", "CRM", "--off"]));
+  await done(as("cam", ["arrange", "Chat", "Sales", "--off"]));
   await done(as("alex", ["remove", "Chat"]));
   await done(as("alex", ["add", "Chat", "chat.example"]));
   assert.deepEqual(await rail("cam"), ["Daily/Docs", "Mail", "Chat"]);
@@ -436,12 +436,12 @@ export async function checkBlockCommands(database: Postgres) {
     assert.match(next, /You are a Viewer in South/);
   }
   assert.deepEqual(await rail("bea", "South"), ["Shop"]);
-  await fails(1, refused, as("cam", ["remove", "CRM"]));
+  await fails(1, refused, as("cam", ["remove", "Sales"]));
   await fails(1, refused, as("guest", ["watch"]));
 
   // The same command answers a person with text, and says the same with the same exit code.
   const screens: [0 | 1 | 2, string[], RegExp][] = [
-    [0, as("cam", ["list"]), /North {2}4 blocks\n\n {2}CRM {3}https:\/\/crm\.example\/\n/],
+    [0, as("cam", ["list"]), /North {2}4 blocks\n\n {2}Sales {2}https:\/\/sales\.example\/\n/],
     [0, as("alex", ["edit", "Docs", "--colour", "pink"]), /✓ Changed Docs for everyone in North/],
     [0, as("cam", ["arrange", "Docs", "--first"]), /✓ Arranged your own rail in North/],
     [0, as("cam", ["watch", "--seconds", "1"]), /Watching North[^]*Nothing changed/],
@@ -470,12 +470,12 @@ export async function checkBlockCommands(database: Postgres) {
   await shareOwn();
 
   // A name that fits two blocks or two workspaces stops the command, and both are listed.
-  const twin = await done<Changed>(as("alex", ["add", "CRM", "other.example"]));
+  const twin = await done<Changed>(as("alex", ["add", "Sales", "other.example"]));
   const notRun = { outcome: "not_run", error: "ambiguous_name" } as const;
-  const both = await fails(2, notRun, as("alex", ["remove", "CRM"]));
+  const both = await fails(2, notRun, as("alex", ["remove", "Sales"]));
   assert.deepEqual(both.choices, [
-    { id: crm.block.block_id, name: "CRM", about: "https://crm.example/" },
-    { id: twin.block.block_id, name: "CRM", about: "https://other.example/" },
+    { id: sales.block.block_id, name: "Sales", about: "https://sales.example/" },
+    { id: twin.block.block_id, name: "Sales", about: "https://other.example/" },
   ]);
   await done(as("alex", ["remove", twin.block.block_id]));
   const several = await fails(2, { error: "unclear_workspace" }, as("cam", ["list"], null));
@@ -520,9 +520,9 @@ export async function checkBlockCommands(database: Postgres) {
   await done(as("alex", ["remove", "Diary"]));
 
   // A name from a careless or hostile instance cannot steer the terminal, wherever it is shown.
-  const evil = "\x1b]0;owned\x07\x1b[2JCRM\u009b31m\r\u202etxt";
+  const evil = "\x1b]0;owned\x07\x1b[2JSales\u009b31m\r\u202etxt";
   const hostile = await between(running.url, (_, text) =>
-    text.replaceAll('"name":"CRM"', `"name":${JSON.stringify(evil)}`),
+    text.replaceAll('"name":"Sales"', `"name":${JSON.stringify(evil)}`),
   );
   await signIn("alex", hostile.url);
   for (const args of [as("alex", ["list"]), as("alex", ["remove", "Mai"])]) {
@@ -530,7 +530,7 @@ export async function checkBlockCommands(database: Postgres) {
     assert.doesNotMatch(text, control);
   }
   const { text } = await inTerminal(as("alex", ["list"]), { url: hostile.url });
-  assert.match(text, /CRM[^\n]*https:\/\/crm\.example\//);
+  assert.match(text, /Sales[^\n]*https:\/\/sales\.example\//);
   const { output } = await run(as("alex", ["list"]), { url: hostile.url });
   assert.doesNotMatch(output, control);
   assert((JSON.parse(output) as Listed).blocks.some(({ name }) => name === evil));

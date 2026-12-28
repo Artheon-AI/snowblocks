@@ -18,7 +18,7 @@ use snowblocks_cli::{
 
 use crate::checkout::Checkout;
 use crate::ours::{Ours, WORDS};
-use crate::seed::people;
+use crate::seed::{large, people};
 
 /// The group with what only development needs.
 const DEV: &str = "dev";
@@ -94,7 +94,12 @@ fn command(operations: &[Operation]) -> Command {
                 .about("Seeds and checks the instance of this checkout. Only for development.")
                 .subcommand_required(true)
                 .disable_help_subcommand(true)
-                .subcommands([doctor::command(), people::command(), seed::command()]),
+                .subcommands([
+                    doctor::command(),
+                    people::command(),
+                    seed::command(),
+                    large::command(),
+                ]),
         )
 }
 
@@ -118,6 +123,8 @@ async fn develop(
     let app = App::connect(&ours, operations, typed, call)?;
     if name == Some(seed::NAME) {
         seed::run(&app, &ours).await
+    } else if name == Some(large::NAME) {
+        large::run(&app, &ours).await
     } else {
         Ok(doctor::run(&app, &ours.checkout, options).await)
     }

@@ -26,19 +26,67 @@ for (const file of new Glob(".sqlx/query-*.json").scanSync({ cwd: server, dot: t
     );
 }
 
-// Positions follow the order of commits only because a turn gives them out under its lock.
-const turn = "src/platform/turn.rs";
-const table = String.raw`(?:only\s+)?(?:public\.)?"?changes\b`;
-const writesHistory = new RegExp(
-  String.raw`\b(?:insert\s+into|update|delete\s+from|merge\s+into|truncate(?:\s+table)?|copy)\s+${table}` +
-    String.raw`|\bset\b[^;]*?\bsync_position\s*=`,
+// Positions follow the order of commits only because a turn gives them out under its lock, and
+// revisions of records only because a save does.
+type Writer = {
+  only: string;
+  beside?: string;
+  tests: string;
+  see: string;
+  tables: string;
+  counter?: string;
+};
+const writers: Writer[] = [
+  {
+    only: "src/platform/turn.rs",
+    tests: "",
+    see: "Turn::record",
+    tables: "changes",
+    counter: "sync_position",
+  },
+  {
+    only: "src/records/save.rs",
+    beside: "src/records/save/erase.rs",
+    // They need a history that is old or long.
+    tests: "src/database_tests/records.rs",
+    see: "record",
+    tables: "(?:record_revisions|record_counts|record_changes|changed_records)",
+  },
+];
+const histories = writers.map(({ only, beside = "", tests, see, tables, counter }) => {
+  const table = String.raw`(?:only\s+)?(?:public\.)?"?${tables}\b`;
+  const writes = String.raw`\b(?:insert\s+into|update|delete\s+from|merge\s+into|truncate(?:\s+table)?|copy)\s+${table}`;
+  const counts = counter ? String.raw`|\bset\b[^;]*?\b${counter}\s*=` : "";
+  const allowed = [only, beside, tests].map((file) => path.normalize(file));
+  return { only, see, allowed, writes: new RegExp(writes + counts, "i") };
+});
+for (const file of new Glob("src/**/*.{rs,sql}").scanSync({ cwd: server })) {
+  const text = readFileSync(path.join(server, file), "utf8").replace(/(?:(?<!:)\/\/|--).*$/gm, "");
+  for (const { only, see, allowed, writes } of histories)
+    if (!allowed.includes(path.normalize(file)) && writes.test(text))
+      problems.push(`${server}/${file} writes to the history. Only ${only} does, see ${see}.`);
+}
+
+// Every kind of record is saved by the same code, so that code asks a kind and never knows one.
+const kinds = [...new Glob("src/crm/*.rs").scanSync({ cwd: server })].flatMap((file) => {
+  const text = readFileSync(path.join(server, file), "utf8");
+  const names = [...text.matchAll(/fn name\(&self\) -> &'static str \{\s*"(\w+)"/g)];
+  // The file is called like its table.
+  return names.flatMap((name) => [name[1]!, path.basename(file, ".rs")]);
+});
+if (!kinds.length) problems.push("No kind of record was found in src/crm, so nothing was checked.");
+const namesKind = new RegExp(
+  String.raw`\bcrate::crm\b|(?:\b|_)(?:${kinds.join("|")})(?:\b|_)`,
   "i",
 );
-for (const file of new Glob("src/**/*.{rs,sql}").scanSync({ cwd: server })) {
-  if (path.normalize(file) === path.normalize(turn)) continue;
-  const text = readFileSync(path.join(server, file), "utf8").replace(/(?:(?<!:)\/\/|--).*$/gm, "");
-  if (writesHistory.test(text))
-    problems.push(`${server}/${file} writes to the history. Only ${turn} does, see Turn::record.`);
+for (const file of new Glob("src/**/*.rs").scanSync({ cwd: server })) {
+  if (!/^src[\\/]records(\.rs$|[\\/])/.test(file)) continue;
+  const text = readFileSync(path.join(server, file), "utf8").replace(/(?<!:)\/\/.*$/gm, "");
+  const found = namesKind.exec(text);
+  if (found)
+    problems.push(
+      `${server}/${file} says ${found[0]}. A kind brings what it needs through the trait Kind.`,
+    );
 }
 
 // Migrations run when an operator updates, on data that nobody can type in again.

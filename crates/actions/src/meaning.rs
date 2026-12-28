@@ -110,6 +110,11 @@ pub async fn fill(
         let mut account = lookup.own_account().await?;
         values.insert("from".to_owned(), account[field].take());
     }
+    if lacks(values, "agent")
+        && let Some(agent) = client.agent()
+    {
+        values.insert("agent".to_owned(), agent.into());
+    }
     for name in ONCE {
         if lacks(values, name) {
             values.insert(name.to_owned(), once()?.into());

@@ -166,8 +166,7 @@ fn nearby(answer: &Value) -> &'static [&'static str] {
         return &["instance use ADDRESS"];
     }
     match answer["workspace"]["role"].as_str() {
-        Some("owner" | "admin") => &["block list", "member list", "workspace list"],
-        Some(_) => &["block list", "workspace list"],
+        Some(_) => &["block list", "member list", "workspace list"],
         None if answer["no_workspace"]["error"] == choice::NO_WORKSPACE => &["account show"],
         None => &["workspace list", "workspace use NAME"],
     }
@@ -356,8 +355,7 @@ mod tests {
                 "where": {}, "workspace": workspace, "no_workspace": { "error": error },
             }))
         };
-        assert!(near(json!({ "role": "admin" }), "").contains(&"member list"));
-        assert!(!near(json!({ "role": "editor" }), "").contains(&"member list"));
+        assert!(near(json!({ "role": "editor" }), "").contains(&"member list"));
         assert!(near(Value::Null, "unclear_workspace").contains(&"workspace use NAME"));
         assert_eq!(near(Value::Null, "no_workspace"), ["account show"]);
     }

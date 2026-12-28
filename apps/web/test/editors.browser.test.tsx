@@ -1,0 +1,425 @@
+import { createClientWith } from "@snowblocks/api-client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ComponentProps } from "react";
+import { expect, it } from "vitest";
+import { page, userEvent, type Locator } from "vitest/browser";
+import { render } from "vitest-browser-react";
+
+import { companies as companyKind } from "@/features/crm/companies";
+import { contacts } from "@/features/crm/contacts";
+import { RecordPage } from "@/features/crm/record-page";
+import { FieldLine } from "@/features/records/field-line";
+import { useRowsHeld } from "@/features/records/table/use-rows-held";
+import { RecordsProvider, useSource } from "@/features/records/source";
+import { RecordTable } from "@/features/records/table/record-table";
+import { createRecords } from "@/sync/records/records";
+import type { EditField, Field, Problem, Query, RecordData } from "@/sync/records/types";
+import "@/styles/globals.css";
+
+const about = (field: string, name = field) => ({
+  ...{ field, name, needed: false, made: false },
+  operators: [],
+});
+const option = (id: string, name: string) => ({ id, name, colour: "blue" as const });
+const fields: Field[] = [
+  {
+    ...about("status", "Status"),
+    type: "choice",
+    options: [option("p", "Prospect"), option("c", "Customer")],
+  },
+  { ...about("owner", "Owner"), type: "person" },
+  { ...about("notes", "Notes"), type: "text", longest: 5000, lines: true },
+  { ...about("location", "Location"), type: "text", longest: 200, lines: false },
+  { ...about("employees", "Employees"), type: "number", whole: true },
+  { ...about("started", "Started"), type: "date" },
+  { ...about("website", "Website"), type: "website" },
+  { ...about("linkedin", "LinkedIn"), type: "profile" },
+  { ...about("emails", "Email addresses"), type: "email", most: 20 },
+  { ...about("main_email", "Main email address"), type: "main", of: "emails" },
+  { ...about("phones", "Phones"), type: "phone", most: 20 },
+  { ...about("domains", "Domains"), type: "domain", most: 20 },
+  { ...about("companies", "Companies"), type: "link", kind: "company", most: 20 },
+  { ...about("main_company", "Main company"), type: "main", of: "companies" },
+];
+const company = (id: string, name: string) => ({ kind: "company", id, version: 1, name });
+/** A company in the trash. Whoever links to it keeps the link. */
+const old = { ...company("old", "Old Works"), trashed_at: "2026-01-01T00:00:00Z" };
+const people = [
+  { account_id: "nora", name: "Nora Berg", username: "nora" },
+  { account_id: "mia", name: "Mia Lind", username: "mia" },
+];
+
+const query = { kind: "contact" };
+function Rows({ columns }: { columns: { name: string; width: number }[] }) {
+  const rows = useRowsHeld(useSource().records, query);
+  return (
+    <RecordTable
+      {...{ query, rows, columns }}
+      kind="contact"
+      sort={undefined}
+      arrange={() => {}}
+      asked={undefined}
+      begun={undefined}
+      ticks={undefined}
+      filter={() => {}}
+      start={undefined}
+      leave={() => {}}
+      label="Contacts"
+    />
+  );
+}
+/** A record on a page and in a table, and a server that saves what it is sent. */
+async function open({
+  canEdit = true,
+  columns = ["name"],
+  trail,
+  ...own
+}: Record<string, unknown> & {
+  canEdit?: boolean;
+  columns?: string[];
+  /** Show the whole page of the contact, opened from this list. */
+  trail?: Query;
+}) {
+  let revision = 1;
+  const ada = {
+    ...{ kind: "contact", id: "ada", version: 1, first_name: "Ada", name: "Ada" },
+    ...{ status: "p", owner: "nora", ...own },
+  } as RecordData & Record<string, unknown>;
+  const companies = [{ ...company("berg", "Berg"), status: "c" }, company("lind", "Lind Studio")];
+  const sent: EditField[][] = [];
+  let refuses: Problem | undefined;
+  const point = () => ({
+    revision,
+    mark: "one",
+    depends_on: [],
+    linked: [...companies, old],
+    people: [
+      { ...people[0]!, account_id: "gone", name: "Otto Vale", username: "otto", left: true },
+    ],
+  });
+  const id = (value: unknown) => (value as { id?: string } | null)?.id ?? value;
+  function save(edits: EditField[]) {
+    for (const { field, saw, want } of edits) {
+      if (!fields.find((one) => one.field === field)?.most) ada[field] = want ?? undefined;
+      else {
+        const others = ((ada[field] as unknown[]) ?? []).filter((one) => id(one) !== id(saw));
+        ada[field] = want == null ? others : [...others, want];
+      }
+    }
+    revision++;
+    ada.version++;
+  }
+  const records = createRecords(
+    [contacts, companyKind],
+    {
+      list: ({ kind, search = "" }) => {
+        const fits = ({ name }: { name: string }) => name.toLowerCase().includes(search);
+        const all = kind === "company" ? companies.filter(fits) : [structuredClone(ada)];
+        return Promise.resolve({ ...point(), count: all.length, records: all, next: null });
+      },
+      ids: () => Promise.resolve({ ...point(), ids: ["ada"], next: null }),
+      read: () => Promise.resolve({ ...point(), records: [structuredClone(ada)] }),
+      save: (_, __, ___, edits) => {
+        sent.push(edits);
+        if (refuses) return Promise.resolve({ problem: refuses });
+        save(edits);
+        return Promise.resolve({ version: ada.version, revision, mark: "one" });
+      },
+      history: () => Promise.resolve({ entries: [], linked: [], people: [] }),
+      fields: () => Promise.resolve(fields),
+      similar: () => Promise.resolve({ similar: [], links_to: null }),
+      add: () => Promise.resolve(undefined),
+      ...{ move: () => Promise.resolve(undefined), undo: () => Promise.resolve(undefined) },
+      erase: () => Promise.resolve(undefined),
+    },
+    { restored: () => {}, unsaved: () => {} },
+  );
+  await Promise.all(["contact", "company"].map(records.learn));
+  const client = createClientWith("https://north.example.test", () =>
+    Promise.resolve(Response.json(people.map((one) => ({ ...one, role: "member" })))),
+  );
+  const team = {
+    ...{ client, actor: { instance_id: "one", account_id: "nora" }, workspace: {} },
+    ...{ signedOut: () => {}, recheck: () => {} },
+  } as unknown as ComponentProps<typeof RecordsProvider>["people"];
+  records.list({ kind: "contact" }).show();
+  await expect.poll(() => records.get("ada")).toBeDefined();
+  const opened: string[] = [];
+  await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RecordsProvider
+        {...{ records, canEdit }}
+        people={team}
+        open={(_, id) => void opened.push(id)}
+      >
+        {trail && (
+          <RecordPage kind="contact" id="ada" trail={trail} add={undefined} erased={() => {}} />
+        )}
+        <dl className="w-80">
+          {columns.map((column) => (
+            <FieldLine key={column} at={{ kind: "contact", id: "ada", column }} />
+          ))}
+        </dl>
+        <div className="flex h-96 w-200 flex-col">
+          <Rows columns={columns.slice(0, 2).map((name) => ({ name, width: 300 }))} />
+        </div>
+      </RecordsProvider>
+    </QueryClientProvider>,
+  );
+  return {
+    ...{ sent, records, opened },
+    refuse: (problem?: Problem) => void (refuses = problem),
+    /** Somebody else saves. */
+    other(edits: EditField[]) {
+      const asked = records.point()!;
+      save(edits);
+      const changed = [{ kind: "contact", id: "ada" }];
+      records.hear(asked, { revision, mark: "one", known: true, changed, many: [] });
+    },
+  };
+}
+const text = (of: Locator) => of.element().textContent;
+/** What selects the whole text. */
+const all = navigator.platform.startsWith("Mac") ? "{Meta>}a{/Meta}" : "{Control>}a{/Control}";
+const change = (name: string) => page.getByRole("button", { name: `Change ${name}`, exact: true });
+const line = (name: string) => page.getByRole("definition").filter({ has: change(name) });
+const last = (p: { sent: EditField[][] }) => p.sent.at(-1)?.map(({ field, want }) => [field, want]);
+const hasKeyboard = (name: string) => expect.element(change(name)).toHaveFocus();
+
+it("changes a value of each type where it stands", async () => {
+  const p = await open({
+    ...{ notes: "One", location: "Turku", employees: 12, started: "2026-01-05" },
+    columns: [
+      "status",
+      "owner",
+      "notes",
+      "location",
+      "employees",
+      "started",
+      "website",
+      "linkedin",
+    ],
+  });
+  async function write(name: string, text: string, key = "{Enter}") {
+    await change(name).click();
+    await userEvent.keyboard(`${text}${key}`);
+    await hasKeyboard(name);
+    return last(p);
+  }
+  // A new line at the end is a new line, and not the end of the text.
+  expect(await write("notes", "{Enter}Two", "{Control>}{Enter}{/Control}")).toEqual([
+    ["notes", "One\nTwo"],
+  ]);
+  expect(await write("location", " A")).toEqual([["location", "Turku A"]]);
+  expect(await write("employees", "{Backspace}{Backspace}12,000")).toEqual([["employees", 12_000]]);
+  await expect.poll(() => text(line("employees"))).toContain("12,000");
+  expect(await write("website", "berg.example")).toEqual([["website", "berg.example"]]);
+  await expect.element(page.getByRole("link", { name: "berg.example" })).toBeVisible();
+  expect(await write("linkedin", "linkedin.com/in/ada")).toEqual([
+    ["linkedin", "linkedin.com/in/ada"],
+  ]);
+  await change("started").click();
+  await userEvent.fill(page.getByLabelText("started", { exact: true }), "2027-03-01");
+  await userEvent.keyboard("{Enter}");
+  expect(last(p)).toEqual([["started", "2027-03-01"]]);
+  await expect.poll(() => text(line("started"))).toContain("1 Mar 2027");
+  expect(await write("status", "cus")).toEqual([["status", "c"]]);
+  expect(await write("owner", "mia")).toEqual([["owner", "mia"]]);
+  await expect.poll(() => text(line("owner"))).toContain("Mia Lind");
+  // It can have nobody, and Escape leaves everything as it was.
+  await change("owner").click();
+  await page.getByRole("option", { name: "Nobody" }).click();
+  expect(last(p)).toEqual([["owner", null]]);
+  const before = p.sent.length;
+  await write("location", `${all}Oulu`, "{Escape}");
+  await write("status", "pro", "{Escape}");
+  expect(p.sent.length).toBe(before);
+  await expect.poll(() => text(line("location"))).toContain("Turku A");
+});
+
+it("adds one more value, makes it the main one and removes the other", async () => {
+  const p = await open({
+    emails: ["ada@one.example"],
+    main_email: "ada@one.example",
+    columns: ["main_email"],
+  });
+  const add = page.getByRole("button", { name: "Add another email address" }).first();
+  await add.click();
+  await userEvent.keyboard("ada@two.example{Enter}");
+  await expect.element(add).toHaveFocus();
+  expect(last(p)).toEqual([["emails", "ada@two.example"]]);
+  const act = async (value: string, name: string) => {
+    await page.getByRole("button", { name: `More for ${value}` }).click();
+    await page.getByRole("menuitem", { name }).click();
+    await expect.element(add).toHaveFocus();
+  };
+  await act("ada@two.example", "Make it the main one");
+  expect(last(p)).toEqual([["main_email", "ada@two.example"]]);
+  await expect.poll(() => text(page.getByRole("definition"))).toMatch(/^ada@two.*ada@one/);
+  await act("ada@one.example", "Remove");
+  expect(p.sent.at(-1)).toEqual([{ field: "emails", saw: "ada@one.example", want: null }]);
+  await expect.poll(() => text(page.getByRole("definition"))).not.toContain("ada@one");
+  // One that is refused stays until its person gives it up.
+  p.refuse("invalid");
+  await add.click();
+  await userEvent.keyboard("not one{Enter}");
+  await expect.element(page.getByText("This is not an email address.")).toBeVisible();
+  await expect.element(change("not one")).toBeVisible();
+  await page.getByRole("button", { name: "Discard" }).click();
+  await expect.element(change("not one")).not.toBeInTheDocument();
+  await expect.element(add).toHaveFocus();
+});
+
+it("links another company and says what the contact does there", async () => {
+  const p = await open({
+    ...{ companies: [{ id: "berg", job_title: "CEO" }], main_company: "berg" },
+    columns: ["main_company"],
+  });
+  await expect.poll(() => text(line("company"))).toMatch(/Berg.*CEO/);
+  await page.getByRole("button", { name: "Add another company" }).first().click();
+  // One that is linked already is not offered again.
+  await expect.element(page.getByRole("option", { name: "Lind Studio" })).toBeVisible();
+  expect(page.getByRole("option", { name: "Berg" }).query()).toBeNull();
+  await userEvent.keyboard("lind");
+  await expect.element(page.getByRole("option")).toHaveAttribute("data-highlighted");
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => last(p)).toEqual([["companies", { id: "lind" }]]);
+  await change("job title at Lind Studio").click();
+  await userEvent.keyboard("Adviser{Enter}");
+  expect(last(p)).toEqual([["companies", { id: "lind", job_title: "Adviser" }]]);
+});
+
+it("never links a company that does not fit what somebody typed", async () => {
+  const p = await open({ companies: [], columns: ["main_company"] });
+  await change("company").click();
+  await expect.element(page.getByRole("option", { name: "Berg" })).toBeVisible();
+  // They are quicker than the answer, and the first of all companies still stood there.
+  await userEvent.keyboard("lind{Enter}");
+  await expect
+    .poll(() => last(p))
+    .toEqual([
+      ["companies", { id: "lind" }],
+      ["main_company", "lind"],
+    ]);
+});
+
+it("does not show a company in the trash, and keeps the link to it", async () => {
+  const p = await open({
+    ...{ companies: [{ id: "old", job_title: "CEO" }, { id: "berg" }], main_company: "old" },
+    columns: ["main_company"],
+  });
+  const all = page.getByRole("definition");
+  await expect.poll(() => text(all)).toMatch(/^Add(?!.*(Old|CEO)).*Berg/);
+  await change("company").click();
+  await page.getByRole("option", { name: "Lind Studio" }).click();
+  await expect
+    .poll(() => p.sent.flat().map(({ field, want }) => [field, want]))
+    .toEqual([
+      ["companies", { id: "lind" }],
+      ["main_company", "lind"],
+    ]);
+  await expect.poll(() => text(all)).toMatch(/^Lind Studio(?!.*Old).*Berg/);
+});
+
+it("changes a choice and every address in a cell, and goes on to the next one", async () => {
+  const p = await open({
+    ...{ emails: ["ada@one.example", "ada@two.example"], main_email: "ada@one.example" },
+    columns: ["main_email", "status"],
+  });
+  const grid = page.getByRole("grid");
+  const cell = (at: number) => grid.getByRole(at ? "gridcell" : "rowheader");
+  await expect.poll(() => text(cell(0))).toContain("ada@one.example+1");
+  await cell(0).click();
+  await userEvent.keyboard(`{Enter}{ArrowDown}{Enter}${all}ada@new.example{Enter}`);
+  expect(last(p)).toEqual([
+    ["emails", null],
+    ["emails", "ada@new.example"],
+  ]);
+  await expect.poll(() => text(cell(0))).toContain("ada@new.example");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(grid).toHaveFocus();
+  // The letter that opens a choice looks for it already.
+  await userEvent.keyboard("{ArrowRight}u");
+  await expect
+    .element(page.getByRole("option", { name: "Customer" }))
+    .toHaveAttribute("data-highlighted");
+  await userEvent.keyboard("{Enter}");
+  expect(last(p)).toEqual([["status", "c"]]);
+  await expect.poll(() => text(cell(1))).toContain("Customer");
+  await expect.element(grid).toHaveFocus();
+  // Tab from an open list goes on, and chooses nothing.
+  await userEvent.keyboard("{ArrowLeft}{Enter}{Tab}{Enter}");
+  await expect.element(page.getByRole("combobox", { name: "Search status" })).toHaveFocus();
+});
+
+it("asks in the cell when somebody else made another address the main one", async () => {
+  const p = await open({
+    ...{ emails: ["ada@one.example", "ada@two.example"], main_email: "ada@one.example" },
+    columns: ["main_email"],
+  });
+  const cell = page.getByRole("rowheader");
+  await cell.click();
+  await userEvent.keyboard("mine@one.example");
+  // Another address of the same contact is no conflict.
+  p.other([{ field: "emails", saw: null, want: "third@one.example" }]);
+  await expect.poll(() => text(cell)).toContain("third@one.example");
+  expect(text(cell)).not.toContain("changed");
+  p.other([{ field: "main_email", saw: "ada@one.example", want: "ada@two.example" }]);
+  await expect.poll(() => text(cell)).toContain("This was changed to ada@two.example");
+  await cell.getByRole("button", { name: "Keep mine" }).click();
+  await expect.element(cell.getByRole("textbox")).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  // It takes the place of the one that they have seen by now.
+  expect(last(p)).toEqual([
+    ["emails", null],
+    ["emails", "mine@one.example"],
+    ["main_email", "mine@one.example"],
+  ]);
+});
+
+it("offers nothing to change to whoever may only read, and says who left", async () => {
+  await open({
+    canEdit: false,
+    owner: "gone",
+    emails: ["a@b.example"],
+    main_email: "a@b.example",
+    columns: ["owner", "main_email", "location"],
+  });
+  const lines = page.getByRole("definition");
+  await expect.poll(() => text(lines.nth(0))).toMatch(/Otto Vale.*left/);
+  await expect.poll(() => text(lines.nth(2))).toContain("None");
+  expect(lines.getByRole("button").query()).toBeNull();
+});
+
+it("shows the status of the company on the page of a contact, and does not change it there", async () => {
+  const p = await open({
+    ...{ companies: [{ id: "berg", job_title: "CEO" }], main_company: "berg", columns: [] },
+    trail: { kind: "contact" },
+  });
+  const status = page.getByRole("definition").filter({ hasText: "This is the status of" });
+  // Their own one is another, and nobody sees it.
+  await expect.poll(() => text(status)).toBe("CustomerThis is the status of Berg.");
+  expect(status.getByRole("button").query()).toBeNull();
+  await status.getByRole("link", { name: "Berg" }).click();
+  expect(p.opened).toEqual(["berg"]);
+  // Without a company it is theirs.
+  await change("company").click();
+  p.other([
+    { field: "companies", saw: { id: "berg" }, want: null },
+    { field: "main_company", saw: "berg", want: null },
+  ]);
+  await userEvent.keyboard("{Escape}");
+  await change("status").click();
+  await expect.element(page.getByRole("combobox", { name: "Search status" })).toHaveFocus();
+});
+
+it("shows the empty fields when somebody asks, and keeps one that they filled in", async () => {
+  await open({ columns: [], trail: { kind: "contact" } });
+  await expect.element(change("notes")).not.toBeInTheDocument();
+  await page.getByRole("button", { name: /^\d+ empty fields$/ }).click();
+  await change("notes").click();
+  await userEvent.keyboard("First{Enter}{Control>}{Enter}{/Control}");
+  await page.getByRole("button", { name: "Hide empty fields" }).click();
+  await expect.element(change("notes")).toBeVisible();
+  await expect.element(change("location")).not.toBeInTheDocument();
+});

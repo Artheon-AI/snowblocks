@@ -233,11 +233,11 @@ async function inviteNewcomer(page: Page, host: Hosted) {
 async function findBlock(page: Page, home: string) {
   await page.getByRole("button", { name: "Open navigation" }).tap();
   await page.getByRole("button", { name: "Add a block" }).tap();
-  await addOwn(page, "CRM", "crm.example");
+  await addOwn(page, "Sales", "sales.example");
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "Open navigation" }).tap();
-  await page.getByRole("button", { name: /^CRM, opens/ }).tap();
-  await heading(page, "CRM").waitFor();
+  await page.getByRole("button", { name: /^Sales, opens/ }).tap();
+  await heading(page, "Sales").waitFor();
   const link = page.url();
   await page.goto(home);
   await heading(page, "Welcome back, alex").waitFor();
@@ -274,7 +274,7 @@ async function followLive(page: Page, host: Hosted, link: string, kept: boolean)
   page.off("request", count);
   let loads = 0;
   page.on("load", () => loads++);
-  for (const name of ["Deals", "CRM"]) {
+  for (const name of ["Deals", "Sales"]) {
     const reply = await page
       .context()
       .request.post(`${host.origin}/api/workspaces/${workspace.workspace_id}/blocks/edit`, {
@@ -541,7 +541,7 @@ try {
   // Resuming rechecks access before showing the workspace again. The person
   // returns to the block they were sent, whatever their tabs held.
   await page.goto(link);
-  await heading(page, "CRM").waitFor();
+  await heading(page, "Sales").waitFor();
   await setVisible(page, false);
   north.database.sql("UPDATE sessions SET expires_at = now()");
   await setVisible(page, true);
@@ -552,7 +552,7 @@ try {
   await page.keyboard.press("Tab");
   await page.keyboard.type(workspacePassword);
   await signIn.tap();
-  await heading(page, "CRM").waitFor();
+  await heading(page, "Sales").waitFor();
   assert.equal(page.url(), link);
   await page.goto(home);
   await heading(page, "Welcome back, alex").waitFor();
@@ -575,7 +575,7 @@ try {
     secret,
     workspacePassword,
     "snowblocks.test",
-    "crm.example",
+    "sales.example",
     home.split("/").at(-1)!,
   ])
     assert(!logs.includes(value), "Private value in diagnostics");

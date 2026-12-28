@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT FROM contact_companies WHERE workspace_id = $1\n                AND contact_id = $2 AND company_id = $3) AS \"there!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "there!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f13f6f6a3378a157e6c0cb59ea1684d17334174cb0da8bfc3a9e4a90e0330766"
+}

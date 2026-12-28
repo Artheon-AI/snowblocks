@@ -1,0 +1,684 @@
+import { type ExecFileSyncOptions, execFileSync, spawn } from "node:child_process";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { availableParallelism, homedir, loadavg } from "node:os";
+import path from "node:path";
+import { createInterface } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
+
+import { portProblem } from "./ports.ts";
+
+// Measures the limits of docs/adr/0019-lists-of-any-size.md over HTTP: a release build of the
+// server and its PostgreSQL share two processors and 4 GB in one container, with 100,000 contacts
+// and 20,000 companies, while eight people work and an import runs into another workspace.
+//
+// What asks runs outside of the container. It takes none of the two processors on a Mac, whose
+// Docker has a machine of its own, and says so elsewhere. Everything here is made and removed by
+// this run, and nothing else is touched.
+//
+// With --browser it makes the same load twice, the second time while a person works in the table in
+// a browser on this computer, and says what they see. It leaves out what is about the server alone.
+
+const limits = {
+  rows: 100,
+  ids: 250,
+  search: 150,
+  open: 50,
+  edit: 50,
+  import: Infinity,
+};
+type Group = keyof typeof limits;
+/** Requests a second. An import sends 500 contacts with each. */
+const rates: Record<Group, number> = {
+  rows: 6,
+  ids: 3,
+  search: 5,
+  open: 10,
+  edit: 5,
+  import: 5,
+};
+const titles: Record<Group, string> = {
+  rows: "First rows and count",
+  ids: "10,000 IDs",
+  search: "Search",
+  open: "Open a record",
+  edit: "Save an edit",
+  import: "Import of 500",
+};
+const seconds = Number(process.env["SNOWBLOCKS_SPEED_SECONDS"] ?? 60);
+
+const hasBrowser = process.argv.includes("--browser");
+/** How often the browser does each thing. */
+const times = Math.max(3, Math.round(seconds / 2));
+const password = "snowblocks-local-dev";
+
+process.chdir(path.resolve(import.meta.dirname, ".."));
+const name = `snowblocks-speed-${String(process.pid)}`;
+const postgres = "postgres:17-bookworm";
+const image = "snowblocks-release:speed";
+const target = path.resolve("target/speed");
+const cargoHome = process.env["CARGO_HOME"] ?? path.join(homedir(), ".cargo");
+
+function run(command: string, args: string[], options: ExecFileSyncOptions = {}) {
+  const output = execFileSync(command, args, {
+    maxBuffer: 1e9,
+    ...options,
+    encoding: "utf8",
+  });
+  return output.trim();
+}
+const inside = (args: string[], options: ExecFileSyncOptions = {}) =>
+  run("docker", ["exec", "-i", ...args], options);
+const sql = (text: string) =>
+  inside([name, "psql", "-qAtX", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "snowblocks"], {
+    input: text,
+  });
+
+let made = false;
+let sessions: string | undefined;
+function cleanUp() {
+  if (made) run("docker", ["rm", "--force", "--volumes", name], { stdio: "pipe" });
+  made = false;
+  if (sessions) rmSync(sessions, { recursive: true, force: true });
+}
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
+  process.on(signal, () => {
+    cleanUp();
+    process.exit(1);
+  });
+
+/** One long command, so that a signal is still heard. */
+async function long(command: string, args: string[], env: Record<string, string> = {}) {
+  const child = spawn(command, args, {
+    stdio: "inherit",
+    env: { ...process.env, ...env },
+  });
+  const code = await new Promise((resolve) => {
+    child.once("error", () => resolve(null));
+    child.once("exit", resolve);
+  });
+  if (code !== 0) throw new Error(`${command} ${args.slice(0, 2).join(" ")} … failed.`);
+}
+
+async function build() {
+  mkdirSync(target, { recursive: true });
+  await long("docker", [
+    ...["build", "--quiet", "--tag", image, "--file", "scripts/release/linux.Dockerfile"],
+    "scripts/release",
+  ]);
+  await long("docker", [
+    ...["run", "--rm", "--init", "--cpus", String(Math.ceil(availableParallelism() / 3))],
+    ...["--user", `${String(process.getuid!())}:${String(process.getgid!())}`],
+    ...["-e", "HOME=/tmp", "-e", "CARGO_TARGET_DIR=/target", "-e", "CARGO_NET_OFFLINE=true"],
+    ...["-v", `${process.cwd()}:/src:ro`, "-v", `${target}:/target`, "-w", "/src"],
+    ...["-v", `${cargoHome}/registry:/usr/local/cargo/registry:ro`, image],
+    ...["cargo", "build", "--locked", "--release", "--package", "snowblocks-server"],
+    ...["--bin", "snowblocks-server", "--features", "snowblocks-release/vendored"],
+  ]);
+  await long("cargo", ["build", "--locked", "--quiet", "--package", "snowblocks-cli-dev"]);
+  if (hasBrowser) await long("just", ["web-build"]);
+}
+
+async function freePort() {
+  for (let port = 41_000 + (process.pid % 1000); ; port++)
+    if (!(await portProblem("127.0.0.1", port))) return port;
+}
+
+type Headers = Record<string, string>;
+let address = "";
+async function post(where: string, body: unknown, headers: Headers = {}) {
+  const answer = await fetch(`${address}/api/${where}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
+  const text = await answer.text();
+  if (!answer.ok) throw new Error(`${where}: ${String(answer.status)} ${text.slice(0, 500)}`);
+  return (text ? JSON.parse(text) : undefined) as unknown;
+}
+
+/** As the Compose file of a release does it, except that both are in one container. */
+async function start() {
+  const port = await freePort();
+  address = `http://127.0.0.1:${String(port)}`;
+  made = true;
+  run("docker", [
+    ...["run", "--detach", "--rm", "--name", name, "--cpuset-cpus", "0,1", "--memory", "4g"],
+    ...["--publish", `127.0.0.1:${String(port)}:${String(port)}`],
+    ...["-e", "POSTGRES_HOST_AUTH_METHOD=trust"],
+    ...["-e", "POSTGRES_INITDB_ARGS=--encoding=UTF8 --locale=C"],
+    ...["-v", `${target}/release/snowblocks-server:/usr/local/bin/snowblocks-server:ro`],
+    ...(hasBrowser ? ["-v", `${path.resolve("apps/web/dist")}:/web:ro`] : []),
+    ...[postgres, "-clog_error_verbosity=terse"],
+  ]);
+  // The first one, which only prepares the folder, does not listen there.
+  const ready = [name, "pg_isready", "-q", "-h", "127.0.0.1"];
+  await until("PostgreSQL", () => Promise.resolve(inside(ready)));
+  inside([name, "psql", "-qX", "-U", "postgres"], {
+    input: "CREATE ROLE snowblocks LOGIN;\nCREATE DATABASE snowblocks OWNER snowblocks;",
+  });
+  const settings = {
+    RUNS_IN: "compose",
+    PORT: port,
+    DATABASE_SOCKET: "/var/run/postgresql",
+    ...(hasBrowser && { WEB_DIR: "/web" }),
+  };
+  const env = Object.entries(settings).flatMap(([key, value]) => [
+    "-e",
+    `SNOWBLOCKS_${key}=${String(value)}`,
+  ]);
+  run("docker", [
+    ...["exec", "--detach", "--user", "postgres", ...env, name],
+    ...["sh", "-c", "exec snowblocks-server >/tmp/server.log 2>&1"],
+  ]);
+  let instance = "";
+  await until("Snowblocks", async () => {
+    const answer = (await (await fetch(`${address}/api/readiness`)).json()) as {
+      instance_id?: string;
+    };
+    if (!answer.instance_id) throw new Error(JSON.stringify(answer));
+    instance = answer.instance_id;
+  });
+  const code = `snowblocks-server --issue-setup-code /tmp/code >/dev/null && cat /tmp/code`;
+  return {
+    instance,
+    code: inside(["--user", "postgres", ...env, name, "sh", "-c", code]),
+  };
+}
+
+async function until(what: string, works: () => Promise<unknown>) {
+  for (let left = 240; ; left--)
+    try {
+      await works();
+      return;
+    } catch (error) {
+      if (!left)
+        throw new Error(`${what} did not start: ${String(error)}`, {
+          cause: error,
+        });
+      await delay(250);
+    }
+}
+
+/** `just snowblocks`, which has the session of Adam for this address. */
+function developing(args: string[], input?: string) {
+  const env = { ...process.env, SNOWBLOCKS_API_URL: address };
+  const stdio = ["pipe", "pipe", "inherit"] as const;
+  return run("target/debug/snowblocks-dev", args, {
+    env,
+    input,
+    stdio: [...stdio],
+  });
+}
+
+const options = {
+  plan: [randomUUID(), randomUUID(), randomUUID()],
+  people: [] as string[],
+};
+
+/**
+ * What the API cannot do yet goes in while the contacts do, so that no row has an older version of
+ * itself: the fields of a team, owners, and days of the last two and a half years.
+ */
+function prepareFill() {
+  const quoted = (all: string[]) => `ARRAY['${all.join("','")}']`;
+  sql(`INSERT INTO accounts (username, name, email, password_hash)
+    SELECT 'person' || n, (ARRAY['Nora Berg', 'Félix Moreau', 'Mia Holm', 'Jana Malá', 'Zoë Lind',
+      'Oscar Field', 'Petr Čáp', 'Ina Brown'])[n], 'person' || n || '@large.example', 'none'
+    FROM generate_series(1, 8) n`);
+  options.people = sql("SELECT id FROM accounts WHERE username LIKE 'person_'").split("\n");
+  sql(`CREATE FUNCTION spread() RETURNS trigger LANGUAGE plpgsql AS $$
+    DECLARE n bigint := hashtextextended(NEW.id::text, 0) & 2147483647;
+    BEGIN
+      NEW.created_at := now() - (n % 900) * interval '1 day' - (n % 86400) * interval '1 second';
+      NEW.owner := (${quoted(options.people)})[1 + n % 9];
+      IF n % 4 > 0 THEN
+        NEW.own := jsonb_build_object('plan', (${quoted(options.plan)})[1 + n % 3],
+          'score', n % 1000, 'since', (date '2020-01-01' + (n % 2000)::int)::text,
+          'note', (ARRAY['oak', 'mill', 'harbor', 'field', 'ridge'])[1 + n % 5] || ' ' || n % 977,
+          'trainer', (${quoted(options.people)})[1 + n % 8]);
+      END IF;
+      RETURN NEW;
+    END $$;
+    CREATE TRIGGER spread BEFORE INSERT ON contacts FOR EACH ROW EXECUTE FUNCTION spread();`);
+}
+
+type Context = { workspace: Record<string, unknown>; headers: Headers };
+
+function finishFill(instance: string, large: string) {
+  sql(`DROP TRIGGER spread ON contacts;
+    DROP FUNCTION spread;
+    INSERT INTO record_fields (workspace_id, kind, key, name, type, place)
+    SELECT '${large}', 'contact', 'own.' || key, key, type, 1 FROM (VALUES ('plan', 'choice'),
+      ('score', 'number'), ('since', 'date'), ('note', 'text'), ('trainer', 'person')) f (key, type);
+    INSERT INTO record_options (workspace_id, id, list, name, colour, place)
+    SELECT '${large}', id::uuid, 'contact.own.plan', name, 'blue', place FROM unnest(
+      ARRAY['${options.plan.join("','")}'], ARRAY['Gold', 'Silver', 'Bronze'])
+      WITH ORDINALITY f (id, name, place);`);
+  // The people sign in without a password, because eight at once are more than the limit allows.
+  const importing = sql(`WITH made AS (INSERT INTO workspaces (name, created_by, creation_id,
+      first_setup) VALUES ('Import', '${options.people[0]!}', 'import', false) RETURNING id)
+    INSERT INTO memberships (workspace_id, account_id, role)
+    SELECT id, '${options.people[0]!}', 'owner' FROM made RETURNING workspace_id`);
+  sql(`INSERT INTO memberships (workspace_id, account_id, role)
+    SELECT '${large}', id::uuid, 'editor' FROM unnest(ARRAY['${options.people.join("','")}']) id`);
+  const enter = (workspace: string, account: string): Context => {
+    const token = randomBytes(16).toString("hex");
+    const digest = createHash("sha256").update(token).digest("hex");
+    sql(`INSERT INTO sessions (account_id, token_hash, expires_at, kind)
+      VALUES ('${account}', '\\x${digest}', now() + interval '1 day', 'browser')`);
+    const membership = sql(`SELECT id FROM memberships
+      WHERE workspace_id = '${workspace}' AND account_id = '${account}'`);
+    return {
+      workspace: {
+        actor: { instance_id: instance, account_id: account },
+        workspace_id: workspace,
+        membership_id: membership,
+      },
+      headers: { authorization: `Bearer ${token}` },
+    };
+  };
+  return {
+    people: options.people.map((account) => enter(large, account)),
+    importer: enter(importing, options.people[0]!),
+  };
+}
+
+const ask = <Answer>(who: Context, what: string, more: object) =>
+  post(
+    `workspaces/${String(who.workspace["workspace_id"])}/records/${what}`,
+    { workspace: who.workspace, ...more },
+    who.headers,
+  ) as Promise<Answer>;
+
+/** A list, with what the numbers call it. */
+type List = { called: string; asks: Record<string, unknown> };
+const by = (field: string, descending = false, kind = "contact"): List => ({
+  called: `${kind === "contact" ? "" : "companies "}by ${field}${descending ? ", last first" : ""}`,
+  asks: { kind, sort: { field, descending } },
+});
+const only = (field: string, is: string, value: unknown = null, kind = "contact"): List => ({
+  called: `${kind === "contact" ? "" : "companies "}${field} ${is.replaceAll("_", " ")}`,
+  asks: { kind, where: [{ field, is, value }] },
+});
+const search = (text: string): List => ({
+  called: `“${text}”`,
+  asks: { kind: "contact", search: text },
+});
+const both = (one: List, other: List): List => ({
+  called: `${one.called}, ${other.called}`,
+  asks: { ...one.asks, ...other.asks },
+});
+
+type Field = {
+  field: string;
+  type: string;
+  operators: string[];
+  options?: { id: string; name: string }[];
+  parts?: Field[];
+};
+/** Every order and one filter of each kind, with values that some of them have. */
+async function every(who: Context) {
+  const lists: List[] = [];
+  const some = await ask<{ records: { id: string }[] }>(who, "list", {
+    kind: "company",
+  });
+  const values: Record<string, unknown> = {
+    contains: "an",
+    more_than: 100,
+    less_than: 100,
+    before: "2026-01-01",
+    after: "2026-01-01",
+    in_last: 30,
+    more_than_ago: 30,
+  };
+  for (const kind of ["contact", "company"]) {
+    const { fields } = await ask<{ fields: Field[] }>(who, "fields", { kind });
+    const all = fields.flatMap((field) => [field, ...(field.parts ?? [])]);
+    const whole = {
+      field: "name",
+      type: "text",
+      operators: ["contains", "empty", "filled"],
+    };
+    if (kind === "contact") all.unshift(whole);
+    for (const { field, type, operators, options: chosen } of all) {
+      lists.push(by(field, false, kind), by(field, true, kind));
+      const id = chosen?.[0]?.id ?? (type === "person" ? options.people[0] : some.records[0]?.id);
+      for (const is of operators)
+        lists.push(only(field, is, is.startsWith("is") ? id : (values[is] ?? null), kind));
+    }
+  }
+  return lists;
+}
+
+type Mix = { rows: List[]; ids: List[]; search: List[] };
+async function mixes(who: Context) {
+  const { fields } = await ask<{ fields: Field[] }>(who, "fields", {
+    kind: "contact",
+  });
+  const status = fields.find(({ field }) => field === "status")?.options;
+  const customer = only("status", "is", status?.at(2)?.id);
+  const others = [
+    ...[by("name", true), by("main_company"), by("status"), by("own.note"), by("owner")],
+    ...[by("created_at", true), customer],
+    ...[both(customer, by("created_at", true)), only("companies.job_title", "contains", "advis")],
+  ];
+  const mix = (names: number): Mix => ({
+    rows: [...Array<List>(names).fill(by("name")), ...others],
+    ids: ["name", "main_company", "status", "own.note", "owner", "emails"]
+      .map((field) => by(field))
+      .concat(by("name", true)),
+    search: ["nora", "capek", "north", "no", "n", "601", "zzzz", "capek north", "stonebakery"].map(
+      search,
+    ),
+  });
+  return { half: mix(others.length), quarter: mix(others.length / 3) };
+}
+
+type Took = { group: Group; called: string; ms: number };
+const at = (all: number[], share: number) =>
+  all.toSorted((a, b) => a - b)[Math.min(all.length - 1, Math.floor(all.length * share))] ?? NaN;
+const round = (ms: number) => ms.toFixed(ms < 10 ? 1 : 0).padStart(6);
+const pick = <T>(all: T[]) => all[Math.floor(Math.random() * all.length)]!;
+
+/** How long the processors of the container worked, in seconds. */
+const worked = () => {
+  const text = inside([name, "cat", "/sys/fs/cgroup/cpu.stat"]);
+  return Number(/usage_usec (\d+)/.exec(text)?.[1]) / 1e6;
+};
+const host = () => loadavg().map((load) => load.toFixed(1))[0]!;
+
+let imported = 0;
+const contacts = () =>
+  Array.from({ length: 500 }, () => {
+    const at = ++imported;
+    const [first, last] = [pick(["Nora", "Jiří", "Zoë", "Omar", "Wei"]), pick(["Lind", "Čapek"])];
+    return {
+      kind: "contact",
+      add: {
+        first_name: first,
+        last_name: `${last} ${String(at)}`,
+        emails: [`i${String(at)}@company${String(at % 2000)}.example`],
+        phones: [`+420${String(601_000_000 + (at % 9_000_000))}`],
+        location: pick(["Praha", "Oslo", "Porto"]),
+      },
+    };
+  });
+
+/** Eight people and an import for so long. Each request has its moment, whatever became of others. */
+async function load(people: Context[], importer: Context, ids: string[], mix: Mix, long: number) {
+  const took: Took[] = [];
+  const opened: { id: string; location?: string }[] = [];
+  const open = async () => {
+    const asked = { ids: [pick(ids)] };
+    const answer = await ask<{ records: typeof opened }>(pick(people), "read", asked);
+    // Whoever edits it later says what is there now, so each is open only once.
+    const at = opened.findIndex(({ id }) => id === answer.records[0]!.id);
+    if (at < 0) opened.push(answer.records[0]!);
+  };
+  const list = (what: string, lists: List[]) => {
+    const { called, asks } = pick(lists);
+    return { called, work: () => ask(pick(people), what, asks) };
+  };
+  const save = (who: Context, records: object[]) =>
+    ask(who, "save", {
+      operation_id: randomBytes(16).toString("hex"),
+      records,
+    });
+  const requests: Record<Group, () => { called: string; work: () => Promise<unknown> }> = {
+    rows: () => list("list", mix.rows),
+    ids: () => list("ids", mix.ids),
+    search: () => list("list", mix.search),
+    open: () => ({ called: "", work: open }),
+    // Whoever changes something has it open, and says what they saw.
+    edit: () => {
+      const { id, location } = opened.shift() ?? { id: "" };
+      const edit = [
+        {
+          field: "location",
+          saw: location ?? null,
+          want: `Place ${String(took.length)}`,
+        },
+      ];
+      return {
+        called: "",
+        work: () => (id ? save(pick(people), [{ kind: "contact", id, edit }]) : open()),
+      };
+    },
+    import: () => ({ called: "", work: () => save(importer, contacts()) }),
+  };
+  await Promise.all(Array.from({ length: 5 }, open));
+  const before = { cpu: worked(), host: host() };
+  const from = performance.now();
+  const everything: Promise<void>[] = [];
+  const failed: string[] = [];
+  const groups = Object.keys(rates) as Group[];
+  await Promise.all(
+    groups.map(async (group) => {
+      let due = from;
+      for (;;) {
+        // As people come: at any moment, whatever the others do. An import goes on at its pace.
+        const gap = group === "import" ? 1 : -Math.log(1 - Math.random());
+        due += (gap * 1000) / rates[group];
+        if (due > from + long * 1000) return;
+        await delay(Math.max(0, due - performance.now()));
+        const { called, work } = requests[group]();
+        const mine = due;
+        // From when it was due, so that nothing that waited here is left out.
+        const answered = work().then(
+          () => void took.push({ group, called, ms: performance.now() - mine }),
+          (error: unknown) => void failed.push(`${titles[group]}: ${String(error)}`),
+        );
+        everything.push(answered);
+      }
+    }),
+  );
+  await Promise.all(everything);
+  const spent = (performance.now() - from) / 1000;
+  const cpu = ((worked() - before.cpu) / spent / 2) * 100;
+  return { took, failed, cpu, before: before.host, after: host() };
+}
+
+let met = true;
+function report(
+  what: string,
+  { took, failed, cpu, before, after }: Awaited<ReturnType<typeof load>>,
+  counts = false,
+) {
+  console.log(`\n${what}
+  Two processors, busy for ${cpu.toFixed(0)}%. Load of this computer ${before} before and ${after} after.
+  ${"".padEnd(24)}   95th middle  limit  requests`);
+  if (failed.length) {
+    if (counts) met = false;
+    console.log(`  ${String(failed.length)} FAILED, such as ${failed[0]!}`);
+  }
+  for (const [group, title] of Object.entries(titles) as [Group, string][]) {
+    const all = took.filter((one) => one.group === group);
+    const ms = all.map((one) => one.ms);
+    const [slow, limit] = [at(ms, 0.95), limits[group]];
+    const over = slow > limit;
+    if (over && counts) met = false;
+    const allowed = Number.isFinite(limit) ? String(limit) : "";
+    console.log(
+      `  ${title.padEnd(24)} ${round(slow)} ${round(at(ms, 0.5))} ${allowed.padStart(6)} ${String(ms.length).padStart(9)}${over ? "  OVER" : ""}`,
+    );
+    const kinds = new Map<string, Took[]>();
+    for (const one of all) kinds.set(one.called, [...(kinds.get(one.called) ?? []), one]);
+    if (kinds.size > 1)
+      for (const [called, some] of [...kinds].toSorted(([a], [b]) => a.localeCompare(b)))
+        console.log(
+          `    ${called.slice(0, 42).padEnd(42)} ${round(
+            at(
+              some.map((one) => one.ms),
+              0.95,
+            ),
+          )} ${round(
+            at(
+              some.map((one) => one.ms),
+              0.5,
+            ),
+          )} ${String(some.length).padStart(5)}`,
+        );
+  }
+}
+
+/** Wait until PostgreSQL has nothing left to do that it does by itself. */
+async function settle() {
+  const from = performance.now();
+  for (;;) {
+    const busy = sql(`SELECT string_agg(s.relname, ', ') FROM pg_stat_user_tables s
+      JOIN pg_class c ON c.oid = s.relid
+      CROSS JOIN LATERAL (SELECT
+        coalesce(max(option_value) FILTER (WHERE option_name = 'autovacuum_vacuum_insert_scale_factor'), '0.2')::float AS inserted,
+        coalesce(max(option_value) FILTER (WHERE option_name = 'autovacuum_vacuum_scale_factor'), '0.2')::float AS dead,
+        coalesce(max(option_value) FILTER (WHERE option_name = 'autovacuum_analyze_scale_factor'), '0.1')::float AS changed
+        FROM pg_options_to_table(c.reloptions)) o
+      WHERE s.n_ins_since_vacuum > 1000 + o.inserted * greatest(c.reltuples, 0)
+        OR s.n_dead_tup > 50 + o.dead * greatest(c.reltuples, 0)
+        OR s.n_mod_since_analyze > 50 + o.changed * greatest(c.reltuples, 0)
+        OR EXISTS (SELECT FROM pg_stat_activity a WHERE a.backend_type = 'autovacuum worker'
+          AND a.query LIKE '%' || s.relname || '%')`);
+    if (!busy) return Math.round((performance.now() - from) / 1000);
+    if (performance.now() - from > 900_000)
+      throw new Error(`PostgreSQL is still busy with ${busy}.`);
+    await delay(2000);
+  }
+}
+
+/** Each list by itself, one after the other, while nothing else happens. */
+async function alone(who: Context, lists: List[], times: number) {
+  const before = host();
+  const rows: string[] = [];
+  let above = 0;
+  for (const { called, asks } of lists) {
+    const ms: number[] = [];
+    for (let left = times; left; left--) {
+      const from = performance.now();
+      await ask(who, "list", asks);
+      ms.push(performance.now() - from);
+    }
+    const slow = at(ms, 0.95);
+    if (slow > limits.rows) above++;
+    rows.push(
+      `  ${called.slice(0, 44).padEnd(44)} ${round(slow)} ${round(at(ms, 0.5))}${slow > limits.rows ? "  ABOVE 100" : ""}`,
+    );
+  }
+  console.log(`\nEvery order and filter by itself, ${String(times)} requests each, nobody else there.
+  Load of this computer ${before} before and ${host()} after. ${String(above)} of ${String(lists.length)} are above 100 ms.
+  ${"".padEnd(44)}   95th middle\n${rows.join("\n")}`);
+}
+
+type Seen = { what: string; ms: (number | null)[]; limit?: number };
+/** Somebody works in a browser of their own process, so that the load here does not slow it. */
+async function person() {
+  const child = spawn("node", ["apps/web/test/speed.mts", address, String(times)], {
+    stdio: ["ignore", "pipe", "inherit"],
+    env: { ...process.env, SNOWBLOCKS_SPEED_PASSWORD: password },
+  });
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  const next = async () => {
+    const { value, done } = await lines.next();
+    if (done) throw new Error("The browser gave up.");
+    return value;
+  };
+  await next();
+  return async () => JSON.parse(await next()) as { seen: Seen[]; asked: number; scrolled: number };
+}
+
+/** What somebody saw in the browser. */
+function reportSeen(all: Seen[]) {
+  console.log(`\nWhat a person sees in the browser meanwhile, in ms
+  ${"".padEnd(28)}   95th middle slowest  limit  times over`);
+  for (const { what, ms: took, limit = Infinity } of all) {
+    // What never came has no number.
+    const ms = took.map((one) => one ?? Infinity);
+    // Of frames each one counts.
+    const worst = Math.max(...ms);
+    const value = what.startsWith("A frame") || what.startsWith("In which") ? worst : at(ms, 0.95);
+    const isOver = value > limit;
+    if (isOver) met = false;
+    const over = ms.filter((one) => one > limit).length;
+    console.log(
+      `  ${what.padEnd(28)} ${round(at(ms, 0.95))} ${round(at(ms, 0.5))}  ${round(worst)} ${(Number.isFinite(limit) ? String(limit) : "").padStart(6)} ${String(ms.length).padStart(6)} ${String(over).padStart(4)}${isOver ? "  OVER" : ""}`,
+    );
+  }
+}
+
+try {
+  await build();
+  const docker = run("docker", ["info", "--format", "{{.NCPU}} processors, {{.OperatingSystem}}"]);
+  console.log(`Docker has ${docker}. The container has two of them and 4 GB, and this script, which
+asks, runs on the computer itself (${String(availableParallelism())} processors).`);
+  if (process.platform === "linux")
+    console.log(
+      "It may take time from those two here. Start it with taskset -c 2- to prevent that.",
+    );
+  const { instance, code } = await start();
+  sessions = path.resolve(
+    ".data/snowblocks/sessions",
+    new URL(address).host.replaceAll(/[.:]/g, (sign) => (sign === "." ? "%2E" : "%3A")),
+  );
+  if (existsSync(sessions)) rmSync(sessions, { recursive: true });
+  const adam = ["--username", "adam", "--email", "adam@large.example"];
+  const secrets = `${code}\n${password}\n`;
+  developing(["api", "claimInstance", ...adam, "--code", "-", "--password", "-"], secrets);
+  prepareFill();
+  const filled = JSON.parse(developing(["dev", "fill"])) as {
+    workspace_id: string;
+    seconds: number;
+  };
+  console.log(`Filled over HTTP in ${String(filled.seconds)}s.`);
+  const { people, importer } = finishFill(instance, filled.workspace_id);
+  const { ids } = await ask<{ ids: string[] }>(people[0]!, "ids", {
+    kind: "contact",
+  });
+  const { half, quarter } = await mixes(people[0]!);
+  if (hasBrowser) {
+    await settle();
+    const alone = await load(people, importer, ids, half, seconds * 2);
+    report("The load without the browser", alone, true);
+    await settle();
+    const work = await person();
+    const from = performance.now();
+    const long = 12 * times;
+    const [beside, { seen, asked, scrolled, spent }] = await Promise.all([
+      load(people, importer, ids, half, long),
+      work().then((what) => ({ ...what, spent: (performance.now() - from) / 1000 })),
+    ]);
+    report("The same load with the browser", beside, true);
+    reportSeen(seen);
+    console.log(
+      `  The browser scrolled to row ${String(scrolled)}, asked for a list ${String(asked)} times and was done after ${spent.toFixed(0)}s of ${String(long)}s.`,
+    );
+    if (spent > long) met = false;
+  } else {
+    report(
+      "Right after the fill, before PostgreSQL looked after its tables",
+      await load(people, importer, ids, half, seconds / 2),
+    );
+    console.log(
+      `\nPostgreSQL was done with its tables by itself after ${String(await settle())}s.`,
+    );
+    await alone(people[0]!, await every(people[0]!), 20);
+    report(
+      "THE NUMBERS THAT COUNT: half of the first rows by name",
+      await load(people, importer, ids, half, seconds * 2),
+      true,
+    );
+    await settle();
+    report(
+      "A quarter of the first rows by name",
+      await load(people, importer, ids, quarter, seconds),
+    );
+  }
+  console.log(
+    `\n${String(imported)} contacts were imported meanwhile. ${sql("SELECT pg_size_pretty(pg_database_size('snowblocks'))")} in all.`,
+  );
+  console.log(met ? "\nEvery limit is met." : "\nNOT every limit is met.");
+} catch (error) {
+  if (made) console.error(inside([name, "tail", "-n", "20", "/tmp/server.log"]));
+  throw error;
+} finally {
+  cleanUp();
+}
+process.exitCode = met ? 0 : 1;

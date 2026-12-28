@@ -10,6 +10,7 @@ use super::records::{
     Block, BlockChange, Effect, Layout, LayoutEntry, Point, WorkspaceName, few, points,
 };
 use crate::platform::{Database, Failure, Role, WorkspaceContext, digest};
+use crate::records::{self, Kinds, News};
 
 /// The most changes a client reads one by one. One that is further behind reads a new
 /// list, which is smaller by then. Each is at most a name and an address, and a layout
@@ -128,6 +129,9 @@ pub(crate) struct FollowBlocks {
     pub(crate) role: Option<Role>,
     /// The last `people` the client was told, which works in the same way.
     pub(crate) people: Option<String>,
+    /// The revision of the records that the client has. Without it the answer says nothing of
+    /// records, and a change to one does not end the wait.
+    pub(crate) records: Option<records::Known>,
 }
 
 /// Everything this reader may see of the changes after one position, up to and
@@ -142,29 +146,28 @@ pub(crate) struct BlockChanges {
     /// The role this reader has now. Nobody else is told when it changes.
     pub(crate) role: Role,
     /// Another value than before means that the list of this reader's workspaces changed,
-    /// or who is in the team or invited, if they may see that. They then read them
-    /// again. It says nothing else, and nothing at all to someone who may not see a team.
+    /// or who is in this one, or who is invited to it, if they may see that. They then
+    /// read them again. It says nothing else.
     pub(crate) people: String,
     /// In the order they were committed.
     pub(crate) changes: Vec<BlockChange>,
+    /// Which records changed since, if the request says what the client has of them.
+    pub(crate) records: Option<News>,
 }
 
 /// Read the changes a client has not covered, if it may still have them.
 pub(crate) async fn changes(
     db: &Database,
+    kinds: Kinds,
     input: &FollowBlocks,
     token: &str,
 ) -> Result<BlockChanges, Failure> {
-    let FollowBlocks {
-        workspace,
-        after,
-        seen,
-        ..
-    } = input;
+    let workspace = &input.workspace;
+    let records = input.records.as_ref();
     // Leaves room to count on from any number that someone sends.
-    let after = (*after).clamp(-1, 1 << 52);
+    let after = input.after.clamp(-1, 1 << 52);
     // One statement, so access, the position and the changes come from one snapshot.
-    let rows = sqlx::query!(
+    let mut rows = sqlx::query!(
         r#"SELECT w.sync_position AS "latest?", c.position AS "position?",
             c.operation_id AS "operation_id?",
             -- Of a personal block the history has nothing but its ID.
@@ -175,7 +178,8 @@ pub(crate) async fn changes(
             l.entries AS "entries?: Json<Vec<LayoutEntry>>", l.off AS "off?: Json<Vec<String>>",
             l.changed AS "changed?: Json<BTreeMap<String, String>>", c.mark AS "mark?",
             history.latest_mark AS "latest_mark?", history.continues AS "continues!",
-            history.recorded AS "recorded!", history.people AS "people?"
+            history.recorded AS "recorded!", history.people AS "people?",
+            to_jsonb(news) AS "news?: Json<News>"
         FROM active_membership($1,$2,$3,$4,$5) actor
         LEFT JOIN workspaces w ON w.id = actor.workspace_id
         -- Once, and not for every change.
@@ -185,6 +189,9 @@ pub(crate) async fn changes(
             (SELECT count(*) FROM changes r WHERE r.workspace_id = w.id
                 AND r.position > $6 AND r.position <= $6 + $9) AS recorded
             OFFSET 0) history
+        -- Whoever has no access has no workspace here either.
+        LEFT JOIN LATERAL record_news(w.id, $10, $11, $12) news
+            ON w.id IS NOT NULL AND $10::bigint IS NOT NULL
         -- Someone else's layout and personal blocks are only counted, and nothing about them is told.
         LEFT JOIN LATERAL (
             (SELECT * FROM changes b WHERE b.workspace_id = w.id AND b.arranged IS NULL
@@ -205,13 +212,18 @@ pub(crate) async fn changes(
         workspace.workspace_id,
         workspace.membership_id,
         after,
-        points(seen),
+        points(&input.seen),
         // One more shows that there are too many.
         MOST_CHANGES + 1,
         MOST_POSITIONS,
+        records.map(|seen| seen.revision),
+        records.map(records::Known::points),
+        &records::names(kinds),
     )
     .fetch_all(db.pool()?)
     .await?;
+    // The same on every row.
+    let news = rows.first_mut().and_then(|first| first.news.take());
     let first = rows.first().ok_or(Failure::Unauthorized)?;
     let position = first.latest.ok_or(Failure::Forbidden)?;
     // The one row without a change is there for the rest.
@@ -229,6 +241,7 @@ pub(crate) async fn changes(
         mark: first.latest_mark.clone().ok_or(Failure::Unavailable)?,
         role: first.role.ok_or(Failure::Forbidden)?,
         people: first.people.clone().ok_or(Failure::Unavailable)?,
+        records: news.map(|Json(news)| news),
         changes: rows
             .into_iter()
             .filter_map(|row| row.position.map(|position| (position, row)))

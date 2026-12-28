@@ -1,0 +1,178 @@
+import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
+
+import { privateRequest } from "@/lib/api";
+import { knownRefusal } from "@/lib/refusal";
+import type { Requests } from "./types";
+
+type Schemas = components["schemas"];
+
+/** What the engine asks one server for, as one membership. */
+export function requestsOf(
+  client: SnowblocksApiClient,
+  workspace: Schemas["WorkspaceContext"],
+  /** The server refused to say something. The request that follows changes learns why. */
+  refused: () => void,
+): Requests {
+  const options = (ms: number) => ({
+    ...privateRequest,
+    signal: AbortSignal.timeout(ms),
+    params: { path: { workspace_id: workspace.workspace_id } },
+  });
+  /** The answer, or nothing when there is none. */
+  async function reading<T>(request: Promise<{ data?: T; response: Response }>) {
+    try {
+      const { data, response } = await request;
+      if (!data && !response.ok) refused();
+      return data;
+    } catch {
+      return undefined;
+    }
+  }
+  const from = (cursor?: string) => (cursor === undefined ? {} : { cursor });
+  return {
+    list: (query, cursor) =>
+      reading(
+        client.POST("/api/workspaces/{workspace_id}/records/list", {
+          ...options(10_000),
+          body: { workspace, ...query, ...from(cursor) },
+        }),
+      ),
+    ids: (query, cursor) =>
+      reading(
+        client.POST("/api/workspaces/{workspace_id}/records/ids", {
+          ...options(10_000),
+          body: { workspace, ...query, ...from(cursor) },
+        }),
+      ),
+    read: (ids) =>
+      reading(
+        client.POST("/api/workspaces/{workspace_id}/records/read", {
+          ...options(10_000),
+          body: { workspace, ids },
+        }),
+      ),
+    history: ({ id, fields }, cursor) =>
+      reading(
+        client.POST("/api/workspaces/{workspace_id}/records/history", {
+          ...options(10_000),
+          body: { workspace, ...(id && { id }), ...(fields && { fields }), ...from(cursor) },
+        }),
+      ),
+    async fields(kind) {
+      const described = await reading(
+        client.POST("/api/workspaces/{workspace_id}/records/fields", {
+          ...options(10_000),
+          body: { workspace, kind },
+        }),
+      );
+      return described?.fields;
+    },
+    similar: (kind, add) =>
+      reading(
+        client.POST("/api/workspaces/{workspace_id}/records/similar", {
+          ...options(10_000),
+          body: { workspace, draft: { kind, add } },
+        }),
+      ),
+    async add(operation_id, records) {
+      try {
+        const answer = await client.POST("/api/workspaces/{workspace_id}/records/save", {
+          ...options(15_000),
+          body: { workspace, operation_id, records },
+        });
+        // Something new always has a revision.
+        if (answer.data)
+          return { ...answer.data, revision: answer.data.revision!, mark: answer.data.mark! };
+        const problem = knownRefusal(answer);
+        if (!problem) return undefined;
+        const problems = answer.error && "problems" in answer.error ? answer.error.problems : [];
+        if (!problems.length) refused();
+        return { problem, problems };
+      } catch {
+        // Nobody answered.
+        return undefined;
+      }
+    },
+    async move(operation_id, all, to) {
+      try {
+        const answer = await client.POST("/api/workspaces/{workspace_id}/records/save", {
+          ...options(15_000),
+          body: {
+            ...{ workspace, operation_id },
+            records: all.map(({ kind, id }) => ({ kind, id, trash: to === "trash" })),
+          },
+        });
+        if (answer.data) {
+          const { records, revision, mark } = answer.data;
+          const taken = records.flatMap((record) => record.taken ?? []);
+          return { taken, ...(revision && mark && { revision, mark }) };
+        }
+        const problem = knownRefusal(answer);
+        if (!problem) return undefined;
+        const first =
+          answer.error && "problems" in answer.error ? answer.error.problems[0] : undefined;
+        if (!first) refused();
+        return { problem: first?.reason ?? problem };
+      } catch {
+        // Nobody answered.
+        return undefined;
+      }
+    },
+    async erase(operation_id, id) {
+      try {
+        const answer = await client.POST("/api/workspaces/{workspace_id}/records/erase", {
+          // Longer than the instance takes at most. Whoever gives up earlier undoes it.
+          ...options(65_000),
+          body: { workspace, operation_id, ids: [id] },
+        });
+        if (answer.data) return answer.data;
+        const problem = knownRefusal(answer);
+        if (!problem) return undefined;
+        const first =
+          answer.error && "problems" in answer.error ? answer.error.problems[0] : undefined;
+        if (!first) refused();
+        return { problem: first?.reason ?? problem };
+      } catch {
+        // Nobody answered.
+        return undefined;
+      }
+    },
+    async undo(operation_id, id) {
+      try {
+        const answer = await client.POST("/api/workspaces/{workspace_id}/records/undo", {
+          ...options(15_000),
+          body: { workspace, operation_id, id },
+        });
+        if (answer.data) return answer.data;
+        const problem = knownRefusal(answer);
+        if (problem) refused();
+        return problem && { problem };
+      } catch {
+        // Nobody answered.
+        return undefined;
+      }
+    },
+    async save(operation_id, kind, id, edit) {
+      try {
+        const answer = await client.POST("/api/workspaces/{workspace_id}/records/save", {
+          ...options(15_000),
+          body: { workspace, operation_id, records: [{ kind, id, edit }] },
+        });
+        if (answer.data) {
+          const { records, revision, mark } = answer.data;
+          return { version: records[0]!.version, ...(revision && mark && { revision, mark }) };
+        }
+        const problem = knownRefusal(answer);
+        if (!problem) return undefined;
+        const first =
+          answer.error && "problems" in answer.error ? answer.error.problems[0] : undefined;
+        if (first) return { problem: first.reason, has: first.has ?? undefined };
+        refused();
+        return { problem };
+      } catch {
+        // Nobody answered.
+        return undefined;
+      }
+    },
+  };
+}

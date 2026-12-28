@@ -54,6 +54,16 @@ pub const WITHOUT: &[(&str, &str)] = &[
         "It says of one workspace what `workspace list` says of all.",
     ),
     (
+        "listRecordIds",
+        "It has the IDs of a whole list and nothing else, for a program that shows it as someone \
+         scrolls. `record list` goes through the same list.",
+    ),
+    (
+        "findSimilar",
+        "`record add` asks it about what it added, and `record show` and others find a record by its \
+         name with it, so nobody has to think of it.",
+    ),
+    (
         "loadPicture",
         "An answer has no picture in it. `account show` and `workspace list` say whether there is one.",
     ),
@@ -96,6 +106,8 @@ pub const WITHOUT: &[(&str, &str)] = &[
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use serde_json::Value;
 
     use super::*;
@@ -104,8 +116,11 @@ mod tests {
 
     /// What is wrong with the table for these operations, each with what to do.
     fn problems(operations: &[&str]) -> Vec<String> {
-        let actions = GROUPS.iter().flat_map(|group| group.actions);
-        let in_actions = actions.flat_map(|action| action.operations.iter().copied());
+        // Two actions of one group can do the same operation, such as adding and changing.
+        let in_actions = GROUPS.iter().flat_map(|group| {
+            let operations = group.actions.iter().flat_map(|action| action.operations);
+            operations.copied().collect::<BTreeSet<_>>()
+        });
         let reasons = WITHOUT.iter().map(|(id, _)| *id);
         let known: Vec<_> = in_actions.chain(reasons).collect();
         let mut problems = Vec::new();
@@ -119,7 +134,7 @@ mod tests {
                      crates/actions/src/without.rs."
                 )),
                 _ => problems.push(format!(
-                    "{id} is in crates/actions/src more than once. Keep it in one action, or in \
+                    "{id} is in crates/actions/src more than once. Keep it in one group, or in \
                      WITHOUT."
                 )),
             }

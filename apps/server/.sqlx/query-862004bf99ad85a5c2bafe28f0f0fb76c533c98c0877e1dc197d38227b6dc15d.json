@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO account_events (account_id, what, by) VALUES ($1, 'password_reset', $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "862004bf99ad85a5c2bafe28f0f0fb76c533c98c0877e1dc197d38227b6dc15d"
+}

@@ -60,7 +60,9 @@ just test-release debian-12 docker
 just test-machine-desktop
 ```
 
-`debian-12` opens the address all the time while an administrator updates, and accepts only the app and our own page that says that Snowblocks does not answer. The session from before has to work in the new version.
+`debian-12` opens the address all the time while an administrator updates, and accepts only the app and our own page that says that Snowblocks does not answer. The session from before has to work in the new version, and everybody finds the same blocks and contacts.
+
+A newer PostgreSQL can bring another version of ICU, which gives names their order. The server then builds the indexes again at its start and says so once in `snowblocks server logs`. `just test-database another_version_of_icu` tries that.
 
 ## Gotchas
 

@@ -18,6 +18,7 @@ import { useWhileShown } from "@/lib/while-shown";
 import { inForm } from "@/sync/edits";
 import { WORKSPACE, type Editable } from "@/sync/types";
 import { accessChanged } from "./queries";
+import { Units } from "./units";
 
 type Workspace = components["schemas"]["Workspace"];
 
@@ -48,7 +49,7 @@ export function useRenaming(list: WorkspaceBlocks) {
 }
 export type Renaming = ReturnType<typeof useRenaming>;
 
-/** The workspace in Settings. The Owner and Admins can change its name. */
+/** The workspace in Settings. The Owner and Admins can change it, and everyone sees it. */
 export function WorkspaceDetails({
   client,
   actor,
@@ -146,6 +147,7 @@ export function WorkspaceDetails({
             </dd>
           </div>
         )}
+        <Units {...{ client, actor, signedOut, workspace }} />
       </dl>
       <Dialog.Root
         open={renaming.open && !!now}

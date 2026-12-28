@@ -223,7 +223,7 @@ Setup then starts no web server and leaves the ports 80 and 443 alone. Your prox
 - It answers with a certificate that browsers trust.
 - It keeps the header `Host`. Snowblocks answers `421` at any other name.
 - It names the visitor in `X-Forwarded-For`, by which Snowblocks knows that a request came from elsewhere.
-- It waits at least 15 seconds for an answer. The app keeps a request open for up to 8 to show what others change.
+- It waits at least 60 seconds for an answer. Erasing records and deleting a large workspace take the longest.
 
 With [Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) that is all of it:
 

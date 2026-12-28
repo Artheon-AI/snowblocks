@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT format('ANALYZE (SKIP_LOCKED) %I.%I', schemaname, relname) AS \"count!\"\n        FROM pg_stat_user_tables WHERE n_mod_since_analyze > 500 + n_live_tup / 50",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5e2cf43a8aae96d215063d434520262d2bd4089a63857466bbc917341741883b"
+}

@@ -6,7 +6,7 @@ import path from "node:path";
 
 import type { Browser, Page } from "playwright";
 
-import { add, added, crm, fillOwn } from "./blocks.mts";
+import { add, added, sales, fillOwn } from "./blocks.mts";
 import { visitors } from "./invitations.mts";
 import { crowd } from "./passwords-browser.mts";
 import { signIn } from "./team.mts";
@@ -64,7 +64,7 @@ export async function browserUpdating(database: Postgres, browser: Browser) {
   // While others are typing and arranging their apps, they update it.
   const { running, instance_id } = place;
   const north = await (await signIn(running.url, instance_id, "alex")).enter("North");
-  await added(await add(north, { ...crm, name: "Orchard" }));
+  await added(await add(north, { ...sales, name: "Orchard" }));
   const orchard = desk.button(/^Orchard, opens/);
   await orchard.waitFor();
   await cam.button("Add to your rail").first().tap();

@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH gone AS (DELETE FROM identities i USING unnest($2::text[], $3::text[]) AS g (type, key)\n            WHERE i.workspace_id = $1 AND i.type = g.type AND i.key = g.key\n                AND NOT i.trashed)\n        UPDATE identities i SET written = h.written, kind = h.kind, record_id = h.record_id\n        FROM unnest($4::text[], $5::text[], $6::text[], $7::text[], $8::uuid[])\n            AS h (type, key, written, kind, record_id)\n        WHERE i.workspace_id = $1 AND i.type = h.type AND i.key = h.key AND NOT i.trashed",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3e97c80a7011de26c6a92aee1f801812f84b88f18e2dfb25b079152b1d10a455"
+}

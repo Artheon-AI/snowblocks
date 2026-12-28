@@ -1,13 +1,18 @@
 import { Search } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { Keys } from "@/components/keys";
 import { type Person } from "@/components/person";
 import { Button } from "@/components/ui/button";
 import { hostOf, progressNames } from "@/features/blocks/catalog";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
+import { recordKinds } from "@/features/crm/kinds";
 import type { Navigation } from "@/features/tabs/use-navigation";
-import { blockIn } from "@/lib/place";
+import { blockIn, recordIn, type Place, type RecordKind } from "@/lib/place";
+import type { RecordsOfPage } from "@/sync/records/records";
+import { useOf } from "@/sync/records/use-records";
 import { placeLook } from "./place-look";
+import { sectionOf } from "./places";
 
 export function HomePage({
   person,
@@ -16,6 +21,7 @@ export function HomePage({
   add,
   search,
   recent,
+  names,
   list,
   pick,
 }: {
@@ -26,6 +32,7 @@ export function HomePage({
   add: () => void;
   search: () => void;
   recent: Navigation["recent"];
+  names: Navigation["names"];
   list: WorkspaceBlocks;
   pick: Navigation["go"];
 }) {
@@ -49,22 +56,34 @@ export function HomePage({
               </span>
             </button>
           </div>
-          <Recent {...{ recent, list, pick, add }} />
+          <Recent {...{ recent, names, list, pick, add }} />
         </div>
       </div>
     </div>
   );
 }
+/** What kind of record it is, or that somebody deleted it. */
+function KindOf({ records, kind, id }: { records: RecordsOfPage; kind: RecordKind; id: string }) {
+  const isTrashed = useOf(records, id, () => !!records.get(id)?.trashed_at);
+  return isTrashed ? "In the trash" : recordKinds[kind].one;
+}
 /** What this person opened last here. Each place is described by its own record. */
 function Recent({
   recent,
+  names,
   list,
   pick,
   add,
-}: Pick<Parameters<typeof HomePage>[0], "recent" | "list" | "pick" | "add">) {
-  const cards = recent.flatMap((place) => {
+}: Pick<Parameters<typeof HomePage>[0], "recent" | "names" | "list" | "pick" | "add">) {
+  const cards = recent.flatMap((place): { place: Place; note: ReactNode }[] => {
+    const record = recordIn(place);
+    if (record) {
+      if (!names.has(place)) return [{ place, note: undefined }];
+      if (names.get(place) === undefined) return [];
+      return [{ place, note: <KindOf {...record} records={list.records!} /> }];
+    }
     const id = blockIn(place);
-    if (id === undefined) return [{ place, note: "Help" }];
+    if (id === undefined) return [{ place, note: sectionOf(place)?.section.title }];
     if (list.gone(id)) return [];
     const block = list.blocks?.find((b) => b.block_id === id);
     return [
@@ -82,7 +101,7 @@ function Recent({
         </Button>
       </div>
     );
-  // A block that is not in the list yet is still on its way, or could not be read.
+  // A block or record that is not in the list yet is still on its way, or could not be read.
   const missing = cards.some((card) => card.note === undefined);
   const known = list.failed ? cards.filter((card) => card.note !== undefined) : cards;
   return (
@@ -100,7 +119,7 @@ function Recent({
           {known.map(({ place, note }) => {
             if (note === undefined)
               return <li key={place} aria-hidden className="skeleton h-22 rounded-xl" />;
-            const { title, icon } = placeLook(place, list.blocks);
+            const { title, icon } = placeLook(place, list.blocks, names);
             return (
               // Two columns on a phone, so four cards.
               <li key={place} className="nth-[n+5]:@max-xl:hidden">
@@ -122,7 +141,7 @@ function Recent({
       )}
       {missing && list.failed && (
         <div role="alert" className="flex flex-wrap items-center gap-3 px-1 text-text-2">
-          <p>Could not load your recent blocks.</p>
+          <p>Could not load your recent places.</p>
           <Button
             variant="outline"
             className="max-sm:h-11"

@@ -1,0 +1,486 @@
+import { createQueue, type Queued } from "@/sync/queue";
+import { edited, isClash } from "./columns";
+import type { Store } from "./store";
+import type {
+  Change,
+  Column,
+  EditField,
+  Field,
+  Problem,
+  RecordData,
+  RecordName,
+  Requests,
+} from "./types";
+
+/** One cell: a record and a column of its kind. */
+export type At = { kind: string; id: string; column: string };
+/** Text that somebody types and has not left yet. */
+type Draft = At & {
+  /** The record as it was when they began to change it. Missing until it is read. */
+  saw?: RecordData | undefined;
+  text: string;
+  /** Before it is read: the text goes on after what will be there, and they left the cell. */
+  isMore?: boolean;
+  isLeft?: boolean;
+};
+/** Text that somebody left, until it is saved or given up. */
+type Edit = Queued & {
+  at: At;
+  saw: RecordData;
+  want: string;
+  /** What is sent. It stays the same however often it is repeated. */
+  fields?: EditField[];
+  problem?: Problem;
+  /** The record that has the value already. */
+  has?: RecordName | undefined;
+};
+/** Saved, and not read yet. The answer to a save has only the version. */
+type Answered = { at: At; fields: EditField[]; version: number };
+
+export type Cell = {
+  /** What the person wants there, or what is saved. */
+  text: string;
+  /** What is saved now. */
+  saved: string;
+  /** The text is from this person and not known to be saved. */
+  state?: "typing" | "saving" | "slow" | "unknown" | "refused" | "conflict" | undefined;
+  /** Why it was refused. */
+  problem?: Problem | undefined;
+  /** The record that has the value already. */
+  has?: string | undefined;
+  /** Who changed it meanwhile, once that is known. */
+  who?: string | undefined;
+};
+
+const keyOf = ({ id, column }: At) => `${id} ${column}`;
+const cellOf = ({ kind, id, column }: At): At => ({ kind, id, column });
+/** Of a record that nobody knows or keeps. */
+const bare = (kind: string, id: string, version = 0) => ({ kind, id, version }) as RecordData;
+
+/** Everything that this person did to records and is not known to be saved. */
+export function createEdits({
+  store,
+  fields,
+  columnOf,
+  requests,
+  changed,
+  made,
+  ended,
+}: {
+  store: Store;
+  /** What the records of a kind can say. */
+  fields: (kind: string) => Field[];
+  columnOf: (at: At) => Column;
+  requests: Pick<Requests, "save" | "history">;
+  /** A cell of this record says something else now. */
+  changed: (id: string) => void;
+  /** This person left something else in a cell. The ID is that of the edit. */
+  made: (id: string, at: At) => void;
+  /** An edit is over: saved as this change, or it changed nothing, or it was refused. */
+  ended: (id: string, change?: string) => void;
+}) {
+  let drafts = new Map<string, Draft>();
+  let edits: Edit[] = [];
+  let answered: Answered[] = [];
+  /** Who made a record another one in a cell, by the version that they made. */
+  const authors = new Map<string, string | undefined>();
+  /** The last answer for each cell of a record, so that one that says the same is the same. */
+  const cells = new Map<string, Map<string, Cell>>();
+
+  /** The fields of a cell that somebody else changed to something that this person did not want. */
+  const clashes = (now: RecordData, at: At, saw: RecordData, want: string) =>
+    columnOf(at)
+      .edit(saw, want)
+      .filter(({ field }) => columnOf(at).fields.includes(field))
+      .filter((edit) => isClash(fields(at.kind), now, edit));
+  /** Something was typed that this record has no place for, such as a job title without a company. */
+  function isNowhere(at: At, saw: RecordData, want: string) {
+    const { through, edit, read } = columnOf(at);
+    const text = want.trim();
+    return !!through && !!text && !edit(saw, text).length && read(saw) !== text;
+  }
+  const isOther = (at: At, saw: RecordData, want: string) =>
+    columnOf(at).edit(saw, want).length > 0 || isNowhere(at, saw, want);
+  /** The record with these edits in it. */
+  const having = (record: RecordData, all: { fields: EditField[] }[]) =>
+    edited(
+      fields(record.kind),
+      record,
+      all.flatMap((edit) => edit.fields),
+    );
+  const of = <T extends { at: At }>(all: T[], id: string) => all.filter(({ at }) => at.id === id);
+  /** What is saved. */
+  function savedNow(id: string) {
+    const record = store.get(id);
+    return record && having(record, of(answered, id));
+  }
+  /** What the person sees outside the cell in which they type. */
+  function seenNow(id: string) {
+    const saved = savedNow(id);
+    const open = of(edits, id).filter((e) => e.state !== "refused");
+    return (
+      saved &&
+      having(
+        saved,
+        open.map(({ at, saw, want }) => ({ fields: columnOf(at).edit(saw, want) })),
+      )
+    );
+  }
+  const refusedIn = (at: At) =>
+    edits.find((e) => e.state === "refused" && keyOf(e.at) === keyOf(at));
+
+  const isUnderWay = (e: Edit) => e.state !== "refused";
+  /** Whoever waits until no edit of a record is under way. */
+  let waiting: { id: string; go: () => void }[] = [];
+  function update(change: (all: Edit[]) => Edit[], saved?: string) {
+    const before = edits;
+    edits = change(edits);
+    const left = edits.filter(isUnderWay);
+    for (const e of before) {
+      const isOver = isUnderWay(e)
+        ? !left.some(({ id }) => id === e.id)
+        : !edits.some(({ id }) => id === e.id);
+      if (isOver) ended(e.id, saved);
+    }
+    const free = waiting.filter(({ id }) => !of(left, id).length);
+    waiting = waiting.filter((one) => !free.includes(one));
+    free.forEach(({ go }) => go());
+    for (const id of new Set([...before, ...edits].map((e) => e.at.id))) changed(id);
+  }
+
+  const queue = createQueue<Edit, Problem>({
+    all: () => edits,
+    update,
+    record: (edit) => edit.at.id,
+    ready(edit) {
+      // It may have been saved, so it is asked again as it was.
+      if (edit.retried) return edit;
+      const now = savedNow(edit.at.id);
+      if (!now) return store.isGone(edit.at.id) ? "missing" : undefined;
+      if (now.trashed_at) return "trashed";
+      if (clashes(now, edit.at, edit.saw, edit.want).length) return "changed";
+      if (isNowhere(edit.at, edit.saw, edit.want)) return "nowhere";
+      return { ...edit, fields: columnOf(edit.at).edit(edit.saw, edit.want) };
+    },
+    async send({ id, at, fields }) {
+      const answer = await requests.save(id, at.kind, at.id, fields!);
+      // Nobody needs it any more, see `restored`.
+      if (!edits.some((e) => e.id === id)) return undefined;
+      if (!answer) return "unknown";
+      if ("version" in answer) {
+        const { revision, mark } = answer;
+        if (revision && mark) store.rely({ revision, mark });
+        const isRead = (store.get(at.id)?.version ?? 0) >= answer.version;
+        if (!isRead) answered = [...answered, { at, fields: fields!, version: answer.version }];
+        update((all) => all.filter((e) => e.id !== id), mark);
+        if (!isRead) store.reread(at.id);
+        return undefined;
+      }
+      if (["changed", "missing", "trashed"].includes(answer.problem)) store.reread(at.id);
+      update((all) => all.map((e) => (e.id === id ? { ...e, has: answer.has } : e)));
+      return answer.problem;
+    },
+    // The save compares fields, so nothing has to be read before it is known what was refused.
+    reread: () => Promise.resolve(true),
+    reconsider: (_, problem) => Promise.resolve(problem),
+    verdict: () => undefined,
+    refuse(all, id, problem) {
+      const edit = all.find((e) => e.id === id)!;
+      const later = all.find((e) => e.id !== id && keyOf(e.at) === keyOf(edit.at));
+      // What they typed there since counts, and was made on top of this one.
+      if (later)
+        return all
+          .filter((e) => e !== edit)
+          .map((e) => (e === later ? { ...later, saw: edit.saw } : e));
+      const refused: Edit = { ...edit, state: "refused", problem, slow: false, retried: false };
+      return all.map((e) => (e === edit ? refused : e));
+    },
+    giveUp: (all, id) => all.filter((e) => e.id !== id),
+  });
+
+  function add(at: At, saw: RecordData, want: string) {
+    const old = refusedIn(at);
+    if (!isOther(at, saw, want)) {
+      if (old) queue.discard(old.id);
+      return;
+    }
+    const edit: Edit = { id: crypto.randomUUID(), state: "waiting", at, saw, want };
+    queue.add(edit, (all) => {
+      const waiting = all.find(
+        (e) => e.state === "waiting" && !e.retried && keyOf(e.at) === keyOf(at),
+      );
+      made(waiting?.id ?? edit.id, at);
+      if (waiting) return all.map((e) => (e === waiting ? { ...e, want } : e));
+      return [...all.filter((e) => e !== old), edit];
+    });
+  }
+
+  /** Whether they changed the text, and did not only open the cell. */
+  const isTyped = ({ saw, text, ...at }: Draft) => !saw || isOther(at, saw, text);
+
+  function conflictIn(at: At) {
+    const draft = drafts.get(keyOf(at));
+    if (draft?.saw && isTyped(draft)) {
+      const now = seenNow(at.id);
+      return now && clashes(now, at, draft.saw, draft.text);
+    }
+    const edit = refusedIn(at);
+    const now = savedNow(at.id);
+    if (!edit || !now || (edit.problem !== "changed" && edit.problem !== "restored"))
+      return undefined;
+    return clashes(now, at, edit.saw, edit.want);
+  }
+  const byVersion = (at: At) => `${keyOf(at)} ${String(store.get(at.id)?.version)}`;
+  /** Learn who changed the fields of a conflict. */
+  async function findAuthor(at: At, fields: EditField[]) {
+    const key = byVersion(at);
+    if (authors.has(key)) return;
+    // Asked once for each version, however often the cell is drawn.
+    authors.set(key, undefined);
+    const names = fields.map(({ field }) => field);
+    const history = await requests.history({ kind: at.kind, id: at.id, fields: names });
+    if (!history) return void authors.delete(key);
+    authors.set(key, authorOf(history.entries, names));
+    changed(at.id);
+  }
+
+  function look(at: At): Cell {
+    const column = columnOf(at);
+    const [draft, own] = [drafts.get(keyOf(at)), edits.findLast((e) => keyOf(e.at) === keyOf(at))];
+    const [saved, seen] = [savedNow(at.id), seenNow(at.id)];
+    const text = seen ? column.read(seen) : "";
+    const clash = conflictIn(at);
+    if (clash?.length) void findAuthor(at, clash);
+    const conflict = !!clash?.length && {
+      state: "conflict" as const,
+      who: authors.get(byVersion(at)),
+    };
+    if (draft && isTyped(draft))
+      return {
+        ...{ text: draft.text, saved: text, state: "typing" },
+        ...conflict,
+      };
+    // A space at the end changes nothing, and they may go on after it.
+    if (draft && seen && !column.edit(seen, draft.text).length)
+      return { text: draft.text, saved: text };
+    if (!own) return { text, saved: text };
+    const kept = { text: own.want, saved: saved ? column.read(saved) : "" };
+    if (own.state !== "refused")
+      return {
+        // With what others did meanwhile, such as another first name.
+        ...{ text: column.isOne ? own.want : text, saved: kept.saved },
+        state: own.state === "unknown" || own.retried ? "unknown" : own.slow ? "slow" : "saving",
+      };
+    // Until it is read again, nobody can say what it was changed to.
+    if (own.problem === "changed" && !store.isCurrent(at.id)) return { ...kept, state: "slow" };
+    const refused = { ...kept, state: "refused" as const, problem: own.problem };
+    return {
+      ...refused,
+      has: own.has?.name,
+      ...(own.problem === "changed" && { state: "conflict" }),
+      ...conflict,
+    };
+  }
+
+  /**
+   * Somebody changed the text in a cell. `isMore` is for whoever goes on with what is there. Before
+   * the record is read that is not known, so they go on with it once it is.
+   */
+  function type(at: At, text: string, isMore = false) {
+    const draft = drafts.get(keyOf(at));
+    const saw = (draft && isTyped(draft) && draft.saw) || (refusedIn(at)?.saw ?? seenNow(at.id));
+    if (!saw && store.isGone(at.id)) return;
+    const goesOn = !saw && isMore && (draft?.isMore ?? !draft);
+    drafts.set(keyOf(at), { ...cellOf(at), saw, text, isMore: goesOn });
+    changed(at.id);
+  }
+  /** Somebody left a cell, so what they typed there is saved. */
+  function leave(at: At) {
+    const draft = drafts.get(keyOf(at));
+    if (!draft) return;
+    if (!draft.saw) return void drafts.set(keyOf(at), { ...draft, isLeft: true });
+    drafts.delete(keyOf(at));
+    add(cellOf(draft), draft.saw, draft.text.trim());
+    changed(at.id);
+  }
+  /** What they typed in this record before it was read is about this from now on. */
+  function begin(id: string, saw: RecordData) {
+    for (const draft of [...drafts.values()]) {
+      if (draft.id !== id || draft.saw) continue;
+      const column = columnOf(draft);
+      if (draft.isMore && draft.isLeft) {
+        // They never saw what is there. So to them it was empty, and otherwise they are asked.
+        const empty = having(saw, [{ fields: column.edit(saw, "") }]);
+        drafts.set(keyOf(draft), { ...cellOf(draft), saw: empty, text: draft.text });
+      } else {
+        const text = `${draft.isMore ? column.read(saw) : ""}${draft.text}`;
+        drafts.set(keyOf(draft), { ...cellOf(draft), saw, text });
+      }
+      if (draft.isLeft) leave(draft);
+    }
+  }
+
+  return {
+    /** The record with what this person did to it. */
+    seen: seenNow,
+    /** What a cell shows. The same object as before while it says the same. */
+    cell: (at: At): Cell => {
+      const own = cells.get(at.id) ?? new Map<string, Cell>();
+      const [next, last] = [look(at), own.get(at.column)];
+      const names = ["text", "saved", "state", "problem", "has", "who"] as const;
+      if (last && names.every((name) => last[name] === next[name])) return last;
+      cells.set(at.id, own.set(at.column, next));
+      return next;
+    },
+    type,
+    leave,
+    /** Leave every cell of a record in which somebody typed. */
+    finish: (id: string) => [...drafts.values()].filter((draft) => draft.id === id).forEach(leave),
+    /** Done once no edit of this record is under way any more. */
+    settled: (id: string) =>
+      new Promise<void>((go) => {
+        if (of(edits, id).some(isUnderWay)) waiting.push({ id, go });
+        else go();
+      }),
+    /** The cell of an edit that was refused. */
+    refused: (id: string) => edits.find((e) => e.id === id && e.state === "refused")?.at,
+    /** Say something else in a cell at once, such as another choice. */
+    set: (at: At, want: string) => {
+      type(at, want);
+      leave(at);
+    },
+    /** Forget what was typed in a cell. */
+    cancel: (at: At) => {
+      if (drafts.delete(keyOf(at))) changed(at.id);
+    },
+    /** Of two values, the one that this person typed. They have seen the other one now. */
+    keepMine: (at: At) => {
+      const draft = drafts.get(keyOf(at));
+      const now = draft ? seenNow(at.id) : savedNow(at.id);
+      const mine = draft ?? refusedIn(at);
+      if (!now || !mine) return;
+      if (draft) drafts.set(keyOf(at), { ...draft, saw: now });
+      else add(at, now, (mine as Edit).want);
+      changed(at.id);
+    },
+    /** The other one. */
+    useSaved: (at: At) => {
+      drafts.delete(keyOf(at));
+      const refused = refusedIn(at);
+      if (refused) queue.discard(refused.id);
+      changed(at.id);
+    },
+    /** The record goes for good, with what they typed in it. */
+    forget: (id: string) => {
+      for (const [key, draft] of drafts) if (draft.id === id) drafts.delete(key);
+      for (const edit of of(edits, id)) if (edit.state === "refused") queue.discard(edit.id);
+    },
+    /** Somebody erased the record. What this person typed is theirs, and the rest of it goes. */
+    erased(id: string) {
+      for (const [key, draft] of [...drafts]) {
+        if (draft.id !== id) continue;
+        if (!draft.saw) begin(id, bare(draft.kind, id));
+        else if (!isTyped(draft)) drafts.delete(key);
+        else drafts.set(key, { ...draft, saw: bare(draft.kind, id, draft.saw.version) });
+      }
+      const holding = edits.filter(({ has }) => has?.id === id);
+      edits = edits.map((edit) => {
+        if (holding.includes(edit)) return { ...edit, has: undefined };
+        if (edit.at.id !== id) return edit;
+        const saw = bare(edit.at.kind, id, edit.saw.version);
+        const fields = edit.fields && columnOf(edit.at).edit(saw, edit.want);
+        // It was refused because of the trash, and there it is no more.
+        const problem = edit.problem === "trashed" && { problem: "missing" as const };
+        return { ...edit, saw, ...(fields && { fields }), ...problem };
+      });
+      answered = answered.filter(({ at }) => at.id !== id);
+      holding.forEach(({ at }) => changed(at.id));
+    },
+    /** Ask again about everything that nobody answered. */
+    askAgain: () => {
+      if (edits.some((e) => e.state === "unknown")) queue.askAgain();
+    },
+    /** The records that need a read before anything else does. */
+    needed: () => {
+      const own = [...drafts.values(), ...edits.map((e) => e.at), ...answered.map((a) => a.at)];
+      // Of whoever is named as the holder of an address the page has to hear when they are erased.
+      const holders = edits.flatMap(({ has }) => has ?? []);
+      return [...new Set([...own, ...holders].map(({ id }) => id))];
+    },
+    /** Another version of a record was read. */
+    read(id: string) {
+      const saw = seenNow(id);
+      if (saw) begin(id, saw);
+      const version = store.get(id)?.version ?? Infinity;
+      if (!store.get(id)) cells.delete(id);
+      answered = answered.filter((a) => a.at.id !== id || a.version > version);
+      // Somebody else saved the same. That leaves nothing to choose.
+      for (const edit of of(edits, id))
+        if (edit.state === "refused" && says(edit)) queue.discard(edit.id);
+      queue.look();
+    },
+    /**
+     * The database went back to a copy. What was not saved stays with its person, and is not sent
+     * by itself. Another ID keeps a late answer away from it. That is also so for what they were
+     * typing: the page reads everything anew and closes the cell, so nobody would leave it.
+     */
+    restored() {
+      answered = [];
+      authors.clear();
+      const typed = [...drafts.values()].filter(isTyped).map((draft) => {
+        const saw = draft.saw ?? bare(draft.kind, draft.id);
+        return { at: cellOf(draft), saw, want: draft.text.trim(), problem: undefined };
+      });
+      drafts = new Map();
+      update((all) => {
+        const left = new Map<string, Edit>();
+        for (const { at, saw, want, problem = "restored" } of [...all, ...typed]) {
+          const earlier = left.get(keyOf(at));
+          left.set(keyOf(at), {
+            ...{ id: crypto.randomUUID(), state: "refused", problem },
+            ...{ at, saw: earlier?.saw ?? saw, want },
+          });
+        }
+        return [...left.values()];
+      });
+    },
+    /** The cells with something that is not known to be saved. */
+    unsaved(): At[] {
+      const typed = [...drafts.values()].filter(isTyped);
+      const all = [...typed, ...edits.map((e) => e.at)].map(({ kind, id, column }) => ({
+        kind,
+        id,
+        column,
+      }));
+      return [...new Map(all.map((at) => [keyOf(at), at])).values()];
+    },
+    /** Of those, the ones that wait for the person, wherever their row is. */
+    needing: (): At[] =>
+      edits
+        .filter((e) => e.state === "refused" || e.state === "unknown" || e.retried)
+        .map((e) => e.at),
+    /** What the record of an unsaved cell is called. Nobody keeps the name of one that was erased. */
+    nameOf: (at: At) => {
+      if (store.isGone(at.id)) return `An erased ${at.kind}`;
+      const mine = drafts.get(keyOf(at)) ?? edits.find((e) => keyOf(e.at) === keyOf(at));
+      return (store.get(at.id) ?? mine?.saw)?.name ?? "";
+    },
+  };
+
+  /** Whether the record says already what they wanted. */
+  function says({ at, want }: Edit) {
+    const now = savedNow(at.id);
+    return !!now && !isOther(at, now, want);
+  }
+}
+export type Edits = ReturnType<typeof createEdits>;
+
+/** Who changed one of these fields last. An agent is named with the person it works for. */
+function authorOf(history: Change[], fields: string[]) {
+  const last = history.find(
+    (entry) => entry.entry === "change" && entry.fields.some(({ field }) => fields.includes(field)),
+  );
+  // Nobody for what the server did by itself.
+  const person = last?.person?.name;
+  return person && last.agent ? `${last.agent} for ${person}` : person;
+}

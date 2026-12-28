@@ -142,7 +142,8 @@ export function WorkspaceGate({
   }: NonNullable<typeof departing.current>): Promise<Departed> {
     const options = {
       ...privateRequest,
-      signal: AbortSignal.timeout(15000),
+      // A large workspace takes a while, and giving up early would undo it.
+      signal: AbortSignal.timeout(act === "delete" ? 65000 : 15000),
       params: { path: { workspace_id: workspaceId! } },
       body: {
         workspace: { actor, workspace_id: workspaceId!, membership_id },

@@ -1,7 +1,7 @@
 //! The blocks of a workspace and their arrangement over HTTP.
-use axum::Json;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::response::IntoResponse;
+use axum::{Extension, Json};
 use http::{HeaderMap, header};
 use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
 use utoipa_axum::routes;
@@ -11,6 +11,7 @@ use super::external::{self, AddBlock, EditBlock, RemoveBlock, ShareBlock};
 use super::layouts::{self, ArrangeBlocks};
 use super::records::BlockChange;
 use crate::platform::{Database, Failure, WorkspaceContext, readable, request, session_token};
+use crate::records::{Kinds, subject};
 
 /// The blocks of a workspace, what changed since, and how each member arranged them.
 pub(crate) fn routes() -> OpenApiRouter<Database> {
@@ -83,6 +84,7 @@ async fn list_blocks(
 async fn follow_blocks(
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
     State(database): State<Database>,
+    Extension(kinds): Extension<Kinds>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -97,7 +99,7 @@ async fn follow_blocks(
             // Hold the turn only while reading. Whether this reader may still have the
             // answer is checked every time.
             let turn = database.live.turn().await;
-            let news = changes::changes(&database, &input, token).await?;
+            let news = changes::changes(&database, kinds, &input, token).await?;
             drop(turn);
             readable(&headers)?;
             let (role, people) = shown.get_or_insert_with(|| {
@@ -105,11 +107,16 @@ async fn follow_blocks(
                 (input.role.unwrap_or(news.role), people)
             });
             let same = news.role == *role && news.people == *people;
-            if last || !input.wait || !news.changes.is_empty() || !same {
+            let of_records = news.records.as_ref().zip(input.records.as_ref());
+            let of_records = of_records.is_some_and(|(news, since)| news.is_any(since));
+            if last || !input.wait || !news.changes.is_empty() || of_records || !same {
                 return Ok::<_, Failure>(Json(news));
             }
             let WorkspaceContext { actor, .. } = &input.workspace;
-            last = !waiting.hint([&workspace_id, &actor.account_id]).await;
+            let records = input.records.as_ref().map(|_| subject(&workspace_id));
+            let mut subjects = vec![workspace_id.as_str(), &actor.account_id];
+            subjects.extend(records.as_deref());
+            last = !waiting.hint(&subjects).await;
         }
     }
     .await;

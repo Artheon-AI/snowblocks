@@ -1,0 +1,209 @@
+import type { News, RecordData, RecordPerson, RecordPoint, Records, Relied } from "./types";
+
+type Held = {
+  /** Missing once a read left it out. */
+  record?: RecordData | undefined;
+  /** The latest revision at which it was so. */
+  at: number;
+};
+
+/** So many records can be asked for at once. */
+const BATCH = 100;
+/** So many requests for records wait at a time. Whoever scrolls on needs the later ones more. */
+const LANES = 2;
+/** The server takes so many points at once. */
+const POINTS = 50;
+/** The next attempt after one that did not help, by how many there were. */
+export const retryAfter = (failures: number) => Math.min(10_000, 500 * 2 ** (failures - 1));
+
+/**
+ * Every record that the page has, once, whichever lists show it. It learns from the server that
+ * a record changed, and reads it again when somebody looks at it.
+ */
+export function createStore({
+  read,
+  links,
+  first,
+  changed,
+}: {
+  read: (ids: string[]) => Promise<Records | undefined>;
+  /** The records that this one links to. */
+  links: (record: RecordData) => string[];
+  /** The page has its first records, and can hear of changes from now on. */
+  first: () => void;
+  /** Another record is there now, or none, or it was read again and is the same. */
+  changed: (id: string) => void;
+}) {
+  let held = new Map<string, Held>();
+  /** Everybody whom an answer named, by their account. The last one knows their name best. */
+  let people = new Map<string, RecordPerson>();
+  /** The revision with which the server last named a record, or a kind with many changes. */
+  let heard = new Map<string, number>();
+  let many = new Map<string, number>();
+  /** To be read once more, whatever is known. */
+  let again = new Set<string>();
+  /** Up to where the page heard of every change. */
+  let point: RecordPoint | undefined;
+  /**
+   * What answers were from that came since. A copy of the database can be from after `point` and
+   * from before one of these, and then something that the page shows was never there.
+   */
+  let seen: RecordPoint[] = [];
+  /** Counts the histories. A database that goes back to a copy starts another. */
+  let history = 0;
+
+  /** The records that somebody looks at now. */
+  const viewers = new Set<() => string[]>();
+  let loading = new Set<string>();
+  let lanes = 0;
+  let failures = 0;
+  let isQueued = false;
+  let later: ReturnType<typeof setTimeout> | undefined;
+
+  function isOld(id: string) {
+    const known = held.get(id);
+    return !known || again.has(id) || known.at < newsOf(id, known.record);
+  }
+  /** The revision of the last news about it. */
+  const newsOf = (id: string, record: RecordData | undefined) =>
+    Math.max(heard.get(id) ?? 0, many.get(record?.kind ?? "") ?? 0);
+
+  /** The page has something from this revision, so it has to hear when that is gone. */
+  function rely({ revision, mark }: RecordPoint) {
+    if (!point) {
+      point = { revision, mark };
+      first();
+    } else if (![point, ...seen].some((known) => known.mark === mark))
+      seen = [...seen, { revision, mark }].slice(-POINTS);
+  }
+
+  /**
+   * The only place where a record comes in. Answers can arrive in another order than they were
+   * made in. Of two versions the higher one counts. Without a record there is no version, and what
+   * a record links to can be erased without another one, so then the later revision counts.
+   */
+  function take({ revision, mark, records, linked, people: named }: Records, asked: string[] = []) {
+    rely({ revision, mark });
+    for (const person of named) people.set(person.account_id, person);
+    const found = new Map([...linked, ...records].map((record) => [record.id, record]));
+    const erased = new Set<string>();
+    for (const id of new Set([...asked, ...found.keys()])) {
+      const [now, before] = [found.get(id), held.get(id)];
+      const isNewer = (now?.version ?? 0) - (before?.record?.version ?? 0);
+      const isOlder =
+        before && (now && before.record && isNewer ? isNewer < 0 : revision < before.at);
+      // One that went because of some news does not come back with an answer from before that.
+      if (isOlder || (!before && revision < newsOf(id, now))) continue;
+      if (!now && (!before || before.record)) erased.add(id);
+      const isSame = !!before && JSON.stringify(before.record) === JSON.stringify(now);
+      held.set(id, {
+        record: isSame ? before.record : now,
+        at: Math.max(before?.at ?? 0, revision),
+      });
+      if (!isSame || asked.includes(id)) changed(id);
+    }
+    if (!erased.size) return;
+    // Whatever led there leads nowhere now, and nobody else says so.
+    for (const [id, { record }] of held)
+      if (record && links(record).some((to) => erased.has(to))) again.add(id);
+    load();
+  }
+
+  /** What somebody looks at, and what those are called that it links to. */
+  function inSight() {
+    const ids = [...viewers].flatMap((ids) => ids());
+    const behind = ids.flatMap((id) => {
+      const record = held.get(id)?.record;
+      return record ? links(record) : [];
+    });
+    return new Set([...ids, ...behind]);
+  }
+
+  /** Read what somebody looks at and is missing or old. */
+  function load() {
+    if (isQueued) return;
+    isQueued = true;
+    queueMicrotask(() => {
+      isQueued = false;
+      const old = [...inSight()].filter((id) => !loading.has(id) && isOld(id));
+      for (let from = 0; from < old.length && lanes < LANES; from += BATCH)
+        void ask(old.slice(from, from + BATCH));
+    });
+  }
+  async function ask(ids: string[]) {
+    const [began, mine, told] = [history, loading, point?.revision ?? 0];
+    ids.forEach((id) => (mine.add(id), again.delete(id)));
+    lanes++;
+    const answer = await read(ids);
+    lanes--;
+    ids.forEach((id) => mine.delete(id));
+    if (began !== history) return load();
+    if (answer) take(answer, ids);
+    else ids.forEach((id) => again.add(id));
+    if (answer && answer.revision >= told) {
+      failures = 0;
+      return load();
+    }
+    // Nobody answered, or the server knows less than it said. It may have gone back to a copy.
+    clearTimeout(later);
+    later = setTimeout(load, retryAfter(++failures));
+  }
+
+  return {
+    get: (id: string) => held.get(id)?.record,
+    person: (account: string) => people.get(account),
+    /** Whether the server said that there is no such record. */
+    isGone: (id: string) => held.has(id) && !held.get(id)!.record,
+    /** Whether what is known of it is all that the server told of. */
+    isCurrent: (id: string) => !isOld(id) && !loading.has(id),
+    take,
+    rely,
+    load,
+    /** Read it once more, because it was just saved. */
+    reread(id: string) {
+      again.add(id);
+      load();
+    },
+    /** Keep the records with these IDs up to date, until the returned function is called. */
+    show(ids: () => string[]) {
+      viewers.add(ids);
+      load();
+      return () => void viewers.delete(ids);
+    },
+    history: () => history,
+    /** What the page tells the server that it knows. Nothing before the first record. */
+    point: (): Relied | undefined => point && { ...point, seen },
+    /**
+     * Take in what changed since `asked`. Only records in sight are read again. The others go until
+     * somebody looks at them, because one of them can have been erased. Gives false if the page
+     * moved on since it asked.
+     */
+    hear(asked: Relied, news: News) {
+      if (asked.mark !== point?.mark) return false;
+      point = { revision: news.revision, mark: news.mark };
+      // Something in between can repeat an older answer, which knows nothing of the later ones.
+      const checked = asked.seen.filter(({ revision }) => revision <= news.revision);
+      const known = [point, ...checked].map(({ mark }) => mark);
+      seen = news.known ? seen.filter(({ mark }) => !known.includes(mark)) : [];
+      if (news.known) {
+        for (const { id } of news.changed) heard.set(id, news.revision);
+        for (const kind of news.many) many.set(kind, news.revision);
+        const seen = inSight();
+        const gone = [...held.keys()].filter((id) => !seen.has(id) && isOld(id));
+        gone.forEach((id) => held.delete(id));
+        gone.forEach(changed);
+        load();
+        return true;
+      }
+      // Versions of another history say nothing about those here.
+      history++;
+      const ids = [...held.keys()];
+      [held, heard, many, people] = [new Map(), new Map(), new Map(), new Map()];
+      [again, loading] = [new Set(), new Set()];
+      ids.forEach(changed);
+      load();
+      return true;
+    },
+  };
+}
+export type Store = ReturnType<typeof createStore>;

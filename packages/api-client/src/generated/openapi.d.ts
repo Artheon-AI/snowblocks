@@ -542,8 +542,8 @@ export interface paths {
         put?: never;
         /**
          * Loads a picture that the person may see.
-         * @description That is their own photo, the picture of a workspace they belong to, and as Owner or Admin the
-         *     photos of its members.
+         * @description That is their own photo, the picture of a workspace they belong to, and the photos of its
+         *     members.
          */
         post: operations["loadPicture"];
         delete?: never;
@@ -909,6 +909,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/crm/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Shows the settings of the CRM to every member of the workspace. */
+        post: operations["getCrmSettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/crm/settings/change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Changes the settings of the CRM, for the Owner and Admins. */
+        post: operations["changeCrmSettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/delete": {
         parameters: {
             query?: never;
@@ -1037,7 +1071,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Lists who belongs to a workspace, for its Owner and Admins. */
+        /** Lists who belongs to a workspace, for every member of it. */
         post: operations["listMembers"];
         delete?: never;
         options?: never;
@@ -1130,6 +1164,159 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/records/erase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Erases up to 500 records in the trash for good, also from the history. */
+        post: operations["eraseRecords"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/records/fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Describes the fields that the records of one kind have, ours and those of the team. */
+        post: operations["describeFields"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/records/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tells what happened to a record, who did it and in which run. */
+        post: operations["recordHistory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/records/ids": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lists only the IDs of the records of one kind, in the same order. */
+        post: operations["listRecordIds"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/records/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lists the records of one kind by their name. */
+        post: operations["listRecords"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/records/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reads up to 100 records by their ID, as they are or as they were at a version. */
+        post: operations["readRecords"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/records/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adds and changes up to 500 records at once. All of them are saved, or none. */
+        post: operations["saveRecords"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/records/similar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finds records that may be the same as a new one or as these, and says why. */
+        post: operations["findSimilar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/records/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes back a change or a run, about 500 records at a time. What others changed since stays. */
+        post: operations["undoRecords"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/rename": {
         parameters: {
             query?: never;
@@ -1141,6 +1328,23 @@ export interface paths {
         put?: never;
         /** Renames a workspace for everyone in it. */
         post: operations["renameWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Changes the time zone and the currency of a workspace, for its Owner and Admins. */
+        post: operations["changeWorkspaceSettings"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1393,12 +1597,13 @@ export interface components {
             mark: string;
             /**
              * @description Another value than before means that the list of this reader's workspaces changed,
-             *     or who is in the team or invited, if they may see that. They then read them
-             *     again. It says nothing else, and nothing at all to someone who may not see a team.
+             *     or who is in this one, or who is invited to it, if they may see that. They then
+             *     read them again. It says nothing else.
              */
             people: string;
             /** Format: int64 */
             position: number;
+            records?: components["schemas"]["RecordNews"] | null;
             /** @description The role this reader has now. Nobody else is told when it changes. */
             role: components["schemas"]["Role"];
         };
@@ -1443,6 +1648,10 @@ export interface components {
             /** @description The administrator's own password. */
             password: string;
         };
+        ChangeCrmSettings: {
+            creates_companies: boolean;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         ChangeEmail: {
             actor: components["schemas"]["AccountContext"];
             email: string;
@@ -1450,6 +1659,32 @@ export interface components {
             from: string;
             /** @description The current password. */
             password: string;
+        };
+        /** @description Who changed something, and when. */
+        ChangeMade: {
+            /** @description What the agent called itself that did it for this person. Nobody checked that. */
+            agent?: string | null;
+            at: string;
+            /**
+             * Format: int64
+             * @description How many records it changed. None for an undo that put nothing back.
+             */
+            count: number;
+            /** @description Names the change, such as for taking it back. */
+            id: string;
+            /** @description Whether it still counts. One that was taken back does not. */
+            in_force: boolean;
+            of_run?: components["schemas"]["ChangesOfRun"] | null;
+            person?: components["schemas"]["Person"] | null;
+            /** Format: int64 */
+            revision: number;
+            /** @description What an agent did in one go has the same run, and so has all that one undo took back. */
+            run?: string | null;
+            /** @description Where it was done: `browser`, `desktop`, `terminal`, `agent` or `server`. */
+            source: string;
+            stayed?: components["schemas"]["StayedOfChange"] | null;
+            /** @description The change that this one took back. */
+            undoes?: string | null;
         };
         ChangeName: {
             actor: components["schemas"]["AccountContext"];
@@ -1475,6 +1710,31 @@ export interface components {
             membership_id: string;
             to: components["schemas"]["Role"];
             workspace: components["schemas"]["WorkspaceContext"];
+        };
+        ChangeSettings: {
+            /** @description What the person saw. */
+            from: components["schemas"]["Settings"];
+            /** @description What they want. Whatever is the same as in `from` stays as it is saved. */
+            to: components["schemas"]["Settings"];
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
+        ChangedRecord: {
+            id: string;
+            kind: string;
+        };
+        ChangesOfRun: {
+            /** Format: int64 */
+            changes: number;
+            /**
+             * Format: int64
+             * @description Those that still count.
+             */
+            in_force: number;
+            /**
+             * Format: int64
+             * @description Those that were taken back, and of which something stayed as it was.
+             */
+            stayed: number;
         };
         CheckDomain: {
             actor: components["schemas"]["AccountContext"];
@@ -1565,6 +1825,17 @@ export interface components {
             creation_id: string;
             first_setup: boolean;
             name: string;
+            /** @description Where the person is. Without one, or if the server does not know it, it is `UTC`. */
+            time_zone?: string | null;
+        };
+        CrmSettings: {
+            /** @description Whether a new contact brings the company of their address along, if it is not there yet. */
+            creates_companies: boolean;
+        };
+        DescribeFields: {
+            /** @description Such as `contact`. */
+            kind: string;
+            workspace: components["schemas"]["WorkspaceContext"];
         };
         Directory: {
             can_create: boolean;
@@ -1586,6 +1857,14 @@ export interface components {
         DomainProof: {
             proof: string;
         };
+        Draft: {
+            /** @description As in a save. A value that nobody finished typing says nothing yet. */
+            add: {
+                [key: string]: unknown;
+            };
+            /** @description Such as `contact`. */
+            kind: string;
+        };
         EditBlock: {
             block_id: string;
             /** @description Chosen by the client for this one edit and repeated on every retry. */
@@ -1600,6 +1879,17 @@ export interface components {
              */
             version: number;
             workspace: components["schemas"]["WorkspaceContext"];
+        };
+        /**
+         * @description Another value for one field. Of a field that a record has several of, such as `emails`, it is
+         *     about one: without `saw` it is added, and without `want` it is removed.
+         */
+        EditField: {
+            field: string;
+            /** @description What the field said when it was decided. None if it was empty. */
+            saw?: unknown;
+            /** @description What it should say. None empties it. */
+            want?: unknown;
         };
         /**
          * @description The block as the change left it, the ID of the one it removed, the new name of the
@@ -1622,6 +1912,20 @@ export interface components {
             operation_id: string;
             workspace: components["schemas"]["WorkspaceContext"];
         };
+        EraseRecords: {
+            /** @description Of any kinds, and all of them in the trash. All are erased, or none. */
+            ids: string[];
+            operation_id: string;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
+        /** @description What was erased, also when it is repeated. */
+        ErasedRecords: {
+            ids: string[];
+            /** @description Names this revision in this history. */
+            mark: string;
+            /** Format: int64 */
+            revision: number;
+        };
         ExchangeClientCode: {
             code: string;
             instance_id: string;
@@ -1638,6 +1942,12 @@ export interface components {
         } | {
             /** @enum {string} */
             error: "invalid_destination";
+        } | {
+            /** @enum {string} */
+            error: "invalid_time_zone";
+        } | {
+            /** @enum {string} */
+            error: "invalid_currency";
         } | {
             /** @enum {string} */
             error: "app_unavailable";
@@ -1676,10 +1986,16 @@ export interface components {
             error: "name_changed";
         } | {
             /** @enum {string} */
+            error: "settings_changed";
+        } | {
+            /** @enum {string} */
             error: "layout_changed";
         } | {
             /** @enum {string} */
             error: "history_unavailable";
+        } | {
+            /** @enum {string} */
+            error: "change_unknown";
         } | {
             /** @enum {string} */
             error: "client_too_old";
@@ -1798,6 +2114,109 @@ export interface components {
             /** @enum {string} */
             error: "unavailable";
         };
+        /** @description One thing that a record can say. */
+        FieldDescription: components["schemas"]["FieldType"] & {
+            /** @description What a record calls it, such as `first_name`. It never changes. */
+            field: string;
+            /** @description Snowblocks says it, and nobody changes it. */
+            made: boolean;
+            /** @description How many values it can have, which are then a list. None for one value. */
+            most?: number | null;
+            /** @description What people call it. */
+            name: string;
+            /** @description It cannot be empty. */
+            needed: boolean;
+            /** @description How a list filters by it. It sorts by every field. */
+            operators: components["schemas"]["FilterOperator"][];
+            /** @description What each value says beside itself. A list sorts and filters by it like by a field. */
+            parts?: components["schemas"]["FieldPart"][];
+        };
+        FieldDescriptions: {
+            /** @description In the order in which people read them. */
+            fields: components["schemas"]["FieldDescription"][];
+        };
+        /** @description What a field with a choice can say. */
+        FieldOption: {
+            colour: string;
+            id: string;
+            /** @description What Snowblocks knows it by, such as `customer`. */
+            means?: string | null;
+            name: string;
+        };
+        FieldPart: {
+            /** @description Such as `companies.job_title`. */
+            field: string;
+            name: string;
+            operators: components["schemas"]["FilterOperator"][];
+        };
+        FieldType: {
+            /** @description Whether it can have several lines. */
+            lines: boolean;
+            longest: number;
+            /** @enum {string} */
+            type: "text";
+        } | {
+            /** @enum {string} */
+            type: "number";
+            /** @description Whether it is a whole number from 0. */
+            whole: boolean;
+        } | {
+            /** @enum {string} */
+            type: "date";
+        } | {
+            /** @enum {string} */
+            type: "moment";
+        } | {
+            options: components["schemas"]["FieldOption"][];
+            /** @enum {string} */
+            type: "choice";
+        } | {
+            /** @enum {string} */
+            type: "person";
+        } | {
+            /** @enum {string} */
+            type: "email";
+        } | {
+            /** @enum {string} */
+            type: "phone";
+        } | {
+            /** @enum {string} */
+            type: "profile";
+        } | {
+            /** @enum {string} */
+            type: "domain";
+        } | {
+            /** @enum {string} */
+            type: "website";
+        } | {
+            kind: string;
+            /** @enum {string} */
+            type: "link";
+        } | {
+            of: string;
+            /** @enum {string} */
+            type: "main";
+        };
+        /** @description What a record has to say to be in the list. */
+        FilterCondition: {
+            /** @description `name`, a field of the kind or a part of one. Of several values one has to fit. */
+            field: string;
+            /** @description One of the operators of that field, see `describeFields`. */
+            is: components["schemas"]["FilterOperator"];
+            /**
+             * @description What to compare with, if the operator needs it: a text, a number, a day such as `2026-12-27`,
+             *     an ID, or how many days.
+             */
+            value?: unknown;
+        };
+        /** @enum {string} */
+        FilterOperator: "contains" | "is" | "is_not" | "more_than" | "less_than" | "before" | "after" | "in_last" | "more_than_ago" | "empty" | "filled";
+        FindSimilar: {
+            draft?: components["schemas"]["Draft"] | null;
+            /** @description Or these records, up to 100. */
+            ids?: string[] | null;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         Folder: {
             /** @description Block IDs in the member's order, never none. */
             blocks: string[];
@@ -1814,6 +2233,7 @@ export interface components {
             after: number;
             /** @description The last `people` the client was told, which works in the same way. */
             people?: string | null;
+            records?: components["schemas"]["SeenRecords"] | null;
             role?: components["schemas"]["Role"] | null;
             /** @description Every point that what the client has relies on. */
             seen: components["schemas"]["Point"][];
@@ -1858,6 +2278,14 @@ export interface components {
          * @enum {string}
          */
         HealthStatus: "ok";
+        /** @description One thing that happened. A client leaves out those that it does not know. */
+        HistoryEntry: (components["schemas"]["RecordChange"] & {
+            /** @enum {string} */
+            entry: "change";
+        }) | (components["schemas"]["RecordsChange"] & {
+            /** @enum {string} */
+            entry: "save";
+        });
         /** @description An invitation as managers see it. Its link was only ever shown to whoever made it. */
         Invitation: {
             accepted_by?: components["schemas"]["Person"] | null;
@@ -1956,6 +2384,33 @@ export interface components {
         } | {
             folder: components["schemas"]["Folder"];
         };
+        LinksTo: {
+            /** @description By which they are found, or which the new one gets. */
+            domain: string;
+            /** @description None if the save would add them. */
+            id?: string | null;
+            kind: string;
+            name: string;
+        };
+        /** @description Which list, and from where. */
+        ListRecords: {
+            /** @description What `next` was in the answer before. None for the beginning. */
+            cursor?: string | null;
+            /** @description Such as `contact`. */
+            kind: string;
+            /**
+             * @description Words that all have to be in what a record is found by: its name, addresses, numbers and web
+             *     addresses, or in those of a record that it belongs to. Accents and capital letters make no
+             *     difference.
+             */
+            search?: string | null;
+            sort?: components["schemas"]["Sort"] | null;
+            /** @description Whether to list the trash, and not what is outside of it. */
+            trash?: boolean;
+            /** @description All of these have to fit. */
+            where?: components["schemas"]["FilterCondition"][];
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         LoadedPicture: {
             /** @description The image in Base64. */
             image: string;
@@ -1979,6 +2434,8 @@ export interface components {
             secret: string;
         };
         Member: {
+            /** @description Who they are in every workspace. A record names its owner by it. */
+            account_id: string;
             /**
              * @description Roles the person asking may give this member. Empty means they can
              *     neither change this member's role nor remove them.
@@ -1986,6 +2443,7 @@ export interface components {
             assignable_roles: components["schemas"]["Role"][];
             /** @description The person asking. */
             current: boolean;
+            email: string;
             membership_id: string;
             name: string;
             password_reset?: components["schemas"]["MemberReset"] | null;
@@ -2064,6 +2522,29 @@ export interface components {
             seen: components["schemas"]["Point"][];
             workspace: components["schemas"]["WorkspaceContext"];
         };
+        ReadHistory: {
+            /** @description What `next` was in the answer before. None for the newest. */
+            cursor?: string | null;
+            /** @description Only what changed one of these fields of that record itself. */
+            fields?: string[] | null;
+            /**
+             * @description Which record, which change or which run. None for everything that happened in this workspace,
+             *     where a run stands once, at its newest change. A change lists each of its records. A company
+             *     has what happened to the contacts that are linked to it now as well.
+             */
+            id?: string | null;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
+        ReadRecords: {
+            /** @description Of any kinds. */
+            ids: string[];
+            /**
+             * Format: int64
+             * @description How each of them was at this version. None for how it is now.
+             */
+            version?: number | null;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         Readiness: {
             instance_id: string;
             /** @enum {string} */
@@ -2101,6 +2582,170 @@ export interface components {
             /** @enum {string} */
             status: "updating";
         };
+        /**
+         * @description A record as it is saved. Beside these it has the fields of its kind that say something. One that
+         *     it can have several of is a list.
+         */
+        Record: {
+            id: string;
+            kind: string;
+            /** @description What to call it. Empty if it has no name. */
+            name: string;
+            /**
+             * @description When it went to the trash. Without it the record is not there. A record that links to one in
+             *     the trash keeps the link, and nobody shows it.
+             */
+            trashed_at?: string | null;
+            /**
+             * Format: int64
+             * @description How often it was saved. Of two answers about one record the higher one counts.
+             */
+            version: number;
+        } & {
+            [key: string]: unknown;
+        };
+        RecordChange: components["schemas"]["ChangeMade"] & {
+            /**
+             * @description Empty for a new record, which has its values itself, and for one that went to the trash with
+             *     all of them. For one that came back it is what it came back without.
+             */
+            fields: components["schemas"]["ReplacedField"][];
+            /** @description Which record it changed. In the timeline of a company it can be a contact. */
+            kind: string;
+            record_id: string;
+            /**
+             * Format: int64
+             * @description The version that the record has since.
+             */
+            version: number;
+            /** @description `added`, `edited`, `deleted`, `restored` or `erased`. */
+            what: string;
+        };
+        RecordHistory: {
+            /** @description The newest first. Empty for a record or a run that was never here. */
+            entries: components["schemas"]["HistoryEntry"][];
+            /** @description What kind of record it is. None if it is about no record, or there is no entry. */
+            kind?: string | null;
+            /** @description The records that the entries name, as they are now. One that was erased is missing. */
+            linked: components["schemas"]["Record"][];
+            /** @description Where to go on. None after the first change. */
+            next?: string | null;
+            /** @description Everybody whom those values name. */
+            people: components["schemas"]["RecordPerson"][];
+        };
+        RecordIds: {
+            /** @description As in the list of whole records. */
+            depends_on: string[];
+            /** @description Up to 10,000, in the order of the list. */
+            ids: string[];
+            mark: string;
+            /** @description Where to go on, also for the list of whole records. None after the last one. */
+            next?: string | null;
+            /** Format: int64 */
+            revision: number;
+        };
+        RecordList: {
+            /**
+             * Format: int64
+             * @description How many records the whole list has.
+             */
+            count: number;
+            /**
+             * @description The kinds whose records decide what is in the list and in which order. It is another one
+             *     only after one of these changed.
+             */
+            depends_on: string[];
+            /** @description The records that those link to. */
+            linked: components["schemas"]["Record"][];
+            /** @description Names this revision in this history. */
+            mark: string;
+            /** @description Where to go on. None after the last one. */
+            next?: string | null;
+            /** @description Everybody whom the fields of the records name. */
+            people: components["schemas"]["RecordPerson"][];
+            /** @description The next ones, in their order. */
+            records: components["schemas"]["Record"][];
+            /**
+             * Format: int64
+             * @description All of it is as it was at this revision.
+             */
+            revision: number;
+        };
+        /** @description Everyone in a workspace may read all of its records, so this gives nothing away. */
+        RecordName: {
+            id: string;
+            kind: string;
+            name: string;
+        };
+        /** @description What changed since that revision. */
+        RecordNews: {
+            /** @description Up to 200 records that changed. Read again what is on screen. */
+            changed: components["schemas"]["ChangedRecord"][];
+            /**
+             * @description Whether the server knows the revision that was asked about. If not, the database went back to
+             *     a copy, and nothing that the client has is certain any more.
+             */
+            known: boolean;
+            /** @description The kinds that changed, if it was too much to name each record. */
+            many: string[];
+            /** @description Names this revision in this history. */
+            mark: string;
+            /** Format: int64 */
+            revision: number;
+        };
+        /** @description Somebody whom a record names by the ID of their account. */
+        RecordPerson: components["schemas"]["Person"] & {
+            account_id: string;
+            /** @description Whether they are no member any more. */
+            left: boolean;
+        };
+        RecordPoint: {
+            mark: string;
+            /** Format: int64 */
+            revision: number;
+        };
+        RecordProblem: {
+            /** @description The place of the record in the save, from 0. */
+            at: number;
+            /** @description None if it is about the whole record. */
+            field?: string | null;
+            has?: components["schemas"]["RecordName"] | null;
+            /** @description None for a new record without an ID of its own. */
+            id?: string | null;
+            kind: string;
+            reason: components["schemas"]["RecordProblemReason"];
+            /** @description What the field says now, if somebody changed it. */
+            saved?: unknown;
+            saw?: unknown;
+            want?: unknown;
+        };
+        /** @enum {string} */
+        RecordProblemReason: "invalid" | "changed" | "taken" | "missing" | "used" | "trashed" | "not_trashed";
+        Records: {
+            /** @description The records that those link to, as they are now. */
+            linked: components["schemas"]["Record"][];
+            mark: string;
+            /** @description Everybody whom the fields of the records name. */
+            people: components["schemas"]["RecordPerson"][];
+            /**
+             * @description Those that are there or in the trash, in the order of the request. One that is missing was
+             *     never here.
+             */
+            records: components["schemas"]["Record"][];
+            /** Format: int64 */
+            revision: number;
+        };
+        RecordsChange: components["schemas"]["ChangeMade"] & {
+            /** @description The first of its records. */
+            records: components["schemas"]["TouchedRecord"][];
+        };
+        RecordsRefused: {
+            error: components["schemas"]["RefusedBecause"];
+            /** @description Everything that does not fit, in all records of the save. */
+            problems: components["schemas"]["RecordProblem"][];
+        };
+        /** @enum {string} */
+        RefusedBecause: "records_refused";
         RemoveBlock: {
             block_id: string;
             /** @description Chosen by the client for this one removal and repeated on every retry. */
@@ -2155,6 +2800,11 @@ export interface components {
             secret: string;
             workspace: components["schemas"]["WorkspaceContext"];
         };
+        ReplacedField: {
+            after?: unknown;
+            before?: unknown;
+            field: string;
+        };
         ResetPassword: {
             /**
              * @description 128 random bits in lowercase hexadecimal, drawn by the client for this one form and
@@ -2180,6 +2830,78 @@ export interface components {
         };
         /** @enum {string} */
         Role: "owner" | "admin" | "editor" | "viewer";
+        /** @description One record, with one of `add`, `edit` and `trash`. */
+        SaveRecord: {
+            /** @description The fields of a new record. A field that it can have several of takes a list. */
+            add?: {
+                [key: string]: unknown;
+            } | null;
+            edit?: components["schemas"]["EditField"][] | null;
+            /**
+             * @description Which one to edit. For a new record it can be left out, or a client chooses a random UUID.
+             *     It is never used again.
+             */
+            id?: string | null;
+            /** @description Such as `contact`. */
+            kind: string;
+            /**
+             * @description `true` puts it in the trash. It keeps everything that it says, and others can have its
+             *     addresses. `false` brings it back, without those that somebody else has by then.
+             */
+            trash?: boolean | null;
+        };
+        SaveRecords: {
+            /**
+             * @description The agent that works in this terminal, as the command line recognises it. Only a terminal
+             *     says it, because the server knows every other agent by its access.
+             */
+            agent?: string | null;
+            operation_id: string;
+            /** @description Each record once. All of them are saved, or none. */
+            records: components["schemas"]["SaveRecord"][];
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
+        SavedRecord: {
+            id: string;
+            kind: string;
+            /**
+             * @description What was there before, for each field that changed. Empty for a new record. For one that came
+             *     back it is what it came back without.
+             */
+            replaced: components["schemas"]["ReplacedField"][];
+            /** @description Who has the addresses now that it came back without. */
+            taken?: components["schemas"]["TakenValue"][];
+            /**
+             * Format: int64
+             * @description The version that this save left.
+             */
+            version: number;
+        };
+        /** @description What a save did, also when it is repeated. */
+        SavedRecords: {
+            /** @description New records that those brought along, such as the company of a new contact. */
+            also: components["schemas"]["SavedRecord"][];
+            /** @description Names this revision in this history. */
+            mark?: string | null;
+            /** @description In the order in which they were sent. */
+            records: components["schemas"]["SavedRecord"][];
+            /**
+             * Format: int64
+             * @description None if every field already said what it should, so nothing changed.
+             */
+            revision?: number | null;
+        };
+        /** @description Up to which revision a client heard of every change. */
+        SeenRecords: {
+            mark: string;
+            /** Format: int64 */
+            revision: number;
+            /**
+             * @description The later revisions of which it has an answer to a read or a save. A copy of the database
+             *     can be from in between.
+             */
+            seen?: components["schemas"]["RecordPoint"][];
+        };
         Session: {
             created_at: string;
             current: boolean;
@@ -2213,6 +2935,12 @@ export interface components {
             image: string;
             workspace: components["schemas"]["WorkspaceContext"];
         };
+        Settings: {
+            /** @description By its ISO code, such as `EUR`. */
+            currency: string;
+            /** @description By its name in the IANA database, such as `Europe/Prague`. */
+            time_zone: string;
+        };
         ShareBlock: {
             block_id: string;
             /** @description Chosen by the client for this one change and repeated on every retry. */
@@ -2239,6 +2967,36 @@ export interface components {
             /** @description The username or the email address of the account. */
             username: string;
         };
+        Similar: {
+            /** @description The record that was asked about. None for the draft. */
+            id?: string | null;
+            /**
+             * @description Up to five. First those that are not in the trash, and of them those that are the same for
+             *     certain.
+             */
+            records: components["schemas"]["SimilarRecord"][];
+        };
+        /**
+         * @description What they have in common.
+         * @enum {string}
+         */
+        SimilarBecause: "email" | "profile" | "domain" | "name" | "phone";
+        SimilarRecord: components["schemas"]["RecordName"] & {
+            because: components["schemas"]["SimilarBecause"][];
+            /** @description When it went to the trash. Whoever brings it back does not have it twice. */
+            trashed_at?: string | null;
+        };
+        SimilarRecords: {
+            links_to?: components["schemas"]["LinksTo"] | null;
+            /** @description Only those that somebody is like. */
+            similar: components["schemas"]["Similar"][];
+        };
+        /** @description In which order. */
+        Sort: {
+            descending?: boolean;
+            /** @description `name`, a field of the kind or a part of one. Those that say nothing there come last. */
+            field: string;
+        };
         StartTerminal: {
             /** @description SHA-256 of the terminal's secret in lowercase hexadecimal. */
             challenge: string;
@@ -2262,11 +3020,42 @@ export interface components {
             /** @description Where a person allows it, on any device. */
             link: string;
         };
+        StayedField: {
+            because: components["schemas"]["StaysBecause"];
+            /** @description None if it is about the whole record. */
+            field?: string | null;
+            has?: components["schemas"]["RecordName"] | null;
+            id: string;
+            kind: string;
+            /** @description What is there now. */
+            now?: unknown;
+            /** @description What the undo wanted there. None if it wanted nothing there. */
+            want?: unknown;
+        };
+        /** @enum {string} */
+        StayedOfChange: "all" | "some";
+        /**
+         * @description Why it stays.
+         * @enum {string}
+         */
+        StaysBecause: "changed" | "taken" | "missing" | "invalid" | "trashed" | "erased" | "linked";
+        /** @description An address that somebody else has now. */
+        TakenValue: {
+            field: string;
+            has?: components["schemas"]["RecordName"] | null;
+            value: unknown;
+        };
         TerminalPreview: {
             code: string;
             expires_at: string;
             /** @description The terminal says so, and nobody checked it. */
             name: string;
+        };
+        TouchedRecord: {
+            id: string;
+            kind: string;
+            /** @description As in the history of a record. */
+            what: string;
         };
         TransferOwnership: {
             /** @description The role shown when the person chose them. */
@@ -2282,6 +3071,58 @@ export interface components {
          * @enum {string}
          */
         Underneath: "ready" | "starting" | "needs_attention";
+        UndoRecords: {
+            /** @description As in a save. */
+            agent?: string | null;
+            /** @description Which change, as the history says it, or which run. */
+            id: string;
+            /**
+             * @description A random UUID, which names this undo. Send the same one again to go on with what is left,
+             *     and give it as `id` to take back the undo.
+             */
+            operation_id: string;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
+        /** @description What an undo did until now, over all requests with its ID. */
+        UndoneRecords: {
+            /**
+             * Format: int64
+             * @description How many changes it took back.
+             */
+            changes: number;
+            /**
+             * Format: int64
+             * @description How many changes are left. Repeat the request until there are none.
+             */
+            left: number;
+            /**
+             * @description The records that those are about, that they name and that have their addresses, as they are
+             *     now.
+             */
+            linked: components["schemas"]["Record"][];
+            /** @description Names this revision in this history. */
+            mark: string;
+            /** @description Everybody whom those values name. */
+            people: components["schemas"]["RecordPerson"][];
+            /**
+             * Format: int64
+             * @description How many times it changed a record for that.
+             */
+            records: number;
+            /** Format: int64 */
+            revision: number;
+            /** @description What stayed as it is, up to 20. */
+            stayed: components["schemas"]["StayedField"][];
+            /**
+             * Format: int64
+             * @description How many there are in all.
+             */
+            stayed_count: number;
+            /** @description The ID of this undo. */
+            undo: string;
+        };
+        /** @description Why nothing was saved. */
+        Unsaved: components["schemas"]["RecordsRefused"] | components["schemas"]["Failure"];
         /** @description Why an update did not work, in the words of the program that updates. */
         UpdateProblem: {
             /** @description A word for programs. */
@@ -2312,12 +3153,16 @@ export interface components {
             updating: boolean;
         };
         Workspace: {
+            /** @description By its ISO code, such as `EUR`. */
+            currency: string;
             /** @description The account's current stay in this workspace. Rejoining issues another. */
             membership_id: string;
             name: string;
             /** @description The ID of its picture, or nothing while it has none. */
             picture?: string | null;
             role: components["schemas"]["Role"];
+            /** @description By its name in the IANA database, such as `Europe/Prague`. Its days are those of filters. */
+            time_zone: string;
             workspace_id: string;
         };
         /**
@@ -5688,6 +6533,120 @@ export interface operations {
             };
         };
     };
+    getCrmSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceContext"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrmSettings"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    changeCrmSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeCrmSettings"];
+            };
+        };
+        responses: {
+            /** @description The CRM has the requested settings. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for the Owner and Admins. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
     deleteWorkspace: {
         parameters: {
             query?: never;
@@ -6167,7 +7126,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Members, for the Owner and Admins. */
+            /** @description Everyone in the workspace, for its members. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -6556,6 +7515,621 @@ export interface operations {
             };
         };
     };
+    eraseRecords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EraseRecords"];
+            };
+        };
+        responses: {
+            /** @description What this operation erased, also when it is repeated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErasedRecords"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Nothing was erased. `problems` names those that are not in the trash, or the operation ID already stands for something else. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Unsaved"];
+                };
+            };
+            /** @description The outcome is unknown. Repeat the same operation. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    describeFields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DescribeFields"];
+            };
+        };
+        responses: {
+            /** @description In the order in which people read them. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldDescriptions"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The page is from an earlier version of the server. Load it again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    recordHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadHistory"];
+            };
+        };
+        responses: {
+            /** @description The newest changes, or those before the cursor. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordHistory"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The page is from an earlier version of the server. Load it again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    listRecordIds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListRecords"];
+            };
+        };
+        responses: {
+            /** @description Up to 10,000 IDs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordIds"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The page is from an earlier version of the server. Load it again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    listRecords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListRecords"];
+            };
+        };
+        responses: {
+            /** @description The first rows, or those after the cursor, with the number of all. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The page is from an earlier version of the server. Load it again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    readRecords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadRecords"];
+            };
+        };
+        responses: {
+            /** @description Those that are there. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Records"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The page is from an earlier version of the server. Load it again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    saveRecords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveRecords"];
+            };
+        };
+        responses: {
+            /** @description What this operation did, also when it is repeated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedRecords"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Nothing was saved. `problems` names everything that does not fit, or the operation ID already stands for something else. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Unsaved"];
+                };
+            };
+            /** @description The outcome is unknown. Repeat the same operation. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    findSimilar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FindSimilar"];
+            };
+        };
+        responses: {
+            /** @description Those that are like somebody. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimilarRecords"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The page is from an earlier version of the server. Load it again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    undoRecords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UndoRecords"];
+            };
+        };
+        responses: {
+            /** @description What this undo did until now. Repeat it while `left` is not 0. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UndoneRecords"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description No change and no run has this ID. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The operation ID already stands for something else. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The outcome is unknown. Repeat the same operation. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
     renameWorkspace: {
         parameters: {
             query?: never;
@@ -6623,6 +8197,80 @@ export interface operations {
                 };
             };
             /** @description The outcome is unknown. Repeat the same operation. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    changeWorkspaceSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeSettings"];
+            };
+        };
+        responses: {
+            /** @description The workspace has the requested settings. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for the Owner and Admins. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Someone else changed one of them. Read the workspace again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
             503: {
                 headers: {
                     [name: string]: unknown;

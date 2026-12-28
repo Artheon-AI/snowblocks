@@ -1,0 +1,493 @@
+//! The same for records, which many save at once instead of taking turns.
+//!
+//! After a change to `src/records/save.rs`, take away what it changed and watch this fail: the
+//! locks on the session, the membership, the records and the operation, the statement that looks
+//! again after the wait, the comparison with what was seen, the order of the addresses, and that
+//! companies are locked before contacts.
+use uuid::Uuid;
+
+use super::*;
+use crate::crm::KINDS;
+use crate::records::{SaveRecords, Saved, Unsaved, save};
+
+/// Everybody writes to these few contacts and companies, and wants these few addresses for them.
+const CONTACTS: usize = 4;
+const COMPANIES: usize = 3;
+const ADDRESSES: usize = 6;
+
+/// All but `Want`.
+const WHAT_IS_SAVED: usize = 6;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum What {
+    Add,
+    /// No two of these fit together, so one that missed another is refused.
+    Rename,
+    RenameAll,
+    /// An address goes from whoever has it to somebody else.
+    Move,
+    /// A new one that wants several addresses which the others have. It holds no contact, so only
+    /// the order of the addresses keeps two of these from waiting for each other. It is always
+    /// refused in the end, or it would keep them.
+    Want,
+    /// A new contact of a company that nobody has yet. Others add theirs at the same moment, and
+    /// all of them get one company.
+    Bring,
+    /// Two companies get another name, and two contacts leave one of them or join it.
+    Join,
+}
+const WHATS: [What; 9] = [
+    What::Rename,
+    What::Bring,
+    What::Move,
+    What::Join,
+    What::RenameAll,
+    What::Bring,
+    What::Add,
+    What::Move,
+    What::Want,
+];
+
+pub(in crate::database_tests) struct Order {
+    id: String,
+    what: What,
+    records: Value,
+}
+
+/// What everybody writes to.
+pub(in crate::database_tests) struct Shared {
+    contacts: Vec<Uuid>,
+    companies: Vec<Uuid>,
+}
+
+fn edit(contact: Uuid, edits: &Value) -> Value {
+    json!({ "kind": "contact", "id": contact.to_string(), "edit": edits })
+}
+
+/// Other names for two companies, and the way in or out of the first one for two contacts.
+async fn joins(db: &Database, workspace: Uuid, shared: &Shared, at: usize, id: &str) -> Vec<Value> {
+    let company = shared.companies[at % COMPANIES];
+    let names = sqlx::query!(
+        "SELECT id, name FROM companies WHERE workspace_id = $1 AND id = ANY($2)",
+        workspace,
+        &[company, shared.companies[(at + 1) % COMPANIES]],
+    )
+    .fetch_all(db.pool().unwrap())
+    .await
+    .unwrap();
+    let mut records: Vec<_> = names
+        .iter()
+        .map(|one| {
+            json!({ "kind": "company", "id": one.id, "edit": [
+                { "field": "name", "saw": one.name, "want": id },
+            ] })
+        })
+        .collect();
+    for contact in [at % CONTACTS, (at + 1) % CONTACTS].map(|at| shared.contacts[at]) {
+        let there = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT FROM contact_companies WHERE workspace_id = $1
+                AND contact_id = $2 AND company_id = $3) AS "there!""#,
+            workspace,
+            contact,
+            company,
+        )
+        .fetch_one(db.pool().unwrap())
+        .await
+        .unwrap();
+        let link = json!({ "id": company });
+        records.push(edit(
+            contact,
+            &if there {
+                json!([{ "field": "companies", "saw": link }])
+            } else {
+                json!([{ "field": "companies", "want": link }])
+            },
+        ));
+    }
+    records
+}
+
+impl Order {
+    /// Look at what is there now and ask for a change to it. Others may be faster.
+    pub(in crate::database_tests) async fn next(
+        db: &Database,
+        workspace: Uuid,
+        shared: &Shared,
+        at: usize,
+        id: String,
+    ) -> Self {
+        let now = sqlx::query!(
+            "SELECT c.id, c.first_name, c.last_name,
+                ARRAY(SELECT i.key FROM identities i
+                    WHERE i.workspace_id = c.workspace_id AND i.contact_id = c.id) AS keys
+            FROM contacts c WHERE c.workspace_id = $1 AND c.id = ANY($2)",
+            workspace,
+            &shared.contacts,
+        )
+        .fetch_all(db.pool().unwrap())
+        .await
+        .unwrap();
+        let what = WHATS[at % WHATS.len()];
+        let wanted = |at: usize| format!("shared-{}@x.example", at % ADDRESSES);
+        let address = wanted(at);
+        let mut records = match what {
+            What::Add => vec![json!({ "kind": "contact", "add": {
+                "first_name": id, "emails": [format!("{id}@x.example")], "companies": [],
+            } })],
+            What::Rename => vec![edit(
+                now[0].id,
+                &json!([{ "field": "first_name", "saw": now[0].first_name, "want": id }]),
+            )],
+            What::RenameAll => now
+                .iter()
+                .map(|one| {
+                    let last = json!({ "field": "last_name", "saw": one.last_name, "want": id });
+                    edit(one.id, &json!([last]))
+                })
+                .collect(),
+            What::Move => {
+                let has = |keys: &Option<Vec<String>>| {
+                    keys.as_ref().is_some_and(|keys| keys.contains(&address))
+                };
+                let holder = now.iter().position(|one| has(&one.keys));
+                let to = holder.map_or(at, |holder| holder + 1 + at % (CONTACTS - 1)) % CONTACTS;
+                let wants = json!([{ "field": "emails", "want": address }]);
+                let mut records = vec![edit(now[to].id, &wants)];
+                records.extend(holder.map(|holder| {
+                    let gone = json!([{ "field": "emails", "saw": address }]);
+                    edit(now[holder].id, &gone)
+                }));
+                records
+            }
+            What::Want => {
+                let emails: Vec<_> = (0..ADDRESSES / 2).map(|more| wanted(at + more)).collect();
+                vec![json!({ "kind": "contact", "add": { "shoe_size": 38, "emails": emails } })]
+            }
+            What::Bring => vec![json!({ "kind": "contact", "add": {
+                "first_name": id, "emails": [format!("{id}@new-{}.example", at / WHATS.len())],
+            } })],
+            What::Join => joins(db, workspace, shared, at, &id).await,
+        };
+        // No two in the same order.
+        let by = at % records.len();
+        records.rotate_left(by);
+        if at.is_multiple_of(2) {
+            records.reverse();
+        }
+        Self {
+            id,
+            what,
+            records: records.into(),
+        }
+    }
+
+    pub(in crate::database_tests) async fn send(
+        &self,
+        db: &Database,
+        who: &Person,
+    ) -> Result<Saved, Unsaved> {
+        let body = json!({ "operation_id": self.id, "records": self.records });
+        let request: SaveRecords = who.asks(body);
+        save(db, KINDS, request, &who.token, &who.context.workspace_id).await
+    }
+}
+
+struct Office {
+    business: Business,
+    shared: Shared,
+}
+
+/// The contacts and companies that everybody writes to.
+pub(in crate::database_tests) async fn shared(db: &Database, owner: &Person) -> Shared {
+    let add = json!({ "kind": "contact", "add": { "first_name": "start", "last_name": "start" } });
+    let company = json!({ "kind": "company", "add": { "name": "start" } });
+    let mut records = vec![add; CONTACTS];
+    records.extend(vec![company; COMPANIES]);
+    let start = Order {
+        id: "start".to_owned(),
+        what: What::Add,
+        records: records.into(),
+    };
+    let saved = start.send(db, owner).await.unwrap();
+    let (contacts, companies) = saved.records.split_at(CONTACTS);
+    let [contacts, companies] =
+        [contacts, companies].map(|all| all.iter().map(|one| one.id).collect());
+    Shared {
+        contacts,
+        companies,
+    }
+}
+
+impl Office {
+    async fn open(db: &Database) -> Self {
+        let business = Business::start(db).await;
+        Self {
+            shared: shared(db, &business.owner).await,
+            business,
+        }
+    }
+
+    async fn saved_by_admin(&self, db: &Database) -> i64 {
+        sqlx::query_scalar!(
+            r#"SELECT count(*) AS "count!" FROM record_changes
+            WHERE workspace_id = $1 AND account_id = $2"#,
+            self.business.workspace,
+            self.business.admin.account,
+        )
+        .fetch_one(db.pool().unwrap())
+        .await
+        .unwrap()
+    }
+}
+
+type Told = (Order, Vec<Saved>);
+
+/// Send each save twice at once, and give up on some of them at some moment.
+async fn write(
+    writer: usize,
+    office: Arc<Office>,
+    db: Database,
+    stop: Arc<AtomicBool>,
+    cut_off: Arc<AtomicUsize>,
+) -> Vec<Told> {
+    let who = if writer.is_multiple_of(3) {
+        &office.business.owner
+    } else {
+        &office.business.admin
+    };
+    let mut wrote = Vec::new();
+    for i in 0.. {
+        if stop.load(Relaxed) {
+            break;
+        }
+        let order = Order::next(
+            &db,
+            office.business.workspace,
+            &office.shared,
+            i + writer,
+            format!("{writer}-{i}"),
+        )
+        .await;
+        let moment = if i.is_multiple_of(4) {
+            Duration::from_micros((i as u64 * 97 + writer as u64 * 131) % 2500)
+        } else {
+            Duration::from_secs(60)
+        };
+        let (once, again) =
+            tokio::join!(timeout(moment, order.send(&db, who)), order.send(&db, who));
+        if once.is_err() {
+            cut_off.fetch_add(1, Relaxed);
+        }
+        let answers: Vec<_> = once.into_iter().chain([again]).collect();
+        // Two that wait for each other show here, because PostgreSQL ends one of them.
+        let failed = |one: &&Result<Saved, Unsaved>| {
+            matches!(one, Err(Unsaved::Failed(failure))
+                if !matches!(failure, Failure::Unauthorized | Failure::Forbidden))
+        };
+        assert_eq!(answers.iter().find(failed), None, "{:?}", order.what);
+        // What did not fit the first time can fit the second time only for an address.
+        if order.what != What::Move && answers.iter().any(Result::is_ok) {
+            let refused = |one: &&Result<Saved, Unsaved>| matches!(one, Err(Unsaved::Refused(_)));
+            assert_eq!(answers.iter().find(refused), None, "The repeat was refused");
+        }
+        wrote.push((order, answers.into_iter().flatten().collect()));
+    }
+    wrote
+}
+
+/// Look at the records and their history in one statement, again and again.
+async fn read(db: Database, office: Arc<Office>, stop: Arc<AtomicBool>) -> usize {
+    let mut reads = 0;
+    while !stop.load(Relaxed) {
+        let seen = sqlx::query!(
+            r#"WITH told AS (SELECT * FROM changed_records WHERE workspace_id = $1),
+                -- The last change to each field. An address is a field of its own.
+                last AS (SELECT DISTINCT ON (record_id, field, key) *
+                    FROM (SELECT t.record_id, t.revision, f.*, CASE f.field WHEN 'emails'
+                            THEN coalesce(f.before, f.after) WHEN 'companies'
+                            THEN coalesce(f.before, f.after)::jsonb->>'id' ELSE '' END AS key
+                        FROM told t, jsonb_to_recordset(t.fields)
+                            AS f (field text, before text, after text)) each
+                    ORDER BY record_id, field, key, revision DESC),
+                contact AS (SELECT * FROM contacts WHERE workspace_id = $1),
+                company AS (SELECT * FROM companies WHERE workspace_id = $1),
+                link AS (SELECT * FROM contact_companies WHERE workspace_id = $1),
+                address AS (SELECT * FROM identities WHERE workspace_id = $1)
+            SELECT (SELECT revision FROM record_revisions WHERE workspace_id = $1) AS "revision!",
+                (SELECT count(*) FROM record_changes WHERE workspace_id = $1) AS "changes!",
+                (SELECT max(revision) FROM record_changes WHERE workspace_id = $1) AS "last!",
+                (SELECT count(*) FROM contact) + (SELECT count(*) FROM company) AS "records!",
+                (SELECT count(*) FROM told WHERE what = 'added') AS "added!",
+                ARRAY(SELECT c.id FROM (SELECT id, version FROM contact
+                        UNION ALL SELECT id, version FROM company) c
+                    JOIN told t ON t.record_id = c.id
+                    GROUP BY c.id, c.version HAVING c.version <> count(*)) AS "versions!",
+                ARRAY(SELECT concat_ws(' ', last.field, last.key, last.after)
+                    FROM last LEFT JOIN contact c ON c.id = last.record_id
+                    LEFT JOIN company o ON o.id = last.record_id
+                    WHERE last.after IS DISTINCT FROM CASE last.field
+                        WHEN 'name' THEN o.name
+                        WHEN 'main_company' THEN c.main_company::text
+                        WHEN 'companies' THEN (SELECT jsonb_build_object('id', l.company_id)::text
+                            FROM link l WHERE l.contact_id = c.id AND l.company_id::text = last.key)
+                        WHEN 'first_name' THEN c.first_name
+                        WHEN 'last_name' THEN c.last_name
+                        WHEN 'main_email' THEN c.main_email
+                        ELSE (SELECT a.written FROM address a
+                            WHERE a.key = last.key AND a.contact_id = c.id) END) AS "values!",
+                -- The main address is one of those that the contact has.
+                ARRAY(SELECT c.id FROM contact c WHERE c.main_email IS DISTINCT FROM
+                    (SELECT max(a.key) FILTER (WHERE a.key = c.main_email OR c.main_email IS NULL)
+                        FROM address a WHERE a.contact_id = c.id)) AS "main!",
+                ARRAY(SELECT c.id FROM contact c WHERE c.main_company IS NULL
+                    AND EXISTS (SELECT FROM link l WHERE l.contact_id = c.id)
+                    OR c.main_company IS NOT NULL AND NOT EXISTS (SELECT FROM link l
+                        WHERE l.contact_id = c.id AND l.company_id = c.main_company))
+                    AS "main_company!",
+                -- Whoever has an address at a new company is linked to the one that has its domain.
+                ARRAY(SELECT c.id FROM contact c WHERE c.main_email LIKE '%@new-%' AND NOT EXISTS
+                    (SELECT FROM link l JOIN address a ON a.company_id = l.company_id
+                        WHERE l.contact_id = c.id AND a.type = 'domain'
+                            AND a.key = split_part(c.main_email, '@', 2))) AS "strangers!",
+                -- Each of them was brought along once, and nobody has a domain that no company got.
+                (SELECT count(*) FROM company) - (SELECT count(*) FROM address
+                    WHERE type = 'domain') AS "nameless!""#,
+            office.business.workspace,
+        )
+        .fetch_one(db.pool().unwrap())
+        .await
+        .unwrap();
+        let at = seen.revision;
+        assert_eq!(
+            [seen.changes, seen.last],
+            [at; 2],
+            "The history does not match its revision"
+        );
+        assert_eq!(seen.records, seen.added, "Records at {at}");
+        assert!(
+            seen.versions.is_empty(),
+            "Versions at {at}: {:?}",
+            seen.versions
+        );
+        assert!(seen.values.is_empty(), "Values at {at}: {:?}", seen.values);
+        assert!(
+            seen.main.is_empty(),
+            "Main addresses at {at}: {:?}",
+            seen.main
+        );
+        assert!(seen.main_company.is_empty(), "Main companies at {at}");
+        assert!(seen.strangers.is_empty(), "Without their company at {at}");
+        assert_eq!(
+            usize::try_from(seen.nameless).unwrap(),
+            COMPANIES,
+            "Companies at {at}"
+        );
+        reads += 1;
+        sleep(Duration::from_millis(1)).await;
+    }
+    reads
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn no_change_to_a_contact_is_lost_or_saved_after_access_ended() {
+    let (db, more, side) = tokio::join!(connect(), connect(), connect());
+    let office = Arc::new(Office::open(&side).await);
+    let stop = Arc::new(AtomicBool::new(false));
+    let cut_off = Arc::new(AtomicUsize::new(0));
+    let mut writers = JoinSet::new();
+    for writer in 0..WRITERS {
+        writers.spawn(write(
+            writer,
+            office.clone(),
+            if writer.is_multiple_of(2) { &db } else { &more }.clone(),
+            stop.clone(),
+            cut_off.clone(),
+        ));
+    }
+    let reader = tokio::spawn(read(side.clone(), office.clone(), stop.clone()));
+    let mut late: HashMap<Ending, i64> = HashMap::new();
+    for how in ENDINGS.into_iter().cycle().take(ROUNDS) {
+        sleep(Duration::from_millis(15)).await;
+        end(&side, &office.business, how).await;
+        let saved = office.saved_by_admin(&side).await;
+        // Long enough for everything that was on its way.
+        sleep(Duration::from_millis(12)).await;
+        *late.entry(how).or_default() += office.saved_by_admin(&side).await - saved;
+        let_back_in(&side, &office.business.admin).await;
+    }
+    stop.store(true, Relaxed);
+    let wrote: Vec<Told> = writers.join_all().await.into_iter().flatten().collect();
+    assert!(reader.await.unwrap() > ROUNDS);
+    late.retain(|_, count| *count != 0);
+    assert!(late.is_empty(), "Saved after access ended: {late:?}");
+
+    // Each change was made from what the one before it left, and from what its writer saw.
+    let orders: HashMap<_, _> = wrote.iter().map(|(order, _)| (&*order.id, order)).collect();
+    let history = sqlx::query!(
+        r#"SELECT c.operation_id, c.revision, r.place, r.record_id, r.fields
+        FROM record_changes c JOIN changed_records r USING (workspace_id, revision)
+        WHERE c.workspace_id = $1 ORDER BY c.revision, r.place"#,
+        office.business.workspace,
+    )
+    .fetch_all(side.pool().unwrap())
+    .await
+    .unwrap();
+    let mut saved: HashMap<String, i64> = HashMap::new();
+    let mut now: HashMap<(Uuid, String), Value> = HashMap::new();
+    for change in history {
+        let asked = orders.get(&*change.operation_id).map(|order| {
+            let place = usize::try_from(change.place).unwrap();
+            // What a new contact brought along stands behind it.
+            order.records.get(place)?["edit"].as_array().cloned()
+        });
+        let asked = asked.flatten().unwrap_or_default();
+        for field in change.fields.iter().flat_map(|all| all.as_array().unwrap()) {
+            let name = field["field"].as_str().unwrap();
+            let single = !["emails", "companies"].contains(&name);
+            if single {
+                let before =
+                    now.insert((change.record_id, name.to_owned()), field["after"].clone());
+                let before = before.unwrap_or_else(|| field["before"].clone());
+                assert_eq!(field["before"], before, "A change to {name} was lost");
+            }
+            let saw = asked.iter().find(|edit| single && edit["field"] == name);
+            if let Some(edit) = saw {
+                assert_eq!(
+                    edit["saw"], field["before"],
+                    "{name} was not what its writer saw"
+                );
+            }
+        }
+        saved.insert(change.operation_id, change.revision);
+    }
+    let mut whats: HashMap<What, usize> = HashMap::new();
+    let mut answers = 0;
+    for (order, told) in &wrote {
+        // A save that changed nothing left nothing, so its repeat is judged anew.
+        let told: Vec<_> = told.iter().filter(|one| one.revision.is_some()).collect();
+        assert!(
+            told.windows(2).all(|two| two[0] == two[1]),
+            "Two answers to {}",
+            order.id
+        );
+        for one in &told {
+            assert_eq!(one.revision.as_ref(), saved.get(&order.id), "{}", order.id);
+        }
+        answers += told.len();
+        if order.what != What::Want {
+            *whats.entry(order.what).or_default() += usize::from(saved.contains_key(&order.id));
+        }
+    }
+    let cut_off = cut_off.load(Relaxed);
+    println!(
+        "{} saved ({whats:?}), {answers} answers, {cut_off} cut off",
+        saved.len()
+    );
+    // It was a race: a lot of each was saved, repeated and cut off.
+    assert!(
+        whats.len() == WHAT_IS_SAVED && whats.values().all(|count| *count > OF_EACH),
+        "{whats:?}"
+    );
+    assert!(answers > saved.len() && cut_off > WRITERS);
+}

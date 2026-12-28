@@ -7,7 +7,8 @@ import { takeTurn } from "./queue";
 
 // What needs a disposable PostgreSQL with the schema of this checkout:
 //   prepare   writes what SQLx learned about each query to apps/server/.sqlx
-//   check     does the same elsewhere and compares, so that nothing stale or left over stays
+//   check     does the same elsewhere and compares, so that nothing stale or left over stays, and
+//             restores a copy of the schema
 //   test      runs the database tests of the server
 
 const saved = path.resolve("apps/server/.sqlx");
@@ -87,8 +88,22 @@ async function prepare() {
   for (const [name, text] of queries) await Bun.write(path.join(saved, name), text);
   console.log(`Saved ${String(queries.size)} queries. Commit apps/server/.sqlx.`);
 }
+/** An operator only learns that a copy cannot be restored when they need it. */
+function restores() {
+  database.sql("CREATE DATABASE restored");
+  try {
+    database.sql(database.dump("--schema-only"), "restored");
+  } catch (error) {
+    throw new Error(
+      "No copy of the database could be restored. If a column or an index needs a function that " +
+        "calls another one of ours, write both with RETURN and not as a text in quotes, so that " +
+        `PostgreSQL knows what comes first.\n${error instanceof Error ? error.message : ""}`,
+    );
+  }
+}
 async function check() {
   const [now, then] = [await describe(), read(saved)];
+  restores();
   const problems = [
     ...[...now].filter(([name]) => !then.has(name)).map(([name]) => `${name} is missing`),
     ...[...then].filter(([name]) => !now.has(name)).map(([name]) => `${name} is left over`),

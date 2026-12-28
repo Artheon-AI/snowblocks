@@ -267,6 +267,45 @@ export async function checkSeed(a: Postgres, b: Postgres) {
     ["Tidewell"],
   );
 
+  // Both workspaces know a few people and companies. Two people and the agent of Nora changed them.
+  type Known = { id: string; name: string; emails?: string[]; companies?: unknown[] };
+  const records = async (kind: string, workspace: string, person: string) =>
+    (
+      await done<{ records: Known[] }>([
+        ...["record", "list", kind, "-w", workspace, "--as", person],
+      ])
+    ).records;
+  assert((await records("contact", "Oatfield Bakery", "nora")).length);
+  assert((await records("company", "Oatfield Bakery", "nora")).length);
+  const contacts = await records("contact", "Tidewell", "mia");
+  assert(
+    contacts.some(({ name }) => name === "Jiří Dvořák"),
+    "Nobody has accents",
+  );
+  assert(
+    contacts.some(({ emails = [] }) => emails.length > 1),
+    "Nobody has several addresses",
+  );
+  assert(
+    contacts.some(({ companies = [] }) => companies.length > 1),
+    "Nobody works at several companies",
+  );
+  const by = new Set<string>();
+  for (const { id } of [...contacts, ...(await records("company", "Tidewell", "mia"))]) {
+    const history = await done<{ entries: { person: { username: string }; agent?: string }[] }>([
+      ...["record", "history", id, "-w", "Tidewell", "--as", "mia"],
+    ]);
+    for (const { agent, person } of history.entries) by.add(agent ?? person.username);
+  }
+  assert.deepEqual([...by].sort(), ["Claude Code (snowblocks)", "felix", "nora"]);
+  const trash = await done<{ records: Known[] }>([
+    ...["record", "list", "contact", "--trash", "-w", "Tidewell", "--as", "mia"],
+  ]);
+  assert.deepEqual(
+    trash.records.map(({ name }) => name),
+    ["Jirka Dvořák"],
+  );
+
   // Adam signs in with both of his names, as in a browser.
   const { instance_id } = await readiness(url);
   for (const username of ["adam", "adam@artheon.ai"])

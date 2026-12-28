@@ -1,0 +1,324 @@
+//! What one kind of record brings along: its fields, the rules between them and the SQL of its own
+//! tables. `src/crm/contacts.rs` is the example to copy.
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+use std::pin::Pin;
+
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use super::field::{Description, Type, find as described};
+use crate::platform::Failure;
+
+/// How a kind gives the names of `these` to `alike`, for `jsonb_to_recordset`.
+pub(crate) fn named(kind: &dyn Kind, these: &[Loaded], links: &str) -> Value {
+    let all = these.iter().enumerate().map(|(at, one)| {
+        let links = one.fields.keys().filter(|field| field.name == links);
+        let links: Vec<_> = links.map(|field| field.key.as_str()).collect();
+        json!({ "at": at, "id": one.id, "name": kind.title(&one.fields), "links": links })
+    });
+    all.collect()
+}
+
+/// Every kind that this server has, in the order in which their records are locked. One that
+/// others link to stands before them.
+pub(crate) type Kinds = &'static [&'static dyn Kind];
+
+pub(crate) type Pending<'a, T> = Pin<Box<dyn Future<Output = Result<T, Failure>> + Send + 'a>>;
+
+/// One thing that a record says.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Field {
+    pub(crate) name: Cow<'static, str>,
+    /// Which one, for a field that a record has several of, such as an address. Each is changed by
+    /// itself and found by this. Empty for a field that it has once.
+    pub(crate) key: String,
+}
+
+impl Field {
+    pub(crate) const fn once(name: &'static str) -> Self {
+        Self {
+            name: Cow::Borrowed(name),
+            key: String::new(),
+        }
+    }
+
+    /// Whether a record can have several of it.
+    pub(super) const fn repeats(&self) -> bool {
+        !self.key.is_empty()
+    }
+}
+
+/// How the key of a field begins that a team added.
+const OWN: &str = "own.";
+
+/// Everything that a record says. What it does not say is not in it.
+pub(crate) type Fields = BTreeMap<Field, Value>;
+
+/// The text in a field that a record has once. Empty if it says nothing.
+pub(crate) fn said<'a>(fields: &'a Fields, field: &Field) -> &'a str {
+    fields
+        .get(field)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+}
+
+/// A value that this field cannot have, or a field that the kind does not have.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Invalid;
+
+/// A record as it is saved.
+#[derive(Clone, Debug)]
+pub(crate) struct Loaded {
+    pub(crate) id: Uuid,
+    /// How often it was saved, from 1.
+    pub(crate) version: i64,
+    /// When it went to the trash. None for one that is not there.
+    pub(crate) trashed_at: Option<String>,
+    pub(crate) fields: Fields,
+}
+
+/// A record as the function of its kind in the migration gives it. Several values of one field are
+/// a list of keys with their values, and a main one is the key of its value.
+#[derive(Debug, Deserialize)]
+pub(crate) struct Row {
+    id: Uuid,
+    version: i64,
+    trashed_at: Option<String>,
+    fields: Map<String, Value>,
+}
+
+impl Row {
+    pub(super) const fn id(&self) -> Uuid {
+        self.id
+    }
+
+    /// `fields` are those of its kind.
+    pub(crate) fn loaded(self, fields: &[Description]) -> Loaded {
+        let (mut all, mut mains) = (Fields::new(), Vec::new());
+        for (name, value) in self.fields {
+            let of = described(fields, &name).map(|one| &one.is);
+            match (of, value) {
+                (Some(Type::MainOf(of)), key) => mains.push((name, *of, key)),
+                (_, Value::Array(several)) => {
+                    all.extend(several.into_iter().filter_map(|mut one| {
+                        let key = one[0].as_str()?.to_owned();
+                        let name = name.clone().into();
+                        Some((Field { name, key }, one[1].take()))
+                    }));
+                }
+                (_, value) => {
+                    let (name, key) = (name.into(), String::new());
+                    all.insert(Field { name, key }, value);
+                }
+            }
+        }
+        for (name, of, key) in mains {
+            let key = key.as_str().unwrap_or_default().to_owned();
+            let place = Field {
+                name: of.into(),
+                key,
+            };
+            let main = all.get(&place).zip(described(fields, of));
+            if let Some(value) = main.map(|(value, of)| of.is.called(value)) {
+                let (name, key) = (name.into(), String::new());
+                all.insert(Field { name, key }, value);
+            }
+        }
+        Loaded {
+            id: self.id,
+            version: self.version,
+            trashed_at: self.trashed_at,
+            fields: all,
+        }
+    }
+}
+
+impl Loaded {
+    /// The columns of its table, for `jsonb_to_recordset`. What it has several of is not in it, and
+    /// what the fields of a team say is together in `own`. `search` is what a search looks in.
+    pub(crate) fn columns(&self, fields: &[Description]) -> Value {
+        let (mut row, mut own) = (Map::new(), Map::new());
+        row.insert("id".to_owned(), self.id.to_string().into());
+        row.insert("version".to_owned(), self.version.into());
+        row.insert("trashed_at".to_owned(), self.trashed_at.clone().into());
+        for (field, value) in self.fields.iter().filter(|(field, _)| !field.repeats()) {
+            if let Some(key) = field.name.strip_prefix(OWN) {
+                own.insert(key.to_owned(), value.clone());
+                continue;
+            }
+            let of = described(fields, &field.name);
+            let main = of.and_then(|of| of.key_of_main(fields, value));
+            row.insert(
+                field.name.to_string(),
+                main.map_or_else(|| value.clone(), Into::into),
+            );
+        }
+        row.insert("own".to_owned(), own.into());
+        let sought = self.fields.iter().filter_map(|(field, value)| {
+            described(fields, &field.name).and_then(|of| of.sought(field, value))
+        });
+        let search = sought.collect::<Vec<_>>().join(" ");
+        row.insert("search".to_owned(), search.into());
+        row.into()
+    }
+}
+
+/// The table of a kind. It has the columns `workspace_id`, `id`, `name`, `trashed_at` and `search`.
+pub(crate) struct Table {
+    pub(crate) name: &'static str,
+    /// The function in the migration that makes a `Row` of one of them.
+    pub(crate) row: &'static str,
+    /// Which other records a search looks in.
+    pub(crate) beside: &'static [Beside],
+}
+
+/// Another kind with which a record is found, such as the company of a contact.
+pub(crate) struct Beside {
+    pub(crate) kind: &'static str,
+    /// Finds the IDs of the records whose other one matches. It ends where the condition for that
+    /// one comes, and `$1` is the workspace.
+    pub(crate) ids: &'static str,
+    /// The text of the other one for the search.
+    pub(crate) search: &'static str,
+}
+
+pub(crate) trait Kind: Sync {
+    /// Such as `contact`.
+    fn name(&self) -> &'static str;
+
+    /// Where a list finds its records.
+    fn table(&self) -> Table;
+
+    /// Its fields, in the order in which people read them.
+    fn fields(&self) -> &'static [Description];
+
+    /// Apply the rules that only this kind has, after a change and before those of `field.rs`.
+    /// `before` is empty for a new record. Names the fields that do not fit.
+    fn settle(&self, before: &Fields, after: &mut Fields) -> Vec<&'static str>;
+
+    /// What a record is called.
+    fn title(&self, fields: &Fields) -> String;
+
+    /// Hold these records until the save ends, in the order of their IDs, with
+    /// `FOR NO KEY UPDATE`. Anything stronger blocks whoever links to one of them.
+    fn lock<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        ids: &'a [Uuid],
+    ) -> Pending<'a, ()>;
+
+    /// Those of these records that are there, also in the trash.
+    fn load<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        ids: &'a [Uuid],
+    ) -> Pending<'a, Vec<Loaded>>;
+
+    /// Write these records and where they link to, sorted by ID. The one with version 1 is new.
+    /// The engine writes `identities` itself.
+    fn write<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        records: &'a [&'a Loaded],
+    ) -> Pending<'a, ()>;
+
+    /// Other records whose entries are in the timeline of this one as well, such as the contacts of
+    /// a company.
+    fn joined<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _id: Uuid,
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// Those that may be the same as one of `these` because of their name. Of each it gives up to
+    /// `limit` others, with the place of that one. Those in the trash come last, and before the others
+    /// those whose name is the very same.
+    fn alike<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        these: &'a [Loaded],
+        limit: i64,
+    ) -> Pending<'a, Vec<(usize, Uuid)>>;
+
+    /// Remove these for good, with everything that is in tables of its own.
+    fn erase<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        ids: &'a [Uuid],
+    ) -> Pending<'a, ()>;
+
+    /// Up to `limit` that have been in the trash for 30 days, each with its workspace and since
+    /// when. Those of one workspace stand together. `except` names workspaces to leave out.
+    fn due<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        except: &'a [Uuid],
+        limit: i64,
+    ) -> Pending<'a, Vec<(Uuid, Uuid, String)>>;
+
+    /// Those of this kind outside the trash that link to one of `these`, each with that one. Empty
+    /// for a kind without links.
+    fn linked_to<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _these: &'a [Uuid],
+    ) -> Pending<'a, Vec<(Uuid, Uuid)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// Those of this kind that link to one of these, which are about to be erased. It holds them so
+    /// that nobody links to them any more. Empty for a kind without links.
+    fn left_by<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _gone: &'a [Uuid],
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// Empty the main link of those of `these` that have one of `gone` there. Gives each of them
+    /// with what it was.
+    fn let_go<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _these: &'a [Uuid],
+        _gone: &'a [Uuid],
+    ) -> Pending<'a, Vec<(Uuid, Uuid)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// What a new record of this kind says that somebody brings along, because their email address
+    /// has this domain, which the engine adds. `by` is what they say themselves. None for a kind
+    /// that nobody brings along.
+    fn brought(&self, _domain: &str, _by: &Fields) -> Option<Fields> {
+        None
+    }
+
+    /// Whether this workspace wants that.
+    fn is_brought<'a>(&'a self, _db: &'a mut PgConnection, _workspace: Uuid) -> Pending<'a, bool> {
+        Box::pin(async { Ok(false) })
+    }
+}
+
+/// The kind with this name.
+pub(super) fn find(kinds: Kinds, name: &str) -> Option<&'static dyn Kind> {
+    kinds.iter().find(|kind| kind.name() == name).copied()
+}
+
+pub(crate) fn names(kinds: Kinds) -> Vec<String> {
+    kinds.iter().map(|kind| kind.name().to_owned()).collect()
+}

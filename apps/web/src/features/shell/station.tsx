@@ -22,6 +22,10 @@ import { BlockSettings } from "@/features/blocks/block-settings";
 import { EditBlock } from "@/features/blocks/edit-block";
 import { UnsavedEdits } from "@/features/blocks/unsaved-edits";
 import { useBlocks } from "@/features/blocks/use-blocks";
+import { CrmPage, type Trails } from "@/features/crm/crm-page";
+import { CrmSettings } from "@/features/crm/crm-settings";
+import { kinds, recordKinds } from "@/features/crm/kinds";
+import { createViews } from "@/features/records/table/views";
 import type { Arrange } from "@/features/rail/arrange";
 import { FolderSettings } from "@/features/rail/folder-settings";
 import { Rail } from "@/features/rail/rail";
@@ -55,7 +59,7 @@ import { OwnerNotice } from "./owner-notice";
 import { PageList, ResizeHandle, ShowStart } from "./page-list";
 import { PhoneMenu } from "./phone-menu";
 import { PhoneTabs } from "./phone-tabs";
-import { help, sectionOf } from "./places";
+import { crm, help, sectionOf, type Section } from "./places";
 import { isQuestion, Questions } from "./questions";
 import { SearchWindow } from "./search-window";
 import { SettingsWindow, type SettingsPage } from "./settings-window";
@@ -107,7 +111,7 @@ export default function Station({
   useEffect(() => saveId("localStorage", lastKey, workspace_id), [lastKey, workspace_id]);
   const recheck = access.refresh;
   const list = useBlocks({
-    ...{ client, actor, workspace: access.current, device },
+    ...{ client, actor, workspace: access.current, device, kinds },
     ...{ signedOut, recheck, denied, reached },
   });
   // Said by the list and nothing else here, so that every view has the same name at once.
@@ -127,6 +131,8 @@ export default function Station({
   const renaming = useRenaming(list);
   const [before] = useState(() => device.current.places);
   const nav = useNavigation(actor, current, list, before);
+  const [trails] = useState<Trails>(() => new Map());
+  const [views] = useState(createViews);
   const home = nav.tab.place === "home";
   const block = blockIn(nav.tab.place);
   const starting = nav.tab.place === "start";
@@ -142,8 +148,8 @@ export default function Station({
   const sheet = useRef<HTMLDivElement>(null);
   const windows = useWindows(sheet);
   const { menu, windowName, visible, open, hide, openedBy, finalFocus } = windows;
-  /** Whether the menu of a phone also has the pages of the section. */
-  const [listed, setListed] = useState(false);
+  /** The section whose pages the menu of a phone also has. */
+  const [listed, setListed] = useState<Section>();
   const narrow = useNarrow();
   // A wider window shows both itself.
   if (visible && !narrow && (windowName === "menu" || windowName === "tabs")) hide();
@@ -152,7 +158,7 @@ export default function Station({
   const pick: typeof nav.go = (place, separate) => {
     hide();
     // The menu of a phone opens everything in the same tab.
-    nav.go(place, separate && !(visible && windowName === "menu"));
+    return nav.go(place, separate && !(visible && windowName === "menu"));
   };
   function search() {
     openedBy(document.activeElement);
@@ -272,9 +278,9 @@ export default function Station({
       <AccountMenu {...{ person, switcher, theme, pick, logOut, addresses }} shown={setInMenu} />
     ),
   };
-  const pageList = (
-    <PageList {...{ nav, pick }} section={help}>
-      {manages && !offered && <ShowStart show={() => pick("start")} />}
+  const pagesOf = (of: Section) => (
+    <PageList {...{ nav, pick }} section={of}>
+      {of === help && manages && !offered && <ShowStart show={() => pick("start")} />}
     </PageList>
   );
   useShortcuts({
@@ -315,7 +321,7 @@ export default function Station({
           {section && (
             <div className="hidden sm:flex">
               <div className="flex w-(--list-w) border-r border-hair" style={{ width: nav.width }}>
-                {pageList}
+                {pagesOf(section.section)}
               </div>
               <ResizeHandle nav={nav} />
             </div>
@@ -326,7 +332,7 @@ export default function Station({
               blocks={list.blocks}
               missing={missing}
               openMenu={() => {
-                setListed(!!section);
+                setListed(section?.section);
                 open("menu");
               }}
               openTabs={() => {
@@ -369,6 +375,7 @@ export default function Station({
                 add={rail.add}
                 name={current.name}
                 recent={nav.recent}
+                names={nav.names}
               />
             ) : starting ? (
               <StartPage
@@ -383,6 +390,8 @@ export default function Station({
                   open(how);
                 }}
               />
+            ) : section?.section === crm ? (
+              <CrmPage {...{ people, nav, trails, views }} records={list.records} />
             ) : (
               <HelpPage shortcuts={nav.tab.place === "shortcuts"} role={current.role} />
             )}
@@ -413,9 +422,9 @@ export default function Station({
             <PhoneMenu
               rail={rail}
               here={section?.section}
-              shown={listed}
-              show={setListed}
-              pages={pageList}
+              listed={listed}
+              list={setListed}
+              pages={listed && pagesOf(listed)}
               notice={takenOff}
               finalFocus={() => menu.current ?? sheet.current}
             />
@@ -458,6 +467,7 @@ export default function Station({
               finalFocus={asking ? false : finalFocus}
               agents={<AgentSettings {...{ client, actor, signedOut }} />}
               team={team(current)}
+              crm={<CrmSettings {...people} />}
               details={
                 <WorkspaceDetails
                   {...{ client, actor, signedOut, list, renaming }}
@@ -475,6 +485,10 @@ export default function Station({
               {...{ list, switcher, settings, pick, finalFocus }}
               add={rail.add}
               recent={nav.recent}
+              searchContacts={(search, newTab) => {
+                const tab = pick(recordKinds.contact.page, newTab);
+                views.ask(tab, "contact", { where: [], search });
+              }}
             />
           )}
         </Dialog.Portal>

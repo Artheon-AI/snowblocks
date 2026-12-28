@@ -455,7 +455,7 @@ mod tests {
         assert!(install.starts_with("Did you mean setup? "), "{install}");
         let add = next(&["add", "nora"]);
         assert!(
-            add.starts_with("Choose one of these: block add, admin add. "),
+            add.starts_with("Choose one of these: block add, record add, admin add. "),
             "{add}"
         );
     }

@@ -1,0 +1,444 @@
+//! A condition and an order as people write them, such as `status is Customer` and `name desc`.
+//! What a field can be asked comes from the instance, so a field of a team is one like every other.
+use serde_json::{Value, json};
+
+use super::names::all;
+use crate::outcome::Problem;
+use crate::text;
+
+/// The most conditions for one list, and the most letters in one text.
+pub(super) const MOST: usize = 20;
+pub(super) const LONGEST: usize = 200;
+const MOST_DAYS: u64 = 36_500;
+
+/// What the API calls an operator, and how people write it. The first way is in the examples.
+/// Each can have an `is` before it.
+const OPERATORS: &[(&str, &[&str])] = &[
+    ("contains", &["contains"]),
+    ("empty", &["is empty", "empty"]),
+    (
+        "filled",
+        &["is filled in", "filled in", "filled", "not empty"],
+    ),
+    ("is_not", &["is not", "is_not"]),
+    ("is", &["is"]),
+    ("more_than_ago", &["more than", "more_than_ago"]),
+    ("more_than", &["more than", "more_than"]),
+    ("less_than", &["less than", "less_than"]),
+    ("before", &["before"]),
+    ("after", &["after"]),
+    ("in_last", &["in the last", "in last", "in_last"]),
+];
+
+/// A condition whose field and operator are known. An option, a person or a record in it still goes
+/// by name.
+#[derive(Debug, PartialEq)]
+pub(super) struct Condition {
+    pub(super) field: Value,
+    pub(super) is: &'static str,
+    pub(super) value: Value,
+}
+
+/// What comes behind these words, if the text begins with them. Letter case makes no difference.
+fn behind<'a>(text: &'a str, words: &str) -> Option<&'a str> {
+    let (start, rest) = text.split_at_checked(words.len())?;
+    let ends = rest.is_empty() || rest.starts_with(char::is_whitespace);
+    (ends && start.to_lowercase() == words.to_lowercase()).then(|| rest.trim_start())
+}
+
+/// The same without this word at its end.
+fn before<'a>(text: &'a str, word: &str) -> Option<&'a str> {
+    let at = text.len().checked_sub(word.len())?;
+    let (rest, end) = text.split_at_checked(at)?;
+    let ends = rest.is_empty() || rest.ends_with(char::is_whitespace);
+    (ends && end.eq_ignore_ascii_case(word)).then(|| rest.trim_end())
+}
+
+/// The field with which a text begins, by its key or by what people call it, and the rest of it.
+fn named<'t>(kind: &str, fields: &[Value], given: &'t str) -> Result<(Value, &'t str), Problem> {
+    let mut found: Vec<(&Value, bool, &str)> = Vec::new();
+    for field in fields {
+        let key = behind(given, text(&field["field"])).map(|rest| (field, true, rest));
+        let label = behind(given, text(&field["name"])).map(|rest| (field, false, rest));
+        found.extend(key.or(label));
+    }
+    // The longest one is meant, and of two that are called the same the one with this key.
+    let best = found.iter().map(|(_, key, rest)| (rest.len(), !key)).min();
+    found.retain(|(_, key, rest)| Some((rest.len(), !key)) == best);
+    match found[..] {
+        [(field, _, rest)] => Ok((field.clone(), rest)),
+        [] => {
+            let message = format!("A {kind} has no field with this name.");
+            Err(Problem::new("no_field", message, "Take one of these.")
+                .with("choices", those(fields.iter())))
+        }
+        _ => {
+            let message = "More than one field is called that.";
+            let fields = found.iter().map(|(field, ..)| *field);
+            Err(
+                Problem::new("ambiguous_name", message, "Take one of these instead.")
+                    .with("choices", those(fields)),
+            )
+        }
+    }
+}
+
+fn those<'a>(fields: impl Iterator<Item = &'a Value>) -> Value {
+    fields
+        .map(|one| json!({ "name": one["field"], "about": one["name"] }))
+        .collect()
+}
+
+impl Condition {
+    /// `fields` are those that a list can be asked about.
+    pub(super) fn read(kind: &str, fields: &[Value], given: &str) -> Result<Self, Problem> {
+        let given = given.trim();
+        let about = |problem: Problem| problem.with("condition", given.into());
+        let (field, rest) = named(kind, fields, given).map_err(about)?;
+        let has = |is: &str| all(&field["operators"]).iter().any(|one| one == is);
+        let mut read = Self::ways(rest).into_iter();
+        let Some((is, value)) = read.find(|(is, _)| has(is)) else {
+            let message = format!(
+                "This is nothing that the field {} can be asked.",
+                text(&field["field"])
+            );
+            let next = "Write it like one of these.";
+            return Err(about(
+                Problem::new("usage", message, next).with("choices", examples(&field)),
+            ));
+        };
+        let value = valued(is, value).map_err(about)?;
+        Ok(Self { field, is, value })
+    }
+
+    /// Every way to read what comes behind the field.
+    fn ways(rest: &str) -> Vec<(&'static str, &str)> {
+        let mut ways = Vec::new();
+        for (is, words) in OPERATORS {
+            for start in [Some(rest), behind(rest, "is")].into_iter().flatten() {
+                for word in *words {
+                    let Some(value) = behind(start, word) else {
+                        continue;
+                    };
+                    let value = value.trim();
+                    let days = |value| {
+                        let day = ["days", "day"].into_iter();
+                        let mut day = day.filter_map(|day| before(value, day));
+                        day.next().unwrap_or(value)
+                    };
+                    let value = match *is {
+                        "empty" | "filled" if value.is_empty() => value,
+                        "empty" | "filled" => continue,
+                        "more_than_ago" => match before(value, "ago") {
+                            Some(value) => days(value),
+                            None if word.contains('_') => days(value),
+                            None => continue,
+                        },
+                        "more_than" if before(value, "ago").is_some() => continue,
+                        "in_last" => days(value),
+                        _ => value,
+                    };
+                    if !value.is_empty() || matches!(*is, "empty" | "filled") {
+                        ways.push((*is, value));
+                    }
+                }
+            }
+        }
+        ways
+    }
+}
+
+/// Without the quotes that somebody put around it.
+fn plain(value: &str) -> &str {
+    let mut quotes = ['"', '\''].into_iter();
+    let inside = quotes.find_map(|quote| value.strip_prefix(quote)?.strip_suffix(quote));
+    inside.unwrap_or(value)
+}
+
+fn valued(is: &str, value: &str) -> Result<Value, Problem> {
+    let value = plain(value);
+    let wrong = |message: &str, next: String| Err(Problem::new("usage", message, next));
+    match is {
+        "empty" | "filled" => Ok(Value::Null),
+        "more_than" | "less_than" => match serde_json::from_str::<Value>(value) {
+            Ok(number) if number.is_number() => Ok(number),
+            _ => wrong("This is no number.", "Write one such as 50.".to_owned()),
+        },
+        "in_last" | "more_than_ago" => match value.parse::<u64>() {
+            Ok(days) if (1..=MOST_DAYS).contains(&days) => Ok(days.into()),
+            _ => wrong(
+                "This is no number of days.",
+                format!("Write one from 1 to {MOST_DAYS}, such as 30 days."),
+            ),
+        },
+        "before" | "after" if !is_day(value) => wrong(
+            "This is no day.",
+            "Write a day such as 2026-12-27.".to_owned(),
+        ),
+        "contains" if value.chars().count() > LONGEST => wrong(
+            "This is too long to look for.",
+            format!("Write up to {LONGEST} letters."),
+        ),
+        _ => Ok(value.into()),
+    }
+}
+
+fn is_day(text: &str) -> bool {
+    let shape = text.len() == 10
+        && text.bytes().enumerate().all(|(at, byte)| match at {
+            4 | 7 => byte == b'-',
+            _ => byte.is_ascii_digit(),
+        });
+    if !shape {
+        return false;
+    }
+    let part = |from: usize, to: usize| text[from..to].parse::<u32>().unwrap_or_default();
+    let (year, month, day) = (part(0, 4), part(5, 7), part(8, 10));
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let last = match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1..=12 => 31,
+        _ => 0,
+    };
+    year > 0 && (1..=last).contains(&day)
+}
+
+/// One condition for each thing that this field can be asked.
+fn examples(field: &Value) -> Value {
+    let of = |is: &str| match is {
+        "empty" | "filled" => String::new(),
+        "contains" => " berg".to_owned(),
+        "more_than" | "less_than" => " 50".to_owned(),
+        "before" | "after" => " 2026-12-27".to_owned(),
+        "in_last" => " 30 days".to_owned(),
+        "more_than_ago" => " 30 days ago".to_owned(),
+        _ => match text(&field["options"][0]["name"]) {
+            "" => " NAME".to_owned(),
+            option => format!(" {option}"),
+        },
+    };
+    let has = all(&field["operators"]).iter().filter_map(|has| {
+        let (is, words) = OPERATORS.iter().find(|(is, _)| has == is)?;
+        let written = format!("{} {}{}", text(&field["field"]), words[0], of(is));
+        Some(json!({ "name": written }))
+    });
+    has.collect()
+}
+
+/// The order that somebody wrote: a field, and `desc` behind it to begin with the last.
+pub(super) fn sort(kind: &str, fields: &[Value], given: &str) -> Result<Value, Problem> {
+    let given = given.trim();
+    let mut descending = ["desc", "descending"].into_iter();
+    let descending = descending.find_map(|word| before(given, word));
+    let mut ascending = ["asc", "ascending"].into_iter();
+    let ascending = ascending.find_map(|word| before(given, word));
+    let field = descending.or(ascending).unwrap_or(given);
+    let (field, rest) =
+        named(kind, fields, field).map_err(|problem| problem.with("sort", given.into()))?;
+    if !rest.is_empty() {
+        let message = "This is no order.";
+        let next = format!("Write a field, or {} desc.", text(&field["field"]));
+        return Err(Problem::new("usage", message, next).with("sort", given.into()));
+    }
+    Ok(json!({ "field": field["field"], "descending": descending.is_some() }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::outcome::Outcome;
+
+    fn fields() -> Vec<Value> {
+        let field = |key: &str, name: &str, operators: &[&str]| json!({ "field": key, "name": name, "operators": operators });
+        let chosen = ["is", "is_not", "empty", "filled"];
+        let moment = [
+            "before",
+            "after",
+            "in_last",
+            "more_than_ago",
+            "empty",
+            "filled",
+        ];
+        let mut status = field("status", "Status", &chosen);
+        status["options"] = json!([{ "id": "o1", "name": "Customer" }]);
+        vec![
+            status,
+            field("owner", "Owner", &chosen),
+            field("main_company", "Main company", &chosen),
+            field("location", "Location", &["contains", "empty", "filled"]),
+            field(
+                "employees",
+                "Employees",
+                &["more_than", "less_than", "empty", "filled"],
+            ),
+            field("created_at", "Created", &moment),
+            field("own.size", "Size", &chosen),
+            field("own.location", "Location", &chosen),
+            field("own.a", "Tier", &chosen),
+            field("own.b", "Tier", &chosen),
+        ]
+    }
+
+    fn read(given: &str) -> Result<(String, &'static str, Value), Value> {
+        Condition::read("contact", &fields(), given)
+            .map(|one| (text(&one.field["field"]).to_owned(), one.is, one.value))
+            .map_err(|problem| Outcome::from(problem).output(None))
+    }
+
+    #[test]
+    fn a_condition_is_a_field_an_operator_and_a_value() {
+        for (given, field, is, value) in [
+            ("status is Customer", "status", "is", json!("Customer")),
+            ("owner is not felix", "owner", "is_not", json!("felix")),
+            (
+                " Main Company is \"Berg Studio\" ",
+                "main_company",
+                "is",
+                json!("Berg Studio"),
+            ),
+            (
+                "location contains  Nová Paka",
+                "location",
+                "contains",
+                json!("Nová Paka"),
+            ),
+            ("location is empty", "location", "empty", Value::Null),
+            ("owner is not empty", "owner", "filled", Value::Null),
+            ("Size is filled in", "own.size", "filled", Value::Null),
+            // Somebody has an option with this name.
+            ("size is \"empty\"", "own.size", "is", json!("empty")),
+            (
+                "size is more than 50",
+                "own.size",
+                "is",
+                json!("more than 50"),
+            ),
+            (
+                "employees more than 50",
+                "employees",
+                "more_than",
+                json!(50),
+            ),
+            (
+                "employees is less than 2.5",
+                "employees",
+                "less_than",
+                json!(2.5),
+            ),
+            (
+                "created_at after 2026-11-30",
+                "created_at",
+                "after",
+                json!("2026-11-30"),
+            ),
+            (
+                "created is before 2028-02-29",
+                "created_at",
+                "before",
+                json!("2028-02-29"),
+            ),
+            (
+                "created_at in the last 30 days",
+                "created_at",
+                "in_last",
+                json!(30),
+            ),
+            (
+                "created_at more than 1 day ago",
+                "created_at",
+                "more_than_ago",
+                json!(1),
+            ),
+            // As the fields say it.
+            ("created_at in_last 7", "created_at", "in_last", json!(7)),
+            (
+                "created_at more_than_ago 7",
+                "created_at",
+                "more_than_ago",
+                json!(7),
+            ),
+            (
+                "status is_not Customer",
+                "status",
+                "is_not",
+                json!("Customer"),
+            ),
+            // A field of the team is called like one of ours. The key decides.
+            ("Location contains x", "location", "contains", json!("x")),
+            ("own.location is X", "own.location", "is", json!("X")),
+        ] {
+            assert_eq!(read(given), Ok((field.to_owned(), is, value)), "{given}");
+        }
+    }
+
+    #[test]
+    fn a_condition_that_cannot_be_read_says_what_would_fit() {
+        let refused = |given: &str| read(given).unwrap_err();
+        for given in ["stat is Customer", "statusis Customer", "", "čas is x"] {
+            let unknown = refused(given);
+            assert_eq!(unknown["error"], "no_field", "{given}");
+            assert_eq!(
+                unknown["choices"][0],
+                json!({ "name": "status", "about": "Status" })
+            );
+        }
+        for given in ["status contains cust", "status", "status is"] {
+            let other = refused(given);
+            assert_eq!(other["condition"], given);
+            assert_eq!(
+                other["choices"],
+                json!([
+                    { "name": "status is Customer" }, { "name": "status is not Customer" },
+                    { "name": "status is empty" }, { "name": "status is filled in" },
+                ])
+            );
+        }
+        // The number of days has an operator of its own.
+        let dates = refused("created_at more than 50");
+        assert_eq!(
+            dates["choices"][3],
+            json!({ "name": "created_at more than 30 days ago" })
+        );
+        for given in [
+            "created_at after yesterday",
+            "created_at after 2027-02-29",
+            "created_at after 2026-13-01",
+        ] {
+            assert_eq!(
+                refused(given)["next"],
+                "Write a day such as 2026-12-27.",
+                "{given}"
+            );
+        }
+        for given in [
+            "created_at in the last 2 weeks",
+            "created_at in the last 0 days",
+        ] {
+            assert_eq!(refused(given)["message"], "This is no number of days.");
+        }
+        assert_eq!(
+            refused("employees more than many")["next"],
+            "Write one such as 50."
+        );
+        let both = refused("tier is X");
+        assert_eq!(both["error"], "ambiguous_name");
+        assert_eq!(both["choices"][1]["name"], "own.b");
+    }
+
+    #[test]
+    fn an_order_is_a_field_and_a_direction() {
+        let read = |given| {
+            let order = sort("contact", &fields(), given);
+            order.map_err(|problem| Outcome::from(problem).output(None))
+        };
+        let order = |field, descending| Ok(json!({ "field": field, "descending": descending }));
+        assert_eq!(read("status"), order("status", false));
+        assert_eq!(read("Main company DESC"), order("main_company", true));
+        assert_eq!(read("created_at asc"), order("created_at", false));
+        assert_eq!(read("stat desc").unwrap_err()["error"], "no_field");
+        let wrong = read("status upwards").unwrap_err();
+        assert_eq!(wrong["next"], "Write a field, or status desc.");
+    }
+}

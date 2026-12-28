@@ -9,11 +9,16 @@ export function continueHere(element: HTMLElement | null) {
     element?.focus();
 }
 
-/** Safari leaves a clicked button without focus, so nothing could return to it. */
+/**
+ * Safari leaves a clicked button without focus, so nothing could return to it. A button with
+ * `data-no-focus` leaves the keyboard where it is.
+ */
 export function focusClicked({ target, detail }: { target: EventTarget; detail: number }) {
   // Enter in a field also clicks the submit button, with no pointer to count.
   if (!detail || !(target instanceof Element)) return;
-  const button = target.closest<HTMLElement>("button:not([role=option], [aria-haspopup])");
+  const button = target.closest<HTMLElement>(
+    "button:not([role=option], [aria-haspopup], [data-no-focus])",
+  );
   if (button !== document.activeElement) button?.focus();
 }
 

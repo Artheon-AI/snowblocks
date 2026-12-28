@@ -1,0 +1,100 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.revision AS \"revision!\", r.place AS \"place!\", r.kind AS \"kind!\",\n            one.id AS \"record_id!\", r.what AS \"what!\", r.version AS \"version!\", r.fields\n        FROM unnest($2::uuid[]) AS one (id)\n        CROSS JOIN LATERAL (SELECT * FROM changed_records c\n            WHERE c.workspace_id = $1 AND c.record_id = one.id\n                AND (c.revision < $3 OR c.revision = $3 AND c.place > $4::bigint)\n                AND ($5::text[] IS NULL OR EXISTS (SELECT FROM jsonb_array_elements(c.fields) f\n                    WHERE f->>'field' = ANY($5)))\n            ORDER BY c.revision DESC LIMIT $6) r\n        ORDER BY r.revision DESC, r.place LIMIT $6",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "revision!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "place!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "place"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "kind!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "record_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "what!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "what"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "version!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "fields",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "fields"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Int8",
+        "Int8",
+        "TextArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "34de7441d0910dccd7c543f8acd4ad71ea0faa507760d6bfe87dd9e3a9e43df4"
+}

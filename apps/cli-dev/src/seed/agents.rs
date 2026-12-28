@@ -1,5 +1,5 @@
-//! An agent that someone uses already. It connects as every agent does, and its access is thrown
-//! away, so it never asks for anything here.
+//! An agent that someone uses already. It connects as every agent does. Its access is thrown away
+//! at the end of the seed, so later it never asks for anything here.
 use reqwest::redirect::Policy;
 use reqwest::{Client, Response, header};
 use serde_json::{Value, json};
@@ -9,8 +9,12 @@ use url::{Url, form_urlencoded};
 
 use super::Seed;
 
-/// As the program calls itself, with the name of its entry.
-const AGENTS: [(&str, &str); 1] = [("nora", "Claude Code (snowblocks)")];
+/// Whose it is, and what the program calls itself, with the name of its entry.
+const PERSON: &str = "nora";
+const NAME: &str = "Claude Code (snowblocks)";
+
+/// The version of the Model Context Protocol that it speaks.
+const PROTOCOL: &str = "2026-07-28";
 
 /// Nothing listens there, and nobody goes there.
 const BACK: &str = "http://127.0.0.1:45999/callback";
@@ -18,21 +22,56 @@ const BACK: &str = "http://127.0.0.1:45999/callback";
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 
-pub(super) async fn fill(seed: &Seed<'_>) -> Result<(), Outcome> {
+pub(super) struct Agent {
+    http: Client,
+    at: String,
+    access: String,
+}
+
+impl Agent {
+    /// Use one tool, as the program would.
+    pub(super) async fn call(&self, tool: &str, arguments: Value) -> Result<(), Outcome> {
+        let method = "tools/call";
+        let body = json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": method,
+            "params": {
+                "name": tool,
+                "arguments": arguments,
+                "_meta": {
+                    "io.modelcontextprotocol/protocolVersion": PROTOCOL,
+                    "io.modelcontextprotocol/clientInfo": { "name": NAME, "version": "1" },
+                    "io.modelcontextprotocol/clientCapabilities": {},
+                },
+            },
+        });
+        let asked = self
+            .http
+            .post(format!("{}/mcp", self.at))
+            .bearer_auth(&self.access)
+            .header(header::ACCEPT, "application/json, text/event-stream")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("mcp-protocol-version", PROTOCOL)
+            .header("mcp-method", method)
+            .header("mcp-name", tool)
+            .body(body.to_string());
+        let said = json_of(sent(asked.send().await)?).await?;
+        if said["result"]["structuredContent"].is_null() || said["result"]["isError"] == true {
+            return Err(broken(format!("{tool} answered {said}")));
+        }
+        Ok(())
+    }
+}
+
+pub(super) async fn fill(seed: &Seed<'_>) -> Result<Agent, Outcome> {
     let http = Client::builder()
         .redirect(Policy::none())
         .no_proxy()
         .build();
     let http = http.map_err(broken)?;
-    for (person, name) in AGENTS {
-        connect(seed, &http, person, name).await?;
-    }
-    Ok(())
-}
-
-async fn connect(seed: &Seed<'_>, http: &Client, person: &str, name: &str) -> Result<(), Outcome> {
     let at = format!("http://{}", seed.app.authority());
-    let program = json!({ "client_name": name, "redirect_uris": [BACK] });
+    let program = json!({ "client_name": NAME, "redirect_uris": [BACK] });
     let made = http
         .post(format!("{at}/oauth/register"))
         .header(header::CONTENT_TYPE, "application/json")
@@ -52,11 +91,11 @@ async fn connect(seed: &Seed<'_>, http: &Client, person: &str, name: &str) -> Re
     let page = page.headers().get(header::LOCATION);
     let page = page.and_then(|page| page.to_str().ok()).unwrap_or_default();
     let answer = AnswerAgent {
-        actor: seed.actor(person).await?,
+        actor: seed.actor(PERSON).await?,
         request: page.rsplit('/').next().unwrap_or_default().to_owned(),
         allow: true,
     };
-    let answered: AnsweredAgent = seed.call("answerAgent", Some(person), &answer).await?;
+    let answered: AnsweredAgent = seed.call("answerAgent", Some(PERSON), &answer).await?;
 
     let back = answered.go_to.and_then(|back| Url::parse(&back).ok());
     let code = back.and_then(|back| {
@@ -74,7 +113,11 @@ async fn connect(seed: &Seed<'_>, http: &Client, person: &str, name: &str) -> Re
         .post(format!("{at}/oauth/token"))
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
         .body(given);
-    sent(access.send().await).map(drop)
+    let mut access = json_of(sent(access.send().await)?).await?;
+    let Value::String(access) = access["access_token"].take() else {
+        return Err(broken("it got no access"));
+    };
+    Ok(Agent { http, at, access })
 }
 
 fn form(fields: &[(&str, &str)]) -> String {
@@ -94,7 +137,7 @@ async fn json_of(answer: Response) -> Result<Value, Outcome> {
 fn broken(error: impl std::fmt::Display) -> Outcome {
     Outcome::Unknown(Problem::new(
         "seed_unfinished",
-        format!("No agent could be connected: {error}."),
+        format!("The agent could not do its part: {error}."),
         "Correct the seed.",
     ))
 }

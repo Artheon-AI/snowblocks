@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT set_config($1, '0', true) AS ended, set_config($1, $2, true) AS longest,\n                set_config('statement_timeout', $2, true) AS statement",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ended",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "longest",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "statement",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "977367ad8eec0154ce1579d857563aae788e08f313c72b1779dd419a972592eb"
+}

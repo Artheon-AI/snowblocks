@@ -31,8 +31,8 @@ const TIMEOUT: Duration = Duration::from_secs(15);
 /// The longest request that is only text. Beyond it is a picture, which takes a while to send on a
 /// slow connection.
 const TEXT: usize = 8 * 1024;
-/// A little longer than the instance waits for a picture.
-const PICTURE_TIMEOUT: Duration = Duration::from_secs(65);
+/// A little longer than the instance gives a picture, and what removes much at once.
+const LONG_TIMEOUT: Duration = Duration::from_secs(65);
 /// Forgetting an instance does not wait longer than this for its answer.
 const FAREWELL: Duration = Duration::from_secs(5);
 const MAX_BODY: usize = 8 * 1024 * 1024;
@@ -231,7 +231,7 @@ fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way> {
             "workspaces",
             id,
             "open" | "rename" | "picture" | "blocks" | "layout" | "members" | "invitations"
-            | "transfer" | "leave" | "delete",
+            | "transfer" | "leave" | "delete" | "settings",
         ]
         | [
             "workspaces",
@@ -239,7 +239,15 @@ fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way> {
             "blocks",
             "changes" | "add" | "edit" | "share" | "remove",
         ]
+        | [
+            "workspaces",
+            id,
+            "records",
+            "list" | "ids" | "read" | "save" | "history" | "fields" | "similar" | "undo" | "erase",
+        ]
         | ["workspaces", id, "members", "role" | "remove"]
+        | ["workspaces", id, "crm", "settings"]
+        | ["workspaces", id, "crm", "settings", "change"]
         | ["workspaces", id, "picture", "remove"]
         | ["pictures", id]
         | [
@@ -540,8 +548,8 @@ impl Host {
         };
         let mut request = client.request(method, format!("{address}{path}"));
         if let Some(body) = body {
-            if body.len() > TEXT {
-                request = request.timeout(PICTURE_TIMEOUT);
+            if body.len() > TEXT || removes_much(path) {
+                request = request.timeout(LONG_TIMEOUT);
             }
             request = request
                 .header(header::CONTENT_TYPE, "application/json")
@@ -916,5 +924,24 @@ impl Met<'_> {
         }
         let Self { host, address, .. } = self;
         host.deliver(address, method, path, body, token).await
+    }
+}
+
+/// Erasing records and deleting a workspace. Giving up on one early would undo it.
+fn removes_much(path: &str) -> bool {
+    let within = path.strip_prefix("/api/workspaces/");
+    let what = within.and_then(|within| within.split_once('/'));
+    what.is_some_and(|(_, what)| ["records/erase", "delete"].contains(&what))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_what_removes_much_takes_long() {
+        assert!(removes_much("/api/workspaces/w1/records/erase"));
+        assert!(removes_much("/api/workspaces/w1/delete"));
+        assert!(!removes_much("/api/workspaces/w1/records/save"));
     }
 }

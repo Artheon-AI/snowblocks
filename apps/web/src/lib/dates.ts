@@ -3,6 +3,14 @@ export const day = (at: string) =>
 export const date = (at: string) => new Date(at).toLocaleDateString([], { dateStyle: "medium" });
 export const time = (at: string) => new Date(at).toLocaleTimeString([], { timeStyle: "short" });
 
+/** The server erases what was in the trash for so long. */
+const KEPT_DAYS = 30;
+/** How long a record that was deleted then can still be brought back. */
+export function daysLeft(trashedAt: string) {
+  const left = Math.ceil(KEPT_DAYS - (Date.now() - Date.parse(trashedAt)) / 86_400_000);
+  return left > 1 ? `${String(left)} days left` : "Less than a day left";
+}
+
 const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 /** How long ago something was, for the middle of a sentence. */
 export function ago(at: string, now: number) {
@@ -15,4 +23,21 @@ export function ago(at: string, now: number) {
   const days = Math.round((midnight(new Date(now)) - midnight(then)) / 86_400_000);
   if (days === 0) return relative.format(-Math.floor(minutes / 60), "hour");
   return days < 7 ? relative.format(-days, "day") : date(at);
+}
+
+const midnight = (at: Date) => new Date(at).setHours(0, 0, 0, 0);
+/** "Today", "Monday 14 December" or "9 November 2026", for whoever looks. */
+export function dayOf(at: Date) {
+  const nights = Math.round((midnight(new Date()) - midnight(at)) / 86_400_000);
+  if (nights === 0) return "Today";
+  if (nights === 1) return "Yesterday";
+  const form = { day: "numeric", month: "long" } as const;
+  if (nights > 0 && nights < 7) return at.toLocaleDateString("en-GB", { weekday: "long", ...form });
+  return at.toLocaleDateString("en-GB", { ...form, year: "numeric" });
+}
+/** "today at 14:31" or "on Monday 14 December at 14:31", for the middle of a sentence. */
+export function whenOf(at: string) {
+  const day = dayOf(new Date(at));
+  const isNear = day === "Today" || day === "Yesterday";
+  return `${isNear ? day.toLowerCase() : `on ${day}`} at ${time(at)}`;
 }

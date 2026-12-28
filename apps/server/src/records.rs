@@ -1,0 +1,31 @@
+//! What all kinds of records share: how they are saved, listed, followed and remembered.
+//!
+//! Nothing here knows a kind. The router hands them in as `Kinds`, and `kind.rs` says what each one
+//! has to bring. `just check-sql` sees to both. `docs/adr/0018-how-records-are-saved.md` and
+//! `docs/adr/0019-lists-of-any-size.md` say why it works this way.
+mod cursor;
+mod domains;
+mod field;
+mod history;
+mod http;
+mod kind;
+mod list;
+mod news;
+mod query;
+mod save;
+mod shape;
+mod similar;
+
+pub(crate) use self::{
+    domains::name as name_of_domain,
+    field::{All, Description, Elsewhere, LONGEST_NAME, LONGEST_TEXT, Start, Type},
+    http::{person_routes, routes},
+    kind::{Beside, Field, Fields, Kind, Kinds, Loaded, Pending, Row, Table, named, names, said},
+    news::{Known, News, subject},
+};
+
+pub(crate) use self::save::tidy;
+pub use self::save::{EditField, SaveRecord, SaveRecords};
+/// For the tests, which write as people do.
+#[cfg(test)]
+pub(crate) use self::save::{Saved, Unsaved, save};

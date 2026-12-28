@@ -1,0 +1,346 @@
+import { createActs } from "./acts";
+import { cellsOf, columnOf } from "./columns";
+import { createEdits, type At } from "./edits";
+import { createList, plainQuery, type List } from "./list";
+import { createStore } from "./store";
+import { createTimeline, type Timeline } from "./timeline";
+import { createTold } from "./told";
+import type { Undos } from "./undos";
+import type {
+  About,
+  Adding,
+  Column,
+  Field,
+  Kind,
+  News,
+  Query,
+  RecordData,
+  Relied,
+  Requests,
+} from "./types";
+
+/** So long a list or a timeline stays after the last one who looked at it. */
+const KEPT = 60_000;
+/** The server reads no longer search. */
+const LONGEST = 200;
+
+/**
+ * The records of one membership, as far as this page has them, with what its person did to them.
+ * It names no kind. It lives as long as the `Work` it belongs to.
+ */
+export function createRecords(
+  kinds: Kind[],
+  requests: Requests,
+  {
+    restored,
+    unsaved,
+    undos = new Map<string, string>(),
+  }: {
+    /** The database went back to a copy. */
+    restored: () => void;
+    /** How many cells and acts have something that is not known to be saved. */
+    unsaved: (count: number) => void;
+    /** Where the undos of runs are kept that are not finished. */
+    undos?: Undos;
+  },
+) {
+  const told = createTold();
+  let ask = () => {};
+  /** Say that nobody looks at it any more. It goes after a while, for whoever comes back to it. */
+  function letGo<T extends { isShown: () => boolean }>(all: Map<string, T>, key: string, one: T) {
+    clearTimeout(leaving.get(one));
+    const go = () => !one.isShown() && all.get(key) === one && all.delete(key);
+    leaving.set(one, setTimeout(go, KEPT));
+  }
+  const leaving = new WeakMap<object, ReturnType<typeof setTimeout>>();
+  const lists = new Map<string, List>();
+  const timelines = new Map<string, Timeline>();
+  /** The cells with something that is not known to be saved. */
+  let open: At[] = [];
+  /** Those of them that wait for the person. */
+  let needing: At[] = [];
+  /** Records with what this person did to them, until something about them changes. */
+  const seen = new Map<string, RecordData | undefined>();
+  /** The cells of a record that are open, as the same list while they are the same. */
+  const openIn = new Map<string, At[]>();
+  const count = () => unsaved(open.length + acts.unfinished());
+  function changed(id: string) {
+    const [now, next] = [edits.unsaved(), edits.needing()];
+    const isMore = now.length !== open.length;
+    open = now;
+    if (isMore) count();
+    if (store.isGone(id)) {
+      acts.forget(id);
+      timelines.forEach((timeline) => timeline.forget(id));
+      lists.forEach((list) => list.query.trash && list.takeOut([id]));
+    }
+    seen.delete(id);
+    told.tell(id);
+    if (JSON.stringify(next) === JSON.stringify(needing)) return;
+    needing = next;
+    told.tell("needing");
+  }
+  const linksOf = new Map(kinds.map(({ name, links = [] }) => [name, links]));
+  const store = createStore({
+    read: requests.read,
+    links: (record) =>
+      (linksOf.get(record.kind) ?? []).flatMap((field) => {
+        const all = (record as Record<string, unknown>)[field] as { id: string }[] | undefined;
+        return all?.map(({ id }) => id) ?? [];
+      }),
+    first: () => ask(),
+    changed(id) {
+      if (store.isGone(id)) edits.erased(id);
+      edits.read(id);
+      changed(id);
+    },
+  });
+  /** What the records of each kind can say, once the server answered. */
+  const fields = new Map<string, Field[]>();
+  const learning = new Map<string, "asked" | "failed">();
+  async function learn(kind: string) {
+    if (learning.get(kind) === "asked") return;
+    learning.set(kind, "asked");
+    told.tell("fields");
+    const answer = await requests.fields(kind);
+    if (answer) {
+      fields.set(kind, answer);
+      learning.delete(kind);
+    } else learning.set(kind, "failed");
+    told.tell("fields");
+  }
+  const columns = new Map<string, { of: Field[] | undefined; column: Column | undefined }>();
+  /** What a cell is about. Nothing as long as nobody knows the fields of its kind. */
+  function column({ kind, column: name }: Pick<At, "kind" | "column">) {
+    const [key, of] = [`${kind} ${name}`, fields.get(kind)];
+    const known = columns.get(key);
+    if (known && known.of === of) return known.column;
+    const made = columnOf(
+      kinds.find((one) => one.name === kind)!,
+      of ?? [],
+      name,
+    );
+    columns.set(key, { of, column: made });
+    return made;
+  }
+  const edits = createEdits({
+    ...{ store, requests, changed },
+    made(id, at) {
+      acts.edited(id, at);
+      told.tell("made");
+    },
+    ended: (id, change) => acts.ended(id, change),
+    fields: (kind) => fields.get(kind) ?? [],
+    columnOf: (at) => column(at)!,
+  });
+  store.show(edits.needed);
+  const acts = createActs({
+    ...{ store, requests, edits, undos, wake: () => ask() },
+    made: () => told.tell("made"),
+    moved: (ids, isThere) =>
+      lists.forEach((list) =>
+        isThere === !!list.query.trash ? list.takeOut(ids) : list.putBack(ids),
+      ),
+    changed() {
+      told.tell("acts");
+      count();
+    },
+  });
+
+  /** The records of a kind that a search for this text finds, for a choice of one. */
+  async function find(kind: string, text: string) {
+    const began = store.history();
+    const list = await requests.list(plainQuery({ kind, search: text.slice(0, LONGEST) }));
+    // What was so before the database went back to a copy says nothing of it now.
+    if (!list || began !== store.history()) return undefined;
+    store.take(list);
+    const found = list.records;
+    const isAll = list.count <= found.length;
+    // Whoever is called exactly like this can be further down.
+    const similar = isAll || !text ? { similar: [] } : await requests.similar(kind, { name: text });
+    if (!similar) return undefined;
+    // Nobody chooses one in the trash.
+    const called = similar.similar.flatMap(({ records }) =>
+      records.filter(({ trashed_at }) => !trashed_at).map(({ id }) => id),
+    );
+    const missing = called.filter((id) => !found.some((record) => record.id === id));
+    const others = missing.length ? await requests.read(missing) : undefined;
+    if ((missing.length && !others) || began !== store.history()) return undefined;
+    if (others) store.take(others);
+    const records = [...found, ...(others?.records ?? [])];
+    return { found: records.map(({ id, name }) => ({ id, name })), isAll };
+  }
+
+  /** Ask at once what changed. */
+  const wake = () => ask();
+  return {
+    wake,
+    /** Whoever follows changes says how to ask at once. */
+    follow(atOnce: () => void) {
+      ask = atOnce;
+    },
+    /** The list that asks for this. It is let go a while after nobody looks at it any more. */
+    list(query: Query): List {
+      const plain = plainQuery(query);
+      const key = JSON.stringify(plain);
+      const known = lists.get(key);
+      if (known) return known;
+      const made = createList(plain, { requests, store });
+      const list: List = {
+        ...made,
+        show() {
+          // It can have been let go while its page was only hidden.
+          if (!lists.has(key)) lists.set(key, list);
+          const hide = made.show();
+          return () => {
+            hide();
+            letGo(lists, key, list);
+          };
+        },
+      };
+      lists.set(key, list);
+      // Also one that nobody ever looks at.
+      letGo(lists, key, list);
+      return list;
+    },
+    /** What happened, by what it is about. */
+    timeline(about: About): Timeline {
+      const key = JSON.stringify(about);
+      const known = timelines.get(key);
+      if (known) return known;
+      const joined = kinds.find(({ name }) => name === about.kind)?.joins;
+      const made = createTimeline(about, {
+        ...{ requests, store, kinds: (!about.fields && joined) || [] },
+      });
+      const timeline: Timeline = {
+        ...made,
+        show() {
+          if (!timelines.has(key)) timelines.set(key, timeline);
+          const hide = made.show();
+          return () => {
+            hide();
+            letGo(timelines, key, timeline);
+          };
+        },
+      };
+      timelines.set(key, timeline);
+      letGo(timelines, key, timeline);
+      return timeline;
+    },
+    /** Keep these records up to date while somebody looks at them. */
+    show: (ids: string[]) => store.show(() => ids),
+    get: store.get,
+    /** Whether the server said that no record of this kind has this ID. */
+    isGone(kind: string, id: string) {
+      const record = store.get(id);
+      return record ? record.kind !== kind : store.isGone(id);
+    },
+    /** Whether the server said that there is no record with this ID, such as one that was erased. */
+    isMissing: store.isGone,
+    /** What people call a record. Some have only an address. Nothing until it is read. */
+    called(id: string) {
+      const record: (RecordData & { main_email?: string }) | undefined = store.get(id);
+      return record && (record.name || record.main_email || "No name");
+    },
+    person: store.person,
+    find,
+    similar: requests.similar,
+    /** Add new records. Whoever got no answer asks again with the same operation. */
+    async add(operation: string, records: Adding[]) {
+      const began = store.history();
+      const answer = await requests.add(operation, records);
+      // It was added before the database went back to a copy, and may not be in that.
+      if (began !== store.history()) return undefined;
+      if (answer && "also" in answer) {
+        store.rely(answer);
+        const { kind, id } = records.at(-1)!;
+        acts.added({ kind, id }, answer);
+        // The lists learn of it by the news.
+        wake();
+      }
+      return answer;
+    },
+    /** What the records of a kind can say. */
+    fields: (kind: string) => fields.get(kind),
+    hasNoFields: (kind: string) => learning.get(kind) === "failed",
+    learn,
+    column,
+    /** The cells that a table of this kind can have a column of. */
+    cellsOf: (kind: string) =>
+      cellsOf(
+        kinds.find(({ name }) => name === kind)!,
+        fields.get(kind) ?? [],
+      ),
+    /** Of which record a cell shows something, if it is not its own. */
+    borrows: ({ kind, column }: Pick<At, "kind" | "column">) =>
+      kinds.find(({ name }) => name === kind)?.borrows?.[column],
+    /** A record with what this person did to it. The same object while it says the same. */
+    seen(id: string) {
+      if (!seen.has(id)) seen.set(id, edits.seen(id));
+      return seen.get(id);
+    },
+    /** The cells of a record with something that is not known to be saved. */
+    open(id: string) {
+      const [now, last] = [open.filter((at) => at.id === id), openIn.get(id)];
+      if (last && JSON.stringify(last) === JSON.stringify(now)) return last;
+      openIn.set(id, now);
+      return now;
+    },
+    watch: told.watch,
+    /** Hear of everything that this person changes. */
+    watchMade: (made: () => void) => told.watch("made", made),
+    watchNeeding: (changed: () => void) => told.watch("needing", changed),
+    cell: edits.cell,
+    type: edits.type,
+    leave: edits.leave,
+    finish: edits.finish,
+    set: edits.set,
+    cancel: edits.cancel,
+    keepMine: edits.keepMine,
+    useSaved: edits.useSaved,
+    askAgain: () => {
+      edits.askAgain();
+      acts.askAgain();
+    },
+    needing: () => needing,
+
+    /** What this person did to whole records or took back, the last one last. */
+    acts: acts.all,
+    watchActs: (changed: () => void) => told.watch("acts", changed),
+    ...{ delete: acts.delete, deleteAll: acts.deleteAll, restore: acts.restore },
+    ...{ erase: acts.erase, undo: acts.undo },
+    /** The undo of a run that somebody can go on with. */
+    undoing: (run: string) => undos.get(run),
+    ...{ undoLast: acts.undoLast, stop: acts.stop, goOn: acts.goOn },
+    nameOf: edits.nameOf,
+
+    /** What the page says that it knows when it asks for news. */
+    point: store.point,
+    /** The server answered this membership, with what changed since `asked` if that was said. */
+    hear(asked: Relied | undefined, news: News | undefined) {
+      if (asked && news && store.hear(asked, news)) {
+        const kinds = [...news.changed.map((r) => r.kind), ...news.many];
+        if (news.known) {
+          // An undo that put nothing back changed no record, and so no list.
+          if (kinds.length) lists.forEach((list) => list.hear(kinds));
+          timelines.forEach((timeline) => timeline.hear(news));
+        } else {
+          edits.restored();
+          acts.restored();
+          for (const kind of fields.keys()) void learn(kind);
+          lists.forEach((list) => list.restart());
+          timelines.forEach((timeline) => timeline.restart());
+          restored();
+        }
+      }
+      lists.forEach((list) => list.retry());
+      timelines.forEach((timeline) => timeline.retry());
+      for (const [kind, state] of learning) if (state === "failed") void learn(kind);
+      store.load();
+      edits.askAgain();
+      acts.askAgain();
+    },
+  };
+}
+export type RecordsOfPage = ReturnType<typeof createRecords>;
+export type { At };

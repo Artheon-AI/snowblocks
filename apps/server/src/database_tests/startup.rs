@@ -88,6 +88,21 @@ fn with_later(sql: &'static str) -> &'static Migrator {
     Box::leak(Box::new(Migrator::with_migrations(migrations)))
 }
 
+/// Start, and end the connection once it waits for this.
+async fn end_while_waiting(place: &Place, pool: &PgPool, event: &str) {
+    let cutting = async {
+        let waiting = format!(
+            "SELECT count(pg_terminate_backend(pid))::text FROM pg_stat_activity
+            WHERE datname = current_database() AND '{event}' IN (wait_event, wait_event_type)"
+        );
+        while ask(pool, &*waiting).await == "0" {
+            sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let (problem, ()) = tokio::join!(refused(place), cutting);
+    assert_eq!(problem, LOST);
+}
+
 /// Start, and end the connection right before the file with this number is saved.
 async fn cut_off(place: &Place, pool: &PgPool, version: i64) {
     run(
@@ -100,15 +115,7 @@ async fn cut_off(place: &Place, pool: &PgPool, version: i64) {
         ),
     )
     .await;
-    let cutting = async {
-        let sleeping = "SELECT count(pg_terminate_backend(pid))::text FROM pg_stat_activity
-            WHERE datname = current_database() AND wait_event = 'PgSleep'";
-        while ask(pool, sleeping).await == "0" {
-            sleep(Duration::from_millis(5)).await;
-        }
-    };
-    let (problem, ()) = tokio::join!(refused(place), cutting);
-    assert_eq!(problem, LOST);
+    end_while_waiting(place, pool, "PgSleep").await;
     let saved = ask(pool, "SELECT count(*)::text FROM _sqlx_migrations").await;
     // Numbers can be left out.
     let mut files = place.migrations.iter();
@@ -257,6 +264,82 @@ async fn what_cannot_be_used_is_refused_and_left_alone() {
     assert!(EARLIER.to_string().contains("run just reset-db"));
 }
 
+/// The names of a table as its index has them, whether they are in order or not.
+const IN_THE_INDEX: &str = "SELECT string_agg(name, ' ') FROM (SELECT name FROM test_names
+    ORDER BY name) n";
+/// The indexes of the test that are not the same files as when this was last asked.
+const BUILT_AGAIN: &str = "WITH now AS (SELECT relname::text AS name, relfilenode AS file
+        FROM pg_class WHERE relname LIKE 'test_by%' OR relname = 'test_names_pkey'),
+    noted AS (UPDATE test_files t SET file = now.file FROM now
+        WHERE t.name = now.name AND t.file <> now.file RETURNING t.name)
+    SELECT string_agg(name, ' ' ORDER BY name) FROM noted";
+
+/// Czech order stands in for another version of ICU, because both put the same names elsewhere.
+/// The indexes are of tables that only this test knows, so the server has to find them by itself.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn another_version_of_icu_builds_the_order_of_names_again() {
+    let (place, pool) = empty(&MIGRATOR).await;
+    drop(operator(&place).await.unwrap());
+    run(
+        &pool,
+        "CREATE TABLE test_names (name text COLLATE neutral PRIMARY KEY, id serial, plain text);
+        CREATE INDEX test_by_lower ON test_names (lower(name));
+        CREATE INDEX test_by_some ON test_names (id) WHERE name > 'Capek';
+        CREATE INDEX test_by_said ON test_names (plain COLLATE neutral);
+        CREATE INDEX test_by_other ON test_names (id, plain);
+        INSERT INTO test_names (name) VALUES ('Carter'), ('Čapek'), ('Capek');
+        CREATE TABLE test_files AS SELECT relname::text AS name, relfilenode AS file
+            FROM pg_class WHERE relname LIKE 'test_by%' OR relname = 'test_names_pkey';
+        DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET enable_sort = off',
+            current_database()); END $$;
+        DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET enable_seqscan = off',
+            current_database()); END $$",
+    )
+    .await;
+    // A connection keeps the order that it knew first, so each look has one of its own.
+    let connect = || PgPool::connect_lazy_with((*pool.connect_options()).clone());
+    let orders_like = async |locale: &str, version: &str| {
+        let column = ask(
+            &pool,
+            "SELECT attname::text FROM pg_attribute WHERE attrelid = 'pg_collation'::regclass
+                AND attname IN ('colllocale', 'colliculocale')",
+        )
+        .await;
+        let change = format!(
+            "UPDATE pg_collation SET {column} = '{locale}', collversion = {version}
+            WHERE collname = 'neutral'"
+        );
+        run(&pool, change).await;
+    };
+    let actual = "pg_collation_actual_version(oid)";
+
+    orders_like("cs", actual).await;
+    run(&connect(), "REINDEX TABLE test_names").await;
+    orders_like("und", "'earlier'").await;
+    assert_eq!(ask(&connect(), IN_THE_INDEX).await, "Capek Carter Čapek");
+    ask(&pool, BUILT_AGAIN).await;
+
+    // The indexes of our own tables are older, so by then they are done.
+    let holder = connect();
+    let held = "BEGIN; LOCK TABLE test_names IN ROW EXCLUSIVE MODE";
+    run(&holder, held).await;
+    end_while_waiting(&place, &pool, "Lock").await;
+    run(&holder, "ROLLBACK").await;
+
+    drop(operator(&place).await.unwrap());
+    assert_eq!(ask(&connect(), IN_THE_INDEX).await, "Capek Čapek Carter");
+    let all = "test_by_lower test_by_said test_by_some test_names_pkey";
+    assert_eq!(ask(&pool, BUILT_AGAIN).await, all);
+
+    drop(operator(&place).await.unwrap());
+    assert_eq!(
+        ask(&pool, BUILT_AGAIN).await,
+        "",
+        "It does so at each start"
+    );
+}
+
 /// End every connection of the server, so that it has to make new ones.
 async fn hang_up(pool: &PgPool) {
     let others = "SELECT count(pg_terminate_backend(pid, 5000))::text FROM pg_stat_activity
@@ -310,7 +393,10 @@ async fn no_function_but_a_trigger_is_volatile() {
     let volatile = sqlx::query_scalar!(
         r#"SELECT p.proname::text AS "name!" FROM pg_proc p
         WHERE p.pronamespace = 'public'::regnamespace AND p.provolatile = 'v'
-          AND p.prorettype <> 'trigger'::regtype"#
+          AND p.prorettype <> 'trigger'::regtype
+          -- Those of an extension are not ours.
+          AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass
+              AND d.objid = p.oid AND d.deptype = 'e')"#
     )
     .fetch_all(db.pool().unwrap())
     .await

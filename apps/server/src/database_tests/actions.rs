@@ -24,14 +24,14 @@ use crate::versions::Versions;
 mod groups;
 
 /// One server, as both ways reach it.
-struct Server {
+pub(super) struct Server {
     router: Router,
     operations: Arc<[snowblocks_actions::Operation]>,
     address: String,
 }
 
 impl Server {
-    async fn start(db: &Database) -> Self {
+    pub(super) async fn start(db: &Database) -> Self {
         // Until then an instance says of nobody who they are.
         sqlx::query!("UPDATE installation SET claimed = true")
             .execute(db.pool().unwrap())
@@ -67,7 +67,7 @@ impl Server {
     }
 
     /// Type it in a terminal where the person with this session is signed in.
-    async fn typed(&self, token: &str, line: &[&str]) -> Value {
+    pub(super) async fn typed(&self, token: &str, line: &[&str]) -> Value {
         let program = Terminal(token.to_owned());
         let document = snowblocks_cli::document().unwrap();
         let operations = snowblocks_cli::operations(&document);

@@ -4,6 +4,7 @@ mod address;
 mod agents;
 mod blocks;
 mod config;
+mod crm;
 #[cfg(test)]
 mod database_tests;
 mod door;
@@ -11,6 +12,7 @@ mod health;
 mod origin;
 mod pictures;
 mod platform;
+mod records;
 mod router;
 mod versions;
 mod web;
@@ -42,6 +44,7 @@ pub mod api {
     };
     pub use crate::pictures::{SetPhoto, SetWorkspacePicture};
     pub use crate::platform::{AccountContext, Role, WorkspaceContext};
+    pub use crate::records::{EditField, SaveRecord, SaveRecords};
     pub use crate::workspaces::{
         AcceptInvitation, CreateInvitation, CreateWorkspace, EndWorkspace, JoinWithInvitation,
         Joined, TransferOwnership, Workspace,
@@ -172,6 +175,8 @@ pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
         |database| async move {
             tokio::join!(
                 accounts::tidy(database.clone()),
+                records::tidy(database.clone(), crm::KINDS),
+                platform::count_again(database.clone()),
                 address::follow(database.clone(), followed),
                 versions::look_daily(database, looks)
             );

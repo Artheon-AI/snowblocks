@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO record_revisions AS r (workspace_id, revision) VALUES ($1, 1)\n        ON CONFLICT (workspace_id) DO UPDATE SET revision = r.revision + 1 RETURNING revision",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "revision",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "record_revisions",
+            "name": "revision"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a9386c074f20b2f32999897e9e032e9b35603dbff51b19658fb2dfd151403b82"
+}

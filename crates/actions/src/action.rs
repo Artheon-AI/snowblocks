@@ -9,12 +9,16 @@ use crate::client::{Pending, Voice};
 use crate::operations::Values;
 use crate::outcome::{Outcome, Problem};
 use crate::work::Work;
-use crate::{account, address, admin, agent, block, invite, member, version, workspace};
+use crate::{
+    account, address, admin, agent, block, crm, invite, member, record, version, workspace,
+};
 
 /// In the order in which they are listed.
 pub const GROUPS: &[&Group] = &[
     &workspace::GROUP,
     &block::GROUP,
+    &record::GROUP,
+    &crm::GROUP,
     &member::GROUP,
     &invite::GROUP,
     &account::GROUP,
@@ -67,8 +71,8 @@ pub enum Run {
     /// agent. Says why.
     InATerminal(&'static str),
     /// Only a person does it, in the app or in a terminal. The command line runs this, and no agent
-    /// gets a tool. The routes behind it refuse an agent as well. Says why.
-    ByAPerson(Do, &'static str),
+    /// gets a tool. The routes behind it refuse an agent as well. Says where in the app, and why.
+    ByAPerson(Do, &'static str, &'static str),
 }
 
 type Do = for<'a, 'b> fn(&'a mut Work<'b>) -> Pending<'a, Result<Value, Outcome>>;
@@ -88,6 +92,7 @@ pub enum Effect {
 }
 
 /// One value that an action takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Argument {
     pub name: &'static str,
     pub about: &'static str,
@@ -108,9 +113,16 @@ pub enum Kind {
     Choice(&'static [&'static str]),
     /// Yes, or not given at all.
     Flag,
+    /// A whole number from 1.
+    Number,
     /// A text that opens something for whoever has it. A terminal reads it unseen, and its name is
     /// one of `meaning::is_secret`, so that no record has it.
     Secret,
+    /// Several records, each with these parts. Without any it is a new one, with its fields. A
+    /// terminal writes one as `field=value`, or reads all of them as JSON.
+    Records(&'static [Argument]),
+    /// Some fields of a record with their values.
+    Fields,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -211,7 +223,7 @@ impl Action {
     pub const fn without_tool(&self) -> Option<&'static str> {
         match self.run {
             Run::Everywhere(_) => None,
-            Run::InATerminal(why) | Run::ByAPerson(_, why) => Some(why),
+            Run::InATerminal(why) | Run::ByAPerson(_, _, why) => Some(why),
         }
     }
 
@@ -221,7 +233,7 @@ impl Action {
     /// Gives whatever became of it, if it was not done.
     pub async fn with(&self, work: &mut Work<'_>) -> Result<Value, Outcome> {
         match self.run {
-            Run::Everywhere(run) | Run::ByAPerson(run, _) => run(work).await,
+            Run::Everywhere(run) | Run::ByAPerson(run, ..) => run(work).await,
             Run::InATerminal(why) => {
                 let message = "Only a person in a terminal can do this, so nothing was done.";
                 Err(Problem::new("only_in_a_terminal", message, why).into())
@@ -287,7 +299,7 @@ fn is_given(value: &Value) -> bool {
 
 impl Kind {
     /// What the value should be instead, if it is something else. Null is nothing at all.
-    fn lacks(self, value: &Value) -> Option<String> {
+    pub fn lacks(self, value: &Value) -> Option<String> {
         let (fits, expected) = match self {
             Self::Text | Self::Secret => (value.is_string(), "text".to_owned()),
             Self::Texts => (
@@ -301,9 +313,40 @@ impl Kind {
                 format!("one of {}", all.join(", ")),
             ),
             Self::Flag => (value.is_boolean(), "true or false".to_owned()),
+            Self::Number => (
+                value.as_u64().is_some_and(|number| number > 0),
+                "a whole number from 1".to_owned(),
+            ),
+            Self::Records(parts) => {
+                let all = value.as_array().filter(|all| !all.is_empty());
+                let each = match parts.iter().map(|part| part.name).collect::<Vec<_>>() {
+                    names if names.is_empty() => "its fields".to_owned(),
+                    names => names.join(", "),
+                };
+                (
+                    all.is_some_and(|all| all.iter().all(|one| has_parts(parts, one))),
+                    format!("a list of records, each with {each}"),
+                )
+            }
+            Self::Fields => (value.is_object(), "fields with their values".to_owned()),
         };
         (!fits && !value.is_null()).then_some(expected)
     }
+}
+
+/// Whether this is a record with what it needs, and with nothing else.
+fn has_parts(parts: &[Argument], record: &Value) -> bool {
+    let Some(record) = record.as_object() else {
+        return false;
+    };
+    let fits = |(name, value): (&String, &Value)| {
+        let part = parts.iter().find(|part| part.name == name);
+        part.is_some_and(|part| part.kind.lacks(value).is_none())
+    };
+    let mut needed = parts.iter().filter(|part| part.need == Need::Required);
+    parts.is_empty()
+        || (record.iter().all(fits)
+            && needed.all(|part| record.get(part.name).is_some_and(is_given)))
 }
 
 #[cfg(test)]

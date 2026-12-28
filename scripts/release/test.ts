@@ -175,7 +175,7 @@ async function serverRuns(place: Place) {
     [ ${machine.name} = mac ] || data=${machine.work}/data
     for one in $pg/*; do $one --version; done
     $pg/initdb -D $data -U snowblocks -E UTF8 --locale=C --auth-local=trust --auth-host=reject >/dev/null
-    $pg/pg_ctl -D $data -l ${machine.work}/log -o "-k $sockets -h ''" -w start >/dev/null
+    $pg/pg_ctl -D $data -l ${machine.work}/log -o "-k $sockets -h '' -c log_min_error_statement=panic" -w start >/dev/null
     server=
     trap 'kill $server 2>/dev/null; wait; $pg/pg_ctl -D $data -m immediate stop >/dev/null' EXIT
     $pg/createdb -h $sockets -U snowblocks snowblocks
@@ -184,7 +184,7 @@ async function serverRuns(place: Place) {
     look() { if command -v curl >/dev/null; then curl -fsS "$1"; else wget -qO- "$1"; fi; }
     tries=0
     until look http://127.0.0.1:${String(port)}/api/readiness >/dev/null 2>&1; do
-      tries=$((tries + 1)); [ $tries -lt 100 ] || { cat ${machine.work}/server.log; exit 1; }; sleep 0.2
+      tries=$((tries + 1)); [ $tries -lt 100 ] || { cat ${machine.work}/log; grep -v /api/readiness ${machine.work}/server.log; exit 1; }; sleep 0.2
     done
     look http://127.0.0.1:${String(port)}/ | grep -o '<div id="root">'
     $pg/pg_dump -h $sockets -U snowblocks -Fc snowblocks >copy

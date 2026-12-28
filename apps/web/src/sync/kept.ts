@@ -1,5 +1,7 @@
 import type { components } from "@snowblocks/api-client";
 
+import { forgetUndos } from "./records/undos";
+
 /**
  * What this device keeps of a workspace, so that opening it again needs little from the
  * instance: the confirmed blocks, the name of the workspace, the member's own layout
@@ -234,6 +236,7 @@ export type Ended = (
  * and are never shown without its consent.
  */
 export async function forget(ended: Ended): Promise<void> {
+  forgetUndos(ended);
   const attempt = () =>
     transact<void>((store) =>
       survey(

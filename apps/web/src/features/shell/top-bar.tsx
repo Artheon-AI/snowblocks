@@ -1,4 +1,11 @@
-import { ArrowLeft, ArrowRight, GalleryVerticalEnd, Menu, Search } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChevronRight,
+  GalleryVerticalEnd,
+  Menu,
+  Search,
+} from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
@@ -7,6 +14,7 @@ import WorkspaceSwitcher, { type Switcher } from "@/features/workspace/workspace
 import { useDesktop } from "@/lib/desktop";
 import { continueHere } from "@/lib/focus";
 import { useNarrow } from "@/lib/narrow";
+import { changesIn, recordIn } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import { placeLook } from "./place-look";
 import { sectionOf } from "./places";
@@ -61,12 +69,15 @@ export function TopBar({
   const narrow = useNarrow();
   const desktop = useDesktop();
   const { place, back, forward } = nav.tab;
+  const section = missing ? undefined : sectionOf(place);
+  /** One record, or one change, which belongs to the page with all of them. */
+  const isOne = !!section && !!(recordIn(place) || changesIn(place));
   // On a wider window the rail and the tabs say which page it is.
   const title = missing
     ? undefined
-    : narrow && place !== "home"
-      ? placeLook(place, blocks).title
-      : sectionOf(place)?.title;
+    : (narrow && place !== "home") || isOne
+      ? placeLook(place, blocks, nav.names).title
+      : section?.title;
   return (
     <header
       // There the bar with the tabs is gone, and this one moves the window.
@@ -92,6 +103,7 @@ export function TopBar({
           </Tool>
         </>
       )}
+      {isOne && !narrow && <Above {...section} go={nav.go} />}
       <h1
         ref={continueHere}
         tabIndex={-1}
@@ -116,5 +128,30 @@ export function TopBar({
         </div>
       )}
     </header>
+  );
+}
+
+/** The page that the open one belongs to, which leads back there. */
+function Above({
+  title,
+  page,
+  go,
+}: NonNullable<ReturnType<typeof sectionOf>> & { go: Navigation["go"] }) {
+  const look = "shrink-0 rounded-md px-(--space-2) py-1 text-base text-text-2";
+  return (
+    <>
+      {page ? (
+        <button
+          type="button"
+          onClick={(event) => go(page, event.metaKey || event.ctrlKey)}
+          className={cn(look, "hover:bg-(--wash-on) hover:text-foreground")}
+        >
+          {title}
+        </button>
+      ) : (
+        <span className={look}>{title}</span>
+      )}
+      <ChevronRight aria-hidden className="size-3.5 shrink-0 text-icon" />
+    </>
   );
 }

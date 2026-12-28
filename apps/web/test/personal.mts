@@ -11,7 +11,7 @@ import {
   add,
   added,
   addOwn,
-  crm,
+  sales,
   cutOff,
   fillOwn,
   visit,
@@ -27,7 +27,7 @@ import type { Postgres } from "../../../scripts/postgres.ts";
 type Listed = { position: number; mark: string; blocks: Block[] };
 const list = async (place: Place) =>
   JSON.parse(await expect(await place.send("blocks", { workspace: place.context }), 200)) as Listed;
-const mine = { ...crm, app: "gmail", glyph: "logo", personal: true };
+const mine = { ...sales, app: "gmail", glyph: "logo", personal: true };
 const unknown = { error: "block_unavailable" };
 const forbidden = { error: "forbidden" };
 
@@ -48,7 +48,7 @@ export async function checkPersonalBlocks(database: Postgres) {
   const camNorth = await cam.enter("North");
   // The same person on another device.
   const camPhone = await (await person("cam")).enter("North");
-  const wiki = (await added(await add(north, { ...crm, name: "Wiki" }))).block;
+  const wiki = (await added(await add(north, { ...sales, name: "Wiki" }))).block;
   const join = (username: string, role: string) =>
     database.sql(`INSERT INTO memberships (workspace_id, account_id, role)
       SELECT '${north.context.workspace_id}', id, '${role}' FROM accounts WHERE username = '${username}'`);
@@ -191,7 +191,7 @@ export async function checkPersonalBlocks(database: Postgres) {
   const drafted = await added(await add(devNorth, draft, adding));
   const team = { name: "Team mail", destination: "https://team.example/", paint: "red" };
   const ready = await added(await edit(devNorth, drafted.block, team, renaming));
-  const { block: latest } = await added(await add(north, { ...crm, name: "Later" }));
+  const { block: latest } = await added(await add(north, { ...sales, name: "Later" }));
   // Only as they saw it, only their own, and only as long as it is.
   const stale = { error: "block_changed" };
   await expect(await share(devNorth, drafted.block), 409, stale);
@@ -360,7 +360,7 @@ export async function browserPersonal(database: Postgres, browser: Browser) {
   const { running, instance_id } = await seedTeam(database, "personal-browser");
   const alex = await signIn(running.url, instance_id, "alex");
   const north = await alex.enter("North");
-  await added(await add(north, { ...crm, name: "Wiki" }));
+  await added(await add(north, { ...sales, name: "Wiki" }));
   database.sql(`INSERT INTO memberships (workspace_id, account_id, role)
     SELECT '${north.context.workspace_id}', id, 'viewer' FROM accounts WHERE username = 'bea'`);
   const origin = await webOrigin("127.0.0.1", running.url);

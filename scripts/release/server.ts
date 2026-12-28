@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 
 import { readPasted } from "../../apps/web/src/lib/invitation.ts";
+import { savesContacts } from "./contacts.ts";
 import { address } from "./internet.ts";
 import type { Answer, Machine, User } from "./machine.ts";
 import { installed, type Place, ruled } from "./on-machine.ts";
@@ -273,7 +274,7 @@ async function startsWithTheMachine(place: Place, setup: () => Promise<unknown>)
 }
 
 const secret = () => randomBytes(16).toString("hex");
-/** Another administrator, and somebody who is none, each with a session. */
+/** Another administrator, and somebody who is none, each with a session. They have contacts. */
 export async function hasATeam({ machine }: Place, ines: Account) {
   const session = await signIn(machine, ines);
   const send = async (path: string, body: object, cookie = session.cookie) => {
@@ -306,10 +307,9 @@ export async function hasATeam({ machine }: Place, ines: Account) {
   const cookies = { noor: await join("noor"), tom: await join("tom") };
   const noor = (await visit(machine, "/api/readiness", { cookie: cookies.noor })).json();
   await send("/api/accounts/administrators", { actor, password, account_id: noor["account_id"] });
-  return {
-    cookies: { ines: session.cookie, ...cookies },
-    workspace: { actor, workspace_id, membership_id },
-  };
+  const workspace = { actor, workspace_id, membership_id };
+  await savesContacts(machine, session.cookie, workspace);
+  return { cookies: { ines: session.cookie, ...cookies }, workspace };
 }
 const signedIn = async (machine: Machine, cookie: string) =>
   (await visit(machine, "/api/readiness", { cookie })).json()["status"] !== "session_ended";

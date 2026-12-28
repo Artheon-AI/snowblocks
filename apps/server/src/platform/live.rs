@@ -19,7 +19,7 @@ const READING_AT_ONCE: usize = 2;
 /// processor busy.
 const PAUSE: Duration = Duration::from_secs(1);
 
-/// The workspace or the account that something happened to.
+/// The workspace or the account that something happened to, or the records of a workspace.
 type Subject = Arc<str>;
 
 pub(crate) struct Live {
@@ -114,7 +114,7 @@ pub(crate) struct Waiting {
 impl Waiting {
     /// Return when there may be something about one of `subjects`. The answer is
     /// false once the time is up, and then the reader looks for the last time.
-    pub(crate) async fn hint(&mut self, subjects: [&str; 2]) -> bool {
+    pub(crate) async fn hint(&mut self, subjects: &[&str]) -> bool {
         let Self {
             hints,
             stopping,

@@ -8,7 +8,7 @@ import { edit, remove, watchRail } from "./block-edits.mts";
 import {
   add,
   added,
-  crm,
+  sales,
   hold,
   visit,
   type Block,
@@ -75,10 +75,10 @@ export async function checkHistories(database: Postgres, copy: Postgres) {
   // Before any change there is one history, whoever asks.
   const start = await list(north, []);
   assert.deepEqual(point(start), { position: 0, mark: north.context.workspace_id });
-  let block = (await added(await add(north, crm))).block;
+  let block = (await added(await add(north, sales))).block;
   const first = await list(north, [point(start)]);
   assert.equal(first.restored, false);
-  await added(await add(south, { ...crm, name: "South" }));
+  await added(await add(south, { ...sales, name: "South" }));
 
   // Far behind, but not too far. Dev arranged their rail all along and is told where
   // that led, once.
@@ -88,7 +88,7 @@ export async function checkHistories(database: Postgres, copy: Postgres) {
       const reply = JSON.parse(await expect(await arrange(dev, block, version), 200)) as Point;
       version = reply.position;
     } else {
-      const destination = `https://crm.example/${"x".repeat(1900)}${String(i)}`;
+      const destination = `https://sales.example/${"x".repeat(1900)}${String(i)}`;
       ({ block } = await added(await edit(north, block, { destination })));
     }
   const full = await told(dev, 0, [point(start)]);
@@ -105,7 +105,7 @@ export async function checkHistories(database: Postgres, copy: Postgres) {
   // Alex learns nothing about it.
   assert(!(await told(north, 0, [point(start)])).text.includes("layout"));
   // One more is too many. A new list is the way on.
-  ({ block } = await added(await edit(north, block, { destination: crm.destination })));
+  ({ block } = await added(await edit(north, block, { destination: sales.destination })));
   await expect(await changes(dev, 0, [point(start)]), 409, unavailable);
   // For Dev, who made some of them. Alex is told of fewer.
   const shared = await told(north, 0, [point(start)]);
@@ -133,7 +133,7 @@ export async function checkHistories(database: Postgres, copy: Postgres) {
   for (const seen of wrong) {
     await expect(await changes(dev, position, seen), 409, unavailable);
     assert.equal((await list(dev, seen)).restored, true);
-    await expect(await add(north, { ...crm, seen }), 409, lost);
+    await expect(await add(north, { ...sales, seen }), 409, lost);
     await expect(await edit(north, block, { name: "Never" }, undefined, seen), 409, lost);
     await expect(await arrange(dev, block, version, { seen }), 409, lost);
   }
@@ -145,7 +145,7 @@ export async function checkHistories(database: Postgres, copy: Postgres) {
   assert.equal((await list(dev, most)).restored, false);
   await expect(await dev.send("blocks", { workspace: dev.context, seen: tooMany }), 400, invalid);
   await expect(await changes(dev, position, tooMany), 400, invalid);
-  await expect(await add(north, { ...crm, seen: tooMany }), 400, invalid);
+  await expect(await add(north, { ...sales, seen: tooMany }), 400, invalid);
   await expect(await edit(north, block, { name: "No" }, undefined, tooMany), 400, invalid);
   await expect(await remove(north, block, undefined, tooMany), 400, invalid);
   await expect(await arrange(dev, block, version, { seen: tooMany }), 400, invalid);
@@ -188,7 +188,7 @@ export async function checkHistories(database: Postgres, copy: Postgres) {
   await expect(await changes(dev, old.position, [point(old)]), 409, unavailable);
   assert.deepEqual(await list(dev, [point(old)]), { ...fresh, restored: true });
   const seen = [point(old)];
-  await expect(await add(north, { ...crm, seen }), 409, lost);
+  await expect(await add(north, { ...sales, seen }), 409, lost);
   await expect(await edit(north, after.block, { name: "Stale" }, undefined, seen), 409, lost);
   await expect(await remove(north, after.block, undefined, seen), 409, lost);
   await expect(await arrange(dev, block, old.layout.version, { seen }), 409, lost);
@@ -217,7 +217,7 @@ export async function checkHistories(database: Postgres, copy: Postgres) {
   assert((await told(dev, renamed.position, [point(renamed)])).changes.length > 1);
   assert.equal(copy.sql("SELECT count(*) - count(DISTINCT mark) FROM changes"), "0");
   for (const logs of [running.logs(), again.logs()])
-    for (const secret of ["Lost", "In the dump", "Stale", mark, old.mark, "crm.example"])
+    for (const secret of ["Lost", "In the dump", "Stale", mark, old.mark, "sales.example"])
       assert(!logs.includes(secret), `The log mentions ${secret}`);
   // What an operator does by hand, as `docs/restore.md` says. A copy revives sessions,
   // and a link that was revoked since.
@@ -247,7 +247,7 @@ export async function browserRestore(database: Postgres, browser: Browser) {
   const enter = async () => (await signIn(server.url, instance_id, "alex")).enter("North");
   let north = await enter();
   const create = async (name: string, more = {}) =>
-    (await added(await add(north, { ...crm, name, ...more }))).block;
+    (await added(await add(north, { ...sales, name, ...more }))).block;
   const address = `${origin}/instances/${instance_id}/workspaces/${north.context.workspace_id}`;
   const here: Record<string, Block> = {};
   for (const name of ["Kept", "Typed", "Sent", "Gone", "Back"]) here[name] = await create(name);
@@ -426,7 +426,12 @@ export async function browserRestore(database: Postgres, browser: Browser) {
   await one.page.keyboard.press("Control+k");
   await one.page.getByRole("combobox").fill("Lost");
   await delay(300);
-  assert.equal(await one.page.getByRole("option", { name: /Lost/ }).count(), 0);
+  // Only the way to look for it elsewhere has the word that was typed.
+  const offered = await one.page.getByRole("option", { name: /Lost/ }).allInnerTexts();
+  assert.deepEqual(
+    offered.filter((text) => !text.startsWith("Search contacts for")),
+    [],
+  );
   assert(!(await one.page.evaluate(() => JSON.stringify(localStorage))).includes(lost.block_id));
   assert.equal(other.name, "Other");
   for (const { context, page } of [one, two, three] as Visitor[]) {
@@ -450,7 +455,7 @@ export async function workspaces(database: Postgres, browser: Browser, code: str
     const alex = await owner.enter(name);
     const here: Record<string, Block> = {};
     for (const block of blocks)
-      here[block] = (await added(await add(alex, { ...crm, name: block }))).block;
+      here[block] = (await added(await add(alex, { ...sales, name: block }))).block;
     const link = `${origin}/instances/${instance_id}/workspaces/${alex.context.workspace_id}`;
     return { name, alex, here, link };
   }
@@ -620,7 +625,7 @@ export async function browserReconnect(database: Postgres, browser: Browser) {
       let { A } = w.here;
       for (let i = 1; i <= 5; i++)
         A = (await added(await edit(w.alex, A!, { name: `A${String(i)}` }))).block;
-      await added(await add(w.alex, { ...crm, name: "C" }));
+      await added(await add(w.alex, { ...sales, name: "C" }));
       await dev.net.open("feed");
       await dev.heading("A5");
       assert.deepEqual(await dev.rail(), ["A5", "B", "C"]);

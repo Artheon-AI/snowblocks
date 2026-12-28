@@ -12,6 +12,9 @@ const isStatus = ({ type, property, name }: Node) =>
 /** From the top down. Whatever is in none of these folders starts the app, and sees all of them. */
 const layers = ["routes", "app", "features", "sync", "components", "lib"];
 const src = path.join(import.meta.dirname, "../apps/web/src");
+/** The features that are a block, or hold those of others. */
+const blocks = ["blocks", "crm"];
+const isBlock = (feature: string | undefined) => blocks.includes(feature ?? "");
 /** The folder a file of the web app is in, and the feature if it has one. */
 function placeOf(file: string) {
   const [folder = "", feature, ...rest] = path.relative(src, file).split(path.sep);
@@ -26,10 +29,16 @@ function wrongWay(filename: string, wanted: string) {
   if (!target) return undefined;
   const from = placeOf(filename);
   const to = placeOf(target);
+  // Pictures import nothing.
+  if (to.folder === "assets") return undefined;
   if (to.layer < from.layer)
     return `${from.folder} may not import from ${layers[to.layer] ?? "the start of the app"}. Imports go ${layers.join(", ")}, in that order. Move what both need further down, or pass it in.`;
   if (from.folder === "features" && to.feature === "shell" && from.feature !== "shell")
     return "The shell puts the features together, so no feature may import from it. Pass in what it needs.";
+  if (from.feature !== to.feature && isBlock(from.feature) && isBlock(to.feature))
+    return "Blocks do not know each other. The shell joins them, so pass in what this one needs.";
+  if (from.feature === "records" && isBlock(to.feature))
+    return "The records know no block. Pass in what they need from it.";
   return undefined;
 }
 

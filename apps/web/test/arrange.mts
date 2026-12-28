@@ -4,7 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { Browser, Locator, Page } from "playwright";
 
 import { edit, remove } from "./block-edits.mts";
-import { add, added, crm, visit, type Block, type Visitor } from "./blocks.mts";
+import { add, added, sales, visit, type Block, type Visitor } from "./blocks.mts";
 import type { Layout } from "./layout.mts";
 import { network } from "./pending.mts";
 import { inLanes, leave, webOrigin } from "./support.mts";
@@ -22,7 +22,7 @@ const looks = [
 ] as const;
 
 /**
- * The rail as a person reads it: "CRM [Sales: Mail Docs] Wiki", or "[Sales+2]" for a
+ * The rail as a person reads it: "Board [Sales: Mail Docs] Wiki", or "[Sales+2]" for a
  * folder that is closed. Runs in the page.
  */
 export function readRail() {
@@ -90,7 +90,7 @@ export async function browserArrange(database: Postgres, browser: Browser) {
     const here: Record<string, Block> = {};
     const create = async (block: string) => {
       const [paint, glyph] = looks[Object.keys(here).length % looks.length]!;
-      const { block: made } = await added(await add(alex, { ...crm, name: block, paint, glyph }));
+      const { block: made } = await added(await add(alex, { ...sales, name: block, paint, glyph }));
       return (here[block] = made);
     };
     for (const block of blocks) await create(block);
@@ -169,7 +169,7 @@ export async function browserArrange(database: Postgres, browser: Browser) {
     // Cam groups two blocks on one device. While that is on its way, Alex adds, renames
     // and removes. Nobody loses anything, and only Cam's devices learn of the folder.
     "a delayed change among a teammate's": async () => {
-      const w = await world("Race", "CRM", "Tasks", "Docs", "Mail");
+      const w = await world("Race", "Board", "Tasks", "Docs", "Mail");
       const cam = await start(w, { motion: true });
       const phone = await start(w, { viewport: { width: 430, height: 800 } });
       const alex = await start(w, { username: "alex" });
@@ -179,23 +179,23 @@ export async function browserArrange(database: Postgres, browser: Browser) {
         heard.push(body().catch(() => ""));
       });
       await phone.menu();
-      for (const one of [cam, phone, alex]) await one.shows("CRM Tasks Docs Mail");
+      for (const one of [cam, phone, alex]) await one.shows("Board Tasks Docs Mail");
       const [frames, others, small] = [
         await watchRails(cam.page),
         await watchRails(alex.page),
         await watchRails(phone.page),
       ];
       cam.net.hold("layout");
-      await drag(cam, cam.tile("Mail"), cam.tile("CRM"), 0.5);
-      await cam.shows("[New folder: CRM Mail] Tasks Docs");
+      await drag(cam, cam.tile("Mail"), cam.tile("Board"), 0.5);
+      await cam.shows("[New folder: Board Mail] Tasks Docs");
       const sent = await cam.net.edit(false, "layout");
       await w.create("Wiki");
-      await cam.shows("[New folder: CRM Mail] Tasks Docs Wiki");
+      await cam.shows("[New folder: Board Mail] Tasks Docs Wiki");
       await w.rename("Docs", "Handbook");
-      await cam.shows("[New folder: CRM Mail] Tasks Handbook Wiki");
+      await cam.shows("[New folder: Board Mail] Tasks Handbook Wiki");
       await w.remove("Tasks");
-      await cam.shows("[New folder: CRM Mail] Handbook Wiki");
-      await phone.shows("CRM Handbook Mail Wiki");
+      await cam.shows("[New folder: Board Mail] Handbook Wiki");
+      await phone.shows("Board Handbook Mail Wiki");
       assert.equal(await sent.answer(), 200);
       await phone.shows("[New folder+2] Handbook Wiki");
       await cam.net.open("layout");
@@ -206,16 +206,16 @@ export async function browserArrange(database: Postgres, browser: Browser) {
       await phone.shows("[Quiet+2] Handbook Wiki");
       // Which folders are open is each device's own.
       await phone.folder("Quiet").tap();
-      await phone.shows("[Quiet: CRM Mail] Handbook Wiki");
+      await phone.shows("[Quiet: Board Mail] Handbook Wiki");
       await w.create("Last");
-      await alex.shows("CRM Handbook Mail Wiki Last");
+      await alex.shows("Board Handbook Mail Wiki Last");
       // Every frame had each block once, in one of the lists that were saved.
       const states = [
-        "CRM Docs Mail Tasks",
-        "CRM Docs Mail Tasks Wiki",
-        "CRM Handbook Mail Tasks Wiki",
-        "CRM Handbook Mail Wiki",
-        "CRM Handbook Last Mail Wiki",
+        "Board Docs Mail Tasks",
+        "Board Docs Mail Tasks Wiki",
+        "Board Handbook Mail Tasks Wiki",
+        "Board Handbook Mail Wiki",
+        "Board Handbook Last Mail Wiki",
       ];
       for (const [who, seen] of [
         ["Cam", await frames()],
@@ -223,7 +223,7 @@ export async function browserArrange(database: Postgres, browser: Browser) {
         ["the phone", (await small()).filter((rail) => !rail.includes("+"))],
       ] as const)
         for (const rail of seen) assert(states.includes(names(rail)), `${who} saw ${rail}`);
-      const order = ["CRM", "Tasks", "Docs", "Handbook", "Mail", "Wiki", "Last"];
+      const order = ["Board", "Tasks", "Docs", "Handbook", "Mail", "Wiki", "Last"];
       for (const rail of await others())
         assert.deepEqual(
           rail.split(" "),
@@ -667,7 +667,7 @@ export async function browserArrange(database: Postgres, browser: Browser) {
       return one;
     },
     "by finger": async () => {
-      const w = await world("Touch", "CRM", "Tasks", "Docs", "Mail", "Chat", "Wiki");
+      const w = await world("Touch", "Board", "Tasks", "Docs", "Mail", "Chat", "Wiki");
       const cam = await start(w, { viewport: { width: 320, height: 568 } });
       const { page, item } = cam;
       const press = async (tile: Locator, ms: number) => {
@@ -681,7 +681,7 @@ export async function browserArrange(database: Postgres, browser: Browser) {
         await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
       };
       await cam.menu();
-      await cam.shows("CRM Tasks Docs Mail Chat Wiki");
+      await cam.shows("Board Tasks Docs Mail Chat Wiki");
       // A long press opens the menu, and does not open the block as well.
       await press(cam.tile("Mail"), 700);
       await item("Move to").waitFor();
@@ -697,12 +697,12 @@ export async function browserArrange(database: Postgres, browser: Browser) {
       await item("Create a folder").waitFor();
       await delay(200);
       await item("Create a folder").tap();
-      await cam.shows("CRM Tasks Docs [New folder: Mail] Chat Wiki");
+      await cam.shows("Board Tasks Docs [New folder: Mail] Chat Wiki");
       await cam.focused(cam.tile("Mail"));
       await press(cam.tile("Docs"), 700);
       await item("Move to").tap();
       await item("New folder").tap();
-      await cam.shows("CRM Tasks [New folder: Mail Docs] Chat Wiki");
+      await cam.shows("Board Tasks [New folder: Mail Docs] Chat Wiki");
       await press(cam.folder("New folder"), 700);
       await item("Folder settings").tap();
       const settings = page.getByRole("dialog", { name: "Folder settings" });
@@ -711,17 +711,17 @@ export async function browserArrange(database: Postgres, browser: Browser) {
       await page.getByRole("radio", { name: "Pink" }).check({ force: true });
       await settings.getByRole("button", { name: "Save" }).tap();
       await settings.waitFor({ state: "hidden" });
-      if (!(await cam.tile("CRM").isVisible())) await cam.menu();
-      await cam.shows("CRM Tasks [A folder with a rather long name: Mail Docs] Chat Wiki");
+      if (!(await cam.tile("Board").isVisible())) await cam.menu();
+      await cam.shows("Board Tasks [A folder with a rather long name: Mail Docs] Chat Wiki");
       await cam.folder("A folder with a rather long name").tap();
-      await cam.shows("CRM Tasks [A folder with a rather long name+2] Chat Wiki");
-      await press(cam.tile("CRM"), 700);
+      await cam.shows("Board Tasks [A folder with a rather long name+2] Chat Wiki");
+      await press(cam.tile("Board"), 700);
       await item("Reset your rail…").tap();
       await page.getByRole("alertdialog").waitFor();
       await page.getByRole("alertdialog").getByRole("button", { name: "Reset" }).tap();
       await delay(100);
       await cam.menu();
-      await cam.shows("CRM Tasks Docs Mail Chat Wiki");
+      await cam.shows("Board Tasks Docs Mail Chat Wiki");
       return cam;
     },
     "answers that are slow, lost or no": async () => {

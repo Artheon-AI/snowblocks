@@ -50,8 +50,9 @@ pub struct Risk<'a> {
     pub name: &'a str,
     /// The action that does it, such as `block share`.
     pub command: &'a str,
-    /// What was given for the thing itself. Empty if the workspace is all it needs.
-    pub what: &'a str,
+    /// What was given for the thing itself, or for each of several. Empty if the workspace is all
+    /// it needs.
+    pub what: &'a [&'a str],
 }
 
 /// Something that an action lacks and a person may know.
@@ -127,6 +128,12 @@ pub trait Client: Sync {
     /// How many others can be asked for an ID that the person is not told.
     fn others(&self) -> usize {
         0
+    }
+
+    /// The agent that works in this terminal for the person, as it calls itself. None for a person,
+    /// and where the instance knows the agent by its access.
+    fn agent(&self) -> Option<&str> {
+        None
     }
 
     /// The IDs of a workspace come from someone else, because the person has none with this name.

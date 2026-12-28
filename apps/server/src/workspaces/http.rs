@@ -14,6 +14,7 @@ use super::invitations::{
 use super::members::{self, ChangeRole, Member, RemoveMember};
 use super::name::{self, RenameWorkspace};
 use super::ownership::{self, EndWorkspace, TransferOwnership};
+use super::settings::{self, ChangeSettings};
 use crate::accounts::{device, issued};
 use crate::blocks::BlockChange;
 use crate::origin::Site;
@@ -40,6 +41,7 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
         .routes(routes!(create_workspace))
         .routes(routes!(open_workspace))
         .routes(routes!(rename_workspace))
+        .routes(routes!(change_workspace_settings))
         .routes(routes!(list_members))
         .routes(routes!(change_member_role))
         .routes(routes!(remove_member))
@@ -147,7 +149,41 @@ async fn rename_workspace(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
-/// Lists who belongs to a workspace, for its Owner and Admins.
+/// Changes the time zone and the currency of a workspace, for its Owner and Admins.
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/settings",
+    params(("workspace_id" = String, Path)),
+    operation_id = "changeWorkspaceSettings",
+    tag = "workspaces",
+    request_body = ChangeSettings,
+    responses(
+        (status = 204, description = "The workspace has the requested settings."),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, description = "Only for the Owner and Admins.", body = Failure),
+        (status = 409, description = "Someone else changed one of them. Read the workspace again.", body = Failure),
+        (status = 422, body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+async fn change_workspace_settings(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<Database>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, input) = request(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        settings::change(&database, input, token, &workspace_id).await?;
+        Ok::<_, Failure>(StatusCode::NO_CONTENT)
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+/// Lists who belongs to a workspace, for every member of it.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/members",
@@ -156,7 +192,7 @@ async fn rename_workspace(
     tag = "workspaces",
     request_body = WorkspaceContext,
     responses(
-        (status = 200, description = "Members, for the Owner and Admins.", body = [Member]),
+        (status = 200, description = "Everyone in the workspace, for its members.", body = [Member]),
         (status = 400, body = Failure),
         (status = 401, body = Failure),
         (status = 403, body = Failure),

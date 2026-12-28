@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
+import { contacts } from "./contacts.ts";
 import { done, type Place, ruled } from "./on-machine.ts";
 import { command, hasATeam, server } from "./server.ts";
 import { versionAfter } from "./version.ts";
@@ -103,7 +104,10 @@ export async function blocks(used: Used) {
     layout: { version: number; entries: object[] };
   };
 }
-/** Accounts, blocks, layouts and all that belongs to them: as people see it, and as it is saved. */
+/**
+ * Accounts, blocks, layouts and all that belongs to them: as people see it, and as it is saved.
+ * Contacts only as people see them.
+ */
 export async function everything(used: Used) {
   const tables = "accounts workspaces memberships invitations blocks layouts changes".split(" ");
   const said = await used.rule(
@@ -119,7 +123,8 @@ export async function everything(used: Used) {
   const rows = (table: string) => dump.match(new RegExp(`INTO public\\.${table} `, "g"))?.length;
   assert.deepEqual([rows("accounts"), rows("layouts")], [3, 1], said);
   assert(rows("blocks")! >= 3, said);
-  return { dump, seen: JSON.stringify(await blocks(used)) };
+  const names = await contacts(used.place.machine, used.cookie, used.workspace);
+  return { dump, seen: JSON.stringify([await blocks(used), names]) };
 }
 export const socket = ({ data, asDatabase }: Used) =>
   asDatabase ? "/run/snowblocks" : data.replace(/data$/, "run");

@@ -1,0 +1,475 @@
+//! The group `record`: what native blocks keep, such as contacts. One group is for all kinds, so
+//! that an agent does not read the same descriptions for each.
+//!
+//! The API saves a field only if it still says what someone saw. So a change reads the record
+//! first, and `version` lets it be decided from what was read before.
+mod changes;
+mod condition;
+mod find;
+mod names;
+mod page;
+mod trash;
+
+use std::collections::BTreeSet;
+
+use serde_json::{Value, json};
+
+use self::changes::{replaced, without_made};
+use self::condition::Condition;
+use self::names::{Names, all};
+use crate::action::{Action, Argument, Effect, Group, Kind, Need, Refusal, Run};
+use crate::outcome::{Outcome, Problem};
+use crate::text;
+use crate::work::{MEMBERS, Place, Work};
+
+const EDITORS: &str = "Only the Owner, Admins and Editors of a workspace can change its records.";
+const ERASERS: &str = "Only the Owner and Admins of a workspace can erase records for good.";
+
+/// Every kind of record that the API has.
+const KINDS: &[&str] = &["contact", "company"];
+
+pub const GROUP: Group = Group {
+    name: "record",
+    about: "Lists, adds, changes, deletes and brings back the records of a workspace: contacts and companies.",
+    actions: &[
+        LIST, SHOW, ADD, EDIT, REMOVE, RESTORE, UNDO, ERASE, HISTORY, FIELDS,
+    ],
+    refusals: &[
+        Refusal {
+            reason: "records_refused",
+            message: "This does not fit what is saved, so nothing was saved.",
+            next: "The answer says what is in the way. Look at it, then decide.",
+        },
+        Refusal {
+            reason: "change_unknown",
+            message: "This workspace has no change and no run with this ID that can be taken back.",
+            next: "{record history} has the id and the run of each change.",
+        },
+        Refusal {
+            reason: "operation_reused",
+            message: "This operation ID stands for another change already.",
+            next: "Run it again without the ID.",
+        },
+    ],
+};
+
+const KIND: Argument =
+    Argument::new("kind", "KIND", Kind::Choice(KINDS), "Which records").needed(Need::Required);
+const CURSOR: Argument = Argument::text("cursor", "CURSOR", "From the last answer");
+
+pub const LIST: Action = Action {
+    name: "list",
+    about: "Lists the records of one kind by name, 50 at a time, then a cursor.",
+    more: "{record fields} has the operators for where.",
+    arguments: &[
+        KIND,
+        Argument::text(
+            "search",
+            "WORDS",
+            "In names, addresses, phones, websites and the company",
+        ),
+        Argument::new(
+            "where",
+            "CONDITION",
+            Kind::Texts,
+            "All have to fit. FIELD OPERATOR VALUE, such as owner is not nora (also those with \
+             none), location contains oslo, phones is empty, created_at in the last 30 days",
+        ),
+        Argument::text("sort", "FIELD", "Such as created_at desc"),
+        Argument::flag("trash", "The trash instead"),
+        Argument::text(
+            "cursor",
+            "CURSOR",
+            "From the last answer, with the same question",
+        ),
+    ],
+    in_workspace: true,
+    operations: &["listRecords"],
+    effect: Effect::Reads,
+    who: MEMBERS,
+    look: None,
+    run: Run::Everywhere(|work| Box::pin(list(work))),
+};
+
+pub const SHOW: Action = Action {
+    name: "show",
+    about: "Shows one record with its version.",
+    more: "",
+    arguments: &[Argument::text(
+        "record",
+        "ID",
+        "Its ID, link, name, email address, domain or number",
+    )
+    .needed(Need::Required)],
+    in_workspace: true,
+    operations: &["readRecords"],
+    effect: Effect::Reads,
+    who: MEMBERS,
+    look: None,
+    run: Run::Everywhere(|work| Box::pin(show(work))),
+};
+
+pub const ADD: Action = Action {
+    name: "add",
+    about: "Adds up to 500 records of one kind.",
+    more: "{record fields} says what they can have. Options, people and companies go by name \
+           and have to be there. Only the company of a contact's email address is added by itself, \
+           and stands in also. similar names records that may be the same.",
+    arguments: &[
+        KIND,
+        Argument::new(
+            "records",
+            "FIELD=VALUE",
+            Kind::Records(&[]),
+            "Each with its fields, such as name and emails",
+        )
+        .needed(Need::Required),
+    ],
+    in_workspace: true,
+    operations: &["saveRecords"],
+    effect: Effect::Changes,
+    who: EDITORS,
+    look: None,
+    run: Run::Everywhere(|work| Box::pin(changes::add(work))),
+};
+
+pub const EDIT: Action = Action {
+    name: "edit",
+    about: "Changes records and says what it replaced.",
+    more: "Always give the version that you read. If someone changed the same field since, \
+           nothing is saved and you get both values. Changes to other fields stay.",
+    arguments: &[Argument::new(
+        "records",
+        "FIELD=VALUE",
+        Kind::Records(&[
+            Argument::text("id", "ID", "Its ID, name or address").needed(Need::Required),
+            Argument::new("version", "NUMBER", Kind::Number, "The one you read"),
+            Argument::new(
+                "set",
+                "",
+                Kind::Fields,
+                "Fields with one value. Null empties one",
+            ),
+            Argument::new(
+                "add",
+                "",
+                Kind::Fields,
+                "Lists for fields with several values",
+            ),
+            Argument::new("remove", "", Kind::Fields, "The same, to take away"),
+        ]),
+        "Up to 500",
+    )
+    .needed(Need::Required)],
+    in_workspace: true,
+    operations: &["saveRecords"],
+    effect: Effect::Changes,
+    who: EDITORS,
+    look: None,
+    run: Run::Everywhere(|work| Box::pin(changes::edit(work))),
+};
+
+pub const REMOVE: Action = Action {
+    name: "remove",
+    about: "Moves up to 500 records to the trash.",
+    more: "They stay there for 30 days. A person can erase them before, in the app under Trash.",
+    arguments: &[Argument::new("records", "ID", Kind::Texts, "Their IDs").needed(Need::Required)],
+    in_workspace: true,
+    operations: &["saveRecords"],
+    effect: Effect::Removes,
+    who: EDITORS,
+    look: None,
+    run: Run::Everywhere(|work| Box::pin(changes::moved(work, true))),
+};
+
+pub const RESTORE: Action = Action {
+    name: "restore",
+    about: "Brings up to 500 records back from the trash.",
+    more: "",
+    arguments: &[Argument::new("records", "ID", Kind::Texts, "Their IDs").needed(Need::Required)],
+    in_workspace: true,
+    operations: &["saveRecords"],
+    effect: Effect::Changes,
+    who: EDITORS,
+    look: None,
+    run: Run::Everywhere(|work| Box::pin(trash::restore(work))),
+};
+
+pub const UNDO: Action = Action {
+    name: "undo",
+    about: "Takes back a change or a run.",
+    more: "Each answer to a change has its ID as change, and {record history} has them all. stayed \
+           is what others changed since. An undo can be undone.",
+    arguments: &[
+        Argument::text("id", "ID", "Of a change, or of a run with all its changes")
+            .needed(Need::Required),
+        Argument::text("undo", "UNDO", "From the last answer, while left is not 0"),
+    ],
+    in_workspace: true,
+    operations: &["undoRecords"],
+    effect: Effect::Changes,
+    who: EDITORS,
+    look: None,
+    run: Run::Everywhere(|work| Box::pin(trash::undo(work))),
+};
+
+pub const ERASE: Action = Action {
+    name: "erase",
+    about: "Erases up to 500 records in the trash for good.",
+    more: "Everything that the history says about them goes as well. The server does this by itself \
+           after 30 days.",
+    arguments: &[Argument::new("records", "ID", Kind::Texts, "Their IDs").needed(Need::Required)],
+    in_workspace: true,
+    operations: &["eraseRecords"],
+    effect: Effect::CannotBeUndone,
+    who: ERASERS,
+    look: None,
+    run: Run::ByAPerson(
+        |work| Box::pin(trash::erase(work)),
+        "the Trash",
+        "What an agent reads can mislead it, and nobody could take this back. What is in the trash \
+         goes by itself after 30 days.",
+    ),
+};
+
+pub const HISTORY: Action = Action {
+    name: "history",
+    about: "Lists who changed something, when and what was there before.",
+    more: "The newest first, 25 at a time, then a cursor. All that an agent did without a \
+           break of ten minutes is one run. The list of everything has only its newest change, and \
+           the run has each. A company has what happened to its contacts as well.",
+    arguments: &[
+        Argument::text(
+            "record",
+            "ID",
+            "Of a record, change or run, or its name. Else everything",
+        ),
+        CURSOR,
+    ],
+    in_workspace: true,
+    operations: &["recordHistory"],
+    effect: Effect::Reads,
+    who: MEMBERS,
+    look: None,
+    run: Run::Everywhere(|work| Box::pin(history(work))),
+};
+
+pub const FIELDS: Action = Action {
+    name: "fields",
+    about: "Lists the fields of one kind, also those that your team added.",
+    more: "",
+    arguments: &[KIND],
+    in_workspace: true,
+    operations: &["describeFields"],
+    effect: Effect::Reads,
+    who: MEMBERS,
+    look: None,
+    run: Run::Everywhere(|work| Box::pin(fields(work))),
+};
+
+async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    let place = work.workspace().await?;
+    let kind = work.text("kind").unwrap_or_default();
+    let trash = work.given("trash") == &json!(true);
+    let mut names = Names::new(&place);
+    names.describe(work, kind).await?;
+    let mut input = asked(work, &mut names, kind).await?;
+    input["workspace"] = place.context.clone();
+    input["trash"] = trash.into();
+    let mut list = work.call("listRecords", input).await?;
+    names.learn(&list);
+    let records = all(&list["records"]).iter();
+    let records: Vec<_> = records.map(|one| without_made(&names, one)).collect();
+    Ok(json!({
+        "workspace": place.shown,
+        "kind": kind,
+        "trash": trash,
+        "search": work.text("search"),
+        "conditions": work.texts("where"),
+        "sort": work.text("sort"),
+        "count": list["count"],
+        "records": records,
+        "cursor": list["next"].take(),
+    }))
+}
+
+/// Which records somebody asked for, as the API takes it. Nothing is sent if a part of it cannot be
+/// read, so that nobody takes a longer list for the answer.
+async fn asked(work: &mut Work<'_>, names: &mut Names<'_>, kind: &str) -> Result<Value, Outcome> {
+    let search = work.text("search");
+    let conditions = work.texts("where");
+    let too_many = |what: &str, most: usize| {
+        let message = format!("These are too many {what}.");
+        Problem::new("usage", message, format!("Give up to {most}."))
+    };
+    if conditions.len() > condition::MOST {
+        return Err(too_many("conditions", condition::MOST).into());
+    }
+    if search.is_some_and(|search| search.chars().count() > condition::LONGEST) {
+        return Err(too_many("letters to search for", condition::LONGEST).into());
+    }
+    let fields = names.listed(kind);
+    let mut read = Vec::new();
+    for given in conditions {
+        let Condition { field, is, value } = Condition::read(kind, &fields, given)?;
+        let value = names.value(work, &field, &value).await;
+        let mut value = value.map_err(|outcome| outcome.with("condition", given.into()))?;
+        // A link is another record with what somebody is there.
+        if value.is_object() {
+            value = value["id"].take();
+        }
+        read.push(json!({ "field": field["field"], "is": is, "value": value }));
+    }
+    let sort = work.text("sort");
+    let sort = sort.map(|given| condition::sort(kind, &fields, given));
+    Ok(json!({
+        "kind": kind, "cursor": work.text("cursor"), "search": search, "where": read,
+        "sort": sort.transpose()?,
+    }))
+}
+
+async fn show(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    let place = work.workspace().await?;
+    let given = work.text("record").unwrap_or_default();
+    let (id, kind) = find::found(work, &place, given).await?;
+    let found = read(work, &place, &[&id.into()], None).await?;
+    let record = all(&found["records"]).first();
+    let record = record.filter(|one| kind.is_none_or(|kind| one["kind"] == *kind));
+    let record = record.ok_or_else(|| nowhere(work))?;
+    let mut names = Names::new(&place);
+    names.learn(&found);
+    names.describe(work, text(&record["kind"])).await?;
+    Ok(json!({
+        "workspace": place.shown,
+        "record": names.record(record),
+        "labels": names.labels(text(&record["kind"])),
+    }))
+}
+
+/// These records as they are now or were at a version, with the names of those that they name.
+async fn read(
+    work: &mut Work<'_>,
+    place: &Place,
+    ids: &[&Value],
+    version: Option<u64>,
+) -> Result<Value, Outcome> {
+    let input = json!({ "workspace": place.context, "ids": ids, "version": version });
+    work.look("readRecords", input).await
+}
+
+fn nowhere(work: &Work<'_>) -> Problem {
+    let message = "This workspace has no record with this ID.";
+    let next = work.said("{record list} shows those that there are.");
+    Problem::new("no_record", message, next)
+}
+
+async fn history(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    let place = work.workspace().await?;
+    let id = match work.text("record") {
+        Some(given) => find::found(work, &place, given).await?.0.into(),
+        None => Value::Null,
+    };
+    let input = json!({
+        "workspace": place.context, "id": id, "cursor": work.text("cursor"),
+    });
+    let mut told = work.call("recordHistory", input).await?;
+    if all(&told["entries"]).is_empty() && !id.is_null() && work.text("cursor").is_none() {
+        return Err(nowhere(work).into());
+    }
+    let mut names = Names::new(&place);
+    names.learn(&told);
+    let mut entries = told["entries"].take();
+    let kinds = all(&entries).iter().map(|entry| text(&entry["kind"]));
+    let kinds: BTreeSet<_> = kinds
+        .filter(|kind| !kind.is_empty())
+        .map(String::from)
+        .collect();
+    for kind in &kinds {
+        names.describe(work, kind).await?;
+    }
+    let mut own_kind = Value::Null;
+    for entry in entries.as_array_mut().into_iter().flatten() {
+        if entry["entry"] == "change" {
+            entry["fields"] = replaced(&names, text(&entry["kind"]), &entry["fields"]);
+            // Most entries are about the record that was asked for.
+            let (kind, about) = (entry["kind"].take(), entry["record_id"].take());
+            if about == id {
+                own_kind = kind;
+            } else {
+                entry["record"] = names.name_of(&about);
+                entry["record"]["kind"] = kind;
+            }
+        }
+        for one in entry["records"].as_array_mut().into_iter().flatten() {
+            one["name"] = names.name_of(&one["id"])["name"].take();
+        }
+        // Only the few that were taken back say so.
+        let Some(entry) = entry.as_object_mut() else {
+            continue;
+        };
+        let few = ["kind", "record_id", "stayed", "of_run"];
+        entry.retain(|key, value| !value.is_null() || !few.contains(&&**key));
+        if entry.remove("in_force") == Some(false.into()) {
+            entry.insert("taken_back".to_owned(), true.into());
+        }
+    }
+    Ok(json!({
+        "workspace": place.shown,
+        "record": { "id": id, "kind": own_kind },
+        "entries": entries,
+        "cursor": told["next"].take(),
+        "labels": kinds.iter().flat_map(|kind| all(&names.labels(kind)).to_vec()).collect::<Vec<_>>(),
+    }))
+}
+
+async fn fields(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    let place = work.workspace().await?;
+    let kind = work.text("kind").unwrap_or_default();
+    let mut names = Names::new(&place);
+    names.describe(work, kind).await?;
+    let mut fields: Vec<_> = names
+        .fields(kind)
+        .iter()
+        .map(|one| told(work, kind, one))
+        .collect();
+    if names.splits(kind) {
+        let about = "The first word is the first name, and the rest is the last name";
+        fields.insert(
+            0,
+            json!({
+                "field": "name", "name": "Name", "type": "text", "about": about,
+                "operators": NAME_OPERATORS,
+            }),
+        );
+    }
+    Ok(json!({ "workspace": place.shown, "kind": kind, "fields": fields }))
+}
+
+/// What the first and the last name together can be asked.
+const NAME_OPERATORS: &[&str] = &["contains", "empty", "filled"];
+
+/// A field with what somebody has to know who writes it.
+fn told(work: &Work<'_>, kind: &str, field: &Value) -> Value {
+    let mut said = field.clone();
+    let about = match text(&field["type"]) {
+        "choice" => {
+            let options = all(&field["options"]).iter().map(|one| one["name"].clone());
+            said["options"] = options.collect();
+            if kind == "contact" && field["field"] == "status" {
+                "That of the main company. Only a contact without one has its own"
+            } else {
+                ""
+            }
+        }
+        _ if field["made"] == true => "",
+        "date" => "Such as 2026-12-27",
+        "person" => "A username. {member list} has them",
+        "link" => "A name or an ID, or JSON with company and job_title",
+        "domain" => "Such as berg.example, but none that many share",
+        _ => "",
+    };
+    if !about.is_empty() {
+        said["about"] = work.said(about).into();
+    }
+    said
+}

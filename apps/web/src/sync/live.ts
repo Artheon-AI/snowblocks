@@ -8,9 +8,13 @@ import { isShared } from "./types";
 export type Snapshot = Omit<components["schemas"]["Blocks"], "people">;
 /** A position in one history, see `003_blocks.sql`. Another history has another mark there. */
 export type Point = components["schemas"]["Point"];
-type Batch = Omit<components["schemas"]["BlockChanges"], "people">;
+type Batch = Omit<components["schemas"]["BlockChanges"], "people" | "records">;
 /** Changes, and what to do once they are in the snapshot. No one can see it before that. */
-type Heard = Batch & { applied: () => void };
+type Heard = Batch & {
+  applied: () => void;
+  /** Whether records changed too, and if so many that a page must not ask again at once. */
+  records?: "changed" | "many" | undefined;
+};
 
 /**
  * The snapshot with the changes after it, or nothing when some may be missing in
@@ -215,7 +219,8 @@ export function useLive({
         away.current = false;
         useless = 0;
         const left = PAUSE - (performance.now() - started);
-        if (!reply.changes.length && left > 0 && !now) await pause(left);
+        if (reply.records === "many") await pause(PAUSE);
+        else if (!reply.changes.length && !reply.records && left > 0 && !now) await pause(left);
         now = false;
       }
     }
@@ -231,5 +236,10 @@ export function useLive({
     behind,
     /** Stop waiting for the next attempt. */
     retry: () => retry.current?.(),
+    /** Ask at once, also when a request waits for news. */
+    hurry: () => {
+      retry.current?.();
+      hurry.current?.();
+    },
   };
 }

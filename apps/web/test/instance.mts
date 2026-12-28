@@ -27,6 +27,7 @@ import { checkAgentCommands } from "./agent-commands.mts";
 import { checkAgentTools } from "./agent-tools.mts";
 import { browserAgents } from "./agents.mts";
 import { browserArrange } from "./arrange.mts";
+import { browserContacts } from "./contacts.mts";
 import { browserConverge } from "./converge.mts";
 import { checkApart } from "./apart.mts";
 import { checkLayout } from "./layout.mts";
@@ -49,6 +50,7 @@ import { browserPersonal, checkPersonalBlocks } from "./personal.mts";
 import { checkAttempts, checkFlood, checkTidying } from "./password-limits.mts";
 import { checkInterruptedPasswords, checkPasswords, checkRestoredPasswords } from "./passwords.mts";
 import { checkRename } from "./rename.mts";
+import { browserRun } from "./run.mts";
 import { browserReopen, browserReopenRestored, browserStores } from "./reopen.mts";
 import { browserNames } from "./names.mts";
 import { checkPictures } from "./picture-commands.mts";
@@ -842,6 +844,8 @@ async function setupBusinesses(database: Postgres) {
     name: "North",
     picture: null,
     role: "owner",
+    time_zone: "UTC",
+    currency: "EUR",
   });
   assert.deepEqual(await retry.json(), north);
   assert.equal((await create({ name: "Changed" })).status, 409);
@@ -855,6 +859,8 @@ async function setupBusinesses(database: Postgres) {
     name: "South",
     picture: null,
     role: "owner",
+    time_zone: "UTC",
+    currency: "EUR",
   });
   await running.stop();
   database.stop();
@@ -1845,6 +1851,8 @@ const inBrowser: Record<string, Journey | WithTwo> = {
   "restore-browser": async (a, open) => browserRestore(a, await open()),
   "live-browser": async (a, open) => browserLive(a, await open()),
   "reopen-restored": async (a, open) => browserReopenRestored(a, await open()),
+  "contacts-browser": async (a, open) => browserContacts(a, await open()),
+  "run-browser": async (a, open) => browserRun(a, await open()),
   "names-browser": async (a, open) => browserNames(a, await open()),
   "departure-browser": async (a, open) => browserDeparture(a, await open()),
   "sign-in-browser": async (a, open) => {

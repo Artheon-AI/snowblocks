@@ -23,7 +23,7 @@ pub(super) fn answer(said: Value, app: Option<&str>) -> Value {
         return said;
     };
     // Only a program that follows the changes needs the first, and only a terminal the others.
-    for name in ["position", "command", "status"] {
+    for name in ["position", "command", "status", "labels"] {
         said.remove(name);
     }
     if let Some(apps) = said.get_mut("apps").and_then(Value::as_array_mut) {
@@ -83,14 +83,20 @@ fn short(value: Value) -> Value {
         Value::Object(fields) => {
             // A workspace is named by its own ID. A membership is the ID of a member.
             let workspace = fields.contains_key("workspace_id");
-            // Only a program that sends a change back needs the count of changes. A version of
-            // Snowblocks, such as 0.2.0, is something else.
+            // `record_edit` takes the version of a record, which an answer and the history give.
+            // Of many records an answer has only their ID beside it.
+            let gives_back = ["kind", "entry", "id"]
+                .iter()
+                .any(|key| fields.contains_key(*key));
+            // Of anything else only a program that sends a change back needs the count of changes.
+            // A version of Snowblocks, such as 0.2.0, is something else.
             let counts = |value: &Value| {
                 let digits = |text: &str| text.bytes().all(|byte| byte.is_ascii_digit());
                 value.as_str().map_or(value.is_number(), digits)
             };
             let useless = |name: &str, value: &Value| {
-                (name == "version" && counts(value)) || (workspace && name == "membership_id")
+                (name == "version" && counts(value) && !gives_back)
+                    || (workspace && name == "membership_id")
             };
             let fields = fields.into_iter();
             let fields = fields.filter(|(name, value)| !useless(name, value) && !is_nothing(value));
@@ -128,8 +134,24 @@ fn lead(said: &mut Map<String, Value>, app: &str) {
     if let Some(block) = said.get("block").and_then(|it| it["block_id"].as_str()) {
         link = link + "?page=block-" + block;
     }
+    if let Some((kind, id)) = the_record(said) {
+        link = format!("{link}?page=record-{kind}-{id}");
+    }
     // An invitation has a link of its own, which nobody can see again.
     said.entry("link").or_insert(link.into());
+}
+
+/// The one record that an answer is about. A list is about all that it could have.
+fn the_record(said: &Map<String, Value>) -> Option<(&str, &str)> {
+    let record = match said.get("records").and_then(Value::as_array) {
+        Some(all) if !said.contains_key("count") => all.first().filter(|_| all.len() == 1)?,
+        Some(_) => return None,
+        None => said.get("record")?,
+    };
+    // Those that were added together say their kind once.
+    let kind = record["kind"].as_str();
+    let kind = kind.or_else(|| said.get("kind")?.as_str())?;
+    Some((kind, record["id"].as_str()?))
 }
 
 #[cfg(test)]
@@ -161,6 +183,45 @@ mod tests {
                 "link": "https://blocks.example/instances/i1/workspaces/w1?page=block-b1",
             })
         );
+    }
+
+    #[test]
+    fn a_record_keeps_the_version_that_a_change_gives_back() {
+        let said = json!({
+            "record": { "kind": "contact", "id": "c1", "version": 4 },
+            "entries": [{ "entry": "change", "version": 3, "agent": null }],
+            "cursor": null,
+        });
+        assert_eq!(
+            answer(said, None),
+            json!({
+                "record": { "kind": "contact", "id": "c1", "version": 4 },
+                "entries": [{ "entry": "change", "version": 3 }],
+                "cursor": null,
+            })
+        );
+    }
+
+    #[test]
+    fn an_answer_about_one_record_leads_to_its_page() {
+        let link = |mut said: Value| {
+            said["workspace"] = json!({ "workspace_id": "w1" });
+            answer(said, Some(APP))["link"].take()
+        };
+        let one = json!({ "id": "c1", "kind": "contact" });
+        let page = format!("{APP}/workspaces/w1?page=record-contact-c1");
+        assert_eq!(link(json!({ "record": one })), page);
+        assert_eq!(link(json!({ "records": [one] })), page);
+        let added = json!({ "kind": "contact", "records": [{ "id": "c1" }] });
+        assert_eq!(link(added), page);
+
+        let workspace = format!("{APP}/workspaces/w1");
+        // A list has one only by chance.
+        let list = json!({ "kind": "contact", "count": 1, "records": [one] });
+        assert_eq!(link(list), workspace);
+        assert_eq!(link(json!({ "records": [one, one] })), workspace);
+        // Only the ID of a run is known.
+        assert_eq!(link(json!({ "record": { "id": "r1" } })), workspace);
     }
 
     #[test]

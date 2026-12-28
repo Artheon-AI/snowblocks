@@ -4,7 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { Browser } from "playwright";
 
-import { add, added, crm, fillOwn, visit, type Block, type Visitor } from "./blocks.mts";
+import { add, added, sales, fillOwn, visit, type Block, type Visitor } from "./blocks.mts";
 import { remove } from "./block-edits.mts";
 import type { Layout } from "./layout.mts";
 import { inLanes, nextRequest, webOrigin } from "./support.mts";
@@ -453,7 +453,7 @@ export async function browserAdding(database: Postgres, browser: Browser) {
 
       // Someone else adds and removes while the page is open, and the keyboard stays in it.
       const alex = await place.owner();
-      const wiki = await added(await add(alex, { ...crm, name: "Wiki" }));
+      const wiki = await added(await add(alex, { ...sales, name: "Wiki" }));
       await lists("Notion", "Stripe", "Wiki");
       await button("Edit Wiki").focus();
       await expect(await remove(alex, wiki.block), 200);

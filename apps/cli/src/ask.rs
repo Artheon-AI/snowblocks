@@ -61,11 +61,10 @@ pub(crate) fn confirm(
         command,
         what,
     } = risk;
-    let what = match *what {
-        "" => String::new(),
-        what => format!(" {}", quoted(what)),
-    };
-    let command = whole(&format!("{command}{what} --confirm {}", quoted(name)));
+    let mut words = vec![(*command).to_owned()];
+    words.extend(what.iter().map(|one| quoted(one)));
+    words.extend(["--confirm".to_owned(), quoted(name)]);
+    let command = whole(&words.join(" "));
     let stop = |message: &str, next: &str| {
         let message = format!("Nothing was changed, because {message}.");
         let problem = Problem::new("not_confirmed", message, next);
@@ -378,5 +377,21 @@ mod tests {
         // Someone types what they see of it.
         assert!(same("Sea", "\u{202e}Sea"));
         assert!(!same("", "\u{202e}"));
+    }
+
+    #[test]
+    fn the_suggested_command_names_each_of_several() {
+        let risk = Risk {
+            happens: "This erases 2 records for good.".into(),
+            name: "2 records",
+            command: "record erase",
+            what: &["one-id", "a name"],
+        };
+        let asked = confirm(&risk, None, false, None, str::to_owned).unwrap_err();
+        let shown = Outcome::from(asked).output(None);
+        assert_eq!(
+            shown["next_command"],
+            "record erase one-id 'a name' --confirm '2 records'"
+        );
     }
 }

@@ -18,6 +18,8 @@ An agent should be able to do in Snowblocks what its person can do, also without
 
 **One text serves both.** Where a text names an argument or another action it has a placeholder, and each client says it in its own way: `--part` in a terminal and `part` for an agent. Only the command line makes text for people out of an answer.
 
+**Records have one group of actions for all their kinds.** `record add` takes a contact, a company and later a deal, and `record fields` tells what each kind has in this workspace. A group for each kind would fill every conversation of an agent with the same descriptions again. `add` and `edit` take several records at once, and `edit` answers with what it replaced. Options, people and companies go by their names there, and the action finds their IDs. [ADR 18](0018-how-records-are-saved.md) says what they do.
+
 | Alternative | Why not |
 | --- | --- |
 | Write the tools for agents beside the commands | Two descriptions of the same thing. They drift apart, and a refusal then means one thing here and another there |

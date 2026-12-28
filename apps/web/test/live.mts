@@ -12,7 +12,7 @@ import { edit, remove, watchRail } from "./block-edits.mts";
 import {
   add,
   added,
-  crm,
+  sales,
   follow,
   hold,
   reader,
@@ -115,11 +115,11 @@ export async function checkLive(database: Postgres) {
 
   // A list and the changes after it make the current list, wherever one starts.
   const lists: Snapshot[] = [await read(north)];
-  const { block } = await added(await add(north, crm));
+  const { block } = await added(await add(north, sales));
   lists.push(await read(north));
-  const wiki = await added(await add(north, { ...crm, name: "Wiki" }));
+  const wiki = await added(await add(north, { ...sales, name: "Wiki" }));
   lists.push(await read(north));
-  await added(await edit(north, block, { name: "Sales" }));
+  await added(await edit(north, block, { name: "Deals" }));
   lists.push(await read(north));
   await expect(await remove(north, wiki.block), 200);
   const current = await read(camNorth);
@@ -256,7 +256,7 @@ export async function checkLive(database: Postgres) {
   // Another business is neither reported nor taken for something missed.
   const northOnly = tap(url, cam, camNorth, await now());
   await delay(100);
-  await added(await add(south, { ...crm, name: "Orchard ledger" }));
+  await added(await add(south, { ...sales, name: "Orchard ledger" }));
   await stillWaiting(northOnly.ended, 300);
   const after = await now();
   const next = await rename("After Orchard");
@@ -340,12 +340,12 @@ export async function checkLive(database: Postgres) {
     const later = await ask(place, position);
     assert.equal(later.status, status, name);
     for (const bytes of [waiting.bytes(), await later.text()])
-      for (const secret of ["Confidential", "crm.example", block.block_id, '"position"'])
+      for (const secret of ["Confidential", "sales.example", block.block_id, '"position"'])
         assert(!bytes.includes(secret), `${name}: the reader still got ${secret}`);
     database.sql(`DELETE FROM memberships WHERE ${inNorth}; ${join}`);
   }
-  // Another role reads the same blocks. Cam hears of it at once, wherever they wait,
-  // and no Editor or Viewer does. Managers do, see `checkLivePeople`.
+  // Another role reads the same blocks. Cam hears of it at once, wherever they wait. An Editor
+  // beside them, who sees the people too, hears only that something changed.
   const devIs = (role: string) =>
     database.sql(`UPDATE memberships m SET role = '${role}' FROM accounts a, workspaces w
       WHERE a.id = m.account_id AND w.id = m.workspace_id
@@ -357,12 +357,14 @@ export async function checkLive(database: Postgres) {
   const demoted = batch(ask(viewer, since));
   const others = tap(url, await person("dev"), teammate, since);
   await delay(100);
-  const quiet = others.bytes();
   database.sql(`UPDATE memberships SET role='viewer' WHERE ${inNorth}`);
   await promptly(demoted, "Another role");
   assert.deepEqual(await demoted, { after: since, position: since, role: "viewer", changes: [] });
-  await stillWaiting(others.ended, 300);
-  assert.equal(others.bytes(), quiet, "A teammate was told that something happened to Cam");
+  await promptly(others.ended, "Another role of a teammate");
+  assert.deepEqual(unmarked(others.bytes().split("\r\n\r\n")[1]!), {
+    ...{ after: since, position: since, role: "editor", changes: [] },
+  });
+  assert(!others.bytes().includes("viewer"), "The answer says what happened to Cam");
   // It can change between two questions, so each says which role the page shows.
   const late = batch(ask(viewer, since, true, "editor"));
   await promptly(late, "A role that changed before the question");
@@ -372,7 +374,6 @@ export async function checkLive(database: Postgres) {
   await stillWaiting(seenBy, 200);
   const seen = await rename("Seen by a Viewer");
   assert.deepEqual((await seenBy).changes, [seen]);
-  await others.ended;
   devIs("admin");
 
   // Many people wait without keeping anyone else from the database.
@@ -434,7 +435,7 @@ export async function checkLive(database: Postgres) {
     running.logs() +
     restarted.logs() +
     readFileSync(path.join(database.socket, "data/server.log"), "utf8");
-  for (const value of ["crm.example", "Confidential", "Orchard", block.block_id])
+  for (const value of ["sales.example", "Confidential", "Orchard", block.block_id])
     assert(!logs.includes(value), "Private block data in diagnostics");
 }
 
@@ -454,12 +455,12 @@ export async function browserLive(database: Postgres, browser: Browser) {
   const address = ({ context }: Place) =>
     `${origin}/instances/${instance_id}/workspaces/${context.workspace_id}`;
   const create = async (name: string, place = north) =>
-    (await added(await add(place, { ...crm, name }))).block;
+    (await added(await add(place, { ...sales, name }))).block;
   const rename = async (id: string, name: string) => {
     const saved = (await read(north)).blocks.find((b) => b.block_id === id)!;
     return (await added(await edit(north, saved, { name }))).block;
   };
-  const crmSouth = await create("Orchard", south);
+  const salesSouth = await create("Orchard", south);
 
   let arriving: Promise<unknown> = Promise.resolve();
   /** Cam's page, on a block if one is given, with the requests it made. */
@@ -717,7 +718,7 @@ export async function browserLive(database: Postgres, browser: Browser) {
       await cam.tile("Orchard").waitFor();
       const shown = await watchRail(page);
       release();
-      const saved = (await read(south)).blocks.find((b) => b.block_id === crmSouth.block_id)!;
+      const saved = (await read(south)).blocks.find((b) => b.block_id === salesSouth.block_id)!;
       await added(await edit(south, saved, { name: "Orchard ledger" }));
       await promptly(cam.tile("Orchard ledger").waitFor(), "A rename in South");
       assert(!(await shown()).some((name) => name.startsWith("Northern")));

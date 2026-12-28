@@ -6,7 +6,7 @@ import { worksIn, type Work } from "./work";
 /** How many changes are not known to be saved, by membership. */
 export type Unfinished = Record<string, number>;
 
-const count = ({ edits, rail }: Work) => edits.length + rail.acts.length;
+const count = ({ edits, rail, unsaved }: Work) => edits.length + rail.acts.length + unsaved;
 /** The same for every instance that has one of these caches. */
 export function useUnfinished(caches: QueryClient[]) {
   const text = useSyncExternalStore(
@@ -47,11 +47,27 @@ export function useLosing(caches: QueryClient | QueryClient[]) {
   return all && `${all}. This device forgets ${/^1 /.test(all) ? "it" : "them"} if you go on.`;
 }
 
-type Forms = { open: number; later?: (() => void) | undefined };
+/**
+ * Ask before a reload or a closed tab takes changes that may not be saved, in the browser's own
+ * words.
+ */
+export function useAskBeforeLeaving() {
+  const cache = useQueryClient();
+  const isLosing = !!unsaved(useUnfinished([cache])[0]!);
+  useEffect(() => {
+    const ask = (event: BeforeUnloadEvent) => {
+      if (isLosing || formsOf(cache).typed) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [cache, isLosing]);
+}
+
+type Forms = { open: number; typed: number; later?: (() => void) | undefined };
 /** By the cache of the page that they are on. */
 const forms = new WeakMap<QueryClient, Forms>();
 const formsOf = (cache: QueryClient) => {
-  const known = forms.get(cache) ?? { open: 0 };
+  const known = forms.get(cache) ?? { open: 0, typed: 0 };
   forms.set(cache, known);
   return known;
 };
@@ -60,6 +76,18 @@ export function afterForms(cache: QueryClient, act: () => void) {
   const known = formsOf(cache);
   if (known.open) known.later = act;
   else act();
+}
+/** Note that somebody typed something in a form that a reload would take. */
+export function useTypedForm(isTyped: boolean) {
+  const cache = useQueryClient();
+  useEffect(() => {
+    if (!isTyped) return;
+    const known = formsOf(cache);
+    known.typed++;
+    return () => {
+      known.typed--;
+    };
+  }, [cache, isTyped]);
 }
 /** Note that a form is on screen, and that someone may be typing in it. */
 export function useOpenForm(open: boolean) {

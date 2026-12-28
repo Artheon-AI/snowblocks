@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sessions SET kind = 'terminal' WHERE account_id = $1 AND kind = 'browser'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ebeb1590ddb5c3b01e14f36047543856370715c82a87be97544d8d22db025d6d"
+}

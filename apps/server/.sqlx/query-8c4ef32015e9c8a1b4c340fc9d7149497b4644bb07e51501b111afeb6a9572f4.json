@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH fields AS (INSERT INTO record_fields (workspace_id, kind, key, name, type, place)\n            SELECT $1, 'contact', 'own.' || type, name, type, place FROM (VALUES\n                ('choice', 'Plan', 1), ('number', 'Seats', 2), ('date', 'Renews', 3),\n                ('person', 'Trainer', 4), ('text', 'Shoe size', 5)) own (type, name, place))\n        INSERT INTO record_options (workspace_id, list, name, colour, place)\n        VALUES ($1, 'contact.own.choice', 'Gold', 'amber', 1) RETURNING id::text AS \"id!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "8c4ef32015e9c8a1b4c340fc9d7149497b4644bb07e51501b111afeb6a9572f4"
+}

@@ -1,0 +1,153 @@
+import type { components } from "@snowblocks/api-client";
+
+type Schemas = components["schemas"];
+
+/** A record as the server gives it. Which fields it has beside these depends on its kind. */
+export type RecordData = Schemas["Record"];
+export type RecordName = Schemas["RecordName"];
+export type EditField = Schemas["EditField"];
+export type News = Schemas["RecordNews"];
+export type Change = Schemas["HistoryEntry"];
+export type History = Schemas["RecordHistory"];
+/** A revision, and the mark that it has in its history. Another history has another mark there. */
+export type RecordPoint = { revision: number; mark: string };
+/** Up to where the page heard of every change, and the later points that answers were from. */
+export type Relied = RecordPoint & { seen: RecordPoint[] };
+
+/** What the server says about one field of a kind: its name, its type and what it can hold. */
+export type Field = Schemas["FieldDescription"];
+export type FieldType = Schemas["FieldType"];
+export type Option = Schemas["FieldOption"];
+/** Somebody whom a record names, also after they left. */
+export type RecordPerson = Schemas["RecordPerson"];
+
+/** Which record something is about. */
+export type Named = { kind: string; id: string };
+/** What an undo did until now, over all requests with its ID. */
+export type Undone = Schemas["UndoneRecords"];
+/** A value that an undo left as it was, with what it wanted there and why. */
+export type Stayed = Schemas["StayedField"];
+export type TakenValue = Schemas["TakenValue"];
+
+/** What a cell shows of a record, and what an edit there changes. */
+export type Column = {
+  label: string;
+  /** Decides how the cell looks and how it is edited. */
+  is: FieldType;
+  /** It cannot be empty. */
+  needed?: boolean;
+  /** Snowblocks says it, and nobody changes it. */
+  made?: boolean;
+  /** The field with several values that the cell is about, and the one that names the main one. */
+  of?: string;
+  main?: string;
+  /** The field by which a list sorts for it. */
+  by: string;
+  /** The field that a filter asks about. Of several values one has to fit. */
+  asks: string;
+  /** The cell with the link that it is about. Without a link it has nothing to say. */
+  through?: string;
+  /** It is about one of several values, and has nothing to show once there is another one. */
+  isOne?: boolean;
+  /** The fields that the cell shows. An edit conflicts only over these. */
+  fields: string[];
+  /** Of a choice, a person or a link it is the ID. */
+  read: (record: RecordData) => string;
+  /** What to send so that a record they saw says this. Nothing if it does already. */
+  edit: (saw: RecordData, want: string) => EditField[];
+};
+/** What the engine has to know of a kind of record. Each block describes its own. */
+export type Kind = {
+  name: string;
+  /** Cells that show something else than one field, such as a name in two parts. */
+  columns?: Record<string, Column>;
+  /** What a field is called where it stands alone, if its description says it at length. */
+  labels?: Record<string, string>;
+  /**
+   * Cells that show what another record says, for as long as the cell `through` links to one.
+   * Whoever works at a company has its status, which is changed there.
+   */
+  borrows?: Record<string, { through: string; kind: string }>;
+  /** The fields with links to other records, such as the companies of a contact. */
+  links?: string[];
+  /** The kinds of records whose changes are in the history of this one too. */
+  joins?: string[];
+};
+
+/** Why an edit was not saved. The first ones come from the save, see `RecordProblemReason`. */
+export type Problem =
+  | Schemas["RecordProblemReason"]
+  | Schemas["Failure"]["error"]
+  | Schemas["RecordsRefused"]["error"]
+  /** The database went back to a copy before it was saved. */
+  | "restored"
+  /** The cell needs another record, such as a job title a company, and there is none. */
+  | "nowhere";
+
+/** Without a point if nothing changed. */
+type Saved =
+  | ({ version: number } & Partial<RecordPoint>)
+  | { problem: Problem; has?: RecordName | undefined };
+type Moved = ({ taken: TakenValue[] } & Partial<RecordPoint>) | { problem: Problem };
+type Erased = RecordPoint | { problem: Problem };
+/** A new record, with an ID of its own from the start. */
+export type Adding = { kind: string; id: string; add: Record<string, unknown> };
+/** Who is like a draft, and whom a save would link it to. */
+export type SimilarTo = Schemas["SimilarRecords"];
+export type SimilarRecord = Schemas["SimilarRecord"];
+/** What became of new records. Without an answer nobody knows. */
+export type Added =
+  | { also: { kind: string; id: string }[]; revision: number; mark: string }
+  | { problem: Problem; problems: Schemas["RecordProblem"][] };
+/** `linked` are the records that those link to, and `people` whoever they name. */
+export type Records = RecordPoint & {
+  records: RecordData[];
+  linked: RecordData[];
+  people: RecordPerson[];
+};
+/** What the engine asks the server for. Nothing comes back when it did not answer. */
+export type Requests = {
+  list: (query: Query, cursor?: string) => Promise<Schemas["RecordList"] | undefined>;
+  ids: (query: Query, cursor?: string) => Promise<Schemas["RecordIds"] | undefined>;
+  /** Up to 100 at a time. */
+  read: (ids: string[]) => Promise<Records | undefined>;
+  save: (
+    operation: string,
+    kind: string,
+    id: string,
+    edit: EditField[],
+  ) => Promise<Saved | undefined>;
+  /**
+   * Put up to 500 records in the trash as one change, or bring them back, all or none. `taken` are
+   * the addresses that they lost there.
+   */
+  move: (operation: string, records: Named[], to: "trash" | "back") => Promise<Moved | undefined>;
+  /** Erase a record from the trash for good. */
+  erase: (operation: string, id: string) => Promise<Erased | undefined>;
+  /** Take back a change or a run. The same operation goes on with it, until nothing is left. */
+  undo: (operation: string, id: string) => Promise<Undone | { problem: Problem } | undefined>;
+  /** The newest first, a page at a time. */
+  history: (about: About, cursor?: string) => Promise<History | undefined>;
+  /** What the records of a kind can say. */
+  fields: (kind: string) => Promise<Field[] | undefined>;
+  /** New records, all or none. The same operation gets the same answer again. */
+  add: (operation: string, records: Adding[]) => Promise<Added | undefined>;
+  /** Who is there already that is like a new record with these fields. */
+  similar: (kind: string, add: Adding["add"]) => Promise<SimilarTo | undefined>;
+};
+
+/**
+ * What a history is about: a record, some of its fields, or a run, which has no kind. Without an
+ * ID it is everything.
+ */
+export type About = { kind?: string; id?: string; fields?: string[] };
+/** Which list it is: every record of a kind that fits, in an order. By name if it says none. */
+export type Query = {
+  kind: string;
+  sort?: Schemas["Sort"];
+  /** All of them have to hold. `operators` of a field says which ones it has. */
+  where?: Schemas["FilterCondition"][];
+  search?: string;
+  /** Those in the trash and no others, the last one first. */
+  trash?: boolean;
+};

@@ -35,7 +35,7 @@ const PEOPLE: [Person; 5] = [
     person("mia", "Mia Lindqvist", "mia@tidewell.example"),
     person("oscar", "oscar", "oscar@oatfield.example"),
 ];
-const ADAM: &str = PEOPLE[0].name;
+pub(super) const ADAM: &str = PEOPLE[0].name;
 /// The other administrator. It opens no workspace to him, and an Admin of one need not be it.
 const FELIX: &str = PEOPLE[2].name;
 
@@ -193,6 +193,7 @@ async fn found(seed: &mut Seed<'_>, workspace: &'static str) -> Result<(), Outco
         creation_id: once().map_err(Outcome::NotRun)?,
         name: workspace.to_owned(),
         first_setup: seed.places.is_empty(),
+        time_zone: None,
     };
     let place = seed.call("createWorkspace", Some(ADAM), &create).await?;
     seed.places.insert((ADAM, workspace), place);

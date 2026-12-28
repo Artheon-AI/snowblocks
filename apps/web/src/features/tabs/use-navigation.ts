@@ -3,8 +3,9 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
+import type { TableLayout } from "@/features/records/table/layout";
 import { read, subscribe, write } from "@/lib/browser-store";
-import { blockIn, isPlace, type Place } from "@/lib/place";
+import { blockIn, isPlace, recordIn, type Place } from "@/lib/place";
 import {
   activeTab,
   arrive,
@@ -19,6 +20,7 @@ import {
   type Tabs,
 } from "./model";
 import { keyFor, parse, prune, readDevice, save, savedDevice, savedPlaces, start } from "./storage";
+import { useNames } from "./use-names";
 
 type Actor = components["schemas"]["AccountContext"];
 
@@ -52,12 +54,18 @@ export function useNavigation(
     before ? savedPlaces(actor, member).filter((other) => !before.includes(other)) : [],
   );
   if (list.checking && newer.length) setNewer([]);
+  const text = useSyncExternalStore(subscribe, () => read("localStorage", key));
+  const device = useMemo(() => readDevice(parse(text)), [text]);
   let layout = known;
   if (location && previous !== entry) {
     setPrevious(entry);
     if (place) layout = arrive(layout, place, position);
   }
+  const names = useNames(list.records, [...layout.tabs.map((one) => one.place), ...device.recent]);
+  /** The server has no such record, or not for them. */
+  const isMissing = (other: Place) => names.has(other) && names.get(other) === undefined;
   const gone = (other: Place) => {
+    if (recordIn(other)) return isMissing(other);
     const id = blockIn(other);
     return id !== undefined && (newer.includes(other) ? list.removed(id) : list.gone(id));
   };
@@ -97,8 +105,6 @@ export function useNavigation(
     window.addEventListener("focus", used);
     return () => window.removeEventListener("focus", used);
   }, [key, layout]);
-  const text = useSyncExternalStore(subscribe, () => read("localStorage", key));
-  const device = useMemo(() => readDevice(parse(text)), [text]);
 
   // A place is recent once it was opened and is known to exist. Home lists the
   // recent places, so it is not one of them, and Get started has a tile while it is offered.
@@ -107,7 +113,8 @@ export function useNavigation(
     !!place &&
     tab.place !== "home" &&
     tab.place !== "start" &&
-    (!block || !!list.blocks?.some((item) => item.block_id === block));
+    (!block || !!list.blocks?.some((item) => item.block_id === block)) &&
+    (!recordIn(tab.place) || names.get(tab.place) !== undefined);
   useEffect(() => {
     if (!exists) return;
     const others = savedDevice(key).recent.filter((other) => other !== tab.place);
@@ -126,15 +133,21 @@ export function useNavigation(
     const { recent } = savedDevice(key);
     const kept = recent.filter((other) => {
       const id = blockIn(other);
-      return !((id && list.removed(id)) || (held.current.includes(other) && gone(other)));
+      return !(
+        isMissing(other) ||
+        (id && list.removed(id)) ||
+        (held.current.includes(other) && gone(other))
+      );
     });
     if (kept.length < recent.length) save(key, { recent: kept });
   });
 
+  /** Gives the ID of the tab that shows it. */
   function go(to: Place, separate = false) {
-    if (!separate) return commit(visit(layout, to));
-    const added = newTab(to);
-    commit({ tabs: [...layout.tabs, added], active: added.id });
+    const added = separate ? newTab(to) : undefined;
+    const next = added ? { tabs: [...layout.tabs, added], active: added.id } : visit(layout, to);
+    commit(next);
+    return next.active;
   }
   function close(id: string) {
     if (layout.tabs.length === 1) return;
@@ -147,7 +160,10 @@ export function useNavigation(
     ...layout,
     ...device,
     tab,
-    unavailable: linked !== null && !place,
+    /** Nothing is at this address. That is the answer too for what somebody may not see. */
+    unavailable: (linked !== null && !place) || isMissing(tab.place),
+    /** What the records are called that have a tab or are recent. One that is gone has no name. */
+    names,
     go,
     step: (direction: "back" | "forward") => {
       if (tab[direction].length) commit(updateTab(layout, move(tab, direction, 1)));
@@ -159,6 +175,11 @@ export function useNavigation(
       const width = to && Math.max(192, Math.min(360, Math.round(to)));
       // 240 stands for a width nobody chose, see `readDevice`.
       save(key, { width: width === 240 ? 241 : width });
+    },
+    /** Keep what they changed of the table of this kind. */
+    arrange: (kind: string, change: TableLayout) => {
+      const { tables } = savedDevice(key);
+      save(key, { tables: { ...tables, [kind]: { ...tables[kind], ...change } } });
     },
     showFolders: (ids: string[], open: boolean) => {
       const others = savedDevice(key).folders.filter((id) => !ids.includes(id));

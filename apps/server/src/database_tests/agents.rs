@@ -1,9 +1,12 @@
 //! How an agent gets access to what a person can do, and what ends it. `work` is about what it does
-//! with that, and `roles` about what it is refused.
+//! with that, `records` about records that others change as well, and `roles` about what it is
+//! refused.
 //!
 //! Everything here goes through the router, as a program, a browser or a stranger would send it.
 //! After a change to `agents` or to the guards in `router.rs`, take each protection away once and
 //! watch its test fail.
+mod finding;
+mod records;
 mod roles;
 mod work;
 
@@ -530,6 +533,10 @@ async fn an_agent_is_refused_what_only_its_person_does() {
         (
             "/api/workspaces/{workspace_id}/delete",
             owner.asks(json!({ "operation_id": secret().unwrap() })),
+        ),
+        (
+            "/api/workspaces/{workspace_id}/records/erase",
+            owner.asks(json!({ "operation_id": secret().unwrap(), "ids": [to] })),
         ),
         (
             "/api/agent-access/answer",

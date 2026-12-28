@@ -21,13 +21,30 @@ const ONLY_A_PERSON: &str = "What an agent reads can mislead it, and its person 
 
 pub const GROUP: Group = Group {
     name: "workspace",
-    about: "Lists, chooses, creates, renames, hands over, leaves and deletes workspaces.",
-    actions: &[LIST, USE, CREATE, RENAME, PICTURE, TRANSFER, LEAVE, DELETE],
+    about: "Lists, chooses, creates, changes, hands over, leaves and deletes workspaces.",
+    actions: &[
+        LIST, USE, CREATE, RENAME, EDIT, PICTURE, TRANSFER, LEAVE, DELETE,
+    ],
     refusals: &[
         Refusal {
             reason: "name_changed",
             message: "Someone else renamed the workspace meanwhile, so nothing was saved.",
             next: "Look at its name again with {workspace list}, then decide.",
+        },
+        Refusal {
+            reason: "settings_changed",
+            message: "Someone else changed this setting meanwhile, so nothing was saved.",
+            next: "Look at it again with {workspace list}, then decide.",
+        },
+        Refusal {
+            reason: "invalid_time_zone",
+            message: "There is no such time zone, so nothing was saved.",
+            next: "Give its name in the IANA database, such as Europe/Prague or UTC.",
+        },
+        Refusal {
+            reason: "invalid_currency",
+            message: "There is no such currency, so nothing was saved.",
+            next: "Give its ISO code in capital letters, such as EUR.",
         },
         member::CHANGED,
         picture::CHANGED,
@@ -44,7 +61,7 @@ pub const GROUP: Group = Group {
 
 pub const LIST: Action = Action {
     name: "list",
-    about: "Lists your workspaces, with your role in each.",
+    about: "Lists your workspaces, with your role in each, its time zone and currency.",
     more: "",
     arguments: &[],
     in_workspace: false,
@@ -97,6 +114,23 @@ pub const RENAME: Action = Action {
     run: Run::Everywhere(|work| Box::pin(rename(work))),
 };
 
+pub const EDIT: Action = Action {
+    name: "edit",
+    about: "Changes the time zone and the currency of a workspace.",
+    more: "",
+    arguments: &[
+        Argument::text("time_zone", "ZONE", "Such as Europe/Prague")
+            .needed(Need::Without("currency")),
+        Argument::text("currency", "CODE", "Such as EUR"),
+    ],
+    in_workspace: true,
+    operations: &["changeWorkspaceSettings"],
+    effect: Effect::Changes,
+    who: "Only the Owner and Admins of a workspace can change its time zone and currency.",
+    look: Some("workspace list"),
+    run: Run::Everywhere(|work| Box::pin(edit(work))),
+};
+
 pub const PICTURE: Action = Action {
     name: "picture",
     about: "Sets or removes the picture of a workspace, for everyone in it.",
@@ -122,7 +156,7 @@ pub const TRANSFER: Action = Action {
     effect: Effect::CannotBeUndone,
     who: OWNER,
     look: Some("member list"),
-    run: Run::ByAPerson(|work| Box::pin(transfer(work)), ONLY_A_PERSON),
+    run: Run::ByAPerson(|work| Box::pin(transfer(work)), "Settings", ONLY_A_PERSON),
 };
 
 pub const LEAVE: Action = Action {
@@ -143,7 +177,7 @@ pub const LEAVE: Action = Action {
 pub const DELETE: Action = Action {
     name: "delete",
     about: "Deletes a workspace and everything in it, for everyone.",
-    more: "Its blocks and open invitations go with it, for good, and every member loses it at \
+    more: "Its blocks, records and open invitations go with it, for good, and every member loses it at \
            once. The apps themselves and everyone's accounts stay.",
     arguments: &[],
     in_workspace: true,
@@ -151,7 +185,7 @@ pub const DELETE: Action = Action {
     effect: Effect::CannotBeUndone,
     who: OWNER,
     look: Some("workspace list"),
-    run: Run::ByAPerson(|work| Box::pin(delete(work)), ONLY_A_PERSON),
+    run: Run::ByAPerson(|work| Box::pin(delete(work)), "Settings", ONLY_A_PERSON),
 };
 
 const fn name(about: &'static str) -> Argument {
@@ -178,6 +212,25 @@ async fn rename(work: &mut Work<'_>) -> Result<Value, Outcome> {
     Ok(json!({ "workspace": workspace, "was": { "name": place.shown["name"] } }))
 }
 
+async fn edit(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    let place = work.workspace().await?;
+    let found = work.find("openWorkspace", &place).await?;
+    let was = json!({ "time_zone": found["time_zone"], "currency": found["currency"] });
+    let mut now = was.clone();
+    for name in ["time_zone", "currency"] {
+        if let Some(wanted) = work.text(name) {
+            now[name] = wanted.into();
+        }
+    }
+    let values = json!({ "workspace": place.context, "from": was, "to": now });
+    work.call("changeWorkspaceSettings", values).await?;
+    let mut workspace = place.shown.clone();
+    for name in ["time_zone", "currency"] {
+        workspace[name] = now[name].take();
+    }
+    Ok(json!({ "workspace": workspace, "was": was }))
+}
+
 async fn transfer(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
     let team = work.find("listMembers", &place).await?;
@@ -197,7 +250,7 @@ async fn transfer(work: &mut Work<'_>) -> Result<Value, Outcome> {
             ),
             name,
             command: "workspace transfer",
-            what: text(&to["username"]),
+            what: &[text(&to["username"])],
         })?;
     }
     let values = json!({
@@ -231,7 +284,7 @@ async fn leave(work: &mut Work<'_>) -> Result<Value, Outcome> {
             ),
             name,
             command: "workspace leave",
-            what: "",
+            what: &[],
         })?;
     }
     let values = json!({ "workspace": place.context });
@@ -253,12 +306,12 @@ async fn delete(work: &mut Work<'_>) -> Result<Value, Outcome> {
         };
         work.ask(&Risk {
             happens: format!(
-                "This deletes {name} with all its blocks and open invitations, for good. {whom} \
+                "This deletes {name} with all its blocks, records and open invitations, for good. {whom} \
                  The apps themselves and everyone's accounts stay."
             ),
             name,
             command: "workspace delete",
-            what: "",
+            what: &[],
         })?;
     }
     let values = json!({ "workspace": place.context });

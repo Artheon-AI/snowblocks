@@ -82,10 +82,11 @@ just snowblocks account show --as adam
 PHOTO=$(just snowblocks account photo apps/cli-dev/src/seed/pictures/felix.png --as felix | jq -r .photo)
 just snowblocks api loadPicture --picture-id "$PHOTO" --as nora
 just snowblocks api loadPicture --picture-id "$PHOTO" --as mia
+just snowblocks api loadPicture --picture-id "$PHOTO" --as oscar
 just snowblocks account photo --remove --as adam
 ```
 
-Nora's list shows each change without a reload, and so does the account menu of Felix. The README is refused with `invalid_picture`. Nora can load the photo. Mia sees nobody else in the workspace, so she gets `picture_unavailable`, the same as for a photo that never was. In the browser, **Upload**, **Change** and **Remove** are under **Settings**, **You**.
+Nora's list shows each change without a reload, and so does the account menu of Felix. The README is refused with `invalid_picture`. Nora and Mia can load the photo. Oscar works in no workspace with Felix, so he gets `picture_unavailable`, the same as for a photo that never was. In the browser, **Upload**, **Change** and **Remove** are under **Settings**, **You**.
 
 Now keep only Felix's page open:
 

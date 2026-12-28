@@ -1,0 +1,124 @@
+import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
+
+import { workKey, type Work } from "@/sync/work";
+import type { At } from "./edits";
+import { createRecords, type RecordsOfPage } from "./records";
+import { requestsOf } from "./requests";
+import type { About, Kind, Query } from "./types";
+import { undosOf } from "./undos";
+
+/**
+ * Give the work of this membership its records. They go with it, so nothing of them is left when
+ * the access ends.
+ */
+export function useRecordsOf(
+  client: SnowblocksApiClient,
+  context: components["schemas"]["WorkspaceContext"],
+  kinds: Kind[],
+  known: RecordsOfPage | undefined,
+  /** Ask at once what changed. */
+  wake: () => void,
+) {
+  const cache = useQueryClient();
+  const scope = JSON.stringify(context);
+  useLayoutEffect(() => {
+    if (known) return;
+    const own = JSON.parse(scope) as typeof context;
+    const change = (changes: Partial<Work>) =>
+      cache.setQueryData<Work>(workKey(own), (work) => work && { ...work, ...changes });
+    const records = createRecords(
+      kinds,
+      requestsOf(client, own, () => records.wake()),
+      {
+        restored: () => change({ restored: true }),
+        unsaved: (unsaved) => change({ unsaved }),
+        undos: undosOf(own),
+      },
+    );
+    change({ records });
+  }, [cache, client, kinds, known, scope]);
+  // The page that follows changes can be another one than the page that was here first.
+  useEffect(() => {
+    known?.follow(wake);
+  });
+}
+
+/** One list of records, up to date for as long as this is on screen. */
+export function useList(records: RecordsOfPage, query: Query) {
+  const list = records.list(query);
+  useEffect(() => list.show(), [list]);
+  return { list, ...useSyncExternalStore(list.watch, list.get) };
+}
+/**
+ * The list that somebody sorts, filters and searches. The rows of the last one stay until there is
+ * an answer about the new one, so nothing blinks while they type. `isReading` is true meanwhile,
+ * and `list` is the one that the rows are of. Not for a list that belongs to another page, whose
+ * rows would be wrong here.
+ */
+export function useChangingList(records: RecordsOfPage, query: Query) {
+  const now = useList(records, query);
+  const [last, setLast] = useState({ records, list: now.list });
+  const before = useSyncExternalStore(last.list.watch, last.list.get);
+  const isOther = last.records !== records || last.list.query.kind !== query.kind;
+  if (last.list !== now.list && (isOther || !now.isReading)) setLast({ records, list: now.list });
+  if (isOther || !now.isReading) return now;
+  return { list: last.list, ...before, isReading: true };
+}
+/** What happened, up to date for as long as this is on screen. */
+export function useTimeline(records: RecordsOfPage, about: About) {
+  const timeline = records.timeline(about);
+  useEffect(() => timeline.show(), [timeline]);
+  return { timeline, ...useSyncExternalStore(timeline.watch, timeline.get) };
+}
+/** Keep these records up to date for as long as this is on screen. */
+export function useShown(records: RecordsOfPage, ids: string[]) {
+  const all = ids.join(" ");
+  useEffect(() => records.show(all ? all.split(" ") : []), [records, all]);
+}
+/** One cell. Whatever uses it is drawn again only when this very cell says something else. */
+export const useCell = (records: RecordsOfPage, at: At) =>
+  useSyncExternalStore(
+    (changed) => records.watch(at.id, changed),
+    () => records.cell(at),
+  );
+/** What the records of a kind can say. Nothing until the server answered. */
+export function useFields(records: RecordsOfPage, kind: string) {
+  const fields = useSyncExternalStore(
+    (changed) => records.watch("fields", changed),
+    () => records.fields(kind),
+  );
+  const failed = useSyncExternalStore(
+    (changed) => records.watch("fields", changed),
+    () => records.hasNoFields(kind),
+  );
+  useEffect(() => {
+    if (!records.fields(kind)) void records.learn(kind);
+  }, [records, kind]);
+  return { fields, failed };
+}
+/** A part of one record, or nothing while it is not there. */
+export const useOf = <T extends string | number | boolean | undefined>(
+  records: RecordsOfPage,
+  id: string,
+  part: () => T,
+) => useSyncExternalStore((changed) => records.watch(id, changed), part);
+/** One record with what this person did to it. */
+export const useSeen = (records: RecordsOfPage, id: string) =>
+  useSyncExternalStore(
+    (changed) => records.watch(id, changed),
+    () => records.seen(id),
+  );
+/** The cells of a record with something that is not known to be saved. */
+export const useOpen = (records: RecordsOfPage, id: string) =>
+  useSyncExternalStore(
+    (changed) => records.watch(id, changed),
+    () => records.open(id),
+  );
+/** The cells with something that waits for this person. */
+export const useNeeding = (records: RecordsOfPage) =>
+  useSyncExternalStore(records.watchNeeding, records.needing);
+/** What this person did to whole records or took back on this page. */
+export const useActs = (records: RecordsOfPage) =>
+  useSyncExternalStore(records.watchActs, records.acts);

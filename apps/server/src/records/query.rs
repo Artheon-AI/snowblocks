@@ -1,0 +1,850 @@
+//! Which records a list has, and in which order. One request becomes one statement here, made of
+//! the pieces that the kinds and the types of the fields give. `docs/adr/0019-lists-of-any-size.md`
+//! says why it works this way.
+//!
+//! No text of a request can become part of a statement: `Statement::sql` takes only text of our own
+//! code, and everything else is bound.
+use std::collections::BTreeSet;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sqlx::types::Json;
+use sqlx::{Encode, PgConnection, Postgres, QueryBuilder};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use super::cursor::Cursor;
+use super::field::{
+    Choice, Description, LONGEST_NAME, Stored, Type, find as described, is_day, number, text,
+};
+use super::kind::{Kind, Row};
+use crate::platform::{Failure, id};
+
+const MOST_CONDITIONS: usize = 20;
+/// A hundred years.
+const MOST_DAYS: u64 = 36_500;
+
+/// Every table has it, whether it is one field of the kind or made of several.
+static NAME: Description = Description::new("name", "Name", Type::line(LONGEST_NAME)).searched();
+/// The order of the trash.
+static TRASHED: Description = Description::new("trashed_at", "Deleted", Type::Moment);
+
+/// In which order.
+#[derive(Clone, Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Sort {
+    /// `name`, a field of the kind or a part of one. Those that say nothing there come last.
+    field: String,
+    #[serde(default)]
+    descending: bool,
+}
+
+/// What a record has to say to be in the list.
+#[derive(Clone, Debug, Deserialize, ToSchema)]
+#[schema(as = FilterCondition)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Condition {
+    /// `name`, a field of the kind or a part of one. Of several values one has to fit.
+    field: String,
+    /// One of the operators of that field, see `describeFields`.
+    is: Operator,
+    /// What to compare with, if the operator needs it: a text, a number, a day such as `2026-12-27`,
+    /// an ID, or how many days.
+    #[serde(default)]
+    value: Value,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = FilterOperator)]
+pub(crate) enum Operator {
+    /// Without regard to accents and capital letters.
+    Contains,
+    Is,
+    /// Also those that say nothing.
+    IsNot,
+    MoreThan,
+    LessThan,
+    /// Days begin in the time zone of the workspace.
+    Before,
+    After,
+    /// Today and so many days before.
+    InLast,
+    MoreThanAgo,
+    Empty,
+    Filled,
+}
+
+/// What a value of this field is. A main one is what its field has.
+fn kept<'a>(all: &'a [Description], field: &'a Description) -> &'a Type {
+    match field.is {
+        Type::MainOf(of) => described(all, of).map_or(&field.is, |of| &of.is),
+        _ => &field.is,
+    }
+}
+
+/// How a list can filter by this field.
+pub(super) fn operators(all: &[Description], field: &Description) -> &'static [Operator] {
+    use Operator::{
+        After, Before, Contains, Empty, Filled, InLast, Is, IsNot, LessThan, MoreThan, MoreThanAgo,
+    };
+    match kept(all, field) {
+        Type::Text { .. }
+        | Type::Email
+        | Type::Phone
+        | Type::Profile { .. }
+        | Type::Domain
+        | Type::Website => &[Contains, Empty, Filled],
+        Type::Count | Type::Number => &[MoreThan, LessThan, Empty, Filled],
+        Type::Choice { .. } | Type::Person | Type::Link { .. } => &[Is, IsNot, Empty, Filled],
+        Type::Date | Type::Moment => &[Before, After, InLast, MoreThanAgo, Empty, Filled],
+        Type::MainOf(_) => &[],
+    }
+}
+
+/// The field that a list can sort or filter by.
+fn listed<'a>(all: &'a [Description], key: &str) -> Option<&'a Description> {
+    let parts = all.iter().flat_map(|field| field.parts);
+    let mut every = all
+        .iter()
+        .chain(parts)
+        .chain((key == "name").then_some(&NAME));
+    every.find(|one| one.key == key)
+}
+
+/// A condition whose value was read.
+struct Fits<'a> {
+    field: &'a Description,
+    is: &'a Type,
+    test: Test,
+}
+
+#[derive(Clone)]
+enum Test {
+    /// The text as `fold` made it.
+    Contains(String),
+    Is(Uuid),
+    IsNot(Uuid),
+    MoreThan(String),
+    LessThan(String),
+    Before(String),
+    After(String),
+    InLast(i32),
+    MoreThanAgo(i32),
+    Empty,
+    Filled,
+}
+
+impl Test {
+    fn read(is: &Type, operator: Operator, value: &Value) -> Option<Self> {
+        let number = || Some(number(value).ok()??.to_string());
+        let chosen = || value.as_str().and_then(id);
+        let day = || value.as_str().filter(|day| is_day(day)).map(str::to_owned);
+        let days = || {
+            let days = value.as_u64().filter(|days| (1..=MOST_DAYS).contains(days));
+            days.and_then(|days| i32::try_from(days).ok())
+        };
+        let test = match operator {
+            Operator::Contains => Self::Contains(text(value, LONGEST_NAME).ok()??.to_owned()),
+            Operator::Is => Self::Is(chosen()?),
+            Operator::IsNot => Self::IsNot(chosen()?),
+            Operator::MoreThan => Self::MoreThan(number()?),
+            Operator::LessThan => Self::LessThan(number()?),
+            Operator::Before => Self::Before(day()?),
+            Operator::After => Self::After(day()?),
+            Operator::InLast => Self::InLast(days()?),
+            Operator::MoreThanAgo => Self::MoreThanAgo(days()?),
+            Operator::Empty if value.is_null() => Self::Empty,
+            Operator::Filled if value.is_null() => Self::Filled,
+            Operator::Empty | Operator::Filled => return None,
+        };
+        test.is_known(is).then_some(test)
+    }
+
+    /// An option has to be there. Whether a person or a record is, only the records can say.
+    fn is_known(&self, is: &Type) -> bool {
+        match (self, is) {
+            (Self::Is(id) | Self::IsNot(id), Type::Choice { options, .. }) => {
+                options.iter().any(|one| one.id == *id)
+            }
+            _ => true,
+        }
+    }
+}
+
+/// A word that somebody looks for, in each way in which it can be written.
+struct Word {
+    ways: Vec<String>,
+    /// PostgreSQL finds three letters or digits in a row by the index. For less it reads all.
+    indexed: bool,
+}
+
+/// The digits of a number that has no letters, as the key of a phone has them.
+fn digits(word: &str) -> Option<String> {
+    if word.chars().any(char::is_alphabetic) {
+        return None;
+    }
+    let digits: String = word.chars().filter(char::is_ascii_digit).collect();
+    let digits = digits.strip_prefix("00").unwrap_or(&digits);
+    (!digits.is_empty()).then(|| digits.to_owned())
+}
+
+impl Word {
+    fn new(word: &str) -> Self {
+        let site = ["https://", "http://", "www."]
+            .into_iter()
+            .fold(word, |word, start| {
+                word.strip_prefix(start)
+                    .filter(|rest| !rest.is_empty())
+                    .unwrap_or(word)
+            });
+        let site = site
+            .strip_suffix('/')
+            .filter(|rest| !rest.is_empty())
+            .unwrap_or(site);
+        let mut ways = vec![site.to_owned()];
+        ways.extend(digits(word).filter(|digits| digits != site));
+        let long = |way: &String| {
+            let mut parts = way.split(|letter: char| !letter.is_ascii_alphanumeric());
+            parts.any(|part| part.len() >= 3)
+        };
+        Self {
+            indexed: ways.iter().all(long),
+            ways,
+        }
+    }
+}
+
+/// A pattern for `LIKE` that finds this text anywhere.
+fn anywhere(text: &str) -> String {
+    let mut pattern = String::from("%");
+    for letter in text.chars() {
+        if matches!(letter, '%' | '_' | '\\') {
+            pattern.push('\\');
+        }
+        pattern.push(letter);
+    }
+    pattern.push('%');
+    pattern
+}
+
+/// A statement on its way.
+struct Statement(QueryBuilder<Postgres>);
+
+impl Statement {
+    /// `workspace` is `$1` in every piece.
+    fn new(workspace: Uuid) -> Self {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a list is a filter that people build"
+        )]
+        let mut this = Self(QueryBuilder::new("WITH here AS (SELECT "));
+        this.bind(workspace).sql(" AS id) ");
+        this
+    }
+
+    fn sql(&mut self, text: &'static str) -> &mut Self {
+        #[expect(clippy::disallowed_methods, reason = "it is text from our own code")]
+        self.0.push(text);
+        self
+    }
+
+    fn bind<T>(&mut self, value: T) -> &mut Self
+    where
+        T: for<'q> Encode<'q, Postgres> + sqlx::Type<Postgres> + Send + 'static,
+    {
+        self.0.push_bind(value);
+        self
+    }
+
+    /// Whether this text has one of these in it.
+    fn like(&mut self, column: &'static str, ways: &[String]) -> &mut Self {
+        self.sql("(");
+        for (at, way) in ways.iter().enumerate() {
+            self.sql(if at == 0 { "" } else { " OR " });
+            self.sql(column).sql(" LIKE ").bind(anywhere(way));
+        }
+        self.sql(")")
+    }
+
+    /// The value of a field, or of several the one that counts first.
+    fn value(&mut self, field: &Description) -> Result<&mut Self, Failure> {
+        Ok(match (&field.stored, &field.key) {
+            (Stored::Column, std::borrow::Cow::Borrowed(key)) => self.sql("r.").sql(key),
+            (Stored::Elsewhere(at), _) => self.sql(at.value),
+            (Stored::Own, key) => {
+                // A number stays one, so that nothing that is stored can fail to be read as one.
+                let gives = if matches!(field.is, Type::Number) {
+                    "(r.own->"
+                } else {
+                    "(r.own->>"
+                };
+                let key = key.strip_prefix("own.").unwrap_or(key).to_owned();
+                self.sql(gives).bind(key).sql(")")
+            }
+            (Stored::Column, _) => return Err(Failure::Unavailable),
+        })
+    }
+
+    /// An ID as this field has it.
+    fn id(&mut self, field: &Description, id: Uuid) -> &mut Self {
+        match field.stored {
+            Stored::Own => self.bind(id.to_string()),
+            _ => self.bind(id),
+        }
+    }
+
+    /// The moment at which a day begins in the time zone of the workspace, or the day itself for a
+    /// field that has days.
+    fn day(&mut self, is: &Type, day: &Day) -> &mut Self {
+        const ZONE: &str = "(SELECT w.time_zone FROM workspaces w WHERE w.id = $1)";
+        let moment = matches!(is, Type::Moment);
+        self.sql(if moment { "((" } else { "to_char((" });
+        match day {
+            Day::Given(day) => self.bind(day.clone()).sql("::text::date"),
+            Day::Ago(days) => {
+                self.sql("(statement_timestamp() AT TIME ZONE ").sql(ZONE);
+                self.sql(")::date - ").bind(*days)
+            }
+            Day::After(day) => self.bind(day.clone()).sql("::text::date + 1"),
+        };
+        if moment {
+            self.sql(")::timestamp AT TIME ZONE ").sql(ZONE).sql(")")
+        } else {
+            self.sql(")::timestamp, 'YYYY-MM-DD')")
+        }
+    }
+}
+
+enum Day {
+    Given(String),
+    /// The one after it.
+    After(String),
+    /// So many days before today.
+    Ago(i32),
+}
+
+/// What a list sorts by has one of these types. It says how the key comes back from a cursor.
+fn cast(field: &Description, is: &Type) -> &'static str {
+    match is {
+        Type::Text { .. }
+        | Type::Profile { .. }
+        | Type::Website
+        | Type::Person
+        | Type::Link { .. }
+        | Type::MainOf(_) => "::text COLLATE neutral",
+        Type::Email | Type::Phone | Type::Domain | Type::Date => "::text COLLATE \"C\"",
+        Type::Count => "::bigint",
+        Type::Number if matches!(field.stored, Stored::Own) => "::jsonb",
+        Type::Number => "::numeric",
+        Type::Choice { .. } => "::int",
+        Type::Moment => "::timestamptz",
+    }
+}
+
+/// A list, read and ready to be asked for.
+pub(super) struct Query<'a> {
+    kind: &'static dyn Kind,
+    sort: &'a Description,
+    sorts: &'a Type,
+    descending: bool,
+    conditions: Vec<Fits<'a>>,
+    words: Vec<Word>,
+    trash: bool,
+}
+
+/// A part of a list, with where it goes on.
+pub(super) struct Listed<T> {
+    pub(super) rows: Vec<T>,
+    pub(super) next: Option<Cursor>,
+}
+
+#[derive(Deserialize)]
+struct Keyed {
+    row: Row,
+    key: Option<String>,
+}
+
+/// What a request says about a list, beside whose it is.
+pub(super) struct Asked<'a> {
+    pub(super) search: Option<&'a str>,
+    pub(super) sort: Option<&'a Sort>,
+    pub(super) conditions: &'a [Condition],
+    pub(super) trash: bool,
+}
+
+impl<'a> Query<'a> {
+    /// `all` are the fields of this kind.
+    pub(super) async fn read(
+        db: &mut PgConnection,
+        kind: &'static dyn Kind,
+        all: &'a [Description],
+        asked: Asked<'_>,
+    ) -> Result<Self, Failure> {
+        let field = |key: &str| listed(all, key).ok_or(Failure::InvalidRequest);
+        let sort = match asked.sort {
+            Some(sort) => field(&sort.field)?,
+            None if asked.trash => &TRASHED,
+            None => field("name")?,
+        };
+        if asked.conditions.len() > MOST_CONDITIONS {
+            return Err(Failure::InvalidRequest);
+        }
+        let mut conditions = Vec::new();
+        for Condition {
+            field: key,
+            is,
+            value,
+        } in asked.conditions
+        {
+            let field = field(key)?;
+            let kept = kept(all, field);
+            let test = Some(()).filter(|()| operators(all, field).contains(is));
+            let test = test.and_then(|()| Test::read(kept, *is, value));
+            let test = test.ok_or(Failure::InvalidRequest)?;
+            conditions.push(Fits {
+                field,
+                is: kept,
+                test,
+            });
+        }
+        let search = asked.search.unwrap_or_default();
+        if search.chars().count() > LONGEST_NAME {
+            return Err(Failure::InvalidRequest);
+        }
+        let search = search.replace(char::is_control, " ");
+        let texts = conditions.iter_mut().filter_map(|one| match &mut one.test {
+            Test::Contains(text) => Some(text),
+            _ => None,
+        });
+        let texts: Vec<_> = texts.collect();
+        let mut folded = Vec::new();
+        if !texts.is_empty() || !search.trim().is_empty() {
+            let mut plain: Vec<_> = texts.iter().map(|text| (**text).clone()).collect();
+            plain.push(search);
+            folded = sqlx::query_scalar!(
+                r#"SELECT fold(g.text) AS "text!" FROM unnest($1::text[]) WITH ORDINALITY g (text, at)
+                ORDER BY g.at"#,
+                &plain,
+            )
+            .fetch_all(db)
+            .await?;
+        }
+        let search = folded.pop().unwrap_or_default();
+        for (text, folded) in texts.into_iter().zip(folded) {
+            *text = folded;
+        }
+        let words: BTreeSet<_> = search.split_whitespace().collect();
+        Ok(Self {
+            kind,
+            sort,
+            sorts: kept(all, sort),
+            descending: asked.sort.map_or(asked.trash, |sort| sort.descending),
+            conditions,
+            words: words.into_iter().map(Word::new).collect(),
+            trash: asked.trash,
+        })
+    }
+
+    /// The kinds whose records decide what is in the list and in which order.
+    pub(super) fn depends_on(&self) -> Vec<&'static str> {
+        let fields = self
+            .conditions
+            .iter()
+            .map(|one| one.field)
+            .chain([self.sort]);
+        let mut kinds: Vec<_> = fields
+            .filter_map(|field| match field.stored {
+                Stored::Elsewhere(at) => at.reads,
+                _ => None,
+            })
+            .chain([self.kind.name()])
+            .collect();
+        if !self.words.is_empty() {
+            kinds.extend(self.kind.table().beside.iter().map(|one| one.kind));
+        }
+        kinds.sort_unstable();
+        kinds.dedup();
+        kinds
+    }
+
+    /// Which list a cursor belongs to, as far as its key is of that order.
+    fn order(&self) -> String {
+        let direction = if self.descending { "-" } else { "" };
+        format!("{direction}{}", self.sort.key)
+    }
+
+    /// What is in the list, as `found` with the key that orders it.
+    fn found(&self, workspace: Uuid) -> Result<Statement, Failure> {
+        let table = self.kind.table();
+        let mut all = Statement::new(workspace);
+        // Without a condition the count and the first rows each take the shortest way, which is
+        // often an index alone. With one it is worked out once for both.
+        let is_whole = self.conditions.is_empty() && self.words.is_empty();
+        all.sql(", found AS ")
+            .sql(if is_whole { "NOT " } else { "" });
+        all.sql("MATERIALIZED (SELECT r.id, ");
+        self.key(&mut all)?;
+        all.sql(" AS key FROM ").sql(table.name).sql(" r");
+        let mut joined: Vec<&str> = Vec::new();
+        for field in self
+            .conditions
+            .iter()
+            .map(|one| one.field)
+            .chain([self.sort])
+        {
+            if let Stored::Elsewhere(at) = field.stored {
+                for join in at.joins {
+                    if !joined.contains(join) {
+                        joined.push(join);
+                        all.sql(" ").sql(join);
+                    }
+                }
+            }
+        }
+        if matches!(self.sorts, Type::Person) {
+            // Whoever left is still called something. A field of the team has the ID as a text, so
+            // it is made one for each account once, and not for each row.
+            all.sql(if matches!(self.sort.stored, Stored::Own) {
+                " LEFT JOIN (SELECT id::text AS id, name FROM accounts OFFSET 0) p ON p.id = "
+            } else {
+                " LEFT JOIN accounts p ON p.id = "
+            });
+            all.value(self.sort)?;
+        }
+        all.sql(" WHERE r.workspace_id = $1");
+        // Which rows count.
+        all.sql(if self.trash {
+            " AND r.trashed_at IS NOT NULL"
+        } else {
+            " AND r.trashed_at IS NULL"
+        });
+        for one in &self.conditions {
+            all.sql(" AND ");
+            one.write(&mut all)?;
+        }
+        for word in &self.words {
+            word.write(&mut all, self.kind);
+        }
+        all.sql(") ");
+        Ok(all)
+    }
+
+    /// What the list sorts by.
+    fn key(&self, all: &mut Statement) -> Result<(), Failure> {
+        match (self.sorts, self.sort.stored) {
+            (Type::Choice { options, .. }, stored) => {
+                // By their place, which is the order of this list.
+                let ids = options.iter().map(|Choice { id, .. }| *id);
+                all.sql("array_position(");
+                if matches!(stored, Stored::Own) {
+                    all.bind(ids.map(|id| id.to_string()).collect::<Vec<_>>());
+                } else {
+                    all.bind(ids.collect::<Vec<_>>());
+                }
+                all.sql(", ").value(self.sort)?.sql(")");
+            }
+            (Type::Person, _) => {
+                all.sql("p.name");
+            }
+            (_, Stored::Elsewhere(at)) => {
+                all.sql(at.order.unwrap_or(at.value));
+            }
+            _ => {
+                all.value(self.sort)?;
+            }
+        }
+        // Only a text has an order to choose.
+        if let Some((_, order)) = cast(self.sort, self.sorts).split_once(' ') {
+            all.sql(" ").sql(order);
+        }
+        Ok(())
+    }
+
+    /// Those of `found` that come after this row, up to a limit, in their order.
+    fn after(&self, all: &mut Statement, from: Option<&Cursor>, limit: i64) -> Result<(), Failure> {
+        all.sql("SELECT f.id, f.key FROM found f");
+        if let Some(Cursor { values, id }) = from {
+            match &values[..] {
+                [Value::String(order), key] if *order == self.order() => match key {
+                    Value::Null => {
+                        all.sql(" WHERE f.key IS NULL AND f.id > ").bind(*id);
+                    }
+                    Value::String(key) => {
+                        let cast = cast(self.sort, self.sorts);
+                        all.sql(" WHERE (f.key ")
+                            .sql(if self.descending { "<" } else { ">" });
+                        all.sql(" ").bind(key.clone()).sql(cast);
+                        all.sql(" OR f.key = ").bind(key.clone()).sql(cast);
+                        all.sql(" AND f.id > ").bind(*id).sql(" OR f.key IS NULL)");
+                    }
+                    _ => return Err(Failure::InvalidRequest),
+                },
+                _ => return Err(Failure::InvalidRequest),
+            }
+        }
+        all.sql(" ORDER BY f.key")
+            .sql(self.direction())
+            .sql(" NULLS LAST, f.id LIMIT ");
+        all.bind(limit);
+        Ok(())
+    }
+
+    const fn direction(&self) -> &'static str {
+        if self.descending { " DESC" } else { "" }
+    }
+
+    /// The rows without the one that was only asked for to see whether there are more.
+    fn page<T>(
+        &self,
+        mut rows: Vec<T>,
+        limit: i64,
+        last: impl Fn(&T) -> (Uuid, Value),
+    ) -> Listed<T> {
+        let limit = usize::try_from(limit).unwrap_or_default();
+        let more = rows.len() > limit;
+        rows.truncate(limit);
+        let next = rows
+            .last()
+            .filter(|_| more)
+            .map(last)
+            .map(|(id, key)| Cursor {
+                values: vec![self.order().into(), key],
+                id,
+            });
+        Listed { rows, next }
+    }
+
+    fn first(
+        &self,
+        workspace: Uuid,
+        from: Option<&Cursor>,
+        limit: i64,
+    ) -> Result<Statement, Failure> {
+        let table = self.kind.table();
+        let mut all = self.found(workspace)?;
+        // Every save keeps how many there are, and only a part of them has to be counted.
+        if self.conditions.is_empty() && self.words.is_empty() && !self.trash {
+            all.sql("SELECT coalesce((SELECT c.count FROM record_counts c WHERE c.workspace_id = $1 AND c.kind = ");
+            all.bind(self.kind.name()).sql("), 0)");
+        } else {
+            all.sql("SELECT (SELECT count(*) FROM found)");
+        }
+        all.sql(", ARRAY(SELECT jsonb_build_object('key', p.key::text, 'row', ");
+        all.sql(table.row).sql("(z)) FROM (");
+        self.after(&mut all, from, limit + 1)?;
+        all.sql(") p JOIN ")
+            .sql(table.name)
+            .sql(" z ON z.workspace_id = $1 AND z.id = p.id ORDER BY p.key");
+        all.sql(self.direction()).sql(" NULLS LAST, p.id)");
+        Ok(all)
+    }
+
+    /// The rows after `from`, and how many the whole list has.
+    pub(super) async fn rows(
+        &self,
+        db: &mut PgConnection,
+        workspace: Uuid,
+        from: Option<&Cursor>,
+        limit: i64,
+    ) -> Result<(Listed<Row>, i64), Failure> {
+        let mut all = self.first(workspace, from, limit)?;
+        let (count, rows): (i64, Vec<Json<Keyed>>) = all
+            .0
+            .build_query_as()
+            .persistent(false)
+            .fetch_one(db)
+            .await?;
+        let rows = rows.into_iter().map(|Json(row)| row).collect();
+        let listed = self.page(rows, limit, |last: &Keyed| {
+            (last.row.id(), last.key.clone().into())
+        });
+        let rows = listed.rows.into_iter().map(|one| one.row).collect();
+        Ok((
+            Listed {
+                rows,
+                next: listed.next,
+            },
+            count,
+        ))
+    }
+
+    /// The same list with nothing but the IDs.
+    pub(super) async fn ids(
+        &self,
+        db: &mut PgConnection,
+        workspace: Uuid,
+        from: Option<&Cursor>,
+        limit: i64,
+    ) -> Result<Listed<Uuid>, Failure> {
+        let mut all = self.found(workspace)?;
+        all.sql("SELECT p.id, p.key::text FROM (");
+        self.after(&mut all, from, limit + 1)?;
+        all.sql(") p ORDER BY p.key")
+            .sql(self.direction())
+            .sql(" NULLS LAST, p.id");
+        // PostgreSQL plans it for these values and keeps nothing. The next one asks for something else.
+        let rows: Vec<(Uuid, Option<String>)> = all
+            .0
+            .build_query_as()
+            .persistent(false)
+            .fetch_all(db)
+            .await?;
+        let listed = self.page(rows, limit, |(id, key)| (*id, key.clone().into()));
+        let rows = listed.rows.into_iter().map(|(id, _)| id).collect();
+        Ok(Listed {
+            rows,
+            next: listed.next,
+        })
+    }
+}
+
+impl Fits<'_> {
+    fn write(&self, all: &mut Statement) -> Result<(), Failure> {
+        let several = match self.field.stored {
+            Stored::Elsewhere(at) => at.all,
+            _ => None,
+        };
+        let Some(several) = several else {
+            return self.test(all, |all| all.value(self.field).map(|_| ()));
+        };
+        // One of the values has to fit, and for these two none may.
+        let (none, test) = match &self.test {
+            Test::IsNot(id) => (true, &Test::Is(*id)),
+            Test::Empty => (true, &Test::Filled),
+            test => (false, test),
+        };
+        all.sql(if none {
+            "NOT EXISTS (SELECT "
+        } else {
+            "EXISTS (SELECT "
+        });
+        all.sql(several.from).sql(" AND ");
+        if let (Test::Contains(text), Type::Email | Type::Domain) = (test, self.is) {
+            // The key has no capital letters. Only a few are written in another way than that.
+            all.sql("(v.key LIKE ").bind(anywhere(text));
+            all.sql(" OR v.written <> v.key AND fold(v.written) LIKE ")
+                .bind(anywhere(text));
+            all.sql(")");
+        } else {
+            let one = Fits {
+                field: self.field,
+                is: self.is,
+                test: test.clone(),
+            };
+            one.test(all, |all| {
+                all.sql(several.one);
+                Ok(())
+            })?;
+        }
+        all.sql(")");
+        Ok(())
+    }
+
+    /// Whether one value fits.
+    fn test(
+        &self,
+        all: &mut Statement,
+        value: impl Fn(&mut Statement) -> Result<(), Failure>,
+    ) -> Result<(), Failure> {
+        let Self { field, is, test } = self;
+        // Each of these is `value`, a sign and what to compare with.
+        match test {
+            Test::Contains(text) => match is {
+                Type::Email | Type::Domain | Type::Phone => {
+                    let text = match is {
+                        Type::Phone => digits(text).unwrap_or_else(|| text.clone()),
+                        _ => text.clone(),
+                    };
+                    value(all)?;
+                    all.sql(" LIKE ").bind(anywhere(&text));
+                }
+                _ => {
+                    if field.searched {
+                        // The text is in there as well, and the index finds it.
+                        all.sql("r.search LIKE ").bind(anywhere(text)).sql(" AND ");
+                    }
+                    all.sql("fold(");
+                    value(all)?;
+                    all.sql(") LIKE ").bind(anywhere(text));
+                }
+            },
+            Test::Is(id) => {
+                value(all)?;
+                all.sql(" = ").id(field, *id);
+            }
+            Test::IsNot(id) => {
+                value(all)?;
+                all.sql(" IS DISTINCT FROM ").id(field, *id);
+            }
+            Test::MoreThan(number) | Test::LessThan(number) => {
+                value(all)?;
+                all.sql(if matches!(test, Test::MoreThan(_)) {
+                    " > "
+                } else {
+                    " < "
+                });
+                let own = matches!(field.stored, Stored::Own);
+                all.bind(number.clone()).sql(if own {
+                    "::text::jsonb"
+                } else {
+                    "::text::numeric"
+                });
+            }
+            Test::Before(day) => {
+                value(all)?;
+                all.sql(" < ").day(is, &Day::Given(day.clone()));
+            }
+            Test::After(day) => {
+                value(all)?;
+                all.sql(" >= ").day(is, &Day::After(day.clone()));
+            }
+            Test::InLast(days) => {
+                all.sql("(");
+                value(all)?;
+                all.sql(" >= ").day(is, &Day::Ago(*days)).sql(" AND ");
+                value(all)?;
+                // Not a day that is still to come.
+                all.sql(" < ").day(is, &Day::Ago(-1)).sql(")");
+            }
+            Test::MoreThanAgo(days) => {
+                value(all)?;
+                all.sql(" < ").day(is, &Day::Ago(*days));
+            }
+            Test::Empty | Test::Filled => {
+                value(all)?;
+                all.sql(if matches!(test, Test::Empty) {
+                    " IS NULL"
+                } else {
+                    " IS NOT NULL"
+                });
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Word {
+    fn write(&self, all: &mut Statement, kind: &dyn Kind) {
+        let table = kind.table();
+        if self.indexed {
+            all.sql(" AND r.id IN (SELECT x.id FROM ").sql(table.name);
+            all.sql(" x WHERE x.workspace_id = $1 AND ")
+                .like("x.search", &self.ways);
+            for beside in table.beside {
+                all.sql(" UNION ALL ")
+                    .sql(beside.ids)
+                    .like(beside.search, &self.ways);
+            }
+        } else {
+            all.sql(" AND (").like("r.search", &self.ways);
+            for beside in table.beside {
+                all.sql(" OR r.id IN (")
+                    .sql(beside.ids)
+                    .like(beside.search, &self.ways)
+                    .sql(")");
+            }
+        }
+        all.sql(")");
+    }
+}

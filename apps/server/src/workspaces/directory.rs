@@ -16,6 +16,10 @@ pub struct Workspace {
     pub role: Role,
     /// The ID of its picture, or nothing while it has none.
     pub picture: Option<String>,
+    /// By its name in the IANA database, such as `Europe/Prague`. Its days are those of filters.
+    pub time_zone: String,
+    /// By its ISO code, such as `EUR`.
+    pub currency: String,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -37,7 +41,8 @@ pub(crate) async fn list(
         r#"SELECT a.username AS "username!", a.name AS "called!",
             a.instance_admin AS "instance_admin!", w.id::text AS "id?",
             m.id::text AS "membership?", w.name AS "name?", m.role AS "role?: Role",
-            mine.id::text AS "photo?", p.id::text AS "picture?"
+            mine.id::text AS "photo?", p.id::text AS "picture?",
+            w.time_zone AS "time_zone?", w.currency AS "currency?"
         FROM active_session($1,$2,$3) actor
         JOIN accounts a ON a.id = actor.account_id
         LEFT JOIN memberships m ON m.account_id = a.id
@@ -69,6 +74,8 @@ pub(crate) async fn list(
                     name: row.name?,
                     role: row.role?,
                     picture: row.picture,
+                    time_zone: row.time_zone?,
+                    currency: row.currency?,
                 })
             })
             .collect(),
@@ -82,6 +89,8 @@ pub struct CreateWorkspace {
     pub creation_id: String,
     pub name: String,
     pub first_setup: bool,
+    /// Where the person is. Without one, or if the server does not know it, it is `UTC`.
+    pub time_zone: Option<String>,
 }
 
 pub(crate) async fn create(
@@ -94,6 +103,7 @@ pub(crate) async fn create(
         creation_id,
         name,
         first_setup,
+        time_zone,
     } = input;
     let invalid = if !valid_name(&name) {
         Some(Failure::InvalidName)
@@ -120,13 +130,15 @@ pub(crate) async fn create(
     // Only the first setup insists on being first. A page that does not know yet that the last
     // workspace was deleted can still make another one.
     let made = sqlx::query_scalar!(
-        "INSERT INTO workspaces (created_by, creation_id, name, first_setup)
-        SELECT $1, $2, $3, $4 WHERE NOT $4 OR NOT EXISTS (SELECT FROM workspaces)
+        "INSERT INTO workspaces (created_by, creation_id, name, first_setup, time_zone)
+        SELECT $1, $2, $3, $4, coalesce((SELECT z.name FROM pg_timezone_names z
+            WHERE z.name = $5 AND z.name <> 'Factory'), 'UTC') WHERE NOT $4 OR NOT EXISTS (SELECT FROM workspaces)
         ON CONFLICT DO NOTHING RETURNING id",
         account,
         creation_id,
         name,
         first_setup,
+        time_zone,
     )
     .fetch_optional(turn.db())
     .await?;
@@ -144,7 +156,7 @@ pub(crate) async fn create(
     let workspace = sqlx::query_as!(
         Workspace,
         r#"SELECT w.id::text AS "id!", m.id::text AS "membership_id!", w.name AS "name!",
-            m.role AS "role!: Role", p.id::text AS "picture?"
+            m.role AS "role!: Role", p.id::text AS "picture?", w.time_zone AS "time_zone!", w.currency AS "currency!"
         FROM workspaces w JOIN memberships m ON m.workspace_id = w.id
         LEFT JOIN pictures p ON p.workspace_id = w.id
         WHERE w.creation_id = $2 AND w.created_by = $1 AND w.first_setup = $4
@@ -169,7 +181,8 @@ pub(crate) async fn open(
 ) -> Result<Workspace, Failure> {
     let row = sqlx::query!(
         r#"SELECT w.id::text AS "id?", actor.membership_id::text AS "membership?",
-            w.name AS "name?", actor.role AS "role?: Role", p.id::text AS "picture?"
+            w.name AS "name?", actor.role AS "role?: Role", p.id::text AS "picture?",
+            w.time_zone AS "time_zone?", w.currency AS "currency?"
         FROM active_membership($1,$2,$3,$4,$5) actor
         LEFT JOIN workspaces w ON w.id = actor.workspace_id
         LEFT JOIN pictures p ON p.workspace_id = w.id"#,
@@ -182,16 +195,16 @@ pub(crate) async fn open(
     .fetch_optional(db.pool()?)
     .await?
     .ok_or(Failure::Unauthorized)?;
-    let (Some(id), Some(membership_id), Some(name), Some(role)) =
-        (row.id, row.membership, row.name, row.role)
-    else {
-        return Err(Failure::Forbidden);
+    let found = || {
+        Some(Workspace {
+            id: row.id?,
+            membership_id: row.membership?,
+            name: row.name?,
+            role: row.role?,
+            picture: row.picture,
+            time_zone: row.time_zone?,
+            currency: row.currency?,
+        })
     };
-    Ok(Workspace {
-        id,
-        membership_id,
-        name,
-        role,
-        picture: row.picture,
-    })
+    found().ok_or(Failure::Forbidden)
 }

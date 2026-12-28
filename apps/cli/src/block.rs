@@ -41,7 +41,7 @@ pub(crate) const GROUP: Group = Group {
         .with(either_spelling),
         Entry::of(
             &shared::EDIT,
-            "Example:\n  NAME block edit HubSpot --name \"Sales CRM\" --colour teal",
+            "Example:\n  NAME block edit HubSpot --name \"Sales desk\" --colour teal",
             &["block"],
             edited,
         )
@@ -287,7 +287,7 @@ mod tests {
         let mut answer = json!({
             "workspace": { "name": "North Sea", "role": "owner" },
             "blocks": [
-                block("CRM", &Value::Null), block("Guide", &docs), block("Wiki", &docs),
+                block("Map", &Value::Null), block("Guide", &docs), block("Wiki", &docs),
                 block("Old", &more), block("Mail", &Value::Null),
             ],
         });
@@ -296,7 +296,7 @@ mod tests {
             "
   North Sea  5 blocks
 
-  CRM      https://one.example/
+  Map      https://one.example/
   Docs     folder
     Guide  https://one.example/
     Wiki   https://one.example/
@@ -310,13 +310,13 @@ mod tests {
         );
         // What someone took off stands apart.
         answer["off_rail"] = json!([block("Shop", &Value::Null)]);
-        answer["blocks"] = json!([block("CRM", &Value::Null)]);
+        answer["blocks"] = json!([block("Map", &Value::Null)]);
         assert_eq!(
             shown(listed, &answer),
             "
   North Sea  2 blocks, 1 off your rail
 
-  CRM  https://one.example/
+  Map  https://one.example/
 
   Off your rail:
 
@@ -341,13 +341,13 @@ mod tests {
         );
         let mut own = block("Mail", &Value::Null);
         own["personal"] = true.into();
-        answer["blocks"] = json!([block("CRM", &Value::Null), own]);
+        answer["blocks"] = json!([block("Map", &Value::Null), own]);
         assert_eq!(
             shown(listed, &answer),
             "
   North Sea  2 blocks
 
-  CRM             https://one.example/
+  Map             https://one.example/
   Mail, personal  https://one.example/
 
   Next: snowblocks block arrange BLOCK --first -w 'North Sea'
@@ -360,15 +360,15 @@ mod tests {
     fn a_change_says_what_is_there_now() {
         let mut answer = json!({
             "workspace": { "name": "North Sea", "role": "owner" },
-            "block": block("Sales CRM", &Value::Null),
-            "was": { "name": "CRM", "glyph": "contacts" },
+            "block": block("Sales desk", &Value::Null),
+            "was": { "name": "Tasks", "glyph": "contacts" },
         });
         assert_eq!(
             shown(edited, &answer),
             "
-  ✓ Changed CRM for everyone in North Sea
+  ✓ Changed Tasks for everyone in North Sea
 
-  Name  Sales CRM
+  Name  Sales desk
   Icon  none
 
   Next: snowblocks block list -w 'North Sea'

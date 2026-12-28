@@ -128,7 +128,7 @@ Someone outside the team that the team has a relationship with, such as a custom
 _Avoid_: Person
 
 **Company**:
-A business or another organization that **contacts** belong to. Its page shows what happened with all of its contacts and **deals**.
+A business or another organization that **contacts** belong to. Its page shows what happened with all of its contacts and **deals**. It is found by its web domains, and shows its website as somebody typed it.
 _Avoid_: Account
 
 **Status** of a company:
@@ -165,6 +165,46 @@ The **block** for sharing availability, scheduling meetings and sending invitati
 **Connection**:
 An account at another service that a member allowed Snowblocks to use, such as their Gmail. It belongs to that member until they share it, and each **block** chooses which one it uses. Not to be confused with an **instance connection**.
 _Avoid_: Integration, linked account
+
+## Records
+
+**Record**:
+One thing that a **native block** keeps many of, such as a **contact**, a **company** or a **deal**. All of them are saved, listed and taken back in the same way. The **blocks** of a **workspace** and its members are no records.
+_Avoid_: Object, entity, item
+
+**Field**:
+One thing that a **record** says, such as the city of a **company**. Some are ours, and a field that a team adds is its **own field**. Both work the same way.
+_Avoid_: Property, attribute, custom field
+
+**Option**:
+One of the answers that a **field** with a choice offers, such as Customer in the **status**. It has a name and a colour, and a team can change both.
+
+**Main one**:
+The email address, number or **company** of a **contact** that shows where there is room for one.
+_Avoid_: Primary, default
+
+**Change**:
+What one person, **agent**, import or **block** saved at one moment. It can touch several **records**, and is undone as one.
+_Avoid_: Event, activity
+
+**History**:
+All **changes** to a **record**, each with who made it and the values before and after. Undoing a change adds another one.
+_Avoid_: Audit log, versions
+
+**Run**:
+The **changes** that an **agent**, an import or an **automation** made in one go. A person can look through them and undo them together.
+_Avoid_: Session, batch
+
+**Duplicate**:
+A second **record** for somebody who is there already. The same email address, profile or web domain is certain, and nobody can add it twice. The same name or phone number is only a hint.
+
+**Trash**:
+Where a deleted **record** waits for 30 days. It can be brought back from there with everything it had.
+_Avoid_: Archive, bin
+
+**Erase**:
+To remove a **record** in the **trash** for good, with all that its **history** says about it. Nobody can undo it, and no **agent** can do it. Deleting only moves to the trash.
+_Avoid_: Purge, delete permanently
 
 ## Company operations
 

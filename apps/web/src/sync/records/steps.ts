@@ -1,0 +1,83 @@
+import type { At } from "./edits";
+import type { Named } from "./types";
+
+/** What was done, as far as a message needs it to name it. */
+export type Did =
+  | ({ did: "added" | "deleted" | "restored" | "erased" | "changed" } & Named)
+  | { did: "edited"; at: At }
+  /** Several records that went to the trash as one change, such as "contacts". */
+  | { did: "trashed"; ids: string[]; called: string }
+  /** One change of several records. */
+  | { did: "save"; records: number }
+  | { did: "run"; changes: number };
+
+/** One thing that this person did on this page, and can take back. */
+export type Step = {
+  /** Names it before the server does. */
+  id: string;
+  what: Did;
+  /** What the history calls it. Missing until it is saved. */
+  change?: string;
+  /** It is an undo of `what`. */
+  isUndo?: boolean;
+};
+export type Steps = {
+  /** The last one was done last. */
+  all: Step[];
+  /** By the ID of an undo, the step that it took out or put in again. */
+  undos: Record<string, { step: Step; isIn: boolean }>;
+};
+export const none: Steps = { all: [], undos: {} };
+const MOST = 50;
+
+/** The whole records that this names. */
+export const idsOf = (what: Did) =>
+  "id" in what ? [what.id] : what.did === "trashed" ? what.ids : [];
+/** Whether this names the record. */
+export const isAbout = (what: Did, id: string) =>
+  "id" in what ? what.id === id : what.did === "edited" && what.at.id === id;
+const without = (all: Step[], id: string) => all.filter((step) => step.id !== id);
+export const last = ({ all }: Steps) => all.at(-1);
+/** Something was done, or done again. Then it is the last one. */
+export const add = (steps: Steps, step: Step): Steps => ({
+  ...steps,
+  all: [...without(steps.all, step.id), step].slice(-MOST),
+});
+/** The server saved it, and this is what the history calls it. */
+export const saved = (steps: Steps, id: string, change: string): Steps => ({
+  ...steps,
+  all: steps.all.map((step) => (step.id === id ? { ...step, change } : step)),
+});
+export const dropped = (steps: Steps, id: string): Steps => ({
+  ...steps,
+  all: without(steps.all, id),
+});
+
+/** The record was erased, so nothing about it can be taken back. */
+export const forgotten = (steps: Steps, id: string): Steps => ({
+  ...steps,
+  all: steps.all.filter((step) => !isAbout(step.what, id)),
+});
+
+/**
+ * Somebody takes back a change, wherever they pressed it, with an undo of this ID. A step goes. It
+ * comes back when that undo is undone, because it counts again then. Taking back anything else is
+ * a step itself. `isAgain` says that `what` counts again after it.
+ */
+export function undone(
+  steps: Steps,
+  { change, what }: { change: string; what: Did },
+  by: string,
+): { steps: Steps; what: Did; isAgain: boolean } {
+  const own = steps.all.find((step) => step.change === change);
+  const known = own ? { step: own, isIn: true } : steps.undos[change];
+  if (!known)
+    return { steps: add(steps, { id: by, change: by, what, isUndo: true }), what, isAgain: false };
+  const { step, isIn } = known;
+  const next = isIn ? dropped(steps, step.id) : add(steps, step);
+  return {
+    steps: { ...next, undos: { ...steps.undos, [by]: { step, isIn: !isIn } } },
+    what: step.what,
+    isAgain: isIn === !!step.isUndo,
+  };
+}

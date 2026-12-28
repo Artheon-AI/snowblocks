@@ -1,6 +1,6 @@
 # Shared data
 
-What a block has to do so that everyone sees the same and no business sees another one. It describes what blocks, personal rails and the name of the workspace do today. The checks at the end prove it, so extend those with a new block.
+What a block has to do so that everyone sees the same and no business sees another one. It describes what blocks, personal rails, the name of the workspace, contacts and companies do today. The checks at the end prove it, so extend those with a new block.
 
 ## The rules
 
@@ -35,7 +35,7 @@ Decide for each kind of record:
 
 A rail is saved whole, in two parts: `entries` with the order and the folders, and `off` with the blocks its owner took off. A block in neither part is new and shown at the end, so a block somebody adds reaches every rail. A client must send both parts, and one that does not know `off` is refused instead of emptying it. If two devices change the place of the same block, what was saved first stays and the other device is told. Taking a block off is a change of its place.
 
-A page never drops what someone typed without telling them, and never overwrites a value they have not seen.
+A page never drops what someone typed without telling them, and never overwrites a value they have not seen. Before a reload or a closed tab takes such a change, the browser asks.
 
 ### What only one member may see
 
@@ -101,11 +101,16 @@ A page follows the history of the workspace it has open and no other. What peopl
 
 The agents of a person are no history either. `people_mark` has the IDs of the reader’s own, a trigger on `agents` wakes the pages of that person, and `peopleChanged` reads the list again.
 
+### Add a setting of a workspace
+
+A value that everybody sees and the Owner and Admins change, such as the currency, needs no history either. It is a column of `workspaces`, or of the table of its block, such as `crm_settings`. Put it into `people_mark` and give its table a trigger that wakes the workspace, such as `announce_name`. `peopleChanged` then reads it again on every open page. [settings.rs](../apps/server/src/workspaces/settings.rs) is the example to copy where two people can choose different values: it takes the ones that somebody saw, and refuses to replace another one. A switch needs no such check, as in [the settings of the CRM](../apps/server/src/crm/settings.rs).
+
 ### Name a person
 
-The name of a person belongs to their account and not to a workspace, so it is in no history. `people_mark` has it for whoever may see it: the person themselves, and the Owner and Admins, who also see who made and accepted an invitation. `announce_person` wakes the workspaces of that person. Their pages then read the lists of people again. Editors and Viewers hear nothing, because they see no one else.
+The name of a person belongs to their account and not to a workspace, so it is in no history. `people_mark` has it for whoever may see it: every member of a workspace of that person. Only for the Owner and Admins it also has who made and accepted an invitation. `announce_person` wakes the workspaces of that person. Their pages then read the lists of people again. The email address goes the same way.
 
 - An answer names a person with `Person`, which has `username` and `name`. A list with a person in each row has both fields there. Never send one without the other, and send no name to someone who may not see the person. [names.rs](../apps/server/src/accounts/names.rs) has the type and the rules for a name.
+- Somebody who left has no membership any more. A record or its history still names them with `Person`, and with no address, photo or role.
 - Compare and look up by the username or an ID. Two people can have the same name, and it can change at any time.
 - A page shows a person with [person.tsx](../apps/web/src/components/person.tsx): `PersonName` on a line of its own, `called` in a sentence and in the name of a control, and `PersonPicture` where there is little room. The command line has [person.rs](../crates/actions/src/person.rs). Both put the username beside the name.
 - A list that names people is read again in `peopleChanged`, in [queries.ts](../apps/web/src/features/team/queries.ts). If a new kind of record names its author, add who may see that to `people_mark`.
@@ -122,7 +127,7 @@ The photo of a person goes where their name goes, as an ID in `photo`, and the p
 
 ## Recover
 
-A page needs no code of its own for any of these. It has to use the two files above and keep nothing beside them.
+A page needs no code of its own for any of these. It has to use the two files above, or [the engine of records](#when-there-is-a-lot-of-it), and keep nothing beside them.
 
 | What happened | What the page does |
 | --- | --- |
@@ -130,6 +135,7 @@ A page needs no code of its own for any of these. It has to use the two files ab
 | A change is missing in between, or more than 200 concern this reader | Reads the list again |
 | The answer to an edit was lost | Shows it as unconfirmed and repeats the same operation. It is done once |
 | The database went back to a copy | Drops what is gone, says so, and leaves every change that the copy lacks to the person, also one that was saved just before. It repeats none by itself |
+| The same, for the records of the CRM | Drops all that it has of them and reads what is on screen again. What was not saved stays in its cell, and its person decides. A change that was saved and is not in the copy is gone, and the notice says that some are |
 | Access ended | Forgets the workspace, on the device too, with its tabs, recent places and open folders. Whoever comes back is a new member and starts at Home |
 | The password changed on another device, or was reset | The session is over. The page goes back to signing in and forgets the account's workspaces, with changes that were not saved. Whoever changes it is told before |
 | Another installation answers at the address | Sends nothing private and asks the person, but only once no form is open. What the device keeps stays until they decide |
@@ -137,19 +143,54 @@ A page needs no code of its own for any of these. It has to use the two files ab
 
 ## When there is a lot of it
 
-The sync engine is for the records of every block, as [ADR 3](adr/0003-synchronize-working-data.md) says. Today it only knows lists that a page holds whole, with one position for all changes in a workspace. 100 blocks are about 15 KB. Contacts, leads and messages do not fit that yet, for three reasons: changes in a workspace are written one at a time, each one wakes everyone who has it open, and a page that is more than 200 changes behind reads everything again.
+The sync engine is for the records of every block, as [ADR 3](adr/0003-synchronize-working-data.md) says. What is described above is for lists that a page holds whole, with one position for all changes in a workspace. 100 blocks are about 15 KB. Contacts, leads and messages do not fit that, for three reasons: changes in a workspace are written one at a time, each one wakes everyone who has it open, and a page that is more than 200 changes behind reads everything again.
 
-So the engine grows with the CRM, in two steps. None of it is built.
+So the engine has a second part for them, in [records](../apps/web/src/sync/records/records.ts) on the page and [records](../apps/server/src/records.rs) on the server.
 
-**First, lists of any size.** This comes with the first screens of the CRM.
-
-- The page holds each record once, whichever lists show it, and has those that are open or about to be. Searching, sorting, filtering and counting happen in PostgreSQL, with the same check of access in the same statement.
-- An edit shows at once and follows the same rules as today. It names its operation, the version it was made from and the values it replaces.
-- Such a record has a version of its own and no position in the history of the workspace. A change says which records to read again, and a page that missed one asks for what it has open.
+- PostgreSQL makes the list, sorts and counts it. The page holds each record once, whichever lists show it, and has those that are open or about to be. [ADR 19](adr/0019-lists-of-any-size.md) says how it hears of changes.
+- An edit shows at once and follows the same rules as today. It names its operation, and for each field the value that it replaces.
+- Every kind of record has [one way to be saved](adr/0018-how-records-are-saved.md), for people, agents, imports and automations. It takes a revision and no position, and does not hold up anyone who changes something else.
 - An open list follows the changes of others, and holds still while someone selects or edits in it.
-- Every kind of record has one way to be saved, for people, agents, imports and automations. A save does not lock the workspace, and an import saves in batches that each announce themselves once.
+- An answer comes in at one place, `take` in [store.ts](../apps/web/src/sync/records/store.ts). Of two versions of a record the higher one counts, and an answer without the record counts only if its revision is not older. For a record that the page let go because of some news, no answer from before that news counts.
+- The page asks for news once it has its first record. The news name records, and the page reads those that somebody looks at. After an import it hears only which kinds changed, and reads no more than that either.
+- All of it belongs to one membership and is in its [work](../apps/web/src/sync/work.ts), so it goes when the access ends. A device keeps none of it.
+
+- A list can have an order, conditions and a search, on the page, in a terminal and through an agent. [query.rs](../apps/server/src/records/query.rs) builds the statement from the descriptions of the fields, so a field of a team needs nothing of its own. [condition.rs](../crates/actions/src/record/condition.rs) reads a condition that somebody wrote.
+- An answer says under `depends_on` which kinds of records decide what is in the list, and the page runs it again only after one of those changed.
+
+What it does not do yet:
+
+- Another name of a person does not run a list again that is sorted by them. Neither does midnight, for a condition such as "in the last 30 days". The next change or a reload does.
+- `contains` reads the whole text of every record in a field that the search does not look in. With 20,000 descriptions of 220 characters that took 17 to 29 ms. With 5,000 characters each we expect more than a second, and a statement ends after four.
+- `contains` with accents in the domain of an email address compares the domain as somebody typed it.
 
 **Later, a copy on the device** of what stays small enough, such as contacts, companies and deals. Lists then open at once, also on a bad connection. Leads, messages and timelines stay with the server, except for what was opened. Measure with the real CRM before building it.
+
+### Add a kind of record to the CRM
+
+The engine saves, lists, tells and remembers every kind the same way, and names none. [contacts.rs](../apps/server/src/crm/contacts.rs) is the example to copy for what a kind brings along:
+
+1. Its table, with `version`, `own` and `trashed_at`, and the function that makes one row of it, such as `contact_row`. What it has several of is in tables of their own.
+2. Its `Kind`, with a `Description` for each field and the SQL that locks, reads, writes, lists and erases it. Lock with `FOR NO KEY UPDATE`, in the order of the IDs. `load` also gives those in the trash, and a list leaves them out. If it has links to others, `linked_to` and `left_by` find those of this kind that link to a record, and `let_go` empties the link before that record is erased. Without them, undoing can take away a company that somebody still needs. `alike` lets a terminal find it by its name, and [migrate.rs](../apps/server/src/platform/migrate.rs) works that out again for each table after another version of ICU. `joined` names the records whose changes are in its history too, as a company has those of its contacts. Undoing and bringing back need nothing of a kind.
+3. Its place in [crm.rs](../apps/server/src/crm.rs), which gives the engine all kinds. Their order there is the order of the locks, and a kind that others link to stands before them.
+4. The kind in `record.rs` of [crates/actions](../crates/actions/src/record.rs), which is one group of commands and tools for all of them. They learn its fields from the server.
+5. Its cells for the page, beside [contacts.ts](../apps/web/src/features/crm/contacts.ts). They follow from the description of the fields, as [columns.ts](../apps/web/src/sync/records/columns.ts) says: what each one shows, on which fields it can conflict, and what an edit sends. Write one yourself only where it shows something else than one field, such as a name in two parts. `links` names the fields with other records in them, so that the page reads those again when they change, and `joins` the kinds that `joined` can name. Add it to the list `kinds` in [kinds.ts](../apps/web/src/features/crm/kinds.ts). No check notices if it is missing there. The table, the conflicts, the news, undoing and Recent changes follow from that.
+6. Its place in the app. The name of the kind goes into `RecordKind` in [place.ts](../apps/web/src/lib/place.ts), and its list becomes a page there and in [places.ts](../apps/web/src/features/shell/places.ts). `just typecheck` then leads to the words, the first columns and the lines that a page always shows. By hand come:
+   - in `place.ts`, what `isPlace` and `recordIn` accept, or its tabs are lost on a reload
+   - in [crm-page.tsx](../apps/web/src/features/crm/crm-page.tsx), which list belongs to which page
+   - the window for adding, with [draft.ts](../apps/web/src/features/crm/draft.ts), the head of a page, and the tab in the trash
+   - on the page of another kind, a list of the new one, as a company has its contacts
+7. Its writers in [race/records.rs](../apps/server/src/database_tests/race/records.rs), and what it does while a workspace is deleted in [overlap.rs](../apps/server/src/database_tests/overlap.rs).
+
+Never write `record_revisions`, `record_changes` or `changed_records` yourself. `just check-sql` lets only [save.rs](../apps/server/src/records/save.rs) do that, and [erase.rs](../apps/server/src/records/save/erase.rs) empty them, and refuses an engine that names a kind. `just lint` does the same for the page, where the engine imports no block and no block imports another. The history has the ID of another record and never its name. A new table with something about a record has to lose it when the record is erased. `nothing_is_left_of_what_was_erased` looks through every column of every table for what it saved, so save one of the new kind there.
+
+**To show or change a value** anywhere in the client, use what is in [features/records](../apps/web/src/features/records), inside a `RecordsProvider` and once `useFields` has the fields of the kind. `FieldLine` is one field on a page with all its values, `Place` is one value on a page, `Editor` is the bare control for a cell of a table, and `Value` only shows it. `Activity` is what happened, to a record, to some of its fields, in a run or everywhere, and `Did` is one change as a sentence. A new type of field gets its control in [editor.tsx](../apps/web/src/features/records/editor.tsx), its look in [value.tsx](../apps/web/src/features/records/value.tsx) and its sentence for a refused value in [notice.tsx](../apps/web/src/features/records/notice.tsx).
+
+**A new field** is a column, its line in the function of the row, and its `Description`. The `Type` there decides how a value is checked, compared and shown, whether it identifies somebody, and what an agent reads about it. So the save, the history, the commands and the tools need nothing more. [field.rs](../apps/server/src/records/field.rs) has the types. A field of a team is a row in `record_fields` instead, and its value is in `own`.
+
+- **A field with a choice** has its options in `record_options`, for each workspace. The migration that adds the field gives them to every workspace, and `first_options` to each new one. `means` marks the one that the code has to find, whatever a team calls it.
+- **A link** is `{"id"}` with the ID of the other record, also in the row. Contacts have several, with a job title. A field with only one needs an `Elsewhere` that joins the other table, to sort by its name and to leave it out while it is in the trash. Its foreign key must not delete the record together with what it links to. An answer brings the records that it links to in `linked`, and the people that it names in `people`, so nobody asks twice.
+- **What says who somebody is** is in `identities`, which only the save writes. What a record in the trash remembers has `trashed` there. A query that asks who has an address leaves it out. [ADR 20](adr/0020-who-somebody-is.md) has the rules.
 
 ## Prove it
 
@@ -165,9 +206,9 @@ just test-all apart converge
 
 It runs two journeys through the real page against two instances with the same workspace names:
 
-- [apart.mts](../apps/web/test/apart.mts) follows four clients through edits, switches, a removal, a sign-out and an instance that stops. After each step it checks the rail, Home, search, tabs, the open page, direct requests, every answer and what the browser kept.
-- [converge.mts](../apps/web/test/converge.mts) lets several clients edit at random while requests are lost, late or repeated, and something larger goes wrong in the middle. In the end each client has to equal a fresh read, and every edit has to be saved, or refused where its author can see it.
+- [apart.mts](../apps/web/test/apart.mts) follows four clients through edits, switches, a removal, a sign-out and an instance that stops. After each step it checks the rail, the contacts, Home, search, tabs, the open page, direct requests, every answer and what the browser kept.
+- [converge.mts](../apps/web/test/converge.mts) lets several clients and an agent edit blocks and contacts at random while requests are lost, late or repeated, and something larger goes wrong in the middle. In the end each client has to equal a fresh read, and every edit has to be saved, or refused where its author can see it.
 
 Both also break the instance on purpose, and pass only if they notice. `SNOWBLOCKS_SEEDS=100-200 just journey converge-browser` runs other sequences, each from its own seed. A run with a restore judges what was seen before it and after it separately, so nothing is excused because the database went back. A failure prints its seed. Chance also lies in how fast the browsers are, so repeat a seed a few times before you call it fixed.
 
-For a new block, add its records to what `converge.mts` edits and compares, to `follow` in [blocks.mts](../apps/web/test/blocks.mts), and to the places where `apart.mts` looks. Then break its rule for conflicts and its check of access once, and see both fail. `just test-desktop` covers what happens at one instance while another is on screen.
+For a new block, add its records to what `converge.mts` edits and compares, to `follow` in [blocks.mts](../apps/web/test/blocks.mts), and to the places where `apart.mts` looks. For a new kind of record, add its fields to what [contacts.mts](../apps/web/test/contacts.mts) changes and reads, and its tables to `recordCopies` there. Then break its rule for conflicts and its check of access once, and see both fail. `just test-desktop` covers what happens at one instance while another is on screen.

@@ -13,17 +13,22 @@ import type { WorkspaceBlocks } from "../src/features/blocks/use-blocks";
 afterEach(cleanup);
 
 const block: Block = {
-  ...{ block_id: "a", version: 3, name: "CRM", destination: "https://crm.example/" },
+  ...{ block_id: "a", version: 3, name: "Sales", destination: "https://sales.example/" },
   ...{ paint: "blue", glyph: null, personal: false },
 };
 const edit = (id: string, more: Partial<Edit>): Edit => ({
   ...{ id, block_id: "a", before: block, version: 3, seen: [], state: "sending" },
-  ...{ set: { name: id }, saw: { name: ["CRM"] } },
+  ...{ set: { name: id }, saw: { name: ["Sales"] } },
   ...more,
 });
 
 // After a restore the page asks again about everything that its answers had said was saved.
 // Several of those edits can be to one block.
+const north = {
+  ...{ workspace_id: "w", membership_id: "m", name: "North" },
+  ...{ time_zone: "UTC", currency: "EUR" },
+};
+
 it("says one thing about a block, and nothing once that is settled", () => {
   const retry = vi.fn();
   const notices = (edits: Edit[], reviewed?: Edit) => (
@@ -33,7 +38,7 @@ it("says one thing about a block, and nothing once that is settled", () => {
           ...{ edits, retry, blocks: [block], arranging: [], restored: false, undone: [] },
         } as unknown as WorkspaceBlocks
       }
-      workspace={{ workspace_id: "w", membership_id: "m", name: "North", role: "owner" }}
+      workspace={{ ...north, role: "owner" }}
       review={() => {}}
       reviewed={reviewed}
     />
@@ -44,7 +49,7 @@ it("says one thing about a block, and nothing once that is settled", () => {
   ];
   const { rerender } = render(notices([one, two]));
   expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual([
-    "Changes to CRM",
+    "Changes to Sales",
   ]);
   // The one that the other waits for. Trying the other one again would do nothing.
   screen.getByRole("button", { name: "Try again" }).click();
@@ -69,7 +74,7 @@ it("keeps what someone typed when the block is removed while it is being saved",
         <EditBlock
           opened={block}
           list={{ edits, blocks, saved: blocks } as unknown as WorkspaceBlocks}
-          workspace={{ workspace_id: "w", membership_id: "m", name: "North", role: "owner" }}
+          workspace={{ ...north, role: "owner" }}
           close={() => {}}
           editing="Clients"
           setEditing={() => {}}
@@ -80,7 +85,7 @@ it("keeps what someone typed when the block is removed while it is being saved",
   );
   const { rerender } = render(form([edit("Clients", {})], [{ ...block, name: "Clients" }]));
   rerender(form([edit("Clients", { state: "refused", problem: "block_unavailable" })], []));
-  screen.getByText("CRM was removed from North.");
+  screen.getByText("Sales was removed from North.");
   expect(screen.getByRole("alert").textContent).toBe("You can still copy your changes.");
   expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("Clients");
 });
@@ -98,7 +103,7 @@ it("asks again before what was typed for a block of one's own goes to everyone",
         <EditBlock
           opened={mine}
           list={{ edits, blocks: [live], saved: [live], edit: send } as unknown as WorkspaceBlocks}
-          workspace={{ workspace_id: "w", membership_id: "m", name: "North", role }}
+          workspace={{ ...north, role }}
           close={() => {}}
           editing={editing}
           setEditing={() => {}}
@@ -138,7 +143,7 @@ it("asks again before a block that everyone has now is removed", () => {
       <RemoveBlock
         {...{ block, pending: false, setPending: () => {}, removed: () => {} }}
         list={{ edits: [], remove: send } as unknown as WorkspaceBlocks}
-        workspace={{ workspace_id: "w", membership_id: "m", name: "North", role: "owner" }}
+        workspace={{ ...north, role: "owner" }}
         finalFocus={() => null}
       />
     </AlertDialog>

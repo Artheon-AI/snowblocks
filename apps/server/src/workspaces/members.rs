@@ -18,8 +18,11 @@ pub(crate) struct MemberReset {
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Member {
     membership_id: String,
+    /// Who they are in every workspace. A record names its owner by it.
+    account_id: String,
     username: String,
     name: String,
+    email: String,
     /// The ID of their photo, or nothing while they have none.
     photo: Option<String>,
     role: Role,
@@ -28,6 +31,7 @@ pub(crate) struct Member {
     /// Roles the person asking may give this member. Empty means they can
     /// neither change this member's role nor remove them.
     assignable_roles: Vec<Role>,
+    /// Only the Owner and Admins are told, and everyone else gets nothing here.
     password_reset: Option<MemberReset>,
 }
 
@@ -37,7 +41,8 @@ pub(crate) async fn list(
     token: &str,
 ) -> Result<Vec<Member>, Failure> {
     let rows = sqlx::query!(
-        r#"SELECT m.id::text AS "id?", a.username AS "username?", a.name AS "name?",
+        r#"SELECT m.id::text AS "id?", a.id::text AS "account?", a.username AS "username?", a.name AS "name?",
+            a.email AS "email?",
             p.id::text AS "photo?", m.role AS "role?: Role",
             m.id = actor.membership_id AS "current?",
             assignable_roles(actor.role, m.role) AS "assignable?: Vec<Role>",
@@ -45,13 +50,13 @@ pub(crate) async fn list(
             to_char(v.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "at?"
         FROM active_membership($1,$2,$3,$4,$5) actor
         LEFT JOIN memberships m ON m.workspace_id = actor.workspace_id
-            AND actor.role IN ('owner', 'admin')
         LEFT JOIN accounts a ON a.id = m.account_id
         LEFT JOIN pictures p ON p.account_id = a.id
         LEFT JOIN LATERAL (SELECT o.by, o.at FROM account_events o
             WHERE o.account_id = a.id AND o.at > now() - interval '30 days'
                 AND (o.what = 'password_recovered'
                     OR (o.what = 'password_reset' AND o.by IS NOT NULL))
+                AND actor.role IN ('owner', 'admin')
             ORDER BY o.id DESC LIMIT 1) v ON true
         LEFT JOIN accounts maker ON maker.id = v.by
         ORDER BY array_position(ARRAY['owner','admin','editor','viewer'], m.role),
@@ -71,8 +76,10 @@ pub(crate) async fn list(
         .map(|row| {
             Some(Member {
                 membership_id: row.id?,
+                account_id: row.account?,
                 username: row.username?,
                 name: row.name?,
+                email: row.email?,
                 photo: row.photo,
                 role: row.role?,
                 current: row.current?,
@@ -83,7 +90,7 @@ pub(crate) async fn list(
                 }),
             })
         })
-        // Whoever may not see the team has one row that names nobody.
+        // Whoever is no member has one row that names nobody.
         .collect::<Option<_>>()
         .ok_or(Failure::Forbidden)
 }

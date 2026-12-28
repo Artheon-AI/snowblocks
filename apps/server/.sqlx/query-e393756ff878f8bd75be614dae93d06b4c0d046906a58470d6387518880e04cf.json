@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (SELECT count(*) FROM contacts WHERE workspace_id = $1 AND trashed_at IS NULL)\n                AS \"contacts!\",\n            (SELECT count(*) FROM companies WHERE workspace_id = $1 AND trashed_at IS NULL)\n                AS \"companies!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "contacts!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "companies!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "e393756ff878f8bd75be614dae93d06b4c0d046906a58470d6387518880e04cf"
+}

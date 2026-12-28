@@ -1,0 +1,117 @@
+import { useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from "react";
+
+import { cn } from "@/lib/utils";
+import type { FieldType } from "@/sync/records/types";
+import { useCell, useOf } from "@/sync/records/use-records";
+import type { EditorProps, Leaving } from "./leaving";
+import { needsYou } from "./notice";
+import { Picker } from "./picker";
+import { useSource } from "./source";
+import { isChosen } from "./way";
+
+const keyboards: Partial<Record<FieldType["type"], "email" | "tel" | "url" | "decimal">> = {
+  ...{ email: "email", phone: "tel", website: "url", domain: "url", profile: "url" },
+  number: "decimal",
+};
+
+/** Changes one value where it stands. The type of its field decides how. */
+export function Editor(props: EditorProps) {
+  const { records } = useSource();
+  const { is } = records.column(props.at)!;
+  if (isChosen(is)) return <Picker {...props} />;
+  return <Typed {...props} is={is} />;
+}
+
+const looks = {
+  // The cell around it has the outline.
+  cell: "w-full min-w-0 bg-card px-(--space-3) font-normal outline-none",
+  page: "w-full min-w-0 rounded-md bg-card px-2 outline-2 outline-ring",
+};
+
+function Typed({ at, label, place, leave, controlRef, is }: EditorProps & { is: FieldType }) {
+  const { records } = useSource();
+  const cell = useCell(records, at);
+  const own = useRef<HTMLElement>(null);
+  const hasLines = is.type === "text" && is.lines;
+  const isRead = useOf(records, at.id, () => !!records.get(at.id));
+  useLayoutEffect(() => {
+    const element = own.current!;
+    if (controlRef) controlRef.current = element;
+    element.focus({ preventScroll: true });
+    if (element instanceof HTMLTextAreaElement) element.setSelectionRange(1e6, 1e6);
+    // It is about the moment in which it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function keydown(event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) {
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    const { key, shiftKey } = event;
+    const all = event.metaKey || event.ctrlKey;
+    let to: Leaving | undefined;
+    if (key === "Escape") to = "here";
+    // On a page a long text gets another line, because a phone has no other key for it.
+    else if (key === "Enter" && !(hasLines && (place === "cell" ? shiftKey : !all))) to = "down";
+    // From a cell with a question Tab goes to its answers, and on a page to what comes next.
+    else if (key === "Tab" && place === "cell" && !needsYou(cell)) to = shiftKey ? "left" : "right";
+    // A list or a table around it has other uses for these keys. Those of the page, such as the
+    // search, are for the page here too.
+    if (key !== "ArrowDown" && !all) event.stopPropagation();
+    if (!to) return;
+    event.preventDefault();
+    // A day that is only half typed is none, so it changes nothing.
+    const isHalf = event.currentTarget.validity.badInput;
+    if (key === "Escape" || isHalf) records.cancel(at);
+    else records.leave(at);
+    leave(to);
+  }
+  const shared = {
+    ...{ "aria-label": label, "aria-invalid": needsYou(cell), autoComplete: "off" },
+    spellCheck: is.type === "text",
+    placeholder: isRead ? undefined : "Loading…",
+    onKeyDown: keydown,
+  };
+  if (hasLines)
+    return (
+      <textarea
+        ref={own as RefObject<HTMLTextAreaElement>}
+        {...shared}
+        rows={place === "cell" ? 4 : 3}
+        value={cell.text}
+        onChange={(event) => records.type(at, event.target.value, true)}
+        className={cn(
+          looks[place],
+          "field-sizing-content resize-none py-1.5",
+          place === "cell"
+            ? "absolute top-0 left-0 z-20 max-h-64 min-h-full w-[max(100%,22rem)] rounded-md shadow-(--sh-pop) outline-2 outline-ring outline-solid"
+            : "block max-h-[50dvh]",
+        )}
+      />
+    );
+  const height = place === "cell" ? "h-full" : "h-(--row-h) max-sm:h-11";
+  if (is.type === "date")
+    return (
+      <input
+        ref={own as RefObject<HTMLInputElement>}
+        {...shared}
+        type="date"
+        // The browser keeps what is half typed. It would be gone if we wrote the value.
+        defaultValue={cell.text}
+        max="9999-12-31"
+        onChange={({ target }) => {
+          if (!target.validity.badInput) records.type(at, target.value);
+        }}
+        className={cn(looks[place], height)}
+      />
+    );
+  return (
+    <input
+      ref={own as RefObject<HTMLInputElement>}
+      {...shared}
+      inputMode={keyboards[is.type]}
+      autoCapitalize={is.type === "text" ? undefined : "none"}
+      value={cell.text}
+      onChange={(event) => records.type(at, event.target.value, true)}
+      className={cn(looks[place], height)}
+    />
+  );
+}

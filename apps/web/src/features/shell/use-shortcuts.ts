@@ -1,5 +1,7 @@
 import { useEffect } from "react";
 
+import { left } from "@/lib/keys";
+
 type Shortcuts = {
   /** While a window is open the keys are for that. Nothing is for a workspace being left. */
   off: boolean;
@@ -17,7 +19,7 @@ export function useShortcuts({ off, search, settings, step, home }: Shortcuts) {
         off ||
         event.defaultPrevented ||
         event.isComposing ||
-        document.querySelector('[inert], [role="menu"], [role="alertdialog"]') ||
+        document.querySelector(`${left}, [role="menu"], [role="alertdialog"]`) ||
         event.target instanceof HTMLInputElement
       )
         return;

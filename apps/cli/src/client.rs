@@ -10,12 +10,15 @@ use snowblocks_actions::{
 
 use crate::app::App;
 use crate::ask::{INPUT, Wanted};
+use crate::automated;
 use crate::choice::{self, Choice};
 use crate::note;
 use crate::operations::{Operation, Values, option};
 use crate::outcome::{Outcome, Problem};
 use crate::output::Here;
 use crate::program::{Caller, Words};
+use crate::record;
+use crate::session::Session;
 use crate::terminal::{self, Entry, command_for};
 use crate::text::Text;
 
@@ -78,6 +81,8 @@ pub(crate) struct Person<'a> {
     /// Whether a program reads the answer, which nobody can ask.
     pub(crate) for_programs: bool,
     others: OnceLock<Vec<Caller>>,
+    /// The agent that runs the command for them.
+    agent: Option<String>,
 }
 
 impl<'a> Person<'a> {
@@ -95,6 +100,10 @@ impl<'a> Person<'a> {
             here: Here::named(app.words().name),
             for_programs: true,
             others: OnceLock::new(),
+            // The instance takes it only from a terminal that signed in, not from a browser.
+            agent: caller
+                .filter(|caller| matches!(caller.session, Session::Token(_)))
+                .and_then(|_| automated::agent()),
         }
     }
 
@@ -164,6 +173,10 @@ impl Client for Person<'_> {
     fn others(&self) -> usize {
         let others = self.others.get_or_init(|| self.app.others(self.caller));
         others.len()
+    }
+
+    fn agent(&self) -> Option<&str> {
+        self.agent.as_deref()
     }
 
     fn borrowed(&self, workspace: &str, from: usize) {
@@ -256,15 +269,23 @@ pub(crate) fn options(action: &Action, places: &[&str]) -> Vec<Arg> {
             .conflicts_with_all(argument.not_with);
         let arg = match argument.kind {
             Kind::Flag => arg.action(ArgAction::SetTrue),
-            Kind::Text => arg.value_name(value),
+            Kind::Text | Kind::Fields => arg.value_name(value),
             Kind::Choice(choices) => arg
                 .value_name(value)
                 .value_parser(PossibleValuesParser::new(choices)),
+            Kind::Number => arg
+                .value_name(value)
+                .value_parser(clap::value_parser!(u64).range(1..)),
             Kind::Secret => arg
                 .value_name(INPUT)
                 .help(format!("Read the {name} from standard input")),
-            Kind::Texts if argument.need == Need::Optional => arg.value_name(value).num_args(0..),
-            Kind::Texts => arg.value_name(value).num_args(1..),
+            // Several behind one flag, or the flag again for each.
+            Kind::Texts | Kind::Records(_) => {
+                let fewest = usize::from(argument.need != Need::Optional);
+                arg.value_name(value)
+                    .num_args(fewest..)
+                    .action(ArgAction::Append)
+            }
         };
         let arg = match argument.need {
             Need::Optional => arg,
@@ -283,20 +304,71 @@ pub(crate) fn options(action: &Action, places: &[&str]) -> Vec<Arg> {
 
 /// What was typed, as the shared actions take it. `given` has a flag as text and one of several
 /// values alone.
-pub(crate) fn values(options: &[Arg], given: &Values) -> Values {
+pub(crate) fn values(action: &Action, options: &[Arg], given: &Values) -> Result<Values, Problem> {
     let mut values = given.clone();
+    let numbers = action.arguments.iter();
+    for number in numbers.filter(|argument| argument.kind == Kind::Number) {
+        if let Some(value) = values.get_mut(number.name) {
+            // It was checked when it was read.
+            *value = value
+                .as_str()
+                .and_then(|text| text.parse::<u64>().ok())
+                .into();
+        }
+    }
     for option in options {
         let Some(value) = values.get_mut(option.get_id().as_str()) else {
             continue;
         };
-        let several = option
-            .get_num_args()
-            .is_some_and(|many| many.max_values() > 1);
+        // Also where only one stands behind the flag, and the flag can be there again.
+        let several = matches!(option.get_action(), ArgAction::Append);
         if matches!(option.get_action(), ArgAction::SetTrue) {
             *value = true.into();
         } else if several && !value.is_array() {
             *value = vec![value.take()].into();
         }
     }
-    values
+    for argument in action.arguments {
+        if let Kind::Records(parts) = argument.kind {
+            let records = record::typed(&mut values, argument.name, !parts.is_empty())?;
+            if let Some(expected) = argument.kind.lacks(&records) {
+                let next = "Look at the example in the help of this command.";
+                let message = format!("What it reads has to be {expected}.");
+                return Err(Problem::new("usage", message, next));
+            }
+            values.insert(argument.name.to_owned(), records);
+        }
+    }
+    Ok(values)
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::Command;
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn several_texts_stand_behind_one_flag_or_each_behind_its_own() {
+        const TAKES: Action = Action {
+            arguments: &[Argument::new("email", "ADDRESS", Kind::Texts, "Addresses")],
+            ..snowblocks_actions::block::LIST
+        };
+        let options = options(&TAKES, &[]);
+        for line in [
+            &["add", "--email", "a@x.example", "b@x.example"][..],
+            &["add", "--email", "a@x.example", "--email", "b@x.example"],
+        ] {
+            let command = Command::new("add").args(options.clone());
+            let typed = command.try_get_matches_from(line).unwrap();
+            let raw = typed.get_raw("email").unwrap();
+            let all: Vec<_> = raw.map(|one| one.to_string_lossy().into_owned()).collect();
+            let given = Values::from_iter([("email".to_owned(), json!(all))]);
+            assert_eq!(
+                values(&TAKES, &options, &given).unwrap()["email"],
+                json!(["a@x.example", "b@x.example"]),
+            );
+        }
+    }
 }

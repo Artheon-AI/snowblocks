@@ -174,6 +174,53 @@ pub(super) async fn migrate(db: &mut PgConnection, ours: &Migrator) -> Result<()
     })
 }
 
+/// Build the indexes with the order of names again if ICU has another version than when they were
+/// made. It may order names otherwise, and an index in the earlier order skips or repeats some.
+/// PostgreSQL itself only warns of that.
+pub(super) async fn reorder(db: &mut PgConnection) -> Result<(), Problem> {
+    let outdated = sqlx::query_scalar!(
+        r#"SELECT collversion IS DISTINCT FROM pg_collation_actual_version(oid) AS "outdated!"
+        FROM pg_collation
+        WHERE collname = 'neutral' AND collnamespace = 'public'::regnamespace"#
+    )
+    .fetch_optional(&mut *db)
+    .await?;
+    if outdated != Some(true) {
+        return Ok(());
+    }
+    tracing::info!("ICU has another version. The indexes with the order of names are built again.");
+    // One statement, so a start that is cut off leaves the version as it was, and the next one does
+    // all of it. An index depends on the order through what it sorts by, or through a column that it
+    // only reads.
+    sqlx::query!(
+        "DO $$
+        DECLARE
+            ordered oid := 'public.neutral'::regcollation;
+            index regclass;
+        BEGIN
+            FOR index IN SELECT i.oid FROM pg_class i WHERE i.relkind = 'i' AND EXISTS (
+                SELECT FROM pg_depend d
+                LEFT JOIN pg_attribute a ON d.refclassid = 'pg_class'::regclass
+                    AND a.attrelid = d.refobjid AND a.attnum = d.refobjsubid
+                WHERE d.classid = 'pg_class'::regclass AND d.objid = i.oid
+                  AND (a.attcollation = ordered
+                    OR d.refclassid = 'pg_collation'::regclass AND d.refobjid = ordered)
+            ) ORDER BY i.oid
+            LOOP
+                EXECUTE format('REINDEX INDEX %s', index);
+            END LOOP;
+            -- What two names have in common depends on ICU as well.
+            UPDATE public.contacts SET first_name = first_name
+            WHERE alike <> public.plain(first_name || ' ' || last_name);
+            UPDATE public.companies SET name = name WHERE alike <> public.alike(name);
+            ALTER COLLATION public.neutral REFRESH VERSION;
+        END $$"
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
 /// Which installation this is.
 pub(super) async fn installation(db: &mut PgConnection) -> Result<String, Problem> {
     Ok(

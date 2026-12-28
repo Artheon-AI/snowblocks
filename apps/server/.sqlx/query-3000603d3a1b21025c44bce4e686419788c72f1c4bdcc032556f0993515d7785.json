@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT g.at AS \"at!\", g.kind AS \"kind!\", found.record_id AS \"id!\"\n        FROM unnest($2::int[], $3::text[], $4::text[]) AS g (at, kind, key)\n        CROSS JOIN LATERAL (SELECT p.record_id, p.trashed, p.key FROM phones p\n            WHERE p.workspace_id = $1 AND p.tail = right(g.key, 9) AND p.kind = g.kind\n                AND p.record_id <> ($5::uuid[])[g.at + 1]\n            ORDER BY p.trashed, p.key <> g.key, p.record_id LIMIT $6) found\n        ORDER BY found.trashed, found.key <> g.key, found.record_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "at!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "phones",
+            "name": "record_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4Array",
+        "TextArray",
+        "TextArray",
+        "UuidArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      false
+    ]
+  },
+  "hash": "3000603d3a1b21025c44bce4e686419788c72f1c4bdcc032556f0993515d7785"
+}

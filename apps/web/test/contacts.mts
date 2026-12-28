@@ -67,11 +67,11 @@ export function table() {
     rows: rows
       .toSorted((a, b) => place(a) - place(b))
       .map((row) => {
-        const [name, email] = Array.from(row.children);
+        const cell = (column: string) => row.querySelector(`[id$="-${column}"]`)!;
         return {
-          id: /^cell-(.*)-name$/.exec(name!.id)![1]!,
-          name: says(name!),
-          email: says(email!),
+          id: /^cell-(.*)-name$/.exec(cell("name").id)![1]!,
+          name: says(cell("name")),
+          email: says(cell("main_email")),
         };
       }),
   };
@@ -79,9 +79,9 @@ export function table() {
 /** The same of what the instance answered. */
 export const asTable = ({ count, records }: Contacts, rows: number) => ({
   count,
-  rows: records
-    .slice(0, rows)
-    .map(({ id, name, main_email = "" }) => ({ id, name, email: main_email })),
+  rows: records.slice(0, rows).map(({ id, name, main_email = "" }) => ({
+    ...{ id, name: name || main_email || "No name", email: main_email },
+  })),
 });
 
 /** Copies of the records of a workspace, to go back to one of them later. */

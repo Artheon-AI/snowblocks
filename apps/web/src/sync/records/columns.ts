@@ -137,6 +137,7 @@ function replace(
 /** A field with one value. */
 const single = (is: Field): Column => ({
   ...{ label: is.name, is, needed: is.needed, made: is.made, fields: [is.field] },
+  by: is.field,
   read: (record) => textOf(valueOf(record, is.field)),
   edit: (saw, want) =>
     changed([{ field: is.field, saw: valueOf(saw, is.field), want: valueFrom(is, want) }]),
@@ -152,6 +153,7 @@ function title(is: Field, main: Field | undefined, id: string): Column {
   return {
     ...{ label: "Job title", is: { type: "text", longest: 200, lines: false } },
     ...{ of: is.field, fields: [is.field] },
+    ...{ by: `${is.field}.job_title`, through: main?.field ?? is.field },
     read: (record) => titleOf(linkOf(record)) ?? "",
     edit(saw, want) {
       const link = linkOf(saw);
@@ -180,7 +182,8 @@ export function columnOf(kind: Kind, fields: Field[], name: string): Column | un
   const main = fields.find((one) => one.type === "main" && one.of === is.field);
   if (mark === "#") return title(is, main, which);
   const label = kind.labels?.[main?.field ?? is.field] ?? is.name;
-  const column = { label, is, of: is.field, ...(main && { main: main.field }) };
+  const by = (main ?? is).field;
+  const column = { label, is, by, of: is.field, ...(main && { main: main.field }) };
   if (mark === "=" || mark === "+") {
     const old = mark === "=" ? which : "";
     return {

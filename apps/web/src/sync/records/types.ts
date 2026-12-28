@@ -33,6 +33,10 @@ export type Column = {
   /** The field with several values that the cell is about, and the one that names the main one. */
   of?: string;
   main?: string;
+  /** The field by which a list sorts for it. */
+  by: string;
+  /** The cell with the link that it is about. Without a link it has nothing to say. */
+  through?: string;
   /** It is about one of several values, and has nothing to show once there is another one. */
   isOne?: boolean;
   /** The fields that the cell shows. An edit conflicts only over these. */
@@ -49,6 +53,11 @@ export type Kind = {
   columns?: Record<string, Column>;
   /** What a field is called where it stands alone, if its description says it at length. */
   labels?: Record<string, string>;
+  /**
+   * Cells that show what another record says, for as long as the cell `through` links to one.
+   * Whoever works at a company has its status, which is changed there.
+   */
+  borrows?: Record<string, { through: string; kind: string }>;
   /** The fields with links to other records, such as the companies of a contact. */
   links?: string[];
   /** The kinds of records whose changes are in the history of this one too. */

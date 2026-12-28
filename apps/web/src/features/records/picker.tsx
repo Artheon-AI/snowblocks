@@ -12,10 +12,12 @@ import { called, PersonPicture } from "@/components/person";
 import { ComboboxList, ComboboxRoot, ComboboxTrigger, type Item } from "@/components/ui/combobox";
 import { cn } from "@/lib/utils";
 import { cellOf, textsOf } from "@/sync/records/columns";
+import type { At } from "@/sync/records/edits";
+import type { RecordsOfPage } from "@/sync/records/records";
 import type { FieldType } from "@/sync/records/types";
 import { useCell, useSeen } from "@/sync/records/use-records";
 import { partOfEditor, type EditorProps } from "./leaving";
-import { useShown, useSource, wordsOf } from "./source";
+import { isTrashed, useShown, useSource, wordsOf } from "./source";
 import { Dot, Value } from "./value";
 
 /** So long nobody types before records are looked for. */
@@ -100,7 +102,7 @@ export function Choice({
   /** The first letters of the search. */
   typed?: string;
   startsOpen?: boolean;
-  choose: (value: string) => void;
+  choose: (value: string, isByKey: boolean) => void;
   /** The list went without a choice. */
   closed?: (how: "away" | "escape" | "other") => void;
   onListKeyDown?: (event: KeyboardEvent) => void;
@@ -137,7 +139,10 @@ export function Choice({
         const isAway = reason === "outside-press" || reason === "focus-out";
         closed?.(isAway ? "away" : reason === "escape-key" ? "escape" : "other");
       }}
-      onValueChange={(next: Item | null) => choose(next ? next.value : now)}
+      onValueChange={(next: Item | null, { event }) =>
+        // Enter in the list presses the item too, and then nobody counts the presses.
+        choose(next ? next.value : now, !(event instanceof MouseEvent) || event.detail === 0)
+      }
     >
       <ComboboxTrigger
         aria-label={label}
@@ -146,7 +151,8 @@ export function Choice({
           const isLetter = event.key.length === 1 && event.key !== " ";
           if (event.defaultPrevented || !isLetter || event.metaKey || event.ctrlKey) return;
           event.preventDefault();
-          setText(event.key);
+          // Whoever types fast is here until the search has the keyboard.
+          setText((now) => (isOpen ? now + event.key : event.key));
           setOpen(true);
         }}
         className={cn("flex w-full min-w-0 cursor-pointer items-center gap-2 text-left", className)}
@@ -168,13 +174,23 @@ export function Choice({
   );
 }
 
+/** Say something else in a cell at once: an option, a person, a record or any text. */
+export function chooseIn(records: RecordsOfPage, at: At, next: string) {
+  const { is, main, of } = records.column(at)!;
+  const { text } = records.cell(at);
+  if (main && text && isTrashed(records, is, text)) {
+    // The main one is in the trash and keeps its link, so this one goes beside it.
+    records.set({ ...at, column: cellOf.added(of!) }, next);
+    records.set({ ...at, column: cellOf.chosen(main) }, next);
+  } else records.set(at, next);
+}
+
 /** Chooses the value of a cell. What somebody chooses is saved at once. */
 export function Picker({ at, label, place, typed = "", leave, controlRef }: EditorProps) {
   const { records } = useSource();
   const column = records.column(at)!;
   const { is, needed, of } = column;
-  const saved = useCell(records, at).text;
-  const now = useShown(is, saved);
+  const now = useShown(is, useCell(records, at).text);
   const seen = useSeen(records, at.id);
   const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -193,15 +209,9 @@ export function Picker({ at, label, place, typed = "", leave, controlRef }: Edit
       autoFocus
       startsOpen={!hasMore || !!typed}
       nothing={needed || !now ? undefined : is.type === "person" ? "Nobody" : "Leave empty"}
-      choose={(next) => {
-        if (next !== now) {
-          if (saved && !now && column.main) {
-            // The main one is in the trash and keeps its link, so this one goes beside it.
-            records.set({ ...at, column: cellOf.added(of!) }, next);
-            records.set({ ...at, column: cellOf.chosen(column.main) }, next);
-          } else records.set(at, next);
-        }
-        leave("here");
+      choose={(next, isByKey) => {
+        if (next !== now) chooseIn(records, at, next);
+        leave(place === "cell" && isByKey ? "down" : "here");
       }}
       closed={(how) => {
         if (how !== "escape" || !hasMore) leave(how === "away" ? "away" : "here");

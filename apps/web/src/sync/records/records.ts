@@ -214,6 +214,9 @@ export function createRecords(
     hasNoFields: (kind: string) => learning.get(kind) === "failed",
     learn,
     column,
+    /** Of which record a cell shows something, if it is not its own. */
+    borrows: ({ kind, column }: Pick<At, "kind" | "column">) =>
+      kinds.find(({ name }) => name === kind)?.borrows?.[column],
     /** A record with what this person did to it. The same object while it says the same. */
     seen(id: string) {
       if (!seen.has(id)) seen.set(id, edits.seen(id));

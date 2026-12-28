@@ -1,0 +1,94 @@
+import { expect, test } from "vitest";
+
+import { copied, OWN, pasted, theOne } from "../src/features/records/table/clipboard";
+import { actOf, type Spot } from "../src/features/records/table/keys";
+import type { FieldType } from "../src/sync/records/types";
+
+const none = { keyCode: 0, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false };
+const press = (key: string, spot: Spot, held: Partial<typeof none> = {}) =>
+  actOf({ ...none, ...held, key }, spot);
+
+test("on a value a letter types, and on the name it is a command", () => {
+  expect(press("j", "value")).toEqual({ do: "write", text: "j" });
+  expect(press("J", "command")).toEqual({ do: "move", rows: 1, columns: 0 });
+  expect(press("k", "command")).toEqual({ do: "move", rows: -1, columns: 0 });
+  // The page hears it then, and adds somebody.
+  expect(press("n", "command")).toBeUndefined();
+  expect(press("n", "nowhere")).toBeUndefined();
+  expect(press("n", "value")).toEqual({ do: "write", text: "n" });
+  // Space never empties a value.
+  for (const spot of ["value", "command"] as const)
+    expect(press(" ", spot)).toEqual({ do: "nothing" });
+});
+
+test("a letter that takes several keys goes on in the cell that opens", () => {
+  expect(press("Dead", "value")).toEqual({ do: "begin" });
+  expect(press("a", "value", { keyCode: 229 })).toEqual({ do: "begin" });
+  // Alt writes letters on many keyboards, and with Ctrl on others.
+  expect(press("ł", "value", { altKey: true })).toEqual({ do: "write", text: "ł" });
+  expect(press("@", "value", { altKey: true, ctrlKey: true })).toEqual({ do: "write", text: "@" });
+  expect(press("c", "value", { metaKey: true })).toBeUndefined();
+});
+
+test("the keys that move and change", () => {
+  expect(press("ArrowUp", "value")).toEqual({ do: "move", rows: -1, columns: 0 });
+  expect(press("ArrowDown", "value", { metaKey: true })).toEqual({
+    ...{ do: "end", rows: 1, columns: 0 },
+  });
+  expect(press("End", "command")).toEqual({ do: "end", rows: 0, columns: 1 });
+  expect(press("PageUp", "value")).toEqual({ do: "page", by: -1 });
+  expect(press("Tab", "value", { shiftKey: true })).toEqual({ do: "next", by: -1 });
+  expect(press("Enter", "value")).toEqual({ do: "edit" });
+  expect(press("Enter", "command", { ctrlKey: true })).toEqual({ do: "open" });
+  expect(press("Backspace", "value")).toEqual({ do: "clear" });
+});
+
+test("without a cell only the arrows begin, and Tab leaves the table", () => {
+  expect(press("ArrowDown", "nowhere")).toEqual({ do: "move", rows: 1, columns: 0 });
+  for (const key of ["Tab", "End", "PageDown", "Enter", "Escape", " "])
+    expect(press(key, "nowhere")).toBeUndefined();
+});
+
+const text = { type: "text", longest: 200, lines: false } as const;
+const option = (id: string, name: string) => ({ id, name, colour: "blue" });
+const status: FieldType = {
+  type: "choice",
+  options: [option("p", "Prospect"), option("c", "Customer"), option("d", "customer")],
+};
+const company: FieldType = { type: "link", kind: "company" };
+const people = [
+  { id: "nora", name: "Nora Berg" },
+  { id: "mia", name: "Mia Lind" },
+];
+const paste = (is: FieldType, words: string, own = "") =>
+  pasted({ is, label: "Status" }, { words, own }, people);
+
+test("what was copied here keeps its ID, and anything else goes by its name", () => {
+  const own = (is: FieldType, id: string) => copied(is, id, "Berg")[OWN];
+  expect(paste(status, "Customer", own(status, "d"))).toEqual({ text: "d" });
+  expect(paste(status, " prospect\n")).toEqual({ text: "p" });
+  expect(paste(status, "Client")).toEqual({ problem: "Status has no option “Client”." });
+  expect(paste(status, "Customer")).toEqual({
+    problem: "Several are called “Customer”. Choose one.",
+  });
+  expect(paste({ type: "person" }, "mia lind")).toEqual({ text: "mia" });
+  expect(paste(company, "Berg", own(company, "one"))).toEqual({ text: "one" });
+  expect(paste(company, "Berg")).toEqual({ find: "Berg" });
+  // The ID of a company is no contact, and no text.
+  expect(paste({ type: "link", kind: "contact" }, "Berg", own(company, "one"))).toEqual({
+    find: "Berg",
+  });
+  expect(paste(text, "Berg", own(company, "one"))).toEqual({ text: "Berg" });
+  expect(paste(status, "Prospect", "{broken")).toEqual({ text: "p" });
+  expect(theOne([], "Berg", "No company is called “Berg”.")).toEqual({
+    problem: "No company is called “Berg”.",
+  });
+});
+
+test("only one cell can be pasted, and nothing changes nothing", () => {
+  const problem = "Only one cell can be pasted.";
+  expect(paste(text, "one\ttwo")).toEqual({ problem });
+  expect(paste(text, "one\ntwo\n")).toEqual({ problem });
+  expect(paste({ ...text, lines: true }, "one\r\ntwo\r\n")).toEqual({ text: "one\ntwo" });
+  expect(paste(text, "\n")).toBeUndefined();
+});

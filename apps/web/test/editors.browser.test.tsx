@@ -8,9 +8,9 @@ import { render } from "vitest-browser-react";
 import { companies as companyKind } from "@/features/crm/companies";
 import { contacts } from "@/features/crm/contacts";
 import { RecordPage } from "@/features/crm/record-page";
-import { Table } from "@/features/crm/table";
 import { FieldLine } from "@/features/records/field-line";
 import { RecordsProvider } from "@/features/records/source";
+import { RecordTable } from "@/features/records/table/record-table";
 import { createRecords } from "@/sync/records/records";
 import type { EditField, Field, Problem, Query, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
@@ -48,6 +48,7 @@ const people = [
   { account_id: "mia", name: "Mia Lind", username: "mia" },
 ];
 
+const query = { kind: "contact" };
 /** A record on a page and in a table, and a server that saves what it is sent. */
 async function open({
   canEdit = true,
@@ -111,7 +112,7 @@ async function open({
     },
     { restored: () => {}, unsaved: () => {} },
   );
-  await records.learn("contact");
+  await Promise.all(["contact", "company"].map(records.learn));
   const client = createClientWith("https://north.example.test", () =>
     Promise.resolve(Response.json(people.map((one) => ({ ...one, role: "member" })))),
   );
@@ -136,7 +137,13 @@ async function open({
           ))}
         </dl>
         <div className="flex h-96 w-200 flex-col">
-          <Table kind="contact" columns={columns.slice(0, 2)} asked={undefined} label="Contacts" />
+          <RecordTable
+            kind="contact"
+            query={query}
+            columns={columns.slice(0, 2).map((name) => ({ name, width: 300 }))}
+            asked={undefined}
+            label="Contacts"
+          />
         </div>
       </RecordsProvider>
     </QueryClientProvider>,

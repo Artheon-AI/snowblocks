@@ -18,6 +18,7 @@ const name: Column = {
   label: "Contact",
   is: { type: "text", longest: 200, lines: false },
   fields: ["first_name", "last_name"],
+  by: "name",
   read: ({ first_name = "", last_name = "" }: Contact) => `${first_name} ${last_name}`.trim(),
   edit(saw: Contact, want) {
     const [first, last] = split(want.trim(), saw);
@@ -33,6 +34,5 @@ export const contacts: Kind = {
   columns: { name },
   labels: { main_email: "Email", main_phone: "Phone", main_company: "Company" },
   links: ["companies"],
+  borrows: { status: { through: "main_company", kind: "company" } },
 };
-/** The cells of the table, in their order. */
-export const contactColumns = ["name", "main_email"];

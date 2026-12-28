@@ -1,0 +1,256 @@
+import { createClientWith } from "@snowblocks/api-client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ComponentProps } from "react";
+import { expect, it } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { render } from "vitest-browser-react";
+
+import { kinds } from "@/features/crm/kinds";
+import { RecordsProvider } from "@/features/records/source";
+import { RecordTable } from "@/features/records/table/record-table";
+import { cellOf } from "@/sync/records/columns";
+import { createRecords } from "@/sync/records/records";
+import type { EditField, Field, RecordData } from "@/sync/records/types";
+import "@/styles/globals.css";
+
+const about = (field: string, name: string) => ({
+  ...{ field, name, needed: false, made: false },
+  operators: [],
+});
+const line = { type: "text", longest: 200, lines: false } as const;
+const option = (id: string, name: string) => ({ id, name, colour: "blue" });
+const fields: Field[] = [
+  { ...about("first_name", "First name"), ...line },
+  { ...about("last_name", "Last name"), ...line },
+  { ...about("companies", "Companies"), type: "link", kind: "company", most: 20 },
+  { ...about("main_company", "Main company"), type: "main", of: "companies" },
+  { ...about("emails", "Email addresses"), type: "email", most: 20 },
+  { ...about("main_email", "Main email address"), type: "main", of: "emails" },
+  {
+    ...about("status", "Status"),
+    type: "choice",
+    options: [option("p", "Prospect"), option("c", "Customer")],
+  },
+  { ...about("owner", "Owner"), type: "person" },
+  { ...about("location", "Location"), ...line },
+  { ...about("created_at", "Created"), type: "moment", made: true },
+];
+const people = [
+  { account_id: "nora", name: "Nora Berg", username: "nora" },
+  { account_id: "mia", name: "Mia Lind", username: "mia" },
+];
+type Saved = RecordData & Record<string, unknown>;
+const names = ["name", "main_email", "status", "owner", "location"];
+const query = { kind: "contact" };
+
+/** A table of contacts, and a server that saves what it is sent. */
+async function open({ rows = 10, canEdit = true, columns = names, first = {} } = {}) {
+  let revision = 1;
+  const saved = new Map<string, Saved>();
+  for (let i = 0; i < rows; i++) {
+    const [id, name] = [`id-${String(i)}`, `Person ${String(i).padStart(3, "0")}`];
+    const [first_name, last_name] = name.split(" ") as [string, string];
+    saved.set(id, {
+      ...{ kind: "contact", id, version: 1, name, first_name, last_name },
+      ...{ status: "p", owner: "nora", location: "Turku", created_at: "2026-01-05T10:00:00Z" },
+      ...(i === 0 && first),
+    } as Saved);
+  }
+  const companies = [
+    { kind: "company", id: "berg", version: 1, name: "Berg", status: "c" },
+    { kind: "company", id: "lind", version: 1, name: "Lind" },
+  ];
+  const point = () => ({
+    ...{ revision, mark: "one", depends_on: ["contact"], linked: companies, people: [] },
+  });
+  const id = (value: unknown) => (value as { id?: string } | null)?.id ?? value;
+  let sent = 0;
+  function save(of: string, edits: EditField[]) {
+    const record = saved.get(of)!;
+    for (const { field, saw, want } of edits) {
+      const isSeveral = fields.find((one) => one.field === field)?.most;
+      const all = isSeveral ? ((record[field] as unknown[] | undefined) ?? []) : [];
+      const others = all.filter((one) => id(one) !== id(saw));
+      record[field] = isSeveral ? (want ? [...others, want] : others) : (want ?? undefined);
+    }
+    record.version++;
+    revision++;
+    sent++;
+  }
+  const records = createRecords(
+    kinds,
+    {
+      list: () =>
+        Promise.resolve({
+          ...{ ...point(), count: saved.size, next: "50" },
+          records: structuredClone([...saved.values()].slice(0, 50)),
+        }),
+      ids: () => Promise.resolve({ ...point(), ids: [...saved.keys()].slice(50), next: null }),
+      read: (ids) =>
+        Promise.resolve({
+          ...point(),
+          records: structuredClone(ids.flatMap((one) => saved.get(one) ?? [])),
+        }),
+      save: (_, __, of, edits) => {
+        save(of, edits);
+        const { version } = saved.get(of)!;
+        return Promise.resolve({ version, revision, mark: "one" });
+      },
+      history: () => Promise.resolve({ entries: [], linked: [], people: [] }),
+      fields: () => Promise.resolve(fields),
+      similar: () => Promise.resolve({ similar: [], links_to: null }),
+      add: () => Promise.resolve(undefined),
+    },
+    { restored: () => {}, unsaved: () => {} },
+  );
+  await Promise.all(["contact", "company"].map(records.learn));
+  const client = createClientWith("https://north.example.test", () =>
+    Promise.resolve(Response.json(people.map((one) => ({ ...one, role: "member" })))),
+  );
+  const team = {
+    ...{ client, actor: { instance_id: "one", account_id: "nora" }, workspace: {} },
+    ...{ signedOut: () => {}, recheck: () => {} },
+  } as unknown as ComponentProps<typeof RecordsProvider>["people"];
+  const opened: string[] = [];
+  await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RecordsProvider
+        {...{ records, canEdit }}
+        people={team}
+        open={(_, one) => void opened.push(one)}
+      >
+        <div className="flex h-96 w-200 flex-col">
+          <RecordTable
+            {...{ query }}
+            kind="contact"
+            columns={columns.map((name) => ({ name, width: 220 }))}
+            asked={undefined}
+            label="Contacts"
+          />
+        </div>
+      </RecordsProvider>
+    </QueryClientProvider>,
+  );
+  const grid = page.getByRole("grid");
+  await expect.element(page.getByText("Person 000")).toBeVisible();
+  (grid.element() as HTMLElement).focus();
+  return {
+    ...{ grid, saved, records, opened },
+    sent: () => sent,
+    /** The selected cell, such as "3 status". */
+    at: () => {
+      const cell = grid.element().getAttribute("aria-activedescendant");
+      return cell?.replace(/^cell-id-(\d+)-/, "$1 ");
+    },
+    cell: (row: number, column: string) =>
+      document.getElementById(`cell-id-${String(row)}-${column}`)!,
+  };
+}
+const mod = navigator.platform.startsWith("Mac") ? "Meta" : "Control";
+const held = (key: string) => `{${mod}>}${key}{/${mod}}`;
+
+it("changes fifty cells with the keyboard alone", async () => {
+  const p = await open();
+  await userEvent.keyboard("{ArrowDown}");
+  for (let row = 0; row < 10; row++) {
+    const n = String(row);
+    // The name opens with Enter, and typing replaces what the others say.
+    await userEvent.keyboard(`{Enter}${held("a")}Ada King${n}{Tab}`);
+    await userEvent.keyboard(`ada${n}@one.example{Tab}`);
+    await userEvent.keyboard("cus");
+    await expect
+      .element(page.getByRole("option", { name: "Customer" }))
+      .toHaveAttribute("data-highlighted");
+    await userEvent.keyboard("{Tab}");
+    // Tab chose nothing, so they go back and choose.
+    await userEvent.keyboard("{ArrowLeft}cus");
+    await expect.element(page.getByRole("combobox", { name: "Search status" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(p.at).toBe(`${String(Math.min(9, row + 1))} status`);
+    await userEvent.keyboard(`${row < 9 ? "{ArrowUp}" : ""}{ArrowRight}mia`);
+    await expect.element(page.getByRole("combobox", { name: "Search owner" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(p.at).toBe(`${String(Math.min(9, row + 1))} owner`);
+    await userEvent.keyboard(`${row < 9 ? "{ArrowUp}" : ""}{ArrowRight}Oulu ${n}{Enter}{Home}`);
+  }
+  await expect.poll(p.sent).toBe(50);
+  for (const [at, record] of [...p.saved.values()].entries())
+    expect(record).toMatchObject({
+      ...{ first_name: "Ada", last_name: `King${String(at)}`, status: "c", owner: "mia" },
+      ...{ emails: [`ada${String(at)}@one.example`], location: `Oulu ${String(at)}` },
+    });
+});
+
+it("goes to every place with the keyboard, and leaves with Tab once no cell is selected", async () => {
+  const p = await open({ rows: 200 });
+  const goes = async (keys: string, to: string | undefined) => {
+    await userEvent.keyboard(keys);
+    await expect.poll(p.at, { message: keys }).toBe(to);
+  };
+  await goes("{ArrowDown}", "0 name");
+  await goes("jjk", "1 name");
+  await goes("{End}", "1 location");
+  await goes("{Tab}", "2 name");
+  await goes("{Shift>}{Tab}{/Shift}", "1 location");
+  await goes("{Home}", "1 name");
+  await goes(held("{ArrowRight}"), "1 location");
+  await goes(held("{ArrowDown}"), "199 location");
+  await goes("{Tab}", "199 location");
+  await goes(held("{ArrowUp}"), "0 location");
+  await goes("{PageDown}", "7 location");
+  await goes("{PageUp}", "0 location");
+  await goes(held("{Enter}"), "0 location");
+  expect(p.opened).toEqual(["id-0"]);
+  await goes("{Escape}", undefined);
+  await expect.element(p.grid).toHaveFocus();
+  await userEvent.keyboard("{Tab}");
+  await expect.element(p.grid).not.toHaveFocus();
+  expect(p.sent()).toBe(0);
+});
+
+it("empties with Backspace, never with Space, and pastes what was copied", async () => {
+  const p = await open({ rows: 3 });
+  await userEvent.keyboard(`{ArrowDown}{End} {Enter}{Enter}`);
+  expect(p.saved.get("id-0")!["location"]).toBe("Turku");
+  await userEvent.keyboard("{Backspace}");
+  await expect.poll(() => p.saved.get("id-1")!["location"]).toBeUndefined();
+  // A choice goes to another row by its ID.
+  p.records.set({ kind: "contact", id: "id-2", column: "status" }, "c");
+  await userEvent.keyboard(`{ArrowDown}{ArrowLeft}{ArrowLeft}${held("c")}{ArrowUp}${held("v")}`);
+  await expect.poll(() => p.saved.get("id-1")!["status"]).toBe("c");
+  // A text that is no option changes nothing and says so.
+  await userEvent.keyboard(`{Home}${held("c")}{ArrowRight}{ArrowRight}${held("v")}`);
+  await expect.element(page.getByText("Status has no option “Person 001”.")).toBeVisible();
+  expect(p.saved.get("id-1")!["status"]).toBe("c");
+});
+
+it("says why a cell cannot be changed here, and leads to where it can", async () => {
+  const title = cellOf.title("companies");
+  const p = await open({
+    ...{ rows: 2, columns: ["name", title, "main_company", "status", "created_at"] },
+    first: { status: "p", companies: [{ id: "berg", job_title: "CEO" }], main_company: "berg" },
+  });
+  // It is the status of the company, and that of a contact without one is theirs.
+  await expect.poll(() => p.cell(0, "status").textContent).toBe("Customer");
+  expect(p.cell(1, "status").textContent).toBe("Prospect");
+  expect(p.cell(0, title).textContent).toBe("CEO");
+  await userEvent.keyboard("{ArrowDown}{ArrowRight}{ArrowRight}{ArrowRight}{Enter}");
+  await expect.element(page.getByText("This is the status of Berg.")).toBeVisible();
+  await userEvent.keyboard("{Tab}{Enter}");
+  expect(p.opened).toEqual(["berg"]);
+  await userEvent.keyboard("{Escape}{ArrowDown}{Home}{ArrowRight}{Enter}");
+  await expect.element(page.getByText("A job title needs a company.")).toBeVisible();
+  await userEvent.keyboard("{Escape}{End}{Enter}x{Backspace}");
+  expect(p.cell(1, "created_at").textContent).toBe("5 Jan 2026");
+  expect(p.sent()).toBe(0);
+});
+
+it("lets whoever only reads go around and copy, and change nothing", async () => {
+  const p = await open({ rows: 2, canEdit: false });
+  await userEvent.keyboard("{ArrowDown}{ArrowRight}{ArrowRight}{Enter}x{Backspace}j");
+  // A letter is a command for them everywhere.
+  expect(p.at()).toBe("1 status");
+  expect(p.grid.getByRole("combobox").query()).toBeNull();
+  expect(p.cell(1, "status").getAttribute("aria-readonly")).toBe("true");
+  expect(p.sent()).toBe(0);
+});

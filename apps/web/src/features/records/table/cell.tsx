@@ -1,0 +1,219 @@
+import { Maximize2 } from "lucide-react";
+import { memo, useEffect, useRef } from "react";
+
+import { Editor } from "@/features/records/editor";
+import { isLeft, type Leaving } from "@/features/records/leaving";
+import { Mark } from "@/features/records/mark";
+import { needsYou, Notice } from "@/features/records/notice";
+import { RecordLink, useRecordLink } from "@/features/records/record-link";
+import { RecordMark } from "@/features/records/record-mark";
+import { Others, othersOf } from "@/features/records/several";
+import { useShown, useSource } from "@/features/records/source";
+import { Value } from "@/features/records/value";
+import { goneFrom, useLinked, wayOf } from "@/features/records/way";
+import type { RecordKind } from "@/lib/place";
+import { cn } from "@/lib/utils";
+import type { At } from "@/sync/records/edits";
+import type { RecordsOfPage } from "@/sync/records/records";
+import type { Query } from "@/sync/records/types";
+import { useCell, useOf } from "@/sync/records/use-records";
+
+/** What can be pressed in a question or a note below a cell. The keyboard gets there with Tab. */
+export const inNote = "[data-note] :is(a, button)";
+
+/** One value of one record. It is drawn again only when it says something else. */
+export const TableCell = memo(function TableCell({
+  kind,
+  id,
+  column,
+  label,
+  query,
+  place,
+  isSelected,
+  isEdited,
+  typed,
+  select,
+  edit,
+  leave,
+}: At & {
+  label: string;
+  /** The list that the table shows. */
+  query: Query;
+  /** Its column in the table, from 1. */
+  place: number;
+  isSelected: boolean;
+  /** It is open. If it cannot be changed here, it says why. */
+  isEdited: boolean;
+  /** The letter that opened it. */
+  typed?: string | undefined;
+  select: (id: string, column: string) => void;
+  edit: () => void;
+  leave: (to: Leaving) => void;
+}) {
+  const at = { kind, id, column };
+  const { records, canEdit } = useSource();
+  const own = useCell(records, at);
+  const linked = useLinked(records, at);
+  const borrows = records.borrows(at);
+  const isBorrowed = !!borrows && !!linked;
+  /** Where the value is that the cell shows. */
+  const from = isBorrowed ? { kind: borrows.kind, id: linked, column } : at;
+  const cell = useCell(records, from);
+  const { is, of, through } = records.column(from)!;
+  const shown = useShown(is, !isBorrowed && linked === "" && through ? "" : cell.text);
+  const way = useOf(records, id, () => wayOf(records, at, canEdit));
+  const isRead = useOf(records, id, () => !!records.get(id) || records.isMissing(id));
+  const several = !!of && !through && !isBorrowed;
+  const others = useOf(records, id, () => (several ? othersOf(records, at).length : 0));
+  /** Something beside the first value waits for them, which only the editor shows. */
+  const asksBeside = useOf(
+    records,
+    id,
+    () =>
+      several &&
+      othersOf(records, at).some((other) => needsYou(records.cell({ ...at, column: other }))),
+  );
+  const control = useRef<HTMLElement>(null);
+  const below = useRef<HTMLDivElement>(null);
+  const isOpen = isEdited && way === "free";
+  const asks = !isBorrowed && needsYou(own);
+  const isTold = asks && isSelected;
+  const isElsewhere = isEdited && way === "elsewhere";
+  const hasOthers = isOpen && several && (others > 0 || !!own.saved);
+  const isBelow = isTold || hasOthers || isElsewhere;
+  useEffect(() => {
+    if (isBelow) below.current?.scrollIntoView({ block: "nearest" });
+  }, [isBelow, others]);
+  return (
+    <div
+      role={place === 1 ? "rowheader" : "gridcell"}
+      aria-colindex={place}
+      aria-selected={isSelected}
+      aria-readonly={way !== "free"}
+      id={`cell-${id}-${column}`}
+      onPointerDown={() => select(id, column)}
+      onDoubleClick={isOpen ? undefined : edit}
+      onBlur={(event) => {
+        if (isOpen && isLeft(event)) leave("away");
+      }}
+      onKeyDown={(event) => {
+        if (event.defaultPrevented) return;
+        // The values below are one step further down.
+        if (event.key === "ArrowDown" && event.target === control.current && hasOthers) {
+          event.preventDefault();
+          below.current?.querySelector("button")?.focus();
+        } else if (event.key === "Escape") leave("here");
+      }}
+      className={cn(
+        "relative flex min-w-0 items-center border-r border-hair",
+        // It stays in place while the others scroll below it, so it is solid.
+        place === 1 &&
+          "left-0 z-10 bg-panel font-medium group-hover/row:bg-[linear-gradient(var(--wash-hover),var(--wash-hover))] sm:sticky",
+        isSelected && "outline-2 -outline-offset-1 outline-ring",
+        isSelected &&
+          !isOpen &&
+          "bg-[linear-gradient(var(--wash-on),var(--wash-on))] group-hover/row:bg-[linear-gradient(var(--wash-on),var(--wash-on))]",
+      )}
+    >
+      {isOpen ? (
+        <Editor {...{ at, label, typed, leave }} controlRef={control} place="cell" />
+      ) : !isRead ? (
+        <span
+          aria-label="Loading…"
+          className="mx-(--space-3) h-3 w-3/5 rounded-xs bg-(--wash-on)"
+        />
+      ) : (
+        <span className="flex min-w-0 flex-1 items-center gap-1.5 px-(--space-3)">
+          {column === "name" ? (
+            <Name {...{ kind, id, records }} name={shown} />
+          ) : (
+            <Value is={is} text={shown} />
+          )}
+          {others > 0 && <span className="shrink-0 font-normal text-text-2">+{others}</span>}
+        </span>
+      )}
+      {(asksBeside || asks || (!isBorrowed && own.state === "slow")) && (
+        <Mark
+          cell={asksBeside && !asks ? { ...own, state: "refused" } : own}
+          className="mr-(--space-3)"
+        />
+      )}
+      {place === 1 && !isOpen && <Open {...{ kind, id }} from={query} />}
+      {isBelow && (
+        <div ref={below} data-note="" className="absolute top-full left-0 z-20 pt-1 pb-3">
+          <div className="flex max-h-72 w-80 max-w-[calc(100vw-2rem)] cursor-default flex-col overflow-y-auto rounded-xl border border-hair-2 bg-popover font-normal whitespace-normal shadow-(--sh-toast)">
+            {isTold && (
+              <div className="p-3">
+                <Notice
+                  {...{ at }}
+                  cell={own}
+                  column={records.column(at)!}
+                  done={(typing) => (typing && isOpen ? control.current?.focus() : leave("here"))}
+                />
+              </div>
+            )}
+            {isElsewhere && (
+              <p role="status" className="p-3 text-pretty wrap-anywhere">
+                {isBorrowed ? (
+                  <>
+                    This is the {label.toLowerCase()} of{" "}
+                    <RecordLink kind={borrows.kind as RecordKind} id={linked} />.
+                  </>
+                ) : (
+                  `A ${label.toLowerCase()} needs a company.`
+                )}
+              </p>
+            )}
+            {hasOthers && (
+              <div className={cn("p-1", isTold && "border-t border-hair")}>
+                <Others at={at} />
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+});
+
+/** What people call the record. Some contacts have only an address. */
+function Name({
+  kind,
+  id,
+  name,
+  records,
+}: {
+  kind: string;
+  id: string;
+  name: string;
+  records: RecordsOfPage;
+}) {
+  const called = useOf(records, id, () => records.called(id));
+  const gone = useOf(records, id, () => goneFrom(records, id));
+  if (gone === "erased") return <span className="font-normal text-text-2">Erased</span>;
+  return (
+    <>
+      <RecordMark {...{ kind }} name={name || called} className="size-5 text-[0.625rem]" />
+      <span className={cn("truncate", !name && "font-normal text-text-2")}>{name || called}</span>
+      {gone && <span className="shrink-0 font-normal text-text-2">In the trash</span>}
+    </>
+  );
+}
+
+/** Leads from a row to the page of its record. */
+function Open({ kind, id, from }: { kind: string; id: string; from: Query }) {
+  const link = useRecordLink(kind as RecordKind, id, { from });
+  return (
+    <a
+      {...link}
+      aria-label="Open"
+      title="Open"
+      // The table has one stop for the keyboard.
+      tabIndex={-1}
+      onDoubleClick={(event) => event.stopPropagation()}
+      className="mr-(--space-2) grid size-(--ctl-sm) shrink-0 place-items-center rounded-md text-icon opacity-0 group-hover/row:opacity-100 hover:bg-(--wash-press) hover:text-foreground in-aria-selected:opacity-100 pointer-coarse:opacity-100"
+    >
+      <Maximize2 aria-hidden className="size-3.5" />
+    </a>
+  );
+}

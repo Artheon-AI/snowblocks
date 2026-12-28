@@ -5,13 +5,18 @@ import { Centred } from "@/components/centred";
 import { Button } from "@/components/ui/button";
 import { needsYou, reasonFor } from "@/features/records/notice";
 import { useSource, wordsOf } from "@/features/records/source";
+import { RecordTable } from "@/features/records/table/record-table";
 import type { RecordKind } from "@/lib/place";
 import type { At } from "@/sync/records/edits";
 import { useCell, useFields, useList, useNeeding } from "@/sync/records/use-records";
-import { contactColumns, contacts } from "./contacts";
-import { Table } from "./table";
+import { companies } from "./companies";
+import { contacts } from "./contacts";
+import { recordKinds } from "./kinds";
+import { startColumns } from "./tables";
 import { useKeys } from "./use-keys";
 
+const query = { kind: contacts.name };
+const columns = startColumns.contact;
 /** The table of all contacts. */
 export function ContactsPage({
   add,
@@ -21,13 +26,21 @@ export function ContactsPage({
 }) {
   const { records } = useSource();
   useKeys({ n: add && (() => add("contact")) });
-  const { list, count, ids, failed } = useList(records, { kind: contacts.name });
-  const { fields, failed: hasNoFields } = useFields(records, contacts.name);
+  const { list, count, ids, failed } = useList(records, query);
+  const own = useFields(records, contacts.name);
+  // A contact shows the status of its company.
+  const theirs = useFields(records, companies.name);
+  const fields = own.fields && theirs.fields;
+  const hasNoFields = own.failed || theirs.failed;
   /** The cell of the table that shows this one, such as that of all addresses for the second. */
   const columnFor = (at: At) => {
-    const { of } = records.column(at)!;
-    const shows = contactColumns.find((column) => records.column({ ...at, column })!.of === of);
-    return (of && shows) || at.column;
+    if (columns.some(({ name }) => name === at.column)) return at.column;
+    const { of, through } = records.column(at)!;
+    const shows = columns.find(({ name }) => {
+      const other = records.column({ ...at, column: name })!;
+      return other.of === of && !!other.through === !!through;
+    });
+    return (of && shows?.name) || at.column;
   };
   const [asked, ask] = useState<At>();
   const needing = useNeeding(records);
@@ -40,7 +53,8 @@ export function ContactsPage({
           className="max-sm:h-11"
           onClick={() => {
             list.retry();
-            if (!fields) void records.learn(contacts.name);
+            for (const kind of [contacts.name, companies.name])
+              if (!records.fields(kind)) void records.learn(kind);
           }}
         >
           Retry
@@ -88,7 +102,11 @@ export function ContactsPage({
         </section>
       )}
       {count ? (
-        <Table kind={contacts.name} columns={contactColumns} asked={asked} label="Contacts" />
+        <RecordTable
+          kind={contacts.name}
+          {...{ query, columns, asked }}
+          label={recordKinds.contact.many}
+        />
       ) : (
         <Centred>
           <p className="text-text-2">{add ? "No contacts yet" : "Nobody here yet"}</p>

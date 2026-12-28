@@ -5,7 +5,7 @@ Snowblocks has no backup or restore command yet. This is what whoever replaces t
 A copied data directory only starts with the same major version of PostgreSQL that made it. A dump also loads into a newer one. Either way, use a build of Snowblocks that is at least as new as the one that last ran on the copy. A newer build migrates the copy when it starts, and an older one refuses to start. A copy from before the first release cannot be used any more.
 
 1. **Stop Snowblocks** before you replace anything, and never run it on the old database and the copy at the same time. Both would claim to be the same instance.
-2. **Replace the whole database**, every table together. See [Open the database while Snowblocks is stopped](#open-the-database-while-snowblocks-is-stopped). Blocks, layouts, records, positions and the changes behind them are only right with each other.
+2. **Replace the whole database**, every table together. See [Open the database while Snowblocks is stopped](#open-the-database-while-snowblocks-is-stopped). Blocks, layouts, records, positions and the changes behind them are only right with each other. If the one that you replace still opens, first ask it who changed their password since, as in step 3, and [who was erased since](#erase-again-who-was-erased-since). Once it is moved away, you would have to put it back for that.
 3. **End every session and whatever else lets someone in** in the copy before you start Snowblocks. A copy brings back sessions that ended after it was made, a code for the first setup that someone may still have, and links to join or to set a new password that were used, replaced or cancelled since:
 
    ```sql
@@ -87,7 +87,7 @@ snowblocks record remove ID -w WORKSPACE
 snowblocks record erase ID -w WORKSPACE
 ```
 
-Both take up to 500 IDs. An ID that is refused as `missing` was added after the copy was made and is not in it. Leave it out. Without the old database, only the people who asked for it know whom to erase. Every other copy that you keep has them too, until you delete it.
+Both take up to 500 IDs. The second one asks for the name first, or for several for their number, such as `2 records`. A script gives it with `--confirm`. If one ID is answered with `no_record`, nothing is done with the others either. That record was added after the copy was made and is not in it, so leave it out. Without the old database, only the people who asked for it know whom to erase. Every other copy that you keep has them too, until you delete it.
 
 ## Open the database while Snowblocks is stopped
 
@@ -140,7 +140,17 @@ sudo -u snowblocks psql -h /run/snowblocks snowblocks
 sudo -u _snowblocks /opt/homebrew/opt/libpq/bin/psql -h '/Library/Application Support/Snowblocks/run' -U snowblocks snowblocks
 ```
 
-Afterwards `snowblocks server start` starts the rest. To go back to a copy of the folder with the data, stop the database too, move `postgres` in that folder away and keep it, put the copy in its place and run `snowblocks setup`, which gives the copy to the right account.
+Afterwards `snowblocks server start` starts the rest.
+
+To go back to a copy of the folder with the data, stop the database too, move `postgres` in that folder away and keep it, and put the copy in its place with `sudo cp -a`, which keeps the account that it belongs to. If that is another one now, give it to `snowblocks-database`, on a Mac `_snowblocks_database`, with `sudo chown -R`. Then start only the database again for the SQL on this page. Do not run `snowblocks setup` before that. It starts Snowblocks as well, and whoever had a session in the copy is signed in again.
+
+To load a dump instead, let the account of the database make an empty one, and load it as Snowblocks. On Linux:
+
+```sh
+sudo -u snowblocks-database psql -h /run/snowblocks -U postgres postgres \
+  -c 'ALTER DATABASE snowblocks RENAME TO replaced' -c 'CREATE DATABASE snowblocks OWNER snowblocks'
+sudo -u snowblocks psql -h /run/snowblocks -v ON_ERROR_STOP=1 snowblocks <DUMP.sql
+```
 
 With Docker Compose, `docker compose stop snowblocks` leaves the database running, and `docker compose exec database psql -U snowblocks snowblocks` opens it.
 
@@ -160,7 +170,7 @@ Never copy single rows of `changes` or `record_changes` between databases, write
 
 Everyone has to sign in again, because step 3 ended their sessions. A page that was open goes back to signing in, and what someone was still typing or saving there is gone with it. Tell people to finish and save before you stop Snowblocks.
 
-Without step 3 a page would stay open. It is built to survive that, for example when a database was replaced without following these steps: a page that has seen something the copy lacks changes to what is there now, and says that the workspace was restored. What someone was still saving stays with them, marked as not saved, and they decide whether to save it again. That includes a change that was saved just before, if the page had not yet read it back from the instance. An operation that the copy holds is recognised when it is repeated, and is not done twice.
+Without step 3 a page would stay open. It is built to survive that, for example when a database was replaced without following these steps: a page that has seen something the copy lacks changes to what is there now, and says that the workspace was restored. What someone was still saving stays with them, marked as not saved, and they decide whether to save it again. That includes a change that was saved just before, if the page had not yet read it back from the instance. What they were just typing in a contact or a company stays with them the same way. An operation that the copy holds is recognised when it is repeated, and is not done twice.
 
 A browser or desktop app that was closed may still have a copy of the list from before. It shows nothing of it until the instance confirms its history, and drops it when that fails.
 

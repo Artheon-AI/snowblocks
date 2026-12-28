@@ -95,6 +95,26 @@ async fn a_person_and_an_agent_change_one_contact() {
         assert!(!taken[ours].as_str().unwrap().contains("Nora"), "{taken}");
     }
 
+    // A version that nobody can have read, and a name that is no text.
+    for (wrong, error) in [
+        (
+            json!({ "version": 9, "set": { "location": "Oslo" } }),
+            "no_version",
+        ),
+        (
+            json!({ "version": 3, "set": { "name": ["Nora", "Berg"] } }),
+            "usage",
+        ),
+    ] {
+        let (refused, failed) = call(&door, &theirs, "record_edit", change(wrong)).await;
+        assert!(failed, "{refused}");
+        assert_eq!(refused["error"], error, "{refused}");
+    }
+    let nobody =
+        json!({ "kind": "contact", "records": [{ "name": 5, "emails": ["five@x.example"] }] });
+    let (refused, _) = call(&door, &theirs, "record_add", nobody).await;
+    assert_eq!(refused["error"], "usage", "{refused}");
+
     let more = change(json!({ "version": 3, "set": { "name": "Nora van Berg" } }));
     call(&door, &theirs, "record_edit", more).await;
     // Saying the same again changes nothing, and it is no mistake.

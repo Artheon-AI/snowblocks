@@ -130,7 +130,7 @@ async fn drafted(
     let mut draft = Map::new();
     for (key, given) in record.as_object().into_iter().flatten() {
         if key == "name" && names.splits(kind) {
-            let (first, last) = split(given.as_str().unwrap_or_default());
+            let (first, last) = split(name_in(given)?);
             draft.insert("first_name".to_owned(), first.into());
             draft.insert("last_name".to_owned(), last.into());
             continue;
@@ -148,6 +148,13 @@ async fn drafted(
         }
     }
     Ok(draft)
+}
+
+/// A name before it is split into its parts. Nothing at all empties it.
+fn name_in(given: &Value) -> Result<&str, Problem> {
+    let name = given.as_str().or_else(|| given.is_null().then_some(""));
+    let next = "Write all of it as one text.";
+    name.ok_or_else(|| Problem::new("usage", "This name is no text, so nothing was saved.", next))
 }
 
 /// The values of a field that can have several. One of them can stand alone.
@@ -324,6 +331,13 @@ async fn decided_from(
             let found = read(work, place, ids, version).await?;
             names.learn(&found);
             for one in all(&found["records"]) {
+                // The instance gives the last one before it, and nobody can have read this one.
+                if version.is_some_and(|version| one["version"].as_u64() < Some(version)) {
+                    let message = "This record has no such version, so nothing was saved.";
+                    let next = work.said("Look at it with {record show}, which has its version.");
+                    let problem = Problem::new("no_version", message, next);
+                    return Err(problem.with("id", one["id"].clone()).into());
+                }
                 before.insert(text(&one["id"]).to_owned(), one.clone());
             }
         }
@@ -347,7 +361,7 @@ async fn edited(
     let fields = |part: &str| given[part].as_object().into_iter().flatten();
     for (key, given) in fields("set") {
         if key == "name" && names.splits(kind) {
-            edits.extend(renamed(before, given.as_str().unwrap_or_default()));
+            edits.extend(renamed(before, name_in(given)?));
             continue;
         }
         let field = names.known(kind, key)?;

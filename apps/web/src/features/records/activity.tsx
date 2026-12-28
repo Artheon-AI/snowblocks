@@ -307,7 +307,8 @@ function Changed({
   const [open, setOpen] = useState(false);
   const { what, kind, record_id: id, undoes } = entry;
   const isOwn = id === about.id;
-  const it = isOwn ? `this ${kind}` : <Named {...{ kind, id }} />;
+  const named = what === "erased" ? `a ${kind}` : <Named {...{ kind, id }} />;
+  const it = isOwn ? `this ${kind}` : named;
   const parts = fields ? partsOf(entry, fields, about.fields) : [];
   const undone = !!undoes;
   if (what !== "edited" || !parts.length) {

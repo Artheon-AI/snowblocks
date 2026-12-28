@@ -28,6 +28,7 @@ export function EraseQuestion({
   isOpen,
   close,
   opener,
+  erased,
 }: {
   kind: RecordKind;
   id: string;
@@ -37,11 +38,13 @@ export function EraseQuestion({
   close: () => void;
   /** Has the keyboard after a "Cancel". */
   opener: RefObject<HTMLElement | null>;
+  /** Leads away from a page that will be gone. */
+  erased?: (() => void) | undefined;
 }) {
   return (
     <AlertDialog open={isOpen} onOpenChange={(open) => !open && close()}>
       <AlertDialogContent finalFocus={opener}>
-        <Question {...{ kind, id, stays, close }} />
+        <Question {...{ kind, id, stays, close, erased }} />
       </AlertDialogContent>
     </AlertDialog>
   );
@@ -52,6 +55,7 @@ function Question({
   id,
   stays,
   close,
+  erased,
 }: Omit<Parameters<typeof EraseQuestion>[0], "isOpen" | "opener">) {
   const { records } = useSource();
   const name = useOf(records, id, () => records.called(id)) ?? "";
@@ -70,6 +74,7 @@ function Question({
         }
         close();
         records.erase({ kind, id });
+        erased?.();
       }}
     >
       <AlertDialogTitle>Erase {name} for good?</AlertDialogTitle>

@@ -120,7 +120,8 @@ export function createTimeline(
       const names = (entry: Change) =>
         entry.entry === "change"
           ? entry.record_id === id
-          : entry.records.some((one) => one.id === id);
+          : // An entry of a kind that this version does not know names nobody here.
+            entry.entry === "save" && entry.records.some((one) => one.id === id);
       if (about.id === id || now.entries?.some(names)) restart();
     },
     restart,

@@ -125,6 +125,10 @@ function Pages({
       ) : record ? (
         <RecordPage
           {...{ ...record, trail }}
+          erased={() => {
+            setTrashed(record.kind);
+            nav.go("crm-trash");
+          }}
           add={canEdit ? (company, added) => add({ kind: "contact", company, added }) : undefined}
         />
       ) : (

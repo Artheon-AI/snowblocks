@@ -23,11 +23,13 @@ type About = {
   trail: Query | undefined;
   /** Opens the window for a new contact of a company, and says the ID once it is saved. */
   add: ((company: string, added: (id: string) => void) => void) | undefined;
+  /** Leads away once somebody erased it here. */
+  erased: () => void;
 };
 
 /** The page of a contact or a company. One in the trash can be read there, and brought back. */
 export function RecordPage(about: About) {
-  const { kind, id } = about;
+  const { kind, id, erased } = about;
   const { records } = useSource();
   const trashedAt = useOf(records, id, () => records.get(id)?.trashed_at ?? undefined);
   const page = useRef<HTMLDivElement>(null);
@@ -38,7 +40,7 @@ export function RecordPage(about: About) {
   }, [trashedAt]);
   return (
     <div ref={page} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
-      {trashedAt && <InTheTrash {...{ kind, id, trashedAt }} />}
+      {trashedAt && <InTheTrash {...{ kind, id, trashedAt, erased }} />}
       <Fixed when={!!trashedAt}>
         <Page {...about} />
       </Fixed>

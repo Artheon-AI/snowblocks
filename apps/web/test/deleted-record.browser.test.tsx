@@ -79,7 +79,7 @@ async function open({ canEdit = true } = {}) {
     <QueryClientProvider client={new QueryClient()}>
       <RecordsProvider {...{ people, records, canEdit }} open={() => {}}>
         <div className="flex h-150 w-250 flex-col">
-          <RecordPage kind="contact" id="ada" trail={undefined} add={undefined} />
+          <RecordPage kind="contact" id="ada" trail={undefined} add={undefined} erased={() => {}} />
         </div>
       </RecordsProvider>
     </QueryClientProvider>,

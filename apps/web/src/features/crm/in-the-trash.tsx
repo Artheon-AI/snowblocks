@@ -13,10 +13,13 @@ export function InTheTrash({
   kind,
   id,
   trashedAt,
+  erased,
 }: {
   kind: RecordKind;
   id: string;
   trashedAt: string;
+  /** Leads to the others in the trash, as this page will be gone. */
+  erased: () => void;
 }) {
   const { canEdit, canErase } = useSource();
   const [isAsking, ask] = useState(false);
@@ -41,7 +44,7 @@ export function InTheTrash({
             Erase now
           </Button>
           <EraseQuestion
-            {...{ kind, id }}
+            {...{ kind, id, erased }}
             stays={recordKinds[kind].stays}
             isOpen={isAsking}
             close={() => ask(false)}

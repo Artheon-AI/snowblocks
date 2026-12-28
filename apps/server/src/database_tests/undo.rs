@@ -404,6 +404,10 @@ async fn a_run_stands_once_and_says_what_each_change_did() {
     let there = Business::start(&office.db).await.owner;
     at_a_terminal(&office, owner).await;
     let person = |at: i32| contact(json!({ "first_name": format!("{at}"), "companies": [] }));
+    // Theirs have the same numbers as some of the run.
+    for at in 0..10 {
+        office.save(&there, json!([person(at)])).await;
+    }
     let many: Vec<_> = (0..30).map(person).collect();
     let saved = office.save(admin, json!(many)).await;
     let ids: Vec<_> = (0..30).map(|at| &saved["records"][at]["id"]).collect();
@@ -471,7 +475,7 @@ async fn a_run_stands_once_and_says_what_each_change_did() {
     assert_eq!(own.len(), 1, "{own:?}");
     assert_eq!(own[0]["of_run"]["changes"], 1);
     assert_eq!(told(&office, admin, &run).await.len(), 30);
-    assert_eq!(told(&office, &there, &Value::Null).await.len(), 2);
+    assert_eq!(told(&office, &there, &Value::Null).await.len(), 12);
     assert_eq!(
         told(&office, &there, &saved["mark"]).await,
         [Value::Null; 0]

@@ -214,6 +214,9 @@ export async function apart(
         for (const secret of c.never)
           assert(!text.includes(secret), `${c.who} reads ${secret} in ${page}`);
         if (erased.has(host)) assert(!text.includes("Gone"), `${c.who} reads of Gone in ${page}`);
+        // Each business began with these. One of another business can name nobody that is known here.
+        if (step === "start" && page === "Recent changes")
+          assert.equal(await sheet.getByRole("listitem").count(), 3, `${c.who} has more changes`);
       }
     }
 
@@ -540,13 +543,13 @@ export async function apart(
     const name = `Gone ${host}`;
     await cam.page.goto(`${cam.address("North")}?page=record-contact-${gone}`);
     await cam.page.locator("#sheet h2").getByText(name).waitFor();
-    await desk.contacts.open();
-    await desk.button("Trash").first().press("Enter");
-    await desk.button(`More for ${name}`).press("Enter");
-    await desk.page.getByRole("menuitem", { name: "Erase now" }).press("Enter");
+    await desk.page.goto(`${desk.address("North")}?page=record-contact-${gone}`);
+    await desk.button("Erase now").press("Enter");
     await desk.page.getByRole("alertdialog").getByRole("textbox").fill(name.toUpperCase());
     await desk.page.keyboard.press("Enter");
+    // That page is gone for Alex too, so the trash says it.
     await desk.page.getByText("The contact is erased").waitFor();
+    await desk.page.getByText("No contacts in the trash").waitFor();
     erased.add(host);
     await cam.page.getByRole("heading", { name: "Page unavailable" }).waitFor();
     for (const c of [desk, cam]) {

@@ -108,6 +108,7 @@ async function open(
       >
         <div className="flex h-150 w-250 flex-col">
           <RecordPage
+            erased={() => {}}
             {...{ kind: "company", id: "berg", trail }}
             add={
               canEdit

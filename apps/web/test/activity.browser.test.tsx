@@ -202,7 +202,7 @@ it("tells of a run and of everything without a record", async () => {
       save({ count: 40, records: some, agent: "Helper" }),
       save({ count: 1, records: [{ ...some[0], what: "edited" }], undoes: "x" }),
       save({ count: 0, records: [], undoes: "x" }),
-      save({ count: 1, records: [{ kind: "contact", id: "gone", what: "erased" }], person: null }),
+      did([], { record_id: "gone", what: "erased", person: null }),
     ],
     {},
   );

@@ -152,7 +152,9 @@ async function open({
         people={team}
         open={(_, id) => void opened.push(id)}
       >
-        {trail && <RecordPage kind="contact" id="ada" trail={trail} add={undefined} />}
+        {trail && (
+          <RecordPage kind="contact" id="ada" trail={trail} add={undefined} erased={() => {}} />
+        )}
         <dl className="w-80">
           {columns.map((column) => (
             <FieldLine key={column} at={{ kind: "contact", id: "ada", column }} />

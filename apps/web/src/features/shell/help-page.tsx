@@ -61,6 +61,7 @@ const groups: {
   {
     title: "In the CRM",
     rows: [
+      ["Take back your last change", { keys: ["mod", "Z"] }],
       ["Next in the list, on a page", { keys: ["J"] }],
       ["Previous in the list, on a page", { keys: ["K"] }],
     ],

@@ -154,6 +154,74 @@ export function driver(page: Page) {
   };
 }
 
+type Person = Awaited<ReturnType<typeof visit>> & ReturnType<typeof driver>;
+/** What happened reads the same for everybody, live and up to the first entry. */
+async function activityOf(
+  north: Place,
+  link: (kind: string, id: string) => string,
+  id: string,
+  { dev, cam }: Record<"dev" | "cam", Person>,
+) {
+  const list = (c: Person) => c.page.getByRole("list", { name: "Activity" });
+  const says = (c: Person) => list(c).getByRole("paragraph").allInnerTexts();
+  /** Wait until both read the same, with this at the top. */
+  async function same(newest: string) {
+    for (let waited = 0; ; waited += 25) {
+      const [one, other] = await Promise.all([says(dev), says(cam)]);
+      if (one[0] === newest && JSON.stringify(one) === JSON.stringify(other)) return one;
+      assert(waited < 5000, `They read ${one[0]} and ${other[0]}, not ${newest}`);
+      await delay(25);
+    }
+  }
+  const edit = async (kind: "company" | undefined, of: string, field: string, want: string) => {
+    const record = { id: of, edit: [{ field, saw: null, want }], ...(kind && { kind }) };
+    await expect(await saveContacts(north, [record]), 200);
+  };
+  await edit(undefined, id, "location", "Oslo");
+  const all = await same("alex set the location to Oslo");
+  assert(all.includes("cam made ida@second.example the main email address"), all.join("\n"));
+  assert.equal(all.at(-1), "alex added this contact");
+
+  // A company has what happened to its contacts too, more than fits at once.
+  const berg = crypto.randomUUID();
+  const companies = [{ id: berg }];
+  await expect(
+    await saveContacts(north, [{ kind: "company", id: berg, add: { name: "Long" } }]),
+    200,
+  );
+  const some = Array.from({ length: 30 }, (_, at) => ({
+    ...{ id: crypto.randomUUID(), add: { first_name: `Zed ${String(at)}`, companies } },
+  }));
+  await expect(await saveContacts(north, some), 200);
+  for (const c of [dev, cam]) await c.page.goto(link("company", berg));
+  await edit("company", berg, "location", "Turku");
+  await same("alex set the location to Turku");
+  await edit(undefined, some[3]!.id, "location", "Bergen");
+  assert.equal((await same("alex set the location to Bergen for Zed 3")).length, 25);
+  await dev.button("Show older").press("Enter");
+  await list(dev).getByText("added this company").waitFor();
+  assert.equal((await says(dev)).length, 33);
+  // The older ones stay when something new comes.
+  await edit("company", berg, "description", "Boats");
+  await list(dev).getByText("Boats").waitFor();
+  assert.equal((await says(dev)).length, 34);
+  await dev.button("More about location").press("Enter");
+  await dev.page.getByRole("menuitem", { name: "History" }).press("Enter");
+  const window = dev.page.getByRole("dialog", { name: "History of location" });
+  await window.getByText("alex set the location to Turku").waitFor();
+  assert.equal(await window.getByRole("paragraph").count(), 1);
+  await dev.page.keyboard.press("Escape");
+  await window.waitFor({ state: "detached" });
+  // Nobody needs them in the table any more.
+  await expect(
+    await saveContacts(
+      north,
+      some.map(({ id }) => ({ id, trash: true })),
+    ),
+    200,
+  );
+}
+
 /** Everything of one record: two people have its page open, and each sees the other. */
 async function pageOfARecord(
   north: Place,
@@ -195,6 +263,7 @@ async function pageOfARecord(
     assert(waited < 5000, "The other address is not the main one");
     await delay(25);
   }
+  await activityOf(north, link, id, { dev, cam });
   await dev.button("Home").press("Enter");
   const recent = dev.page.getByRole("region", { name: "Recently visited" });
   await renameContact(north, id, "Idalia");

@@ -448,6 +448,20 @@ export async function apart(
     await cam.contacts.input.press("Enter");
     await desk.contacts.shows(ida, `Mine ${host}`);
     for (const c of [bea, away]) c.never.push("Mine", "Theirs");
+    // The page of that contact tells each what happened to their own.
+    const theirPages = [desk, cam, bea, away];
+    for (const c of theirPages) {
+      await c.contacts.open();
+      await c.contacts.cell(ida).getByRole("link", { name: "Open" }).press("Enter");
+      const activity = c.page.getByRole("list", { name: "Activity" });
+      const isHere = c === desk || c === cam;
+      await activity
+        .getByText(isHere ? "Mine" : "added this contact")
+        .first()
+        .waitFor();
+    }
+    await Promise.all(theirPages.map(received));
+    for (const c of [bea, away]) await c.open(sides[c.at].blocks[c.business]![0]!.block_id);
     for (const c of [desk, cam]) await c.open(sides.here.blocks["North"]![0]!.block_id);
     await verify();
 

@@ -6,6 +6,9 @@ The people and companies a workspace knows. People change them in the table of t
 
 - **The table** has a row for each contact with the name and the main address. `+1` beside it counts the others. The table of companies does not exist yet. A cell is changed in place, and everyone else sees it within 1.5 seconds.
 - **The page of a contact or a company** has every detail, each changed where it stands. A new name shows at once in every tab and on Home. The status of a contact with a company is only shown there, with a link to the company.
+- **Activity** on that page has everything that happened, the newest first and 25 at a time, with **Show older** up to the first entry. A company has the entries of the contacts that are linked to it now too, each with the name of the contact. Three or more fields of one save are one line, which **Show all of it** opens. An undo says what it took back, and what does not count any more is struck through.
+- **The history of one field** is in the menu **More about …** of its line.
+- **A narrow window** has the tabs **Details** and **Activity**, and begins with the details.
 - **A record is a place:** a tab, a recent place, a link for a colleague. A link into another workspace, of the wrong kind or with an ID that never was says **Page unavailable**. `record show` takes the link too.
 - **Previous and next** go through the list from which somebody opened the page, as `2 of 5 in Contacts`. After a reload or from a link they are not there.
 - **Several addresses:** an open address cell has all of them below it. Each is changed by a press on it. **Add another** adds one, and the menu **More for** an address has **Make it the main one**, **Copy** and **Remove**. One that is refused stays there with the reason and **Discard**.
@@ -28,7 +31,7 @@ The people and companies a workspace knows. People change them in the table of t
 - **Names instead of IDs:** options, people and companies. A name that fits twice or not at all changes nothing, and the answer says which there are.
 - **The status of a contact** is that of its main company, and is changed there.
 - **The list** is by name, 50 at a time, with the number of all.
-- **The history** tells who changed what and when, with the agent and its run if an agent did it. It is about one record, one run or the whole CRM, and says which changes were taken back.
+- **The history** tells who changed what and when, with the agent and its run if an agent did it. It is about one record, one run or the whole CRM, 25 changes at a time, and says which changes were taken back.
 - **The settings of the CRM** have one switch, **Create the company of a new contact**. Everyone sees it, and the Owner and Admins change it.
 - **Roles:** every member reads. The Owner, Admins and Editors change.
 - **Following:** a request that waits for changes hears of a changed record by its kind and ID.
@@ -70,8 +73,12 @@ The people and companies a workspace knows. People change them in the table of t
 | Go through the list on a page | J and K, or **Next** and **Previous** |
 | Add somebody | **New contact**, **New company**, or N while no cell is selected |
 | Change a value on a page | The button **Change …**, such as **Change status** |
+| Read what happened | The list **Activity** |
+| See the history of a field | **More about status**, then **History** |
 
 To see both warnings, press **New contact** in Tidewell as Nora. `zoe lindgren` might be the same, `zoe@nordlys.example` is here already, and `ada@nordlys.example` will be linked to Nordlys.
+
+To see Activity live, open the page of Zoë Lindgren as Nora and that of Nordlys as Félix, and change the location as Nora. Both lists have it at the top within 1.5 seconds, and that of Nordlys ends in `for Zoë Lindgren`. While a page changes often, its list follows at most every two seconds.
 
 To see a conflict, open the same cell as Nora and as Félix, type in both and press Enter as Félix. Under Nora's cell stands `Félix Moreau changed this to …`, and the text of Nora is still there. Change it with an agent instead, and it is named with its person. Do the same with Nora offline: their text stays in the cell with an amber dot, and is saved or asked about once Nora is back. Mia is a Viewer and can select a cell but not type in it.
 

@@ -147,7 +147,7 @@ it("takes a run back part by part, and can be stopped and go on", async () => {
     "run",
     people.map((_, at) => edited(at, ofRun(1200))),
   );
-  await expect.element(page.getByText("1,200 changes, the last one just now")).toBeVisible();
+  await expect.element(page.getByText(/^1,200 changes, the last one today at /)).toBeVisible();
   await button("Undo all").click();
   await expect.element(button("Undoing…")).toBeVisible();
   await p.answers[0]!({ changes: 400, left: 800, counts: 800 });
@@ -187,14 +187,14 @@ it("offers the others once one of them went back, and a Viewer nothing", async (
 
 it("shows a Viewer the same without a control", async () => {
   await open("run", [edited(0, ofRun(340))], { canEdit: false });
-  await expect.element(page.getByText("340 changes, the last one just now")).toBeVisible();
+  await expect.element(page.getByText(/^340 changes, the last one today at /)).toBeVisible();
   expect(page.getByRole("button").elements()).toHaveLength(0);
 });
 
 it("names every record of a change, and takes all of it back at once", async () => {
   const all = people.map((_, at) => edited(at, { ...ofRun(1), id: "large", count: 60 }));
   await open("large", all);
-  await expect.element(page.getByText("A change of 60 records, just now")).toBeVisible();
+  await expect.element(page.getByText(/^A change of 60 records, today at /)).toBeVisible();
   expect(page.getByRole("button", { name: /^Undo/ }).elements()).toHaveLength(1);
   // The next ones come by themselves.
   await expect

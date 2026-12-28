@@ -50,6 +50,7 @@ import { browserPersonal, checkPersonalBlocks } from "./personal.mts";
 import { checkAttempts, checkFlood, checkTidying } from "./password-limits.mts";
 import { checkInterruptedPasswords, checkPasswords, checkRestoredPasswords } from "./passwords.mts";
 import { checkRename } from "./rename.mts";
+import { browserRun } from "./run.mts";
 import { browserReopen, browserReopenRestored, browserStores } from "./reopen.mts";
 import { browserNames } from "./names.mts";
 import { checkPictures } from "./picture-commands.mts";
@@ -1847,6 +1848,7 @@ const inBrowser: Record<string, Journey | WithTwo> = {
   "live-browser": async (a, open) => browserLive(a, await open()),
   "reopen-restored": async (a, open) => browserReopenRestored(a, await open()),
   "contacts-browser": async (a, open) => browserContacts(a, await open()),
+  "run-browser": async (a, open) => browserRun(a, await open()),
   "names-browser": async (a, open) => browserNames(a, await open()),
   "departure-browser": async (a, open) => browserDeparture(a, await open()),
   "sign-in-browser": async (a, open) => {

@@ -2,7 +2,7 @@ import { ChevronRight } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
-import { time } from "@/lib/dates";
+import { dayOf, time } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import type { About, Change } from "@/sync/records/types";
 import { isOver } from "@/sync/records/acts";
@@ -12,17 +12,6 @@ import { useRecordLink } from "./record-link";
 import { Did, isLong, Listed, Named, Said, Saved, Whole } from "./sentence";
 import { personIn, useSource, wordsOf } from "./source";
 import { Face, Who } from "./who";
-
-const midnight = (at: Date) => new Date(at).setHours(0, 0, 0, 0);
-/** "Today", "Monday 14 December" or "9 November 2026", for whoever looks. */
-function dayOf(at: Date) {
-  const nights = Math.round((midnight(new Date()) - midnight(at)) / 86_400_000);
-  if (nights === 0) return "Today";
-  if (nights === 1) return "Yesterday";
-  const form = { day: "numeric", month: "long" } as const;
-  if (nights > 0 && nights < 7) return at.toLocaleDateString("en-GB", { weekday: "long", ...form });
-  return at.toLocaleDateString("en-GB", { ...form, year: "numeric" });
-}
 
 /** What happened, the newest first: to a record, to some of its fields, in a run or everywhere. */
 export function Activity({

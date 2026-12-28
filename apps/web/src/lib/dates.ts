@@ -24,3 +24,20 @@ export function ago(at: string, now: number) {
   if (days === 0) return relative.format(-Math.floor(minutes / 60), "hour");
   return days < 7 ? relative.format(-days, "day") : date(at);
 }
+
+const midnight = (at: Date) => new Date(at).setHours(0, 0, 0, 0);
+/** "Today", "Monday 14 December" or "9 November 2026", for whoever looks. */
+export function dayOf(at: Date) {
+  const nights = Math.round((midnight(new Date()) - midnight(at)) / 86_400_000);
+  if (nights === 0) return "Today";
+  if (nights === 1) return "Yesterday";
+  const form = { day: "numeric", month: "long" } as const;
+  if (nights > 0 && nights < 7) return at.toLocaleDateString("en-GB", { weekday: "long", ...form });
+  return at.toLocaleDateString("en-GB", { ...form, year: "numeric" });
+}
+/** "today at 14:31" or "on Monday 14 December at 14:31", for the middle of a sentence. */
+export function whenOf(at: string) {
+  const day = dayOf(new Date(at));
+  const isNear = day === "Today" || day === "Yesterday";
+  return `${isNear ? day.toLowerCase() : `on ${day}`} at ${time(at)}`;
+}

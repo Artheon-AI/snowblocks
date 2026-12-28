@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
-import { ago } from "@/lib/dates";
+import { whenOf } from "@/lib/dates";
 import { isOver } from "@/sync/records/acts";
 import type { Undone } from "@/sync/records/types";
 import { useActs, useTimeline } from "@/sync/records/use-records";
@@ -114,7 +114,7 @@ function Head({ id }: { id: string }) {
               <Who entry={newest} />
             </h2>
             <p className="text-text-2">
-              {many} {ago(newest.at, Date.now())}
+              {many} {whenOf(newest.at)}
             </p>
           </div>
           {canUndo && (

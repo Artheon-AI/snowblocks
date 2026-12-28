@@ -1170,6 +1170,26 @@ test("what is typed before a record is read is kept whole, wherever they go mean
   expect(p.records.needing()).toEqual([p.at("id-3")]);
 });
 
+test("a refused edit names nobody who was erased, and no trash that they left", async () => {
+  const p = page();
+  await p.open();
+  p.records.show(["id-0", "id-2"]);
+  const has = { kind: "contact", id: "id-1", name: "Bea Long" };
+  p.refuse({ problem: "taken", has });
+  await p.edit("id-0", "main_email", "bea.long@example.com");
+  expect(p.records.cell(p.at("id-0", "main_email"))).toMatchObject({ has: "Bea Long" });
+  p.remove("id-1");
+  p.refuse({ problem: "trashed" });
+  await p.edit("id-2", "name", "Cy Typed");
+  expect(p.records.cell(p.at("id-2")).problem).toBe("trashed");
+  p.remove("id-2");
+  await p.news();
+  const cell = p.records.cell(p.at("id-0", "main_email"));
+  expect(cell).toMatchObject({ state: "refused", problem: "taken" });
+  expect(cell.has).toBeUndefined();
+  expect(p.records.cell(p.at("id-2"))).toMatchObject({ text: "Cy Typed", problem: "missing" });
+});
+
 test("a job title stays with its person when the record or its company is gone", async () => {
   const p = page();
   await p.open();

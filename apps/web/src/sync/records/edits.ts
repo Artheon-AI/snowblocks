@@ -376,13 +376,18 @@ export function createEdits({
         else if (!isTyped(draft)) drafts.delete(key);
         else drafts.set(key, { ...draft, saw: bare(draft.kind, id, draft.saw.version) });
       }
+      const holding = edits.filter(({ has }) => has?.id === id);
       edits = edits.map((edit) => {
+        if (holding.includes(edit)) return { ...edit, has: undefined };
         if (edit.at.id !== id) return edit;
         const saw = bare(edit.at.kind, id, edit.saw.version);
         const fields = edit.fields && columnOf(edit.at).edit(saw, edit.want);
-        return { ...edit, saw, ...(fields && { fields }) };
+        // It was refused because of the trash, and there it is no more.
+        const problem = edit.problem === "trashed" && { problem: "missing" as const };
+        return { ...edit, saw, ...(fields && { fields }), ...problem };
       });
       answered = answered.filter(({ at }) => at.id !== id);
+      holding.forEach(({ at }) => changed(at.id));
     },
     /** Ask again about everything that nobody answered. */
     askAgain: () => {
@@ -391,7 +396,9 @@ export function createEdits({
     /** The records that need a read before anything else does. */
     needed: () => {
       const own = [...drafts.values(), ...edits.map((e) => e.at), ...answered.map((a) => a.at)];
-      return [...new Set(own.map(({ id }) => id))];
+      // Of whoever is named as the holder of an address the page has to hear when they are erased.
+      const holders = edits.flatMap(({ has }) => has ?? []);
+      return [...new Set([...own, ...holders].map(({ id }) => id))];
     },
     /** Another version of a record was read. */
     read(id: string) {

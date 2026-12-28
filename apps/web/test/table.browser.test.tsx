@@ -87,7 +87,14 @@ const names = ["name", "main_email", "status", "owner", "location"];
 const query = { kind: "contact" };
 
 /** A table of contacts, and a server that saves what it is sent. */
-async function open({ rows = 10, canEdit = true, columns = names, first = {}, lind = {} } = {}) {
+async function open({
+  rows = 10,
+  canEdit = true,
+  columns = names,
+  first = {},
+  lind = {},
+  all = Promise.resolve(),
+} = {}) {
   let revision = 1;
   /** What each answer about single records waits for. */
   const now: { reads?: Promise<void>; refuses?: boolean } = {};
@@ -148,14 +155,11 @@ async function open({ rows = 10, canEdit = true, columns = names, first = {}, li
           records: structuredClone(there().slice(0, 50)),
         };
       },
-      ids: () =>
-        Promise.resolve({
-          ...point(),
-          ids: there()
-            .map((one) => one.id)
-            .slice(50),
-          next: null,
-        }),
+      async ids() {
+        await all;
+        const ids = there().map((one) => one.id);
+        return { ...point(), ids: ids.slice(50), next: null };
+      },
       async read(ids) {
         await now.reads;
         return {
@@ -428,6 +432,20 @@ it("saves what somebody typed and left before the record is there", async () => 
   expect(p.sent()).toBe(0);
   p.read();
   await expect.poll(() => last(p)["location"]).toBe("+420 770");
+});
+
+it("types nothing into a cell out of sight after a click where no row is yet", async () => {
+  const p = await open({ rows: 200, all: new Promise(() => {}) });
+  await userEvent.keyboard("{ArrowDown}{End}");
+  await expect.poll(p.at).toBe("0 location");
+  const grid = p.grid.element();
+  grid.scrollTop = 5000;
+  await expect.poll(() => grid.scrollTop).toBe(5000);
+  await userEvent.click(p.grid, { position: { x: 300, y: 150 } });
+  await userEvent.keyboard("770{Enter}");
+  expect(p.records.cell({ kind: "contact", id: "id-0", column: "location" }).text).toBe("Turku");
+  expect(p.sent()).toBe(0);
+  expect(grid.getAttribute("aria-activedescendant")).toBeNull();
 });
 
 it("opens a list with every letter that somebody typed before the record is there", async () => {

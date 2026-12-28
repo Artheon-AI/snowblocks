@@ -472,6 +472,12 @@ export function RecordTable({
           inert={isReading}
           className="relative mb-32 inert:opacity-50 inert:transition-opacity inert:delay-150"
           style={{ ...style, height: length * height }}
+          onClick={(event) => {
+            // No row is there yet, and what they type now is not for the cell of before.
+            if (event.target !== event.currentTarget) return;
+            finish();
+            setSelected(undefined);
+          }}
           onContextMenu={(event) => {
             const target = event.target as Element;
             const id = target.closest<HTMLElement>("[data-row]")?.dataset["row"];

@@ -2,6 +2,7 @@ import { createActs } from "./acts";
 import { cellsOf, columnOf } from "./columns";
 import { createEdits, type At } from "./edits";
 import { createHits, type Hits } from "./hits";
+import { createLines } from "./lines";
 import { createList, plainQuery, type List } from "./list";
 import { createStore } from "./store";
 import { createTimeline, type Timeline } from "./timeline";
@@ -39,7 +40,7 @@ export function createRecords(
   }: {
     /** The database went back to a copy. */
     restored: () => void;
-    /** How many cells and acts have something that is not known to be saved. */
+    /** How many cells, acts and lines have something that is not known to be saved. */
     unsaved: (count: number) => void;
     /** Where the undos of runs are kept that are not finished. */
     undos?: Undos;
@@ -91,7 +92,8 @@ export function createRecords(
   const seen = new Map<string, RecordData | undefined>();
   /** The cells of a record that are open, as the same list while they are the same. */
   const openIn = new Map<string, At[]>();
-  const count = () => unsaved(open.length + acts.unfinished());
+  const count = () => unsaved(open.length + acts.unfinished() + lines.unsaved());
+  const lines = createLines(() => count());
   function changed(id: string) {
     const [now, next] = [edits.unsaved(), edits.needing()];
     const isMore = now.length !== open.length;
@@ -311,6 +313,8 @@ export function createRecords(
       acts.askAgain();
     },
     needing: () => needing,
+    /** What somebody typed under a table to add it. */
+    lines,
 
     /** What this person did to whole records or took back, the last one last. */
     acts: acts.all,

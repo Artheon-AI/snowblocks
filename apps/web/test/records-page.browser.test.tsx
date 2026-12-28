@@ -8,6 +8,7 @@ import { AddRecord } from "@/features/crm/add-record";
 import { kinds } from "@/features/crm/kinds";
 import { RecordsPage } from "@/features/crm/records-page";
 import type { TableLayout } from "@/features/records/table/layout";
+import type { Spot } from "@/features/records/table/views";
 import { AskBeforeLeaving } from "@/sync/losing";
 import { createRecords } from "@/sync/records/records";
 import type { Added, Field, SimilarTo } from "@/sync/records/types";
@@ -54,6 +55,8 @@ async function open({
     letGo: [] as (() => void)[],
     similar: { similar: [], links_to: null } as SimilarTo | undefined,
     added: undefined as Added | undefined,
+    /** So much is not known to be saved, as logging out and the other workspaces say it. */
+    unsaved: 0,
   };
   const sent: object[] = [];
   const added: typeof people = [];
@@ -107,10 +110,11 @@ async function open({
         return Promise.resolve(now.added);
       },
     },
-    { restored: () => {}, unsaved: () => {} },
+    { restored: () => {}, unsaved: (count) => (now.unsaved = count) },
   );
   await Promise.all(["contact", "company"].map(records.learn));
   const opened: Opened[] = [];
+  let spot: Spot | undefined;
   function Page({ canEdit, isAway = false }: { canEdit: boolean; isAway?: boolean }) {
     const [asked, ask] = useState<Asked>({ filters: [], search: "", only });
     return (
@@ -119,12 +123,12 @@ async function open({
         <div className="flex h-96 w-200 flex-col">
           {!isAway && (
             <RecordsPage
-              {...{ kind: "contact", layout, asked, start: undefined, opened: undefined }}
+              {...{ kind: "contact", layout, asked, start: spot, opened: undefined }}
               closePeek={undefined}
               trash={() => {}}
               ask={(change) => ask((before) => ({ ...before, ...change }))}
               arrange={() => {}}
-              leave={() => {}}
+              leave={(now) => (spot = now)}
             />
           )}
         </div>
@@ -140,7 +144,9 @@ async function open({
       </InCrm>
     );
   }
-  const drawn = (canEdit: boolean, isAway = false) => <Page {...{ canEdit, isAway }} />;
+  const drawn = (canEdit: boolean, isAway = false, workspace = "north") => (
+    <Page key={workspace} {...{ canEdit, isAway }} />
+  );
   await page.viewport(1200, 700);
   const { rerender } = await render(drawn(true));
   if (!isAdding) {
@@ -153,6 +159,8 @@ async function open({
     may: (canEdit: boolean) => rerender(drawn(canEdit)),
     /** They look at another page, or at this one again. */
     goes: (isAway: boolean) => rerender(drawn(true, isAway)),
+    /** They were in another workspace, and nothing of the page is left. */
+    returns: () => rerender(drawn(true, false, "again")),
   };
 }
 const selected = page.getByText(/ selected$/);
@@ -315,6 +323,35 @@ it("keeps what somebody typed under the table while they are on another page", a
   await expect.element(line).toHaveValue("Dina Moe");
   expect(p.sent).toHaveLength(2);
   expect(p.sent[0]).toEqual(p.sent[1]);
+});
+
+it("keeps a line under the table over another workspace, and counts it as not saved", async () => {
+  const p = await open();
+  await page.getByRole("grid").getByRole("button", { name: "New contact" }).click();
+  await userEvent.keyboard("Dina Moe{Enter}Eli");
+  await expect.element(page.getByText(/^Could not confirm/)).toBeVisible();
+  expect(p.now.unsaved).toBe(2);
+  await p.returns();
+  const line = page.getByRole("textbox", { name: "New contact" });
+  await expect.element(line).toHaveValue("Eli");
+  await expect.element(page.getByText(/^Could not confirm/)).toBeVisible();
+  await line.fill("");
+  await page.getByRole("button", { name: "Leave out Dina Moe" }).click();
+  expect(p.now.unsaved).toBe(0);
+});
+
+it("comes back to the cell of the person and not to the one that the search found", async () => {
+  const p = await open({ only: false });
+  await userEvent.keyboard("{ControlOrMeta>}f{/ControlOrMeta}a");
+  const grid = page.getByRole("grid");
+  await expect.element(grid).toHaveAttribute("aria-activedescendant", "cell-id-0-name");
+  await userEvent.click(document.getElementById("cell-id-2-main_email")!);
+  await expect.element(grid).toHaveAttribute("aria-activedescendant", "cell-id-2-main_email");
+  await p.goes(true);
+  await expect.element(grid).not.toBeInTheDocument();
+  await p.goes(false);
+  await expect.element(page.getByRole("search").getByText("1 of 3")).toBeVisible();
+  await expect.element(grid).toHaveAttribute("aria-activedescendant", "cell-id-2-main_email");
 });
 
 it("says that somebody was added whom the table does not show", async () => {

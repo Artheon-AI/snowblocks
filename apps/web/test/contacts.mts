@@ -348,7 +348,11 @@ async function lookingFor(north: Place, dev: Person, ida: string) {
   // A condition, and then a search as well.
   await search.press("Escape");
   await page.keyboard.press("/");
-  await page.keyboard.type("Location");
+  await page.getByRole("combobox", { name: "Filter by" }).fill("Location");
+  await page
+    .getByRole("option", { name: "Location" })
+    .and(page.locator("[data-highlighted]"))
+    .waitFor();
   await page.keyboard.press("Enter");
   await page.getByRole("textbox", { name: "Location" }).fill("oslo");
   await page.keyboard.press("Enter");

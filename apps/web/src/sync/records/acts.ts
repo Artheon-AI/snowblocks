@@ -87,7 +87,7 @@ export function createActs({
   let inLine = 0;
   /** Those that got no answer, until it is time to ask again. */
   let asking: (() => void)[] = [];
-  /** Undos of an edit that is still being saved, by the edit. */
+  /** Undos of a step that is still being saved, by the step. */
   const waiting = new Map<string, (change: string | undefined) => void>();
   const stopping = new Set<string>();
 
@@ -119,6 +119,8 @@ export function createActs({
 
   async function move(does: "delete" | "restore", records: Named[], what: Did) {
     const act = begin({ id: crypto.randomUUID(), does, what, state: "waiting" });
+    // It is the last step from now on. Whoever takes it back at once waits for it.
+    done = steps.add(done, { id: act.id, what });
     if (does === "delete") made();
     const ids = records.map(({ id }) => id);
     // What they typed there belongs to the record, wherever it is.
@@ -127,15 +129,16 @@ export function createActs({
     const to = does === "delete" ? "trash" : "back";
     const answer = await ask(act, () => requests.move(act.id, records, to));
     if (!answer) return;
-    if ("problem" in answer) return set(act.id, { state: "refused", problem: answer.problem });
-    const { revision, mark, taken } = answer;
-    if (revision && mark) {
-      store.rely({ revision, mark });
-      done = steps.add(done, { id: act.id, change: mark, what });
+    if ("problem" in answer) {
+      set(act.id, { state: "refused", problem: answer.problem });
+      return ended(act.id);
     }
+    const { revision, mark, taken } = answer;
+    if (revision && mark) store.rely({ revision, mark });
     ids.forEach(store.reread);
     moved(ids, does === "restore");
     set(act.id, { state: "done", taken, ...(mark && { change: mark }) });
+    ended(act.id, mark);
     wake();
   }
 
@@ -236,6 +239,14 @@ export function createActs({
     return id;
   }
 
+  /** That step was saved as this change, or changed nothing, or was refused. */
+  function ended(id: string, change?: string) {
+    if (change) done = steps.saved(done, id, change);
+    else if (!edits.refused(id)) done = steps.dropped(done, id);
+    waiting.get(id)?.(change);
+    waiting.delete(id);
+  }
+
   /** Ask again for everything that got no answer. */
   function askAgain() {
     const those = asking;
@@ -312,13 +323,7 @@ export function createActs({
     edited(id: string, at: At) {
       done = steps.add(done, { id, what: { did: "edited", at } });
     },
-    /** That edit was saved as this change, or changed nothing, or was refused. */
-    ended(id: string, change?: string) {
-      if (change) done = steps.saved(done, id, change);
-      else if (!edits.refused(id)) done = steps.dropped(done, id);
-      waiting.get(id)?.(change);
-      waiting.delete(id);
-    },
+    ended,
 
     askAgain,
     /** The database went back to a copy, so nothing of it can be taken back by its ID. */

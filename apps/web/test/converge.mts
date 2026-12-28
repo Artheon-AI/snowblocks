@@ -1093,6 +1093,25 @@ export async function converging(database: Postgres, browser: Browser) {
           const { id, name } = moving.pick(loose);
           const link = page.locator(`[id="cell-${id}-name"] a`);
           await showContacts();
+          const row = page.locator(`[data-row="${id}"]`);
+          const isThere = (await row.count()) && !(await row.getByText("In the trash").count());
+          if (isThere && moving.upTo(2)) {
+            await page.locator(`[id="cell-${id}-name"]`).click({ position: { x: 8, y: 8 } });
+            await page.keyboard.press("x");
+            const ticked = page.getByRole("group", { name: "Selected rows" });
+            await ticked.getByRole("button", { name: "Delete" }).press("Enter");
+            count(tally, "contacts deleted in the table");
+            await page
+              .getByRole("dialog", { name: `${name} is in the trash` })
+              .first()
+              // Without one somebody else was quicker, and the step before this would go back.
+              .getByRole("button", { name: "Undo" })
+              .waitFor();
+            if (moving.upTo(2)) return;
+            await page.keyboard.press("ControlOrMeta+z");
+            count(tally, "moves taken back with the keys");
+            return;
+          }
           if (await link.count()) await link.first().press("Enter");
           else {
             // Whoever had it open finds it on Home.
@@ -1552,20 +1571,26 @@ export async function converging(database: Postgres, browser: Browser) {
       });
     }
     /**
-     * The page of each contact that moved and Recent changes say the same as in another tab, which
-     * reads all of it anew. The first one is never loaded again, as that would put it right.
+     * The page of each contact that moved, Recent changes and the trash say the same as in another
+     * tab, which reads all of it anew. The first one is never loaded again, as that would put it right.
      */
     async function comparePages(c: Client) {
       const { href } = new URL(c.page.url());
       const other = await c.page.context().newPage();
       const read = async (page: Page) => {
-        await page.locator('#sheet [aria-label="Activity"] li').first().waitFor();
+        const sheet = page.locator("#sheet");
+        const nobody = sheet.getByText("No contacts in the trash", { exact: true });
+        await sheet.getByRole("listitem").or(nobody).first().waitFor();
         await page.locator("#sheet .skeleton").first().waitFor({ state: "detached" });
         const text = await page.locator("#sheet").innerText();
         // Only who came from a list has a place in it.
         return text.replace(/^\d+ of \d+ in .*\n+/m, "");
       };
-      for (const place of ["crm-changes", ...loose.map(({ id }) => `record-contact-${id}`)]) {
+      for (const place of [
+        "crm-changes",
+        "crm-trash",
+        ...loose.map(({ id }) => `record-contact-${id}`),
+      ]) {
         const to = new URL(`?page=${place}`, href).href;
         // Without a reload, as somebody goes there by themselves.
         await c.page.evaluate((to) => {
@@ -1868,6 +1893,7 @@ export async function browserConverge(databases: Postgres[], browser: Browser, p
       ...["contacts changed", "contacts changed by an agent"],
       ...["addresses changed", "addresses added by an agent"],
       ...["contacts deleted", "contacts brought back", "moves taken back"],
+      ...["contacts deleted in the table", "moves taken back with the keys"],
     ])
       assert(total[what], `There was never ${what}`);
 }

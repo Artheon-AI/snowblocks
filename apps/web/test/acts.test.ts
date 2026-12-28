@@ -198,6 +198,32 @@ test("what is still being saved goes back once it is, and only then", async () =
   expect(p.asked.map(([name]) => name)).toEqual(["save", "undo"]);
 });
 
+test("⌘Z right after a deletion waits for it, and leaves what was before it", async () => {
+  const p = await page();
+  await p.edit("Oslo");
+  p.hold();
+  p.records.delete(ada);
+  await settled();
+  p.records.undoLast();
+  await settled();
+  expect([p.says(), p.now().trashed_at]).toEqual([["undo", "waiting"], undefined]);
+  await p.release();
+  expect([p.says(), p.now().trashed_at, p.now().location]).toEqual([
+    ["undo", "done"],
+    undefined,
+    "Oslo",
+  ]);
+  expect(p.asked.map(([name]) => name)).toEqual(["save", "move", "undo"]);
+  // One that was refused is nothing to take back.
+  p.refuse("trashed");
+  p.records.delete(ada);
+  await settled();
+  p.refuse();
+  p.records.undoLast();
+  await settled();
+  expect(p.now().location).toBeUndefined();
+});
+
 test("what was refused is not taken back, and neither is the one before it", async () => {
   const p = await page();
   await p.edit("Oslo");

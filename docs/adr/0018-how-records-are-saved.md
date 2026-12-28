@@ -6,7 +6,7 @@ Date: 2026-12-27. Status: accepted.
 
 Contacts, companies, leads and messages come in large numbers. People change them, and so do agents, imports and later mailboxes and automations. [ADR 5](0005-database-access-and-writes.md) keeps them out of the shared turn, because a turn locks the workspace. [ADR 14](0014-groundwork-of-native-blocks.md#taking-something-back) promises that a change, a whole import and a deletion can be taken back.
 
-The first records set the pattern for all blocks, so we tried this against PostgreSQL with 100,000 contacts, eight editors and two imports at once. Undo, bringing back and erasing are not built yet.
+The first records set the pattern for all blocks, so we tried this against PostgreSQL with 100,000 contacts, eight editors and two imports at once.
 
 ## Decision
 
@@ -40,7 +40,7 @@ The first records set the pattern for all blocks, so we tried this against Postg
 
 ### One history for all blocks
 
-**A change is one row, and each record in it another.** The change has the revision, the person, the agent with its name, where it came from, its run, the time, and the change that it takes back. The row of a record says what happened to it, with the value before and after for each field that changed. A new record has no values there, because it has them itself.
+**A change is one row, and each record in it another.** The change has the revision, the person, the agent with its name, where it came from, its run, the time, and the change that it takes back. The row of a record says what happened to it, with the value before and after for each field that changed. A new record has no values there, because it has them itself. The random mark of a change is also its ID, with which people and agents name it.
 
 **The history names another record by its ID and never by its name.** Otherwise a name would stay in it after its record was erased.
 
@@ -48,23 +48,31 @@ The first records set the pattern for all blocks, so we tried this against Postg
 
 ### Take it back
 
-**Undo is a change of its own.** Every Editor can undo what anyone did, and undo the undo. A field goes back only if it still has the value that the change gave it, and the answer says which fields stayed. A record that was added goes to the trash, unless something about it changed since. A deleted one comes back.
+**Undo is a change of its own.** Every Editor can undo what anyone did, and undo the undo. A field goes back only if it still has the value that the change gave it, and the answer says which fields stayed, why, and what they have now. A record that was added goes to the trash, unless it changed since. A deleted one comes back.
+
+**A change is in force until a change that is in force takes it back.** A record changed since a change if a later one of it is in force and is not an undo. Nothing else is marked: undoing an undo puts the first change in force again, and whatever has to know whether a change counts asks `in_force`.
+
+**A company that others joined stays.** An agent adds somebody and their company, and a colleague adds a second contact there. Undoing the agent then leaves the company and names it, or the second contact would lose it.
 
 **A run is undone change by change, from the newest.** Whoever does it first sees what is in it, and can take back single changes instead.
 
-**One request undoes a part of a run and says what is left.** It goes on until it has touched 500 records, and does at least one change. Each change is undone in a save of its own. So a request that stops halfway leaves whole changes behind, and repeating it goes on with the next one that is still in force. An undo that found nothing to put back is written down too, or the next request would try it again. An undo never belongs to the run that it takes back, also when the same agent does it.
+**One request undoes a part of a run and says what is left.** It goes on until it has touched 500 records, and does at least one change. Each change is undone in a save of its own. So a request that stops halfway leaves whole changes behind, and repeating it goes on with the next one that is still in force. An undo that found nothing to put back is written down too, or the next request would try it again. An undo never belongs to the run that it takes back, also when the same agent does it. What that agent does after the undo began is a new run, and is not taken back.
+
+**An undo has the ID of its first request.** Whoever repeats it with that ID goes on with it and hears what it did in all, so a lost answer costs nothing. What stayed is kept beside the history for this, and goes when the record is erased.
 
 **Undo compares values and not who wrote them.** Somebody sets a field from A to B, somebody else to C, and a third person to B again. Undoing the first change then sets it to A, although the third person wanted B. We accept that. A stricter rule would undo a change only while it is the last one of its field. Then a run that changed one field twice could not be undone: taking back its second change is itself a newer change, and would block the first.
 
 ### Trash and erasing
 
-**Every Editor can delete a record and bring it back for 30 days.** After that the server erases it, in batches, once an hour.
+**Every Editor can delete a record and bring it back for 30 days.** After that the server erases it, in batches, once an hour. A batch that does not fit into the time for a write is halved, and a workspace where something fails holds up no other.
 
 **Only the Owner and Admins erase something earlier, and only from the trash. No agent can**, as with [handing over a workspace](0011-agents.md#what-it-can-never-do).
 
-**Erasing removes the record, its addresses, every value of it in the history, and the digests of the changes it was in.** What stays is its random ID, who erased it and when.
+**Erasing removes the record, its addresses, every value of it in the history, and the digests of the changes it was in.** What stays is its random ID, and who changed and erased it and when. A digest could tell whether somebody with a certain address was in a change. Without it, repeating that change is refused and saves nothing.
 
-**Erasing locks the record first and then what identifies it, like every save.** A save that adds a contact by its address holds the domain before it reaches the company. If it met somebody who erases that company, each could wait for the other. PostgreSQL would then end one of them after a second. Nothing of that one is saved, and repeating it works. It does not come to that as long as only a record in the trash is erased, because such a record holds no domain any more. A save that names the erased company by its ID waits, fails, and hears that it is not there when it is repeated.
+**Erasing a company changes a contact only if they have another one.** That becomes the main one, with a line in their history. Whoever had only this company sees no difference, because nobody was shown a company in the trash.
+
+**Erasing locks the records and all contacts of their companies first, and then what identifies them, like every save.** A save that adds a contact by its address holds the domain before it reaches the company. If it met somebody who erases that company, each could wait for the other. PostgreSQL would then end one of them after a second. Nothing of that one is saved, and repeating it works. It does not come to that as long as only a record in the trash is erased, because such a record holds no domain any more. A save that names the erased company by its ID waits, fails, and hears that it is not there when it is repeated.
 
 ## Consequences
 
@@ -72,5 +80,6 @@ The first records set the pattern for all blocks, so we tried this against Postg
 - One edit takes 0.3 ms in PostgreSQL. A batch of 500 new contacts takes 21 ms while others work.
 - Whoever adds a contact to a company waits for an import of 500 contacts into the same company. With 60,000 contacts that is 18 ms in the middle and 84 ms at most, and 1 ms beside an import into other companies. In an instance that was empty a minute ago it was 320 ms, because PostgreSQL did not know the size of its tables yet.
 - The history is never shortened. An edit of one record takes about 550 bytes, and each further record of the same change 220.
-- A copy of the database still has whoever was erased after it was made. Once erasing is built, [the page about copies](../restore.md) has to say that, and that somebody has to erase them again.
-- A test races writers that share records and addresses, and fails when the fixed order is gone.
+- A copy of the database still has whoever was erased after it was made. [The page about copies](../restore.md) says how to erase them again.
+- Erasing a company with 20,000 contacts takes under three seconds, and whoever changes one of these waits for it.
+- A test races writers that share records and addresses, also while others undo, delete, bring back and erase. It fails when the fixed order is gone.

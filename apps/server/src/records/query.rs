@@ -503,13 +503,13 @@ impl<'a> Query<'a> {
             }
         }
         if matches!(self.sorts, Type::Person) {
-            // Whoever left is still called something.
-            let id = if matches!(self.sort.stored, Stored::Own) {
-                "p.id::text"
+            // Whoever left is still called something. A field of the team has the ID as a text, so
+            // it is made one for each account once, and not for each row.
+            all.sql(if matches!(self.sort.stored, Stored::Own) {
+                " LEFT JOIN (SELECT id::text AS id, name FROM accounts OFFSET 0) p ON p.id = "
             } else {
-                "p.id"
-            };
-            all.sql(" LEFT JOIN accounts p ON ").sql(id).sql(" = ");
+                " LEFT JOIN accounts p ON p.id = "
+            });
             all.value(self.sort)?;
         }
         all.sql(" WHERE r.workspace_id = $1");

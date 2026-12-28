@@ -153,11 +153,14 @@ fn written(words: &[&str], signs: &[&'static str]) -> Result<Map<String, Value>,
             let message = format!("{word} is no field with a value.");
             return Err(Problem::new("usage", message, "Write FIELD=VALUE."));
         };
+        // A company with a job title, for example.
+        let object = serde_json::from_str(value).ok().filter(Value::is_object);
+        let value = object.unwrap_or_else(|| value.into());
         let fields = all.entry(sign).or_insert_with(|| json!({}));
         fields[field] = match fields[field].take() {
-            Value::Null => value.into(),
+            Value::Null => value,
             Value::Array(mut all) => {
-                all.push(value.into());
+                all.push(value);
                 all.into()
             }
             first => json!([first, value]),

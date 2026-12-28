@@ -260,6 +260,7 @@ async fn a_contact_with_several_of_everything_goes_through_the_terminal_and_an_a
         "emails-=nora@berg.example",
         "emails+=n.lind@home.example",
         "companies-=Berg Studio",
+        r#"companies+={"company":"Lind","job_title":"Buyer"}"#,
     ];
     let edited = typed(&edit).await;
     assert_eq!(edited["records"][0]["version"], 2, "{edited}");
@@ -277,6 +278,8 @@ async fn a_contact_with_several_of_everything_goes_through_the_terminal_and_an_a
         "{now}"
     );
     assert_eq!(now["phones"], json!(["+420 222 333 444"]));
+    let lind = json!({ "id": companies[1], "name": "Lind s.r.o.", "job_title": "Buyer" });
+    assert_eq!(now["companies"], json!([lind]));
     assert_eq!(
         now["main_company"],
         json!({ "id": companies[1], "name": "Lind s.r.o." })

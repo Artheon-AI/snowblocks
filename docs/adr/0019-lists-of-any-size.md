@@ -6,7 +6,7 @@ Date: 2026-12-27. Status: accepted.
 
 A page holds all [blocks of a workspace](../shared-data.md) and hears of each change. That does not work for 100,000 contacts. People still expect that a list opens at once, scrolls to any place, sorts by any field, and shows what a colleague just changed.
 
-We measured on a server with two processors and 100,000 contacts in 20,000 companies. Filters, the search and other orders than the one by name are not built yet.
+We measured on a server with two processors and 100,000 contacts in 20,000 companies.
 
 ## Decision
 
@@ -20,7 +20,7 @@ We measured on a server with two processors and 100,000 contacts in 20,000 compa
 
 **A page holds each record once.** A row names the records it is linked to by ID, such as the company of a contact, and the answer brings these along. A company that gets another name has it everywhere at once.
 
-**A filter is a list of conditions**, each with a field, an operator and a value. The same form is in the API and later in saved views. An agent and the command line write a condition as a text, such as `status is customer`.
+**A filter is a list of conditions**, each with a field, an operator and a value. The same form is in the API and later in saved views. An agent and the command line write a condition as a text, such as `status is customer`. It becomes the same form before it is sent, and a text that cannot be read is refused with what would fit.
 
 **Names sort and are found the same way in every language.** `Čapek` stands beside `Capek`, and searching for either finds both. The order is the neutral one of ICU. Text for the search is kept without accents and capital letters, with an index of its trigrams. PostgreSQL brings all three, also in our own packages. The server builds these indexes again when it starts with another version of ICU.
 

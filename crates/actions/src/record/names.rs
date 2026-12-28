@@ -77,6 +77,16 @@ impl<'p> Names<'p> {
         self.fields(kind).iter().find(|one| one["field"] == key)
     }
 
+    /// The fields that a list can sort and filter by, also the parts of a field and the whole name.
+    pub(super) fn listed(&self, kind: &str) -> Vec<Value> {
+        let own = self.splits(kind).then(
+            || json!({ "field": "name", "name": "Name", "operators": super::NAME_OPERATORS }),
+        );
+        let fields = self.fields(kind).iter();
+        let fields = fields.flat_map(|one| [one].into_iter().chain(all(&one["parts"])));
+        own.into_iter().chain(fields.cloned()).collect()
+    }
+
     /// Whether a name of this kind is a first and a last name.
     pub(super) fn splits(&self, kind: &str) -> bool {
         self.field(kind, "name").is_none() && self.field(kind, "first_name").is_some()

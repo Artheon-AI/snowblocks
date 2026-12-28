@@ -390,7 +390,38 @@ fn contact(at: u64, options: &Options) -> Map<String, Value> {
 mod tests {
     use std::collections::HashSet;
 
-    use super::{COMPANIES, CONTACTS, record_id};
+    use serde_json::json;
+
+    use super::{COMPANIES, CONTACTS, Options, company, contact, record_id};
+
+    /// What was measured in it can be compared only while these stay the same.
+    #[test]
+    fn a_record_is_the_same_each_time() {
+        let of = |name: &str| (0..8).map(|at| format!("{name} {at}").into()).collect();
+        let options = Options {
+            company_status: of("status"),
+            contact_status: of("status"),
+            industry: of("industry"),
+            source: of("source"),
+        };
+        assert_eq!(
+            json!([record_id("company", 7), company(7, &options)]),
+            json!(["efc19844-8ce3-40a9-8654-6368ea45c2d4", {
+                "name": "Laurelpress 7 Studio", "website": "https://www.laurelpress7.example",
+                "status": "status 1", "industry": "industry 7", "location": "Ostrava",
+                "employees": 133,
+            }])
+        );
+        assert_eq!(
+            json!([record_id("contact", 4_711), contact(4_711, &options)]),
+            json!(["a5668f6c-621a-4487-8512-22fd13cc11a0", {
+                "first_name": "María José", "last_name": "Smith",
+                "emails": ["p4711.print@copperhouse5678.example", "p4711@home.example"],
+                "phones": ["+420602259415"], "status": "status 0", "location": "Lyon",
+                "companies": [{ "id": "78b0a8e6-f57f-4580-8eae-011d10c4d42d", "job_title": "Adviser" }],
+            }])
+        );
+    }
 
     #[test]
     fn every_record_has_an_id_of_its_own() {

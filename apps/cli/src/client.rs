@@ -320,9 +320,8 @@ pub(crate) fn values(action: &Action, options: &[Arg], given: &Values) -> Result
         let Some(value) = values.get_mut(option.get_id().as_str()) else {
             continue;
         };
-        let several = option
-            .get_num_args()
-            .is_some_and(|many| many.max_values() > 1);
+        // Also where only one stands behind the flag, and the flag can be there again.
+        let several = matches!(option.get_action(), ArgAction::Append);
         if matches!(option.get_action(), ArgAction::SetTrue) {
             *value = true.into();
         } else if several && !value.is_array() {

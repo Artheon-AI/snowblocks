@@ -31,7 +31,10 @@ The people and companies a workspace knows. People change them in the table of t
 - **Erasing** removes a record in the trash for good, with all that the history says about it. Only the Owner and Admins can, and no agent. The server does it by itself after 30 days, once an hour.
 - **Names instead of IDs:** options, people and companies. A name that fits twice or not at all changes nothing, and the answer says which there are.
 - **The status of a contact** is that of its main company, and is changed there.
-- **The list** is by name, 50 at a time, with the number of all.
+- **The list** in a terminal and for an agent is by name, 50 at a time, with the number of all. It can have another order, up to 20 conditions that all have to fit, and a search. The search finds names, addresses, phones, websites and the company, with and without accents. Empty values come last in both directions.
+- **A condition** is a field, an operator and a value, such as `owner is not nora`. That one also finds those without an owner. One that cannot be read is refused with what would fit, and nothing is listed.
+- **A record is found** by its ID, the link of its page, its name, an email address, a domain or a number, for `record show`, `record history` and `record edit`. A name that fits several is refused with the ID and the address of each. Deleting, bringing back and erasing take IDs only.
+- **The answer to an agent about one record** has the link of its page.
 - **The history** tells who changed what and when, with the agent and its run if an agent did it. It is about one record, one run or the whole CRM, 25 changes at a time, and says which changes were taken back.
 - **The settings of the CRM** have one switch, **Create the company of a new contact**. Everyone sees it, and the Owner and Admins change it.
 - **Roles:** every member reads. The Owner, Admins and Editors change.
@@ -78,6 +81,8 @@ The people and companies a workspace knows. People change them in the table of t
 | See who works at a company | The tab **Contacts** on its page, and then the list **Contacts** |
 | See the history of a field | **More about status**, then **History** |
 
+To see much of it, `just snowblocks dev fill` adds the workspace **Large** with 20,000 companies and 100,000 contacts. It belongs to Adam, takes a minute or two and has the same records each time, except for the day on which they were added. Delete the workspace to get rid of it.
+
 To see both warnings, press **New contact** in Tidewell as Nora. `zoe lindgren` might be the same, `zoe@nordlys.example` is here already, and `ada@nordlys.example` will be linked to Nordlys.
 
 To see Activity live, open the page of Zoë Lindgren as Nora and that of Nordlys as Félix, and change the location as Nora. Both lists have it at the top within 1.5 seconds, and that of Nordlys ends in `for Zoë Lindgren`. While a page changes often, its list follows at most every two seconds.
@@ -110,6 +115,18 @@ just snowblocks record fields company -w Tidewell --as mia
 ```
 
 The first one replaces two fields, `emails` and `main_email`. The second Ida Storm is added without a company, and `similar` names the first with the reason `name`. Bo Ek is a buyer at Falk.
+
+```sh
+just snowblocks record list contact --search lukasz -w Tidewell --as mia
+just snowblocks record list contact --where "status is Customer" --where "created_at in the last 30 days" --sort "main_company desc" -w Tidewell --as mia
+just snowblocks record list company --where "employees more than 10" -w Tidewell --as mia
+just snowblocks record list contact --where "status contains cust" -w Tidewell --as mia
+just snowblocks record list contact --where "stat is Customer" -w Tidewell --as mia
+just snowblocks record show zoe@nordlys.example -w Tidewell --as mia
+just snowblocks record show "Zoe" -w Tidewell --as mia
+```
+
+The first finds Łukasz Żak, the second only Oscar Field, whose company is a customer, and the third Café Průhonice. The fourth is refused with `usage` and four conditions that `status` can have, the fifth with `no_field` and all fields. The last one is refused with `no_record`, and Zoë Lindgren is under `choices`, because nobody is called only that.
 
 ```sh
 just snowblocks api findSimilar --draft '{"kind":"contact","add":{"first_name":"Zoe","last_name":"Lindgren","phones":["070 174 06 05"]}}' -w Tidewell --as mia

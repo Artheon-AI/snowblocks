@@ -9203,9 +9203,14 @@
         "type": "object",
         "required": [
           "kind",
-          "name"
+          "name",
+          "domain"
         ],
         "properties": {
+          "domain": {
+            "type": "string",
+            "description": "By which they are found, or which the new one gets."
+          },
           "id": {
             "type": [
               "string",

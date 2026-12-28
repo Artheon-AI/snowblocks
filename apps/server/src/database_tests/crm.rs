@@ -129,11 +129,11 @@ async fn whoever_adds_a_contact_hears_before_which_company_it_gets() {
     let office = Office::open().await;
     let owner = &office.business.owner;
     let of = async |email: &str| company_of(&office, json!({ "emails": [email] })).await;
-    let named = |id: &Value, name: &str| json!({ "kind": "company", "id": id, "name": name });
+    let named = |id: &Value, name: &str, domain: &str| json!({ "kind": "company", "id": id, "name": name, "domain": domain });
 
     assert_eq!(of("nora@gmail.com").await, Value::Null, "free mail");
     let new = of("a@NorthWind.co.uk").await;
-    assert_eq!(new, named(&Value::Null, "Northwind"));
+    assert_eq!(new, named(&Value::Null, "Northwind", "northwind.co.uk"));
     let known = of("b@northwind.co.uk").await;
     assert!(known["id"].is_string(), "{known}");
     // By the name that the company has now.
@@ -141,13 +141,19 @@ async fn whoever_adds_a_contact_hears_before_which_company_it_gets() {
         json!({ "name": "Berg Studio", "domains": ["berg.example"] })
     )]);
     let berg = office.save(owner, berg).await["records"][0]["id"].clone();
-    assert_eq!(of("a@berg.example").await, named(&berg, "Berg Studio"));
+    assert_eq!(
+        of("a@berg.example").await,
+        named(&berg, "Berg Studio", "berg.example")
+    );
     let nobody = json!({ "emails": ["c@berg.example"], "companies": [] });
     assert_eq!(company_of(&office, nobody).await, Value::Null);
     // In the trash it has no domain, so the next one of there gets a new company.
     let trash = json!([{ "kind": "company", "id": berg, "trash": true }]);
     office.save(owner, trash).await;
-    assert_eq!(of("d@berg.example").await, named(&Value::Null, "Berg"));
+    assert_eq!(
+        of("d@berg.example").await,
+        named(&Value::Null, "Berg", "berg.example")
+    );
 
     sqlx::query!(
         "INSERT INTO crm_settings (workspace_id, creates_companies) VALUES ($1, false)",
@@ -805,6 +811,11 @@ async fn whoever_looks_alike_is_found_with_the_reason() {
             ),
             vec![(omar.clone(), json!(["email", "profile", "name", "phone"]))],
         ),
+        // A new company often has only a website, which says its name as well.
+        (
+            company(json!({ "website": "lind.example" })),
+            vec![(lind.clone(), json!(["name"]))],
+        ),
         // A contact with the number of a company is not that company.
         (
             contact(json!({ "phones": ["777123456"] })),
@@ -816,7 +827,7 @@ async fn whoever_looks_alike_is_found_with_the_reason() {
         ),
         (
             company(json!({ "website": "https://www.priklad.example/en" })),
-            vec![(priklad.clone(), json!(["domain"]))],
+            vec![(priklad.clone(), json!(["domain", "name"]))],
         ),
         (company(json!({ "name": "Lind Ltd" })), vec![(lind, name())]),
         // Nothing but a legal form is no name.

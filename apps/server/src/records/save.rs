@@ -1203,7 +1203,7 @@ fn drafts<'a>(read: &'a [Read<'a>], found: &Found, problems: &mut Vec<Problem>) 
 
 /// The domain of another website joins those that the record has. The old one stays, because mail
 /// still comes from there.
-fn join_domain(all: &[Description], before: &Fields, after: &mut Fields) {
+pub(super) fn join_domain(all: &[Description], before: &Fields, after: &mut Fields) {
     let page = all.iter().find(|one| matches!(one.is, Type::Website));
     let domains = all.iter().find(|one| matches!(one.is, Type::Domain));
     let Some((page, domains)) = page.zip(domains) else {

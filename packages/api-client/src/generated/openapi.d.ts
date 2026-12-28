@@ -2267,6 +2267,8 @@ export interface components {
             folder: components["schemas"]["Folder"];
         };
         LinksTo: {
+            /** @description By which they are found, or which the new one gets. */
+            domain: string;
             /** @description None if the save would add them. */
             id?: string | null;
             kind: string;

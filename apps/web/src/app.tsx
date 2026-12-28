@@ -15,6 +15,7 @@ import { desktopPlatform, type Session } from "@/lib/desktop";
 import { newCache } from "@/lib/query-cache";
 import { watchUpdates } from "@/lib/updating";
 import { routeTree } from "@/routeTree.gen";
+import { AskBeforeLeaving } from "@/sync/losing";
 
 export type SnowblocksAppProps = {
   apiBaseUrl?: string | undefined;
@@ -45,6 +46,7 @@ const show = (router: AnyRouter, { client, cache }: Session) => (
   <QueryClientProvider client={cache}>
     <RouterProvider router={router} />
     <BeingUpdated client={client} />
+    <AskBeforeLeaving />
   </QueryClientProvider>
 );
 

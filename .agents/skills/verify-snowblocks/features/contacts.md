@@ -10,6 +10,7 @@ The people and companies a workspace knows. People change them in the table of t
 - **Filter** has up to 20 conditions, and all of them hold. Each stands above the table as a sentence, such as `Status is Customer`, with its form behind it. A heading has **Filter** in its menu too.
 - **Search contacts** or **Search companies** finds what the search of `record list` finds, while somebody types. Filter, search and order work together.
 - **What a tab looks for** stays in that tab, also after another page, and each tab has its own. It is gone with the tab and after a reload, because no name stays on a device.
+- **Search everywhere** (Cmd+K or Ctrl+K) has no contacts in it. When nothing else fits it offers **Search contacts for “…”**, which opens the table of contacts with that search, and with ⌘ or Ctrl in a tab of its own. It takes the place of the filters there, and no device keeps it.
 - **An empty table** says why, with the way out: **Clear the search**, **Remove the filters**, or **New contact** when there are none at all. A Viewer finds no button that changes something.
 - **Selected rows** are counted in the line below the table, with **Clear**. **Select all** takes every row of the list, also those that nobody scrolled to. Another filter or search clears them, and another order does not.
 - **The menu of a row** has **Open**, **Open in new tab**, **Copy name** and **Copy link**.

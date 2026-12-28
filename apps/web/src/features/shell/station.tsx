@@ -24,7 +24,7 @@ import { UnsavedEdits } from "@/features/blocks/unsaved-edits";
 import { useBlocks } from "@/features/blocks/use-blocks";
 import { CrmPage, type Trails } from "@/features/crm/crm-page";
 import { CrmSettings } from "@/features/crm/crm-settings";
-import { kinds } from "@/features/crm/kinds";
+import { kinds, recordKinds } from "@/features/crm/kinds";
 import { createViews } from "@/features/records/table/views";
 import type { Arrange } from "@/features/rail/arrange";
 import { FolderSettings } from "@/features/rail/folder-settings";
@@ -485,6 +485,10 @@ export default function Station({
               {...{ list, switcher, settings, pick, finalFocus }}
               add={rail.add}
               recent={nav.recent}
+              searchContacts={(search, newTab) => {
+                const tab = pick(recordKinds.contact.page, newTab);
+                views.ask(tab, "contact", { where: [], search });
+              }}
             />
           )}
         </Dialog.Portal>

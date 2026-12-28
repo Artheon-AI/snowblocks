@@ -33,10 +33,10 @@ function GettingAround({ role }: { role: Role }) {
           : "The plus button below the blocks adds one just for you."}
       </p>
       <p>
-        Search finds blocks, pages, settings, and other workspaces, while Home shows what you opened
-        last. Each workspace is one business or team with its people and blocks. You can be in
-        several, and switch or log out from your account menu at the bottom left, or in the phone
-        menu.
+        Search finds blocks, pages, settings, and other workspaces, and leads on to your contacts
+        when nothing else matches. Home shows what you opened last. Each workspace is one business
+        or team with its people and blocks. You can be in several, and switch or log out from your
+        account menu at the bottom left, or in the phone menu.
       </p>
     </div>
   );

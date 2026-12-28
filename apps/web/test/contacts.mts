@@ -367,6 +367,35 @@ async function lookingFor(north: Place, dev: Person, ida: string) {
   await dev.open();
   await only(all + 1);
   assert.equal(await page.getByRole("list", { name: "Filters" }).count(), 0);
+  // Search everywhere has no contacts, and leads to the table that looks for them: over what the
+  // table looks for now, and in a tab of its own.
+  const everywhere = page.getByRole("combobox", { name: "Search", exact: true });
+  for (const [text, enter] of [
+    ["wen", "Enter"],
+    ["quill", "ControlOrMeta+Enter"],
+  ] as const) {
+    await page.keyboard.press("ControlOrMeta+k");
+    await everywhere.fill(` ${text} `);
+    await page
+      .getByRole("option", { name: `Search contacts for “${text}”`, selected: true })
+      .waitFor();
+    await everywhere.press(enter);
+    await everywhere.waitFor({ state: "detached" });
+    await only(1);
+    assert.equal(await search.inputValue(), text);
+  }
+  const kept = await page.evaluate(() => JSON.stringify(localStorage) + location.href);
+  assert(!/quill/i.test(kept), "The device keeps what somebody searched for");
+  await page.keyboard.press("ControlOrMeta+k");
+  await everywhere.press("Escape");
+  await everywhere.waitFor({ state: "detached" });
+  await page
+    .getByRole("button", { name: /^Close / })
+    .last()
+    .press("Enter");
+  await only(1);
+  await search.press("Escape");
+  await only(all + 1);
   const quill = (await contactsOf(north)).records.find(({ name }) => name === "Quill Hidden")!;
   await expect(await saveContacts(north, [{ id: quill.id, trash: true }]), 200);
   await only(all);
@@ -452,6 +481,11 @@ async function addingAContact(
   await tab.getByText("2", { exact: true }).waitFor();
   await tab.press("Enter");
   const contacts = dev.page.getByRole("list", { name: "Contacts" });
+  await dev.button("New contact").waitFor();
+  await dev.page.keyboard.press("n");
+  await who.press("Escape");
+  await who.waitFor({ state: "detached" });
+  await tab.and(dev.page.locator(":focus")).waitFor();
   for (const name of ["Zed Fjord", "Yan Fjord"]) {
     await dev.button("New contact").waitFor();
     await dev.page.keyboard.press("n");

@@ -207,6 +207,17 @@ it("shows what was not saved also where the table has no place for it", async ()
   await expect.poll(() => strip.query()?.textContent).toContain(said);
   await strip.getByRole("button", { name: "Discard" }).click();
   await expect.element(strip).not.toBeInTheDocument();
+  // On a phone every button leads to the page of the record, which has no line for this one.
+  await page.viewport(500, 700);
+  await refused("id-1", "main_email");
+  await expect.poll(() => strip.query()?.textContent).toContain(said);
+  await refused("id-1", "location");
+  await page.getByRole("button", { name: "Bea, location" }).click();
+  expect(p.opened).toEqual(["id-1"]);
+  for (const button of strip.getByRole("button", { name: "Discard" }).elements())
+    (button as HTMLElement).click();
+  p.records.useSaved({ kind: "contact", id: "id-1", column: "location" });
+  await page.viewport(1200, 700);
   // Where the table has it, that is where it leads.
   await refused("id-2", "location");
   await page.getByRole("button", { name: "Cy, location" }).click();

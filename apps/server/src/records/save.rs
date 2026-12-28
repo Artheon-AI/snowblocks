@@ -643,6 +643,13 @@ pub(super) fn added(
         };
         let known = described(all, name).filter(|of| !of.made);
         let of = known.filter(|of| of.most.is_some() == several);
+        if values.is_empty() && of.is_none() {
+            wrong.push(Problem {
+                field: Some(name.clone()),
+                want: Some(value.clone()),
+                ..Problem::default()
+            });
+        }
         for value in values {
             match of.map(|of| of.read(all, value)) {
                 Some(Ok((field, value))) => {

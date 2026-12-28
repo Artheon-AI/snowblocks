@@ -64,6 +64,15 @@ export type Problem =
 type Saved =
   | ({ version: number } & Partial<RecordPoint>)
   | { problem: Problem; has?: RecordName | undefined };
+/** A new record, with an ID of its own from the start. */
+export type Adding = { kind: string; id: string; add: Record<string, unknown> };
+/** Who is like a draft, and whom a save would link it to. */
+export type SimilarTo = Schemas["SimilarRecords"];
+export type SimilarRecord = Schemas["SimilarRecord"];
+/** What became of new records. Without an answer nobody knows. */
+export type Added =
+  | { also: { kind: string; id: string }[]; revision: number; mark: string }
+  | { problem: Problem; problems: Schemas["RecordProblem"][] };
 /** `linked` are the records that those link to, and `people` whoever they name. */
 export type Records = RecordPoint & {
   records: RecordData[];
@@ -85,8 +94,10 @@ export type Requests = {
   history: (id: string) => Promise<Change[] | undefined>;
   /** What the records of a kind can say. */
   fields: (kind: string) => Promise<Field[] | undefined>;
-  /** The IDs of records that are called like this. */
-  called: (kind: string, name: string) => Promise<string[] | undefined>;
+  /** New records, all or none. The same operation gets the same answer again. */
+  add: (operation: string, records: Adding[]) => Promise<Added | undefined>;
+  /** Who is there already that is like a new record with these fields. */
+  similar: (kind: string, add: Adding["add"]) => Promise<SimilarTo | undefined>;
 };
 
 /** Which list it is. */

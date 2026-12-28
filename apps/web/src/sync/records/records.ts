@@ -3,7 +3,17 @@ import { createEdits, type At } from "./edits";
 import { createList, type List } from "./list";
 import { createStore } from "./store";
 import { createTold } from "./told";
-import type { Column, Field, Kind, News, Query, RecordData, Relied, Requests } from "./types";
+import type {
+  Adding,
+  Column,
+  Field,
+  Kind,
+  News,
+  Query,
+  RecordData,
+  Relied,
+  Requests,
+} from "./types";
 
 /** A name as somebody may type it, without accents and capital letters. */
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
@@ -103,8 +113,9 @@ export function createRecords(
     const found = list.records.filter(({ name }) => plain(name).includes(plain(text)));
     const isAll = list.count <= list.records.length;
     // Of a longer list only whoever is called exactly like this can be found so far.
-    const called = isAll || !text ? [] : await requests.called(kind, text);
-    if (!called) return undefined;
+    const similar = isAll || !text ? { similar: [] } : await requests.similar(kind, { name: text });
+    if (!similar) return undefined;
+    const called = similar.similar.flatMap(({ records }) => records.map(({ id }) => id));
     const missing = called.filter((id) => !found.some((record) => record.id === id));
     const others = missing.length ? await requests.read(missing) : undefined;
     if (missing.length && !others) return undefined;
@@ -143,6 +154,17 @@ export function createRecords(
     },
     person: store.person,
     find,
+    similar: requests.similar,
+    /** Add new records. Whoever got no answer asks again with the same operation. */
+    async add(operation: string, records: Adding[]) {
+      const answer = await requests.add(operation, records);
+      if (answer && "also" in answer) {
+        store.rely(answer);
+        // The lists learn of it by the news.
+        wake();
+      }
+      return answer;
+    },
     /** What the records of a kind can say. */
     fields: (kind: string) => fields.get(kind),
     hasNoFields: (kind: string) => learning.get(kind) === "failed",

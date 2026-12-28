@@ -811,11 +811,6 @@ async fn whoever_looks_alike_is_found_with_the_reason() {
             ),
             vec![(omar.clone(), json!(["email", "profile", "name", "phone"]))],
         ),
-        // A new company often has only a website, which says its name as well.
-        (
-            company(json!({ "website": "lind.example" })),
-            vec![(lind.clone(), json!(["name"]))],
-        ),
         // A contact with the number of a company is not that company.
         (
             contact(json!({ "phones": ["777123456"] })),

@@ -1,11 +1,12 @@
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { useEffect, useEffectEvent, type ComponentProps } from "react";
+import { useEffect, type ComponentProps } from "react";
 
 import { useSource } from "@/features/records/source";
 import type { RecordKind } from "@/lib/place";
 import type { Query } from "@/sync/records/types";
 import { useList } from "@/sync/records/use-records";
 import { recordKinds } from "./kinds";
+import { useKeys } from "./use-keys";
 
 /** The record before and after this one in the list from which somebody opened it. */
 export function Stepper({ kind, id, trail }: { kind: RecordKind; id: string; trail: Query }) {
@@ -18,20 +19,7 @@ export function Stepper({ kind, id, trail }: { kind: RecordKind; id: string; tra
     const next = ids[at + to];
     if (at >= 0 && next) open(kind, next);
   };
-  const onKey = useEffectEvent((event: KeyboardEvent) => {
-    const to = { j: 1, k: -1 }[event.key.toLowerCase()];
-    const isTaken =
-      event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing;
-    if (!to || isTaken || document.querySelector('[inert], [role="menu"], [role="dialog"]')) return;
-    const { target } = event;
-    if (target instanceof HTMLElement && target.closest("input, textarea, [role=listbox]")) return;
-    event.preventDefault();
-    step(to);
-  });
-  useEffect(() => {
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  useKeys({ j: () => step(1), k: () => step(-1) });
   if (at < 0) return null;
   return (
     <div className="flex min-w-0 items-center text-xs text-text-2">

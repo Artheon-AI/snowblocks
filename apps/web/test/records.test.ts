@@ -151,7 +151,8 @@ function page(count = 3) {
       return answer(history.get(id) ?? []);
     },
     fields: () => Promise.resolve(fields),
-    called: () => answer([]),
+    similar: () => answer({ similar: [] }),
+    add: () => answer(undefined),
   };
   const heard = { woken: 0, restored: 0, unsaved: 0 };
   const records = createRecords([contacts], requests, {
@@ -316,7 +317,8 @@ test("a company that changes is read again while one of its contacts is in sight
         history: unused,
         list: unused,
         fields: unused,
-        called: unused,
+        similar: unused,
+        add: unused,
       },
       read: (ids) => {
         asked.push(ids);

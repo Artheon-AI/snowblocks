@@ -213,6 +213,63 @@ async function pageOfARecord(
   for (const c of both) await c.open();
 }
 
+/** Somebody is added once, also when the answer is lost, and not when they are there already. */
+async function addingAContact(
+  north: Place,
+  dev: Awaited<ReturnType<typeof visit>> & ReturnType<typeof driver>,
+) {
+  type Saves = { records: { id: string }[] };
+  const before = (await contactsOf(north)).count;
+  const line = (name: string) => dev.page.getByRole("textbox", { name, exact: true });
+  const who = line("Name or email address");
+  await dev.button("New contact").press("Enter");
+  await who.fill("Wen Unlike");
+  await dev.button("Add contact").waitFor();
+  await who.fill("ida typed");
+  await dev.says("Might be the same");
+  await dev.button("Add anyway").waitFor();
+  await who.fill("aaron@fjord.example");
+  await dev.says("Will create the company Fjord");
+  await line("Job title").fill("Adviser");
+  // The instance saves it, and nobody hears.
+  const saves: string[] = [];
+  await dev.page.route("**/records/save", async (route) => {
+    saves.push(route.request().postData()!);
+    const response = await route.fetch();
+    if (saves.length === 1) await route.abort();
+    else await route.fulfill({ response });
+  });
+  await line("Job title").press("Enter");
+  await dev.says("Could not confirm that this was saved. Try again. Nobody is added twice.");
+  await dev.button("Try again").press("Enter");
+  await dev.page.getByText("aaron@fjord.example is added").waitFor();
+  assert.equal(saves.length, 2);
+  assert.equal(saves[0], saves[1], "It asked for something else than before");
+
+  await dev.button("New contact").press("Enter");
+  await who.fill("AARON@fjord.example");
+  await dev.says("Already here");
+  assert(await dev.button("Add contact").isDisabled(), "The same address can be added again");
+  await who.fill("Abel Lund");
+  await line("Email address").fill("abel@fjord.example");
+  await dev.says("Will be linked to Fjord");
+  await line("Email address").press("Enter");
+  await dev.page.getByText("Abel Lund is added").waitFor();
+  await dev.page.unroute("**/records/save");
+  assert.equal((await contactsOf(north)).count, before + 2);
+  const ids = saves.slice(1).map((save) => (JSON.parse(save) as Saves).records.at(-1)!.id);
+  const read = await expect(
+    await north.send("records/read", { workspace: north.context, ids }),
+    200,
+  );
+  const { records } = JSON.parse(read) as {
+    records: { id: string; companies: { id: string; job_title?: string }[] }[];
+  };
+  const [aaron, abel] = ids.map((id) => records.find((one) => one.id === id));
+  assert.equal(aaron?.companies[0]?.job_title, "Adviser");
+  assert.equal(abel?.companies[0]?.id, aaron.companies[0]?.id);
+}
+
 /**
  * Three people and the agent of one of them work in the same contacts. Everyone sees the others,
  * and whatever is not saved stays with the person who typed it.
@@ -396,6 +453,8 @@ export async function browserContacts(database: Postgres, browser: Browser) {
   await cam.cell(wen).dblclick();
   await cam.page.keyboard.press("Enter");
   assert.equal(await cam.input.count(), 0, "A Viewer can type");
+  assert.equal(await cam.button(/^New c/).count(), 0, "A Viewer can add");
+  await addingAContact(north, dev);
 
   // After a sleep the table catches up at once.
   await setVisible(dev.page, false);

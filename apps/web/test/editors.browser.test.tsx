@@ -102,7 +102,8 @@ async function open({
       },
       history: () => Promise.resolve([]),
       fields: () => Promise.resolve(fields),
-      called: () => Promise.resolve([]),
+      similar: () => Promise.resolve({ similar: [], links_to: null }),
+      add: () => Promise.resolve(undefined),
     },
     { restored: () => {}, unsaved: () => {} },
   );

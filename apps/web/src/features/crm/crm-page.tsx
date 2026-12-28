@@ -1,12 +1,17 @@
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { Dialog } from "@base-ui/react/dialog";
+import { Toast } from "@base-ui/react/toast";
+import { useCallback, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 
-import { RecordsProvider, type Opening } from "@/features/records/source";
+import { Scrim } from "@/components/window";
+import { RecordsProvider, useSource, type Opening } from "@/features/records/source";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { TeamProps } from "@/features/team/types";
 import { recordIn, recordPlace, type RecordKind } from "@/lib/place";
 import { editsRecords } from "@/lib/roles";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { Query } from "@/sync/records/types";
+import { AddRecord } from "./add-record";
+import { AddedMessages, useAdded } from "./added";
 import { ContactsPage } from "./contacts-page";
 import { RecordPage } from "./record-page";
 
@@ -40,7 +45,55 @@ export function CrmPage({
   const record = recordIn(nav.tab.place);
   return (
     <RecordsProvider {...{ people, records, open }} canEdit={editsRecords(people.workspace.role)}>
-      {record ? <RecordPage {...record} trail={trails.get(nav.active)} /> : <ContactsPage />}
+      <Toast.Provider>
+        <Pages {...{ record }} trail={trails.get(nav.active)} />
+        <AddedMessages />
+      </Toast.Provider>
     </RecordsProvider>
+  );
+}
+
+/** The page of this tab, and the window for adding over it. */
+function Pages({
+  record,
+  trail,
+}: {
+  record: ReturnType<typeof recordIn>;
+  trail: ComponentProps<typeof RecordPage>["trail"];
+}) {
+  const { canEdit } = useSource();
+  const [kind, setKind] = useState<RecordKind>("contact");
+  const [isAdding, setAdding] = useState(false);
+  const said = useAdded();
+  const add = (next: RecordKind) => {
+    setKind(next);
+    setAdding(true);
+  };
+  const close = () => setAdding(false);
+  return (
+    <>
+      {record ? (
+        <RecordPage {...record} trail={trail} />
+      ) : (
+        <ContactsPage add={canEdit ? add : undefined} />
+      )}
+      <Dialog.Root
+        open={isAdding && canEdit}
+        // A stray click must not throw away what someone typed.
+        disablePointerDismissal
+        onOpenChange={(open) => !open && close()}
+      >
+        <Dialog.Portal>
+          <Scrim />
+          <AddRecord
+            {...{ kind, close }}
+            added={(id) => {
+              close();
+              said({ kind, id });
+            }}
+          />
+        </Dialog.Portal>
+      </Dialog.Root>
+    </>
   );
 }

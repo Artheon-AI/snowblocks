@@ -1,0 +1,53 @@
+import { Button } from "@/components/ui/button";
+import type { RecordKind } from "@/lib/place";
+import type { SimilarRecord } from "@/sync/records/types";
+
+const same: Record<SimilarRecord["because"][number], string> = {
+  email: "the same email address",
+  profile: "the same LinkedIn profile",
+  domain: "the same domain",
+  name: "the same name",
+  phone: "the same phone number",
+};
+/** Two records cannot both have one of these. */
+export const isSame = ({ because }: SimilarRecord) =>
+  because.some((one) => one === "email" || one === "profile" || one === "domain");
+
+/** Who is there already, and why it may be the one that somebody is about to add. */
+export function Alike({
+  records,
+  open,
+}: {
+  records: SimilarRecord[];
+  open: (kind: RecordKind, id: string) => void;
+}) {
+  return (
+    <div role="status" className="flex flex-col gap-2 empty:hidden">
+      {records.map((record) => (
+        <div
+          key={record.id}
+          className="flex min-w-0 items-center gap-3 rounded-lg border border-hair-2 bg-(--wash) p-(--space-2-5)"
+        >
+          <div className="flex min-w-0 flex-1 flex-col">
+            <p className="font-medium wrap-anywhere">
+              {isSame(record) ? "Already here" : "Might be the same"}
+            </p>
+            <p className="text-pretty wrap-anywhere text-text-2">
+              {record.name || `A ${record.kind} without a name`} has{" "}
+              {new Intl.ListFormat("en").format(record.because.map((one) => same[one]))}.
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="shrink-0 max-sm:h-11"
+            aria-label={`Open ${record.name || "No name"}`}
+            onClick={() => open(record.kind as RecordKind, record.id)}
+          >
+            {isSame(record) ? "Open it" : "Open"}
+          </Button>
+        </div>
+      ))}
+    </div>
+  );
+}

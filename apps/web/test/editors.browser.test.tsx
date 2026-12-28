@@ -141,6 +141,8 @@ async function open({
             kind="contact"
             query={query}
             columns={columns.slice(0, 2).map((name) => ({ name, width: 300 }))}
+            sort={undefined}
+            arrange={() => {}}
             asked={undefined}
             label="Contacts"
           />

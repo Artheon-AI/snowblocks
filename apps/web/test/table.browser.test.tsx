@@ -124,6 +124,8 @@ async function open({ rows = 10, canEdit = true, columns = names, first = {} } =
             {...{ query }}
             kind="contact"
             columns={columns.map((name) => ({ name, width: 220 }))}
+            sort={undefined}
+            arrange={() => {}}
             asked={undefined}
             label="Contacts"
           />

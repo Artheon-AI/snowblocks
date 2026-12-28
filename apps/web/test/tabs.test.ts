@@ -1,6 +1,7 @@
 import { beforeEach, expect, it } from "vitest";
 
-import { keyFor, start } from "@/features/tabs/storage";
+import type { Device } from "@/features/tabs/model";
+import { keyFor, readDevice, start } from "@/features/tabs/storage";
 
 const actor = { instance_id: "instance", account_id: "account" };
 const key = keyFor(actor, { workspace_id: "workspace", membership_id: "membership" });
@@ -48,4 +49,28 @@ it("leaves out a step back to a place that it does not know", () => {
     JSON.stringify({ tabs: [tab("a", "crm-contacts", steps)], active: "a" }),
   );
   expect(start(key, undefined, undefined).tabs[0]!.back).toEqual([{ step: "1", place: "home" }]);
+});
+
+it("keeps what somebody made of a table, as far as it can be read", () => {
+  const read = (tables: unknown) => readDevice({ tables } as Partial<Device>).tables;
+  const columns = [
+    { name: "name", width: 240.4 },
+    { name: "status", width: 5 },
+  ];
+  const sort = { field: "main_company", descending: true };
+  expect(read({ contact: { columns, sort } })).toEqual({
+    contact: {
+      columns: [
+        { name: "name", width: 240 },
+        { name: "status", width: 72 },
+      ],
+      sort,
+    },
+  });
+  const broken = [null, { name: 1, width: 100 }, { name: "owner" }, columns[0], columns[0]];
+  expect(read({ contact: { columns: broken, sort: "name" }, company: null })).toEqual({
+    contact: { columns: [{ name: "name", width: 240 }] },
+    company: {},
+  });
+  for (const nothing of [undefined, null, [], "tables"]) expect(read(nothing)).toEqual({});
 });

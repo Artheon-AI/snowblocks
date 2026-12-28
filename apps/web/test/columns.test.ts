@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { contacts } from "../src/features/crm/contacts";
-import { cellOf, columnOf, edited, isClash } from "../src/sync/records/columns";
+import { cellOf, cellsOf, columnOf, edited, isClash } from "../src/sync/records/columns";
 import type { Field, RecordData } from "../src/sync/records/types";
 
 const about = (field: string) => ({
@@ -120,4 +120,20 @@ it("clashes only over the value that somebody changed", () => {
   expect(isClash(fields, works("Chair"), title!)).toBe(true);
   expect(isClash(fields, works("Founder"), title!)).toBe(false);
   expect(isClash(fields, now({ companies: [] }), title!)).toBe(true);
+});
+
+it("offers each field once as a column, and its main value of several", () => {
+  const all: Field[] = [
+    { ...about("first_name"), type: "text", longest: 200, lines: false },
+    {
+      ...{ ...about("companies"), type: "link", kind: "company", most: 20 },
+      parts: [{ field: "companies.job_title", name: "Job title", operators: [] }],
+    },
+    ...fields.slice(1),
+  ];
+  expect(cellsOf(contacts, all)).toEqual([
+    ...["name", "companies#", "main_company", "main_phone", "domains", "employees", "started"],
+  ]);
+  const by = ["name", "companies#", "main_phone", "phones", "domains"].map((name) => cell(name).by);
+  expect(by).toEqual(["name", "companies.job_title", "main_phone", "main_phone", "domains"]);
 });

@@ -170,6 +170,20 @@ function title(is: Field, main: Field | undefined, id: string): Column {
   };
 }
 
+/** The cells that a table can have a column of: each field once, and its main value of several. */
+export function cellsOf(kind: Kind, fields: Field[]): string[] {
+  const own = Object.entries(kind.columns ?? {});
+  const inside = own.flatMap(([, column]) => column.fields);
+  return [
+    ...own.map(([name]) => name),
+    ...fields.flatMap((is) => {
+      if (is.type === "main" || inside.includes(is.field)) return [];
+      const main = fields.find((one) => one.type === "main" && one.of === is.field);
+      return [...(is.parts?.length ? [cellOf.title(is.field)] : []), (main ?? is).field];
+    }),
+  ];
+}
+
 /** The cell with this name, or nothing if the kind has no such field. */
 export function columnOf(kind: Kind, fields: Field[], name: string): Column | undefined {
   const own = kind.columns?.[name];

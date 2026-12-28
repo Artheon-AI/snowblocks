@@ -1,15 +1,24 @@
 import { Plus } from "lucide-react";
-import { useCallback, useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { Centred } from "@/components/centred";
 import { Button } from "@/components/ui/button";
 import { needsYou, reasonFor } from "@/features/records/notice";
 import { useSource, wordsOf } from "@/features/records/source";
+import { ColumnsButton } from "@/features/records/table/columns";
+import type { TableLayout } from "@/features/records/table/layout";
 import { RecordTable } from "@/features/records/table/record-table";
 import type { RecordKind } from "@/lib/place";
 import type { At } from "@/sync/records/edits";
 import type { RecordsOfPage } from "@/sync/records/records";
-import { useCell, useList, useNeeding } from "@/sync/records/use-records";
+import { useCell, useChangingList, useNeeding } from "@/sync/records/use-records";
 import { kinds, recordKinds } from "./kinds";
 import { startColumns } from "./tables";
 import { useKeys } from "./use-keys";
@@ -28,19 +37,35 @@ const needs = (kind: RecordKind) => [
 /** The table of all contacts, or of all companies. */
 export function RecordsPage({
   kind,
+  layout = {},
+  arrange,
   add,
 }: {
   kind: RecordKind;
+  /** What this person made of the table. */
+  layout: TableLayout | undefined;
+  arrange: (change: TableLayout) => void;
   /** Missing for whoever only reads. */
   add: (() => void) | undefined;
 }) {
   const { records } = useSource();
   useKeys({ n: add });
-  const [query] = useState({ kind });
-  const columns = startColumns[kind];
   const { one, many } = recordKinds[kind];
-  const { list, count, ids, failed } = useList(records, query);
   const { isKnown, hasFailed, learn } = useAllFields(records, needs(kind));
+  const columnOf = (column: string) => records.column({ kind, column });
+  // A field can be gone since, and the name always leads.
+  const kept = layout.columns?.filter(({ name }) => !isKnown || columnOf(name));
+  const columns = kept?.[0]?.name === "name" ? kept : startColumns[kind];
+  const isSorted = columns.some(
+    ({ name }) => !isKnown || columnOf(name)!.by === layout.sort?.field,
+  );
+  const sort = isSorted ? layout.sort : undefined;
+  const [field, descending] = [sort?.field, !!sort?.descending];
+  const query = useMemo(
+    () => ({ kind, ...(field && { sort: { field, descending } }) }),
+    [kind, field, descending],
+  );
+  const { list, count, ids, failed } = useChangingList(records, query);
   /** The cell of the table that shows this one, such as that of all addresses for the second. */
   const columnFor = (at: At) => {
     if (columns.some(({ name }) => name === at.column)) return at.column;
@@ -76,8 +101,9 @@ export function RecordsPage({
     );
   return (
     <>
-      {add && (
-        <div className="flex shrink-0 justify-end gap-2 border-b border-hair px-(--space-4) py-(--space-1-5)">
+      <div className="flex shrink-0 justify-end gap-2 border-b border-hair px-(--space-4) py-(--space-1-5)">
+        <ColumnsButton {...{ kind, columns, arrange }} />
+        {add && (
           <Button
             size="sm"
             className="max-sm:h-11"
@@ -87,8 +113,8 @@ export function RecordsPage({
           >
             <Plus aria-hidden /> New {one.toLowerCase()}
           </Button>
-        </div>
-      )}
+        )}
+      </div>
       {needing.length > 0 && (
         <section
           aria-label="Not saved"
@@ -108,7 +134,7 @@ export function RecordsPage({
         </section>
       )}
       {count ? (
-        <RecordTable {...{ kind, query, columns, asked }} label={many} />
+        <RecordTable {...{ kind, query, columns, sort, arrange, asked }} label={many} />
       ) : (
         <Centred>
           <p className="text-text-2">{nothing[kind][add ? "toAdd" : "toRead"]}</p>

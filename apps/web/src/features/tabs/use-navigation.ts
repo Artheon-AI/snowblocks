@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
+import type { TableLayout } from "@/features/records/table/layout";
 import { read, subscribe, write } from "@/lib/browser-store";
 import { blockIn, isPlace, recordIn, type Place } from "@/lib/place";
 import {
@@ -174,6 +175,11 @@ export function useNavigation(
       const width = to && Math.max(192, Math.min(360, Math.round(to)));
       // 240 stands for a width nobody chose, see `readDevice`.
       save(key, { width: width === 240 ? 241 : width });
+    },
+    /** Keep what they changed of the table of this kind. */
+    arrange: (kind: string, change: TableLayout) => {
+      const { tables } = savedDevice(key);
+      save(key, { tables: { ...tables, [kind]: { ...tables[kind], ...change } } });
     },
     showFolders: (ids: string[], open: boolean) => {
       const others = savedDevice(key).folders.filter((id) => !ids.includes(id));

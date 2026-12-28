@@ -1,6 +1,7 @@
 import type { components } from "@snowblocks/api-client";
 
 import { read, removeKeys, write } from "@/lib/browser-store";
+import { readLayouts } from "@/features/records/table/layout";
 import { isPlace, type Place } from "@/lib/place";
 import { roleNames } from "@/lib/roles";
 import {
@@ -53,7 +54,7 @@ function readTabs(saved: Partial<Tabs> | null): Tabs | undefined {
   return { tabs: known, active: known[Math.min(before, known.length - 1)]!.id };
 }
 export function readDevice(saved: Partial<Device> | null): Device {
-  const { recent, folders, width, start, role } = saved ?? {};
+  const { recent, folders, width, start, role, tables } = saved ?? {};
   return {
     recent: Array.isArray(recent) ? [...new Set(recent.filter(isPlace))].slice(0, 6) : [],
     folders: Array.isArray(folders) ? folders.filter(isText).slice(-200) : [],
@@ -62,6 +63,7 @@ export function readDevice(saved: Partial<Device> | null): Device {
       Number.isInteger(width) && width !== 240 && width! >= 192 && width! <= 360
         ? width
         : undefined,
+    tables: readLayouts(tables),
     start: start === "offered" || start === "over" ? start : undefined,
     role: role && role in roleNames ? role : undefined,
   };

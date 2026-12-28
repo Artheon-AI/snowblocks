@@ -48,7 +48,7 @@ export function CrmPage({
   return (
     <RecordsProvider {...{ people, records, open }} canEdit={editsRecords(people.workspace.role)}>
       <Toast.Provider>
-        <Pages {...{ record, kind }} trail={trails.get(nav.active)} />
+        <Pages {...{ record, kind, nav }} trail={trails.get(nav.active)} />
         <AddedMessages />
       </Toast.Provider>
     </RecordsProvider>
@@ -58,10 +58,12 @@ export function CrmPage({
 /** The page of this tab, and the window for adding over it. */
 function Pages({
   record,
+  nav,
   kind: shown,
   trail,
 }: {
   record: ReturnType<typeof recordIn>;
+  nav: Navigation;
   /** The kind of the table, where no record is open. */
   kind: RecordKind;
   trail: ComponentProps<typeof RecordPage>["trail"];
@@ -83,7 +85,13 @@ function Pages({
       {record ? (
         <RecordPage {...record} trail={trail} />
       ) : (
-        <RecordsPage key={shown} kind={shown} add={canEdit ? () => add(shown) : undefined} />
+        <RecordsPage
+          key={shown}
+          kind={shown}
+          layout={nav.tables[shown]}
+          arrange={(change) => nav.arrange(shown, change)}
+          add={canEdit ? () => add(shown) : undefined}
+        />
       )}
       <Dialog.Root
         open={isAdding && canEdit}

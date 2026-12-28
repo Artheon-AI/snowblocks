@@ -20,6 +20,7 @@ export function ComboboxList({
   search,
   empty = "No matches",
   status,
+  footer,
   align,
   onKeyDown,
   ...props
@@ -29,6 +30,8 @@ export function ComboboxList({
   empty?: string | undefined;
   /** Stands below the list. */
   status?: ReactNode;
+  /** What else can be done, at the end. */
+  footer?: ReactNode;
   align: "start" | "end";
   /** A key in the search. */
   onKeyDown?: (event: KeyboardEvent) => void;
@@ -68,6 +71,7 @@ export function ComboboxList({
               {status}
             </p>
           )}
+          {footer && <div className="border-t border-hair p-1">{footer}</div>}
         </BaseCombobox.Popup>
       </BaseCombobox.Positioner>
     </BaseCombobox.Portal>

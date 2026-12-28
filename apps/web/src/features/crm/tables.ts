@@ -1,4 +1,4 @@
-import type { Shown } from "@/features/records/table/record-table";
+import type { Shown } from "@/features/records/table/layout";
 import type { RecordKind } from "@/lib/place";
 import { cellOf } from "@/sync/records/columns";
 

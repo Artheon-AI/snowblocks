@@ -17,21 +17,23 @@ import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
 import type { Query } from "@/sync/records/types";
-import { useList, useShown } from "@/sync/records/use-records";
+import { useChangingList, useShown } from "@/sync/records/use-records";
 import { inNote, TableCell } from "./cell";
 import { copied, OWN, pasted, theOne } from "./clipboard";
+import { Headings } from "./head";
 import { actOf, type Act } from "./keys";
+import { sortWords, type Shown, type TableLayout } from "./layout";
 import { useRows } from "./use-rows";
 
-/** A column by the name of its cells, and how wide it is. */
-export type Shown = { name: string; width: number };
 type Selected = { id: string; column: string; isEdited: boolean; typed?: string };
 
 /** All records of a kind. Only the rows in sight are drawn. */
 export function RecordTable({
   kind,
   query,
-  columns,
+  columns: arranged,
+  sort,
+  arrange,
   label,
   asked,
 }: {
@@ -40,13 +42,20 @@ export function RecordTable({
   query: Query;
   /** The first one is the name. The fields of all are known by now. */
   columns: Shown[];
+  sort: TableLayout["sort"];
+  arrange: (change: TableLayout) => void;
   label: string;
   /** A cell to go to. Each time it is another object. */
   asked: At | undefined;
 }) {
   const source = useSource();
   const { records, canEdit, open, members } = source;
-  const { list, ids, count = 0 } = useList(records, query);
+  const { list, ids, count = 0 } = useChangingList(records, query);
+  /** A column whose edge they have in their hand. */
+  const [pulled, pull] = useState<Shown>();
+  const columns = pulled
+    ? arranged.map((one) => (one.name === pulled.name ? pulled : one))
+    : arranged;
   const box = useRef<HTMLDivElement>(null);
   const probe = useRef<HTMLSpanElement>(null);
   // Beyond the IDs that are known the table is as long as it will be.
@@ -66,7 +75,8 @@ export function RecordTable({
   useShown(records, shown);
 
   const [selected, setSelected] = useState<Selected>();
-  const isWorking = !!selected;
+  const [hasMenu, setMenu] = useState(false);
+  const isWorking = !!selected || hasMenu;
   // Nothing moves under the hands of a person.
   useEffect(() => (isWorking ? list.hold() : undefined), [list, isWorking]);
   const at = selected && { kind, id: selected.id, column: selected.column };
@@ -306,6 +316,9 @@ export function RecordTable({
   const drawn = shown.map((id, index) => ({ id, index: from + index }));
   if (selected && row >= 0 && (row < from || row >= to))
     drawn.push({ id: selected.id, index: row });
+  const sorted = names
+    .map((name) => records.column({ kind, column: name })!)
+    .find(({ by }) => by === (sort?.field ?? "name"))!;
   const style = {
     "--cols": `${columns.map(({ width }) => `${String(width)}px`).join(" ")} minmax(0,1fr)`,
     minWidth: columns.reduce((sum, { width }) => sum + width, 0),
@@ -329,26 +342,7 @@ export function RecordTable({
         className="page-scroll relative min-h-0 flex-1 overflow-auto outline-none"
       >
         <span ref={probe} aria-hidden className="invisible absolute h-(--line-h) w-0" />
-        <div
-          role="row"
-          aria-rowindex={1}
-          style={style}
-          className="sticky top-0 z-20 grid h-(--line-h) grid-cols-(--cols) border-b border-hair bg-panel text-xs font-medium text-text-2"
-        >
-          {names.map((name, at) => (
-            <span
-              key={name}
-              role="columnheader"
-              aria-colindex={at + 1}
-              className={cn(
-                "flex min-w-0 items-center border-r border-hair px-(--space-3)",
-                at === 0 && "left-0 z-10 bg-panel sm:sticky",
-              )}
-            >
-              <span className="truncate">{records.column({ kind, column: name })!.label}</span>
-            </span>
-          ))}
-        </div>
+        <Headings {...{ kind, columns, sort, arrange, pull, style }} opened={setMenu} />
         <div
           role="rowgroup"
           // Room for the question below the last row.
@@ -385,6 +379,9 @@ export function RecordTable({
           ))}
         </div>
       </div>
+      <p role="status" className="sr-only">
+        {`Sorted by ${sorted.label.toLowerCase()}, ${sortWords(sorted.is)[sort?.descending ? 1 : 0]}.`}
+      </p>
       <p
         role="status"
         className="absolute bottom-3 left-1/2 z-30 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-lg border border-hair-2 bg-popover px-3 py-2 text-pretty wrap-anywhere shadow-(--sh-toast) empty:hidden"

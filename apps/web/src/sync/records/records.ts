@@ -1,4 +1,4 @@
-import { columnOf } from "./columns";
+import { cellsOf, columnOf } from "./columns";
 import { createEdits, type At } from "./edits";
 import { createList, plainQuery, type List } from "./list";
 import { createStore } from "./store";
@@ -214,6 +214,12 @@ export function createRecords(
     hasNoFields: (kind: string) => learning.get(kind) === "failed",
     learn,
     column,
+    /** The cells that a table of this kind can have a column of. */
+    cellsOf: (kind: string) =>
+      cellsOf(
+        kinds.find(({ name }) => name === kind)!,
+        fields.get(kind) ?? [],
+      ),
     /** Of which record a cell shows something, if it is not its own. */
     borrows: ({ kind, column }: Pick<At, "kind" | "column">) =>
       kinds.find(({ name }) => name === kind)?.borrows?.[column],

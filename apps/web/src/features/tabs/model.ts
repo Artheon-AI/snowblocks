@@ -1,5 +1,6 @@
 import type { components } from "@snowblocks/api-client";
 
+import type { TableLayout } from "@/features/records/table/layout";
 import type { Place } from "@/lib/place";
 
 type Role = components["schemas"]["Role"];
@@ -17,6 +18,8 @@ export type Device = {
   folders: string[];
   /** How wide they made the page list. Until then the look says so. */
   width: number | undefined;
+  /** What they made of the table of each kind of record. It names fields and no record. */
+  tables: Record<string, TableLayout>;
   /**
    * Whether this device offers Get started in the rail, or no longer. What is done there
    * is never noted, only looked up.

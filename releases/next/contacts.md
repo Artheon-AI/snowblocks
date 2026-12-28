@@ -1,1 +1,1 @@
-A workspace keeps contacts and companies. A new contact comes with their company, people change them together in a table and in a terminal, agents with their tools, and the history says who changed what.
+A workspace keeps contacts and companies, which people and their agents change together, with a history that says who did what and takes it back.

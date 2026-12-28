@@ -320,8 +320,10 @@ CREATE TABLE identities (
 );
 CREATE UNIQUE INDEX identities_once ON identities (workspace_id, type, key) WHERE NOT trashed;
 CREATE INDEX identities_in_trash ON identities (workspace_id, record_id) WHERE trashed;
-CREATE INDEX identities_of_contact ON identities (workspace_id, contact_id);
-CREATE INDEX identities_of_company ON identities (workspace_id, company_id);
+-- The record comes first. Otherwise PostgreSQL looks for an address through one of these, in all of
+-- a workspace that it believes to be small, such as during its first import.
+CREATE INDEX identities_of_contact ON identities (contact_id, workspace_id);
+CREATE INDEX identities_of_company ON identities (company_id, workspace_id);
 
 -- Phone numbers. Several records can have the same one, so it only suggests that they are one.
 CREATE TABLE phones (

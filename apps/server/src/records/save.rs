@@ -968,6 +968,32 @@ fn identity_of(kind: &'static dyn Kind, field: &str, value: &Value) -> Option<Id
     of.identity(&field, &value?)
 }
 
+/// Which record has each of these now, if any.
+async fn holding(
+    write: &mut Write,
+    workspace: Uuid,
+    wanted: impl IntoIterator<Item = Identity>,
+) -> Result<Vec<(Identity, String, Uuid)>, Failure> {
+    let (types, keys): (Vec<_>, Vec<_>) = wanted.into_iter().unzip();
+    // One after the other by the index. As a plain join PostgreSQL can read all of a workspace.
+    let rows = sqlx::query!(
+        r#"SELECT asked.type AS "type!", asked.key AS "key!", i.kind, i.record_id
+        FROM unnest($2::text[], $3::text[]) AS asked (type, key)
+        CROSS JOIN LATERAL (SELECT kind, record_id FROM identities
+            WHERE workspace_id = $1 AND type = asked.type AND key = asked.key AND NOT trashed
+            LIMIT 1) i"#,
+        workspace,
+        &types,
+        &keys,
+    )
+    .fetch_all(write.db())
+    .await?;
+    let rows = rows.into_iter();
+    Ok(rows
+        .map(|row| ((row.r#type, row.key), row.kind, row.record_id))
+        .collect())
+}
+
 /// Who has each of these now, with their names.
 async fn who_has(
     write: &mut Write,
@@ -975,27 +1001,12 @@ async fn who_has(
     kinds: Kinds,
     wanted: Vec<Identity>,
 ) -> Result<HashMap<Identity, Holder>, Failure> {
-    let (types, keys): (Vec<_>, Vec<_>) = wanted.into_iter().unzip();
-    let rows = sqlx::query!(
-        "SELECT i.type, i.key, i.kind, i.record_id FROM identities i
-        JOIN unnest($2::text[], $3::text[]) AS asked (type, key)
-            ON i.type = asked.type AND i.key = asked.key
-        WHERE i.workspace_id = $1 AND NOT i.trashed",
-        workspace,
-        &types,
-        &keys,
-    )
-    .fetch_all(write.db())
-    .await?;
+    let rows = holding(write, workspace, wanted).await?;
     let mut all: Vec<_> = rows
         .into_iter()
-        .map(|row| {
-            let has = Holder {
-                kind: row.kind,
-                id: row.record_id,
-                name: String::new(),
-            };
-            ((row.r#type, row.key), has)
+        .map(|(identity, kind, id)| {
+            let name = String::new();
+            (identity, Holder { kind, id, name })
         })
         .collect();
     name(write, workspace, kinds, all.iter_mut().map(|(_, has)| has)).await?;
@@ -1140,24 +1151,10 @@ async fn holders(
     if free.len() == claims.len() {
         return Ok(holders);
     }
-    let (types, keys): (Vec<_>, Vec<_>) = claims.into_iter().unzip();
     // Again a statement after the one that waited.
-    let rows = sqlx::query!(
-        "SELECT i.type, i.key, i.kind, i.record_id FROM identities i
-        JOIN unnest($2::text[], $3::text[]) AS asked (type, key)
-            ON i.type = asked.type AND i.key = asked.key
-        WHERE i.workspace_id = $1 AND NOT i.trashed",
-        workspace,
-        &types,
-        &keys,
-    )
-    .fetch_all(write.db())
-    .await?;
-    for row in rows {
-        let identity = (row.r#type, row.key);
-        if !free.contains(&identity) {
-            holders.insert(identity, Some((row.kind, row.record_id)));
-        }
+    let taken = claims.into_iter().filter(|claim| !free.contains(claim));
+    for (identity, kind, id) in holding(write, workspace, taken).await? {
+        holders.insert(identity, Some((kind, id)));
     }
     Ok(holders)
 }

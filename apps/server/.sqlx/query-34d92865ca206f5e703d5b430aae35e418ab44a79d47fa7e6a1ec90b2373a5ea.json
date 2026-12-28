@@ -1,29 +1,19 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT i.type, i.key, i.kind, i.record_id FROM identities i\n        JOIN unnest($2::text[], $3::text[]) AS asked (type, key)\n            ON i.type = asked.type AND i.key = asked.key\n        WHERE i.workspace_id = $1 AND NOT i.trashed",
+  "query": "SELECT asked.type AS \"type!\", asked.key AS \"key!\", i.kind, i.record_id\n        FROM unnest($2::text[], $3::text[]) AS asked (type, key)\n        CROSS JOIN LATERAL (SELECT kind, record_id FROM identities\n            WHERE workspace_id = $1 AND type = asked.type AND key = asked.key AND NOT trashed\n            LIMIT 1) i",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "type",
+        "name": "type!",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "identities",
-            "name": "type"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 1,
-        "name": "key",
+        "name": "key!",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "identities",
-            "name": "key"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 2,
@@ -56,11 +46,11 @@
       ]
     },
     "nullable": [
-      false,
-      false,
+      null,
+      null,
       false,
       false
     ]
   },
-  "hash": "d7c6ad15666ae57c74134e5de81c115b91e053a5a5b926789f5de6d931d93b2c"
+  "hash": "34d92865ca206f5e703d5b430aae35e418ab44a79d47fa7e6a1ec90b2373a5ea"
 }

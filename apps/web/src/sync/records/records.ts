@@ -301,6 +301,7 @@ export function createRecords(
     type: edits.type,
     leave: edits.leave,
     finish: edits.finish,
+    settled: edits.settled,
     set: edits.set,
     cancel: edits.cancel,
     keepMine: edits.keepMine,

@@ -37,7 +37,7 @@ const line = { type: "text", longest: 200, lines: false } as const;
 /** Some of the fields of a contact, as the server describes them. */
 const fields: Field[] = [
   { ...about("first_name", "First name"), ...line },
-  { ...about("last_name", "Last name"), ...line },
+  { ...about("last_name", "Last name"), ...line, needed: true },
   { ...about("emails", "Email addresses"), type: "email", most: 20 },
   { ...about("main_email", "Main email address"), type: "main", of: "emails" },
   {
@@ -1226,6 +1226,33 @@ test("a refused edit names nobody who was erased, and no trash that they left", 
   expect(cell).toMatchObject({ state: "refused", problem: "taken" });
   expect(cell.has).toBeUndefined();
   expect(p.records.cell(p.at("id-2"))).toMatchObject({ text: "Cy Typed", problem: "missing" });
+});
+
+test("a name that somebody emptied is there again", async () => {
+  const p = page();
+  await p.open();
+  await p.edit("id-0", "last_name", " ");
+  expect(p.records.cell(p.at("id-0", "last_name"))).toEqual({ text: "King", saved: "King" });
+  expect(p.asked.save).toEqual([]);
+});
+
+test("what the trash refused is saved once somebody brings the record back", async () => {
+  const p = page();
+  await p.open();
+  p.records.show(["id-2"]);
+  await settled();
+  p.records.deleteAll([{ kind: "contact", id: "id-2" }], "contacts");
+  await wait(0);
+  await p.news();
+  p.refuse({ problem: "trashed" });
+  await p.edit("id-2", "main_email", "cy@typed.example");
+  expect(p.records.cell(p.at("id-2", "main_email")).problem).toBe("trashed");
+  p.refuse(undefined);
+  p.records.restore({ kind: "contact", id: "id-2" });
+  await wait(0);
+  await p.news();
+  expect(p.records.cell(p.at("id-2", "main_email")).state).toBeUndefined();
+  expect(p.saved("id-2")?.main_email).toBe("cy@typed.example");
 });
 
 test("a job title stays with its person when the record or its company is gone", async () => {

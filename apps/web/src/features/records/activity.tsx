@@ -70,10 +70,10 @@ export function Activity({ about, empty }: { about: About; empty: string }) {
         Loading…
       </p>
     );
-  // A line that only took another one back is no news: that one says it.
-  const rows = about.kind
-    ? folded(known.filter(({ undoes }) => !undoes))
-    : known.map((one) => [one]);
+  // A line that only took back another one in here is no news: that one says it.
+  const saysIt = ({ undoes }: Change) =>
+    known.some(({ id, ...one }) => id === undoes && !one.undoes);
+  const rows = about.kind ? folded(known.filter((one) => !saysIt(one))) : known.map((one) => [one]);
   if (!rows.length && !hasMore) return <p className="py-(--space-3) text-text-2">{empty}</p>;
   const dayAt = (at: number) => rows[at]?.[0] && headOf(rows[at][0].at);
   return (

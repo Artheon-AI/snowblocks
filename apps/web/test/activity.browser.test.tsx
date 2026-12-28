@@ -172,6 +172,24 @@ it("says what was undone, by whom, and leaves out the line that undid it", async
     ]);
 });
 
+it("shows an undo whose own change is not in here, and one that took back an undo", async () => {
+  const p = await open(
+    apart([
+      did([["status", "p", "c"]], { undoes: "1" }),
+      did([["status", "c", "p"]], { undoes: "2", in_force: false }),
+      did([["status", "p", "c"]]),
+      did([["location", "Turku", "Oslo"]], { undoes: "older" }),
+    ]),
+  );
+  await expect
+    .poll(p.says)
+    .toEqual([
+      "Nora Berg (nora) took back changing the status from Customer to Prospect",
+      "Nora Berg (nora) changed the status from Prospect to Customer",
+      "Nora Berg (nora) took back changing the location from Oslo to Turku",
+    ]);
+});
+
 it("folds many changes of one save, and the whole of a long text", async () => {
   const text = `${"Long ".repeat(30)}\nand its end`;
   await open([

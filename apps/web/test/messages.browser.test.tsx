@@ -1,7 +1,7 @@
 import { Toast } from "@base-ui/react/toast";
 import { createClientWith } from "@snowblocks/api-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ComponentProps } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -19,7 +19,9 @@ const about = { needed: false, made: false, operators: [] };
 const fields: Field[] = [
   { field: "location", name: "Location", ...about, type: "text", longest: 200, lines: false },
   { field: "emails", name: "Email addresses", ...about, type: "email", most: 20 },
+  { field: "companies", name: "Companies", ...about, type: "link", kind: "company", most: 20 },
 ];
+const berg = { kind: "company", id: "berg", version: 1, name: "Berg" };
 const [ada, other] = [
   { kind: "contact", id: "ada", version: 1, name: "Ada Holm" },
   { kind: "contact", id: "other", version: 1, name: "Other Ida" },
@@ -33,6 +35,20 @@ const nothing = () => {};
 const search = () => {
   searches++;
 };
+/** Whoever looks at another page and comes back. */
+let show: (isShown: boolean) => void;
+function Page() {
+  const [isShown, set] = useState(true);
+  useEffect(() => void (show = set), []);
+  return (
+    isShown && (
+      <Toast.Provider>
+        <Keys />
+        <Messages />
+      </Toast.Provider>
+    )
+  );
+}
 const Keys = () => {
   useUndoKey(useUndoLast());
   useShortcuts({ off: false, search, settings: nothing, step: nothing, home: nothing });
@@ -55,7 +71,7 @@ async function open(undone: Partial<Undone> = {}, taken: object[] = []) {
         erase: nothing,
       },
       save: () => Promise.resolve({ version: 2, revision: 2, mark: "two" }),
-      read: () => Promise.resolve({ ...point, records: [ada, other, ...others], ...nobody }),
+      read: () => Promise.resolve({ ...point, records: [ada, other, berg, ...others], ...nobody }),
       fields: () => Promise.resolve(fields),
       move: () => Promise.resolve({ ...point, mark: "moved", taken: taken as never }),
       undo: (undo) => {
@@ -78,10 +94,7 @@ async function open(undone: Partial<Undone> = {}, taken: object[] = []) {
   await render(
     <QueryClientProvider client={new QueryClient()}>
       <RecordsProvider {...{ people, canEdit: true }} records={engine} open={() => {}}>
-        <Toast.Provider>
-          <Keys />
-          <Messages />
-        </Toast.Provider>
+        <Page />
       </RecordsProvider>
     </QueryClientProvider>,
   );
@@ -170,6 +183,17 @@ it("says how much of a run stayed, and stays until somebody read it", async () =
   const records = await open(undone);
   records.undo("run", { did: "run", changes: 340 });
   await says("Took back 340 changes, but 2 values stayed as they were.");
+});
+
+it("says that a job title stayed, and not the company", async () => {
+  const at = (job_title?: string) => ({ id: "berg", ...(job_title && { job_title }) });
+  const one = { kind: "contact", id: "ada", field: "companies", because: "changed" } as const;
+  const title = { ...one, now: at("CTO"), want: at("CEO") };
+  const records = await open({ records: 0, stayed: [title], stayed_count: 1 });
+  records.undo("change", { did: "changed", ...ada! });
+  await says(
+    "The job title of Ada Holm at Berg stayed CTO. The undo wanted CEO. It changed since.",
+  );
 });
 
 it("tells records that stayed from values that did", async () => {

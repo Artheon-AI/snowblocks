@@ -1,4 +1,4 @@
-import { textOf } from "@/sync/records/columns";
+import { textOf, titleOf } from "@/sync/records/columns";
 import type { Stayed, Undone } from "@/sync/records/types";
 import { useFields } from "@/sync/records/use-records";
 import { small } from "./changes";
@@ -22,9 +22,18 @@ export function StayedValue({ one }: { one: Stayed }) {
   const said = (value: unknown) => <Said part={{ is }} text={textOf(value)} />;
   // One of several that is not there has no other value in its place.
   const isGone = is.most && !main && now == null;
+  // They are still there, as something else than the undo wanted.
+  const isTitle = is.type === "link" && now != null && textOf(now) === textOf(want);
+  const title = (value: unknown, none: string) =>
+    titleOf(value) ? <span className="wrap-anywhere text-foreground">{titleOf(value)}</span> : none;
   return (
     <>
-      {isGone ? (
+      {isTitle ? (
+        <>
+          The job title of {it} at {said(now)} stayed {title(now, "empty")}. The undo wanted{" "}
+          {title(want, "it empty")}.
+        </>
+      ) : isGone ? (
         <>
           The {what} {said(want)} of {it} did not come back.
         </>

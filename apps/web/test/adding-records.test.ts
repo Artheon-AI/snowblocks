@@ -16,6 +16,8 @@ test("the first line is a name or an address", () => {
   expect(asked("contact", draft({ who: "ada@berg.example", email: "ADA@lind.example" }))).toEqual({
     ...{ first_name: "Ada", emails: ["ADA@lind.example", "ada@berg.example"] },
   });
+  const twice = asked("contact", draft({ who: "ada@berg.example", email: "ADA@berg.example" }));
+  expect(twice["emails"]).toEqual(["ADA@berg.example"]);
   expect(asked("contact", draft({ who: "Ines Castell <info@berg.example>" }))).toEqual({
     ...{ first_name: "Ines", last_name: "Castell", emails: ["info@berg.example"] },
   });

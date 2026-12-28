@@ -199,7 +199,10 @@ function Heading({
       role="columnheader"
       data-column=""
       aria-colindex={place + (hasLead ? 2 : 1)}
-      aria-sort={sorted ? (sorted.descending ? "descending" : "ascending") : undefined}
+      // Only the first one of several can say so here. The line below the table names them all.
+      aria-sort={
+        sorted && sorted === sort[0] ? (sorted.descending ? "descending" : "ascending") : undefined
+      }
       className={cn(
         "group/head relative flex min-w-0",
         isName && "sticky left-(--lead) z-10 border-r border-hair bg-panel",

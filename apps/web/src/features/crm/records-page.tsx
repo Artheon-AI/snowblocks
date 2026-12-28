@@ -5,15 +5,23 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Centred } from "@/components/centred";
 import { MenuItem, menuSurface } from "@/components/menu";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { useSay } from "@/features/records/messages";
 import { useSource } from "@/features/records/source";
 import { ColumnsButton } from "@/features/records/table/columns";
 import {
   conditionsOf,
+  MOST,
   valuesOf,
   type Condition,
   type Filter,
 } from "@/features/records/table/condition";
-import { askedOf, FilterButton, filterFor, Filters } from "@/features/records/table/filter";
+import {
+  askedOf,
+  FilterButton,
+  filterFor,
+  Filters,
+  tooMany,
+} from "@/features/records/table/filter";
 import type { Shown, TableLayout } from "@/features/records/table/layout";
 import { Lines } from "@/features/records/table/lines";
 import { RecordTable } from "@/features/records/table/record-table";
@@ -98,6 +106,7 @@ function Known({
 }: Props) {
   const { records, canEdit, open } = useSource();
   const { add, follow } = useCrm();
+  const say = useSay();
   const isNarrow = useNarrow();
   const { one, many } = recordKinds[kind];
   const columnOf = (column: string) => records.column({ kind, column });
@@ -173,13 +182,14 @@ function Known({
   const filterButton = useRef<HTMLButtonElement>(null);
   const toFilter = () => setTimeout(() => filterButton.current?.focus());
   function addFilter(filter: Filter, isFinished: boolean) {
+    if (filters.length >= MOST) return say(tooMany);
     setFresh(isFinished ? undefined : filter.id);
     ask({ filters: [...filters, filter] });
   }
   useKeys({ n: addOne, "/": () => choose(true) });
   useFind(() => openSearch({}));
-  // What was not saved in the other table waits there.
-  const needing = useNeeding(records).filter((at) => at.kind === kind);
+  // Also those of the other kind, which somebody opened over this table.
+  const needing = useNeeding(records);
   const shared = { ...{ kind, many, query, rows, columns, sort, start, leave } };
   const remove = (some: string[]) => {
     records.deleteAll(
@@ -265,10 +275,11 @@ function Known({
       <NotSaved
         needing={needing}
         openerOf={(at) => {
-          // On a phone a cell is changed on the page of its record. That has no line for the main
+          // On a phone, and in the other table, a cell is changed at its record. That has no line for the main
           // one of several, and there is none for a record that was erased.
           const isThere = records.column(at)!.main !== at.column && !records.isMissing(at.id);
-          if (isNarrow) return isThere ? () => open(kind, at.id) : undefined;
+          if (isNarrow || at.kind !== kind)
+            return isThere ? () => open(at.kind as RecordKind, at.id) : undefined;
           const column = columnFor(at);
           if (ids.includes(at.id) && columns.some(({ name }) => name === column))
             return () => goTo({ ...at, column });

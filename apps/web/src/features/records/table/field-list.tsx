@@ -18,6 +18,7 @@ import { useState } from "react";
 import { useSource } from "@/features/records/source";
 import { isStatus } from "@/features/records/value";
 import type { FieldType } from "@/sync/records/types";
+import { LONGEST } from "./condition";
 
 const icons: Partial<Record<FieldType["type"], LucideIcon>> = {
   ...{ number: Hash, date: CalendarDays, moment: CalendarDays, choice: Tag, person: UserRound },
@@ -85,6 +86,7 @@ export function FieldList({
         autoFocus
         aria-label={search}
         placeholder={search}
+        maxLength={LONGEST}
         className="mb-1 h-(--ctl-sm) shrink-0 rounded-md bg-(--wash) px-2 text-base outline-none placeholder:text-text-3 max-sm:h-11 sm:text-[length:inherit]"
       />
       <Combobox.Empty className="py-4 text-center text-text-2 empty:hidden">

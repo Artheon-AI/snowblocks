@@ -28,6 +28,18 @@ test("a day is read however somebody writes it", () => {
     expect([text, readDay(text, now)]).toEqual([text, undefined]);
 });
 
+test("a week goes from Monday to Sunday", () => {
+  for (const [text, now, day] of [
+    // A Sunday, and the Monday after it.
+    ["next week", "2026-12-27", "2026-12-28"],
+    ["next Monday", "2026-12-27", "2026-12-28"],
+    ["next week", "2026-12-28", "2027-01-04"],
+    ["Sunday", "2026-12-28", "2027-01-03"],
+    ["next Sunday", "2026-12-28", "2027-01-10"],
+  ] as const)
+    expect([text, readDay(text, now)]).toEqual([text, day]);
+});
+
 test("a day is called as somebody says it", () => {
   const called = (day: string) => dayLabel(day, now);
   expect(

@@ -16,6 +16,7 @@ import {
   isBlank,
   LONGEST,
   MOST,
+  MOST_VALUES,
   newFilter,
   operatorsOf,
   periods,
@@ -41,6 +42,9 @@ export function filterFor(records: RecordsOfPage, kind: string, name: string) {
   const operators = operatorsIn(records, kind, column);
   return operators.length ? newFilter(column, operators) : undefined;
 }
+
+/** Why there is no other condition. */
+export const tooMany = `A list has at most ${String(MOST)} conditions`;
 
 /** Lists the fields. Whoever chooses one is asked for the value. */
 export function FilterButton({
@@ -81,7 +85,7 @@ export function FilterButton({
         aria-label="Filter"
         aria-keyshortcuts="/"
         disabled={isFull}
-        title={isFull ? `A list has at most ${String(MOST)} conditions` : "Filter  /"}
+        title={isFull ? tooMany : "Filter  /"}
         className={cn(
           buttonVariants({ variant: "tool", size: "sm" }),
           "px-2 @max-lg/page:w-(--ctl-sm) @max-lg/page:px-0! max-sm:h-11! max-sm:w-[34px]!",
@@ -323,7 +327,13 @@ function Wanted({
   if (is === "empty" || is === "filled") return null;
   if (is === "is" || is === "is_not")
     return (
-      <PickMany {...{ label }} is={type} value={Array.isArray(value) ? value : no} pick={change} />
+      <PickMany
+        {...{ label }}
+        is={type}
+        value={Array.isArray(value) ? value : no}
+        most={MOST_VALUES}
+        pick={change}
+      />
     );
   if (is === "during")
     return (

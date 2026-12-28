@@ -17,6 +17,8 @@ export type Filter = {
 };
 /** The most conditions that one list can have. */
 export const MOST = 20;
+/** The most values that one condition can have. */
+export const MOST_VALUES = 100;
 /** The longest text that a list can be asked for. */
 export const LONGEST = 200;
 

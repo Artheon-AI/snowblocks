@@ -62,9 +62,12 @@ export function readDay(text: string, now = today()): Day | undefined {
     .replace(/^(by|on|due|until)\s+/, "");
   const [thisYear, thisMonth] = now.split("-").map(Number) as [number, number];
   const at = (days: number) => addDays(now, days);
-  /** The next one of these. "Next Friday" on a Wednesday is the one after this Friday. */
-  function nextWeekday(place: number, isLater: boolean) {
-    const own = new Date(timeOf(now)).getUTCDay();
+  /**
+   * The next one of these. "Next Friday" on a Wednesday is the one after this Friday, as that is
+   * still in this week. A week begins on Monday.
+   */
+  function nextWeekday(day: number, isLater: boolean) {
+    const [place, own] = [(day + 6) % 7, placeInWeek(now)];
     const ahead = (place - own + 7) % 7 || 7;
     return at(isLater && place > own ? ahead + 7 : ahead);
   }
@@ -83,7 +86,7 @@ export function readDay(text: string, now = today()): Day | undefined {
   if (said === "this week" || /^end of (the |this )?week$/.test(said)) return nextWeekday(5, false);
   if (/^end of (the |this )?month$/.test(said))
     return addDays(made(thisYear, thisMonth + 1, 1), -1);
-  if (said === "next week") return nextWeekday(1, true);
+  if (said === "next week") return nextWeekday(1, false);
   if (said === "next month") return made(thisYear, thisMonth + 1, 1);
   const inNext = /^([a-z]{3,9}) next week$/.exec(said);
   if (inNext) {

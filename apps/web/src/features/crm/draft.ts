@@ -74,8 +74,10 @@ export function asked(kind: RecordKind, draft: Draft): Record<string, unknown> {
     for (const { field, want } of contacts.columns!["name"]!.edit({} as RecordData, read.name))
       all[field] = want;
   // What was typed in its own field is the main one.
-  const emails = [draft.email.trim(), read?.email ?? ""].filter(Boolean);
-  if (emails.length) all["emails"] = [...new Set(emails)];
+  const [first, second] = [draft.email.trim(), read?.email ?? ""].filter(Boolean);
+  // Letter case makes no other address.
+  const isOther = second?.toLowerCase() !== first?.toLowerCase();
+  if (first) all["emails"] = [first, ...(second && isOther ? [second] : [])];
   if (draft.phone.trim()) all["phones"] = [draft.phone.trim()];
   if (draft.company !== undefined)
     all["companies"] = draft.company ? [linkTo(draft.company, draft)] : [];

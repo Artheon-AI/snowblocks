@@ -19,8 +19,8 @@ export type Listed = {
 export function plainQuery({ kind, sort, where, search, shown, trash }: Query): Query {
   const text = search?.trim();
   const by = (sort ?? []).map(({ field, descending }) => ({ field, descending: !!descending }));
-  // Whatever stands behind the name never counts, and by name is how it is without an order.
-  const isByName = by[0]?.field === "name" && !by[0].descending;
+  // By name alone is how it is without an order. Several can have the same one, or none.
+  const isByName = by.length === 1 && by[0]!.field === "name" && !by[0]!.descending;
   return {
     kind,
     ...(by.length && !isByName && { sort: by }),

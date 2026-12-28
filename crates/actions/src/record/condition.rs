@@ -174,10 +174,14 @@ impl Condition {
     }
 }
 
-/// Without the quotes that somebody put around it.
+/// Without the quotes that somebody put around it. Those of `"A" or "B"` belong to two names.
 fn plain(value: &str) -> &str {
     let mut quotes = ['"', '\''].into_iter();
-    let inside = quotes.find_map(|quote| value.strip_prefix(quote)?.strip_suffix(quote));
+    let inside = quotes.find_map(|quote| {
+        let inside = value.strip_prefix(quote)?.strip_suffix(quote)?;
+        let several = [format!("{quote} or "), format!(" or {quote}")];
+        (!several.iter().any(|one| inside.contains(one))).then_some(inside)
+    });
     inside.unwrap_or(value)
 }
 
@@ -449,6 +453,8 @@ mod tests {
         assert!(or_empty);
         assert_eq!(several(&value), Some(vec![json!("Customer"), json!("Old")]));
         assert_eq!(several(&json!("Customer")), None);
+        let (value, _) = read("status is \"In talks\" or \"Old\"");
+        assert_eq!(several(&value), Some(vec![json!("In talks"), json!("Old")]));
     }
 
     #[test]

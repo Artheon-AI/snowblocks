@@ -816,6 +816,9 @@ test("lists with different queries live beside each other, and the same one is t
   const same = { sort: [{ field: "name" }], where: [], search: " " };
   expect(p.records.list({ kind, ...same })).toBe(p.list);
   expect(p.records.list({ kind, search: "long" })).toBe(long);
+  // Several have the same name, and what comes behind it counts among them.
+  const both = { sort: [{ field: "name" }, { field: "last_name" }] };
+  expect(p.records.list({ kind, ...both })).not.toBe(p.list);
   expect(p.queries.slice(0, 2)).toEqual([
     { kind },
     { kind, sort: [{ field: "name", descending: true }] },

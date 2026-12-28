@@ -5,7 +5,7 @@ What a block has to do so that everyone sees the same and no business sees anoth
 ## The rules
 
 1. **PostgreSQL decides.** A page shows its own change at once, but only the instance says that it is saved. Nothing on a device counts as saved, and there is no work offline.
-2. **Every answer is one statement.** The session, the membership, the role, the position and the data come from the same snapshot. A check in one query and a read in the next can disagree.
+2. **Every answer is from one snapshot.** The session, the membership, the role, the position and the data come from it. A check in one query and a read in the next can disagree. So an answer is one statement, or a transaction that only reads and is `REPEATABLE READ`, as a list of records is.
 3. **A position has a place in one history.** Each change to a workspace takes the next position and gets a random mark. A page names the points it relies on, so it can tell a gap from a silence and a restored database from its own.
 4. **What a reader may not see is counted and never described.** Someone else's rail takes a position, and the reader learns only that nothing there is for them. So does a change to someone else's personal block.
 5. **An access that ended takes everything with it:** what is on screen, in memory, in unfinished work and on the device. Someone who comes back is a new member and starts with nothing.

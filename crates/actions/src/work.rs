@@ -73,10 +73,6 @@ impl<'a> Work<'a> {
         self.given.get(name).is_some_and(|value| *value == true)
     }
 
-    pub fn number(&self, name: &str) -> Option<u64> {
-        self.given.get(name).and_then(Value::as_u64)
-    }
-
     /// What was sent last, with IDs in place of names.
     pub const fn sent(&self) -> &Values {
         &self.sent

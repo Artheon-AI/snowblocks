@@ -9556,6 +9556,10 @@
             "type": "string",
             "description": "Such as `contact`."
           },
+          "trash": {
+            "type": "boolean",
+            "description": "Whether to list the trash, with the last one first, and not what is outside of it."
+          },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
           }

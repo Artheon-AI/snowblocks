@@ -2345,6 +2345,8 @@ export interface components {
             cursor?: string | null;
             /** @description Such as `contact`. */
             kind: string;
+            /** @description Whether to list the trash, with the last one first, and not what is outside of it. */
+            trash?: boolean;
             workspace: components["schemas"]["WorkspaceContext"];
         };
         LoadedPicture: {

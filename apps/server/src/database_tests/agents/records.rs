@@ -429,6 +429,13 @@ async fn a_person_and_an_agent_delete_records() {
     assert_eq!(refused["message"], message);
     let list = typed(&["record", "list", "contact"]).await;
     assert_eq!(list["count"], 0);
+    let trash = typed(&["record", "list", "contact", "--trash"]).await;
+    assert_eq!(trash["records"][0]["id"], id, "{trash}");
+    let (listed, _) = tool("record_list", json!({ "kind": "contact", "trash": true })).await;
+    assert_eq!(
+        listed["records"][0]["trashed_at"],
+        trash["records"][0]["trashed_at"]
+    );
     let nowhere = json!({ "records": [id, "00000000-0000-4000-8000-000000000001"] });
     let (refused, _) = tool("record_remove", nowhere).await;
     assert_eq!(refused["error"], "no_record");

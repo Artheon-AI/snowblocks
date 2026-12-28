@@ -7,7 +7,7 @@ use crate::lookup::one;
 use crate::outcome::{Outcome, Problem};
 use crate::person::called;
 use crate::text;
-use crate::work::Work;
+use crate::work::{MEMBERS, Work};
 
 const MANAGERS: &str = "The Owner can change and remove everyone else in a workspace. Admins can \
                         do that with Editors and Viewers.";
@@ -38,7 +38,7 @@ pub const LIST: Action = Action {
     in_workspace: true,
     operations: &["listMembers"],
     effect: Effect::Reads,
-    who: "Only the Owner and Admins of a workspace can see who is in it.",
+    who: MEMBERS,
     look: None,
     run: Run::Everywhere(|work| Box::pin(list(work))),
 };

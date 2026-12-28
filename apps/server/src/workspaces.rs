@@ -6,6 +6,7 @@ mod invitations;
 mod members;
 mod name;
 mod ownership;
+mod settings;
 
 pub use directory::{CreateWorkspace, Workspace};
 pub use invitations::{AcceptInvitation, CreateInvitation, JoinWithInvitation, Joined};
@@ -14,8 +15,10 @@ pub use ownership::{EndWorkspace, TransferOwnership};
 pub(crate) use self::http::{credential_routes, owner_routes, routes};
 #[cfg(test)]
 pub(crate) use self::{
+    directory::{create, open},
     invitations::{accept, create as invite, join, replace, revoke},
-    members::{change_role, remove},
+    members::{change_role, list as members, remove},
     name::rename,
     ownership::{delete, leave, transfer},
+    settings::change as change_settings,
 };

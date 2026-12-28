@@ -40,6 +40,7 @@ mod browser;
 mod choice;
 mod client;
 mod commands;
+mod crm;
 mod instance;
 mod instances;
 mod invite;

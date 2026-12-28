@@ -1,10 +1,16 @@
-//! The CRM: the kinds of records that it has. `src/records` saves and lists them.
+//! The CRM: the kinds of records that it has, and its settings. `src/records` saves and lists the
+//! records.
 mod companies;
 mod contacts;
+mod http;
+mod settings;
 
 use serde_json::Value;
 use uuid::Uuid;
 
+pub(crate) use self::http::routes;
+#[cfg(test)]
+pub(crate) use self::settings::{change as change_settings, read as settings};
 use crate::platform::Failure;
 use crate::records::{Cursor, Description, Kinds, LONGEST_TEXT, Listed, Start, Type};
 
@@ -28,6 +34,7 @@ const ADDED_WITH: Description =
     Description::new("added_with", "Added with", Type::line(LONGEST_TEXT))
         .starts(Start::Agent)
         .made();
+
 /// The name and the ID that the rows of a list come after. Before the first one there is no name
 /// that is smaller than any other, except the empty one.
 fn start(from: Option<&Cursor>) -> Result<(&str, Uuid), Failure> {

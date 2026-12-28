@@ -149,27 +149,30 @@ export function SearchWindow({
           ],
     ),
     ...(list.blocks ? [command(addTitle(current.role), "Put apps on the rail", Plus, add)] : []),
-    ...(["You", "Workspace", "Snowblocks instance"] as const).map((scope) =>
+    ...(["You", "Workspace", "CRM", "Snowblocks instance"] as const).map((scope) =>
       command(
         scope === "You" ? "Personal settings" : scope + " settings",
         scope === "You"
           ? "Theme, password and active sessions"
           : scope === "Workspace"
-            ? "Workspace name and your role"
-            : switcher.canCreate
-              ? "Address, accounts and new workspaces"
-              : "Address and your account",
+            ? "Name, time zone, currency and your role"
+            : scope === "CRM"
+              ? "What a new contact creates"
+              : switcher.canCreate
+                ? "Address, accounts and new workspaces"
+                : "Address and your account",
         scopes[scope],
         () => settings(scope),
       ),
     ),
-    ...(managesTeam(current.role)
-      ? [
-          command("Team settings", "Members, their roles and invitations", UsersRound, () =>
-            settings("Workspace"),
-          ),
-        ]
-      : []),
+    command(
+      "Team settings",
+      managesTeam(current.role)
+        ? "Members, their roles and invitations"
+        : "Members and their roles",
+      UsersRound,
+      () => settings("Workspace"),
+    ),
     command("Join a workspace", "Use an invitation link you were sent", Link2, switcher.join),
     ...(switcher.canCreate
       ? [command("New workspace", "Start another workspace here", Plus, switcher.create)]

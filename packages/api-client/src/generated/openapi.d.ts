@@ -542,8 +542,8 @@ export interface paths {
         put?: never;
         /**
          * Loads a picture that the person may see.
-         * @description That is their own photo, the picture of a workspace they belong to, and as Owner or Admin the
-         *     photos of its members.
+         * @description That is their own photo, the picture of a workspace they belong to, and the photos of its
+         *     members.
          */
         post: operations["loadPicture"];
         delete?: never;
@@ -909,6 +909,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/crm/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Shows the settings of the CRM to every member of the workspace. */
+        post: operations["getCrmSettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/crm/settings/change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Changes the settings of the CRM, for the Owner and Admins. */
+        post: operations["changeCrmSettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/delete": {
         parameters: {
             query?: never;
@@ -1037,7 +1071,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Lists who belongs to a workspace, for its Owner and Admins. */
+        /** Lists who belongs to a workspace, for every member of it. */
         post: operations["listMembers"];
         delete?: never;
         options?: never;
@@ -1130,6 +1164,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/records/fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Describes the fields that the records of one kind have, ours and those of the team. */
+        post: operations["describeFields"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/records/history": {
         parameters: {
             query?: never;
@@ -1215,6 +1266,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/records/similar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finds records that may be the same as a new one or as these, and says why. */
+        post: operations["findSimilar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/rename": {
         parameters: {
             query?: never;
@@ -1226,6 +1294,23 @@ export interface paths {
         put?: never;
         /** Renames a workspace for everyone in it. */
         post: operations["renameWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Changes the time zone and the currency of a workspace, for its Owner and Admins. */
+        post: operations["changeWorkspaceSettings"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1478,8 +1563,8 @@ export interface components {
             mark: string;
             /**
              * @description Another value than before means that the list of this reader's workspaces changed,
-             *     or who is in the team or invited, if they may see that. They then read them
-             *     again. It says nothing else, and nothing at all to someone who may not see a team.
+             *     or who is in this one, or who is invited to it, if they may see that. They then
+             *     read them again. It says nothing else.
              */
             people: string;
             /** Format: int64 */
@@ -1529,6 +1614,10 @@ export interface components {
             /** @description The administrator's own password. */
             password: string;
         };
+        ChangeCrmSettings: {
+            creates_companies: boolean;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         ChangeEmail: {
             actor: components["schemas"]["AccountContext"];
             email: string;
@@ -1560,6 +1649,13 @@ export interface components {
             /** @description The member to change, not the person asking. */
             membership_id: string;
             to: components["schemas"]["Role"];
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
+        ChangeSettings: {
+            /** @description What the person saw. */
+            from: components["schemas"]["Settings"];
+            /** @description What they want. Whatever is the same as in `from` stays as it is saved. */
+            to: components["schemas"]["Settings"];
             workspace: components["schemas"]["WorkspaceContext"];
         };
         ChangedRecord: {
@@ -1655,6 +1751,17 @@ export interface components {
             creation_id: string;
             first_setup: boolean;
             name: string;
+            /** @description Where the person is. Without one, or if the server does not know it, it is `UTC`. */
+            time_zone?: string | null;
+        };
+        CrmSettings: {
+            /** @description Whether a new contact brings the company of their address along, if it is not there yet. */
+            creates_companies: boolean;
+        };
+        DescribeFields: {
+            /** @description Such as `contact`. */
+            kind: string;
+            workspace: components["schemas"]["WorkspaceContext"];
         };
         Directory: {
             can_create: boolean;
@@ -1675,6 +1782,14 @@ export interface components {
         };
         DomainProof: {
             proof: string;
+        };
+        Draft: {
+            /** @description As in a save. A value that nobody finished typing says nothing yet. */
+            add: {
+                [key: string]: unknown;
+            };
+            /** @description Such as `contact`. */
+            kind: string;
         };
         EditBlock: {
             block_id: string;
@@ -1741,6 +1856,12 @@ export interface components {
             error: "invalid_destination";
         } | {
             /** @enum {string} */
+            error: "invalid_time_zone";
+        } | {
+            /** @enum {string} */
+            error: "invalid_currency";
+        } | {
+            /** @enum {string} */
             error: "app_unavailable";
         } | {
             /** @enum {string} */
@@ -1775,6 +1896,9 @@ export interface components {
         } | {
             /** @enum {string} */
             error: "name_changed";
+        } | {
+            /** @enum {string} */
+            error: "settings_changed";
         } | {
             /** @enum {string} */
             error: "layout_changed";
@@ -1898,6 +2022,85 @@ export interface components {
         } | {
             /** @enum {string} */
             error: "unavailable";
+        };
+        /** @description One thing that a record can say. */
+        FieldDescription: components["schemas"]["FieldType"] & {
+            /** @description What a record calls it, such as `first_name`. It never changes. */
+            field: string;
+            /** @description Snowblocks says it, and nobody changes it. */
+            made: boolean;
+            /** @description How many values it can have, which are then a list. None for one value. */
+            most?: number | null;
+            /** @description What people call it. */
+            name: string;
+            /** @description It cannot be empty. */
+            needed: boolean;
+        };
+        FieldDescriptions: {
+            /** @description In the order in which people read them. */
+            fields: components["schemas"]["FieldDescription"][];
+        };
+        /** @description What a field with a choice can say. */
+        FieldOption: {
+            colour: string;
+            id: string;
+            /** @description What Snowblocks knows it by, such as `customer`. */
+            means?: string | null;
+            name: string;
+        };
+        FieldType: {
+            /** @description Whether it can have several lines. */
+            lines: boolean;
+            longest: number;
+            /** @enum {string} */
+            type: "text";
+        } | {
+            /** @enum {string} */
+            type: "number";
+            /** @description Whether it is a whole number from 0. */
+            whole: boolean;
+        } | {
+            /** @enum {string} */
+            type: "date";
+        } | {
+            /** @enum {string} */
+            type: "moment";
+        } | {
+            options: components["schemas"]["FieldOption"][];
+            /** @enum {string} */
+            type: "choice";
+        } | {
+            /** @enum {string} */
+            type: "person";
+        } | {
+            /** @enum {string} */
+            type: "email";
+        } | {
+            /** @enum {string} */
+            type: "phone";
+        } | {
+            /** @enum {string} */
+            type: "profile";
+        } | {
+            /** @enum {string} */
+            type: "domain";
+        } | {
+            /** @enum {string} */
+            type: "website";
+        } | {
+            kind: string;
+            /** @enum {string} */
+            type: "link";
+        } | {
+            of: string;
+            /** @enum {string} */
+            type: "main";
+        };
+        FindSimilar: {
+            draft?: components["schemas"]["Draft"] | null;
+            /** @description Or these records, up to 100. */
+            ids?: string[] | null;
+            workspace: components["schemas"]["WorkspaceContext"];
         };
         Folder: {
             /** @description Block IDs in the member's order, never none. */
@@ -2094,7 +2297,7 @@ export interface components {
             secret: string;
         };
         Member: {
-            /** @description What a record says of its owner. It stays when they leave and join again. */
+            /** @description Who they are in every workspace. A record names its owner by it. */
             account_id: string;
             /**
              * @description Roles the person asking may give this member. Empty means they can
@@ -2103,6 +2306,7 @@ export interface components {
             assignable_roles: components["schemas"]["Role"][];
             /** @description The person asking. */
             current: boolean;
+            email: string;
             membership_id: string;
             name: string;
             password_reset?: components["schemas"]["MemberReset"] | null;
@@ -2280,6 +2484,8 @@ export interface components {
             linked: components["schemas"]["Record"][];
             /** @description Where to go on. None after the first change. */
             next?: string | null;
+            /** @description Everybody whom those values name. */
+            people: components["schemas"]["RecordPerson"][];
         };
         RecordIds: {
             /** @description Up to 10,000, in the order of the list. */
@@ -2302,6 +2508,8 @@ export interface components {
             mark: string;
             /** @description Where to go on. None after the last one. */
             next?: string | null;
+            /** @description Everybody whom the fields of the records name. */
+            people: components["schemas"]["RecordPerson"][];
             /** @description The next ones, in their order. */
             records: components["schemas"]["Record"][];
             /**
@@ -2332,6 +2540,12 @@ export interface components {
             /** Format: int64 */
             revision: number;
         };
+        /** @description Somebody whom a record names by the ID of their account. */
+        RecordPerson: components["schemas"]["Person"] & {
+            account_id: string;
+            /** @description Whether they are no member any more. */
+            left: boolean;
+        };
         RecordProblem: {
             /** @description The place of the record in the save, from 0. */
             at: number;
@@ -2353,6 +2567,8 @@ export interface components {
             /** @description The records that those link to, as they are now. */
             linked: components["schemas"]["Record"][];
             mark: string;
+            /** @description Everybody whom the fields of the records name. */
+            people: components["schemas"]["RecordPerson"][];
             /** @description Those that are there, in the order of the request. One that is missing was never here. */
             records: components["schemas"]["Record"][];
             /** Format: int64 */
@@ -2539,6 +2755,12 @@ export interface components {
             image: string;
             workspace: components["schemas"]["WorkspaceContext"];
         };
+        Settings: {
+            /** @description By its ISO code, such as `EUR`. */
+            currency: string;
+            /** @description By its name in the IANA database, such as `Europe/Prague`. */
+            time_zone: string;
+        };
         ShareBlock: {
             block_id: string;
             /** @description Chosen by the client for this one change and repeated on every retry. */
@@ -2564,6 +2786,24 @@ export interface components {
             password: string;
             /** @description The username or the email address of the account. */
             username: string;
+        };
+        Similar: {
+            /** @description The record that was asked about. None for the draft. */
+            id?: string | null;
+            /** @description Up to five, and first those that are the same for certain. */
+            records: components["schemas"]["SimilarRecord"][];
+        };
+        /**
+         * @description What they have in common.
+         * @enum {string}
+         */
+        SimilarBecause: "email" | "profile" | "domain" | "name" | "phone";
+        SimilarRecord: components["schemas"]["RecordName"] & {
+            because: components["schemas"]["SimilarBecause"][];
+        };
+        SimilarRecords: {
+            /** @description Only those that somebody is like. */
+            similar: components["schemas"]["Similar"][];
         };
         StartTerminal: {
             /** @description SHA-256 of the terminal's secret in lowercase hexadecimal. */
@@ -2640,12 +2880,16 @@ export interface components {
             updating: boolean;
         };
         Workspace: {
+            /** @description By its ISO code, such as `EUR`. */
+            currency: string;
             /** @description The account's current stay in this workspace. Rejoining issues another. */
             membership_id: string;
             name: string;
             /** @description The ID of its picture, or nothing while it has none. */
             picture?: string | null;
             role: components["schemas"]["Role"];
+            /** @description By its name in the IANA database, such as `Europe/Prague`. Its days are those of filters. */
+            time_zone: string;
             workspace_id: string;
         };
         /**
@@ -6016,6 +6260,120 @@ export interface operations {
             };
         };
     };
+    getCrmSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceContext"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrmSettings"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    changeCrmSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeCrmSettings"];
+            };
+        };
+        responses: {
+            /** @description The CRM has the requested settings. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for the Owner and Admins. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
     deleteWorkspace: {
         parameters: {
             query?: never;
@@ -6495,7 +6853,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Members, for the Owner and Admins. */
+            /** @description Everyone in the workspace, for its members. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -6884,6 +7242,73 @@ export interface operations {
             };
         };
     };
+    describeFields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DescribeFields"];
+            };
+        };
+        responses: {
+            /** @description In the order in which people read them. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldDescriptions"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The page is from an earlier version of the server. Load it again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
     recordHistory: {
         parameters: {
             query?: never;
@@ -7220,6 +7645,73 @@ export interface operations {
             };
         };
     };
+    findSimilar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FindSimilar"];
+            };
+        };
+        responses: {
+            /** @description Those that are like somebody. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimilarRecords"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The page is from an earlier version of the server. Load it again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
     renameWorkspace: {
         parameters: {
             query?: never;
@@ -7287,6 +7779,80 @@ export interface operations {
                 };
             };
             /** @description The outcome is unknown. Repeat the same operation. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    changeWorkspaceSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeSettings"];
+            };
+        };
+        responses: {
+            /** @description The workspace has the requested settings. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for the Owner and Admins. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Someone else changed one of them. Read the workspace again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
             503: {
                 headers: {
                     [name: string]: unknown;

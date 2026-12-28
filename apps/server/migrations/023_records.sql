@@ -274,6 +274,17 @@ CREATE TABLE crm_settings (
     -- Whether a new contact brings the company of their address along, if it is not there yet.
     creates_companies boolean NOT NULL DEFAULT true
 );
+CREATE TRIGGER announce AFTER INSERT OR UPDATE ON crm_settings
+    FOR EACH ROW EXECUTE FUNCTION announce('workspace_id');
+
+-- In which days a workspace filters, and in what it counts money. The server checks both.
+ALTER TABLE workspaces ADD COLUMN time_zone text NOT NULL DEFAULT 'UTC',
+    ADD COLUMN currency text NOT NULL DEFAULT 'EUR';
+DROP TRIGGER announce_name ON workspaces;
+CREATE TRIGGER announce_name AFTER UPDATE OF name, time_zone, currency ON workspaces
+    FOR EACH ROW WHEN ((OLD.name, OLD.time_zone, OLD.currency)
+        IS DISTINCT FROM (NEW.name, NEW.time_zone, NEW.currency))
+    EXECUTE FUNCTION announce_name();
 
 -- The mark of a revision. Revision 0 is a workspace without records, as with `mark_at`.
 CREATE FUNCTION record_mark(workspace uuid, wanted bigint) RETURNS text LANGUAGE sql STABLE AS $$
@@ -375,3 +386,43 @@ END
 $$;
 CREATE TRIGGER announce AFTER INSERT ON record_changes
     FOR EACH ROW EXECUTE FUNCTION announce_records();
+
+-- Every member sees who else is in the workspace, by name, address, photo and role, and its
+-- settings. Only the Owner and Admins hear of its invitations, and everyone of their own
+-- workspaces, agents and account.
+DROP FUNCTION people_mark(uuid, uuid, text);
+DROP FUNCTION people_mark_without_agents(uuid, uuid, text);
+CREATE FUNCTION people_mark(workspace uuid, reader uuid, reader_role text) RETURNS text
+LANGUAGE sql STABLE AS $$
+    SELECT md5(concat_ws('/',
+        (SELECT concat(a.instance_admin, a.name, '/', p.id)
+         FROM accounts a LEFT JOIN pictures p ON p.account_id = a.id
+         WHERE a.id = own.account_id),
+        (SELECT string_agg(concat(m.id, m.role, w.name, '/', w.time_zone, w.currency, p.id),
+            ',' ORDER BY m.id)
+         FROM memberships m JOIN workspaces w ON w.id = m.workspace_id
+         LEFT JOIN pictures p ON p.workspace_id = w.id
+         WHERE m.account_id = own.account_id),
+        coalesce((SELECT s.creates_companies FROM crm_settings s
+            WHERE s.workspace_id = workspace), true),
+        (SELECT string_agg(concat(m.id, m.role, a.name, '/', a.email, '/', p.id), ',' ORDER BY m.id)
+         FROM memberships m JOIN accounts a ON a.id = m.account_id
+         LEFT JOIN pictures p ON p.account_id = a.id
+         WHERE m.workspace_id = workspace),
+        CASE WHEN reader_role IN ('owner', 'admin') THEN
+            (SELECT string_agg(concat(i.id, invitation_state(i), maker.name, '/', joined.name),
+                ',' ORDER BY i.id)
+             FROM invitations i JOIN accounts maker ON maker.id = i.invited_by
+             LEFT JOIN accounts joined ON joined.id = i.accepted_by
+             WHERE i.workspace_id = workspace
+                AND coalesce(i.ended_at, i.expires_at)
+                    > statement_timestamp() - interval '7 days') END,
+        (SELECT string_agg(g.id::text, ',' ORDER BY g.id) FROM agents g
+         WHERE g.account_id = own.account_id)))
+    FROM (SELECT (SELECT r.account_id FROM memberships r WHERE r.id = reader)) own (account_id)
+$$;
+
+DROP TRIGGER announce_person ON accounts;
+CREATE TRIGGER announce_person AFTER UPDATE OF name, email ON accounts
+    FOR EACH ROW WHEN ((OLD.name, OLD.email) IS DISTINCT FROM (NEW.name, NEW.email))
+    EXECUTE FUNCTION announce_person();

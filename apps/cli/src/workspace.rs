@@ -44,6 +44,12 @@ pub(crate) const GROUP: Group = Group {
             renamed,
         ),
         Entry::of(
+            &shared::EDIT,
+            "Example:\n  NAME workspace edit --time-zone Europe/Prague --currency CZK",
+            &[],
+            edited,
+        ),
+        Entry::of(
             &shared::PICTURE,
             "Examples:\n  NAME workspace picture logo.png -w North\n  \
              NAME workspace picture --remove -w North",
@@ -140,7 +146,11 @@ fn listed(answer: &Value, here: &Here) -> Text {
         } else {
             ", with a picture"
         };
-        Row::new(text(&one["name"]), &format!("{role}{picture}"))
+        let (zone, currency) = (text(&one["time_zone"]), text(&one["currency"]));
+        Row::new(
+            text(&one["name"]),
+            &format!("{role}, {zone}, {currency}{picture}"),
+        )
     };
     let rows: Vec<_> = all.iter().map(row).collect();
     let list = Text::title("Your workspaces", &count).rows(&rows);
@@ -171,6 +181,17 @@ fn renamed(answer: &Value, here: &Here) -> Text {
     Text::done(&format!(
         "Renamed {} to {name} for everyone in it",
         text(was)
+    ))
+    .next(&here.command("workspace list"))
+}
+
+fn edited(answer: &Value, here: &Here) -> Text {
+    let workspace = &answer["workspace"];
+    Text::done(&format!(
+        "{} has the time zone {} and the currency {} now",
+        text(&workspace["name"]),
+        text(&workspace["time_zone"]),
+        text(&workspace["currency"])
     ))
     .next(&here.command("workspace list"))
 }

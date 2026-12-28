@@ -231,7 +231,7 @@ fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way> {
             "workspaces",
             id,
             "open" | "rename" | "picture" | "blocks" | "layout" | "members" | "invitations"
-            | "transfer" | "leave" | "delete",
+            | "transfer" | "leave" | "delete" | "settings",
         ]
         | [
             "workspaces",
@@ -246,6 +246,8 @@ fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way> {
             "list" | "ids" | "read" | "save" | "history",
         ]
         | ["workspaces", id, "members", "role" | "remove"]
+        | ["workspaces", id, "crm", "settings"]
+        | ["workspaces", id, "crm", "settings", "change"]
         | ["workspaces", id, "picture", "remove"]
         | ["pictures", id]
         | [

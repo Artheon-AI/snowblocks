@@ -538,8 +538,10 @@ export async function checkLiveEndings(database: Postgres) {
       [owner, 200],
       [admin, 200],
       [devNorth, 200],
+      // An Editor sees the new roles.
+      [editor, 200],
     ],
-    [editor, camSouth, beaSouth],
+    [camSouth, beaSouth],
   );
   await told(
     "Someone who leaves",

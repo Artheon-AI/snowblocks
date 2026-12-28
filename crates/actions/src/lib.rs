@@ -24,6 +24,7 @@ pub mod admin;
 pub mod agent;
 pub mod block;
 pub mod client;
+pub mod crm;
 pub mod invite;
 pub mod link;
 pub mod lookup;

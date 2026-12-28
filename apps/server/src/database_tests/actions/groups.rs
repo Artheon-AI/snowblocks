@@ -182,11 +182,10 @@ async fn members_are_the_same_inside_as_over_http() {
     let (viewer, name) = sides.joins("viewer").await;
 
     let list = &["member", "list"][..];
-    sides
-        .step(&viewer, list, json!({}), &NOBODY, "forbidden")
-        .await;
-    let team = sides.step(&admin, list, json!({}), &NOBODY, "").await;
-    assert_eq!(team["members"].as_array().unwrap().len(), 3);
+    for who in [&admin, &viewer] {
+        let team = sides.step(who, list, json!({}), &NOBODY, "").await;
+        assert_eq!(team["members"].as_array().unwrap().len(), 3);
+    }
 
     let role = |to| {
         (
@@ -252,6 +251,32 @@ async fn workspaces_are_the_same_inside_as_over_http() {
     let renamed = sides.step(&admin, &rename, given, &NOBODY, "").await;
     assert_eq!(renamed["workspace"]["name"], "North");
 
+    let edit = ["workspace", "edit", "--time-zone", "Europe/Prague"];
+    let given = json!({ "time_zone": "Europe/Prague" });
+    sides
+        .step(&viewer, &edit, given.clone(), &NOBODY, "forbidden")
+        .await;
+    let edited = sides.step(&admin, &edit, given, &NOBODY, "").await;
+    assert_eq!(edited["was"]["time_zone"], "UTC");
+    for (option, name, refusal) in [
+        ("--time-zone", "time_zone", "invalid_time_zone"),
+        ("--currency", "currency", "invalid_currency"),
+    ] {
+        let line = ["workspace", "edit", option, "Nowhere"];
+        let given = json!({ name: "Nowhere" });
+        sides.step(&owner, &line, given, &NOBODY, refusal).await;
+    }
+    let line = ["workspace", "edit", "--currency", "CZK"];
+    sides
+        .step(&owner, &line, json!({ "currency": "CZK" }), &NOBODY, "")
+        .await;
+    let mine = sides.step(&viewer, &list, json!({}), &NOBODY, "").await;
+    let mine = &mine["workspaces"][0];
+    assert_eq!(
+        (&mine["time_zone"], &mine["currency"]),
+        (&"Europe/Prague".into(), &"CZK".into())
+    );
+
     let leave = ["workspace", "leave", "--confirm", "North"];
     let transfer = ["workspace", "transfer", "<name>", "--confirm", "North"];
     let delete = ["workspace", "delete", "--confirm", "North"];
@@ -277,6 +302,27 @@ async fn workspaces_are_the_same_inside_as_over_http() {
     sides.step(&owner, &delete, json!({}), &NOBODY, "").await;
     let none = sides.step(&owner, &list, json!({}), &NOBODY, "").await;
     assert_eq!(none["workspaces"], json!([]));
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn the_settings_of_the_crm_are_the_same_inside_as_over_http() {
+    let sides = Sides::start().await;
+    let (viewer, _) = sides.joins("viewer").await;
+    let companies = async |wanted: &str| {
+        let show = ["crm", "show"];
+        let shown = sides.step(&viewer, &show, json!({}), &NOBODY, "").await;
+        assert_eq!(shown["crm"]["create_companies"], wanted);
+    };
+    companies("on").await;
+    let edit = ["crm", "edit", "--create-companies", "off"];
+    let given = json!({ "create_companies": "off" });
+    sides
+        .step(&viewer, &edit, given.clone(), &NOBODY, "forbidden")
+        .await;
+    let admin = sides.admin();
+    sides.step(&admin, &edit, given, &NOBODY, "").await;
+    companies("off").await;
 }
 
 #[tokio::test]

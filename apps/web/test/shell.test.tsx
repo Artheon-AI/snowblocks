@@ -13,12 +13,16 @@ const north = {
   workspace_id: "4bd46cf4-2d3c-4a8f-9c0b-3d3f0f6d7a11",
   membership_id: "0c7f7d0e-6f0f-4f43-8a52-5f0a7cbb1f02",
   name: "North",
+  time_zone: "UTC",
+  currency: "EUR",
   role: "owner",
 };
 const south = {
   workspace_id: "31108e43-d4aa-4ba6-ab61-9c76638ac3f9",
   membership_id: "e2b7d0a4-53d7-4601-8702-c82cee7818ba",
   name: "South",
+  time_zone: "UTC",
+  currency: "EUR",
   role: "editor",
 };
 const sales = {
@@ -127,6 +131,7 @@ const instance: typeof fetch = async (input) => {
       return reply(list);
     }
     if (path === `${at}/rename`) return renamed();
+    if (path === `${at}/crm/settings`) return reply({ creates_companies: true });
     if (path === `${at}/members`)
       return reply(members.map((member) => ({ assignable_roles: [], ...member })));
     if (path === `${at}/invitations`)
@@ -842,6 +847,35 @@ it("lets only the Owner and Admins rename the workspace", async () => {
     await screen.findByRole("heading", { name: "Workspace details" });
     await settled();
     expect(!!screen.queryByRole("button", { name: "Rename" }), who).toBe(offered);
+    cleanup();
+  }
+});
+
+it("shows everyone the settings and the members, and only the Owner and Admins can change them", async () => {
+  members = [
+    ...members,
+    { membership_id: "b", username: "bo", name: "Bo", email: "bo@example.test", role: "viewer" },
+  ];
+  for (const [who, manages] of [
+    ["owner", true],
+    ["admin", true],
+    ["editor", false],
+    ["viewer", false],
+  ] as const) {
+    role = who;
+    const user = open();
+    const settings = await inSettings(user, "Workspace");
+    await settings.findByText("bo@example.test");
+    settings.getByText("Euro (EUR)");
+    const zone = settings.queryByRole("combobox", { name: "Time zone" });
+    expect(!!zone, who).toBe(manages);
+    expect(!!settings.queryByRole("heading", { name: "Invitations" }), who).toBe(manages);
+    await user.click(settings.getByRole("button", { name: "CRM" }));
+    await settings.findByText("Create the company of a new contact");
+    await waitFor(() =>
+      expect(!!settings.queryByRole("switch", { checked: true }), who).toBe(manages),
+    );
+    if (!manages) await settings.findByText("On");
     cleanup();
   }
 });

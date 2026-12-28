@@ -1,5 +1,7 @@
 # Ready-made apps
 
+[currencies.json](currencies.json) beside them has the code of each currency that a workspace can count in. The server and the web client read it.
+
 The apps that people can add as a block without looking anything up. The server, the web client and the command line all read [apps.json](apps.json), so it changes only with a new version of Snowblocks. [ADR 8](../docs/adr/0008-app-list.md) says why.
 
 | Field | What it holds |

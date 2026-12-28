@@ -101,11 +101,16 @@ A page follows the history of the workspace it has open and no other. What peopl
 
 The agents of a person are no history either. `people_mark` has the IDs of the reader’s own, a trigger on `agents` wakes the pages of that person, and `peopleChanged` reads the list again.
 
+### Add a setting of a workspace
+
+A value that everybody sees and the Owner and Admins change, such as the currency, needs no history either. It is a column of `workspaces`, or of the table of its block, such as `crm_settings`. Put it into `people_mark` and give its table a trigger that wakes the workspace, such as `announce_name`. `peopleChanged` then reads it again on every open page. [settings.rs](../apps/server/src/workspaces/settings.rs) is the example to copy where two people can choose different values: it takes the ones that somebody saw, and refuses to replace another one. A switch needs no such check, as in [the settings of the CRM](../apps/server/src/crm/settings.rs).
+
 ### Name a person
 
-The name of a person belongs to their account and not to a workspace, so it is in no history. `people_mark` has it for whoever may see it: the person themselves, and the Owner and Admins, who also see who made and accepted an invitation. `announce_person` wakes the workspaces of that person. Their pages then read the lists of people again. Editors and Viewers hear nothing, because they see no one else.
+The name of a person belongs to their account and not to a workspace, so it is in no history. `people_mark` has it for whoever may see it: every member of a workspace of that person. Only for the Owner and Admins it also has who made and accepted an invitation. `announce_person` wakes the workspaces of that person. Their pages then read the lists of people again. The email address goes the same way.
 
 - An answer names a person with `Person`, which has `username` and `name`. A list with a person in each row has both fields there. Never send one without the other, and send no name to someone who may not see the person. [names.rs](../apps/server/src/accounts/names.rs) has the type and the rules for a name.
+- Somebody who left has no membership any more. A record or its history still names them with `Person`, and with no address, photo or role.
 - Compare and look up by the username or an ID. Two people can have the same name, and it can change at any time.
 - A page shows a person with [person.tsx](../apps/web/src/components/person.tsx): `PersonName` on a line of its own, `called` in a sentence and in the name of a control, and `PersonPicture` where there is little room. The command line has [person.rs](../crates/actions/src/person.rs). Both put the username beside the name.
 - A list that names people is read again in `peopleChanged`, in [queries.ts](../apps/web/src/features/team/queries.ts). If a new kind of record names its author, add who may see that to `people_mark`.

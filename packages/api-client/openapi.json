@@ -2202,7 +2202,7 @@
           "pictures"
         ],
         "summary": "Loads a picture that the person may see.",
-        "description": "That is their own photo, the picture of a workspace they belong to, and as Owner or Admin the\nphotos of its members.",
+        "description": "That is their own photo, the picture of a workspace they belong to, and the photos of its\nmembers.",
         "operationId": "loadPicture",
         "parameters": [
           {
@@ -3905,6 +3905,153 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/crm/settings": {
+      "post": {
+        "tags": [
+          "crm"
+        ],
+        "summary": "Shows the settings of the CRM to every member of the workspace.",
+        "operationId": "getCrmSettings",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceContext"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/crm/settings/change": {
+      "post": {
+        "tags": [
+          "crm"
+        ],
+        "summary": "Changes the settings of the CRM, for the Owner and Admins.",
+        "operationId": "changeCrmSettings",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeCrmSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The CRM has the requested settings."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for the Owner and Admins.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/delete": {
       "post": {
         "tags": [
@@ -4499,7 +4646,7 @@
         "tags": [
           "workspaces"
         ],
-        "summary": "Lists who belongs to a workspace, for its Owner and Admins.",
+        "summary": "Lists who belongs to a workspace, for every member of it.",
         "operationId": "listMembers",
         "parameters": [
           {
@@ -4523,7 +4670,7 @@
         },
         "responses": {
           "200": {
-            "description": "Members, for the Owner and Admins.",
+            "description": "Everyone in the workspace, for its members.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5002,6 +5149,93 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/records/fields": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Describes the fields that the records of one kind have, ours and those of the team.",
+        "operationId": "describeFields",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DescribeFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "In the order in which people read them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldDescriptions"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The page is from an earlier version of the server. Load it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/records/history": {
       "post": {
         "tags": [
@@ -5438,6 +5672,93 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/records/similar": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Finds records that may be the same as a new one or as these, and says why.",
+        "operationId": "findSimilar",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindSimilar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Those that are like somebody.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimilarRecords"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The page is from an earlier version of the server. Load it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/rename": {
       "post": {
         "tags": [
@@ -5525,6 +5846,96 @@
           },
           "503": {
             "description": "The outcome is unknown. Repeat the same operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/settings": {
+      "post": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Changes the time zone and the currency of a workspace, for its Owner and Admins.",
+        "operationId": "changeWorkspaceSettings",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The workspace has the requested settings."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only for the Owner and Admins.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else changed one of them. Read the workspace again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
             "content": {
               "application/json": {
                 "schema": {
@@ -6198,7 +6609,7 @@
           },
           "people": {
             "type": "string",
-            "description": "Another value than before means that the list of this reader's workspaces changed,\nor who is in the team or invited, if they may see that. They then read them\nagain. It says nothing else, and nothing at all to someone who may not see a team."
+            "description": "Another value than before means that the list of this reader's workspaces changed,\nor who is in this one, or who is invited to it, if they may see that. They then\nread them again. It says nothing else."
           },
           "position": {
             "type": "integer",
@@ -6330,6 +6741,22 @@
         },
         "additionalProperties": false
       },
+      "ChangeCrmSettings": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "creates_companies"
+        ],
+        "properties": {
+          "creates_companies": {
+            "type": "boolean"
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
       "ChangeEmail": {
         "type": "object",
         "required": [
@@ -6422,6 +6849,28 @@
           },
           "to": {
             "$ref": "#/components/schemas/Role"
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChangeSettings": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/Settings",
+            "description": "What the person saw."
+          },
+          "to": {
+            "$ref": "#/components/schemas/Settings",
+            "description": "What they want. Whatever is the same as in `from` stays as it is saved."
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
@@ -6775,6 +7224,42 @@
           },
           "name": {
             "type": "string"
+          },
+          "time_zone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the person is. Without one, or if the server does not know it, it is `UTC`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CrmSettings": {
+        "type": "object",
+        "required": [
+          "creates_companies"
+        ],
+        "properties": {
+          "creates_companies": {
+            "type": "boolean",
+            "description": "Whether a new contact brings the company of their address along, if it is not there yet."
+          }
+        }
+      },
+      "DescribeFields": {
+        "type": "object",
+        "required": [
+          "workspace",
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "Such as `contact`."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
           }
         },
         "additionalProperties": false
@@ -6852,6 +7337,28 @@
             "type": "string"
           }
         }
+      },
+      "Draft": {
+        "type": "object",
+        "required": [
+          "kind",
+          "add"
+        ],
+        "properties": {
+          "add": {
+            "type": "object",
+            "description": "As in a save. A value that nobody finished typing says nothing yet.",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "kind": {
+            "type": "string",
+            "description": "Such as `contact`."
+          }
+        },
+        "additionalProperties": false
       },
       "EditBlock": {
         "type": "object",
@@ -7065,6 +7572,34 @@
               "error": {
                 "type": "string",
                 "enum": [
+                  "invalid_time_zone"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invalid_currency"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
                   "app_unavailable"
                 ]
               }
@@ -7220,6 +7755,20 @@
                 "type": "string",
                 "enum": [
                   "name_changed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "settings_changed"
                 ]
               }
             }
@@ -7799,6 +8348,348 @@
             }
           }
         ]
+      },
+      "FieldDescription": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/FieldType"
+          },
+          {
+            "type": "object",
+            "required": [
+              "field",
+              "name",
+              "needed",
+              "made"
+            ],
+            "properties": {
+              "field": {
+                "type": "string",
+                "description": "What a record calls it, such as `first_name`. It never changes."
+              },
+              "made": {
+                "type": "boolean",
+                "description": "Snowblocks says it, and nobody changes it."
+              },
+              "most": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "How many values it can have, which are then a list. None for one value.",
+                "minimum": 0
+              },
+              "name": {
+                "type": "string",
+                "description": "What people call it."
+              },
+              "needed": {
+                "type": "boolean",
+                "description": "It cannot be empty."
+              }
+            }
+          }
+        ],
+        "description": "One thing that a record can say."
+      },
+      "FieldDescriptions": {
+        "type": "object",
+        "required": [
+          "fields"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldDescription"
+            },
+            "description": "In the order in which people read them."
+          }
+        }
+      },
+      "FieldOption": {
+        "type": "object",
+        "description": "What a field with a choice can say.",
+        "required": [
+          "id",
+          "name",
+          "colour"
+        ],
+        "properties": {
+          "colour": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "means": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What Snowblocks knows it by, such as `customer`."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "FieldType": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "longest",
+              "lines",
+              "type"
+            ],
+            "properties": {
+              "lines": {
+                "type": "boolean",
+                "description": "Whether it can have several lines."
+              },
+              "longest": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "text"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "whole",
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "number"
+                ]
+              },
+              "whole": {
+                "type": "boolean",
+                "description": "Whether it is a whole number from 0."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Such as `2026-12-27`.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "date"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Such as `2026-12-27T09:30:00.000Z`.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "moment"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The ID of an option.",
+            "required": [
+              "options",
+              "type"
+            ],
+            "properties": {
+              "options": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FieldOption"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "choice"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The ID of the account of a member.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "person"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "email"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "phone"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The address of a profile at LinkedIn.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "profile"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "domain"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "website"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "`id` of a record of this kind, and `job_title`.",
+            "required": [
+              "kind",
+              "type"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "link"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "One of the values of the field `of`. Of a link it is the ID.",
+            "required": [
+              "of",
+              "type"
+            ],
+            "properties": {
+              "of": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "main"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "FindSimilar": {
+        "type": "object",
+        "required": [
+          "workspace"
+        ],
+        "properties": {
+          "draft": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Draft",
+                "description": "Somebody who is not saved yet."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Or these records, up to 100.",
+            "maxItems": 100
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
       },
       "Folder": {
         "type": "object",
@@ -8396,6 +9287,7 @@
           "account_id",
           "username",
           "name",
+          "email",
           "role",
           "current",
           "assignable_roles"
@@ -8403,7 +9295,7 @@
         "properties": {
           "account_id": {
             "type": "string",
-            "description": "What a record says of its owner. It stays when they leave and join again."
+            "description": "Who they are in every workspace. A record names its owner by it."
           },
           "assignable_roles": {
             "type": "array",
@@ -8416,6 +9308,9 @@
             "type": "boolean",
             "description": "The person asking."
           },
+          "email": {
+            "type": "string"
+          },
           "membership_id": {
             "type": "string"
           },
@@ -8425,7 +9320,8 @@
           "password_reset": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/MemberReset"
+                "$ref": "#/components/schemas/MemberReset",
+                "description": "Only the Owner and Admins are told, and everyone else gets nothing here."
               },
               {
                 "type": "null"
@@ -8963,7 +9859,8 @@
         "type": "object",
         "required": [
           "entries",
-          "linked"
+          "linked",
+          "people"
         ],
         "properties": {
           "entries": {
@@ -8986,6 +9883,13 @@
               "null"
             ],
             "description": "Where to go on. None after the first change."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordPerson"
+            },
+            "description": "Everybody whom those values name."
           }
         }
       },
@@ -9027,7 +9931,8 @@
           "mark",
           "count",
           "records",
-          "linked"
+          "linked",
+          "people"
         ],
         "properties": {
           "count": {
@@ -9052,6 +9957,13 @@
               "null"
             ],
             "description": "Where to go on. None after the last one."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordPerson"
+            },
+            "description": "Everybody whom the fields of the records name."
           },
           "records": {
             "type": "array",
@@ -9126,6 +10038,30 @@
           }
         }
       },
+      "RecordPerson": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Person"
+          },
+          {
+            "type": "object",
+            "required": [
+              "account_id",
+              "left"
+            ],
+            "properties": {
+              "account_id": {
+                "type": "string"
+              },
+              "left": {
+                "type": "boolean",
+                "description": "Whether they are no member any more."
+              }
+            }
+          }
+        ],
+        "description": "Somebody whom a record names by the ID of their account."
+      },
       "RecordProblem": {
         "type": "object",
         "required": [
@@ -9193,7 +10129,8 @@
           "revision",
           "mark",
           "records",
-          "linked"
+          "linked",
+          "people"
         ],
         "properties": {
           "linked": {
@@ -9205,6 +10142,13 @@
           },
           "mark": {
             "type": "string"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordPerson"
+            },
+            "description": "Everybody whom the fields of the records name."
           },
           "records": {
             "type": "array",
@@ -9777,6 +10721,24 @@
         },
         "additionalProperties": false
       },
+      "Settings": {
+        "type": "object",
+        "required": [
+          "time_zone",
+          "currency"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string",
+            "description": "By its ISO code, such as `EUR`."
+          },
+          "time_zone": {
+            "type": "string",
+            "description": "By its name in the IANA database, such as `Europe/Prague`."
+          }
+        },
+        "additionalProperties": false
+      },
       "ShareBlock": {
         "type": "object",
         "required": [
@@ -9840,6 +10802,75 @@
           }
         },
         "additionalProperties": false
+      },
+      "Similar": {
+        "type": "object",
+        "required": [
+          "records"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The record that was asked about. None for the draft."
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimilarRecord"
+            },
+            "description": "Up to five, and first those that are the same for certain."
+          }
+        }
+      },
+      "SimilarBecause": {
+        "type": "string",
+        "description": "What they have in common.",
+        "enum": [
+          "email",
+          "profile",
+          "domain",
+          "name",
+          "phone"
+        ]
+      },
+      "SimilarRecord": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RecordName"
+          },
+          {
+            "type": "object",
+            "required": [
+              "because"
+            ],
+            "properties": {
+              "because": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SimilarBecause"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "SimilarRecords": {
+        "type": "object",
+        "required": [
+          "similar"
+        ],
+        "properties": {
+          "similar": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Similar"
+            },
+            "description": "Only those that somebody is like."
+          }
+        }
       },
       "StartTerminal": {
         "type": "object",
@@ -10053,9 +11084,15 @@
           "workspace_id",
           "membership_id",
           "name",
-          "role"
+          "role",
+          "time_zone",
+          "currency"
         ],
         "properties": {
+          "currency": {
+            "type": "string",
+            "description": "By its ISO code, such as `EUR`."
+          },
           "membership_id": {
             "type": "string",
             "description": "The account's current stay in this workspace. Rejoining issues another."
@@ -10072,6 +11109,10 @@
           },
           "role": {
             "$ref": "#/components/schemas/Role"
+          },
+          "time_zone": {
+            "type": "string",
+            "description": "By its name in the IANA database, such as `Europe/Prague`. Its days are those of filters."
           },
           "workspace_id": {
             "type": "string"

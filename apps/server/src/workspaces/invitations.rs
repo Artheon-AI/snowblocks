@@ -499,7 +499,8 @@ pub(crate) async fn preview(
             to_char(i.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
                 AS "expires_at!",
             actor.id IS NOT NULL AS "signed_in!", w.id::text AS "workspace!", w.name AS "name!",
-            m.id::text AS "membership?", m.role AS "role?: Role", p.id::text AS "picture?"
+            m.id::text AS "membership?", m.role AS "role?: Role", p.id::text AS "picture?",
+            w.time_zone AS "time_zone!", w.currency AS "currency!"
         FROM invitations i
         JOIN workspaces w ON w.id = i.workspace_id
         LEFT JOIN pictures p ON p.workspace_id = w.id
@@ -528,6 +529,8 @@ pub(crate) async fn preview(
                 name: found.name,
                 role,
                 picture: found.picture,
+                time_zone: found.time_zone,
+                currency: found.currency,
             },
         });
     }
@@ -587,6 +590,8 @@ struct Held {
     has: Option<Role>,
     /// The ID of the picture of the workspace.
     picture: Option<String>,
+    time_zone: String,
+    currency: String,
 }
 
 /// Look at it, and at whether `person` is a member.
@@ -595,7 +600,8 @@ async fn held(write: &mut Write, secret: &[u8], person: Option<Uuid>) -> Result<
         Held,
         r#"SELECT i.id AS "id!", i.role AS "role!: Role", invitation_state(i) AS "state!: State",
             i.membership_id AS "began?", w.id AS "workspace!", w.name AS "name!",
-            m.id AS "membership?", m.role AS "has?: Role", p.id::text AS "picture?"
+            m.id AS "membership?", m.role AS "has?: Role", p.id::text AS "picture?",
+            w.time_zone AS "time_zone!", w.currency AS "currency!"
         FROM invitations i JOIN workspaces w ON w.id = i.workspace_id
         LEFT JOIN pictures p ON p.workspace_id = w.id
         LEFT JOIN memberships m ON m.workspace_id = w.id AND m.account_id = $2
@@ -642,6 +648,8 @@ impl Held {
                 name: self.name,
                 role,
                 picture: self.picture,
+                time_zone: self.time_zone,
+                currency: self.currency,
             },
             joined,
         }

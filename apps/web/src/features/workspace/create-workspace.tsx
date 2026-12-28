@@ -55,6 +55,7 @@ export function CreateWorkspace({
           name: field.value,
           creation_id: creationId,
           first_setup: firstSetup,
+          time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         },
       });
       if (!form.isConnected) return;

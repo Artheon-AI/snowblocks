@@ -24,6 +24,11 @@ const edit = (id: string, more: Partial<Edit>): Edit => ({
 
 // After a restore the page asks again about everything that its answers had said was saved.
 // Several of those edits can be to one block.
+const north = {
+  ...{ workspace_id: "w", membership_id: "m", name: "North" },
+  ...{ time_zone: "UTC", currency: "EUR" },
+};
+
 it("says one thing about a block, and nothing once that is settled", () => {
   const retry = vi.fn();
   const notices = (edits: Edit[], reviewed?: Edit) => (
@@ -33,7 +38,7 @@ it("says one thing about a block, and nothing once that is settled", () => {
           ...{ edits, retry, blocks: [block], arranging: [], restored: false, undone: [] },
         } as unknown as WorkspaceBlocks
       }
-      workspace={{ workspace_id: "w", membership_id: "m", name: "North", role: "owner" }}
+      workspace={{ ...north, role: "owner" }}
       review={() => {}}
       reviewed={reviewed}
     />
@@ -69,7 +74,7 @@ it("keeps what someone typed when the block is removed while it is being saved",
         <EditBlock
           opened={block}
           list={{ edits, blocks, saved: blocks } as unknown as WorkspaceBlocks}
-          workspace={{ workspace_id: "w", membership_id: "m", name: "North", role: "owner" }}
+          workspace={{ ...north, role: "owner" }}
           close={() => {}}
           editing="Clients"
           setEditing={() => {}}
@@ -98,7 +103,7 @@ it("asks again before what was typed for a block of one's own goes to everyone",
         <EditBlock
           opened={mine}
           list={{ edits, blocks: [live], saved: [live], edit: send } as unknown as WorkspaceBlocks}
-          workspace={{ workspace_id: "w", membership_id: "m", name: "North", role }}
+          workspace={{ ...north, role }}
           close={() => {}}
           editing={editing}
           setEditing={() => {}}
@@ -138,7 +143,7 @@ it("asks again before a block that everyone has now is removed", () => {
       <RemoveBlock
         {...{ block, pending: false, setPending: () => {}, removed: () => {} }}
         list={{ edits: [], remove: send } as unknown as WorkspaceBlocks}
-        workspace={{ workspace_id: "w", membership_id: "m", name: "North", role: "owner" }}
+        workspace={{ ...north, role: "owner" }}
         finalFocus={() => null}
       />
     </AlertDialog>

@@ -51,20 +51,25 @@ fn listed(answer: &Value, here: &Here) -> Text {
                 };
                 role = format!("{role}, new password on {} {how}", time(at));
             }
-            Row::new(text(&member["username"]), &about(member, &role))
+            let more = format!("{}, {role}", text(&member["email"]));
+            Row::new(text(&member["username"]), &about(member, &more))
         })
         .collect();
+    let list = Text::title(
+        text(&answer["workspace"]["name"]),
+        &counted(team.len(), "member"),
+    )
+    .rows(&rows);
+    let me = team.iter().find(|member| member["current"] == true);
+    if !me.is_some_and(|me| ["owner", "admin"].contains(&text(&me["role"]))) {
+        return list;
+    }
     let next = if team.len() > 1 {
         "member role MEMBER ROLE"
     } else {
         "invite create ROLE"
     };
-    Text::title(
-        text(&answer["workspace"]["name"]),
-        &counted(team.len(), "member"),
-    )
-    .rows(&rows)
-    .next(&here.command(next))
+    list.next(&here.command(next))
 }
 
 fn changed(answer: &Value, here: &Here) -> Text {

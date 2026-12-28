@@ -1,5 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { Building2, Plus, Server, Settings, UserRound } from "lucide-react";
+import { Building2, ContactRound, Plus, Server, Settings, UserRound } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 import { PersonPicture, type Pictured } from "@/components/person";
@@ -11,10 +11,11 @@ import type { Switcher } from "@/features/workspace/workspace-switcher";
 import type { useLook, useTheme } from "@/lib/appearance";
 import { useDesktop, useInstanceHost } from "@/lib/desktop";
 
-export type Scope = "You" | "Workspace" | "Snowblocks instance";
+export type Scope = "You" | "Workspace" | "CRM" | "Snowblocks instance";
 export const scopes = {
   You: UserRound,
   Workspace: Building2,
+  CRM: ContactRound,
   "Snowblocks instance": Server,
 };
 /** The first page of each scope has its name. */
@@ -29,6 +30,7 @@ const pages: Partial<Record<Scope, [page: SettingsPage, name: string][]>> = {
     ["Workspace", "General"],
     ["Blocks", "Blocks"],
   ],
+  CRM: [["CRM", "General"]],
 };
 export function SettingsWindow({
   page,
@@ -39,6 +41,7 @@ export function SettingsWindow({
   agents,
   team,
   blocks,
+  crm,
   instance,
   theme,
   look,
@@ -56,6 +59,8 @@ export function SettingsWindow({
   team: ReactNode;
   /** The blocks of the workspace, for whoever may change them. */
   blocks: ReactNode;
+  /** How the CRM works for everyone in the workspace. */
+  crm: ReactNode;
   /** About the instance itself, such as its address. */
   instance: ReactNode;
   theme: ReturnType<typeof useTheme>;
@@ -90,7 +95,7 @@ export function SettingsWindow({
             className="relative flex h-11 shrink-0 items-center gap-1.5 px-2.5 text-text-2 hover:text-foreground aria-current:font-medium aria-current:text-foreground aria-current:after:absolute aria-current:after:inset-x-2.5 aria-current:after:bottom-0 aria-current:after:h-0.5 aria-current:after:bg-foreground max-sm:px-1.5 max-sm:aria-current:after:inset-x-1.5 sm:h-(--strip-h)"
             onClick={() => setPage(name as Scope)}
           >
-            {name === "Snowblocks instance" ? (
+            {name === "Snowblocks instance" || name === "CRM" ? (
               <Icon aria-hidden className="size-4 max-sm:hidden" />
             ) : name === "You" ? (
               <PersonPicture
@@ -110,7 +115,7 @@ export function SettingsWindow({
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         {beside && (
           <nav
-            aria-label={scope === "You" ? "Your pages" : "Workspace pages"}
+            aria-label={scope === "You" ? "Your pages" : `${scope} pages`}
             className="flex shrink-0 gap-0.5 overflow-x-auto border-hair px-3 py-(--space-1-5) max-md:border-b md:w-52 md:flex-col md:border-r md:px-2 md:py-(--space-3)"
           >
             {beside.map(([to, name]) => (
@@ -156,6 +161,8 @@ export function SettingsWindow({
                 {details}
                 {team}
               </>
+            ) : scope === "CRM" ? (
+              crm
             ) : (
               <>
                 <section className="flex flex-col gap-(--space-3)">

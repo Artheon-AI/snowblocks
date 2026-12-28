@@ -90,7 +90,7 @@ export async function checkPictures(database: Postgres) {
   assert.equal(await text("cam", "workspace", "list"), 0);
 
   // Whoever does not belong there cannot load either by its address. It says the same of a picture
-  // that never was. An Editor sees nobody else, so also not their photos.
+  // that never was. An Editor and a Viewer see the photos of whoever they work with.
   const missing = refused("picture_unavailable");
   await expect(await load(cam, first), 200);
   for (const id of [first, set.photo, crypto.randomUUID(), "x"])
@@ -98,7 +98,8 @@ export async function checkPictures(database: Postgres) {
   await expect(await load(bea, first), 404, missing);
   const boss = (await done<{ photo: string }>("alex", "account", "photo", logo)).photo;
   await expect(await load(dev, boss), 200);
-  await expect(await load(cam, boss), 404, missing);
+  for (const colleague of [cam, bea]) await expect(await load(colleague, boss), 200);
+  await expect(await load(operator, boss), 404, missing);
   assert.equal((await fetch(`${url}/api/pictures/${first}`)).status, 405);
   await expect(await post(url, `pictures/${first}`, cam.actor), 401);
   // With the session of someone else.

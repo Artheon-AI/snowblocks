@@ -26,9 +26,9 @@ Everyone has a username and an email address, and signs in with either. Upper an
 
 Nobody confirms an address and nothing is sent to it, so it proves nothing about a person. Do not give someone access because of the address they entered. They change it under **Settings → You** with their password, or with `snowblocks account email ADDRESS`. The new one signs in at once, and the old one no longer does.
 
-Everyone also has a **name**, which starts as the username. The people of their workspaces see it, and whoever looks after the accounts. It signs nobody in. They change it under **Settings → You** without a password, or with `snowblocks account name NAME`, and everyone who sees it has the new one at once. The username never changes.
+Everyone also has a **name**, which starts as the username. The people of their workspaces see it, with the username, the photo, the email address and the role, and so do their agents. Whoever looks after the accounts sees the name and the username. Someone who left a workspace is still named where a contact or its history names them, with nothing but the name and the username. The name signs nobody in. They change it under **Settings → You** without a password, or with `snowblocks account name NAME`, and everyone who sees it has the new one at once. The username never changes.
 
-They can also set a **photo** there, or with `snowblocks account photo FILE`. The Owner and Admins of their workspaces see it beside the name. The Owner and Admins set the **picture** of a workspace under **Settings → Workspace**, or with `snowblocks workspace picture FILE`, and every member sees it. A PNG, JPEG or WebP image of up to 5 MB and 25 million pixels works. Snowblocks cuts a square from the middle, keeps only a small copy of that in its database, and drops everything else in the file, such as where a photo was taken.
+They can also set a **photo** there, or with `snowblocks account photo FILE`. The people of their workspaces see it beside the name. The Owner and Admins set the **picture** of a workspace under **Settings → Workspace**, or with `snowblocks workspace picture FILE`, and every member sees it. A PNG, JPEG or WebP image of up to 5 MB and 25 million pixels works. Snowblocks cuts a square from the middle, keeps only a small copy of that in its database, and drops everything else in the file, such as where a photo was taken.
 
 Two people can choose the same name, and someone can choose the name of somebody else. So a name never stands alone where it matters who it is: the username is always beside it. Look at the username before you give somebody a role, make them a link or hand over a workspace. Commands take the username and not the name.
 
@@ -177,7 +177,7 @@ A page that is open hears of it at once, and says that the session ended. A chan
 
 ## What an administrator can and cannot do
 
-An instance administrator can make and cancel a link for anyone else, and make and remove administrators. They need their own password for all of it, except to cancel a link. They also create workspaces and set the domain. They cannot see or choose a password, see an email address, or open a workspace that they are not a member of.
+An instance administrator can make and cancel a link for anyone else, and make and remove administrators. They need their own password for all of it, except to cancel a link. They also create workspaces and set the domain. They cannot see or choose a password, or open a workspace that they are not a member of. They see the email address of somebody only in a workspace that both belong to.
 
 They could use a link they made. Nothing can prevent that, so it is never hidden. The person finds it for 30 days under **Recent changes** in their settings, and also who made them an administrator or ended that. What happened several times in a day is one line with a count, so nothing can push it out of the list. The Owner and Admins of their workspaces see beside their name for 30 days that a new password was set with a link, and from whom, or that it was replaced on the machine that runs Snowblocks.
 

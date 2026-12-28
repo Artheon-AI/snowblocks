@@ -17,7 +17,7 @@ import type { Postgres } from "../../../scripts/postgres.ts";
 /**
  * Two instances with people and businesses of the same names. Everyone works at once, and
  * after each step every client shows what its own person may see and nothing else: in the
- * rail, in the contacts, on the page, in the tabs, in Search and on Home, in what the instance answers when
+ * rail, in the contacts, among the members, on the page, in the tabs, in Search and on Home, in what the instance answers when
  * it is asked directly, and in whatever the browser received or kept.
  *
  * Whoever builds the next kind of block adds its views to `sees` and its requests to
@@ -73,6 +73,10 @@ export async function apart(
       const { running, instance_id } = await seedTeam(database, "apart-" + crypto.randomUUID());
       servers.push(running);
       const alex = await signIn(running.url, instance_id, "alex");
+      // Dev works only in North and Bea only in South, and their addresses say so.
+      for (const [username, business] of Object.entries({ dev: "North", bea: "South" }))
+        database.sql(`UPDATE accounts SET email = '${username}@${hostOf(name, business)}'
+          WHERE username = '${username}'`);
       const blocks: Record<string, Block[]> = {};
       const places: Record<string, Place> = {};
       for (const business of ["North", "South"]) {
@@ -274,6 +278,8 @@ export async function apart(
                 },
               ],
               ["open", workspace],
+              ["members", workspace],
+              ["crm/settings", workspace],
               ["records/list", { workspace, kind: "contact" }],
               ["records/ids", { workspace, kind: "contact" }],
               ["records/read", { workspace, ids: [ida, wen] }],
@@ -289,6 +295,15 @@ export async function apart(
                         ...{ version: 0, name: "Taken over" },
                       },
                     ],
+                    [
+                      "settings",
+                      {
+                        workspace,
+                        from: { time_zone: "UTC", currency: "EUR" },
+                        to: { time_zone: "UTC", currency: "CZK" },
+                      },
+                    ],
+                    ["crm/settings/change", { workspace, creates_companies: false }],
                     [
                       "records/save",
                       {
@@ -317,8 +332,22 @@ export async function apart(
           }
         }
       if (!own.some((w) => w.name === c.business)) return;
-      // The news name whom the list has, and nobody else.
       const place = await c.account.enter(c.business);
+      // The members are those of this workspace, with their addresses.
+      const members = JSON.parse(await expect(await place.list(), 200)) as {
+        username: string;
+        email: string | null;
+      }[];
+      const really = sides[c.at].database.sql(`SELECT coalesce(jsonb_agg(
+          jsonb_build_array(a.username, a.email) ORDER BY a.username), '[]')
+        FROM memberships m JOIN accounts a ON a.id = m.account_id
+        WHERE m.workspace_id = '${place.context.workspace_id}'`);
+      assert.deepEqual(
+        members.map((m) => [m.username, m.email]).toSorted(([a], [b]) => (a! < b! ? -1 : 1)),
+        JSON.parse(really),
+        `${c.who} sees other members`,
+      );
+      // The news name whom the list has, and nobody else.
       const point = { revision: 0, mark: place.context.workspace_id };
       const news = await place.send("blocks/changes", {
         ...{ workspace: place.context, after: 0, wait: false, records: point },
@@ -367,6 +396,16 @@ export async function apart(
     };
 
     await enter("start");
+    // Each looks at the members, so that their browser has them.
+    for (const c of everyone) {
+      await c.drawer();
+      await c.button("Settings").press("Enter");
+      await c.button("Workspace").press("Enter");
+      const colleague = c.business === "North" ? "dev" : "bea";
+      await c.page.getByText(`${colleague}@${hostOf(c.at, c.business)}`).waitFor();
+      await c.page.keyboard.press("Escape");
+      await c.page.getByRole("dialog").waitFor({ state: "detached" });
+    }
     for (const c of everyone) await c.open(sides[c.at].blocks[c.business]![0]!.block_id);
     await verify();
 

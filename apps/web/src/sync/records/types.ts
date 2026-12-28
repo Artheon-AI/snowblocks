@@ -109,5 +109,11 @@ export type Requests = {
  * ID it is everything.
  */
 export type About = { kind?: string; id?: string; fields?: string[] };
-/** Which list it is. */
-export type Query = { kind: string };
+/** Which list it is: every record of a kind that fits, in an order. By name if it says none. */
+export type Query = {
+  kind: string;
+  sort?: Schemas["Sort"];
+  /** All of them have to hold. `operators` of a field says which ones it has. */
+  where?: Schemas["FilterCondition"][];
+  search?: string;
+};

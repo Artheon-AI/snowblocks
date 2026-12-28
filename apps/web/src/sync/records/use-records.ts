@@ -1,6 +1,6 @@
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 import { workKey, type Work } from "@/sync/work";
 import type { At } from "./edits";
@@ -48,6 +48,21 @@ export function useList(records: RecordsOfPage, query: Query) {
   const list = records.list(query);
   useEffect(() => list.show(), [list]);
   return { list, ...useSyncExternalStore(list.watch, list.get) };
+}
+/**
+ * The list that somebody sorts, filters and searches. The rows of the last one stay until there is
+ * an answer about the new one, so nothing blinks while they type. `isReading` is true meanwhile,
+ * and `list` is the one that the rows are of. Not for a list that belongs to another page, whose
+ * rows would be wrong here.
+ */
+export function useChangingList(records: RecordsOfPage, query: Query) {
+  const now = useList(records, query);
+  const [last, setLast] = useState({ records, list: now.list });
+  const before = useSyncExternalStore(last.list.watch, last.list.get);
+  const isOther = last.records !== records || last.list.query.kind !== query.kind;
+  if (last.list !== now.list && (isOther || !now.isReading)) setLast({ records, list: now.list });
+  if (isOther || !now.isReading) return now;
+  return { list: last.list, ...before, isReading: true };
 }
 /** What happened, up to date for as long as this is on screen. */
 export function useTimeline(records: RecordsOfPage, about: About) {

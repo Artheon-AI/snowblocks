@@ -45,6 +45,8 @@ export function createRunner<Found>({
     return undefined;
   }
   async function run() {
+    // More of it is on its way, and this runs right after.
+    if (isRunning) return;
     const started = performance.now();
     isOld = false;
     const found = await ask(read);
@@ -63,6 +65,8 @@ export function createRunner<Found>({
 
   return {
     isRunning: () => isRunning,
+    /** Whether somebody looks at it. */
+    isShown: () => viewers > 0,
     /** Follow it while somebody looks at it. */
     show() {
       viewers++;

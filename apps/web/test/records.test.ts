@@ -1,8 +1,10 @@
+import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { contacts } from "../src/features/crm/contacts";
 import { columnOf } from "../src/sync/records/columns";
 import { createRecords } from "../src/sync/records/records";
+import { useChangingList } from "../src/sync/records/use-records";
 import type {
   SimilarRecord,
   Change,
@@ -10,6 +12,7 @@ import type {
   Field,
   News,
   Problem,
+  Query,
   RecordData,
   Requests,
 } from "../src/sync/records/types";
@@ -74,9 +77,21 @@ function page(count = 3) {
     const main_email = `${first_name}.${last_name}@example.com`.toLowerCase();
     put(`id-${String(i)}`, { first_name, last_name, main_email, emails: [main_email] } as Contact);
   }
-  const order = () =>
-    [...saved.values()].sort((a, b) => (a.name < b.name ? -1 : 1)).map((record) => record.id);
+  /** The list in the database: a search in the name, conditions with `is`, and an order. */
+  const order = ({ sort, where = [], search = "" }: Query) => {
+    const says = (record: RecordData, field: string) =>
+      (record as unknown as Record<string, string | undefined>)[field] ?? "";
+    const [by, up] = [sort?.field ?? "name", sort?.descending ? -1 : 1];
+    return [...saved.values()]
+      .filter(({ name }) => name.toLowerCase().includes(search.toLowerCase()))
+      .filter((record) => where.every(({ field, value }) => says(record, field) === value))
+      .sort((a, b) => (says(a, by) < says(b, by) ? -up : up))
+      .map((record) => record.id);
+  };
+  /** A search looks in the companies of a contact as well. */
+  const needs = ({ search }: Query) => (search ? ["contact", "company"] : ["contact"]);
 
+  const queries: Query[] = [];
   const asked: { list: number; ids: number; read: string[][]; save: string[]; history: number } = {
     ...{ list: 0, ids: 0, read: [], save: [], history: 0 },
   };
@@ -123,20 +138,21 @@ function page(count = 3) {
   /** Whom the server finds by a name that is not in the first rows of the list. */
   const alike: SimilarRecord[] = [];
   const requests: Requests = {
-    list: (_, cursor) => {
+    list: (query, cursor) => {
       asked.list++;
-      const [from, all] = [Number(cursor ?? 0), order()];
+      queries.push(query);
+      const [from, all] = [Number(cursor ?? 0), order(query)];
       const records = all.slice(from, from + 50).map((id) => saved.get(id)!);
       const next = from + 50 < all.length ? String(from + 50) : null;
-      const list = { count: all.length, records, ...nobody, next, depends_on: ["contact"] };
+      const list = { count: all.length, records, ...nobody, next, depends_on: needs(query) };
       return answer({ revision, mark: mark(), ...list });
     },
-    ids: (_, cursor) => {
+    ids: (query, cursor) => {
       asked.ids++;
-      const [from, all] = [Number(cursor ?? 0), order()];
+      const [from, all] = [Number(cursor ?? 0), order(query)];
       const next = from + 10_000 < all.length ? String(from + 10_000) : null;
       const ids = all.slice(from, from + 10_000);
-      return answer({ revision, mark: mark(), ids, next, depends_on: ["contact"] });
+      return answer({ revision, mark: mark(), ids, next, depends_on: needs(query) });
     },
     read: (ids) => {
       asked.read.push(ids);
@@ -173,7 +189,7 @@ function page(count = 3) {
   });
   const at = (id: string, column = "name") => ({ kind: "contact", id, column });
   return {
-    ...{ alike, asked, heard, records, at },
+    ...{ alike, asked, queries, heard, records, at },
     list: records.list({ kind: "contact" }),
     open: async () => {
       records.list({ kind: "contact" }).show();
@@ -210,6 +226,13 @@ function page(count = 3) {
       await settled();
       return news;
     },
+    /** Something else than a contact changed. */
+    async elsewhere(kind: string) {
+      revision++;
+      const changed = [{ kind, id: "other" }];
+      records.hear(records.point(), { revision, mark: mark(), known: true, changed, many: [] });
+      await settled();
+    },
     copy: () => ({ revision, saved: new Map(saved), history: new Map(history), life }),
     restore(copy: { revision: number; saved: typeof saved; history: typeof history }) {
       ({ revision, saved, history } = copy);
@@ -239,7 +262,11 @@ function page(count = 3) {
 test("an edit shows at once, is saved, and shows what was saved then", async () => {
   const p = page();
   await p.open();
-  expect(p.list.get()).toEqual({ ids: ["id-0", "id-1", "id-2"], count: 3, failed: false });
+  expect(p.list.get()).toEqual({
+    ids: ["id-0", "id-1", "id-2"],
+    count: 3,
+    ...{ isReading: false, failed: false, isWaiting: false },
+  });
   expect(p.heard.woken).toBe(1);
   p.records.type(p.at("id-0"), "Ada Lovelace");
   expect(p.records.cell(p.at("id-0"))).toMatchObject({ text: "Ada Lovelace", state: "typing" });
@@ -662,6 +689,199 @@ test("nobody can choose a record in the trash", async () => {
     like("id-58") as SimilarRecord,
     { ...like("id-59"), trashed_at: "2026-12-28T10:00:00.000Z" } as SimilarRecord,
   );
-  const found = await p.records.find("contact", "Same");
-  expect(found?.found.map(({ id }) => id)).toEqual(["id-58"]);
+  const found = await p.records.find("contact", "Name");
+  const ids = found?.found.map(({ id }) => id);
+  expect([ids?.includes("id-58"), ids?.includes("id-59"), found?.isAll]).toEqual([
+    true,
+    false,
+    false,
+  ]);
+});
+
+const kind = "contact";
+test("lists with different queries live beside each other, and the same one is there once", async () => {
+  const p = page();
+  await p.open();
+  const last = p.records.list({ kind, sort: { field: "name", descending: true } });
+  const ada = p.records.list({ kind, where: [{ field: "first_name", is: "is", value: "Ada" }] });
+  const long = p.records.list({ kind, search: " long " });
+  const none = p.records.list({ kind, search: "nobody" });
+  expect(none.get()).toMatchObject({ isReading: true, failed: false });
+  for (const list of [last, ada, long, none]) list.show();
+  await wait(0);
+  const ids = [p.list, last, ada, long, none].map((list) => list.get().ids);
+  expect(ids).toEqual([["id-0", "id-1", "id-2"], ["id-2", "id-1", "id-0"], ["id-0"], ["id-1"], []]);
+  expect(none.get()).toMatchObject({ count: 0, isReading: false, failed: false });
+  // An empty filter, an empty search and the order that it has anyway say nothing.
+  const same = { sort: { field: "name" }, where: [], search: " " };
+  expect(p.records.list({ kind, ...same })).toBe(p.list);
+  expect(p.records.list({ kind, search: "long" })).toBe(long);
+  expect(p.queries.slice(0, 2)).toEqual([
+    { kind },
+    { kind, sort: { field: "name", descending: true } },
+  ]);
+});
+
+test("a list runs again after a change of the kinds that its answer names, and no other", async () => {
+  const p = page();
+  await p.open();
+  const found = p.records.list({ kind, search: "ada" });
+  found.show();
+  await wait(5000);
+  p.queries.length = 0;
+  await p.elsewhere("company");
+  await wait(5000);
+  expect(p.queries).toEqual([{ kind, search: "ada" }]);
+  await p.elsewhere("deal");
+  await wait(5000);
+  expect(p.queries.length).toBe(1);
+  p.other("id-0", "name", "Eva King");
+  await p.news();
+  await wait(5000);
+  expect(p.queries.length).toBe(3);
+  expect(found.get().ids).toEqual([]);
+});
+
+test("a change during the first run of a list makes it run again", async () => {
+  const p = page();
+  await p.open();
+  p.hold();
+  const found = p.records.list({ kind, search: "ada" });
+  found.show();
+  await wait(0);
+  p.queries.length = 0;
+  await p.elsewhere("company");
+  await p.release();
+  await wait(5000);
+  expect(p.queries).toEqual([{ kind, search: "ada" }]);
+});
+
+test("a list that takes long runs less often", async () => {
+  const p = page();
+  p.hold();
+  await p.open();
+  await wait(1000);
+  await p.release();
+  p.other("id-0", "name", "Zoe King");
+  await p.news();
+  await wait(9900);
+  expect(p.asked.list).toBe(1);
+  await wait(200);
+  expect([p.asked.list, p.list.get().ids[0]]).toEqual([2, "id-1"]);
+});
+
+test("a list that nobody looks at asks for nothing, and is let go after a while", async () => {
+  const p = page();
+  await p.open();
+  const query = { kind, search: "ada" };
+  const list = p.records.list(query);
+  const hide = list.show();
+  await wait(0);
+  hide();
+  p.other("id-0", "name", "Ada Berg");
+  await p.news();
+  await wait(50_000);
+  expect(p.queries.filter(({ search }) => search).length).toBe(1);
+  // Whoever goes back in time has its rows at once, and what changed right after.
+  expect(p.records.list(query)).toBe(list);
+  expect(list.get().ids).toEqual(["id-0"]);
+  const again = list.show();
+  await wait(0);
+  expect(p.queries.filter(({ search }) => search).length).toBe(2);
+  await wait(5000);
+  again();
+  // It counts from when they left for the last time.
+  await wait(50_000);
+  expect(p.records.list(query)).toBe(list);
+  await wait(20_000);
+  expect(p.records.list(query)).not.toBe(list);
+  // The one that somebody looks at stays.
+  expect(p.records.list({ kind })).toBe(p.list);
+});
+
+test("whoever types on loads only the first rows of what they typed before", async () => {
+  const p = page(300);
+  p.hold();
+  const list = p.records.list({ kind, search: "name" });
+  const hide = list.show();
+  await wait(0);
+  hide();
+  await p.release();
+  expect([p.asked.ids, list.get().ids.length, list.get().count]).toEqual([0, 50, 297]);
+  // Back there, it goes on.
+  list.show();
+  await wait(0);
+  expect([p.asked.list, p.asked.ids, list.get().ids.length]).toEqual([1, 1, 297]);
+});
+
+test("another order says that it waits, and comes when they ask for it", async () => {
+  const p = page();
+  await p.open();
+  const letGo = p.list.hold();
+  p.other("id-1", "name", "Bea Lang");
+  await p.news();
+  await wait(2000);
+  // The same order is nothing to wait for.
+  expect([p.asked.list, p.list.get().isWaiting]).toEqual([2, false]);
+  p.other("id-0", "name", "Zoe King");
+  await p.news();
+  await wait(2000);
+  expect(p.list.get()).toMatchObject({ ids: ["id-0", "id-1", "id-2"], isWaiting: true });
+  p.list.renew();
+  expect(p.list.get()).toMatchObject({ ids: ["id-1", "id-2", "id-0"], isWaiting: false });
+  // They still hold it.
+  p.other("id-0", "name", "Ada King");
+  await p.news();
+  await wait(2000);
+  expect(p.list.get()).toMatchObject({ ids: ["id-1", "id-2", "id-0"], isWaiting: true });
+  letGo();
+  expect(p.list.get()).toMatchObject({ ids: ["id-0", "id-1", "id-2"], isWaiting: false });
+});
+
+test("the rows of the last search stay until the next is answered, and an older answer never comes back", async () => {
+  const p = page();
+  await p.open();
+  const { result, rerender, unmount } = renderHook(
+    ({ search }) => useChangingList(p.records, { kind, search }),
+    { initialProps: { search: "" } },
+  );
+  const rows = () => [result.current.ids, result.current.isReading];
+  expect(rows()).toEqual([["id-0", "id-1", "id-2"], false]);
+  p.hold();
+  rerender({ search: "ada" });
+  await act(() => wait(0));
+  rerender({ search: "bea" });
+  await act(() => wait(0));
+  expect(rows()).toEqual([["id-0", "id-1", "id-2"], true]);
+  // The one about Bea arrives first, and the one about Ada after it.
+  await act(() => p.release());
+  expect(rows()).toEqual([["id-1"], false]);
+  expect(result.current.list).toBe(p.records.list({ kind, search: "bea" }));
+  p.offline(true);
+  rerender({ search: "cy" });
+  await act(() => wait(0));
+  expect(result.current).toMatchObject({ ids: [], isReading: false, failed: true });
+  unmount();
+});
+
+test("a choice finds by the search of the server, further down than its first rows", async () => {
+  const p = page(200);
+  const found = await p.records.find(kind, "Name 00150");
+  expect(found).toEqual({ found: [{ id: "id-150", name: "Name 00150" }], isAll: true });
+});
+
+test("more IDs that arrive late never replace those of a newer order", async () => {
+  const p = page(20_100);
+  await p.open();
+  p.other("id-0", "name", "Zoe King");
+  await p.news();
+  p.hold();
+  const more = p.list.reach(10_040);
+  // The list is due while those are on their way.
+  await wait(2500);
+  expect(p.asked.list).toBe(1);
+  await p.release();
+  await more;
+  await wait(0);
+  expect([p.asked.list, p.list.get().ids[0]]).toEqual([2, "id-1"]);
 });

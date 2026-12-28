@@ -1,6 +1,6 @@
 import { columnOf } from "./columns";
 import { createEdits, type At } from "./edits";
-import { createList, type List } from "./list";
+import { createList, plainQuery, type List } from "./list";
 import { createStore } from "./store";
 import { createTimeline, type Timeline } from "./timeline";
 import { createTold } from "./told";
@@ -17,8 +17,10 @@ import type {
   Requests,
 } from "./types";
 
-/** A name as somebody may type it, without accents and capital letters. */
-const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
+/** So long a list stays after the last one who looked at it, for whoever goes back to it. */
+const KEPT = 60_000;
+/** The server reads no longer search. */
+const LONGEST = 200;
 
 /**
  * The records of one membership, as far as this page has them, with what its person did to them.
@@ -108,14 +110,14 @@ export function createRecords(
   });
   store.show(edits.needed);
 
-  /** The records of a kind whose name has this text in it, for a choice of one. */
+  /** The records of a kind that a search for this text finds, for a choice of one. */
   async function find(kind: string, text: string) {
-    const list = await requests.list({ kind });
+    const list = await requests.list(plainQuery({ kind, search: text.slice(0, LONGEST) }));
     if (!list) return undefined;
     store.take(list);
-    const found = list.records.filter(({ name }) => plain(name).includes(plain(text)));
-    const isAll = list.count <= list.records.length;
-    // Of a longer list only whoever is called exactly like this can be found so far.
+    const found = list.records;
+    const isAll = list.count <= found.length;
+    // Whoever is called exactly like this can be further down.
     const similar = isAll || !text ? { similar: [] } : await requests.similar(kind, { name: text });
     if (!similar) return undefined;
     // Nobody chooses one in the trash.
@@ -138,11 +140,35 @@ export function createRecords(
     follow(atOnce: () => void) {
       ask = atOnce;
     },
-    /** The list that asks for this. */
-    list(query: Query) {
-      const key = JSON.stringify(query);
-      const list = lists.get(key) ?? createList(query, { requests, store });
+    /** The list that asks for this. It is let go a while after nobody looks at it any more. */
+    list(query: Query): List {
+      const plain = plainQuery(query);
+      const key = JSON.stringify(plain);
+      const known = lists.get(key);
+      if (known) return known;
+      const made = createList(plain, { requests, store });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      /** Also for a list that nobody ever looked at. */
+      const leave = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          if (!made.isShown() && lists.get(key) === list) lists.delete(key);
+        }, KEPT);
+      };
+      const list: List = {
+        ...made,
+        show() {
+          // It can have been let go while its page was only hidden.
+          if (!lists.has(key)) lists.set(key, list);
+          const hide = made.show();
+          return () => {
+            hide();
+            leave();
+          };
+        },
+      };
       lists.set(key, list);
+      leave();
       return list;
     },
     /** What happened, by what it is about. */

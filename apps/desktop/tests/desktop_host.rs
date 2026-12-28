@@ -115,6 +115,7 @@ fn only_web_links_leave_for_the_system_browser() {
     for (link, external) in [
         ("https://example.com/path?q=1", true),
         ("http://127.0.0.1:5173/", true),
+        ("mailto:ada@example.com", false),
         ("https://user:private@example.com/", false),
         ("http://tauri.localhost/", false),
         ("tauri://localhost/", false),
@@ -241,6 +242,8 @@ fn links_to_other_sites_open_in_the_browser_and_never_in_the_app() {
         ("tauri://localhost/", true, false),
         ("https://example.com/guide#start", false, true),
         ("http://127.0.0.1:3001/", false, true),
+        ("mailto:ada@example.com", false, true),
+        ("tel:+420777123456", false, true),
         ("file:///etc/passwd", false, false),
         ("https://user:private@example.com/", false, false),
     ] {

@@ -180,10 +180,16 @@ pub fn follow(url: &Url, open: impl FnOnce(&str) -> std::io::Result<()>) -> bool
     if is_allowed_webview_navigation(url) {
         return true;
     }
-    if !is_external_page(url) || open(url.as_str()).is_err() {
-        tracing::warn!("Blocked a link that cannot open in the system browser");
+    let leaves = is_external_page(url) || is_address(url);
+    if !leaves || open(url.as_str()).is_err() {
+        tracing::warn!("Blocked a link that cannot open outside of the app");
     }
     false
+}
+
+/// An email address or a phone number, which the system gives to the app that writes or calls.
+fn is_address(url: &Url) -> bool {
+    matches!(url.scheme(), "mailto" | "tel")
 }
 
 /// A link that opens a new window goes to the system browser. Only web pages

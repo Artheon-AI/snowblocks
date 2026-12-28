@@ -499,6 +499,8 @@ export async function checkLivePeople(database: Postgres) {
   await told(() => post(running.url, "account/name", named, alex.cookie), "A new name", true);
   await promptly(own, "A new name on another page");
   assert.equal(invitation.role, "viewer");
+  const moves = "UPDATE accounts SET email = 'dev@new.example' WHERE username = 'dev'";
+  await told(async () => database.sql(moves), "A new email address", true);
   // Cam is also in South, and hears of Nora there.
   assert.notEqual(await elsewhere.now(), south);
   // The settings that everyone sees, too. The list of workspaces has the currency of each, and a

@@ -16,6 +16,7 @@ export type Contact = {
   name: string;
   first_name?: string;
   main_email?: string;
+  main_company?: string;
 };
 export type Contacts = {
   revision: number;
@@ -23,7 +24,7 @@ export type Contacts = {
   count: number;
   records: Contact[];
   /** Their companies. */
-  linked: { id: string }[];
+  linked: { id: string; name: string }[];
 };
 
 /** The first contacts of a workspace, in their order, as the instance has them now. */
@@ -69,7 +70,11 @@ export function table() {
       count: count ? Number(count[1]!.replaceAll(",", "")) : undefined,
       rows: lines
         .toSorted((a, b) => placeOf(a) - placeOf(b))
-        .map((line) => ({ id: line.id.slice(5), name: says(line), email: undefined })),
+        .map((line) => ({
+          ...{ id: line.id.slice(5), name: says(line), email: undefined },
+          // Below the name. Without a company their address stands there.
+          company: line.lastElementChild?.children[1]?.textContent ?? "",
+        })),
     };
   return {
     count: count ? Number(count[1]!.replaceAll(",", "")) : undefined,
@@ -81,16 +86,21 @@ export function table() {
           id: /^cell-(.*)-name$/.exec(cell("name").id)![1]!,
           name: says(cell("name")),
           email: says(cell("main_email")),
+          company: says(cell("main_company")),
         };
       }),
   };
 }
 /** The same of what the instance answered. */
-export const asTable = ({ count, records }: Contacts, rows: number, isPhone = false) => ({
+export const asTable = ({ count, records, linked }: Contacts, rows: number, isPhone = false) => ({
   count,
-  rows: records.slice(0, rows).map(({ id, name, main_email = "" }) => ({
-    ...{ id, name: name || main_email || "No name", email: isPhone ? undefined : main_email },
-  })),
+  rows: records.slice(0, rows).map(({ id, name, main_email = "", main_company }) => {
+    const company = linked.find((one) => one.id === main_company)?.name ?? "";
+    return {
+      ...{ id, name: name || main_email || "No name", email: isPhone ? undefined : main_email },
+      company: company || (isPhone ? main_email : ""),
+    };
+  }),
 });
 
 /** Copies of the records of a workspace, to go back to one of them later. */

@@ -25,9 +25,9 @@ import type { Postgres } from "../../../scripts/postgres.ts";
 /**
  * Four people's clients change one workspace at once, on a network that delays, loses,
  * repeats and refuses, while something larger happens to one of them or to the instance.
- * An agent works in their contacts beside them. Two of these go to the trash and come back again
- * and again. Then everything calms down, and each client must show, and keep on its device, exactly
- * what a new client of the same person would read.
+ * An agent works in their contacts and in a company of theirs beside them. Two of the contacts go to
+ * the trash and come back again and again. Then everything calms down, and each client must show,
+ * and keep on its device, exactly what a new client of the same person would read.
  *
  * A seed decides who does what, and what the network does to each request. How long the
  * browsers take is not up to it, so the same seed is not the same run to the millisecond.
@@ -649,6 +649,19 @@ export async function converging(database: Postgres, browser: Browser) {
         },
       );
       if (reply?.ok) count(tally, "contacts moved by an agent");
+    }
+    /** The agent gives the main company of all of them another name. That changes none of them. */
+    async function renameCompany() {
+      const { id } = companies[0]!;
+      const rename = async () => {
+        const saw = (await contactsOf(ofAgent)).linked.find((one) => one.id === id)!.name;
+        const edit = [{ field: "name", saw, want: `K${String(++made)}` }];
+        return saveContacts(ofAgent, [{ kind: "company", id, edit }]);
+      };
+      const reply = await rename().catch((error: { name: string; actual?: unknown }) => {
+        if (error.name !== "TypeError" && error.actual !== 503) throw error;
+      });
+      if (reply?.ok) count(tally, "companies renamed by an agent");
     }
     const address = `${origin}/instances/${instance_id}/workspaces/${workspace_id}`;
     let made = 0;
@@ -1402,7 +1415,7 @@ export async function converging(database: Postgres, browser: Browser) {
       );
       await Promise.all([
         ...able.map((c) => c.act()),
-        work(agent.pick(open)).then(moveOne),
+        work(agent.pick(open)).then(moveOne).then(renameCompany),
         ...(what ? [happen[what]().then(() => count(tally, what))] : []),
       ]);
       // In the new history too, where some still have the old one on screen.
@@ -1636,6 +1649,8 @@ export async function converging(database: Postgres, browser: Browser) {
       await delay(10000);
       await happen.import();
     }
+    // The same for a company, which every later look at one of its contacts brings along.
+    await renameCompany();
     await Promise.all(left.map(compareContacts));
     await Promise.all(left.filter((c) => c.who !== "phone").map(comparePages));
 
@@ -1892,6 +1907,7 @@ export async function browserConverge(databases: Postgres[], browser: Browser, p
       ...["personal blocks added", "personal names saved", "blocks shared", "shared blocks told"],
       ...["contacts changed", "contacts changed by an agent"],
       ...["addresses changed", "addresses added by an agent"],
+      "companies renamed by an agent",
       ...["contacts deleted", "contacts brought back", "moves taken back"],
       ...["contacts deleted in the table", "moves taken back with the keys"],
     ])

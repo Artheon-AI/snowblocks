@@ -1,1 +1,1 @@
-A workspace keeps contacts, which people add and change in a terminal and agents with their tools, with a history of who changed what.
+A workspace keeps contacts. People change them together in a table and in a terminal, agents with their tools, and the history says who changed what.

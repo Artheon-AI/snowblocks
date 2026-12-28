@@ -22,6 +22,8 @@ We measured on a server with two processors and 100,000 contacts in 20,000 compa
 
 **Names sort and are found the same way in every language.** `Čapek` stands beside `Capek`, and searching for either finds both. The order is the neutral one of ICU. Text for the search is kept without accents and capital letters, with an index of its trigrams. PostgreSQL brings all three, also in our own packages. The server builds these indexes again when it starts with another version of ICU.
 
+**The server has PostgreSQL count again soon after much was saved.** PostgreSQL plans each list from what it last counted in a table, and by itself it counts up to a minute late. Until then it reads a workspace that was just filled as if it were empty, which took seconds. So the server looks every five seconds, beside all saves, and runs `ANALYZE` on each table of which 500 rows and 2 percent changed.
+
 ### What changed
 
 **The request with which a page waits for changes also carries the revision of the records**, [with its mark](0018-how-records-are-saved.md). The answer lists up to 200 changed records by kind and ID, or says that there were many, and of which kinds. It never has their content. The page reads again what it has open, and after such an answer waits a second before it asks again. A page that slept asks from its last revision. It also names the later revisions that its reads and saves were answered from, because a copy of the database can be from in between. If the server does not know one of the marks, the database went back to a copy. The page then drops its records and reads again, and leaves unsaved edits to their person.

@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT relname::text AS \"name!\" FROM pg_stat_user_tables WHERE last_analyze IS NULL\n                AND relname IN ('contacts', 'contact_companies', 'identities', 'phones',\n                    'changed_records')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5a4515462884f505ed9400c10f9547f9f46e50e8f8d633aa1f2cc7253b42a116"
+}

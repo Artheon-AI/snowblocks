@@ -176,6 +176,7 @@ pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
             tokio::join!(
                 accounts::tidy(database.clone()),
                 records::tidy(database.clone(), crm::KINDS),
+                platform::count_again(database.clone()),
                 address::follow(database.clone(), followed),
                 versions::look_daily(database, looks)
             );

@@ -5,9 +5,11 @@ use std::collections::{HashMap, HashSet};
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
+use tokio::time::{Duration, Instant, sleep};
 
 use super::records::Office;
 use super::{Business, Person};
+use crate::platform::count_again;
 
 fn new(kind: &str, fields: &Value) -> Value {
     json!({ "kind": kind, "add": fields })
@@ -852,4 +854,40 @@ async fn a_day_begins_in_the_time_zone_of_the_workspace() {
     };
     assert_eq!(since("in_last").await, ["Yesterday", "Today"]);
     assert_eq!(since("more_than_ago").await, [] as [&str; 0]);
+}
+
+/// Until PostgreSQL has counted, it reads a workspace that was just filled as if it were empty.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn postgresql_counts_again_soon_after_much_was_saved() {
+    let office = Office::open().await;
+    for batch in 0..4 {
+        let new = |at| {
+            json!({ "kind": "contact", "add": {
+                "first_name": "Ann", "emails": [format!("{batch}-{at}@many.example")],
+                "phones": [format!("+420 777 {batch:03} {at:03}")],
+            } })
+        };
+        let many: Vec<_> = (0..500).map(new).collect();
+        office.save(&office.business.owner, json!(many)).await;
+    }
+    let counting = tokio::spawn(count_again(office.db.clone()));
+    let started = Instant::now();
+    loop {
+        let left = sqlx::query_scalar!(
+            r#"SELECT relname::text AS "name!" FROM pg_stat_user_tables WHERE last_analyze IS NULL
+                AND relname IN ('contacts', 'contact_companies', 'identities', 'phones',
+                    'changed_records')"#
+        )
+        .fetch_all(office.db.pool().unwrap())
+        .await
+        .unwrap();
+        if left.is_empty() {
+            break;
+        }
+        let long = started.elapsed() > Duration::from_secs(30);
+        assert!(!long, "Nobody counted {left:?}");
+        sleep(Duration::from_millis(100)).await;
+    }
+    counting.abort();
 }

@@ -9931,12 +9931,22 @@
             ],
             "description": "What `next` was in the answer before. None for the newest."
           },
+          "fields": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Only what changed one of these fields of that record itself."
+          },
           "id": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Which record or which run. None for everything that happened in this workspace."
+            "description": "Which record or which run. None for everything that happened in this workspace. A company has\nwhat happened to the contacts that are linked to it now as well."
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
@@ -10183,6 +10193,8 @@
           {
             "type": "object",
             "required": [
+              "kind",
+              "record_id",
               "what",
               "version",
               "fields"
@@ -10194,6 +10206,13 @@
                   "$ref": "#/components/schemas/ReplacedField"
                 },
                 "description": "Empty for a new record, which has its values itself, and for one that went to the trash with\nall of them. For one that came back it is what it came back without."
+              },
+              "kind": {
+                "type": "string",
+                "description": "Which record it changed. In the timeline of a company it can be a contact."
+              },
+              "record_id": {
+                "type": "string"
               },
               "version": {
                 "type": "integer",

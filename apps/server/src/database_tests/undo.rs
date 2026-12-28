@@ -302,7 +302,7 @@ async fn a_long_run_is_undone_in_parts_and_a_new_one_begins() {
             json!({ "id": run_of(&office, owner, id).await }),
         )
         .await;
-    assert_eq!(history["entries"].as_array().unwrap().len(), 50);
+    assert_eq!(history["entries"].as_array().unwrap().len(), 25);
 
     // What the agent did belongs to another run, in which it goes on.
     let place = json!([{ "field": "location", "saw": "Oslo", "want": "Bergen" }]);

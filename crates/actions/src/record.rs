@@ -8,6 +8,8 @@ mod names;
 mod page;
 mod trash;
 
+use std::collections::BTreeSet;
+
 use serde_json::{Value, json};
 
 use self::changes::{replaced, without_made};
@@ -204,8 +206,8 @@ pub const ERASE: Action = Action {
 pub const HISTORY: Action = Action {
     name: "history",
     about: "Lists who changed something, when and what was there before.",
-    more: "The newest first, 50 at a time, then a cursor. What an agent did in one go has one \
-           run.",
+    more: "The newest first, 25 at a time, then a cursor. What an agent did in one go has one \
+           run. A company has what happened to its contacts as well.",
     arguments: &[
         Argument::text("record", "ID", "Of a record or run. Else all changes"),
         CURSOR,
@@ -301,14 +303,24 @@ async fn history(work: &mut Work<'_>) -> Result<Value, Outcome> {
     }
     let mut names = Names::new(&place);
     names.learn(&told);
-    let kind = text(&told["kind"]).to_owned();
-    if !kind.is_empty() {
-        names.describe(work, &kind).await?;
-    }
     let mut entries = told["entries"].take();
+    let kinds = all(&entries).iter().map(|entry| text(&entry["kind"]));
+    let kinds: BTreeSet<_> = kinds
+        .filter(|kind| !kind.is_empty())
+        .map(String::from)
+        .collect();
+    for kind in &kinds {
+        names.describe(work, kind).await?;
+    }
     for entry in entries.as_array_mut().into_iter().flatten() {
         if entry["entry"] == "change" {
-            entry["fields"] = replaced(&names, &kind, &entry["fields"]);
+            entry["fields"] = replaced(&names, text(&entry["kind"]), &entry["fields"]);
+            // Most entries are about the record that was asked for.
+            let (kind, about) = (entry["kind"].take(), entry["record_id"].take());
+            if about != *id {
+                entry["record"] = names.name_of(&about);
+                entry["record"]["kind"] = kind;
+            }
         }
         for one in entry["records"].as_array_mut().into_iter().flatten() {
             one["name"] = names.name_of(&one["id"])["name"].take();
@@ -317,6 +329,7 @@ async fn history(work: &mut Work<'_>) -> Result<Value, Outcome> {
         let Some(entry) = entry.as_object_mut() else {
             continue;
         };
+        entry.retain(|key, value| !value.is_null() || !["kind", "record_id"].contains(&&**key));
         if entry.remove("in_force") == Some(false.into()) {
             entry.insert("taken_back".to_owned(), true.into());
         }
@@ -326,7 +339,7 @@ async fn history(work: &mut Work<'_>) -> Result<Value, Outcome> {
         "record": { "id": id },
         "entries": entries,
         "cursor": told["next"].take(),
-        "labels": names.labels(&kind),
+        "labels": kinds.iter().flat_map(|kind| all(&names.labels(kind)).to_vec()).collect::<Vec<_>>(),
     }))
 }
 

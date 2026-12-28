@@ -2471,7 +2471,12 @@ export interface components {
         ReadHistory: {
             /** @description What `next` was in the answer before. None for the newest. */
             cursor?: string | null;
-            /** @description Which record or which run. None for everything that happened in this workspace. */
+            /** @description Only what changed one of these fields of that record itself. */
+            fields?: string[] | null;
+            /**
+             * @description Which record or which run. None for everything that happened in this workspace. A company has
+             *     what happened to the contacts that are linked to it now as well.
+             */
             id?: string | null;
             workspace: components["schemas"]["WorkspaceContext"];
         };
@@ -2550,6 +2555,9 @@ export interface components {
              *     all of them. For one that came back it is what it came back without.
              */
             fields: components["schemas"]["ReplacedField"][];
+            /** @description Which record it changed. In the timeline of a company it can be a contact. */
+            kind: string;
+            record_id: string;
             /**
              * Format: int64
              * @description The version that the record has since.

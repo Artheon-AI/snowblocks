@@ -348,7 +348,7 @@ async fn a_contact_works_at_several_companies() {
     let named = told["linked"].as_array().unwrap().iter();
     let mut named: Vec<_> = named.map(|one| one["name"].as_str().unwrap()).collect();
     named.sort_unstable();
-    assert_eq!(named, ["Berg", "Lind"]);
+    assert_eq!(named, ["Berg", "Lind", "Nora"]);
     let version = json!({ "ids": [id], "version": 1 });
     let then = office.ok(owner, "records/read", version).await;
     assert_eq!(then["records"][0]["main_company"], lind);
@@ -845,4 +845,69 @@ async fn whoever_looks_alike_is_found_with_the_reason() {
     let many = json!({ "ids": vec!["x"; 101] });
     let (status, _) = office.post(owner, "records/similar", many).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+/// The timeline of a company has what happened to whoever is linked to it now, and to nobody else.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_company_tells_what_happened_to_its_contacts() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let there = Business::start(&office.db).await.owner;
+    let berg = json!([company(json!({ "name": "Berg" }))]);
+    let berg = office.save(owner, berg).await["records"][0]["id"].clone();
+    let at_berg = |name: String| {
+        let companies = json!([{ "id": berg }]);
+        contact(json!({ "first_name": name, "companies": companies }))
+    };
+    // More of one save than one answer has, so the place to go on is in the middle of it.
+    let many: Vec<_> = (0..30).map(|at| at_berg(format!("N{at}"))).collect();
+    let saved = office.save(owner, json!(many)).await;
+    let ids = saved["records"].as_array().unwrap().iter();
+    let ids: Vec<_> = ids.map(|one| one["id"].clone()).collect();
+    let moved = json!([{ "field": "location", "want": "Oslo" }]);
+    office.save(owner, edits("contact", &ids[0], moved)).await;
+    let left = json!([{ "field": "companies", "saw": { "id": berg } }]);
+    office.save(owner, edits("contact", &ids[1], left)).await;
+    let site = json!([{ "field": "website", "want": "berg.example" }]);
+    office.save(owner, edits("company", &berg, site)).await;
+    // Another workspace can have the same IDs.
+    let mut same = at_berg("Secret".to_owned());
+    same["id"] = ids[0].clone();
+    let mut theirs = company(json!({ "name": "Berg" }));
+    theirs["id"] = berg.clone();
+    office.save(&there, json!([theirs, same])).await;
+
+    let (mut told, mut cursor) = (Vec::new(), Value::Null);
+    loop {
+        let asked = json!({ "id": berg, "cursor": cursor });
+        let mut page = office.ok(owner, "records/history", asked).await;
+        assert_eq!(page["kind"], "company");
+        let entries = page["entries"].as_array().unwrap();
+        assert!(entries.len() <= 25);
+        let linked = page["linked"].as_array().unwrap();
+        for one in entries {
+            assert!(linked.iter().any(|record| record["id"] == one["record_id"]));
+            told.push((one["what"].clone(), one["record_id"].clone()));
+        }
+        cursor = page["next"].take();
+        if cursor.is_null() {
+            break;
+        }
+    }
+    let mut expected = vec![
+        (json!("edited"), berg.clone()),
+        (json!("edited"), ids[0].clone()),
+    ];
+    let added = ids.iter().filter(|id| **id != ids[1]);
+    expected.extend(added.map(|id| (json!("added"), id.clone())));
+    expected.push((json!("added"), berg.clone()));
+    assert_eq!(told, expected);
+
+    // One field of the company itself.
+    let asked = json!({ "id": berg, "fields": ["website", "location"] });
+    let told = office.ok(owner, "records/history", asked).await;
+    let entries = told["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 1, "{told}");
+    assert_eq!(entries[0]["what"], "edited");
 }

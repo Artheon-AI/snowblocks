@@ -205,6 +205,17 @@ pub(crate) trait Kind: Sync {
         records: &'a [&'a Loaded],
     ) -> Pending<'a, ()>;
 
+    /// Other records whose entries are in the timeline of this one as well, such as the contacts of
+    /// a company.
+    fn joined<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _id: Uuid,
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
     /// The rows after `from`, and how many records there are in all. None of them is in the trash.
     fn list<'a>(
         &'a self,

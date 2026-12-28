@@ -150,6 +150,23 @@ impl Kind for Companies {
         })
     }
 
+    fn joined<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        id: Uuid,
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async move {
+            Ok(sqlx::query_scalar!(
+                "SELECT contact_id FROM contact_companies WHERE workspace_id = $1 AND company_id = $2",
+                workspace,
+                id,
+            )
+            .fetch_all(db)
+            .await?)
+        })
+    }
+
     fn list<'a>(
         &'a self,
         db: &'a mut PgConnection,

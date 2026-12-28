@@ -506,6 +506,13 @@ async fn a_person_and_an_agent_take_back_what_was_done() {
     let told = tool("record_history", json!({ "record": id })).await;
     let run = told["entries"][0]["run"].as_str().unwrap();
     assert_eq!(told["entries"][1]["run"], run);
+    // The company says whose entry it is, and in the words of a contact.
+    let companies = tool("record_list", json!({ "kind": "company" })).await;
+    let lind = &companies["records"][0]["id"];
+    let told = tool("record_history", json!({ "record": lind })).await;
+    let named = json!({ "id": id, "kind": "contact", "name": "Nora Berg" });
+    assert_eq!(told["entries"][0]["record"], named, "{told}");
+    assert_eq!(told["entries"][2].get("record"), None);
 
     // It takes back its own run. The company stays in the trash with the contact.
     let undone = tool("record_undo", json!({ "id": run })).await;

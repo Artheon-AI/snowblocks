@@ -156,7 +156,7 @@ pub const TRANSFER: Action = Action {
     effect: Effect::CannotBeUndone,
     who: OWNER,
     look: Some("member list"),
-    run: Run::ByAPerson(|work| Box::pin(transfer(work)), ONLY_A_PERSON),
+    run: Run::ByAPerson(|work| Box::pin(transfer(work)), "Settings", ONLY_A_PERSON),
 };
 
 pub const LEAVE: Action = Action {
@@ -185,7 +185,7 @@ pub const DELETE: Action = Action {
     effect: Effect::CannotBeUndone,
     who: OWNER,
     look: Some("workspace list"),
-    run: Run::ByAPerson(|work| Box::pin(delete(work)), ONLY_A_PERSON),
+    run: Run::ByAPerson(|work| Box::pin(delete(work)), "Settings", ONLY_A_PERSON),
 };
 
 const fn name(about: &'static str) -> Argument {

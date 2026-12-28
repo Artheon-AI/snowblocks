@@ -71,8 +71,8 @@ pub enum Run {
     /// agent. Says why.
     InATerminal(&'static str),
     /// Only a person does it, in the app or in a terminal. The command line runs this, and no agent
-    /// gets a tool. The routes behind it refuse an agent as well. Says why.
-    ByAPerson(Do, &'static str),
+    /// gets a tool. The routes behind it refuse an agent as well. Says where in the app, and why.
+    ByAPerson(Do, &'static str, &'static str),
 }
 
 type Do = for<'a, 'b> fn(&'a mut Work<'b>) -> Pending<'a, Result<Value, Outcome>>;
@@ -223,7 +223,7 @@ impl Action {
     pub const fn without_tool(&self) -> Option<&'static str> {
         match self.run {
             Run::Everywhere(_) => None,
-            Run::InATerminal(why) | Run::ByAPerson(_, why) => Some(why),
+            Run::InATerminal(why) | Run::ByAPerson(_, _, why) => Some(why),
         }
     }
 
@@ -233,7 +233,7 @@ impl Action {
     /// Gives whatever became of it, if it was not done.
     pub async fn with(&self, work: &mut Work<'_>) -> Result<Value, Outcome> {
         match self.run {
-            Run::Everywhere(run) | Run::ByAPerson(run, _) => run(work).await,
+            Run::Everywhere(run) | Run::ByAPerson(run, ..) => run(work).await,
             Run::InATerminal(why) => {
                 let message = "Only a person in a terminal can do this, so nothing was done.";
                 Err(Problem::new("only_in_a_terminal", message, why).into())

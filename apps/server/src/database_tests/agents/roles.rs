@@ -230,6 +230,21 @@ async fn an_agent_says_where_its_person_hands_over_or_deletes_a_workspace() {
     }
     let (kept, _) = call(&door, &owner, "workspace_list", json!({})).await;
     assert_eq!(kept["workspaces"][0]["role"], "owner", "{kept}");
+    let contact = json!({ "kind": "contact", "records": [{ "name": "Nora" }] });
+    let (contact, _) = call(&door, &owner, "record_add", contact).await;
+    let contact = json!([contact["records"][0]["id"]]);
+    call(
+        &door,
+        &owner,
+        "record_remove",
+        json!({ "records": contact }),
+    )
+    .await;
+    let given = json!({ "records": contact });
+    let (answer, _) = call(&door, &owner, "record_erase", given).await;
+    let next = answer["next"].as_str().unwrap();
+    let trash = "in the Trash in the app, or with snowblocks record erase in a terminal";
+    assert!(next.contains(trash), "{next}");
     // Whatever else leads there says the same, and names no tool that is not there.
     let own = json!({ "member": business.owner.membership.to_string(), "role": "viewer" });
     for (tool, given) in [("workspace_leave", json!({})), ("member_role", own)] {

@@ -33,7 +33,7 @@ pub(super) fn action(tool: &str) -> Option<&'static Action> {
 /// there is no such thing.
 pub(super) fn only_the_person(tool: &str) -> Option<Problem> {
     let name = tool.replacen('_', " ", 1);
-    let Run::ByAPerson(_, why) = snowblocks_actions::action::find(&name)?.run else {
+    let Run::ByAPerson(_, _, why) = snowblocks_actions::action::find(&name)?.run else {
         return None;
     };
     let message = "No agent can do this, so nothing was done.";

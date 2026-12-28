@@ -142,8 +142,8 @@ impl Voice for Tools {
     /// An agent is never sent to a tool that it does not have, but to its person.
     fn action(&self, name: &str) -> String {
         match action::find(name).map(|action| action.run) {
-            Some(Run::ByAPerson(..)) => format!(
-                "the person does it in Settings in the app, or with snowblocks {name} in a terminal"
+            Some(Run::ByAPerson(_, place, _)) => format!(
+                "the person does it in {place} in the app, or with snowblocks {name} in a terminal"
             ),
             _ => name.replace(' ', "_"),
         }

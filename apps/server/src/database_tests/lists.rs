@@ -56,6 +56,8 @@ struct Known {
     people: HashMap<String, String>,
     /// The day today and before so many days.
     days: HashMap<i64, String>,
+    /// The first and the last day of a period.
+    periods: HashMap<String, (String, String)>,
 }
 
 impl Known {
@@ -153,14 +155,18 @@ impl Known {
                 let with = with.as_str().unwrap().to_lowercase();
                 one.as_str().unwrap().to_lowercase().contains(&with)
             }),
-            "is" => any(&|one| one == with),
-            "is_not" => !any(&|one| one == with),
+            "is" => any(&|one| one == with || is_among(one, with)),
+            "is_not" => !any(&|one| one == with || is_among(one, with)),
             "more_than" => any(&|one| one.as_f64() > with.as_f64()),
             "less_than" => any(&|one| one.as_f64() < with.as_f64()),
             "before" => any(&|one| day(one) < day(with)),
             "after" => any(&|one| day(one) > day(with)),
             "in_last" => any(&|one| day(one) >= *ago() && day(one) <= self.days[&0]),
             "more_than_ago" => any(&|one| day(one) < *ago()),
+            "during" => {
+                let (first, last) = &self.periods[with.as_str().unwrap()];
+                any(&|one| (first..=last).contains(&&day(one)))
+            }
             "empty" => all.is_empty(),
             "filled" => !all.is_empty(),
             _ => panic!("{operator} is new"),
@@ -183,6 +189,13 @@ impl Known {
         match operator {
             "empty" | "filled" => vec![Value::Null],
             "in_last" | "more_than_ago" => vec![1.into(), 30.into()],
+            "during" => self.periods.keys().map(|one| json!(one)).collect(),
+            "is" | "is_not" => {
+                let mut all: Vec<_> = said.cloned().collect();
+                all.push(json!(all));
+                all.retain(|one| *one != json!([]));
+                all
+            }
             "contains" => said
                 .map(|one| {
                     let text = one.as_str().unwrap();
@@ -199,6 +212,10 @@ impl Known {
             _ => said.cloned().collect(),
         }
     }
+}
+
+fn is_among(one: &Value, all: &Value) -> bool {
+    all.as_array().is_some_and(|all| all.contains(one))
 }
 
 fn digits(value: &Value) -> String {
@@ -364,6 +381,21 @@ async fn every_field_sorts_and_filters_both_kinds() {
     );
     let days = days.fetch_all(pool).await.unwrap().into_iter();
     let days: HashMap<_, _> = days.map(|one| (one.ago, one.day)).collect();
+    // As a calendar has them: the days that share a week or a month with one of that time.
+    let periods = sqlx::query!(
+        r#"SELECT which || ' ' || unit AS "called!", min(day)::date::text AS "first!",
+            max(day)::date::text AS "last!"
+        FROM (VALUES ('last', -1), ('this', 0), ('next', 1)) whiches (which, by),
+            (VALUES ('week', '7 days', 'IYYYIW'), ('month', '1 month', 'YYYYMM'),
+                ('quarter', '3 months', 'YYYYQ'), ('year', '1 year', 'YYYY')) units (unit, long, form),
+            generate_series(current_date - 800, current_date + 800, '1 day') day
+        WHERE to_char(day, form) = to_char(current_date + by * long::interval, form)
+        GROUP BY which, unit UNION ALL SELECT 'today', current_date::text, current_date::text"#
+    );
+    let periods = periods.fetch_all(pool).await.unwrap().into_iter();
+    let periods: HashMap<_, _> = periods
+        .map(|one| (one.called, (one.first, one.last)))
+        .collect();
     let people: HashMap<_, _> = people.map(|one| (one.id, one.name)).collect();
     let live = all["company"].iter();
     let live: HashMap<_, _> = live
@@ -376,6 +408,7 @@ async fn every_field_sorts_and_filters_both_kinds() {
             companies: live.clone(),
             people: people.clone(),
             days: days.clone(),
+            periods: periods.clone(),
         };
         let mut all = vec![json!({ "field": "name", "type": "text",
             "operators": ["contains", "empty", "filled"] })];
@@ -407,11 +440,21 @@ async fn every_field_sorts_and_filters_both_kinds() {
             let same = matches!(field["field"].as_str().unwrap(), "added_by" | "added_with");
             assert!(same || keys.len() > 1, "{field}: {keys:?}");
             for operator in texts(&field["operators"]) {
-                for with in known.examples(field, operator) {
-                    let only = json!([{ "field": field["field"], "is": operator, "value": with }]);
+                let compares = !["empty", "filled"].contains(&operator);
+                let ways = known.examples(field, operator).into_iter();
+                let ways = ways.flat_map(|with| {
+                    let or_empty = compares.then_some((with.clone(), true));
+                    [Some((with, false)), or_empty].into_iter().flatten()
+                });
+                for (with, or_empty) in ways {
+                    let only = json!([{ "field": field["field"], "is": operator, "value": with,
+                        "or_empty": or_empty }]);
                     let list = json!({ "kind": kind, "where": only });
                     let list = office.ok(owner, "records/list", list).await;
-                    let fits = |one: &Value| known.fits(one, field, operator, &with);
+                    let fits = |one: &Value| {
+                        known.fits(one, field, operator, &with)
+                            || or_empty && known.fits(one, field, "empty", &Value::Null)
+                    };
                     let expected = known.list(&all[0], false, fits);
                     let rows = list["records"].as_array().unwrap().iter();
                     let rows: Vec<_> = rows.map(|one| one["id"].clone()).collect();
@@ -805,6 +848,10 @@ async fn a_list_says_what_it_depends_on_and_what_does_not_fit() {
         condition("created_at", "before", "2026-02-30".into()),
         condition("created_at", "in_last", 0.into()),
         condition("created_at", "in_last", 36_501.into()),
+        condition("created_at", "during", "this decade".into()),
+        condition("status", "is", json!([])),
+        condition("status", "is", json!([option, nowhere])),
+        json!({ "where": [{ "field": "status", "is": "empty", "or_empty": true }] }),
         json!({ "where": vec![json!({ "field": "status", "is": "is", "value": option }); 21] }),
     ] {
         let mut asked = json!({ "kind": "contact" });
@@ -1040,6 +1087,7 @@ async fn a_day_begins_in_the_time_zone_of_the_workspace() {
     };
     assert_eq!(since("in_last").await, ["Yesterday", "Today"]);
     assert_eq!(since("more_than_ago").await, [] as [&str; 0]);
+    assert_eq!(found("day", "during", "today").await, ["Today"]);
 }
 
 /// Until PostgreSQL has counted, it reads a workspace that was just filled as if it were empty.

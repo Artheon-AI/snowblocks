@@ -169,7 +169,8 @@ pub(super) fn read(typed: &str) -> Option<(String, String)> {
         .then(|| (key.clone(), host.to_owned()))
 }
 
-/// What to call whoever has this domain: the word before its ending.
+/// What to call whoever has this domain: the words before its ending. `halden-robotics.example` is
+/// Halden Robotics. The page says the same before it is saved.
 pub(crate) fn name(written: &str) -> String {
     let mut labels: Vec<_> = written.split('.').collect();
     let last = labels.pop().unwrap_or_default();
@@ -177,10 +178,16 @@ pub(crate) fn name(written: &str) -> String {
     {
         labels.pop();
     }
-    let word = labels.last().copied().unwrap_or(last);
-    let mut letters = word.chars();
-    let first = letters.next().into_iter().flat_map(char::to_uppercase);
-    first.chain(letters).collect()
+    let words = labels.last().copied().unwrap_or(last);
+    let words = words.split('-').filter(|word| !word.is_empty());
+    let words: Vec<String> = words
+        .map(|word| {
+            let mut letters = word.chars();
+            let first = letters.next().into_iter().flat_map(char::to_uppercase);
+            first.chain(letters).collect()
+        })
+        .collect();
+    words.join(" ")
 }
 
 #[cfg(test)]
@@ -251,7 +258,7 @@ mod tests {
             ("mail.acme.example", "Acme"),
             ("příklad.example", "Příklad"),
             ("co.uk", "Co"),
-            ("berg-studio.example", "Berg-studio"),
+            ("berg-studio.example", "Berg Studio"),
         ] {
             assert_eq!(name(domain), called);
         }

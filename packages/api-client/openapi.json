@@ -9165,8 +9165,12 @@
             "$ref": "#/components/schemas/FilterOperator",
             "description": "One of the operators of that field, see `describeFields`."
           },
+          "or_empty": {
+            "type": "boolean",
+            "description": "Those that say nothing there fit too. Only with an operator that compares."
+          },
           "value": {
-            "description": "What to compare with, if the operator needs it: a text, a number, a day such as `2026-12-27`,\nan ID, or how many days."
+            "description": "What to compare with, if the operator needs it: a text, a number, a day such as `2026-12-27`,\nan ID, how many days, or a period such as `this month`. For `is` and `is_not` also a list of\nIDs, of which one has to fit, or none."
           }
         },
         "additionalProperties": false
@@ -9183,6 +9187,7 @@
           "after",
           "in_last",
           "more_than_ago",
+          "during",
           "empty",
           "filled"
         ]

@@ -73,7 +73,7 @@ pub const LIST: Action = Action {
             "CONDITION",
             Kind::Texts,
             "All have to fit. FIELD OPERATOR VALUE, such as owner is not nora (also those with \
-             none), location contains oslo, phones is empty, created_at in the last 30 days",
+             none), status is Customer or Partner, phones is empty, created_at in the last 30 days",
         ),
         Argument::text("sort", "FIELD", "Such as status, created_at desc"),
         Argument::flag("trash", "The trash instead"),
@@ -311,14 +311,29 @@ async fn asked(work: &mut Work<'_>, names: &mut Names<'_>, kind: &str) -> Result
     let fields = names.listed(kind);
     let mut read = Vec::new();
     for given in conditions {
-        let Condition { field, is, value } = Condition::read(kind, &fields, given)?;
-        let value = names.value(work, &field, &value).await;
-        let mut value = value.map_err(|outcome| outcome.with("condition", given.into()))?;
-        // A link is another record with what somebody is there.
-        if value.is_object() {
-            value = value["id"].take();
-        }
-        read.push(json!({ "field": field["field"], "is": is, "value": value }));
+        let Condition {
+            field,
+            is,
+            value,
+            or_empty,
+        } = Condition::read(kind, &fields, given)?;
+        let about = |outcome: Outcome| outcome.with("condition", given.into());
+        // One can be called "Research or Teaching" itself.
+        let whole = compared(work, names, &field, &value).await;
+        let parts = condition::several(&value).filter(|_| ["is", "is_not"].contains(&is));
+        let value = match (whole, parts) {
+            (Err(_), Some(parts)) => {
+                let mut all = Vec::new();
+                for part in &parts {
+                    all.push(compared(work, names, &field, part).await.map_err(about)?);
+                }
+                Value::Array(all)
+            }
+            (whole, _) => whole.map_err(about)?,
+        };
+        read.push(
+            json!({ "field": field["field"], "is": is, "value": value, "or_empty": or_empty }),
+        );
     }
     let sort = work.text("sort");
     let sort = sort.map(|given| condition::sort(kind, &fields, given));
@@ -326,6 +341,22 @@ async fn asked(work: &mut Work<'_>, names: &mut Names<'_>, kind: &str) -> Result
         "kind": kind, "cursor": work.text("cursor"), "search": search, "where": read,
         "sort": sort.transpose()?.unwrap_or_else(|| json!([])),
     }))
+}
+
+/// What a condition compares with, as the API takes it.
+async fn compared(
+    work: &mut Work<'_>,
+    names: &mut Names<'_>,
+    field: &Value,
+    value: &Value,
+) -> Result<Value, Outcome> {
+    let mut value = names.value(work, field, value).await?;
+    // A link is another record with what somebody is there.
+    Ok(if value.is_object() {
+        value["id"].take()
+    } else {
+        value
+    })
 }
 
 async fn show(work: &mut Work<'_>) -> Result<Value, Outcome> {

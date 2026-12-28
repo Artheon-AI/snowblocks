@@ -53,9 +53,49 @@ pub(crate) struct Condition {
     /// One of the operators of that field, see `describeFields`.
     is: Operator,
     /// What to compare with, if the operator needs it: a text, a number, a day such as `2026-12-27`,
-    /// an ID, or how many days.
+    /// an ID, how many days, or a period such as `this month`. For `is` and `is_not` also a list of
+    /// IDs, of which one has to fit, or none.
     #[serde(default)]
     value: Value,
+    /// Those that say nothing there fit too. Only with an operator that compares.
+    #[serde(default)]
+    or_empty: bool,
+}
+
+const MOST_VALUES: usize = 100;
+
+/// A stretch of days that somebody names. Weeks begin on Monday.
+#[derive(Clone, Copy)]
+struct Period {
+    /// What PostgreSQL calls the unit, and how long it is. None for a single day.
+    unit: Option<(&'static str, &'static str)>,
+    /// Which one: the one of today, or so many after it.
+    by: i32,
+}
+impl Period {
+    fn read(text: &str) -> Option<Self> {
+        if text == "today" {
+            return Some(Self { unit: None, by: 0 });
+        }
+        let (which, unit) = text.split_once(' ')?;
+        let by = match which {
+            "this" => 0,
+            "last" => -1,
+            "next" => 1,
+            _ => return None,
+        };
+        let unit = match unit {
+            "week" => ("'week'", "interval '1 week'"),
+            "month" => ("'month'", "interval '1 month'"),
+            "quarter" => ("'quarter'", "interval '3 months'"),
+            "year" => ("'year'", "interval '1 year'"),
+            _ => return None,
+        };
+        Some(Self {
+            unit: Some(unit),
+            by,
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -75,6 +115,8 @@ pub(crate) enum Operator {
     /// Today and so many days before.
     InLast,
     MoreThanAgo,
+    /// `today`, or `this`, `last` or `next` with `week`, `month`, `quarter` or `year`.
+    During,
     Empty,
     Filled,
 }
@@ -90,7 +132,8 @@ fn kept<'a>(all: &'a [Description], field: &'a Description) -> &'a Type {
 /// How a list can filter by this field.
 pub(super) fn operators(all: &[Description], field: &Description) -> &'static [Operator] {
     use Operator::{
-        After, Before, Contains, Empty, Filled, InLast, Is, IsNot, LessThan, MoreThan, MoreThanAgo,
+        After, Before, Contains, During, Empty, Filled, InLast, Is, IsNot, LessThan, MoreThan,
+        MoreThanAgo,
     };
     match kept(all, field) {
         Type::Text { .. }
@@ -101,7 +144,7 @@ pub(super) fn operators(all: &[Description], field: &Description) -> &'static [O
         | Type::Website => &[Contains, Empty, Filled],
         Type::Count | Type::Number => &[MoreThan, LessThan, Empty, Filled],
         Type::Choice { .. } | Type::Person | Type::Link { .. } => &[Is, IsNot, Empty, Filled],
-        Type::Date | Type::Moment => &[Before, After, InLast, MoreThanAgo, Empty, Filled],
+        Type::Date | Type::Moment => &[Before, After, InLast, MoreThanAgo, During, Empty, Filled],
         Type::MainOf(_) => &[],
     }
 }
@@ -121,20 +164,22 @@ struct Fits<'a> {
     field: &'a Description,
     is: &'a Type,
     test: Test,
+    or_empty: bool,
 }
 
 #[derive(Clone)]
 enum Test {
     /// The text as `fold` made it.
     Contains(String),
-    Is(Uuid),
-    IsNot(Uuid),
+    Is(Vec<Uuid>),
+    IsNot(Vec<Uuid>),
     MoreThan(String),
     LessThan(String),
     Before(String),
     After(String),
     InLast(i32),
     MoreThanAgo(i32),
+    During(Period),
     Empty,
     Filled,
 }
@@ -142,7 +187,12 @@ enum Test {
 impl Test {
     fn read(is: &Type, operator: Operator, value: &Value) -> Option<Self> {
         let number = || Some(number(value).ok()??.to_string());
-        let chosen = || value.as_str().and_then(id);
+        let chosen = || match value {
+            Value::Array(all) if (1..=MOST_VALUES).contains(&all.len()) => {
+                all.iter().map(|one| one.as_str().and_then(id)).collect()
+            }
+            one => one.as_str().and_then(id).map(|id| vec![id]),
+        };
         let day = || value.as_str().filter(|day| is_day(day)).map(str::to_owned);
         let days = || {
             let days = value.as_u64().filter(|days| (1..=MOST_DAYS).contains(days));
@@ -158,6 +208,7 @@ impl Test {
             Operator::After => Self::After(day()?),
             Operator::InLast => Self::InLast(days()?),
             Operator::MoreThanAgo => Self::MoreThanAgo(days()?),
+            Operator::During => Self::During(Period::read(value.as_str()?)?),
             Operator::Empty if value.is_null() => Self::Empty,
             Operator::Filled if value.is_null() => Self::Filled,
             Operator::Empty | Operator::Filled => return None,
@@ -168,8 +219,8 @@ impl Test {
     /// An option has to be there. Whether a person or a record is, only the records can say.
     fn is_known(&self, is: &Type) -> bool {
         match (self, is) {
-            (Self::Is(id) | Self::IsNot(id), Type::Choice { options, .. }) => {
-                options.iter().any(|one| one.id == *id)
+            (Self::Is(ids) | Self::IsNot(ids), Type::Choice { options, .. }) => {
+                ids.iter().all(|id| options.iter().any(|one| one.id == *id))
             }
             _ => true,
         }
@@ -394,12 +445,24 @@ impl Statement {
         Ok(self)
     }
 
-    /// An ID as this field has it.
-    fn id(&mut self, field: &Description, id: Uuid) -> &mut Self {
-        match field.stored {
-            Stored::Own => self.bind(id.to_string()),
-            _ => self.bind(id),
+    /// Being one of these, as this field has them.
+    fn one_of(&mut self, field: &Description, ids: &[Uuid]) -> &mut Self {
+        let own = matches!(field.stored, Stored::Own);
+        if let [id] = ids {
+            self.sql(" = ");
+            return if own {
+                self.bind(id.to_string())
+            } else {
+                self.bind(*id)
+            };
         }
+        self.sql(" = ANY(");
+        if own {
+            self.bind(ids.iter().map(Uuid::to_string).collect::<Vec<_>>());
+        } else {
+            self.bind(ids.to_vec());
+        }
+        self.sql(")")
     }
 
     /// The moment at which a day begins in the time zone of the workspace, or the day itself for a
@@ -415,6 +478,12 @@ impl Statement {
                 self.sql(")::date - ").bind(*days)
             }
             Day::After(day) => self.bind(day.clone()).sql("::text::date + 1"),
+            Day::Begins((unit, long), by) => {
+                self.sql("(date_trunc(").sql(unit);
+                self.sql(", statement_timestamp() AT TIME ZONE ").sql(ZONE);
+                self.sql(") + ").bind(*by).sql(" * ").sql(long);
+                self.sql(")::date")
+            }
         };
         if moment {
             self.sql(")::timestamp AT TIME ZONE ").sql(ZONE).sql(")")
@@ -430,6 +499,8 @@ enum Day {
     After(String),
     /// So many days before today.
     Ago(i32),
+    /// The first one of a period, so many after that of today.
+    Begins((&'static str, &'static str), i32),
 }
 
 /// What a list sorts by has one of these types. It says how the key comes back from a cursor.
@@ -553,6 +624,7 @@ impl<'a> Query<'a> {
             field: key,
             is,
             value,
+            or_empty,
         } in asked.conditions
         {
             let field = field(key)?;
@@ -560,10 +632,14 @@ impl<'a> Query<'a> {
             let test = Some(()).filter(|()| operators(all, field).contains(is));
             let test = test.and_then(|()| Test::read(kept, *is, value));
             let test = test.ok_or(Failure::InvalidRequest)?;
+            if *or_empty && matches!(test, Test::Empty | Test::Filled) {
+                return Err(Failure::InvalidRequest);
+            }
             conditions.push(Fits {
                 field,
                 is: kept,
                 test,
+                or_empty: *or_empty,
             });
         }
         let search = asked.search.unwrap_or_default();
@@ -991,6 +1067,19 @@ impl By<'_> {
 
 impl Fits<'_> {
     fn write(&self, all: &mut Statement) -> Result<(), Failure> {
+        if self.or_empty {
+            let fits = |test| Fits {
+                test,
+                or_empty: false,
+                ..*self
+            };
+            all.sql("(");
+            fits(self.test.clone()).write(all)?;
+            all.sql(" OR ");
+            fits(Test::Empty).write(all)?;
+            all.sql(")");
+            return Ok(());
+        }
         let several = match self.field.stored {
             Stored::Elsewhere(at) => at.all,
             _ => None,
@@ -1000,7 +1089,7 @@ impl Fits<'_> {
         };
         // One of the values has to fit, and for these two none may.
         let (none, test) = match &self.test {
-            Test::IsNot(id) => (true, &Test::Is(*id)),
+            Test::IsNot(ids) => (true, &Test::Is(ids.clone())),
             Test::Empty => (true, &Test::Filled),
             test => (false, test),
         };
@@ -1021,6 +1110,7 @@ impl Fits<'_> {
                 field: self.field,
                 is: self.is,
                 test: test.clone(),
+                or_empty: false,
             };
             one.test(all, |all| {
                 all.sql(several.one);
@@ -1037,7 +1127,9 @@ impl Fits<'_> {
         all: &mut Statement,
         value: impl Fn(&mut Statement) -> Result<(), Failure>,
     ) -> Result<(), Failure> {
-        let Self { field, is, test } = self;
+        let Self {
+            field, is, test, ..
+        } = self;
         // Each of these is `value`, a sign and what to compare with.
         match test {
             Test::Contains(text) => match is {
@@ -1059,13 +1151,15 @@ impl Fits<'_> {
                     all.sql(") LIKE ").bind(anywhere(text));
                 }
             },
-            Test::Is(id) => {
+            Test::Is(ids) => {
                 value(all)?;
-                all.sql(" = ").id(field, *id);
+                all.one_of(field, ids);
             }
-            Test::IsNot(id) => {
+            Test::IsNot(ids) => {
+                // Whoever says nothing is not one of them either.
+                all.sql("(");
                 value(all)?;
-                all.sql(" IS DISTINCT FROM ").id(field, *id);
+                all.one_of(field, ids).sql(") IS NOT TRUE");
             }
             Test::MoreThan(number) | Test::LessThan(number) => {
                 value(all)?;
@@ -1100,6 +1194,17 @@ impl Fits<'_> {
             Test::MoreThanAgo(days) => {
                 value(all)?;
                 all.sql(" < ").day(is, &Day::Ago(*days));
+            }
+            Test::During(Period { unit, by }) => {
+                let (first, after) = match unit {
+                    Some(unit) => (Day::Begins(*unit, *by), Day::Begins(*unit, by + 1)),
+                    None => (Day::Ago(-by), Day::Ago(-by - 1)),
+                };
+                all.sql("(");
+                value(all)?;
+                all.sql(" >= ").day(is, &first).sql(" AND ");
+                value(all)?;
+                all.sql(" < ").day(is, &after).sql(")");
             }
             Test::Empty | Test::Filled => {
                 value(all)?;

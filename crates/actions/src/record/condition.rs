@@ -28,7 +28,10 @@ const OPERATORS: &[(&str, &[&str])] = &[
     ("before", &["before"]),
     ("after", &["after"]),
     ("in_last", &["in the last", "in last", "in_last"]),
+    // The last one, so that `is before` is no period.
+    ("during", &["during", "is"]),
 ];
+const PERIODS: &str = "today, or this, last or next with week, month, quarter or year";
 
 /// A condition whose field and operator are known. An option, a person or a record in it still goes
 /// by name.
@@ -37,6 +40,15 @@ pub(super) struct Condition {
     pub(super) field: Value,
     pub(super) is: &'static str,
     pub(super) value: Value,
+    /// Those that say nothing there fit too.
+    pub(super) or_empty: bool,
+}
+
+/// The names in `Prospect or Customer`, if it has several.
+pub(super) fn several(value: &Value) -> Option<Vec<Value>> {
+    let parts = value.as_str()?.split(" or ").map(|one| plain(one.trim()));
+    let parts: Vec<Value> = parts.map(Into::into).collect();
+    (parts.len() > 1).then_some(parts)
 }
 
 /// What comes behind these words, if the text begins with them. Letter case makes no difference.
@@ -94,6 +106,15 @@ impl Condition {
     pub(super) fn read(kind: &str, fields: &[Value], given: &str) -> Result<Self, Problem> {
         let given = given.trim();
         let about = |problem: Problem| problem.with("condition", given.into());
+        if let Some(rest) = before(given, "or empty")
+            && let Ok(read) = Self::read(kind, fields, rest)
+            && !read.value.is_null()
+        {
+            return Ok(Self {
+                or_empty: true,
+                ..read
+            });
+        }
         let (field, rest) = named(kind, fields, given).map_err(about)?;
         let has = |is: &str| all(&field["operators"]).iter().any(|one| one == is);
         let mut read = Self::ways(rest).into_iter();
@@ -108,7 +129,12 @@ impl Condition {
             ));
         };
         let value = valued(is, value).map_err(about)?;
-        Ok(Self { field, is, value })
+        Ok(Self {
+            field,
+            is,
+            value,
+            or_empty: false,
+        })
     }
 
     /// Every way to read what comes behind the field.
@@ -171,6 +197,8 @@ fn valued(is: &str, value: &str) -> Result<Value, Problem> {
                 format!("Write one from 1 to {MOST_DAYS}, such as 30 days."),
             ),
         },
+        "during" if !is_period(value) => wrong("This is no period.", format!("Write {PERIODS}.")),
+        "during" => Ok(value.to_lowercase().into()),
         "before" | "after" if !is_day(value) => wrong(
             "This is no day.",
             "Write a day such as 2026-12-27.".to_owned(),
@@ -181,6 +209,15 @@ fn valued(is: &str, value: &str) -> Result<Value, Problem> {
         ),
         _ => Ok(value.into()),
     }
+}
+
+fn is_period(text: &str) -> bool {
+    let text = text.to_lowercase();
+    text == "today"
+        || text.split_once(' ').is_some_and(|(which, unit)| {
+            ["this", "last", "next"].contains(&which)
+                && ["week", "month", "quarter", "year"].contains(&unit)
+        })
 }
 
 fn is_day(text: &str) -> bool {
@@ -214,6 +251,7 @@ fn examples(field: &Value) -> Value {
         "before" | "after" => " 2026-12-27".to_owned(),
         "in_last" => " 30 days".to_owned(),
         "more_than_ago" => " 30 days ago".to_owned(),
+        "during" => " this month".to_owned(),
         _ => match text(&field["options"][0]["name"]) {
             "" => " NAME".to_owned(),
             option => format!(" {option}"),
@@ -268,6 +306,7 @@ mod tests {
             "after",
             "in_last",
             "more_than_ago",
+            "during",
             "empty",
             "filled",
         ];
@@ -361,6 +400,18 @@ mod tests {
                 "more_than_ago",
                 json!(1),
             ),
+            (
+                "created_at is this Month",
+                "created_at",
+                "during",
+                json!("this month"),
+            ),
+            (
+                "created during today",
+                "created_at",
+                "during",
+                json!("today"),
+            ),
             // As the fields say it.
             ("created_at in_last 7", "created_at", "in_last", json!(7)),
             (
@@ -381,6 +432,23 @@ mod tests {
         ] {
             assert_eq!(read(given), Ok((field.to_owned(), is, value)), "{given}");
         }
+    }
+
+    #[test]
+    fn several_values_and_nothing_at_all_can_fit() {
+        let read = |given| {
+            let read = Condition::read("contact", &fields(), given).unwrap();
+            (read.value, read.or_empty)
+        };
+        assert_eq!(read("location contains x or empty"), (json!("x"), true));
+        // What is in quotes is looked for as it is.
+        let quoted = read("location contains \"x or empty\"");
+        assert_eq!(quoted, (json!("x or empty"), false));
+        assert_eq!(read("location is empty"), (Value::Null, false));
+        let (value, or_empty) = read("status is Customer or \"Old\" or empty");
+        assert!(or_empty);
+        assert_eq!(several(&value), Some(vec![json!("Customer"), json!("Old")]));
+        assert_eq!(several(&json!("Customer")), None);
     }
 
     #[test]
@@ -428,6 +496,8 @@ mod tests {
         ] {
             assert_eq!(refused(given)["message"], "This is no number of days.");
         }
+        let period = refused("created_at is this decade");
+        assert_eq!(period["message"], "This is no period.");
         assert_eq!(
             refused("employees more than many")["next"],
             "Write one such as 50."

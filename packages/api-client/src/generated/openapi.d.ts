@@ -2223,14 +2223,17 @@ export interface components {
             field: string;
             /** @description One of the operators of that field, see `describeFields`. */
             is: components["schemas"]["FilterOperator"];
+            /** @description Those that say nothing there fit too. Only with an operator that compares. */
+            or_empty?: boolean;
             /**
              * @description What to compare with, if the operator needs it: a text, a number, a day such as `2026-12-27`,
-             *     an ID, or how many days.
+             *     an ID, how many days, or a period such as `this month`. For `is` and `is_not` also a list of
+             *     IDs, of which one has to fit, or none.
              */
             value?: unknown;
         };
         /** @enum {string} */
-        FilterOperator: "contains" | "is" | "is_not" | "more_than" | "less_than" | "before" | "after" | "in_last" | "more_than_ago" | "empty" | "filled";
+        FilterOperator: "contains" | "is" | "is_not" | "more_than" | "less_than" | "before" | "after" | "in_last" | "more_than_ago" | "during" | "empty" | "filled";
         FindSimilar: {
             draft?: components["schemas"]["Draft"] | null;
             /** @description Or these records, up to 100. */

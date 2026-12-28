@@ -1,9 +1,9 @@
 import { Menu } from "@base-ui/react/menu";
-import { Link, MoreHorizontal, SquareArrowOutUpRight } from "lucide-react";
+import { Link, MoreHorizontal, SquareArrowOutUpRight, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useCopy } from "@/components/copy";
-import { MenuItem, menuSurface } from "@/components/menu";
+import { MenuItem, MenuRule, menuSurface } from "@/components/menu";
 import { Place } from "@/features/records/place";
 import { RecordLink } from "@/features/records/record-link";
 import { RecordMark } from "@/features/records/record-mark";
@@ -16,7 +16,7 @@ import { recordKinds } from "./kinds";
 
 /** Who or what the page is about. */
 export function Head({ kind, id, stepper }: { kind: RecordKind; id: string; stepper: ReactNode }) {
-  const { records, open } = useSource();
+  const { records, canEdit, open } = useSource();
   const name = useOf(records, id, () => records.called(id));
   const page = `${useInstanceOrigin()}${window.location.pathname}?page=${recordPlace(kind, id)}`;
   const { said, copy } = useCopy(page);
@@ -52,6 +52,14 @@ export function Head({ kind, id, stepper }: { kind: RecordKind; id: string; step
                 <MenuItem onClick={() => open(kind, id, { separate: true })}>
                   <SquareArrowOutUpRight aria-hidden /> Open in new tab
                 </MenuItem>
+                {canEdit && (
+                  <>
+                    <MenuRule />
+                    <MenuItem onClick={() => records.delete({ kind, id })}>
+                      <Trash2 aria-hidden /> Delete
+                    </MenuItem>
+                  </>
+                )}
               </Menu.Popup>
             </Menu.Positioner>
           </Menu.Portal>

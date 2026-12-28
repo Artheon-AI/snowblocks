@@ -388,8 +388,9 @@ export function createEdits({
       edits
         .filter((e) => e.state === "refused" || e.state === "unknown" || e.retried)
         .map((e) => e.at),
-    /** What the record of an unsaved cell was called, also once it is gone. */
+    /** What the record of an unsaved cell is called. Nobody keeps the name of one that was erased. */
     nameOf: (at: At) => {
+      if (store.isGone(at.id)) return `An erased ${at.kind}`;
       const mine = drafts.get(keyOf(at)) ?? edits.find((e) => keyOf(e.at) === keyOf(at));
       return (store.get(at.id) ?? mine?.saw)?.name ?? "";
     },

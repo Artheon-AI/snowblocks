@@ -32,6 +32,7 @@ export function Place({
   const cell = useCell(records, at);
   const column = records.column(at)!;
   const text = useShown(column.is, cell.text);
+  const { kind, id, column: name } = at;
   const [isEdited, setEdited] = useState(startsOpen);
   const [returns, setReturns] = useState(0);
   const button = useRef<HTMLButtonElement>(null);
@@ -39,6 +40,12 @@ export function Place({
     if (returns) button.current?.focus({ preventScroll: true });
   }, [returns]);
   const isOpen = canEdit && !column.made;
+  // Somebody deleted it, or they lost the role. What they typed waits for them.
+  const isShut = isEdited && !isOpen;
+  if (isShut) setEdited(false);
+  useEffect(() => {
+    if (!isOpen) records.leave({ kind, id, column: name });
+  }, [records, isOpen, kind, id, name]);
   function done(back: boolean) {
     setEdited(false);
     if (left) left();

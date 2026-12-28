@@ -1,9 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { Centred } from "@/components/centred";
 import { Button } from "@/components/ui/button";
 import { Activity } from "@/features/records/activity";
-import { useSource } from "@/features/records/source";
+import { Fixed, useSource } from "@/features/records/source";
 import { useOnePart } from "@/lib/narrow";
 import type { RecordKind } from "@/lib/place";
 import type { Query } from "@/sync/records/types";
@@ -11,40 +11,49 @@ import { useFields, useOf } from "@/sync/records/use-records";
 import { companyIn, CompanyContacts, ContactCount } from "./company-contacts";
 import { Details } from "./details";
 import { Head } from "./head";
+import { InTheTrash } from "./in-the-trash";
 import { recordKinds } from "./kinds";
 import { Parts } from "./parts";
 import { Stepper } from "./stepper";
 
-/** The page of a contact or a company. */
-export function RecordPage({
-  kind,
-  id,
-  trail,
-  add,
-}: {
+type About = {
   kind: RecordKind;
   id: string;
   /** The list from which somebody opened it, in this tab. */
   trail: Query | undefined;
   /** Opens the window for a new contact of a company, and says the ID once it is saved. */
   add: ((company: string, added: (id: string) => void) => void) | undefined;
-}) {
+};
+
+/** The page of a contact or a company. One in the trash can be read there, and brought back. */
+export function RecordPage(about: About) {
+  const { kind, id } = about;
   const { records } = useSource();
+  const trashedAt = useOf(records, id, () => records.get(id)?.trashed_at ?? undefined);
+  const page = useRef<HTMLDivElement>(null);
+  // The button that had the keyboard is gone.
+  useEffect(() => {
+    if (!trashedAt && document.activeElement === document.body)
+      page.current?.focus({ preventScroll: true });
+  }, [trashedAt]);
+  return (
+    <div ref={page} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+      {trashedAt && <InTheTrash {...{ kind, id, trashedAt }} />}
+      <Fixed when={!!trashedAt}>
+        <Page {...about} />
+      </Fixed>
+    </div>
+  );
+}
+function Page({ kind, id, trail, add: adds }: About) {
+  const { records, canEdit } = useSource();
+  const add = canEdit ? adds : undefined;
   const isNarrow = useOnePart();
   const { fields, failed } = useFields(records, kind);
-  const state = useOf(records, id, () => {
-    const record = records.get(id);
-    return record && (record.trashed_at ? "trashed" : "here");
-  });
+  const isRead = useOf(records, id, () => !!records.get(id));
   // Whoever goes to another page while they type leaves the field.
   useEffect(() => () => records.finish(id), [records, id]);
   const what = recordKinds[kind].one.toLowerCase();
-  if (state === "trashed")
-    return (
-      <Centred>
-        <h2 className="type-title text-lg">This {what} is in the trash</h2>
-      </Centred>
-    );
   if (!fields && failed)
     return (
       <Centred role="alert">
@@ -54,7 +63,7 @@ export function RecordPage({
         </Button>
       </Centred>
     );
-  if (!state || !fields)
+  if (!isRead || !fields)
     return (
       <p role="status" className="p-(--space-4) text-text-3">
         Loading…

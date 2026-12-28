@@ -3,6 +3,14 @@ export const day = (at: string) =>
 export const date = (at: string) => new Date(at).toLocaleDateString([], { dateStyle: "medium" });
 export const time = (at: string) => new Date(at).toLocaleTimeString([], { timeStyle: "short" });
 
+/** The server erases what was in the trash for so long. */
+const KEPT_DAYS = 30;
+/** How long a record that was deleted then can still be brought back. */
+export function daysLeft(trashedAt: string) {
+  const left = Math.ceil(KEPT_DAYS - (Date.now() - Date.parse(trashedAt)) / 86_400_000);
+  return left > 1 ? `${String(left)} days left` : "Less than a day left";
+}
+
 const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 /** How long ago something was, for the middle of a sentence. */
 export function ago(at: string, now: number) {

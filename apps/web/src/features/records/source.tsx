@@ -40,6 +40,12 @@ export function RecordsProvider({
   );
   return <RecordsSource value={source}>{children}</RecordsSource>;
 }
+/** Inside of it nobody can change anything, such as on the page of a deleted record. */
+export function Fixed({ when, children }: { when: boolean; children: ReactNode }) {
+  const source = useSource();
+  const fixed = useMemo(() => (when ? { ...source, canEdit: false } : source), [source, when]);
+  return <RecordsSource value={fixed}>{children}</RecordsSource>;
+}
 export function useSource() {
   const source = use(RecordsSource);
   if (!source) throw new Error("Records are shown outside of a RecordsProvider");
@@ -57,10 +63,10 @@ export function personIn(
   return named && { person: named satisfies Person, left: named.left };
 }
 
-/** Whether a value leads to a record in the trash. The link stays, and nobody shows it. */
+/** Whether a value leads to a record in the trash, or to one that was erased. Nobody shows it. */
 export const isTrashed = (records: RecordsOfPage, { type }: FieldType, text: string) =>
-  type === "link" && !!records.get(text)?.trashed_at;
-/** What a person sees of a value. Nothing while its record is in the trash. */
+  type === "link" && (!!records.get(text)?.trashed_at || records.isMissing(text));
+/** What a person sees of a value. Nothing while its record is in the trash, or once it is erased. */
 export function useShown(is: FieldType, text: string) {
   const { records } = useSource();
   return useOf(records, text, () => isTrashed(records, is, text)) ? "" : text;

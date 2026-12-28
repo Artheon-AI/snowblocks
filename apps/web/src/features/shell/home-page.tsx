@@ -1,4 +1,5 @@
 import { Search } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { Keys } from "@/components/keys";
 import { type Person } from "@/components/person";
@@ -7,7 +8,9 @@ import { hostOf, progressNames } from "@/features/blocks/catalog";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import { recordKinds } from "@/features/crm/kinds";
 import type { Navigation } from "@/features/tabs/use-navigation";
-import { blockIn, recordIn } from "@/lib/place";
+import { blockIn, recordIn, type Place, type RecordKind } from "@/lib/place";
+import type { RecordsOfPage } from "@/sync/records/records";
+import { useOf } from "@/sync/records/use-records";
 import { placeLook } from "./place-look";
 import { sectionOf } from "./places";
 
@@ -59,6 +62,11 @@ export function HomePage({
     </div>
   );
 }
+/** What kind of record it is, or that somebody deleted it. */
+function KindOf({ records, kind, id }: { records: RecordsOfPage; kind: RecordKind; id: string }) {
+  const isTrashed = useOf(records, id, () => !!records.get(id)?.trashed_at);
+  return isTrashed ? "In the trash" : recordKinds[kind].one;
+}
 /** What this person opened last here. Each place is described by its own record. */
 function Recent({
   recent,
@@ -67,11 +75,12 @@ function Recent({
   pick,
   add,
 }: Pick<Parameters<typeof HomePage>[0], "recent" | "names" | "list" | "pick" | "add">) {
-  const cards = recent.flatMap((place) => {
+  const cards = recent.flatMap((place): { place: Place; note: ReactNode }[] => {
     const record = recordIn(place);
     if (record) {
       if (!names.has(place)) return [{ place, note: undefined }];
-      return names.get(place) === undefined ? [] : [{ place, note: recordKinds[record.kind].one }];
+      if (names.get(place) === undefined) return [];
+      return [{ place, note: <KindOf {...record} records={list.records!} /> }];
     }
     const id = blockIn(place);
     if (id === undefined) return [{ place, note: sectionOf(place)?.section.title }];

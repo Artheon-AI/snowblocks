@@ -6977,7 +6977,8 @@
           "revision",
           "at",
           "source",
-          "in_force"
+          "in_force",
+          "count"
         ],
         "properties": {
           "agent": {
@@ -6990,6 +6991,11 @@
           "at": {
             "type": "string"
           },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many records it changed. None for an undo that put nothing back."
+          },
           "id": {
             "type": "string",
             "description": "Names the change, such as for taking it back."
@@ -6997,6 +7003,17 @@
           "in_force": {
             "type": "boolean",
             "description": "Whether it still counts. One that was taken back does not."
+          },
+          "of_run": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChangesOfRun",
+                "description": "How much its run did. None without a run."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "person": {
             "oneOf": [
@@ -7023,6 +7040,17 @@
           "source": {
             "type": "string",
             "description": "Where it was done: `browser`, `desktop`, `terminal`, `agent` or `server`."
+          },
+          "stayed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StayedOfChange",
+                "description": "What stayed as it was when this change was taken back. None if nothing did."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "undoes": {
             "type": [
@@ -7140,6 +7168,30 @@
           },
           "kind": {
             "type": "string"
+          }
+        }
+      },
+      "ChangesOfRun": {
+        "type": "object",
+        "required": [
+          "changes",
+          "in_force",
+          "stayed"
+        ],
+        "properties": {
+          "changes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "in_force": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Those that still count."
+          },
+          "stayed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Those that were taken back, and of which something stayed as it was."
           }
         }
       },
@@ -9282,7 +9334,7 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/RecordsChange",
-                "description": "A change with all of its records, in the history of a run or of everything."
+                "description": "A change of several records, or of none, in the history of a run or of everything."
               },
               {
                 "type": "object",
@@ -9299,7 +9351,7 @@
                 }
               }
             ],
-            "description": "A change with all of its records, in the history of a run or of everything."
+            "description": "A change of several records, or of none, in the history of a run or of everything."
           }
         ],
         "description": "One thing that happened. A client leaves out those that it does not know."
@@ -10049,7 +10101,7 @@
               "string",
               "null"
             ],
-            "description": "Which record or which run. None for everything that happened in this workspace. A company has\nwhat happened to the contacts that are linked to it now as well."
+            "description": "Which record, which change or which run. None for everything that happened in this workspace,\nwhere a run stands once, at its newest change. A change lists each of its records. A company\nhas what happened to the contacts that are linked to it now as well."
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
@@ -10688,21 +10740,15 @@
           {
             "type": "object",
             "required": [
-              "count",
               "records"
             ],
             "properties": {
-              "count": {
-                "type": "integer",
-                "format": "int64",
-                "description": "How many records it changed. None for an undo that found nothing to put back."
-              },
               "records": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/TouchedRecord"
                 },
-                "description": "The first of them."
+                "description": "The first of its records."
               }
             }
           }
@@ -11569,6 +11615,13 @@
             "description": "What the undo wanted there. None if it wanted nothing there."
           }
         }
+      },
+      "StayedOfChange": {
+        "type": "string",
+        "enum": [
+          "all",
+          "some"
+        ]
       },
       "StaysBecause": {
         "type": "string",

@@ -404,7 +404,8 @@ async fn history(work: &mut Work<'_>) -> Result<Value, Outcome> {
         let Some(entry) = entry.as_object_mut() else {
             continue;
         };
-        entry.retain(|key, value| !value.is_null() || !["kind", "record_id"].contains(&&**key));
+        let few = ["kind", "record_id", "stayed", "of_run"];
+        entry.retain(|key, value| !value.is_null() || !few.contains(&&**key));
         if entry.remove("in_force") == Some(false.into()) {
             entry.insert("taken_back".to_owned(), true.into());
         }

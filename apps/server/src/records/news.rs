@@ -77,9 +77,10 @@ pub(crate) struct ChangedRecord {
 }
 
 impl News {
-    /// Whether a client that waits has to hear of it.
-    pub(crate) fn is_any(&self) -> bool {
-        !self.known || !self.changed.is_empty() || !self.many.is_empty()
+    /// Whether a client that waits since then has to hear of it. An undo that put nothing back
+    /// changed no record, and still a change counts no more.
+    pub(crate) fn is_any(&self, since: &Known) -> bool {
+        !self.known || self.revision > since.revision
     }
 }
 

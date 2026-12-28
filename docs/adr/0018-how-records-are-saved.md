@@ -46,6 +46,8 @@ The first records set the pattern for all blocks, so we tried this against Postg
 
 **What an agent does in one go is a run.** A new one starts after the agent changed nothing for ten minutes. The change keeps the name of the agent, also when the person disconnects it later. An agent that works in a terminal is named as well, by what the command line recognises. That name is a claim, like the one with which an agent registers.
 
+**In the list of everything a run stands once, at its newest change,** with how many changes it has and how many of them still count. Otherwise an import would fill the list, and so would its undo. The run has its own list with each change, and a change of many records can be read with all of them. A run that goes on while somebody reads stays where it was when they began, so they meet it once.
+
 ### Take it back
 
 **Undo is a change of its own.** Every Editor can undo what anyone did, and undo the undo. A field goes back only if it still has the value that the change gave it, and the answer says which fields stayed, why, and what they have now. A record that was added goes to the trash, unless it changed since. A deleted one comes back.
@@ -56,7 +58,7 @@ The first records set the pattern for all blocks, so we tried this against Postg
 
 **A run is undone change by change, from the newest.** Whoever does it first sees what is in it, and can take back single changes instead.
 
-**One request undoes a part of a run and says what is left.** It goes on until it has touched 500 records, and does at least one change. Each change is undone in a save of its own. So a request that stops halfway leaves whole changes behind, and repeating it goes on with the next one that is still in force. An undo that found nothing to put back is written down too, or the next request would try it again. An undo never belongs to the run that it takes back, also when the same agent does it. What that agent does after the undo began is a new run, and is not taken back.
+**One request undoes a part of a run and says what is left.** It goes on until it has touched 500 records, and does at least one change. Each change is undone in a save of its own. So a request that stops halfway leaves whole changes behind, and repeating it goes on with the next one that is still in force. An undo that found nothing to put back is written down too, or the next request would try it again. The history then says of the change that it was taken back and that its values stayed, and open pages hear of it like of any change. An undo never belongs to the run that it takes back, also when the same agent does it. What that agent does after the undo began is a new run, and is not taken back.
 
 **An undo has the ID of its first request.** Whoever repeats it with that ID goes on with it and hears what it did in all, so a lost answer costs nothing. What stayed is kept beside the history for this, and goes when the record is erased.
 

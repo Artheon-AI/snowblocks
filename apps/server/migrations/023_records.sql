@@ -136,6 +136,18 @@ BEGIN
 END
 $$;
 
+-- What stayed as it was when a change was taken back: `all`, `some` or nothing.
+CREATE FUNCTION stayed_of(workspace uuid, wanted bigint) RETURNS text LANGUAGE sql STABLE AS $$
+    SELECT CASE WHEN EXISTS (SELECT FROM changed_records r
+            WHERE r.workspace_id = workspace AND r.revision = u.revision) THEN 'some' ELSE 'all' END
+    FROM record_changes u
+    WHERE u.workspace_id = workspace AND u.undoes = wanted AND in_force(workspace, u.revision)
+        AND EXISTS (SELECT FROM changed_records r JOIN record_undo_kept k
+            ON k.workspace_id = workspace AND k.run = u.run AND k.record_id = r.record_id
+                AND (k.field = '' OR r.fields @> jsonb_build_array(jsonb_build_object('field', k.field)))
+            WHERE r.workspace_id = workspace AND r.revision = wanted)
+$$;
+
 -- The fields that a team added. The values are in the column `own` of the record, under the key
 -- without `own.`.
 CREATE TABLE record_fields (

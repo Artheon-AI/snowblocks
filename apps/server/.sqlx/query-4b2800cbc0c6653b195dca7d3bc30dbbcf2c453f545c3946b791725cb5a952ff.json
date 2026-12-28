@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.revision AS \"revision!\", c.mark AS \"mark!\", moment(c.at) AS \"at!\", a.username AS \"username?\",\n            a.name AS \"name?\", c.agent, c.source AS \"source!\", c.run, u.mark AS \"undoes?\",\n            in_force($1, c.revision) AS \"in_force!\"\n        FROM record_changes c\n        LEFT JOIN accounts a ON a.id = c.account_id\n        LEFT JOIN record_changes u ON u.workspace_id = $1 AND u.revision = c.undoes\n        WHERE c.workspace_id = $1 AND c.revision = ANY($2) ORDER BY c.revision DESC",
+  "query": "SELECT c.revision AS \"revision!\", c.mark AS \"mark!\", moment(c.at) AS \"at!\", a.username AS \"username?\",\n            a.name AS \"name?\", c.agent, c.source AS \"source!\", c.run, u.mark AS \"undoes?\",\n            in_force($1, c.revision) AS \"in_force!\", stayed_of($1, c.revision) AS stayed,\n            (SELECT count(*) FROM changed_records r\n                WHERE r.workspace_id = $1 AND r.revision = c.revision) AS \"count!\"\n        FROM record_changes c\n        LEFT JOIN accounts a ON a.id = c.account_id\n        LEFT JOIN record_changes u ON u.workspace_id = $1 AND u.revision = c.undoes\n        WHERE c.workspace_id = $1 AND c.revision = ANY($2) ORDER BY c.revision DESC",
   "describe": {
     "columns": [
       {
@@ -102,6 +102,18 @@
         "name": "in_force!",
         "type_info": "Bool",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "stayed",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -120,8 +132,10 @@
       false,
       true,
       true,
+      null,
+      null,
       null
     ]
   },
-  "hash": "1473d898e7fcaf62d39b5aad5fba523d58e541842289321b8d8f7b2ebebf28ac"
+  "hash": "4b2800cbc0c6653b195dca7d3bc30dbbcf2c453f545c3946b791725cb5a952ff"
 }

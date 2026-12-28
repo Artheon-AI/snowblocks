@@ -4,9 +4,9 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::Person;
 use super::actions::joins;
 use super::records::{Office, saving};
+use super::{Business, Person};
 
 fn contact(fields: impl Into<Value>) -> Value {
     json!({ "kind": "contact", "add": fields.into() })
@@ -373,4 +373,187 @@ async fn an_address_that_was_lost_in_the_trash_is_nothing_to_take_back() {
         );
         assert_eq!(then["version"], version);
     }
+}
+
+/// Everything that a history tells, page by page.
+async fn told(office: &Office, who: &Person, id: &Value) -> Vec<Value> {
+    let (mut all, mut cursor) = (Vec::new(), Value::Null);
+    loop {
+        let asked = json!({ "id": id, "cursor": cursor });
+        let mut page = office.ok(who, "records/history", asked).await;
+        let entries = page["entries"].as_array().unwrap();
+        assert!(entries.len() <= 25);
+        all.extend(entries.iter().cloned());
+        cursor = page["next"].take();
+        if cursor.is_null() {
+            return all;
+        }
+    }
+}
+
+fn rename(id: &Value, saw: &str, want: &str) -> Value {
+    let one = json!({ "field": "first_name", "saw": saw, "want": want });
+    edit(id, json!([one]))
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_run_stands_once_and_says_what_each_change_did() {
+    let office = Office::open().await;
+    let Business { owner, admin, .. } = &office.business;
+    let there = Business::start(&office.db).await.owner;
+    at_a_terminal(&office, owner).await;
+    let person = |at: i32| contact(json!({ "first_name": format!("{at}"), "companies": [] }));
+    let many: Vec<_> = (0..30).map(person).collect();
+    let saved = office.save(admin, json!(many)).await;
+    let ids: Vec<_> = (0..30).map(|at| &saved["records"][at]["id"]).collect();
+
+    // The ID of a change lists each of its records, over as many pages as it takes.
+    let each = told(&office, admin, &saved["mark"]).await;
+    let named: Vec<_> = each.iter().map(|one| &one["record_id"]).collect();
+    assert_eq!(named, ids);
+    assert_eq!(
+        [&each[0]["count"], &each[0]["what"], &each[0]["of_run"]],
+        [&json!(30), &json!("added"), &Value::Null]
+    );
+
+    // One change of two records, and one for each of the other 28.
+    let both = json!([rename(ids[0], "0", "A"), rename(ids[1], "1", "A")]);
+    agent(&office, owner, both).await;
+    for (at, id) in ids.iter().enumerate().skip(2) {
+        agent(&office, owner, json!([rename(id, &at.to_string(), "A")])).await;
+        // Colleagues work meanwhile.
+        if at % 14 == 0 {
+            office
+                .save(admin, json!([person(at.try_into().unwrap())]))
+                .await;
+        }
+    }
+    let run = run_of(&office, owner, ids[2]).await;
+    let all = told(&office, admin, &Value::Null).await;
+    let place = |all: &[Value]| all.iter().map(|one| one["run"] == run).collect::<Vec<_>>();
+    assert_eq!(place(&all), [true, false, false, false]);
+    let whole = json!({ "changes": 29, "in_force": 29, "stayed": 0 });
+    assert_eq!(all[0]["of_run"], whole);
+    // A change of one record comes with its values, and one of several names them.
+    let within = told(&office, admin, &run).await;
+    assert_eq!(within.len(), 29);
+    let did = json!([{ "field": "first_name", "before": "29", "after": "A" }]);
+    assert_eq!(
+        (&within[0]["entry"], &within[0]["fields"]),
+        (&json!("change"), &did)
+    );
+    assert_eq!(
+        (&within[28]["entry"], &within[28]["count"]),
+        (&json!("save"), &json!(2))
+    );
+
+    // Whoever reads on finds a run that went on meanwhile, and only once.
+    office
+        .save(admin, json!((0..2).map(person).collect::<Vec<_>>()))
+        .await;
+    for at in 0..30 {
+        office.save(admin, json!([person(at)])).await;
+    }
+    let first = office.ok(admin, "records/history", json!({})).await;
+    agent(&office, owner, json!([rename(ids[0], "A", "B")])).await;
+    let asked = json!({ "cursor": first["next"] });
+    let rest = office.ok(admin, "records/history", asked).await;
+    let rest = rest["entries"].as_array().unwrap();
+    assert_eq!(place(rest).iter().filter(|is| **is).count(), 1);
+
+    // Another workspace can have the same IDs, and hears nothing of these.
+    let same = json!([{ "kind": "contact", "id": ids[0], "add": { "first_name": "Secret" } }]);
+    let theirs = office.save(&there, same).await;
+    let undo = json!({ "operation_id": run, "id": theirs["mark"] });
+    office.ok(&there, "records/undo", undo).await;
+    let own = told(&office, &there, &run).await;
+    assert_eq!(own.len(), 1, "{own:?}");
+    assert_eq!(own[0]["of_run"]["changes"], 1);
+    assert_eq!(told(&office, admin, &run).await.len(), 30);
+    assert_eq!(told(&office, &there, &Value::Null).await.len(), 2);
+    assert_eq!(
+        told(&office, &there, &saved["mark"]).await,
+        [Value::Null; 0]
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_change_whose_values_stayed_says_so() {
+    let office = Office::open().await;
+    let Business { owner, admin, .. } = &office.business;
+    at_a_terminal(&office, owner).await;
+    let people = ["Ada", "Bo", "Cy"].map(|name| contact(json!({ "first_name": name })));
+    let saved = office.save(admin, json!(people)).await;
+    let [ada, bo, cy] = [0, 1, 2].map(|at| &saved["records"][at]["id"]);
+    // An agent gives each a place and another name, and a colleague changes some of it since.
+    for (id, name) in [(ada, "Ada"), (bo, "Bo"), (cy, "Cy")] {
+        let edits = json!([
+            { "field": "first_name", "saw": name, "want": "X" },
+            { "field": "location", "want": "Oslo" },
+        ]);
+        agent(&office, owner, json!([edit(id, edits)])).await;
+    }
+    let run = run_of(&office, owner, ada).await;
+    let place = json!({ "field": "location", "saw": "Oslo", "want": "Porto" });
+    let name = json!({ "field": "first_name", "saw": "X", "want": "Y" });
+    office.save(admin, json!([edit(bo, json!([place]))])).await;
+    office
+        .save(admin, json!([edit(cy, json!([place, name]))]))
+        .await;
+    let undone = undo(&office, admin, &run).await;
+    assert_eq!(
+        (&undone["records"], &undone["stayed_count"]),
+        (&json!(2), &json!(3))
+    );
+
+    let each = told(&office, admin, &run).await;
+    let stayed: Vec<_> = each
+        .iter()
+        .map(|one| (&one["record_id"], &one["in_force"], &one["stayed"]))
+        .collect();
+    let no = &json!(false);
+    assert_eq!(
+        stayed,
+        [
+            (cy, no, &json!("all")),
+            (bo, no, &json!("some")),
+            (ada, no, &Value::Null)
+        ]
+    );
+    let whole = json!({ "changes": 3, "in_force": 0, "stayed": 2 });
+    assert_eq!(each[0]["of_run"], whole);
+    // Once the undo is undone, nothing of it counts.
+    undo(&office, admin, &undone["undo"]).await;
+    let each = told(&office, admin, &run).await;
+    assert_eq!(each[0]["stayed"], Value::Null);
+    let whole = json!({ "changes": 3, "in_force": 3, "stayed": 0 });
+    assert_eq!(each[0]["of_run"], whole);
+}
+
+/// Another page would offer to take it back once more.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn whoever_waits_hears_of_an_undo_that_put_nothing_back() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let ada = contact(json!({ "first_name": "Ada" }));
+    let id = office.save(owner, json!([ada])).await["records"][0]["id"].clone();
+    let mark = office.save(owner, json!([rename(&id, "Ada", "Eva")])).await["mark"].clone();
+    let last = office.save(owner, json!([rename(&id, "Eva", "Ida")])).await;
+    let start = json!({ "position": 0, "mark": office.business.workspace.to_string() });
+    let wait = json!({ "after": 0, "seen": [start], "wait": true,
+        "records": { "revision": last["revision"], "mark": last["mark"] } });
+    let started = tokio::time::Instant::now();
+    let (told, undone) = tokio::join!(office.ok(owner, "blocks/changes", wait), async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        undo(&office, owner, &mark).await
+    });
+    // Without news it is told only once the wait is over.
+    assert!(started.elapsed().as_secs() < 4, "Nobody woke it");
+    assert_eq!(undone["records"], 0);
+    let news = &told["records"];
+    assert_eq!(news["revision"], undone["revision"], "{news}");
+    assert_eq!((&news["changed"], &news["many"]), (&json!([]), &json!([])));
 }

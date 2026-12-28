@@ -1665,10 +1665,16 @@ export interface components {
             /** @description What the agent called itself that did it for this person. Nobody checked that. */
             agent?: string | null;
             at: string;
+            /**
+             * Format: int64
+             * @description How many records it changed. None for an undo that put nothing back.
+             */
+            count: number;
             /** @description Names the change, such as for taking it back. */
             id: string;
             /** @description Whether it still counts. One that was taken back does not. */
             in_force: boolean;
+            of_run?: components["schemas"]["ChangesOfRun"] | null;
             person?: components["schemas"]["Person"] | null;
             /** Format: int64 */
             revision: number;
@@ -1676,6 +1682,7 @@ export interface components {
             run?: string | null;
             /** @description Where it was done: `browser`, `desktop`, `terminal`, `agent` or `server`. */
             source: string;
+            stayed?: components["schemas"]["StayedOfChange"] | null;
             /** @description The change that this one took back. */
             undoes?: string | null;
         };
@@ -1714,6 +1721,20 @@ export interface components {
         ChangedRecord: {
             id: string;
             kind: string;
+        };
+        ChangesOfRun: {
+            /** Format: int64 */
+            changes: number;
+            /**
+             * Format: int64
+             * @description Those that still count.
+             */
+            in_force: number;
+            /**
+             * Format: int64
+             * @description Those that were taken back, and of which something stayed as it was.
+             */
+            stayed: number;
         };
         CheckDomain: {
             actor: components["schemas"]["AccountContext"];
@@ -2507,8 +2528,9 @@ export interface components {
             /** @description Only what changed one of these fields of that record itself. */
             fields?: string[] | null;
             /**
-             * @description Which record or which run. None for everything that happened in this workspace. A company has
-             *     what happened to the contacts that are linked to it now as well.
+             * @description Which record, which change or which run. None for everything that happened in this workspace,
+             *     where a run stands once, at its newest change. A change lists each of its records. A company
+             *     has what happened to the contacts that are linked to it now as well.
              */
             id?: string | null;
             workspace: components["schemas"]["WorkspaceContext"];
@@ -2714,12 +2736,7 @@ export interface components {
             revision: number;
         };
         RecordsChange: components["schemas"]["ChangeMade"] & {
-            /**
-             * Format: int64
-             * @description How many records it changed. None for an undo that found nothing to put back.
-             */
-            count: number;
-            /** @description The first of them. */
+            /** @description The first of its records. */
             records: components["schemas"]["TouchedRecord"][];
         };
         RecordsRefused: {
@@ -3015,6 +3032,8 @@ export interface components {
             /** @description What the undo wanted there. None if it wanted nothing there. */
             want?: unknown;
         };
+        /** @enum {string} */
+        StayedOfChange: "all" | "some";
         /**
          * @description Why it stays.
          * @enum {string}

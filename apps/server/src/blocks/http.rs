@@ -11,7 +11,7 @@ use super::external::{self, AddBlock, EditBlock, RemoveBlock, ShareBlock};
 use super::layouts::{self, ArrangeBlocks};
 use super::records::BlockChange;
 use crate::platform::{Database, Failure, WorkspaceContext, readable, request, session_token};
-use crate::records::{Kinds, News, subject};
+use crate::records::{Kinds, subject};
 
 /// The blocks of a workspace, what changed since, and how each member arranged them.
 pub(crate) fn routes() -> OpenApiRouter<Database> {
@@ -107,7 +107,8 @@ async fn follow_blocks(
                 (input.role.unwrap_or(news.role), people)
             });
             let same = news.role == *role && news.people == *people;
-            let of_records = news.records.as_ref().is_some_and(News::is_any);
+            let of_records = news.records.as_ref().zip(input.records.as_ref());
+            let of_records = of_records.is_some_and(|(news, since)| news.is_any(since));
             if last || !input.wait || !news.changes.is_empty() || of_records || !same {
                 return Ok::<_, Failure>(Json(news));
             }

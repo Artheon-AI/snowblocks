@@ -474,7 +474,7 @@ export default function Station({
                 finalFocus={asking ? false : finalFocus}
                 agents={<AgentSettings {...{ client, actor, signedOut }} />}
                 team={team(current)}
-                crm={<CrmSettings {...{ people, trash }} />}
+                crm={list.records && <CrmSettings {...{ people, trash }} />}
                 details={
                   <WorkspaceDetails
                     {...{ client, actor, signedOut, list, renaming }}

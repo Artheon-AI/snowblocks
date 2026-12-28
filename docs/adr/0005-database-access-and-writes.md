@@ -40,7 +40,7 @@ A block receives the turn and never a connection of its own. Changes to an accou
 - **A database error is never a refusal.** The client is told that the outcome is unknown and sends the same operation again. The server itself repeats nothing. A refusal is an answer that our own code decided on.
 - **A refusal that has to save something commits first.** A wrong proof from a desktop app still uses up its code.
 - **One workspace cannot hold up the others.** At most two writers of a workspace have a database connection, one that works and one that is next. The others wait inside the server. Without this, one frozen write took all eight connections, and other workspaces waited until PostgreSQL ended it after two seconds.
-- **A write holds its workspace for two seconds at most.** Then PostgreSQL ends it, nothing of it is saved, and the next one goes on. The time counts from when it has the workspace, so whoever waits is not ended with it. PostgreSQL 16 can only limit each statement and each pause in between. The log names each request whose write took longer than half a second.
+- **A write holds its workspace for two seconds at most.** Then PostgreSQL ends it, nothing of it is saved, and the next one goes on. Only deleting a workspace has 30 seconds, because that takes longer the more records it has, and nobody works there afterwards. The time counts from when it has the workspace, so whoever waits is not ended with it. PostgreSQL 16 can only limit each statement and each pause in between. The log names each request whose write took longer than half a second.
 
 ### Migrations
 

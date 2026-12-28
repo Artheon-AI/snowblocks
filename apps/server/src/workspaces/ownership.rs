@@ -144,6 +144,7 @@ async fn settle(
                 .await?;
         }
         Act::Delete => {
+            turn.extend().await?;
             sqlx::query!("DELETE FROM workspaces WHERE id = $1", workspace)
                 .execute(turn.db())
                 .await?;

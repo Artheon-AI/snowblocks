@@ -847,7 +847,8 @@ export async function converging(database: Postgres, browser: Browser) {
         const typed = await page.waitForFunction(
           ([next, field]) => {
             const input = document.querySelector<HTMLInputElement>(field);
-            if (!input) return undefined;
+            // Whoever goes on with what is there waits until they see it.
+            if (!input || input.placeholder === "Loading…") return undefined;
             const before = input.value;
             Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
               input,
@@ -1569,7 +1570,9 @@ export async function converging(database: Postgres, browser: Browser) {
     }
     async function compareContacts(c: Client) {
       const place = await accounts[people[c.who].username].enter(workspace_id);
-      await until(`${c.who} has other contacts`, 10000, async () => {
+      // A list pauses after a slow answer, and a lost one before that adds to it. That took up to
+      // 17 seconds.
+      await until(`${c.who} has other contacts`, 20000, async () => {
         const open = await c.page.evaluate(tidyContacts);
         if (open) return `it still has ${open}`;
         // The beginning is enough of an import. Those whom people changed come first.
@@ -1610,12 +1613,16 @@ export async function converging(database: Postgres, browser: Browser) {
           history.pushState({}, "", to);
           window.dispatchEvent(new PopStateEvent("popstate", { state: {} }));
         }, to);
-        await until(`${c.who} has another ${place}`, 10000, async () => {
+        const isSame = await until(`${c.who} has another ${place}`, 10000, async () => {
+          // A page that trusts no answer any more reads for ever.
+          if (await c.page.locator("#sheet .skeleton").count()) return "it still loads";
           await other.goto(to);
           const fresh = await read(other);
           const shown = await read(c.page);
           return shown === fresh ? "" : `${shown}\nand not\n${fresh}`;
         });
+        // The others would only say the same.
+        if (!isSame) break;
       }
       await other.close();
       const told = await c.page.getByText(/^Could not confirm/).count();

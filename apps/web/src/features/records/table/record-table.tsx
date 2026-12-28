@@ -13,7 +13,7 @@ import { flushSync } from "react-dom";
 import { isLeft, type Leaving } from "@/features/records/leaving";
 import { chooseIn } from "@/features/records/picker";
 import { isTrashed, useSource, wordsOf } from "@/features/records/source";
-import { linkedFrom, wayOf } from "@/features/records/way";
+import { isChosen, linkedFrom, wayOf } from "@/features/records/way";
 import { continueHere } from "@/lib/focus";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
@@ -213,13 +213,22 @@ export function RecordTable({
   const onEnd = useEffectEvent(finish);
   useEffect(() => () => onEnd(), []);
 
+  /** A list that they opened before its record is there. */
+  const isOpening = !!at && !!selected?.isEdited && wayOf(records, at, canEdit) === "unread";
   /** Open the cell, unless nobody can ever change it. */
   function edit(typed?: string) {
-    if (!at || wayOf(records, at, canEdit) === "fixed") return;
-    setSelected({
-      ...{ id: at.id, column: at.column, isEdited: true },
-      ...(typed !== undefined && { typed }),
-    });
+    const way = at && wayOf(records, at, canEdit);
+    if (!at || way === "fixed") return;
+    const cell = { id: at.id, column: at.column, isEdited: true };
+    if (isChosen(records.column(at)!.is)) {
+      // A list opens once its record is there, with every letter until then.
+      const before = isOpening ? selected?.typed : undefined;
+      return setSelected({ ...cell, typed: `${before ?? ""}${typed ?? ""}` });
+    }
+    // It takes the place of what is there. From here on the engine has it, whatever becomes of
+    // the cell.
+    if (typed !== undefined && way === "free") records.type(at, typed);
+    setSelected(cell);
   }
   // The cells keep the same functions, or each of them would be drawn again with the table.
   const acts = {
@@ -314,6 +323,7 @@ export function RecordTable({
       case "deselect":
         return setSelected(undefined);
       case "nothing":
+        if (isOpening) edit(" ");
     }
   }
   const first = () => Math.ceil(box.current!.scrollTop / height);
@@ -363,6 +373,11 @@ export function RecordTable({
     const all = copied(value.is, value.text, wordsOf(source, value.is, value.text));
     for (const [type, text] of Object.entries(all)) event.clipboardData.setData(type, text);
   }
+  /** All that something else in a cell takes away, such as a company with the job title there. */
+  const seenIn = (cell: At) => {
+    const seen = records.seen(cell.id);
+    return JSON.stringify(seen && records.column(cell)!.edit(seen, ""));
+  };
   async function paste(event: ClipboardEvent) {
     if (!at || !event.clipboardData) return;
     const way = wayOf(records, at, canEdit);
@@ -377,10 +392,10 @@ export function RecordTable({
     }));
     let what = pasted({ is, label }, given, people);
     if (what && "find" in what && is.type === "link") {
-      const before = records.cell(at).text;
+      const before = seenIn(at);
       const answer = await records.find(is.kind, what.find);
       // Nobody replaces what they did not see.
-      if (records.cell(at).text !== before || wayOf(records, at, canEdit) !== "free")
+      if (seenIn(at) !== before || wayOf(records, at, canEdit) !== "free")
         return say("This changed meanwhile. Paste again.");
       what = answer
         ? theOne(answer.found, what.find, `No ${is.kind} is called “${what.find}”.`)
@@ -457,6 +472,12 @@ export function RecordTable({
           inert={isReading}
           className="relative mb-32 inert:opacity-50 inert:transition-opacity inert:delay-150"
           style={{ ...style, height: length * height }}
+          onClick={(event) => {
+            // No row is there yet, and what they type now is not for the cell of before.
+            if (event.target !== event.currentTarget) return;
+            finish();
+            setSelected(undefined);
+          }}
           onContextMenu={(event) => {
             const target = event.target as Element;
             const id = target.closest<HTMLElement>("[data-row]")?.dataset["row"];

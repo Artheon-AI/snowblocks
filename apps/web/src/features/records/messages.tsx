@@ -9,7 +9,7 @@ import { isThere, type Act } from "@/sync/records/acts";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { idsOf } from "@/sync/records/steps";
 import { useActs, useShown } from "@/sync/records/use-records";
-import { small } from "./changes";
+import { numbered, small } from "./changes";
 import { NameOf } from "./record-link";
 import { useSource } from "./source";
 import { howMany, StayedValue } from "./stayed";
@@ -238,8 +238,9 @@ function Outcome({ act }: { act: Act }) {
         : `Took back a change of ${count} records`;
     }
     case "run": {
-      const count = `${(undone?.changes ?? what.changes).toLocaleString("en")} changes`;
-      return isAgain ? `The ${count} count again` : `Took back ${count}`;
+      const all = undone?.changes ?? what.changes;
+      const count = numbered(all, "change");
+      return isAgain ? `The ${count} count${all === 1 ? "s" : ""} again` : `Took back ${count}`;
     }
   }
 }
@@ -272,7 +273,7 @@ function Words({ act }: { act: Act }) {
     );
   if (state === "refused") {
     const some = undone?.changes
-      ? ` ${undone.changes.toLocaleString("en")} changes were taken back.`
+      ? ` ${numbered(undone.changes, "change")} ${undone.changes === 1 ? "was" : "were"} taken back.`
       : "";
     if (problem === "forbidden") return `You can no longer change records.${some}`;
     if (problem === "not_trashed") return "This is not in the trash any more, so it stays.";

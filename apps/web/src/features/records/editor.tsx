@@ -2,13 +2,13 @@ import { useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from "rea
 
 import { cn } from "@/lib/utils";
 import type { FieldType } from "@/sync/records/types";
-import { useCell } from "@/sync/records/use-records";
+import { useCell, useOf } from "@/sync/records/use-records";
 import type { EditorProps, Leaving } from "./leaving";
 import { needsYou } from "./notice";
 import { Picker } from "./picker";
 import { useSource } from "./source";
+import { isChosen } from "./way";
 
-const isChosen = ({ type }: FieldType) => type === "choice" || type === "person" || type === "link";
 const keyboards: Partial<Record<FieldType["type"], "email" | "tel" | "url" | "decimal">> = {
   ...{ email: "email", phone: "tel", website: "url", domain: "url", profile: "url" },
   number: "decimal",
@@ -28,24 +28,15 @@ const looks = {
   page: "w-full min-w-0 rounded-md bg-card px-2 outline-2 outline-ring",
 };
 
-function Typed({
-  at,
-  label,
-  place,
-  typed,
-  leave,
-  controlRef,
-  is,
-}: EditorProps & { is: FieldType }) {
+function Typed({ at, label, place, leave, controlRef, is }: EditorProps & { is: FieldType }) {
   const { records } = useSource();
   const cell = useCell(records, at);
   const own = useRef<HTMLElement>(null);
   const hasLines = is.type === "text" && is.lines;
+  const isRead = useOf(records, at.id, () => !!records.get(at.id));
   useLayoutEffect(() => {
     const element = own.current!;
     if (controlRef) controlRef.current = element;
-    // What they type takes the place of what is there.
-    if (typed !== undefined) records.type(at, typed);
     element.focus({ preventScroll: true });
     if (element instanceof HTMLTextAreaElement) element.setSelectionRange(1e6, 1e6);
     // It is about the moment in which it opens.
@@ -62,8 +53,9 @@ function Typed({
     else if (key === "Enter" && !(hasLines && (place === "cell" ? shiftKey : !all))) to = "down";
     // From a cell with a question Tab goes to its answers, and on a page to what comes next.
     else if (key === "Tab" && place === "cell" && !needsYou(cell)) to = shiftKey ? "left" : "right";
-    // A list or a table around it has other uses for these keys.
-    if (key !== "ArrowDown") event.stopPropagation();
+    // A list or a table around it has other uses for these keys. Those of the page, such as the
+    // search, are for the page here too.
+    if (key !== "ArrowDown" && !all) event.stopPropagation();
     if (!to) return;
     event.preventDefault();
     // A day that is only half typed is none, so it changes nothing.
@@ -75,6 +67,7 @@ function Typed({
   const shared = {
     ...{ "aria-label": label, "aria-invalid": needsYou(cell), autoComplete: "off" },
     spellCheck: is.type === "text",
+    placeholder: isRead ? undefined : "Loading…",
     onKeyDown: keydown,
   };
   if (hasLines)
@@ -84,7 +77,7 @@ function Typed({
         {...shared}
         rows={place === "cell" ? 4 : 3}
         value={cell.text}
-        onChange={(event) => records.type(at, event.target.value)}
+        onChange={(event) => records.type(at, event.target.value, true)}
         className={cn(
           looks[place],
           "field-sizing-content resize-none py-1.5",
@@ -117,7 +110,7 @@ function Typed({
       inputMode={keyboards[is.type]}
       autoCapitalize={is.type === "text" ? undefined : "none"}
       value={cell.text}
-      onChange={(event) => records.type(at, event.target.value)}
+      onChange={(event) => records.type(at, event.target.value, true)}
       className={cn(looks[place], height)}
     />
   );

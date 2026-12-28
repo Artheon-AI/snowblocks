@@ -151,7 +151,7 @@ So the engine has a second part for them, in [records](../apps/web/src/sync/reco
 - An edit shows at once and follows the same rules as today. It names its operation, and for each field the value that it replaces.
 - Every kind of record has [one way to be saved](adr/0018-how-records-are-saved.md), for people, agents, imports and automations. It takes a revision and no position, and does not hold up anyone who changes something else.
 - An open list follows the changes of others, and holds still while someone selects or edits in it.
-- An answer comes in at one place, `take` in [store.ts](../apps/web/src/sync/records/store.ts). Of two versions of a record the higher one counts, and an answer without the record counts only if its revision is not older.
+- An answer comes in at one place, `take` in [store.ts](../apps/web/src/sync/records/store.ts). Of two versions of a record the higher one counts, and an answer without the record counts only if its revision is not older. For a record that the page let go because of some news, no answer from before that news counts.
 - The page asks for news once it has its first record. The news name records, and the page reads those that somebody looks at. After an import it hears only which kinds changed, and reads no more than that either.
 - All of it belongs to one membership and is in its [work](../apps/web/src/sync/work.ts), so it goes when the access ends. A device keeps none of it.
 

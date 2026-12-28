@@ -62,10 +62,11 @@ export function createStore({
 
   function isOld(id: string) {
     const known = held.get(id);
-    if (!known || again.has(id)) return true;
-    const news = Math.max(heard.get(id) ?? 0, many.get(known.record?.kind ?? "") ?? 0);
-    return known.at < news;
+    return !known || again.has(id) || known.at < newsOf(id, known.record);
   }
+  /** The revision of the last news about it. */
+  const newsOf = (id: string, record: RecordData | undefined) =>
+    Math.max(heard.get(id) ?? 0, many.get(record?.kind ?? "") ?? 0);
 
   /** The page has something from this revision, so it has to hear when that is gone. */
   function rely({ revision, mark }: RecordPoint) {
@@ -91,7 +92,8 @@ export function createStore({
       const isNewer = (now?.version ?? 0) - (before?.record?.version ?? 0);
       const isOlder =
         before && (now && before.record && isNewer ? isNewer < 0 : revision < before.at);
-      if (isOlder) continue;
+      // One that went because of some news does not come back with an answer from before that.
+      if (isOlder || (!before && revision < newsOf(id, now))) continue;
       if (!now && (!before || before.record)) erased.add(id);
       const isSame = !!before && JSON.stringify(before.record) === JSON.stringify(now);
       held.set(id, {

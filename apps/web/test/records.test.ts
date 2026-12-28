@@ -14,6 +14,7 @@ import type {
   Problem,
   Query,
   RecordData,
+  RecordName,
   Requests,
   Undone,
 } from "../src/sync/records/types";
@@ -39,6 +40,11 @@ const fields: Field[] = [
   { ...about("last_name", "Last name"), ...line },
   { ...about("emails", "Email addresses"), type: "email", most: 20 },
   { ...about("main_email", "Main email address"), type: "main", of: "emails" },
+  {
+    ...{ ...about("companies", "Companies"), type: "link", kind: "company", most: 20 },
+    parts: ["job_title"],
+  } as unknown as Field,
+  { ...about("main_company", "Main company"), type: "main", of: "companies" },
 ];
 const columnNamed = (name: string) => columnOf(contacts, fields, name)!;
 
@@ -100,6 +106,8 @@ function page(count = 3) {
   const done = new Map<string, { version: number; revision: number; mark: string }>();
   let offline = false;
   let deaf = false;
+  /** What each save is answered. */
+  let refusal: { problem: Problem; has?: RecordName } | undefined;
   /** While it is set, answers to reads wait here. They say what was so when they were asked. */
   let held: (() => void)[] | undefined;
   const answer = async <T>(value: T): Promise<T | undefined> => {
@@ -151,7 +159,8 @@ function page(count = 3) {
     revision++;
     saved.delete(id);
     const entry = { entry: "change", revision, fields: [] } as unknown as Change;
-    history.set(id, [entry, ...(history.get(id) ?? [])]);
+    const before = (history.get(id) ?? []).map((one) => ({ ...one, fields: [] }) as Change);
+    history.set(id, [entry, ...before]);
   }
   /** Whom the server finds by a name that is not in the first rows of the list. */
   const alike: SimilarRecord[] = [];
@@ -183,9 +192,10 @@ function page(count = 3) {
       asked.save.push(operation);
       if (offline) return Promise.resolve(undefined);
       let outcome: ReturnType<typeof change> | undefined = done.get(operation);
-      outcome ??= change(id, edit, { person: "Nora" });
+      if (!refusal) outcome ??= change(id, edit, { person: "Nora" });
       if (typeof outcome === "object") done.set(operation, outcome);
       if (deaf) return Promise.resolve(undefined);
+      if (refusal) return Promise.resolve(refusal);
       return Promise.resolve(
         typeof outcome === "object" ? outcome : { problem: outcome as Problem },
       );
@@ -278,7 +288,24 @@ function page(count = 3) {
     offline: (is: boolean) => void (offline = is),
     /** Saves are done, and nobody hears of it. */
     deaf: (is: boolean) => void (deaf = is),
+    refuse: (answer: typeof refusal) => void (refusal = answer),
+    /** This one works at a company from now on. */
+    link(id: string, company: { id: string; job_title: string }) {
+      revision++;
+      put(id, { companies: [company], main_company: company.id } as Contact);
+      const entry = { entry: "change", revision, fields: [] } as unknown as Change;
+      history.set(id, [entry, ...(history.get(id) ?? [])]);
+    },
     hold: () => void (held = []),
+    /** Take the held answers aside, to let them arrive after others. */
+    later() {
+      const all = held!;
+      held = [];
+      return async () => {
+        all.forEach((go) => go());
+        await settled();
+      };
+    },
     /** Let the held answers arrive, the last one first. */
     async release() {
       const all = held!.reverse();
@@ -1091,6 +1118,109 @@ test("what changed out of sight is not there until somebody looks at it", async 
   expect(p.records.isMissing("id-0")).toBe(true);
 });
 
+test("an answer from before somebody was erased does not bring them back", async () => {
+  const p = page();
+  await p.open();
+  const timeline = p.records.timeline({ kind: "contact", id: "id-1" });
+  p.other("id-1", "name", "Bea Secret");
+  await p.news();
+  p.records.show(["id-1"]);
+  await settled();
+  p.hold();
+  timeline.show();
+  void p.records.find("contact", "");
+  await wait(0);
+  // The page learns that they are gone, and only then come the answers from before.
+  const old = p.later();
+  ["id-0", "id-1"].forEach(p.remove);
+  await p.news();
+  await p.release();
+  expect(p.records.isMissing("id-1")).toBe(true);
+  await old();
+  expect(p.records.get("id-0")).toBeUndefined();
+  expect(JSON.stringify(timeline.get().entries ?? [])).not.toContain("Secret");
+});
+
+test("what is typed before a record is read is kept whole, wherever they go meanwhile", async () => {
+  const p = page(5);
+  await p.open();
+  const leave = p.records.show(["id-0"]);
+  for (const id of ["id-1", "id-2", "id-3", "id-4"]) p.other(id, "main_email", `${id}@new.example`);
+  await p.news();
+  p.hold();
+  expect(p.records.get("id-1")).toBeUndefined();
+  // Over what is there, and after it.
+  for (const text of ["B", "Be", "Bex"]) p.records.type(p.at("id-1"), text);
+  for (const text of [" ", " J", " Jr"]) p.records.type(p.at("id-2"), text, true);
+  p.records.type(p.at("id-3"), "Never read");
+  p.records.type(p.at("id-4"), " Jr", true);
+  expect(p.records.cell(p.at("id-1"))).toMatchObject({ text: "Bex", state: "typing" });
+  for (const id of ["id-1", "id-2", "id-3"]) p.records.finish(id);
+  leave();
+  expect(p.heard.unsaved).toBe(4);
+  p.remove("id-3");
+  await p.release();
+  await p.news();
+  await wait(1000);
+  expect([p.saved("id-1")!.name, p.saved("id-2")!.name]).toEqual(["Bex", "Cy Moss"]);
+  // Who went on after a value and left before they saw it is asked, and who is still there sees it.
+  expect(p.records.cell(p.at("id-2"))).toMatchObject({
+    ...{ text: "Jr", saved: "Cy Moss", state: "conflict" },
+  });
+  const still = p.records.cell(p.at("id-4"));
+  expect(still).toMatchObject({ text: `${still.saved} Jr`, state: "typing" });
+  expect(p.records.cell(p.at("id-3"))).toMatchObject({
+    ...{ text: "Never read", state: "refused", problem: "missing" },
+  });
+  expect(p.records.needing()).toEqual([p.at("id-2"), p.at("id-3")]);
+});
+
+test("a refused edit names nobody who was erased, and no trash that they left", async () => {
+  const p = page();
+  await p.open();
+  p.records.show(["id-0", "id-2"]);
+  const has = { kind: "contact", id: "id-1", name: "Bea Long" };
+  p.refuse({ problem: "taken", has });
+  await p.edit("id-0", "main_email", "bea.long@example.com");
+  expect(p.records.cell(p.at("id-0", "main_email"))).toMatchObject({ has: "Bea Long" });
+  p.remove("id-1");
+  p.refuse({ problem: "trashed" });
+  await p.edit("id-2", "name", "Cy Typed");
+  expect(p.records.cell(p.at("id-2")).problem).toBe("trashed");
+  p.remove("id-2");
+  await p.news();
+  const cell = p.records.cell(p.at("id-0", "main_email"));
+  expect(cell).toMatchObject({ state: "refused", problem: "taken" });
+  expect(cell.has).toBeUndefined();
+  expect(p.records.cell(p.at("id-2"))).toMatchObject({ text: "Cy Typed", problem: "missing" });
+});
+
+test("a job title stays with its person when the record or its company is gone", async () => {
+  const p = page();
+  await p.open();
+  const title = (id: string) => p.at(id, "companies#");
+  p.link("id-0", { id: "berg", job_title: "CEO" });
+  await p.news();
+  p.records.show(["id-0", "id-1"]);
+  await settled();
+  p.records.type(title("id-0"), "Chair");
+  p.remove("id-0");
+  await p.news();
+  p.records.leave(title("id-0"));
+  expect(p.records.cell(title("id-0"))).toMatchObject({ text: "Chair", problem: "missing" });
+  // Nobody knew yet that this one is at no company.
+  p.records.show([]);
+  p.other("id-2", "name", "Cy Berg");
+  await p.news();
+  p.records.type(title("id-2"), "Adviser");
+  p.records.leave(title("id-2"));
+  await wait(0);
+  p.records.show(["id-2"]);
+  await settled();
+  expect(p.records.cell(title("id-2"))).toMatchObject({ text: "Adviser", problem: "nowhere" });
+  expect(p.records.needing()).toEqual([title("id-0"), title("id-2")]);
+});
+
 test("an undo says nothing of whoever was erased since", async () => {
   const p = page();
   await p.open();
@@ -1109,7 +1239,10 @@ test("an undo says nothing of whoever was erased since", async () => {
   expect([undone().stayed_count, undone().linked]).toEqual([3, []]);
   p.remove("id-1");
   await p.news();
-  expect(undone()).toMatchObject({ stayed: [{ id: "id-2", has: null }], stayed_count: 1 });
+  // That an address did not come back is true all the same.
+  const left = { id: "id-2", want: "a@x.example", has: null };
+  expect(undone()).toMatchObject({ stayed: [left, left], stayed_count: 2 });
+  expect(JSON.stringify(undone())).not.toContain("Bea");
 });
 
 test("a company that was erased can be replaced, although its contact is no newer", async () => {

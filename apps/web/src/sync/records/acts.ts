@@ -36,12 +36,14 @@ const MOST = 50;
 export const isOver = ({ state }: Act) =>
   state === "done" || state === "refused" || state === "stopped";
 
-/** What an undo said, without what stayed of a field of this record or because of it. */
+/** An address that somebody did not get back, without naming this one as its holder. */
+const unheldBy = <T extends Pick<TakenValue, "has">>(one: T, id: string): T =>
+  one.has?.id === id ? { ...one, has: null } : one;
+/** What an undo said, without what stayed of a field of this record. */
 function withoutValuesOf(undone: Undone, id: string): Undone {
-  const isKept = (one: Undone["stayed"][number]) =>
-    !one.field || (one.id !== id && one.has?.id !== id);
-  const stayed = undone.stayed.filter(isKept);
-  const gone = undone.stayed.length - stayed.length;
+  const left = undone.stayed.filter((one) => !one.field || one.id !== id);
+  const gone = undone.stayed.length - left.length;
+  const stayed = left.map((one) => unheldBy(one, id));
   return { ...undone, stayed, stayed_count: undone.stayed_count - gone };
 }
 
@@ -172,7 +174,7 @@ export function createActs({
     all = all.filter(isLeft).map(({ undone, taken, ...act }) => ({
       ...act,
       ...(undone && { undone: withoutValuesOf(undone, id) }),
-      ...(taken && { taken: taken.filter(({ has }) => has?.id !== id) }),
+      ...(taken && { taken: taken.map((one) => unheldBy(one, id)) }),
     }));
     changed();
   }

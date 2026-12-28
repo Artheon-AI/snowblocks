@@ -238,6 +238,15 @@ it("names the address that somebody else has now", async () => {
   await says("Ada Holm is back, without ada@holm.example. Other Ida has it now.");
 });
 
+it("says what stayed also when it took back a single change", async () => {
+  const undone = { changes: 1, records: 1, stayed: [stayed], stayed_count: 1 };
+  const records = await open(undone);
+  records.undo("run", { did: "run", changes: 1 });
+  await expect
+    .poll(() => page.getByRole("dialog").element().textContent)
+    .toContain("Took back 1 change, but one value stayed as it was.");
+});
+
 it("names nobody when different ones have the addresses now", async () => {
   const [email, has] = [{ field: "emails" }, others[0]!];
   const records = await open({}, [

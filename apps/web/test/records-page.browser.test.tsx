@@ -11,6 +11,7 @@ import { kinds } from "@/features/crm/kinds";
 import { RecordsPage } from "@/features/crm/records-page";
 import { RecordsProvider } from "@/features/records/source";
 import type { TableLayout } from "@/features/records/table/layout";
+import { AskBeforeLeaving } from "@/sync/losing";
 import { createRecords } from "@/sync/records/records";
 import type { Added, Field, SimilarTo } from "@/sync/records/types";
 import "@/styles/globals.css";
@@ -25,6 +26,12 @@ const fields: Field[] = [
   { ...about("emails", "Email addresses"), type: "email", most: 20 },
   { ...about("main_email", "Main email address"), type: "main", of: "emails" },
   { ...about("location", "Location"), ...line },
+  {
+    ...{ ...about("companies", "Companies"), type: "link", kind: "company", most: 20 },
+    parts: ["job_title"],
+  } as unknown as Field,
+  { ...about("main_company", "Main company"), type: "main", of: "companies" },
+  { ...about("status", "Status"), type: "choice", options: [] },
 ];
 const people = ["Ada", "Bea", "Cy"].map((name, at) => ({
   ...{ kind: "contact", id: `id-${String(at)}`, version: 1, name, first_name: name },
@@ -46,6 +53,7 @@ async function open({ layout = only("name", "main_email"), isAdding = false } = 
     added: undefined as Added | undefined,
   };
   const sent: object[] = [];
+  let saves = 0;
   const nothing = () => Promise.resolve(undefined);
   const records = createRecords(
     kinds,
@@ -60,7 +68,7 @@ async function open({ layout = only("name", "main_email"), isAdding = false } = 
       },
       read: (ids) =>
         Promise.resolve({ ...point, ...nobody, records: people.filter((p) => ids.includes(p.id)) }),
-      save: () => Promise.resolve({ problem: "invalid" }),
+      save: () => (saves++, Promise.resolve({ problem: "invalid" })),
       fields: () => Promise.resolve(fields),
       similar: () => Promise.resolve(now.similar),
       add: (_, all) => {
@@ -107,6 +115,7 @@ async function open({ layout = only("name", "main_email"), isAdding = false } = 
   const cache = new QueryClient();
   const drawn = (canEdit: boolean) => (
     <QueryClientProvider client={cache}>
+      <AskBeforeLeaving />
       <Page canEdit={canEdit} />
     </QueryClientProvider>
   );
@@ -116,7 +125,8 @@ async function open({ layout = only("name", "main_email"), isAdding = false } = 
     await expect.element(page.getByText("3 contacts")).toBeVisible();
     (page.getByRole("grid").element() as HTMLElement).focus();
   }
-  return { now, sent, opened, records, may: (canEdit: boolean) => rerender(drawn(canEdit)) };
+  const say = { now, sent, opened, records, saves: () => saves };
+  return { ...say, may: (canEdit: boolean) => rerender(drawn(canEdit)) };
 }
 const selected = page.getByText(/ selected$/);
 
@@ -135,6 +145,47 @@ it("selects no row of the last search while the next one is read", async () => {
   await expect.element(page.getByText("1 contact", { exact: true })).toBeVisible();
   // Whoever asked for all of them gets those that they see then.
   await expect.element(selected).toHaveTextContent("1 selected");
+});
+
+it("goes to a row only for the search that Enter was pressed in", async () => {
+  const p = await open();
+  const field = page.getByRole("searchbox");
+  const find = async (text: string, name: string) => {
+    await userEvent.keyboard("{ControlOrMeta>}f{/ControlOrMeta}");
+    await expect.element(field).toHaveFocus();
+    await userEvent.keyboard(`{ControlOrMeta>}a{/ControlOrMeta}${text}`);
+    const before = p.now.letGo.length;
+    await expect.poll(() => p.now.letGo.length).toBe(before + 1);
+    p.now.letGo.at(-1)!();
+    await expect.element(page.getByText("1 contact", { exact: true })).toBeVisible();
+    await expect.element(page.getByText(name)).toBeVisible();
+    await expect.element(field).toHaveFocus();
+  };
+  await find("Bea", "Bea");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByRole("grid")).toHaveFocus();
+  await find("Cy", "Cy");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByRole("grid")).toHaveFocus();
+  // An open cell lets the keyboard go as well.
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByRole("textbox", { name: "Contact" })).toHaveFocus();
+  await find("Ada", "Ada");
+  expect(p.saves()).toBe(0);
+});
+
+it("clears the selected rows with the first letter of another search", async () => {
+  const p = await open();
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
+  await expect.element(selected).toHaveTextContent("3 selected");
+  await userEvent.keyboard("{ControlOrMeta>}f{/ControlOrMeta}C");
+  // Nobody was asked for the other rows yet.
+  expect(p.now.letGo).toEqual([]);
+  expect(selected.query()).toBeNull();
+  // And until they are there, those of the last search cannot be selected.
+  (page.getByRole("grid").element() as HTMLElement).focus();
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
+  expect(selected.query()).toBeNull();
 });
 
 it("offers nothing to do with the selected rows to whoever only reads by now", async () => {
@@ -158,6 +209,17 @@ it("shows what was not saved also where the table has no place for it", async ()
   await expect.poll(() => strip.query()?.textContent).toContain(said);
   await strip.getByRole("button", { name: "Discard" }).click();
   await expect.element(strip).not.toBeInTheDocument();
+  // On a phone every button leads to the page of the record, which has no line for this one.
+  await page.viewport(500, 700);
+  await refused("id-1", "main_email");
+  await expect.poll(() => strip.query()?.textContent).toContain(said);
+  await refused("id-1", "location");
+  await page.getByRole("button", { name: "Bea, location" }).click();
+  expect(p.opened).toEqual(["id-1"]);
+  for (const button of strip.getByRole("button", { name: "Discard" }).elements())
+    (button as HTMLElement).click();
+  p.records.useSaved({ kind: "contact", id: "id-1", column: "location" });
+  await page.viewport(1200, 700);
   // Where the table has it, that is where it leads.
   await refused("id-2", "location");
   await page.getByRole("button", { name: "Cy, location" }).click();
@@ -188,10 +250,15 @@ it("adds nobody before it could ask who is there already", async () => {
   expect(p.sent).toEqual([]);
   p.now.similar = { similar: [], links_to: null };
   await page.getByLabelText("Job title").fill("");
+  const isAsked = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  expect(isAsked()).toBe(true);
   // Both names together are longer than one can be.
   const name = { id: "x", kind: "contact", field: "name", reason: "invalid" };
   p.now.added = { problem: "invalid", problems: [name] } as unknown as Added;
   await userEvent.keyboard("{Enter}");
   await expect.element(page.getByText("This name is too long.")).toBeVisible();
   await expect.element(page.getByLabelText("Name or email address")).toHaveFocus();
+  // An empty window is nothing to lose.
+  await page.getByLabelText("Name or email address").fill("");
+  expect(isAsked()).toBe(false);
 });

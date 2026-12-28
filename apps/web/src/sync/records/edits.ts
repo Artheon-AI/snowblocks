@@ -16,9 +16,12 @@ import type {
 export type At = { kind: string; id: string; column: string };
 /** Text that somebody types and has not left yet. */
 type Draft = At & {
-  /** The record as it was when they began to change it. */
-  saw: RecordData;
+  /** The record as it was when they began to change it. Missing until it is read. */
+  saw?: RecordData | undefined;
   text: string;
+  /** Before it is read: the text goes on after what will be there, and they left the cell. */
+  isMore?: boolean;
+  isLeft?: boolean;
 };
 /** Text that somebody left, until it is saved or given up. */
 type Edit = Queued & {
@@ -50,6 +53,9 @@ export type Cell = {
 };
 
 const keyOf = ({ id, column }: At) => `${id} ${column}`;
+const cellOf = ({ kind, id, column }: At): At => ({ kind, id, column });
+/** Of a record that nobody knows or keeps. */
+const bare = (kind: string, id: string, version = 0) => ({ kind, id, version }) as RecordData;
 
 /** Everything that this person did to records and is not known to be saved. */
 export function createEdits({
@@ -87,6 +93,14 @@ export function createEdits({
       .edit(saw, want)
       .filter(({ field }) => columnOf(at).fields.includes(field))
       .filter((edit) => isClash(fields(at.kind), now, edit));
+  /** Something was typed that this record has no place for, such as a job title without a company. */
+  function isNowhere(at: At, saw: RecordData, want: string) {
+    const { through, edit, read } = columnOf(at);
+    const text = want.trim();
+    return !!through && !!text && !edit(saw, text).length && read(saw) !== text;
+  }
+  const isOther = (at: At, saw: RecordData, want: string) =>
+    columnOf(at).edit(saw, want).length > 0 || isNowhere(at, saw, want);
   /** The record with these edits in it. */
   const having = (record: RecordData, all: { fields: EditField[] }[]) =>
     edited(
@@ -145,6 +159,7 @@ export function createEdits({
       if (!now) return store.isGone(edit.at.id) ? "missing" : undefined;
       if (now.trashed_at) return "trashed";
       if (clashes(now, edit.at, edit.saw, edit.want).length) return "changed";
+      if (isNowhere(edit.at, edit.saw, edit.want)) return "nowhere";
       return { ...edit, fields: columnOf(edit.at).edit(edit.saw, edit.want) };
     },
     async send({ id, at, fields }) {
@@ -185,7 +200,7 @@ export function createEdits({
 
   function add(at: At, saw: RecordData, want: string) {
     const old = refusedIn(at);
-    if (!columnOf(at).edit(saw, want).length) {
+    if (!isOther(at, saw, want)) {
       if (old) queue.discard(old.id);
       return;
     }
@@ -201,11 +216,11 @@ export function createEdits({
   }
 
   /** Whether they changed the text, and did not only open the cell. */
-  const isTyped = ({ saw, text, ...at }: Draft) => columnOf(at).edit(saw, text).length > 0;
+  const isTyped = ({ saw, text, ...at }: Draft) => !saw || isOther(at, saw, text);
 
   function conflictIn(at: At) {
     const draft = drafts.get(keyOf(at));
-    if (draft && isTyped(draft)) {
+    if (draft?.saw && isTyped(draft)) {
       const now = seenNow(at.id);
       return now && clashes(now, at, draft.saw, draft.text);
     }
@@ -267,21 +282,42 @@ export function createEdits({
     };
   }
 
-  /** Somebody changed the text in a cell. */
-  function type(at: At, text: string) {
+  /**
+   * Somebody changed the text in a cell. `isMore` is for whoever goes on with what is there. Before
+   * the record is read that is not known, so they go on with it once it is.
+   */
+  function type(at: At, text: string, isMore = false) {
     const draft = drafts.get(keyOf(at));
-    const saw = draft && isTyped(draft) ? draft.saw : (refusedIn(at)?.saw ?? seenNow(at.id));
-    if (!saw) return;
-    drafts.set(keyOf(at), { ...at, saw, text });
+    const saw = (draft && isTyped(draft) && draft.saw) || (refusedIn(at)?.saw ?? seenNow(at.id));
+    if (!saw && store.isGone(at.id)) return;
+    const goesOn = !saw && isMore && (draft?.isMore ?? !draft);
+    drafts.set(keyOf(at), { ...cellOf(at), saw, text, isMore: goesOn });
     changed(at.id);
   }
   /** Somebody left a cell, so what they typed there is saved. */
   function leave(at: At) {
     const draft = drafts.get(keyOf(at));
     if (!draft) return;
+    if (!draft.saw) return void drafts.set(keyOf(at), { ...draft, isLeft: true });
     drafts.delete(keyOf(at));
-    add({ kind: draft.kind, id: draft.id, column: draft.column }, draft.saw, draft.text.trim());
+    add(cellOf(draft), draft.saw, draft.text.trim());
     changed(at.id);
+  }
+  /** What they typed in this record before it was read is about this from now on. */
+  function begin(id: string, saw: RecordData) {
+    for (const draft of [...drafts.values()]) {
+      if (draft.id !== id || draft.saw) continue;
+      const column = columnOf(draft);
+      if (draft.isMore && draft.isLeft) {
+        // They never saw what is there. So to them it was empty, and otherwise they are asked.
+        const empty = having(saw, [{ fields: column.edit(saw, "") }]);
+        drafts.set(keyOf(draft), { ...cellOf(draft), saw: empty, text: draft.text });
+      } else {
+        const text = `${draft.isMore ? column.read(saw) : ""}${draft.text}`;
+        drafts.set(keyOf(draft), { ...cellOf(draft), saw, text });
+      }
+      if (draft.isLeft) leave(draft);
+    }
   }
 
   return {
@@ -341,32 +377,40 @@ export function createEdits({
     },
     /** Somebody erased the record. What this person typed is theirs, and the rest of it goes. */
     erased(id: string) {
-      const bare = ({ kind, version }: RecordData) => ({ kind, id, version }) as RecordData;
-      for (const [key, draft] of drafts)
-        if (draft.id === id && !isTyped(draft)) drafts.delete(key);
-        else if (draft.id === id) drafts.set(key, { ...draft, saw: bare(draft.saw) });
+      for (const [key, draft] of [...drafts]) {
+        if (draft.id !== id) continue;
+        if (!draft.saw) begin(id, bare(draft.kind, id));
+        else if (!isTyped(draft)) drafts.delete(key);
+        else drafts.set(key, { ...draft, saw: bare(draft.kind, id, draft.saw.version) });
+      }
+      const holding = edits.filter(({ has }) => has?.id === id);
       edits = edits.map((edit) => {
+        if (holding.includes(edit)) return { ...edit, has: undefined };
         if (edit.at.id !== id) return edit;
-        const saw = bare(edit.saw);
+        const saw = bare(edit.at.kind, id, edit.saw.version);
         const fields = edit.fields && columnOf(edit.at).edit(saw, edit.want);
-        return { ...edit, saw, ...(fields && { fields }) };
+        // It was refused because of the trash, and there it is no more.
+        const problem = edit.problem === "trashed" && { problem: "missing" as const };
+        return { ...edit, saw, ...(fields && { fields }), ...problem };
       });
       answered = answered.filter(({ at }) => at.id !== id);
+      holding.forEach(({ at }) => changed(at.id));
     },
     /** Ask again about everything that nobody answered. */
     askAgain: () => {
       if (edits.some((e) => e.state === "unknown")) queue.askAgain();
     },
     /** The records that need a read before anything else does. */
-    needed: () => [
-      ...new Set(
-        [...drafts.values(), ...edits.map((e) => e.at), ...answered.map((a) => a.at)].map(
-          (at) => at.id,
-        ),
-      ),
-    ],
+    needed: () => {
+      const own = [...drafts.values(), ...edits.map((e) => e.at), ...answered.map((a) => a.at)];
+      // Of whoever is named as the holder of an address the page has to hear when they are erased.
+      const holders = edits.flatMap(({ has }) => has ?? []);
+      return [...new Set([...own, ...holders].map(({ id }) => id))];
+    },
     /** Another version of a record was read. */
     read(id: string) {
+      const saw = seenNow(id);
+      if (saw) begin(id, saw);
       const version = store.get(id)?.version ?? Infinity;
       if (!store.get(id)) cells.delete(id);
       answered = answered.filter((a) => a.at.id !== id || a.version > version);
@@ -383,8 +427,9 @@ export function createEdits({
     restored() {
       answered = [];
       authors.clear();
-      const typed = [...drafts.values()].filter(isTyped).map(({ saw, text, ...at }) => {
-        return { at, saw, want: text.trim(), problem: undefined };
+      const typed = [...drafts.values()].filter(isTyped).map((draft) => {
+        const saw = draft.saw ?? bare(draft.kind, draft.id);
+        return { at: cellOf(draft), saw, want: draft.text.trim(), problem: undefined };
       });
       drafts = new Map();
       update((all) => {
@@ -425,7 +470,7 @@ export function createEdits({
   /** Whether the record says already what they wanted. */
   function says({ at, want }: Edit) {
     const now = savedNow(at.id);
-    return !!now && !columnOf(at).edit(now, want).length;
+    return !!now && !isOther(at, now, want);
   }
 }
 export type Edits = ReturnType<typeof createEdits>;

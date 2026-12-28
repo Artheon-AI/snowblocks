@@ -580,6 +580,26 @@ async fn each_change_says_only_what_stayed_of_itself() {
     undo(&office, admin, gone).await;
     let each = told(&office, admin, gone).await;
     assert_eq!(each[0]["stayed"], "some", "{each:?}");
+
+    // An agent takes two addresses away, one after the other, and somebody else has the last one.
+    let all = json!(["cy@x.example", "one@x.example", "two@x.example"]);
+    let cy = contact(json!({ "first_name": "Cy", "emails": all, "companies": [] }));
+    let cy = &office.save(admin, json!([cy])).await["records"][0]["id"];
+    for address in ["one@x.example", "two@x.example"] {
+        let away = json!([{ "field": "emails", "saw": address }]);
+        agent(&office, owner, json!([edit(cy, away)])).await;
+    }
+    let run = run_of(&office, owner, cy).await;
+    let other = json!({ "first_name": "Di", "emails": ["two@x.example"], "companies": [] });
+    office.save(admin, json!([contact(other)])).await;
+    undo(&office, admin, &run).await;
+    let each = told(&office, admin, &run).await;
+    let stayed: Vec<_> = each
+        .iter()
+        .filter(|one| one["record_id"] == *cy)
+        .map(|one| &one["stayed"])
+        .collect();
+    assert_eq!(stayed, [&json!("all"), &Value::Null], "{each:?}");
 }
 
 /// Another page would offer to take it back once more.

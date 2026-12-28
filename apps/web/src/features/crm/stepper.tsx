@@ -16,12 +16,14 @@ export function Stepper({ kind, id, trail }: { kind: RecordKind; id: string; tra
   const { list, ids, count = 0 } = useList(records, trail);
   const at = ids.indexOf(id);
   const company = companyIn(trail);
-  const seen = useRef<string>(undefined);
-  // They can be far down in it. One that left the list is nowhere in it.
+  const seen = useRef<{ id: string; count: number }>(undefined);
+  // They can be far down in it, also after a change of their name. One that left the list is
+  // nowhere in it, and then there are fewer.
   useEffect(() => {
-    if (at >= 0) seen.current = id;
-    if (at >= 0 || seen.current !== id) void list.reach(at < 0 ? ids.length : at);
-  }, [list, ids, at, id]);
+    if (at >= 0) seen.current = { id, count };
+    const isGone = seen.current?.id === id && count < seen.current.count;
+    if (!isGone) void list.reach(at < 0 ? ids.length : at);
+  }, [list, ids, count, at, id]);
   const step = (to: number) => {
     const next = ids[at + to];
     if (at >= 0 && next) open(kind, next);

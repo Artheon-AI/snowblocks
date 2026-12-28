@@ -14,7 +14,7 @@ import {
   useTimeline,
   useOf,
 } from "@/sync/records/use-records";
-import { earlierIn, namedIn, partsOf, whatOf, type Earlier, type Part } from "./changes";
+import { earlierIn, namedIn, numbered, partsOf, whatOf, type Earlier, type Part } from "./changes";
 import { useRecordLink } from "./record-link";
 import { Did, isLong, Listed, Named, Said, Saved, Whole } from "./sentence";
 import { personIn, useSource, wordsOf } from "./source";
@@ -183,9 +183,6 @@ function Entry({
     </div>
   );
 }
-/** "340 changes" */
-const numbered = (count: number, one: string) =>
-  `${count.toLocaleString("en")} ${one}${count === 1 ? "" : "s"}`;
 /** Whether nothing is left of it, and what a sentence about it ends with. */
 type Left = { gone: boolean; end: string };
 const leftOf = ({ in_force, stayed }: Change): Left => ({

@@ -84,7 +84,13 @@ function Known({ kind, layout = {}, arrange, asked, ask, start, leave, add }: Pr
   );
   const rows = useRowsHeld(records, query);
   const { list, count, ids, failed, isReading } = rows;
-  const ticks = useTicks(records, rows, JSON.stringify([where, search]));
+  // From the first letter of another search on, the rows are those of the last one.
+  const isLate = isReading || search !== asked.search;
+  const ticks = useTicks(
+    records,
+    { ids, count, isReading: isLate },
+    JSON.stringify([where, asked.search]),
+  );
   /** The cell of the table that shows this one, such as that of all addresses for the second. */
   const columnFor = (at: At) => {
     if (columns.some(({ name }) => name === at.column)) return at.column;
@@ -103,8 +109,9 @@ function Known({ kind, layout = {}, arrange, asked, ask, start, leave, add }: Pr
         rows.add(id);
         goTo({ kind, id, column: columns[0]!.name });
       }));
-  /** The first row, once the rows are those that they look for. */
-  const [begun, begin] = useState<object>();
+  /** To the first row, once the rows are those of this search. Another search is no wish for it. */
+  const [begun, begin] = useState<{ search: string }>();
+  if (begun && begun.search !== asked.search) begin(undefined);
   const [wantsSearch, openSearch] = useState<object>();
   const [isChoosing, choose] = useState(false);
   /** The field of a new condition. */
@@ -145,7 +152,7 @@ function Known({ kind, layout = {}, arrange, asked, ask, start, leave, add }: Pr
           label={`Search ${many.toLowerCase()}`}
           text={asked.search}
           search={(text) => ask({ search: text })}
-          goOn={() => begin({})}
+          goOn={() => begin({ search: asked.search })}
           opened={wantsSearch}
         />
         <span className="flex-1 max-sm:hidden" />
@@ -180,8 +187,10 @@ function Known({ kind, layout = {}, arrange, asked, ask, start, leave, add }: Pr
       <NotSaved
         needing={needing}
         openerOf={(at) => {
-          // On a phone a cell is changed on the page of its record.
-          if (isNarrow) return () => open(kind, at.id);
+          // On a phone a cell is changed on the page of its record. That has no line for the main
+          // one of several, and there is none for a record that was erased.
+          const isShown = records.column(at)!.main !== at.column && !records.isMissing(at.id);
+          if (isNarrow) return isShown ? () => open(kind, at.id) : undefined;
           const column = columnFor(at);
           if (ids.includes(at.id) && columns.some(({ name }) => name === column))
             return () => goTo({ ...at, column });

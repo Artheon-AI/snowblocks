@@ -55,18 +55,19 @@ export function useAskBeforeLeaving() {
   const cache = useQueryClient();
   const isLosing = !!unsaved(useUnfinished([cache])[0]!);
   useEffect(() => {
-    if (!isLosing) return;
-    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    const ask = (event: BeforeUnloadEvent) => {
+      if (isLosing || formsOf(cache).typed) event.preventDefault();
+    };
     window.addEventListener("beforeunload", ask);
     return () => window.removeEventListener("beforeunload", ask);
-  }, [isLosing]);
+  }, [cache, isLosing]);
 }
 
-type Forms = { open: number; later?: (() => void) | undefined };
+type Forms = { open: number; typed: number; later?: (() => void) | undefined };
 /** By the cache of the page that they are on. */
 const forms = new WeakMap<QueryClient, Forms>();
 const formsOf = (cache: QueryClient) => {
-  const known = forms.get(cache) ?? { open: 0 };
+  const known = forms.get(cache) ?? { open: 0, typed: 0 };
   forms.set(cache, known);
   return known;
 };
@@ -75,6 +76,18 @@ export function afterForms(cache: QueryClient, act: () => void) {
   const known = formsOf(cache);
   if (known.open) known.later = act;
   else act();
+}
+/** Note that somebody typed something in a form that a reload would take. */
+export function useTypedForm(isTyped: boolean) {
+  const cache = useQueryClient();
+  useEffect(() => {
+    if (!isTyped) return;
+    const known = formsOf(cache);
+    known.typed++;
+    return () => {
+      known.typed--;
+    };
+  }, [cache, isTyped]);
 }
 /** Note that a form is on screen, and that someone may be typing in it. */
 export function useOpenForm(open: boolean) {

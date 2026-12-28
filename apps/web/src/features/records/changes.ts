@@ -149,3 +149,7 @@ export function earlierIn({ fields: all }: Edited, fields: Field[], only: string
     });
   });
 }
+
+/** "340 changes" */
+export const numbered = (count: number, one: string) =>
+  `${count.toLocaleString("en")} ${one}${count === 1 ? "" : "s"}`;

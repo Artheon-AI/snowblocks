@@ -87,10 +87,17 @@ const names = ["name", "main_email", "status", "owner", "location"];
 const query = { kind: "contact" };
 
 /** A table of contacts, and a server that saves what it is sent. */
-async function open({ rows = 10, canEdit = true, columns = names, first = {}, lind = {} } = {}) {
+async function open({
+  rows = 10,
+  canEdit = true,
+  columns = names,
+  first = {},
+  lind = {},
+  all = Promise.resolve(),
+} = {}) {
   let revision = 1;
   /** What each answer about single records waits for. */
-  const now: { reads?: Promise<void> } = {};
+  const now: { reads?: Promise<void>; refuses?: boolean } = {};
   const saved = new Map<string, Saved>();
   for (let i = 0; i < rows; i++) {
     const [id, name] = [`id-${String(i)}`, `Person ${String(i).padStart(3, "0")}`];
@@ -148,14 +155,11 @@ async function open({ rows = 10, canEdit = true, columns = names, first = {}, li
           records: structuredClone(there().slice(0, 50)),
         };
       },
-      ids: () =>
-        Promise.resolve({
-          ...point(),
-          ids: there()
-            .map((one) => one.id)
-            .slice(50),
-          next: null,
-        }),
+      async ids() {
+        await all;
+        const ids = there().map((one) => one.id);
+        return { ...point(), ids: ids.slice(50), next: null };
+      },
       async read(ids) {
         await now.reads;
         return {
@@ -164,6 +168,7 @@ async function open({ rows = 10, canEdit = true, columns = names, first = {}, li
         };
       },
       save: (_, __, of, edits) => {
+        if (now.refuses) return Promise.resolve({ problem: "forbidden" });
         save(of, edits);
         const { version } = saved.get(of)!;
         return Promise.resolve({ version, revision, mark: "one" });
@@ -197,8 +202,9 @@ async function open({ rows = 10, canEdit = true, columns = names, first = {}, li
     ...{ signedOut: () => {}, recheck: () => {} },
   } as unknown as ComponentProps<typeof RecordsProvider>["people"];
   const opened: string[] = [];
-  await render(
-    <QueryClientProvider client={new QueryClient()}>
+  const cache = new QueryClient();
+  const drawn = (canEdit: boolean) => (
+    <QueryClientProvider client={cache}>
       <RecordsProvider
         {...{ records, canEdit }}
         people={team}
@@ -208,13 +214,15 @@ async function open({ rows = 10, canEdit = true, columns = names, first = {}, li
           <Held kind="contact" columns={columns.map((name) => ({ name, width: 220 }))} />
         </div>
       </RecordsProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const { rerender } = await render(drawn(canEdit));
   const grid = page.getByRole("grid");
   await expect.element(page.getByText("Person 000")).toBeVisible();
   (grid.element() as HTMLElement).focus();
   return {
     ...{ grid, saved, records, opened, moves, searches, now },
+    may: (canEdit: boolean) => rerender(drawn(canEdit)),
     /** Somebody else changes this one. */
     async change(id: string, fields: object) {
       const before = { revision, mark: "one", seen: [] };
@@ -368,6 +376,16 @@ it("pastes the name of a company only while the cell says what it said", async (
   await paste(2);
   p.searches[1]!();
   await expect.poll(() => p.records.cell(cell).text).toBe("berg");
+  // What a colleague writes about their work there goes with the company, so it counts too.
+  p.records.set(cell, "lind");
+  await expect.poll(() => p.saved.get("id-0")!["main_company"]).toBe("lind");
+  await paste(3);
+  const companies = [{ id: "lind", job_title: "CEO" }];
+  await p.change("id-0", { companies });
+  await expect.poll(() => p.records.get("id-0")).toMatchObject({ companies });
+  p.searches[2]!();
+  await expect.element(page.getByText("This changed meanwhile. Paste again.")).toBeVisible();
+  expect(p.records.cell(cell).text).toBe("lind");
 });
 
 it("copies nothing of a company in the trash, which the cell does not show", async () => {
@@ -383,20 +401,81 @@ it("copies nothing of a company in the trash, which the cell does not show", asy
   expect([...event.clipboardData!.types]).toEqual([]);
 });
 
-it("opens a cell only once its record is there, so that nothing typed is lost", async () => {
-  const p = await open({ rows: 50 });
+/** A table whose last row is far away and not read any more. The next answer waits for `read`. */
+async function farAway(columns = names) {
+  const p = await open({ rows: 50, columns });
   // It is far from what is in sight, so the page lets it go.
   await p.change("id-49", { location: "Oslo" });
   let read = () => {};
   p.now.reads = new Promise((go) => (read = go));
   await userEvent.keyboard(`{ArrowDown}${held("{ArrowDown}")}{End}`);
-  await expect.poll(p.at).toBe("49 location");
-  await userEvent.keyboard("{F2}");
-  expect(p.cell(49, "location").querySelector("input")).toBeNull();
-  read();
-  await expect.element(p.grid.getByRole("textbox")).toHaveValue("Oslo");
-  await userEvent.keyboard(" West{Enter}");
-  await expect.poll(() => p.saved.get("id-49")!["location"]).toBe("Oslo West");
+  await expect.poll(p.at).toBe(`49 ${columns.at(-1)!}`);
+  expect(p.records.get("id-49")).toBeUndefined();
+  return { ...p, read: () => read() };
+}
+const last = (p: Awaited<ReturnType<typeof farAway>>) => p.saved.get("id-49")!;
+
+it("keeps every letter that somebody types before the record is there", async () => {
+  const p = await farAway();
+  await userEvent.keyboard("New York, NY");
+  p.read();
+  await expect.element(p.grid.getByRole("textbox")).toHaveValue("New York, NY");
+  await userEvent.keyboard("C{Enter}");
+  await expect.poll(() => last(p)["location"]).toBe("New York, NYC");
+});
+
+it("saves what somebody typed and left before the record is there", async () => {
+  const p = await farAway();
+  await userEvent.keyboard("+420 770{Tab}");
+  await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+  await expect.element(p.grid.getByText("+420 770")).toBeVisible();
+  expect(p.sent()).toBe(0);
+  p.read();
+  await expect.poll(() => last(p)["location"]).toBe("+420 770");
+});
+
+it("types nothing into a cell out of sight after a click where no row is yet", async () => {
+  const p = await open({ rows: 200, all: new Promise(() => {}) });
+  await userEvent.keyboard("{ArrowDown}{End}");
+  await expect.poll(p.at).toBe("0 location");
+  const grid = p.grid.element();
+  grid.scrollTop = 5000;
+  await expect.poll(() => grid.scrollTop).toBe(5000);
+  await userEvent.click(p.grid, { position: { x: 300, y: 150 } });
+  await userEvent.keyboard("770{Enter}");
+  expect(p.records.cell({ kind: "contact", id: "id-0", column: "location" }).text).toBe("Turku");
+  expect(p.sent()).toBe(0);
+  expect(grid.getAttribute("aria-activedescendant")).toBeNull();
+});
+
+it("opens a list with every letter that somebody typed before the record is there", async () => {
+  const p = await farAway(["name", "status"]);
+  await userEvent.keyboard("cus");
+  p.read();
+  await expect.element(page.getByRole("option", { name: "Customer" })).toBeVisible();
+  expect(page.getByRole("option").elements()).toHaveLength(1);
+  await expect.element(page.getByRole("combobox", { name: "Search status" })).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => last(p)["status"]).toBe("c");
+});
+
+it("goes on with the whole text after somebody was only a reader for a while", async () => {
+  const p = await open({ rows: 2 });
+  p.now.refuses = true;
+  await userEvent.keyboard("{ArrowDown}{End}321 321");
+  await p.may(false);
+  await expect.poll(p.records.needing).toHaveLength(1);
+  await p.may(true);
+  await expect.element(p.grid.getByRole("textbox")).toHaveValue("321 321");
+});
+
+it("goes on after what is there, also when somebody types before the record is", async () => {
+  const p = await farAway();
+  await userEvent.keyboard("{F2} We");
+  p.read();
+  await expect.element(p.grid.getByRole("textbox")).toHaveValue("Oslo We");
+  await userEvent.keyboard("st{Enter}");
+  await expect.poll(() => last(p)["location"]).toBe("Oslo West");
 });
 
 it("names a text as not saved once its cell closed under it", async () => {

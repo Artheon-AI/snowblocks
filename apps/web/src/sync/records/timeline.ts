@@ -37,6 +37,8 @@ export function createTimeline(
   let next: string | undefined;
   /** Somebody asked for older ones while it was read again. */
   let isWaiting = false;
+  /** Counts how often what was asked for until then stopped counting. */
+  let turn = 0;
 
   function set(change: Partial<Told>) {
     now = { ...now, ...change };
@@ -58,7 +60,7 @@ export function createTimeline(
     return { entries, next: history.next ?? undefined };
   }
   const runner = createRunner({
-    store,
+    store: { history: () => store.history() + turn },
     async read(isLate) {
       const known = now.entries?.length ?? 0;
       let found = await page(isLate);
@@ -91,8 +93,9 @@ export function createTimeline(
     set({ isReading: false });
   }
 
-  /** The database went back to a copy, so nothing of it counts. */
+  /** Nothing of it counts, such as after the database went back to a copy. */
   function restart() {
+    turn++;
     [next, isWaiting] = [undefined, false];
     now = { hasMore: false, isReading: false, failed: false };
     tell("timeline");
@@ -124,6 +127,8 @@ export function createTimeline(
           : // An entry of a kind that this version does not know names nobody here.
             entry.entry === "save" && entry.records.some((one) => one.id === id);
       if (about.id === id || now.entries?.some(names)) restart();
+      // The answer that is on its way can name them too.
+      else turn++;
     },
     restart,
   };

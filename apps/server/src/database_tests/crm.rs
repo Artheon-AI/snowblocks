@@ -898,6 +898,17 @@ async fn whoever_has_the_very_same_name_comes_first() {
     assert_eq!((same.len(), same.contains(&id(9))), (5, true), "{same:?}");
     let same = like(json!({ "phones": ["+420 777 123 456"] })).await;
     assert_eq!((same.len(), same.contains(&id(10))), (5, true), "{same:?}");
+    // The same number also comes before a similar one where names leave little room.
+    let half = json!({ "first_name": "Omar", "last_name": "Lind", "phones": ["+420 777 123 456"] });
+    let namesakes: Vec<_> = (11..=13)
+        .map(|at| named(at, "Omar", "+420 777 000 002"))
+        .collect();
+    office.save(owner, json!(namesakes)).await;
+    office
+        .save(owner, json!([named(20, "Pia", "+420 777 123 456")]))
+        .await;
+    let same = like(half).await;
+    assert_eq!((same.len(), same.contains(&id(20))), (5, true), "{same:?}");
     assert_eq!(like(json!({ "first_name": "Maria" })).await, [""; 0]);
     assert_eq!(
         like(json!({ "first_name": "Maria", "last_name": "Sa" }))

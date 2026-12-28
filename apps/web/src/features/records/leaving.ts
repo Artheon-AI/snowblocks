@@ -12,7 +12,7 @@ export type EditorProps = {
   label: string;
   /** In a cell of a table Enter goes down and Tab goes on, as in a spreadsheet. */
   place: "cell" | "page";
-  /** The first letter, if typing over the value opened it. It takes the place of the value. */
+  /** The letters with which somebody opened a list. They begin its search. */
   typed?: string | undefined;
   /** What was typed is with the engine already, whichever way they leave. */
   leave: (to: Leaving) => void;

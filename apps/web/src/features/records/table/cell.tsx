@@ -51,7 +51,7 @@ export const TableCell = memo(function TableCell({
   isSelected: boolean;
   /** It is open. If it cannot be changed here, it says why. */
   isEdited: boolean;
-  /** The letter that opened it. */
+  /** The letters that opened its list. */
   typed?: string | undefined;
   select: (id: string, column: string) => void;
   edit: () => void;
@@ -67,7 +67,10 @@ export const TableCell = memo(function TableCell({
   const from = isBorrowed ? { kind: borrows.kind, id: linked, column } : at;
   const cell = useCell(records, from);
   const { is, of, through } = records.column(from)!;
-  const shown = useShown(is, !isBorrowed && linked === "" && through ? "" : cell.text);
+  const shown = useShown(
+    is,
+    !isBorrowed && linked === "" && through && !own.state ? "" : cell.text,
+  );
   const way = useOf(records, id, () => wayOf(records, at, canEdit));
   const isRead = useOf(records, id, () => !!records.get(id) || records.isMissing(id));
   const isGone = useOf(records, id, () => !!goneFrom(records, id));
@@ -137,7 +140,7 @@ export const TableCell = memo(function TableCell({
     >
       {isOpen ? (
         <Editor {...{ at, label, typed, leave }} controlRef={control} place="cell" />
-      ) : !isRead ? (
+      ) : !isRead && !own.state ? (
         <span
           aria-label="Loading…"
           className="mx-(--space-3) h-3 w-3/5 rounded-xs bg-(--wash-on)"

@@ -10,7 +10,7 @@ import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { Adding, FieldType, SimilarTo } from "@/sync/records/types";
 import { useFields } from "@/sync/records/use-records";
-import { useOpenForm } from "@/sync/unsaved";
+import { useOpenForm, useTypedForm } from "@/sync/unsaved";
 import { asked, empty, isAddress, saving, type Draft } from "./draft";
 import { recordKinds } from "./kinds";
 import { Alike, isSame } from "./alike";
@@ -52,6 +52,7 @@ export function AddRecord({
   const sent = useRef<{ operation: string; all: Adding[] }>(undefined);
   const form = useRef<HTMLFormElement>(null);
   useOpenForm(true);
+  useTypedForm(Object.entries({ ...draft, company: "" }).some(([, text]) => !!text));
 
   const { one } = recordKinds[kind];
   const what = one.toLowerCase();

@@ -247,7 +247,7 @@ async fn take_back(
     let done = fit(&mut read, &found, &actor, Vec::new()).map_err(|_| Failure::Unavailable)?;
     store(&mut write, actor.workspace, kinds, &found, &done).await?;
     read.extend(erased);
-    keep(&mut write, actor.workspace, undoes.run, &read).await?;
+    keep(&mut write, actor.workspace, undoes, &read).await?;
     let request = digest(&operation);
     record(write, &actor, &(&operation, request), &done, Some(undoes)).await?;
     Ok(())
@@ -388,7 +388,7 @@ async fn spare(
 async fn keep(
     write: &mut Write,
     workspace: Uuid,
-    run: Uuid,
+    undoes: &Undoes,
     read: &[Read<'_>],
 ) -> Result<(), Failure> {
     let mut rows = Vec::new();
@@ -427,14 +427,16 @@ async fn keep(
                 WHERE k.workspace_id = $1 AND k.run = $2 AND k.record_id = g.id
                     AND k.field = g.field AND k.key = g.key AND g.because IS NULL)
         INSERT INTO record_undo_kept
-            (workspace_id, run, kind, record_id, field, key, want, because)
-        SELECT $1, $2, g.kind, g.id, g.field, g.key, g.want, g.because
+            AS k (workspace_id, run, kind, record_id, field, key, want, because, changes)
+        SELECT $1, $2, g.kind, g.id, g.field, g.key, g.want, g.because, ARRAY[$4::bigint]
         FROM given g WHERE g.because IS NOT NULL
         ON CONFLICT (workspace_id, run, record_id, field, key)
-            DO UPDATE SET want = excluded.want, because = excluded.because",
+            DO UPDATE SET want = excluded.want, because = excluded.because,
+                changes = k.changes || excluded.changes",
         workspace,
-        run,
+        undoes.run,
         Value::Array(rows),
+        undoes.revision,
     )
     .execute(write.db())
     .await?;

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT g.at AS \"at!\", g.kind AS \"kind!\", found.record_id AS \"id!\"\n        FROM unnest($2::int[], $3::text[], $4::text[]) AS g (at, kind, key)\n        CROSS JOIN LATERAL (SELECT p.record_id FROM phones p\n            WHERE p.workspace_id = $1 AND p.tail = right(g.key, 9) AND p.kind = g.kind\n                AND p.record_id <> ($5::uuid[])[g.at + 1]\n            ORDER BY p.trashed, p.key <> g.key, p.record_id LIMIT $6) found",
+  "query": "SELECT g.at AS \"at!\", g.kind AS \"kind!\", found.record_id AS \"id!\"\n        FROM unnest($2::int[], $3::text[], $4::text[]) AS g (at, kind, key)\n        CROSS JOIN LATERAL (SELECT p.record_id, p.trashed, p.key FROM phones p\n            WHERE p.workspace_id = $1 AND p.tail = right(g.key, 9) AND p.kind = g.kind\n                AND p.record_id <> ($5::uuid[])[g.at + 1]\n            ORDER BY p.trashed, p.key <> g.key, p.record_id LIMIT $6) found\n        ORDER BY found.trashed, found.key <> g.key, found.record_id",
   "describe": {
     "columns": [
       {
@@ -43,5 +43,5 @@
       false
     ]
   },
-  "hash": "38c7212b8748dcdd0986fffcd1e78f36401a2a0dfcbe6d283cbf6bf73949be38"
+  "hash": "3000603d3a1b21025c44bce4e686419788c72f1c4bdcc032556f0993515d7785"
 }

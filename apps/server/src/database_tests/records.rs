@@ -208,6 +208,9 @@ async fn a_refused_batch_names_everything_that_does_not_fit() {
         { "kind": "contact", "add": { "first_name": "Di", "emails": ["nobody"], "shoe_size": "38" } },
         // A field that is not there is wrong with nothing in it too. An empty list is none.
         { "kind": "contact", "add": { "first_name": "Fay", "shoe_size": null, "phones": null } },
+        // Neither is one that nobody writes, or an empty list of what there is one of.
+        { "kind": "contact", "add": { "first_name": "Gia", "shoe_size": [], "added_by": [],
+            "location": [], "phones": [] } },
     ]);
     // An ID stands for one record in a save, so the same one twice makes no sense.
     let (status, _) = office
@@ -238,6 +241,9 @@ async fn a_refused_batch_names_everything_that_does_not_fit() {
             (5, "invalid", None),
             (5, "invalid", None),
             (6, "invalid", None),
+            (7, "invalid", None),
+            (7, "invalid", None),
+            (7, "invalid", None),
         ]
     );
     assert_eq!(problems[0]["has"]["id"], **id);

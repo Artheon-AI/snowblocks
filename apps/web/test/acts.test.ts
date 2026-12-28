@@ -1,0 +1,249 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { kinds } from "../src/features/crm/kinds";
+import { createRecords } from "../src/sync/records/records";
+import type { Field, News, Problem, RecordData, Requests } from "../src/sync/records/types";
+
+beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] }));
+afterEach(() => void vi.useRealTimers());
+const settled = () => vi.advanceTimersByTimeAsync(0);
+
+type Contact = {
+  kind: string;
+  id: string;
+  version: number;
+  name: string;
+  location?: string | undefined;
+  trashed_at?: string | undefined;
+};
+const place = {
+  ...{ field: "location", name: "Location", needed: false, made: false, operators: [] },
+  ...{ type: "text", longest: 200, lines: false },
+} as Field;
+const [ada, run] = [{ kind: "contact", id: "ada" }, "the-run"];
+const at = { ...ada, column: "location" };
+const aRun = { did: "run", changes: 1200 } as const;
+
+/**
+ * A page with one contact, and a server that keeps what each operation did, as the real one does.
+ * A run has 1,200 changes, and one request takes back 500 of them.
+ */
+async function page() {
+  let revision = 1;
+  let record: Contact = { ...ada, version: 1, name: "Ada" };
+  const nobody = { linked: [], people: [] };
+  /** How to take back a change, by its ID. */
+  const back = new Map<string, () => void>();
+  /** What does not count, by the undo of it. */
+  const undone = new Map<string, string>();
+  const answers = new Map<string, unknown>();
+  /** Every request, as its name and operation. */
+  const asked: [string, string][] = [];
+  const point = () => ({ revision, mark: `mark-${String(revision)}` });
+  let refuses: Problem | undefined;
+  /** Requests are answered, or done without an answer. */
+  let isDeaf = false;
+  let held: (() => void)[] | undefined;
+  /** Do something once for each operation, and say the same again. */
+  async function once<T extends object>(name: string, operation: string, act: () => T) {
+    asked.push([name, operation]);
+    if (held) await new Promise<void>((go) => held!.push(go));
+    if (refuses) return { problem: refuses };
+    if (!answers.has(operation)) answers.set(operation, act());
+    return isDeaf ? undefined : (answers.get(operation) as T);
+  }
+  /** Change the record, so that it can be taken back. */
+  function change(next: Partial<Contact>) {
+    const { location, trashed_at } = record;
+    revision++;
+    record = { ...record, ...next, version: record.version + 1 };
+    back.set(point().mark, () => change({ location, trashed_at }));
+    return { ...point(), version: record.version };
+  }
+  let left = 1200;
+  const nothing = () => Promise.resolve(undefined);
+  const requests: Requests = {
+    ...{ list: nothing, ids: nothing, history: nothing, similar: nothing, add: nothing },
+    fields: () => Promise.resolve([place]),
+    read: () => Promise.resolve({ ...point(), records: [record as RecordData], ...nobody }),
+    save: (operation, _, __, [edit]) =>
+      once("save", operation, () => change({ location: (edit!.want as string) ?? undefined })),
+    move: (operation, _, to) =>
+      once("move", operation, () => ({
+        ...change({ trashed_at: to === "trash" ? "2026-12-28T10:00:00Z" : undefined }),
+        taken: [],
+      })),
+    async undo(operation, id) {
+      const said = (count: number, left: number) => ({
+        ...{ undo: operation, changes: count, records: count, left },
+        ...{ stayed: [], stayed_count: 0, ...nobody, ...point() },
+      });
+      if (id === run) {
+        asked.push(["undo", operation]);
+        left = Math.max(0, left - 500);
+        revision++;
+        return said(1200 - left, left);
+      }
+      return once("undo", operation, () => {
+        const isNew = ![...undone.values()].includes(id);
+        // An undo that is undone takes nothing back any more.
+        undone.delete(id);
+        undone.set(operation, id);
+        if (isNew) back.get(id)!();
+        back.set(operation, back.get(point().mark)!);
+        return said(isNew ? 1 : 0, 0);
+      });
+    },
+  };
+  const heard = { unsaved: 0 };
+  const records = createRecords(kinds, requests, {
+    restored: () => {},
+    unsaved: (count) => (heard.unsaved = count),
+  });
+  await records.learn("contact");
+  records.show(["ada"]);
+  await settled();
+  return {
+    ...{ asked, heard, records },
+    now: () => record,
+    deaf: (is: boolean) => void (isDeaf = is),
+    refuse: (problem?: Problem) => void (refuses = problem),
+    hold: () => void (held = []),
+    async release() {
+      const all = held!;
+      held = undefined;
+      all.forEach((go) => go());
+      await settled();
+    },
+    /** The server says anything at all. */
+    async news(more: Partial<News> = {}) {
+      const news = { ...point(), known: true, changed: [ada], many: [], ...more };
+      records.hear(records.point(), news);
+      await settled();
+    },
+    async edit(text: string) {
+      records.set(at, text);
+      await settled();
+    },
+    /** The last message, as what it is about and how it went. */
+    says: () => {
+      const { does, state, isAgain } = records.acts().at(-1)!;
+      return [does, state, ...(isAgain ? ["again"] : [])];
+    },
+  };
+}
+
+test("the last changes go back in turn, and one that counts again is the last one", async () => {
+  const p = await page();
+  await p.edit("Oslo");
+  p.records.delete(ada);
+  await settled();
+  expect([p.says(), !!p.now().trashed_at]).toEqual([["delete", "done"], true]);
+  expect(p.records.undoLast()).toBe(true);
+  await settled();
+  expect([p.says(), p.now().trashed_at]).toEqual([["undo", "done"], undefined]);
+  p.records.undoLast();
+  await settled();
+  expect(p.now().location).toBeUndefined();
+  // "Undo" in its message brings the location back, and ⌘Z then takes it away once more.
+  p.records.undo(p.records.acts().at(-1)!.id, aRun);
+  await settled();
+  expect([p.says(), p.now().location]).toEqual([["undo", "done", "again"], "Oslo"]);
+  p.records.undoLast();
+  await settled();
+  expect(p.now().location).toBeUndefined();
+  expect(p.records.undoLast()).toBe(false);
+});
+
+test("a lost answer is asked for again with the same operation, and nothing happens twice", async () => {
+  const p = await page();
+  p.deaf(true);
+  p.records.delete(ada);
+  await settled();
+  expect([p.says(), p.heard.unsaved]).toEqual([["delete", "unknown"], 1]);
+  p.deaf(false);
+  await p.news();
+  expect([p.says(), p.heard.unsaved]).toEqual([["delete", "done"], 0]);
+  p.deaf(true);
+  p.records.undoLast();
+  await settled();
+  p.deaf(false);
+  await p.news();
+  expect(p.says()).toEqual(["undo", "done"]);
+  for (const name of ["move", "undo"]) {
+    const all = p.asked.filter(([is]) => is === name).map(([, operation]) => operation);
+    expect([all.length, new Set(all).size]).toEqual([2, 1]);
+  }
+  expect(p.now().version).toBe(3);
+});
+
+test("what is still being saved goes back once it is, and only then", async () => {
+  const p = await page();
+  p.hold();
+  await p.edit("Oslo");
+  p.records.undoLast();
+  await settled();
+  expect([p.says(), p.asked.map(([name]) => name)]).toEqual([["undo", "waiting"], ["save"]]);
+  await p.release();
+  expect([p.says(), p.now().location]).toEqual([["undo", "done"], undefined]);
+  expect(p.asked.map(([name]) => name)).toEqual(["save", "undo"]);
+});
+
+test("what was refused is not taken back, and neither is the one before it", async () => {
+  const p = await page();
+  await p.edit("Oslo");
+  p.refuse("invalid");
+  await p.edit("Porto");
+  p.records.undoLast();
+  expect(p.records.acts().at(-1)).toMatchObject({ state: "refused", unsaved: at });
+  expect(p.asked.map(([name]) => name)).toEqual(["save", "save"]);
+  p.records.useSaved(at);
+  p.refuse();
+  p.records.undoLast();
+  await settled();
+  expect(p.now().location).toBeUndefined();
+});
+
+test("a record goes to the trash with what was typed there", async () => {
+  const p = await page();
+  p.records.type(at, "Oslo");
+  p.hold();
+  p.records.delete(ada);
+  await settled();
+  expect(p.asked.map(([name]) => name)).toEqual(["save"]);
+  await p.release();
+  expect(p.now()).toMatchObject({ location: "Oslo", trashed_at: expect.any(String) as string });
+});
+
+test("a run stops between two requests and goes on as the same undo", async () => {
+  const p = await page();
+  const id = p.records.undo(run, aRun);
+  p.records.stop(id);
+  await settled();
+  const act = () => p.records.acts().at(-1)!;
+  expect([act().state, act().undone!.changes, act().undone!.left]).toEqual(["stopped", 500, 700]);
+  expect(p.heard.unsaved).toBe(0);
+  p.records.goOn(id);
+  await settled();
+  expect([act().state, act().undone!.changes]).toEqual(["done", 1200]);
+  expect(new Set(p.asked.map(([, operation]) => operation))).toEqual(new Set([id]));
+});
+
+test("whoever may not take it back hears so, and it is no step", async () => {
+  const p = await page();
+  p.refuse("forbidden");
+  p.records.undo("somebody", { did: "changed", ...ada });
+  await settled();
+  expect(p.records.acts().at(-1)).toMatchObject({ state: "refused", problem: "forbidden" });
+  expect(p.records.undoLast()).toBe(false);
+});
+
+test("nothing is left to take back in a restored database", async () => {
+  const p = await page();
+  await p.edit("Oslo");
+  p.deaf(true);
+  p.records.delete(ada);
+  await settled();
+  await p.news({ known: false, changed: [] });
+  expect([p.records.acts(), p.records.undoLast(), p.heard.unsaved]).toEqual([[], false, 0]);
+});

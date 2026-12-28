@@ -11,8 +11,8 @@ import type { Column, EditField, Field, FieldType, Kind, RecordData } from "./ty
 export const cellOf = {
   /** One value of several, as it is saved now. */
   value: (field: string, value: string) => `${field}=${value}`,
-  /** One more value. Each has a cell of its own, so that two can wait at once. */
-  added: (field: string) => `${field}+${crypto.randomUUID()}`,
+  /** One more value. Each has a cell of its own, so that two can wait at once. A link has a title. */
+  added: (field: string, title = "") => `${field}+${crypto.randomUUID()}${title && `#${title}`}`,
   /** Which of the values is the main one, for the field that says it. */
   chosen: (main: string) => `${main}!`,
   /** What somebody is at the record that a link leads to. Without an ID it is the main one. */
@@ -200,10 +200,16 @@ export function columnOf(kind: Kind, fields: Field[], name: string): Column | un
   const column = { label, is, by, of: is.field, ...(main && { main: main.field }) };
   if (mark === "=" || mark === "+") {
     const old = mark === "=" ? which : "";
+    const job_title = mark === "+" ? which.split("#").slice(1).join("#") : "";
+    /** Somebody comes to a company as what they were there. */
+    const titled = (edit: EditField): EditField =>
+      job_title && edit.field === is.field && !titleOf(edit.want)
+        ? { ...edit, want: { ...(edit.want as Link), job_title } }
+        : edit;
     return {
       ...{ ...column, fields: [is.field], isOne: true },
       read: (record) => textsOf(record, is.field).find((one) => old && isSame(is, one, old)) ?? "",
-      edit: (saw, want) => replace({ is, main, isFirst: false }, saw, old, want),
+      edit: (saw, want) => replace({ is, main, isFirst: false }, saw, old, want).map(titled),
     };
   }
   const first = (record: RecordData) =>

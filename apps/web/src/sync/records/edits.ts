@@ -59,6 +59,7 @@ export function createEdits({
   requests,
   changed,
   made,
+  ended,
 }: {
   store: Store;
   /** What the records of a kind can say. */
@@ -67,8 +68,10 @@ export function createEdits({
   requests: Pick<Requests, "save" | "history">;
   /** A cell of this record says something else now. */
   changed: (id: string) => void;
-  /** This person left something else in a cell. */
-  made: () => void;
+  /** This person left something else in a cell. The ID is that of the edit. */
+  made: (id: string, at: At) => void;
+  /** An edit is over: saved as this change, or it changed nothing, or it was refused. */
+  ended: (id: string, change?: string) => void;
 }) {
   let drafts = new Map<string, Draft>();
   let edits: Edit[] = [];
@@ -112,9 +115,22 @@ export function createEdits({
   const refusedIn = (at: At) =>
     edits.find((e) => e.state === "refused" && keyOf(e.at) === keyOf(at));
 
-  function update(change: (all: Edit[]) => Edit[]) {
+  const isUnderWay = (e: Edit) => e.state !== "refused";
+  /** Whoever waits until no edit of a record is under way. */
+  let waiting: { id: string; go: () => void }[] = [];
+  function update(change: (all: Edit[]) => Edit[], saved?: string) {
     const before = edits;
     edits = change(edits);
+    const left = edits.filter(isUnderWay);
+    for (const e of before) {
+      const isOver = isUnderWay(e)
+        ? !left.some(({ id }) => id === e.id)
+        : !edits.some(({ id }) => id === e.id);
+      if (isOver) ended(e.id, saved);
+    }
+    const free = waiting.filter(({ id }) => !of(left, id).length);
+    waiting = waiting.filter((one) => !free.includes(one));
+    free.forEach(({ go }) => go());
     for (const id of new Set([...before, ...edits].map((e) => e.at.id))) changed(id);
   }
 
@@ -141,7 +157,7 @@ export function createEdits({
         if (revision && mark) store.rely({ revision, mark });
         const isRead = (store.get(at.id)?.version ?? 0) >= answer.version;
         if (!isRead) answered = [...answered, { at, fields: fields!, version: answer.version }];
-        update((all) => all.filter((e) => e.id !== id));
+        update((all) => all.filter((e) => e.id !== id), mark);
         if (!isRead) store.reread(at.id);
         return undefined;
       }
@@ -173,12 +189,12 @@ export function createEdits({
       if (old) queue.discard(old.id);
       return;
     }
-    made();
     const edit: Edit = { id: crypto.randomUUID(), state: "waiting", at, saw, want };
     queue.add(edit, (all) => {
       const waiting = all.find(
         (e) => e.state === "waiting" && !e.retried && keyOf(e.at) === keyOf(at),
       );
+      made(waiting?.id ?? edit.id, at);
       if (waiting) return all.map((e) => (e === waiting ? { ...e, want } : e));
       return [...all.filter((e) => e !== old), edit];
     });
@@ -283,6 +299,14 @@ export function createEdits({
     leave,
     /** Leave every cell of a record in which somebody typed. */
     finish: (id: string) => [...drafts.values()].filter((draft) => draft.id === id).forEach(leave),
+    /** Done once no edit of this record is under way any more. */
+    settled: (id: string) =>
+      new Promise<void>((go) => {
+        if (of(edits, id).some(isUnderWay)) waiting.push({ id, go });
+        else go();
+      }),
+    /** The cell of an edit that was refused. */
+    refused: (id: string) => edits.find((e) => e.id === id && e.state === "refused")?.at,
     /** Say something else in a cell at once, such as another choice. */
     set: (at: At, want: string) => {
       type(at, want);

@@ -21,6 +21,14 @@ export type Option = Schemas["FieldOption"];
 /** Somebody whom a record names, also after they left. */
 export type RecordPerson = Schemas["RecordPerson"];
 
+/** Which record something is about. */
+export type Named = { kind: string; id: string };
+/** What an undo did until now, over all requests with its ID. */
+export type Undone = Schemas["UndoneRecords"];
+/** A value that an undo left as it was, with what it wanted there and why. */
+export type Stayed = Schemas["StayedField"];
+export type TakenValue = Schemas["TakenValue"];
+
 /** What a cell shows of a record, and what an edit there changes. */
 export type Column = {
   label: string;
@@ -76,6 +84,7 @@ export type Problem =
 type Saved =
   | ({ version: number } & Partial<RecordPoint>)
   | { problem: Problem; has?: RecordName | undefined };
+type Moved = ({ taken: TakenValue[] } & Partial<RecordPoint>) | { problem: Problem };
 /** A new record, with an ID of its own from the start. */
 export type Adding = { kind: string; id: string; add: Record<string, unknown> };
 /** Who is like a draft, and whom a save would link it to. */
@@ -103,6 +112,10 @@ export type Requests = {
     id: string,
     edit: EditField[],
   ) => Promise<Saved | undefined>;
+  /** Put a record in the trash, or bring it back. `taken` are the addresses that it lost there. */
+  move: (operation: string, record: Named, to: "trash" | "back") => Promise<Moved | undefined>;
+  /** Take back a change or a run. The same operation goes on with it, until nothing is left. */
+  undo: (operation: string, id: string) => Promise<Undone | { problem: Problem } | undefined>;
   /** The newest first, a page at a time. */
   history: (about: About, cursor?: string) => Promise<History | undefined>;
   /** What the records of a kind can say. */

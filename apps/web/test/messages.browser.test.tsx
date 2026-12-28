@@ -1,0 +1,132 @@
+import { Toast } from "@base-ui/react/toast";
+import { createClientWith } from "@snowblocks/api-client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ComponentProps } from "react";
+import { expect, it } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { render } from "vitest-browser-react";
+
+import { kinds } from "@/features/crm/kinds";
+import { useUndoKey } from "@/features/crm/use-keys";
+import { Messages, useUndoLast } from "@/features/records/messages";
+import { RecordsProvider } from "@/features/records/source";
+import { createRecords } from "@/sync/records/records";
+import type { Field, Undone } from "@/sync/records/types";
+import "@/styles/globals.css";
+
+const about = { needed: false, made: false, operators: [] };
+const fields: Field[] = [
+  { field: "location", name: "Location", ...about, type: "text", longest: 200, lines: false },
+  { field: "emails", name: "Email addresses", ...about, type: "email", most: 20 },
+];
+const [ada, other] = [
+  { kind: "contact", id: "ada", version: 1, name: "Ada Holm" },
+  { kind: "contact", id: "other", version: 1, name: "Other Ida" },
+];
+const point = { revision: 1, mark: "one" };
+const Keys = () => {
+  useUndoKey(useUndoLast());
+  return <input aria-label="A field" />;
+};
+
+/** A page whose server answers each undo with this. */
+async function open(undone: Partial<Undone> = {}, taken: object[] = []) {
+  const nothing = () => Promise.resolve(undefined);
+  const nobody = { linked: [], people: [] };
+  const engine = createRecords(
+    kinds,
+    {
+      ...{ list: nothing, ids: nothing, similar: nothing, add: nothing, history: nothing },
+      save: () => Promise.resolve({ version: 2, revision: 2, mark: "two" }),
+      read: () => Promise.resolve({ ...point, records: [ada, other], ...nobody }),
+      fields: () => Promise.resolve(fields),
+      move: () => Promise.resolve({ ...point, mark: "moved", taken: taken as never }),
+      undo: (undo) => {
+        const none = { changes: 1, records: 1, left: 0, stayed: [], stayed_count: 0 };
+        return Promise.resolve({ undo, ...none, ...nobody, ...point, ...undone });
+      },
+    },
+    { restored: () => {}, unsaved: () => {} },
+  );
+  await engine.learn("contact");
+  engine.show(["ada", "other"]);
+  await expect.poll(() => engine.get("ada")).toBeDefined();
+  const people = {
+    client: createClientWith("https://north.example.test", () =>
+      Promise.resolve(Response.json([])),
+    ),
+    ...{ actor: { instance_id: "one", account_id: "nora" }, workspace: {} },
+    ...{ signedOut: () => {}, recheck: () => {} },
+  } as unknown as ComponentProps<typeof RecordsProvider>["people"];
+  await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RecordsProvider {...{ people, canEdit: true }} records={engine} open={() => {}}>
+        <Toast.Provider>
+          <Keys />
+          <Messages />
+        </Toast.Provider>
+      </RecordsProvider>
+    </QueryClientProvider>,
+  );
+  return engine;
+}
+/** The newest message says this. */
+const says = (text: string) =>
+  expect
+    .poll(() => {
+      const title = document.querySelector("[role=dialog]")?.getAttribute("aria-labelledby");
+      return title && document.getElementById(title)?.textContent.trim();
+    })
+    .toBe(text);
+const stayed = { kind: "contact", id: "ada", field: "location", because: "changed" } as const;
+
+it("says who went to the trash, and Undo brings them back", async () => {
+  const records = await open();
+  records.delete(ada!);
+  await says("Ada Holm is in the trash");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await says("Ada Holm is back");
+  await expect.element(page.getByRole("button", { name: "Open" })).toBeVisible();
+});
+
+it("takes back the last thing with the keyboard, but not while somebody types", async () => {
+  const records = await open();
+  records.set({ ...ada!, column: "location" }, "Oslo");
+  const field = page.getByRole("textbox");
+  await field.click();
+  await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
+  expect(records.acts()).toHaveLength(0);
+  (document.activeElement as HTMLElement).blur();
+  await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
+  await says("Took back the location of Ada Holm");
+  await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
+  await says("Nothing to undo here");
+});
+
+it("never says that something went back while its values stayed", async () => {
+  const one = { ...stayed, now: "Porto", want: null };
+  const records = await open({ records: 0, stayed: [one], stayed_count: 1 });
+  records.undo("change", { did: "edited", at: { ...ada!, column: "location" } });
+  await says("The location of Ada Holm stayed Porto. The undo wanted it empty. It changed since.");
+});
+
+it("says how much of a run stayed, and stays until somebody read it", async () => {
+  const taken = { ...stayed, field: "emails", because: "taken" } as const;
+  const undone = { changes: 340, records: 338, stayed: [stayed, taken], stayed_count: 3 };
+  const records = await open(undone);
+  records.undo("run", { did: "run", changes: 340 });
+  await says("Took back 340 changes, but 3 values stayed as they were.");
+});
+
+it("names the address that somebody else has now", async () => {
+  const records = await open({}, [{ field: "emails", value: "ada@holm.example", has: other }]);
+  records.restore(ada!);
+  await says("Ada Holm is back, without ada@holm.example. Other Ida has it now.");
+});
+
+it("says so when it was taken back already", async () => {
+  const records = await open({ changes: 0, records: 0 });
+  records.undo("change", { did: "changed", ...ada! });
+  await says("This was taken back already");
+  expect(page.getByRole("button", { name: "Undo" }).elements()).toHaveLength(0);
+});

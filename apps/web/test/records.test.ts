@@ -177,6 +177,8 @@ function page(count = 3) {
     fields: () => Promise.resolve(fields),
     similar: () => answer({ similar: [{ id: null, records: alike }], links_to: null }),
     add: () => answer(undefined),
+    move: () => answer(undefined),
+    undo: () => answer(undefined),
   };
   const heard = { woken: 0, restored: 0, unsaved: 0 };
   const records = createRecords([contacts], requests, {
@@ -354,6 +356,7 @@ test("a company that changes is read again while one of its contacts is in sight
         fields: unused,
         similar: unused,
         add: unused,
+        ...{ move: () => Promise.resolve(undefined), undo: () => Promise.resolve(undefined) },
       },
       read: (ids) => {
         asked.push(ids);

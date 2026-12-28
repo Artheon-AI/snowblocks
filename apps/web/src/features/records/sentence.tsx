@@ -19,7 +19,7 @@ export function Said({
   text,
   whole = false,
 }: {
-  part: Part;
+  part: Pick<Part, "is">;
   text: string;
   whole?: boolean;
 }) {
@@ -138,7 +138,7 @@ export function Saved({
 }: {
   entry: Extract<Change, { entry: "save" }>;
 }) {
-  if (!count) return "found nothing to take back";
+  if (!count) return "took back a change, but everything stayed as it was";
   const names = records.map(({ kind, id }) => <Named key={id} {...{ kind, id }} />);
   const others = count - records.length;
   const it = (

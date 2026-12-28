@@ -100,7 +100,9 @@ export function createTimeline(
       const isAbout = ({ kind, id }: { kind: string; id: string }) =>
         !about.kind || id === about.id || kinds.includes(kind);
       const isIn = (kind: string) => !about.kind || kind === about.kind || kinds.includes(kind);
-      if (changed.some(isAbout) || many.some(isIn)) runner.hear();
+      // One that names no record is an undo that put nothing back. Nobody says what it was about.
+      const isUndo = !changed.length && !many.length;
+      if (isUndo || changed.some(isAbout) || many.some(isIn)) runner.hear();
     },
     retry: () => {
       if (now.failed) runner.restart();

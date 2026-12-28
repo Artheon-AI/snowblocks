@@ -3,6 +3,7 @@ import { Toast } from "@base-ui/react/toast";
 import { useCallback, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 
 import { Scrim } from "@/components/window";
+import { Messages, useUndoLast } from "@/features/records/messages";
 import { RecordsProvider, useSource, type Opening } from "@/features/records/source";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { TeamProps } from "@/features/team/types";
@@ -11,10 +12,10 @@ import { editsRecords } from "@/lib/roles";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { Query } from "@/sync/records/types";
 import { AddRecord } from "./add-record";
-import { AddedMessages, useAdded } from "./added";
 import { recordKinds } from "./kinds";
 import { RecordPage } from "./record-page";
 import { RecordsPage } from "./records-page";
+import { useUndoKey } from "./use-keys";
 
 /** The list that somebody goes through in a tab, by the ID of the tab. Only this page knows it. */
 export type Trails = Map<string, Query>;
@@ -47,9 +48,10 @@ export function CrmPage({
   const kind = nav.tab.place === recordKinds.company.page ? "company" : "contact";
   return (
     <RecordsProvider {...{ people, records, open }} canEdit={editsRecords(people.workspace.role)}>
-      <Toast.Provider>
+      {/* What one workspace says is nothing for the next one. */}
+      <Toast.Provider key={people.workspace.workspace_id}>
         <Pages {...{ record, kind, nav }} trail={trails.get(nav.active)} />
-        <AddedMessages />
+        <Messages />
       </Toast.Provider>
     </RecordsProvider>
   );
@@ -81,7 +83,8 @@ function Pages({
   const [isAdding, setAdding] = useState(false);
   /** Each time it is a new window. One that still fades out is saving, and would stay locked. */
   const [opened, setOpened] = useState(0);
-  const said = useAdded();
+  const undoLast = useUndoLast();
+  useUndoKey(canEdit ? undoLast : undefined);
   const wasAdded = useRef(false);
   const add = (next: Adding) => {
     wasAdded.current = false;
@@ -123,7 +126,6 @@ function Pages({
             finalFocus={() => !!record || !wasAdded.current}
             added={(id) => {
               close();
-              said({ kind: about.kind, id });
               wasAdded.current = true;
               about.added?.(id);
             }}

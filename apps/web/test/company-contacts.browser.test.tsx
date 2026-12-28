@@ -85,6 +85,7 @@ async function open(
       fields: (kind) => Promise.resolve(fields[kind]),
       similar: () => Promise.resolve(undefined),
       add: () => Promise.resolve(undefined),
+      ...{ move: () => Promise.resolve(undefined), undo: () => Promise.resolve(undefined) },
     },
     { restored: () => {}, unsaved: () => {} },
   );

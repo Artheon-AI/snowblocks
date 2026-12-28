@@ -117,3 +117,6 @@ export const useOpen = (records: RecordsOfPage, id: string) =>
 /** The cells with something that waits for this person. */
 export const useNeeding = (records: RecordsOfPage) =>
   useSyncExternalStore(records.watchNeeding, records.needing);
+/** What this person did to whole records or took back on this page. */
+export const useActs = (records: RecordsOfPage) =>
+  useSyncExternalStore(records.watchActs, records.acts);

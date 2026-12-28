@@ -1,3 +1,4 @@
+import { createActs } from "./acts";
 import { cellsOf, columnOf } from "./columns";
 import { createEdits, type At } from "./edits";
 import { createList, plainQuery, type List } from "./list";
@@ -35,7 +36,7 @@ export function createRecords(
   }: {
     /** The database went back to a copy. */
     restored: () => void;
-    /** How many cells have something that is not known to be saved. */
+    /** How many cells and acts have something that is not known to be saved. */
     unsaved: (count: number) => void;
   },
 ) {
@@ -51,10 +52,12 @@ export function createRecords(
   const seen = new Map<string, RecordData | undefined>();
   /** The cells of a record that are open, as the same list while they are the same. */
   const openIn = new Map<string, At[]>();
+  const count = () => unsaved(open.length + acts.unfinished());
   function changed(id: string) {
     const [now, next] = [edits.unsaved(), edits.needing()];
-    if (now.length !== open.length) unsaved(now.length);
+    const isMore = now.length !== open.length;
     open = now;
+    if (isMore) count();
     seen.delete(id);
     told.tell(id);
     if (JSON.stringify(next) === JSON.stringify(needing)) return;
@@ -104,11 +107,23 @@ export function createRecords(
     return made;
   }
   const edits = createEdits({
-    ...{ store, requests, changed, made: () => told.tell("made") },
+    ...{ store, requests, changed },
+    made(id, at) {
+      acts.edited(id, at);
+      told.tell("made");
+    },
+    ended: (id, change) => acts.ended(id, change),
     fields: (kind) => fields.get(kind) ?? [],
     columnOf: (at) => column(at)!,
   });
   store.show(edits.needed);
+  const acts = createActs({
+    ...{ store, requests, edits, wake: () => ask() },
+    changed() {
+      told.tell("acts");
+      count();
+    },
+  });
 
   /** The records of a kind that a search for this text finds, for a choice of one. */
   async function find(kind: string, text: string) {
@@ -204,6 +219,8 @@ export function createRecords(
       const answer = await requests.add(operation, records);
       if (answer && "also" in answer) {
         store.rely(answer);
+        const { kind, id } = records.at(-1)!;
+        acts.added({ kind, id }, answer);
         // The lists learn of it by the news.
         wake();
       }
@@ -247,8 +264,17 @@ export function createRecords(
     cancel: edits.cancel,
     keepMine: edits.keepMine,
     useSaved: edits.useSaved,
-    askAgain: edits.askAgain,
+    askAgain: () => {
+      edits.askAgain();
+      acts.askAgain();
+    },
     needing: () => needing,
+
+    /** What this person did to whole records or took back, the last one last. */
+    acts: acts.all,
+    watchActs: (changed: () => void) => told.watch("acts", changed),
+    ...{ delete: acts.delete, restore: acts.restore, undo: acts.undo },
+    ...{ undoLast: acts.undoLast, stop: acts.stop, goOn: acts.goOn },
     nameOf: edits.nameOf,
 
     /** What the page says that it knows when it asks for news. */
@@ -258,10 +284,12 @@ export function createRecords(
       if (asked && news && store.hear(asked, news)) {
         const kinds = [...news.changed.map((r) => r.kind), ...news.many];
         if (news.known) {
-          lists.forEach((list) => list.hear(kinds));
+          // An undo that put nothing back changed no record, and so no list.
+          if (kinds.length) lists.forEach((list) => list.hear(kinds));
           timelines.forEach((timeline) => timeline.hear(news));
         } else {
           edits.restored();
+          acts.restored();
           for (const kind of fields.keys()) void learn(kind);
           lists.forEach((list) => list.restart());
           timelines.forEach((timeline) => timeline.restart());
@@ -273,6 +301,7 @@ export function createRecords(
       for (const [kind, state] of learning) if (state === "failed") void learn(kind);
       store.load();
       edits.askAgain();
+      acts.askAgain();
     },
   };
 }

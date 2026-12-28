@@ -6,10 +6,11 @@ import { Button } from "@/components/ui/button";
 import { time } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import type { About, Change } from "@/sync/records/types";
-import { useFields, useShown, useTimeline } from "@/sync/records/use-records";
-import { namedIn, partsOf, type Part } from "./changes";
+import { isOver } from "@/sync/records/acts";
+import { useActs, useFields, useSeen, useShown, useTimeline } from "@/sync/records/use-records";
+import { earlierIn, namedIn, partsOf, whatOf, type Earlier, type Part } from "./changes";
 import { Did, isLong, Listed, Named, Said, Saved, Whole } from "./sentence";
-import { useSource } from "./source";
+import { personIn, useSource, wordsOf } from "./source";
 
 const midnight = (at: Date) => new Date(at).setHours(0, 0, 0, 0);
 /** "Today", "Monday 14 December" or "9 November 2026", for whoever looks. */
@@ -23,7 +24,16 @@ function dayOf(at: Date) {
 }
 
 /** What happened, the newest first: to a record, to some of its fields, in a run or everywhere. */
-export function Activity({ about, empty }: { about: About; empty: string }) {
+export function Activity({
+  about,
+  empty,
+  restored,
+}: {
+  about: About;
+  empty: string;
+  /** Somebody put back a value of the fields that it is about. */
+  restored?: () => void;
+}) {
   const { records } = useSource();
   const { timeline, entries, hasMore, isReading, failed } = useTimeline(records, about);
   const known = useMemo(
@@ -71,7 +81,7 @@ export function Activity({ about, empty }: { about: About; empty: string }) {
                   {day}
                 </h4>
               )}
-              <Entry {...{ entry, about, joins }} />
+              <Entry {...{ entry, about, joins, restored }} />
             </li>
           );
         })}
@@ -98,11 +108,23 @@ export function Activity({ about, empty }: { about: About; empty: string }) {
   );
 }
 
-/** One entry: who did it, what they did and when. */
-function Entry({ entry, about, joins }: { entry: Change; about: About; joins: boolean }) {
-  const isUndone = !entry.in_force;
+/** One entry: who did it, what they did and when, and what can be done about it. */
+function Entry({
+  entry,
+  about,
+  joins,
+  restored,
+}: {
+  entry: Change;
+  about: About;
+  joins: boolean;
+  restored: (() => void) | undefined;
+}) {
+  const { canEdit } = useSource();
+  // Nobody brings back who was erased.
+  const isErased = entry.entry === "change" && entry.what === "erased";
   return (
-    <div className={cn("relative flex gap-3 pb-4", isUndone && "[&_*]:text-text-2")}>
+    <div className={cn("relative flex gap-3 pb-4", isGone(entry) && "[&_p_*]:text-text-2")}>
       {joins && (
         <span
           aria-hidden
@@ -118,7 +140,82 @@ function Entry({ entry, about, joins }: { entry: Change; about: About; joins: bo
         ) : (
           <Changed {...{ entry, about }} />
         )}
+        {canEdit && entry.entry === "change" && about.fields && (
+          <Restore {...{ entry, restored }} fields={about.fields} />
+        )}
+        {canEdit && !about.fields && entry.in_force && entry.count > 0 && !isErased && (
+          <Undo entry={entry} />
+        )}
       </div>
+    </div>
+  );
+}
+/** Whether nothing is left of it. */
+const isGone = (entry: Change) => !entry.in_force && !entry.stayed;
+
+const below = "-ml-2 self-start text-text-2 max-sm:h-11";
+function Undo({ entry }: { entry: Change }) {
+  const { records } = useSource();
+  const kind = entry.entry === "change" ? entry.kind : undefined;
+  const isUnderWay = useActs(records).some((act) => act.target === entry.id && !isOver(act));
+  const all = entry.count > 1 ? ` all ${entry.count.toLocaleString("en")}` : "";
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className={below}
+      aria-disabled={isUnderWay}
+      onClick={() => {
+        if (!isUnderWay)
+          records.undo(entry.id, whatOf(entry, kind ? records.fields(kind) : undefined));
+      }}
+    >
+      {isUnderWay ? "Undoing…" : `Undo${all}`}
+    </Button>
+  );
+}
+
+/** What stood there before a change comes back as an edit like any other. */
+function Restore({
+  entry,
+  fields: only,
+  restored,
+}: {
+  entry: Extract<Change, { entry: "change" }>;
+  fields: string[];
+  restored: (() => void) | undefined;
+}) {
+  const source = useSource();
+  const { records } = source;
+  const { kind, record_id: id } = entry;
+  const { fields } = useFields(records, kind);
+  const seen = useSeen(records, id);
+  if (!fields || !seen) return null;
+  /** Whether it can be put there, and is not there now. */
+  const isMissing = ({ is, text, shows }: Earlier) => {
+    if (records.column({ kind, column: shows })!.read(seen) === text) return false;
+    if (is.type === "link") return !!records.get(text) && !records.get(text)!.trashed_at;
+    if (is.type === "person") return personIn(source, text)?.left === false;
+    return !!wordsOf(source, is, text);
+  };
+  const earlier = earlierIn(entry, fields, only).filter(isMissing);
+  if (!earlier.length) return null;
+  return (
+    <div className="flex min-w-0 flex-wrap gap-1">
+      {earlier.map((one) => (
+        <Button
+          key={one.shows}
+          variant="ghost"
+          size="sm"
+          className={cn(below, "ml-0 max-w-full first:-ml-2")}
+          onClick={() => {
+            records.set({ kind, id, column: one.comesBack() }, one.text);
+            restored?.();
+          }}
+        >
+          <span className="truncate">Restore {wordsOf(source, one.is, one.text)}</span>
+        </Button>
+      ))}
     </div>
   );
 }
@@ -129,10 +226,12 @@ function Line({ entry, children }: { entry: Change; children: ReactNode }) {
   return (
     <div className="flex min-h-5 items-baseline gap-3">
       <p className="min-w-0 flex-1 text-pretty wrap-anywhere text-text-2">
-        <span className={cn(!entry.in_force && "line-through decoration-text-3")}>
+        <span className={cn(isGone(entry) && "line-through decoration-text-3")}>
           <Who entry={entry} /> {children}
         </span>
         {!entry.in_force && ", taken back since"}
+        {entry.stayed === "all" && ", but everything stayed as it was"}
+        {entry.stayed === "some" && ", but some of it stayed as it was"}
       </p>
       <time
         dateTime={entry.at}

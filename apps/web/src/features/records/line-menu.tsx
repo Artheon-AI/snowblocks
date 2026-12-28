@@ -46,7 +46,7 @@ export function LineMenu({ at, label }: { at: At; label: string }) {
               <Close label="Close" className="-mr-2" />
             </header>
             <div className="min-h-0 flex-1 overflow-y-auto p-(--space-4)">
-              <HistoryOf at={at} />
+              <HistoryOf at={at} restored={() => setOpen(false)} />
             </div>
           </Window>
         </Dialog.Portal>
@@ -54,11 +54,16 @@ export function LineMenu({ at, label }: { at: At; label: string }) {
     </>
   );
 }
-function HistoryOf({ at }: { at: At }) {
+function HistoryOf({ at, restored }: { at: At; restored: () => void }) {
   const { records } = useSource();
   const { fields } = useFields(records, at.kind);
   if (!fields) return null;
   const { of, main, fields: own } = records.column(at)!;
   const about = { kind: at.kind, id: at.id, fields: of ? [of, ...(main ? [main] : [])] : own };
-  return <Activity about={about} empty={`This has not changed since the ${at.kind} was added.`} />;
+  return (
+    <Activity
+      {...{ about, restored }}
+      empty={`This has not changed since the ${at.kind} was added.`}
+    />
+  );
 }

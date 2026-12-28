@@ -93,6 +93,43 @@ export function requestsOf(
         return undefined;
       }
     },
+    async move(operation_id, { kind, id }, to) {
+      try {
+        const answer = await client.POST("/api/workspaces/{workspace_id}/records/save", {
+          ...options(15_000),
+          body: { workspace, operation_id, records: [{ kind, id, trash: to === "trash" }] },
+        });
+        if (answer.data) {
+          const { records, revision, mark } = answer.data;
+          const taken = records[0]?.taken ?? [];
+          return { taken, ...(revision && mark && { revision, mark }) };
+        }
+        const problem = knownRefusal(answer);
+        if (!problem) return undefined;
+        const first =
+          answer.error && "problems" in answer.error ? answer.error.problems[0] : undefined;
+        if (!first) refused();
+        return { problem: first?.reason ?? problem };
+      } catch {
+        // Nobody answered.
+        return undefined;
+      }
+    },
+    async undo(operation_id, id) {
+      try {
+        const answer = await client.POST("/api/workspaces/{workspace_id}/records/undo", {
+          ...options(15_000),
+          body: { workspace, operation_id, id },
+        });
+        if (answer.data) return answer.data;
+        const problem = knownRefusal(answer);
+        if (problem) refused();
+        return problem && { problem };
+      } catch {
+        // Nobody answered.
+        return undefined;
+      }
+    },
     async save(operation_id, kind, id, edit) {
       try {
         const answer = await client.POST("/api/workspaces/{workspace_id}/records/save", {

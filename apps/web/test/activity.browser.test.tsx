@@ -40,7 +40,7 @@ const records: (RecordData & Record<string, unknown>)[] = [
 ];
 const nora = { name: "Nora Berg", username: "nora" };
 type Given = { person?: object | null; [key: string]: unknown };
-const made = { at: new Date().toISOString(), person: nora, in_force: true };
+const made = { at: new Date().toISOString(), person: nora, in_force: true, count: 1 };
 const did = (replaced: [string, unknown, unknown][], more: Given = {}) => ({
   ...{ ...made, entry: "change", kind: "contact", record_id: "ada", what: "edited" },
   ...{ fields: replaced.map(([field, before, after]) => ({ field, before, after })), ...more },
@@ -48,17 +48,27 @@ const did = (replaced: [string, unknown, unknown][], more: Given = {}) => ({
 const save = (more: Given) => ({ ...made, entry: "save", ...more });
 
 /** Show these entries, the newest first. */
-async function open(entries: Given[], of: About = { kind: "contact", id: "ada" }) {
+async function open(entries: Given[], of: About = { kind: "contact", id: "ada" }, canEdit = false) {
   const all = entries.map((one, at) => ({
     ...{ id: String(at), revision: entries.length - at, ...one },
   })) as unknown as Change[];
   const asked: About[] = [];
+  const sent: unknown[] = [];
   const nothing = () => Promise.resolve(undefined);
   const point = { revision: entries.length, mark: "0" };
   const engine = createRecords(
     kinds,
     {
-      ...{ list: nothing, ids: nothing, save: nothing, similar: nothing, add: nothing },
+      ...{ list: nothing, ids: nothing, similar: nothing, add: nothing },
+      ...{ move: nothing },
+      undo: (_, id) => {
+        sent.push(id);
+        return nothing();
+      },
+      save: (_, kind, id, edit) => {
+        sent.push(edit);
+        return nothing();
+      },
       read: (ids) => {
         const found = records.filter(({ id }) => ids.includes(id));
         return Promise.resolve({ ...point, records: found, linked: [], people: [] });
@@ -84,7 +94,7 @@ async function open(entries: Given[], of: About = { kind: "contact", id: "ada" }
   } as unknown as ComponentProps<typeof RecordsProvider>["people"];
   await render(
     <QueryClientProvider client={new QueryClient()}>
-      <RecordsProvider {...{ people, canEdit: false }} records={engine} open={() => {}}>
+      <RecordsProvider {...{ people, canEdit }} records={engine} open={() => {}}>
         <Activity about={of} empty="Nothing yet." />
         <dl>
           <FieldLine at={{ kind: "contact", id: "ada", column: "status" }} />
@@ -93,7 +103,7 @@ async function open(entries: Given[], of: About = { kind: "contact", id: "ada" }
       </RecordsProvider>
     </QueryClientProvider>,
   );
-  return { asked, says: () => said() };
+  return { asked, sent, says: () => said() };
 }
 /** What each entry says, without its time. */
 const said = () =>
@@ -202,7 +212,7 @@ it("tells of a run and of everything without a record", async () => {
       "Nora Berg (nora) added Ada Holm and Berg & Co",
       "Helper for Nora Berg (nora) changed Ada Holm, Berg & Co and 38 more",
       "Nora Berg (nora) took back a change of Ada Holm",
-      "Nora Berg (nora) found nothing to take back",
+      "Nora Berg (nora) took back a change, but everything stayed as it was",
       "Snowblocks erased a contact for good",
     ]);
 });
@@ -223,4 +233,60 @@ it("has the history of one field in the menu of its line", async () => {
   expect(p.asked.at(-1)).toEqual({
     ...{ kind: "contact", id: "ada", fields: ["emails", "main_email"] },
   });
+});
+
+it("offers to undo what counts, and says what stayed when it was taken back", async () => {
+  const p = await open(
+    [
+      did([["status", "p", "c"]], { id: "one" }),
+      did([["status", "p", "c"]], { id: "many", count: 50 }),
+      did([["status", "p", "c"]], { in_force: false, stayed: "all" }),
+      did([["status", "p", "c"]], { in_force: false, stayed: "some" }),
+      did([], { what: "erased" }),
+    ],
+    undefined,
+    true,
+  );
+  await expect
+    .poll(() => p.says().slice(2, 4))
+    .toEqual([
+      "Nora Berg (nora) changed the status from Prospect to Customer, taken back since, but everything stayed as it was",
+      "Nora Berg (nora) changed the status from Prospect to Customer, taken back since, but some of it stayed as it was",
+    ]);
+  const undo = page.getByRole("button", { name: /^Undo/ });
+  await expect
+    .poll(() => undo.elements().map((one) => one.textContent))
+    .toEqual(["Undo", "Undo all 50"]);
+  await undo.last().click();
+  await expect.poll(() => p.sent).toEqual(["many"]);
+  await expect.element(page.getByRole("button", { name: "Undoing…" })).toBeVisible();
+});
+
+it("brings back an earlier value of a field, and a company with its job title", async () => {
+  const p = await open(
+    [did([["location", "Turku", "Oslo"]]), did([["location", null, "Turku"]])],
+    { kind: "contact", id: "ada", fields: ["location"] },
+    true,
+  );
+  await page.getByRole("button", { name: "Restore Turku" }).click();
+  expect(p.sent).toEqual([[{ field: "location", saw: null, want: "Turku" }]]);
+  // The values that a change brought are not among them, and undoing would take back more.
+  expect(page.getByRole("button", { name: /Restore|Undo/ }).elements()).toHaveLength(0);
+});
+
+it("brings back a company as it was", async () => {
+  const p = await open(
+    [did([["companies", { id: "berg", job_title: "Adviser" }, null]])],
+    { kind: "contact", id: "ada", fields: ["companies", "main_company"] },
+    true,
+  );
+  await page.getByRole("button", { name: "Restore Berg & Co" }).click();
+  const back = { field: "companies", saw: null, want: { id: "berg", job_title: "Adviser" } };
+  expect(p.sent).toEqual([[back]]);
+});
+
+it("offers nothing to whoever only reads", async () => {
+  const p = await open([did([["status", "p", "c"]])]);
+  await expect.poll(p.says).toHaveLength(1);
+  expect(page.getByRole("button", { name: /Undo|Restore/ }).elements()).toHaveLength(0);
 });

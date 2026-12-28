@@ -6,6 +6,7 @@ import { isLeft, type Leaving } from "@/features/records/leaving";
 import { Mark } from "@/features/records/mark";
 import { needsYou, Notice } from "@/features/records/notice";
 import { RecordLink, useRecordLink } from "@/features/records/record-link";
+import { NewMark } from "@/features/records/new-mark";
 import { RecordMark } from "@/features/records/record-mark";
 import { Others, othersOf } from "@/features/records/several";
 import { useShown, useSource } from "@/features/records/source";
@@ -206,11 +207,7 @@ function Name({
     <>
       <RecordMark {...{ kind }} name={name || called} className="size-5 text-[0.625rem]" />
       <span className={cn("truncate", !name && "font-normal text-text-2")}>{name || called}</span>
-      {isNew && !gone && (
-        <span className="shrink-0 rounded-md bg-(--wash-press) px-1.5 text-xs font-medium">
-          New
-        </span>
-      )}
+      {isNew && !gone && <NewMark />}
       {gone && <span className="shrink-0 font-normal text-text-2">In the trash</span>}
     </>
   );

@@ -28,11 +28,14 @@ const lineOf: Record<string, Name> = {
 /** A small window that adds a contact or a company, and knows who is there already. */
 export function AddRecord({
   kind,
+  company,
   added,
   close,
   finalFocus,
 }: {
   kind: RecordKind;
+  /** Where a new contact works, if that is known already. */
+  company: string | undefined;
   /** It is saved under this ID. */
   added: (id: string) => void;
   close: () => void;
@@ -41,7 +44,7 @@ export function AddRecord({
 }) {
   const { records, open } = useSource();
   const { fields } = useFields(records, kind);
-  const [draft, setDraft] = useState(empty);
+  const [draft, setDraft] = useState<Draft>({ ...empty, company });
   const [answer, setAnswer] = useState<{ about: string; found: SimilarTo }>();
   const [state, setState] = useState<"saving" | "unknown">();
   const [wrong, setWrong] = useState<Partial<Record<Name | "all", string | undefined>>>({});

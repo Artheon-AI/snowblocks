@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde_json::{Map, Value, json};
 
 use super::names::{Names, all, is_nothing, split};
-use super::{nowhere, read};
+use super::{find, nowhere, read};
 use crate::outcome::{Outcome, Problem};
 use crate::text;
 use crate::work::{Place, Work};
@@ -157,25 +157,17 @@ fn several(given: &Value) -> Vec<&Value> {
 
 pub(super) async fn edit(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let given = records(work)?;
-    let mut seen = HashSet::new();
     for (at, one) in given.iter().enumerate() {
         let parts = ["set", "add", "remove"].into_iter();
         let mut parts = parts.filter_map(|part| one[part].as_object());
-        let message = if parts.all(Map::is_empty) {
-            "It is not clear what to change."
-        } else if !seen.insert(&one["id"]) {
-            "The same record is there twice."
-        } else {
-            continue;
-        };
-        let next = "Name each record once, with at least one field.";
-        return Err(about(
-            Problem::new("usage", message, next).into(),
-            at,
-            given,
-        ));
+        if parts.all(Map::is_empty) {
+            let next = "Name each record once, with at least one field.";
+            let problem = Problem::new("usage", "It is not clear what to change.", next);
+            return Err(about(problem.into(), at, given));
+        }
     }
     let place = work.workspace().await?;
+    let given = &meant(work, &place, given).await?[..];
     let mut names = Names::new(&place);
     let mut before = decided_from(work, &place, &mut names, given).await?;
     let mut changes = Vec::new();
@@ -223,6 +215,28 @@ pub(super) async fn edit(work: &mut Work<'_>) -> Result<Value, Outcome> {
     });
     let labels: Vec<_> = labels.collect();
     Ok(json!({ "workspace": place.shown, "records": saved, "labels": labels }))
+}
+
+/// The same with the ID of each record that somebody gave by its name, its address or its link.
+async fn meant(work: &mut Work<'_>, place: &Place, given: &[Value]) -> Result<Vec<Value>, Outcome> {
+    let mut seen = HashSet::new();
+    let mut meant = Vec::new();
+    for (at, one) in given.iter().enumerate() {
+        let id = find::found(work, place, text(&one["id"])).await;
+        let (id, _) = id.map_err(|outcome| about(outcome, at, given))?;
+        if !seen.insert(id.clone()) {
+            return Err(about(twice().into(), at, given));
+        }
+        let mut one = one.clone();
+        one["id"] = id.into();
+        meant.push(one);
+    }
+    Ok(meant)
+}
+
+fn twice() -> Problem {
+    let next = "Name each record once, with at least one field.";
+    Problem::new("usage", "The same record is there twice.", next)
 }
 
 /// The IDs that were given, each once.

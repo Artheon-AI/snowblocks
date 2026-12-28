@@ -131,8 +131,24 @@ fn lead(said: &mut Map<String, Value>, app: &str) {
     if let Some(block) = said.get("block").and_then(|it| it["block_id"].as_str()) {
         link = link + "?page=block-" + block;
     }
+    if let Some((kind, id)) = the_record(said) {
+        link = format!("{link}?page=record-{kind}-{id}");
+    }
     // An invitation has a link of its own, which nobody can see again.
     said.entry("link").or_insert(link.into());
+}
+
+/// The one record that an answer is about. A list is about all that it could have.
+fn the_record(said: &Map<String, Value>) -> Option<(&str, &str)> {
+    let record = match said.get("records").and_then(Value::as_array) {
+        Some(all) if !said.contains_key("count") => all.first().filter(|_| all.len() == 1)?,
+        Some(_) => return None,
+        None => said.get("record")?,
+    };
+    // Those that were added together say their kind once.
+    let kind = record["kind"].as_str();
+    let kind = kind.or_else(|| said.get("kind")?.as_str())?;
+    Some((kind, record["id"].as_str()?))
 }
 
 #[cfg(test)]
@@ -181,6 +197,28 @@ mod tests {
                 "cursor": null,
             })
         );
+    }
+
+    #[test]
+    fn an_answer_about_one_record_leads_to_its_page() {
+        let link = |mut said: Value| {
+            said["workspace"] = json!({ "workspace_id": "w1" });
+            answer(said, Some(APP))["link"].take()
+        };
+        let one = json!({ "id": "c1", "kind": "contact" });
+        let page = format!("{APP}/workspaces/w1?page=record-contact-c1");
+        assert_eq!(link(json!({ "record": one })), page);
+        assert_eq!(link(json!({ "records": [one] })), page);
+        let added = json!({ "kind": "contact", "records": [{ "id": "c1" }] });
+        assert_eq!(link(added), page);
+
+        let workspace = format!("{APP}/workspaces/w1");
+        // A list has one only by chance.
+        let list = json!({ "kind": "contact", "count": 1, "records": [one] });
+        assert_eq!(link(list), workspace);
+        assert_eq!(link(json!({ "records": [one, one] })), workspace);
+        // Only the ID of a run is known.
+        assert_eq!(link(json!({ "record": { "id": "r1" } })), workspace);
     }
 
     #[test]

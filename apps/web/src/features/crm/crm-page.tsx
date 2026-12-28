@@ -55,6 +55,14 @@ export function CrmPage({
   );
 }
 
+/** What the window for adding is about. */
+type Adding = {
+  kind: RecordKind;
+  company?: string;
+  /** Whoever opened it hears the new ID. */
+  added?: (id: string) => void;
+};
+
 /** The page of this tab, and the window for adding over it. */
 function Pages({
   record,
@@ -69,18 +77,15 @@ function Pages({
   trail: ComponentProps<typeof RecordPage>["trail"];
 }) {
   const { canEdit } = useSource();
-  const [kind, setKind] = useState<RecordKind>("contact");
+  const [about, setAbout] = useState<Adding>({ kind: "contact" });
   const [isAdding, setAdding] = useState(false);
   /** Each time it is a new window. One that still fades out is saving, and would stay locked. */
   const [opened, setOpened] = useState(0);
   const said = useAdded();
-  /** Whoever wants to know what was added. */
-  const wants = useRef<(id: string) => void>(undefined);
   const wasAdded = useRef(false);
-  const add = (next: RecordKind, added: (id: string) => void) => {
-    wants.current = added;
+  const add = (next: Adding) => {
     wasAdded.current = false;
-    setKind(next);
+    setAbout(next);
     setOpened((times) => times + 1);
     setAdding(true);
   };
@@ -88,14 +93,17 @@ function Pages({
   return (
     <>
       {record ? (
-        <RecordPage {...record} trail={trail} />
+        <RecordPage
+          {...{ ...record, trail }}
+          add={canEdit ? (company, added) => add({ kind: "contact", company, added }) : undefined}
+        />
       ) : (
         <RecordsPage
           key={shown}
           kind={shown}
           layout={nav.tables[shown]}
           arrange={(change) => nav.arrange(shown, change)}
-          add={canEdit ? (added) => add(shown, added) : undefined}
+          add={canEdit ? (added) => add({ kind: shown, added }) : undefined}
         />
       )}
       <Dialog.Root
@@ -108,14 +116,16 @@ function Pages({
           <Scrim />
           <AddRecord
             key={opened}
-            {...{ kind, close }}
+            kind={about.kind}
+            company={about.company}
+            close={close}
             // The table selects the new one, and has the keyboard then.
-            finalFocus={() => !wasAdded.current}
+            finalFocus={() => !!record || !wasAdded.current}
             added={(id) => {
               close();
-              said({ kind, id });
+              said({ kind: about.kind, id });
               wasAdded.current = true;
-              wants.current?.(id);
+              about.added?.(id);
             }}
           />
         </Dialog.Portal>

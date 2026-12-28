@@ -63,7 +63,7 @@ export function RecordTable({
   const probe = useRef<HTMLSpanElement>(null);
   // Beyond the IDs that are known the table is as long as it will be.
   const length = Math.max(count, ids.length);
-  const { height, from, to, measure } = useRows(box, probe, length);
+  const { height, from, to } = useRows(box, probe, length);
   const shown = ids.slice(from, to);
   useShown(records, shown);
 
@@ -355,7 +355,6 @@ export function RecordTable({
         aria-rowcount={length + 1}
         aria-colcount={columns.length}
         aria-activedescendant={selected && `cell-${selected.id}-${selected.column}`}
-        onScroll={measure}
         onKeyDown={keydown}
         onBlur={(event) => {
           // An input that goes away takes the keyboard with it, and the table gets it back.

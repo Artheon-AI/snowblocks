@@ -107,8 +107,9 @@ async function open({
   const records = createRecords(
     [contacts, companyKind],
     {
-      list: ({ kind }) => {
-        const all = kind === "company" ? companies : [structuredClone(ada)];
+      list: ({ kind, search = "" }) => {
+        const fits = ({ name }: { name: string }) => name.toLowerCase().includes(search);
+        const all = kind === "company" ? companies.filter(fits) : [structuredClone(ada)];
         return Promise.resolve({ ...point(), count: all.length, records: all, next: null });
       },
       ids: () => Promise.resolve({ ...point(), ids: ["ada"], next: null }),
@@ -144,7 +145,7 @@ async function open({
         people={team}
         open={(_, id) => void opened.push(id)}
       >
-        {trail && <RecordPage kind="contact" id="ada" trail={trail} />}
+        {trail && <RecordPage kind="contact" id="ada" trail={trail} add={undefined} />}
         <dl className="w-80">
           {columns.map((column) => (
             <FieldLine key={column} at={{ kind: "contact", id: "ada", column }} />
@@ -277,6 +278,20 @@ it("links another company and says what the contact does there", async () => {
   await change("job title at Lind Studio").click();
   await userEvent.keyboard("Adviser{Enter}");
   expect(last(p)).toEqual([["companies", { id: "lind", job_title: "Adviser" }]]);
+});
+
+it("never links a company that does not fit what somebody typed", async () => {
+  const p = await open({ companies: [], columns: ["main_company"] });
+  await change("company").click();
+  await expect.element(page.getByRole("option", { name: "Berg" })).toBeVisible();
+  // They are quicker than the answer, and the first of all companies still stood there.
+  await userEvent.keyboard("lind{Enter}");
+  await expect
+    .poll(() => last(p))
+    .toEqual([
+      ["companies", { id: "lind" }],
+      ["main_company", "lind"],
+    ]);
 });
 
 it("does not show a company in the trash, and keeps the link to it", async () => {

@@ -10,9 +10,10 @@ The people and companies a workspace knows. People change them in the table of t
 - **The page of a contact or a company** has every detail, each changed where it stands. A new name shows at once in every tab and on Home. The status of a contact with a company is only shown there, with a link to the company.
 - **Activity** on that page has everything that happened, the newest first and 25 at a time, with **Show older** up to the first entry. A company has the entries of the contacts that are linked to it now too, each with the name of the contact. Three or more fields of one save are one line, which **Show all of it** opens. An undo says what it took back, and what does not count any more is struck through.
 - **The history of one field** is in the menu **More about …** of its line.
-- **A narrow window** has the tabs **Details** and **Activity**, and begins with the details.
+- **Contacts** is the second tab of a company, with their number. It has everybody who works there, also those with another main company, by name and with the job title they have there, or else their address. **New contact** or N opens the window with the company filled in. The new one stands first with the mark **New** until the person leaves the tab.
+- **A narrow window** has the tabs **Details** and **Activity**, for a company **Contacts** too, and begins with the details.
 - **A record is a place:** a tab, a recent place, a link for a colleague. A link into another workspace, of the wrong kind or with an ID that never was says **Page unavailable**. `record show` takes the link too.
-- **Previous and next** go through the list from which somebody opened the page, as `2 of 5 in Contacts`. After a reload or from a link they are not there.
+- **Previous and next** go through the list from which somebody opened the page, as `2 of 5 in Contacts`, or `2 of 4 in Nordlys` from the contacts of that company. Back leads to the tab they came from. After a reload or from a link they are not there.
 - **Several addresses:** an open address cell has all of them below it. Each is changed by a press on it. **Add another** adds one, and the menu **More for** an address has **Make it the main one**, **Copy** and **Remove**. One that is refused stays there with the reason and **Discard**.
 - **A conflict in a cell** shows what the person typed, what is saved now and who changed it, also while they still type. It stays until they press **Use saved** or **Keep mine**.
 - **Not saved** stands above the table with a button for each cell that waits for its person. It opens the cell.
@@ -32,7 +33,10 @@ The people and companies a workspace knows. People change them in the table of t
 - **Erasing** removes a record in the trash for good, with all that the history says about it. Only the Owner and Admins can, and no agent. The server does it by itself after 30 days, once an hour.
 - **Names instead of IDs:** options, people and companies. A name that fits twice or not at all changes nothing, and the answer says which there are.
 - **The status of a contact** is that of its main company, and is changed there.
-- **The list** is by name, 50 at a time, with the number of all.
+- **The list** in a terminal and for an agent is by name, 50 at a time, with the number of all. It can have another order, up to 20 conditions that all have to fit, and a search. The search finds names, addresses, phones, websites and the company, with and without accents. Empty values come last in both directions.
+- **A condition** is a field, an operator and a value, such as `owner is not nora`. That one also finds those without an owner. One that cannot be read is refused with what would fit, and nothing is listed.
+- **A record is found** by its ID, the link of its page, its name, an email address, a domain or a number, for `record show`, `record history` and `record edit`. A name that fits several is refused with the ID and the address of each. Deleting, bringing back and erasing take IDs only.
+- **The answer to an agent about one record** has the link of its page.
 - **The history** tells who changed what and when, with the agent and its run if an agent did it. It is about one record, one run or the whole CRM, 25 changes at a time, and says which changes were taken back.
 - **The settings of the CRM** have one switch, **Create the company of a new contact**. Everyone sees it, and the Owner and Admins change it.
 - **Roles:** every member reads. The Owner, Admins and Editors change.
@@ -40,7 +44,7 @@ The people and companies a workspace knows. People change them in the table of t
 
 ## How to get to it
 
-**CRM** below **Home** in the rail, on a phone behind **Open navigation**, with **Contacts** and **Companies**. The address ends in `?page=crm-contacts` or `?page=crm-companies`. Or in a terminal, or through an agent. **Open** in the cell with a name leads to the page of that contact, and the address ends in `?page=record-contact-<ID>` then, or `record-company-<ID>`. The page of a company opens from its table or from a contact. The switch is under **Settings**, then **CRM**.
+**CRM** below **Home** in the rail, on a phone behind **Open navigation**, with **Contacts** and **Companies**. The address ends in `?page=crm-contacts` or `?page=crm-companies`. Or in a terminal, or through an agent. **Open** in the cell with a name leads to the page of that contact or company, and the address ends in `?page=record-contact-<ID>` then, or `record-company-<ID>`. The page of a company opens from a contact too, and its contacts open from its tab **Contacts**. The switch is under **Settings**, then **CRM**.
 
 ## Commands and tools
 
@@ -80,7 +84,10 @@ The people and companies a workspace knows. People change them in the table of t
 | Add somebody | **New contact** or **New company** above their table, or N while no cell is selected or the name is |
 | Change a value on a page | The button **Change …**, such as **Change status** |
 | Read what happened | The list **Activity** |
+| See who works at a company | The tab **Contacts** on its page, and then the list **Contacts** |
 | See the history of a field | **More about status**, then **History** |
+
+To see much of it, `just snowblocks dev fill` adds the workspace **Large** with 20,000 companies and 100,000 contacts. It belongs to Adam, takes a minute or two and has the same records each time, except for the day on which they were added. Delete the workspace to get rid of it.
 
 To see both warnings, press **New contact** in Tidewell as Nora. `zoe lindgren` might be the same, `zoe@nordlys.example` is here already, and `ada@nordlys.example` will be linked to Nordlys.
 
@@ -114,6 +121,18 @@ just snowblocks record fields company -w Tidewell --as mia
 ```
 
 The first one replaces two fields, `emails` and `main_email`. The second Ida Storm is added without a company, and `similar` names the first with the reason `name`. Bo Ek is a buyer at Falk.
+
+```sh
+just snowblocks record list contact --search lukasz -w Tidewell --as mia
+just snowblocks record list contact --where "status is Customer" --where "created_at in the last 30 days" --sort "main_company desc" -w Tidewell --as mia
+just snowblocks record list company --where "employees more than 10" -w Tidewell --as mia
+just snowblocks record list contact --where "status contains cust" -w Tidewell --as mia
+just snowblocks record list contact --where "stat is Customer" -w Tidewell --as mia
+just snowblocks record show zoe@nordlys.example -w Tidewell --as mia
+just snowblocks record show "Zoe" -w Tidewell --as mia
+```
+
+The first finds Łukasz Żak, the second only Oscar Field, whose company is a customer, and the third Café Průhonice. The fourth is refused with `usage` and four conditions that `status` can have, the fifth with `no_field` and all fields. The last one is refused with `no_record`, and Zoë Lindgren is under `choices`, because nobody is called only that.
 
 ```sh
 just snowblocks api findSimilar --draft '{"kind":"contact","add":{"first_name":"Zoe","last_name":"Lindgren","phones":["070 174 06 05"]}}' -w Tidewell --as mia

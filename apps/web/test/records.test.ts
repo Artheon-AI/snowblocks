@@ -1067,3 +1067,24 @@ test("a company that was erased can be replaced, although its contact is no newe
   expect(records.isMissing("berg")).toBe(true);
   expect(records.get("ada")).toEqual(contact);
 });
+
+test("what was asked before a restore is asked for again after it", async () => {
+  const p = page();
+  await p.open();
+  const copy = p.copy();
+  p.other("id-0", "name", "Ada Gone");
+  p.hold();
+  const found = p.records.find("contact", "Ada");
+  const add = { kind: "contact", id: "new", add: { first_name: "Dee" } };
+  const added = p.records.add("operation", [add]);
+  const point = p.records.point();
+  p.restore(copy);
+  p.records.hear(point, {
+    ...{ revision: 2, mark: "second 2", known: false },
+    ...{ changed: [], many: [] },
+  });
+  await p.release();
+  expect([await found, await added]).toEqual([undefined, undefined]);
+  expect(p.records.acts()).toEqual([]);
+  expect(p.records.get("id-0")?.name).not.toBe("Ada Gone");
+});

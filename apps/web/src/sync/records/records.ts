@@ -141,8 +141,10 @@ export function createRecords(
 
   /** The records of a kind that a search for this text finds, for a choice of one. */
   async function find(kind: string, text: string) {
+    const began = store.history();
     const list = await requests.list(plainQuery({ kind, search: text.slice(0, LONGEST) }));
-    if (!list) return undefined;
+    // What was so before the database went back to a copy says nothing of it now.
+    if (!list || began !== store.history()) return undefined;
     store.take(list);
     const found = list.records;
     const isAll = list.count <= found.length;
@@ -155,7 +157,7 @@ export function createRecords(
     );
     const missing = called.filter((id) => !found.some((record) => record.id === id));
     const others = missing.length ? await requests.read(missing) : undefined;
-    if (missing.length && !others) return undefined;
+    if ((missing.length && !others) || began !== store.history()) return undefined;
     if (others) store.take(others);
     const records = [...found, ...(others?.records ?? [])];
     return { found: records.map(({ id, name }) => ({ id, name })), isAll };
@@ -230,7 +232,10 @@ export function createRecords(
     similar: requests.similar,
     /** Add new records. Whoever got no answer asks again with the same operation. */
     async add(operation: string, records: Adding[]) {
+      const began = store.history();
       const answer = await requests.add(operation, records);
+      // It was added before the database went back to a copy, and may not be in that.
+      if (began !== store.history()) return undefined;
       if (answer && "also" in answer) {
         store.rely(answer);
         const { kind, id } = records.at(-1)!;

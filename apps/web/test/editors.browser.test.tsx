@@ -130,6 +130,7 @@ async function open({
       similar: () => Promise.resolve({ similar: [], links_to: null }),
       add: () => Promise.resolve(undefined),
       ...{ move: () => Promise.resolve(undefined), undo: () => Promise.resolve(undefined) },
+      erase: () => Promise.resolve(undefined),
     },
     { restored: () => {}, unsaved: () => {} },
   );

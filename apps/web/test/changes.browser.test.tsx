@@ -48,7 +48,14 @@ async function open(
   const engine = createRecords(
     kinds,
     {
-      ...{ list: nothing, ids: nothing, similar: nothing, add: nothing, move: nothing },
+      ...{
+        list: nothing,
+        ids: nothing,
+        similar: nothing,
+        add: nothing,
+        move: nothing,
+        erase: nothing,
+      },
       save: nothing,
       read: (ids) =>
         Promise.resolve({

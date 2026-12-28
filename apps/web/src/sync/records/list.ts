@@ -16,13 +16,14 @@ export type Listed = {
   isWaiting: boolean;
 };
 /** The same list has the same text, however somebody asks for it. */
-export function plainQuery({ kind, sort, where, search }: Query): Query {
+export function plainQuery({ kind, sort, where, search, trash }: Query): Query {
   const [text, isByName] = [search?.trim(), sort?.field === "name" && !sort.descending];
   return {
     kind,
     ...(sort && !isByName && { sort: { field: sort.field, descending: !!sort.descending } }),
     ...(where?.length && { where }),
     ...(text && { search: text }),
+    ...(trash && { trash }),
   };
 }
 /** So close to the last known ID the next ones are asked for. */
@@ -55,6 +56,8 @@ export function createList(
   let holding = 0;
   /** Up to this place somebody looks. */
   let far = 0;
+  /** Rows that this person took out, by the one that stood before each. */
+  const out = new Map<string, string | undefined>();
   /** Whoever asked for the order of now, until it runs, and then until it is here. */
   const asking: (() => void)[] = [];
   const answering: (() => void)[] = [];
@@ -157,8 +160,47 @@ export function createList(
     return more();
   }
 
+  /** This is the order and the count as they are, and what came meanwhile can say the same now. */
+  function change(ids: string[]) {
+    set({ ids, count: now.count! + ids.length - now.ids.length });
+    if (waiting) apply(waiting, false);
+  }
+  /** This person deleted these. Their rows go, also while the others are held. */
+  function takeOut(gone: string[]) {
+    const [all, those] = [now.ids, new Set(gone)];
+    if (now.count === undefined || !all.some((id) => those.has(id))) return;
+    all.forEach((id, at) => those.has(id) && out.set(id, all[at - 1]));
+    change(all.filter((id) => !those.has(id)));
+  }
+  /** They took that back. The rows stand again where they were, if somebody still knows where. */
+  function putBack(those: string[]) {
+    const back = new Set(those.filter((id) => out.has(id) && !now.ids.includes(id)));
+    if (now.count === undefined || !back.size) return;
+    /** Which ones belong behind a row. The one before can be out as well. */
+    const behind = new Map<string | undefined, string[]>();
+    const known = new Set(now.ids);
+    for (const id of out.keys()) {
+      if (!back.has(id)) continue;
+      let before = out.get(id);
+      while (before !== undefined && !known.has(before) && !back.has(before) && out.has(before))
+        before = out.get(before);
+      behind.set(before, [...(behind.get(before) ?? []), id]);
+    }
+    const ids: string[] = [];
+    const place = (id: string | undefined) => {
+      if (id !== undefined) ids.push(id);
+      for (const next of behind.get(id) ?? []) place(next);
+    };
+    place(undefined);
+    now.ids.forEach(place);
+    back.forEach((id) => out.delete(id));
+    change(ids);
+  }
+
   return {
     query,
+    takeOut,
+    putBack,
     get: () => now,
     watch: (changed: () => void) => watch("list", changed),
     /** Follow it while somebody looks at it. */
@@ -198,6 +240,7 @@ export function createList(
     /** The database went back to a copy, so nothing of it counts. */
     restart() {
       [next, waiting, needs, far] = [undefined, undefined, undefined, 0];
+      out.clear();
       now = nothing;
       told();
       runner.restart();

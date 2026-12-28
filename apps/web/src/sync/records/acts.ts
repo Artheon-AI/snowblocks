@@ -9,7 +9,7 @@ import type { Named, Problem, Requests, TakenValue, Undone } from "./types";
 export type Act = {
   /** Names the operation, and an undo in the history as well. A repeat has the same. */
   id: string;
-  does: "add" | "delete" | "restore" | "undo";
+  does: "add" | "delete" | "restore" | "erase" | "undo";
   what: Did;
   /** An undo after which `what` counts again. */
   isAgain?: boolean;
@@ -34,8 +34,15 @@ const MOST = 50;
 export const isOver = ({ state }: Act) =>
   state === "done" || state === "refused" || state === "stopped";
 
+/** Whether the records are there after it, and not in the trash. */
+export function isThere({ what: { did }, does, isAgain }: Act) {
+  const isUndone = does === "undo" && !isAgain;
+  if (did === "added" || did === "restored") return !isUndone;
+  return (did === "deleted" || did === "trashed") && isUndone;
+}
+
 /**
- * Deleting, bringing back and undoing: each until the server answered, however often it takes. It
+ * Deleting, bringing back, erasing and undoing: each until the server answered, however often it takes. It
  * knows as well what this person did last, for taking that back.
  */
 export function createActs({
@@ -45,9 +52,11 @@ export function createActs({
   undos,
   changed,
   wake,
+  made,
+  moved,
 }: {
   store: Pick<Store, "take" | "rely" | "reread">;
-  requests: Pick<Requests, "move" | "undo">;
+  requests: Pick<Requests, "move" | "undo" | "erase">;
   edits: {
     /** Leave every cell of a record. */
     finish: (id: string) => void;
@@ -55,6 +64,8 @@ export function createActs({
     settled: (id: string) => Promise<void>;
     /** The cell of an edit that the server refused. */
     refused: (edit: string) => At | undefined;
+    /** Nobody wants what was typed in this record any more. */
+    forget: (id: string) => void;
   };
   /** Those of runs that are not finished, also after a reload. */
   undos: Undos;
@@ -62,6 +73,10 @@ export function createActs({
   changed: () => void;
   /** Records changed, so ask at once what. */
   wake: () => void;
+  /** This person begins to change something that can stand in a list. */
+  made: () => void;
+  /** They put these in the trash, or brought them back. */
+  moved: (ids: string[], isThere: boolean) => void;
 }) {
   let all: Act[] = [];
   let done = steps.none;
@@ -100,14 +115,15 @@ export function createActs({
     }
   }
 
-  async function move(does: "delete" | "restore", record: Named) {
-    const what: Did = { did: does === "delete" ? "deleted" : "restored", ...record };
+  async function move(does: "delete" | "restore", records: Named[], what: Did) {
     const act = begin({ id: crypto.randomUUID(), does, what, state: "waiting" });
+    if (does === "delete") made();
+    const ids = records.map(({ id }) => id);
     // What they typed there belongs to the record, wherever it is.
-    edits.finish(record.id);
-    await edits.settled(record.id);
+    ids.forEach(edits.finish);
+    await Promise.all(ids.map(edits.settled));
     const to = does === "delete" ? "trash" : "back";
-    const answer = await ask(act, () => requests.move(act.id, record, to));
+    const answer = await ask(act, () => requests.move(act.id, records, to));
     if (!answer) return;
     if ("problem" in answer) return set(act.id, { state: "refused", problem: answer.problem });
     const { revision, mark, taken } = answer;
@@ -115,9 +131,43 @@ export function createActs({
       store.rely({ revision, mark });
       done = steps.add(done, { id: act.id, change: mark, what });
     }
-    store.reread(record.id);
+    ids.forEach(store.reread);
+    moved(ids, does === "restore");
     set(act.id, { state: "done", taken, ...(mark && { change: mark }) });
     wake();
+  }
+
+  /** Erase a record for good. Nothing of it stays on this page either, and nobody undoes it. */
+  async function erase(record: Named) {
+    const what: Did = { did: "erased", ...record };
+    const act = begin({ id: crypto.randomUUID(), does: "erase", what, state: "waiting" });
+    const answer = await ask(act, () => requests.erase(act.id, record.id));
+    if (!answer) return;
+    if ("problem" in answer) return set(act.id, { state: "refused", problem: answer.problem });
+    edits.forget(record.id);
+    // Whoever has the record says now that it is gone.
+    store.take({ ...answer, records: [], linked: [], people: [] }, [record.id]);
+    set(act.id, { state: "done" });
+    wake();
+  }
+  /** A record is erased, whoever did it. No message says anything of it any more. */
+  function forget(id: string) {
+    done = steps.forgotten(done, id);
+    const isLeft = (act: Act) =>
+      !isOver(act) || act.does === "erase" || !steps.isAbout(act.what, id);
+    all = all.filter(isLeft).map(({ undone, taken, ...act }) => ({
+      ...act,
+      ...(undone && {
+        undone: {
+          ...undone,
+          stayed: undone.stayed.filter(
+            (one) => !one.field || (one.id !== id && one.has?.id !== id),
+          ),
+        },
+      }),
+      ...(taken && { taken: taken.filter(({ has }) => has?.id !== id) }),
+    }));
+    changed();
   }
 
   /** Go on with an undo until nothing is left, or until somebody stops it. */
@@ -140,7 +190,15 @@ export function createActs({
       if (!left && !records) done = steps.dropped(done, act.id);
       const state = !left ? "done" : stopping.has(act.id) ? "stopped" : "doing";
       set(act.id, { state, undone: answer, ...change });
-      if ("id" in act.what) store.reread(act.what.id);
+      const { what } = act;
+      const ids = "id" in what ? [what.id] : what.did === "trashed" ? what.ids : [];
+      ids.forEach(store.reread);
+      const stayed = answer.stayed.filter(({ field }) => !field).map(({ id }) => id);
+      if (records && what.did !== "changed")
+        moved(
+          ids.filter((id) => !stayed.includes(id)),
+          isThere(act),
+        );
       wake();
       if (state !== "doing") return;
     }
@@ -171,6 +229,7 @@ export function createActs({
     const { isAgain } = next;
     const state = inLine ? "waiting" : "doing";
     const act = begin({ id, does: "undo", what: next.what, isAgain, state, target });
+    made();
     queue(() => undoing(act));
     return id;
   }
@@ -186,8 +245,19 @@ export function createActs({
     all: () => all,
     /** How many of them are not known to be saved. */
     unfinished: () => all.filter((act) => !isOver(act)).length,
-    delete: (record: Named) => void move("delete", record),
-    restore: (record: Named) => void move("restore", record),
+    delete: (record: Named) => void move("delete", [record], { did: "deleted", ...record }),
+    /** Delete up to 500 records as one change. `called` is what people call several of them. */
+    deleteAll(records: Named[], called: string) {
+      const [first] = records;
+      if (!first) return;
+      const ids = records.map(({ id }) => id);
+      const isOne = records.length === 1;
+      const what: Did = isOne ? { did: "deleted", ...first } : { did: "trashed", ids, called };
+      void move("delete", records, what);
+    },
+    restore: (record: Named) => void move("restore", [record], { did: "restored", ...record }),
+    erase: (record: Named) => void erase(record),
+    forget,
     undo,
     /** Take back what this person did last on this page. Says whether there was anything. */
     undoLast: (): boolean => {

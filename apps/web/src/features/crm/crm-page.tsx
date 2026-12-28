@@ -10,13 +10,14 @@ import { useAsked, type Views } from "@/features/records/table/views";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { TeamProps } from "@/features/team/types";
 import { changesIn, changesPlace, recordIn, recordPlace, type RecordKind } from "@/lib/place";
-import { editsRecords } from "@/lib/roles";
+import { editsRecords, managesTeam } from "@/lib/roles";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { Query } from "@/sync/records/types";
 import { AddRecord } from "./add-record";
 import { recordKinds } from "./kinds";
 import { RecordPage } from "./record-page";
 import { RecordsPage } from "./records-page";
+import { TrashPage } from "./trash-page";
 import { useUndoKey } from "./use-keys";
 
 /** The list that somebody goes through in a tab, by the ID of the tab. Only this page knows it. */
@@ -54,7 +55,11 @@ export function CrmPage({
   const record = recordIn(nav.tab.place);
   const kind = nav.tab.place === recordKinds.company.page ? "company" : "contact";
   return (
-    <RecordsProvider {...{ people, records, open }} canEdit={editsRecords(people.workspace.role)}>
+    <RecordsProvider
+      {...{ people, records, open }}
+      canEdit={editsRecords(people.workspace.role)}
+      canErase={managesTeam(people.workspace.role)}
+    >
       {/* What one workspace says is nothing for the next one. */}
       <Toast.Provider key={people.workspace.workspace_id}>
         <Pages {...{ record, kind, nav, views }} trail={trails.get(nav.active)} />
@@ -108,11 +113,15 @@ function Pages({
   };
   const close = () => setAdding(false);
   const { place } = nav.tab;
+  /** The kind that they looked at in the trash last. */
+  const [trashed, setTrashed] = useState<RecordKind>("contact");
   const changes = changesIn(place);
   return (
     <>
       {changes || place === "crm-changes" ? (
         <ChangesPage key={place} id={changes} />
+      ) : place === "crm-trash" ? (
+        <TrashPage key={tab} start={trashed} opened={setTrashed} />
       ) : record ? (
         <RecordPage
           {...{ ...record, trail }}

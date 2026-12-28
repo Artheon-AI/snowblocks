@@ -45,13 +45,20 @@ async function open({ canEdit = true } = {}) {
   const records = createRecords(
     kinds,
     {
-      ...{ list: nothing, ids: nothing, similar: nothing, add: nothing, undo: nothing },
+      ...{
+        list: nothing,
+        ids: nothing,
+        similar: nothing,
+        add: nothing,
+        undo: nothing,
+        erase: nothing,
+      },
       read: (ids) =>
         Promise.resolve({ ...point(), records: ids.flatMap((id) => now.get(id) ?? []) }),
       save: () => Promise.resolve({ problem: "trashed" }),
       history: () => Promise.resolve({ entries: [], linked: [], people: [] }),
       fields: () => Promise.resolve(fields),
-      move: (_, record, to) => {
+      move: (_, [record], to) => {
         moved.push([record, to]);
         change("ada", { trashed_at: to === "trash" ? daysAgo(0) : undefined });
         return Promise.resolve({ revision, mark: String(revision), taken: [] });

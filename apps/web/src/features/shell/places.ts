@@ -1,4 +1,13 @@
-import { BookOpen, Building2, ContactRound, Flag, History, Home, Keyboard } from "lucide-react";
+import {
+  BookOpen,
+  Building2,
+  ContactRound,
+  Flag,
+  History,
+  Home,
+  Keyboard,
+  Trash2,
+} from "lucide-react";
 
 import { recordKinds } from "@/features/crm/kinds";
 import { changesIn, recordIn, type Place } from "@/lib/place";
@@ -26,6 +35,11 @@ export const places = {
     icon: History,
     description: "What people and agents changed, and the way back.",
   },
+  "crm-trash": {
+    title: "Trash",
+    icon: Trash2,
+    description: "Everything that was deleted in the last 30 days, and the way back.",
+  },
   help: {
     title: "Getting around",
     icon: BookOpen,
@@ -52,7 +66,7 @@ export const help: Section = { title: "Help", pages: ["help", "shortcuts"] };
 export const crm = {
   title: "CRM",
   pages: ["crm-contacts", "crm-companies"],
-  below: ["crm-changes"],
+  below: ["crm-changes", "crm-trash"],
 } as const satisfies Section;
 const sections = [crm, help];
 /** The section of a page, and the page of it that a place belongs to. */

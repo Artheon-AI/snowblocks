@@ -64,7 +64,14 @@ async function page(undos = new Map<string, string>(), changes = 1200) {
   let left = changes;
   const nothing = () => Promise.resolve(undefined);
   const requests: Requests = {
-    ...{ list: nothing, ids: nothing, history: nothing, similar: nothing, add: nothing },
+    ...{
+      list: nothing,
+      ids: nothing,
+      history: nothing,
+      similar: nothing,
+      add: nothing,
+      erase: nothing,
+    },
     fields: () => Promise.resolve([place]),
     read: () => Promise.resolve({ ...point(), records: [record as RecordData], ...nobody }),
     save: (operation, _, __, [edit]) =>

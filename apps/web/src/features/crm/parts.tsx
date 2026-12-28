@@ -10,16 +10,19 @@ export function Parts({
   label,
   parts,
   start,
+  opened,
   className,
 }: {
   label: string;
   parts: Part[];
   /** The name of the one that is open at first. */
   start: string;
+  /** They went to the one with this name. */
+  opened?: (name: string) => void;
   className: string;
 }) {
   return (
-    <Tabs.Root defaultValue={start}>
+    <Tabs.Root defaultValue={start} onValueChange={(name) => opened?.(name as string)}>
       <Tabs.List
         aria-label={label}
         className={cn(

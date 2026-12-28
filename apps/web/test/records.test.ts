@@ -78,12 +78,13 @@ function page(count = 3) {
     put(`id-${String(i)}`, { first_name, last_name, main_email, emails: [main_email] } as Contact);
   }
   /** The list in the database: a search in the name, conditions with `is`, and an order. */
-  const order = ({ sort, where = [], search = "" }: Query) => {
+  const order = ({ sort, where = [], search = "", trash }: Query) => {
     const says = (record: RecordData, field: string) =>
       (record as unknown as Record<string, string | undefined>)[field] ?? "";
     const [by, up] = [sort?.field ?? "name", sort?.descending ? -1 : 1];
     return [...saved.values()]
       .filter(({ name }) => name.toLowerCase().includes(search.toLowerCase()))
+      .filter(({ trashed_at }) => !!trashed_at === !!trash)
       .filter((record) => where.every(({ field, value }) => says(record, field) === value))
       .sort((a, b) => (says(a, by) < says(b, by) ? -up : up))
       .map((record) => record.id);
@@ -135,6 +136,22 @@ function page(count = 3) {
     history.set(id, [entry, ...(history.get(id) ?? [])]);
     return { version, revision, mark: mark() };
   }
+  /** What was so before somebody moved records, by the change. */
+  const back = new Map<string, { id: string; trashed_at: string | null | undefined }[]>();
+  function trash(all: { id: string; trashed_at: string | null | undefined }[]) {
+    revision++;
+    for (const { id, trashed_at } of all) {
+      put(id, { trashed_at } as Contact);
+      const entry = { entry: "change", revision, fields: [] } as unknown as Change;
+      history.set(id, [entry, ...(history.get(id) ?? [])]);
+    }
+  }
+  function gone(id: string) {
+    revision++;
+    saved.delete(id);
+    const entry = { entry: "change", revision, fields: [] } as unknown as Change;
+    history.set(id, [entry, ...(history.get(id) ?? [])]);
+  }
   /** Whom the server finds by a name that is not in the first rows of the list. */
   const alike: SimilarRecord[] = [];
   const requests: Requests = {
@@ -177,8 +194,21 @@ function page(count = 3) {
     fields: () => Promise.resolve(fields),
     similar: () => answer({ similar: [{ id: null, records: alike }], links_to: null }),
     add: () => answer(undefined),
-    move: () => answer(undefined),
-    undo: () => answer(undefined),
+    move: (_, all, to) => {
+      const before = all.map(({ id }) => ({ id, trashed_at: saved.get(id)!.trashed_at }));
+      trash(all.map(({ id }) => ({ id, trashed_at: to === "trash" ? "today" : undefined })));
+      back.set(mark(), before);
+      return answer({ revision, mark: mark(), taken: [] });
+    },
+    undo: (undo, id) => {
+      trash(back.get(id)!);
+      const count = { records: 1, left: 0, stayed: [], stayed_count: 0 };
+      return answer({ undo, changes: 1, ...count, revision, mark: mark(), ...nobody });
+    },
+    erase: (_, id) => {
+      gone(id);
+      return answer({ revision, mark: mark() });
+    },
   };
   const heard = { woken: 0, restored: 0, unsaved: 0 };
   const records = createRecords([contacts], requests, {
@@ -202,12 +232,7 @@ function page(count = 3) {
       const edit = columnNamed(column).edit(saved.get(id)!, want);
       return change(id, edit, { person: "Félix", ...(agent && { agent }) });
     },
-    remove(id: string) {
-      revision++;
-      saved.delete(id);
-      const entry = { entry: "change", revision, fields: [] } as unknown as Change;
-      history.set(id, [entry, ...(history.get(id) ?? [])]);
-    },
+    remove: gone,
     saved: (id: string) => saved.get(id),
     /** The answer to the request that follows changes, or an earlier one again. */
     async news(many = false, earlier?: News) {
@@ -357,6 +382,7 @@ test("a company that changes is read again while one of its contacts is in sight
         similar: unused,
         add: unused,
         ...{ move: () => Promise.resolve(undefined), undo: () => Promise.resolve(undefined) },
+        erase: () => Promise.resolve(undefined),
       },
       read: (ids) => {
         asked.push(ids);
@@ -954,4 +980,47 @@ test("more IDs that arrive late never replace those of a newer order", async () 
   await more;
   await wait(0);
   expect([p.asked.list, p.list.get().ids[0]]).toEqual([2, "id-1"]);
+});
+
+test("rows that somebody deletes go at once and come back where they were, while others hold still", async () => {
+  const p = page(5);
+  await p.open();
+  p.list.hold();
+  const contact = (id: string) => ({ kind: "contact", id });
+  const shows = () => [p.list.get().ids, p.list.get().count, p.list.get().isWaiting];
+  p.records.deleteAll([contact("id-1"), contact("id-2"), contact("id-4")], "contacts");
+  await settled();
+  expect(shows()).toEqual([["id-0", "id-3"], 2, false]);
+  await p.news();
+  await wait(5000);
+  // The database says the same, so there is nothing to update.
+  expect(shows()).toEqual([["id-0", "id-3"], 2, false]);
+  // Somebody else moves another one meanwhile. That waits.
+  p.other("id-0", "name", "Zoe King");
+  p.records.undoLast();
+  await settled();
+  expect(shows()[0]).toEqual(["id-0", "id-1", "id-2", "id-3", "id-4"]);
+  await p.news();
+  await wait(5000);
+  expect(shows()).toEqual([["id-0", "id-1", "id-2", "id-3", "id-4"], 5, true]);
+  expect(p.records.acts().map(({ what }) => what.did)).toEqual(["trashed", "trashed"]);
+});
+
+test("whoever was erased is in no list, act or cell of the page any more", async () => {
+  const p = page();
+  await p.open();
+  const trash = p.records.list({ kind: "contact", trash: true });
+  trash.show();
+  const ada = { kind: "contact", id: "id-0" };
+  p.records.delete(ada);
+  p.records.type(p.at("id-0"), "Ada Lovelace");
+  await p.news();
+  await wait(5000);
+  expect(trash.get().ids).toEqual(["id-0"]);
+  p.records.erase(ada);
+  await settled();
+  expect(p.records.isMissing("id-0")).toBe(true);
+  expect(trash.get()).toMatchObject({ ids: [], count: 0 });
+  expect(p.records.acts().map(({ does }) => does)).toEqual(["erase"]);
+  expect([p.records.undoLast(), p.heard.unsaved]).toEqual([false, 0]);
 });

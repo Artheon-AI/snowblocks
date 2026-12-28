@@ -87,6 +87,7 @@ type Saved =
   | ({ version: number } & Partial<RecordPoint>)
   | { problem: Problem; has?: RecordName | undefined };
 type Moved = ({ taken: TakenValue[] } & Partial<RecordPoint>) | { problem: Problem };
+type Erased = RecordPoint | { problem: Problem };
 /** A new record, with an ID of its own from the start. */
 export type Adding = { kind: string; id: string; add: Record<string, unknown> };
 /** Who is like a draft, and whom a save would link it to. */
@@ -114,8 +115,13 @@ export type Requests = {
     id: string,
     edit: EditField[],
   ) => Promise<Saved | undefined>;
-  /** Put a record in the trash, or bring it back. `taken` are the addresses that it lost there. */
-  move: (operation: string, record: Named, to: "trash" | "back") => Promise<Moved | undefined>;
+  /**
+   * Put up to 500 records in the trash as one change, or bring them back, all or none. `taken` are
+   * the addresses that they lost there.
+   */
+  move: (operation: string, records: Named[], to: "trash" | "back") => Promise<Moved | undefined>;
+  /** Erase a record from the trash for good. */
+  erase: (operation: string, id: string) => Promise<Erased | undefined>;
   /** Take back a change or a run. The same operation goes on with it, until nothing is left. */
   undo: (operation: string, id: string) => Promise<Undone | { problem: Problem } | undefined>;
   /** The newest first, a page at a time. */
@@ -140,4 +146,6 @@ export type Query = {
   /** All of them have to hold. `operators` of a field says which ones it has. */
   where?: Schemas["FilterCondition"][];
   search?: string;
+  /** Those in the trash and no others, the last one first. */
+  trash?: boolean;
 };

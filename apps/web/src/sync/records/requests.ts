@@ -93,17 +93,38 @@ export function requestsOf(
         return undefined;
       }
     },
-    async move(operation_id, { kind, id }, to) {
+    async move(operation_id, all, to) {
       try {
         const answer = await client.POST("/api/workspaces/{workspace_id}/records/save", {
           ...options(15_000),
-          body: { workspace, operation_id, records: [{ kind, id, trash: to === "trash" }] },
+          body: {
+            ...{ workspace, operation_id },
+            records: all.map(({ kind, id }) => ({ kind, id, trash: to === "trash" })),
+          },
         });
         if (answer.data) {
           const { records, revision, mark } = answer.data;
-          const taken = records[0]?.taken ?? [];
+          const taken = records.flatMap((record) => record.taken ?? []);
           return { taken, ...(revision && mark && { revision, mark }) };
         }
+        const problem = knownRefusal(answer);
+        if (!problem) return undefined;
+        const first =
+          answer.error && "problems" in answer.error ? answer.error.problems[0] : undefined;
+        if (!first) refused();
+        return { problem: first?.reason ?? problem };
+      } catch {
+        // Nobody answered.
+        return undefined;
+      }
+    },
+    async erase(operation_id, id) {
+      try {
+        const answer = await client.POST("/api/workspaces/{workspace_id}/records/erase", {
+          ...options(15_000),
+          body: { workspace, operation_id, ids: [id] },
+        });
+        if (answer.data) return answer.data;
         const problem = knownRefusal(answer);
         if (!problem) return undefined;
         const first =

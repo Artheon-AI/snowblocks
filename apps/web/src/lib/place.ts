@@ -9,6 +9,7 @@ export type Place =
   | "crm-contacts"
   | "crm-companies"
   | "crm-changes"
+  | "crm-trash"
   | `crm-changes-${string}`
   | `block-${string}`
   | `record-${RecordKind}-${string}`;
@@ -23,6 +24,7 @@ export function isPlace(value: unknown): value is Place {
     value === "crm-contacts" ||
     value === "crm-companies" ||
     value === "crm-changes" ||
+    value === "crm-trash" ||
     (typeof value === "string" &&
       ((value.startsWith("block-") && uuid.test(value.slice(6))) ||
         !!recordIn(value) ||

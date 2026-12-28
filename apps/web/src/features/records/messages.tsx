@@ -5,7 +5,8 @@ import { useEffect, useMemo, type ReactNode } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
-import type { Act } from "@/sync/records/acts";
+import { isThere, type Act } from "@/sync/records/acts";
+import type { Did } from "@/sync/records/steps";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { useActs, useShown } from "@/sync/records/use-records";
 import { small } from "./changes";
@@ -40,14 +41,14 @@ const needsReading = ({ state, undone }: Act) => state !== "done" || !!undone?.s
  */
 function isOutdated(act: Act, acts: Act[]) {
   const id = "id" in act.what ? act.what.id : undefined;
+  const isOf = (what: Did) =>
+    "id" in what ? what.id === id : what.did === "trashed" && !!id && what.ids.includes(id);
   return acts
     .slice(acts.indexOf(act) + 1)
     .some(
       ({ state, does, target, what }) =>
         state === "done" &&
-        (does === "undo"
-          ? !!act.change && target === act.change
-          : !!id && does !== "add" && "id" in what && what.id === id),
+        (does === "undo" ? !!act.change && target === act.change : does !== "add" && isOf(what)),
     );
 }
 
@@ -181,12 +182,6 @@ function Message({ act }: { act: Act }) {
   );
 }
 
-/** Whether the record is there after it, and not in the trash. */
-function isThere({ what: { did }, does, isAgain }: Act) {
-  const isUndone = does === "undo" && !isAgain;
-  return did === "added" || did === "restored" ? !isUndone : did === "deleted" && isUndone;
-}
-
 /** What an act comes down to once it is done. */
 function Outcome({ act }: { act: Act }) {
   const { records } = useSource();
@@ -199,6 +194,13 @@ function Outcome({ act }: { act: Act }) {
       if (does === "add") return <>{name} is added</>;
       return isThere(act) ? <>{name} is back</> : <>{name} is in the trash</>;
     }
+    case "trashed": {
+      const all = `${what.ids.length.toLocaleString("en")} ${what.called}`;
+      return isThere(act) ? `${all} are back` : `${all} are in the trash`;
+    }
+    // Nobody hears their name again.
+    case "erased":
+      return `The ${what.kind} is erased`;
     case "edited": {
       const name = <NameOf id={what.at.id} missing={`an erased ${what.at.kind}`} />;
       const label = small(records.column(what.at)?.label ?? "value");
@@ -248,6 +250,8 @@ function Words({ act }: { act: Act }) {
   if (state === "unknown" || (state === "refused" && isUnsure))
     return does === "undo" ? (
       "Could not confirm that this was taken back"
+    ) : does === "erase" ? (
+      `Could not confirm that the ${act.what.did === "erased" ? act.what.kind : "record"} is erased`
     ) : (
       <>
         Could not confirm that <Outcome act={act} />
@@ -258,6 +262,9 @@ function Words({ act }: { act: Act }) {
       ? ` ${undone.changes.toLocaleString("en")} changes were taken back.`
       : "";
     if (problem === "forbidden") return `You can no longer change records.${some}`;
+    if (problem === "not_trashed") return "This is not in the trash any more, so it stays.";
+    if (problem === "missing" && act.what.did === "trashed")
+      return "Nothing was deleted. One of them is not there any more.";
     if (problem === "missing" || problem === "change_unknown") return "This is not there any more.";
     return `This was not accepted. Check your access and try again.${some}`;
   }

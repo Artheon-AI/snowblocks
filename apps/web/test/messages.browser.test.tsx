@@ -46,7 +46,14 @@ async function open(undone: Partial<Undone> = {}, taken: object[] = []) {
   const engine = createRecords(
     kinds,
     {
-      ...{ list: nothing, ids: nothing, similar: nothing, add: nothing, history: nothing },
+      ...{
+        list: nothing,
+        ids: nothing,
+        similar: nothing,
+        add: nothing,
+        history: nothing,
+        erase: nothing,
+      },
       save: () => Promise.resolve({ version: 2, revision: 2, mark: "two" }),
       read: () => Promise.resolve({ ...point, records: [ada, other, ...others], ...nobody }),
       fields: () => Promise.resolve(fields),

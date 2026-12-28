@@ -1,14 +1,14 @@
 import { Trash2 } from "lucide-react";
+import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { EraseQuestion, RestoreButton } from "@/features/records/erase";
 import { useSource } from "@/features/records/source";
 import { daysLeft } from "@/lib/dates";
 import type { RecordKind } from "@/lib/place";
-import { isOver } from "@/sync/records/acts";
-import { useActs } from "@/sync/records/use-records";
 import { recordKinds } from "./kinds";
 
-/** Above the page of a deleted record: how long it stays, and the way back. */
+/** Above the page of a deleted record: how long it stays, the way back, and out. */
 export function InTheTrash({
   kind,
   id,
@@ -18,10 +18,9 @@ export function InTheTrash({
   id: string;
   trashedAt: string;
 }) {
-  const { records, canEdit } = useSource();
-  const isUnderWay = useActs(records).some(
-    (act) => act.does === "restore" && "id" in act.what && act.what.id === id && !isOver(act),
-  );
+  const { canEdit, canErase } = useSource();
+  const [isAsking, ask] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   return (
     <div className="flex min-h-(--head-h) shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-hair bg-(--wash) px-(--space-4) py-(--space-1-5) sm:px-(--space-6)">
       <Trash2 aria-hidden className="size-4 shrink-0 text-icon" />
@@ -29,18 +28,26 @@ export function InTheTrash({
         This {recordKinds[kind].one.toLowerCase()} is in the trash.{" "}
         <span className="text-text-2">{daysLeft(trashedAt)}</span>
       </p>
-      {canEdit && (
-        <Button
-          variant="outline"
-          size="sm"
-          className="max-sm:h-11"
-          aria-disabled={isUnderWay}
-          onClick={() => {
-            if (!isUnderWay) records.restore({ kind, id });
-          }}
-        >
-          {isUnderWay ? "Restoring…" : "Restore"}
-        </Button>
+      {canEdit && <RestoreButton {...{ kind, id }} />}
+      {canErase && (
+        <>
+          <Button
+            ref={button}
+            variant="outline"
+            size="sm"
+            className="max-sm:h-11"
+            onClick={() => ask(true)}
+          >
+            Erase now
+          </Button>
+          <EraseQuestion
+            {...{ kind, id }}
+            stays={recordKinds[kind].stays}
+            isOpen={isAsking}
+            close={() => ask(false)}
+            opener={button}
+          />
+        </>
       )}
     </div>
   );

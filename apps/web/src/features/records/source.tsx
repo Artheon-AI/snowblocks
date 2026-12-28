@@ -14,6 +14,8 @@ type Source = {
   records: RecordsOfPage;
   /** Without it nothing on the screen offers to change something. */
   canEdit: boolean;
+  /** Whether they may erase something from the trash for good. */
+  canErase: boolean;
   /** The members by their account. Nothing until they are known. */
   members: Map<string, Member> | undefined;
   /** Go to the page of a record, or of a change or a run. The page with all changes has no ID. */
@@ -25,18 +27,20 @@ const RecordsSource = createContext<Source | null>(null);
 export function RecordsProvider({
   records,
   canEdit,
+  canErase = false,
   people,
   open,
   children,
-}: Pick<Source, "records" | "canEdit" | "open"> & { people: TeamProps; children: ReactNode }) {
+}: Pick<Source, "records" | "canEdit" | "open"> &
+  Partial<Pick<Source, "canErase">> & { people: TeamProps; children: ReactNode }) {
   const all = useTeam(people).data;
   const members = useMemo(
     () => (all ? new Map(all.map((member) => [member.account_id, member])) : undefined),
     [all],
   );
   const source = useMemo(
-    () => ({ records, canEdit, members, open }),
-    [records, canEdit, members, open],
+    () => ({ records, canEdit, canErase, members, open }),
+    [records, canEdit, canErase, members, open],
   );
   return <RecordsSource value={source}>{children}</RecordsSource>;
 }

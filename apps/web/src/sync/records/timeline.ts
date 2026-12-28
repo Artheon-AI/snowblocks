@@ -91,6 +91,14 @@ export function createTimeline(
     set({ isReading: false });
   }
 
+  /** The database went back to a copy, so nothing of it counts. */
+  function restart() {
+    [next, isWaiting] = [undefined, false];
+    now = { hasMore: false, isReading: false, failed: false };
+    tell("timeline");
+    runner.restart();
+  }
+
   return {
     get: () => now,
     watch: (changed: () => void) => watch("timeline", changed),
@@ -107,13 +115,15 @@ export function createTimeline(
     retry: () => {
       if (now.failed) runner.restart();
     },
-    /** The database went back to a copy, so nothing of it counts. */
-    restart() {
-      [next, isWaiting] = [undefined, false];
-      now = { hasMore: false, isReading: false, failed: false };
-      tell("timeline");
-      runner.restart();
+    /** This record was erased. What was read of it before goes at once. */
+    forget(id: string) {
+      const names = (entry: Change) =>
+        entry.entry === "change"
+          ? entry.record_id === id
+          : entry.records.some((one) => one.id === id);
+      if (about.id === id || now.entries?.some(names)) restart();
     },
+    restart,
   };
 }
 export type Timeline = ReturnType<typeof createTimeline>;

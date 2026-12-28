@@ -3,8 +3,10 @@ import type { Named } from "./types";
 
 /** What was done, as far as a message needs it to name it. */
 export type Did =
-  | ({ did: "added" | "deleted" | "restored" | "changed" } & Named)
+  | ({ did: "added" | "deleted" | "restored" | "erased" | "changed" } & Named)
   | { did: "edited"; at: At }
+  /** Several records that went to the trash as one change, such as "contacts". */
+  | { did: "trashed"; ids: string[]; called: string }
   /** One change of several records. */
   | { did: "save"; records: number }
   | { did: "run"; changes: number };
@@ -28,6 +30,9 @@ export type Steps = {
 export const none: Steps = { all: [], undos: {} };
 const MOST = 50;
 
+/** Whether this names the record. */
+export const isAbout = (what: Did, id: string) =>
+  "id" in what ? what.id === id : what.did === "edited" && what.at.id === id;
 const without = (all: Step[], id: string) => all.filter((step) => step.id !== id);
 export const last = ({ all }: Steps) => all.at(-1);
 /** Something was done, or done again. Then it is the last one. */
@@ -43,6 +48,12 @@ export const saved = (steps: Steps, id: string, change: string): Steps => ({
 export const dropped = (steps: Steps, id: string): Steps => ({
   ...steps,
   all: without(steps.all, id),
+});
+
+/** The record was erased, so nothing about it can be taken back. */
+export const forgotten = (steps: Steps, id: string): Steps => ({
+  ...steps,
+  all: steps.all.filter((step) => !isAbout(step.what, id)),
 });
 
 /**

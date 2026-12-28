@@ -1,16 +1,15 @@
 import { Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { NameOf, useRecordLink } from "@/features/records/record-link";
 import { NewMark } from "@/features/records/new-mark";
+import { RecordLines } from "@/features/records/record-lines";
 import { RecordMark } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
-import { useRows } from "@/features/records/table/use-rows";
 import { cellOf } from "@/sync/records/columns";
-import type { List } from "@/sync/records/list";
 import type { Query } from "@/sync/records/types";
-import { useCell, useFields, useList, useOf, useShown } from "@/sync/records/use-records";
+import { useCell, useFields, useList, useOf } from "@/sync/records/use-records";
 import { useNewFirst } from "./new-first";
 import { useKeys } from "./use-keys";
 
@@ -96,55 +95,19 @@ export function CompanyContacts({
           </Button>
         )}
       </div>
-      {isKnown && length > 0 && <Lines {...{ company, list, all, length }} added={first} />}
+      {isKnown && length > 0 && (
+        <RecordLines
+          label="Contacts"
+          {...{ list, length }}
+          ids={all}
+          height="h-(--item-h)"
+          line={(id) => <Line {...{ company, id }} isNew={first.includes(id)} />}
+        />
+      )}
     </div>
   );
 }
 
-function Lines({
-  company,
-  list,
-  all,
-  length,
-  added,
-}: {
-  company: string;
-  list: List;
-  /** The IDs that are known, in the order on the screen. */
-  all: string[];
-  length: number;
-  added: string[];
-}) {
-  const { records } = useSource();
-  /** The page scrolls, and not the list. */
-  const box = useRef<HTMLElement>(null);
-  const probe = useRef<HTMLSpanElement>(null);
-  const { height, from, to } = useRows(box, probe, length);
-  useEffect(() => void list.reach(to), [list, to, all]);
-  const shown = all.slice(from, to);
-  useShown(records, shown);
-  return (
-    <ul
-      ref={(now) => void (box.current = now && now.closest<HTMLElement>(".page-scroll"))}
-      aria-label="Contacts"
-      className="relative border-t border-hair"
-      style={{ height: length * height + 1 }}
-    >
-      <span ref={probe} aria-hidden className="invisible absolute h-(--item-h) w-0" />
-      {shown.map((id, index) => (
-        <li
-          key={id}
-          aria-posinset={from + index + 1}
-          aria-setsize={length}
-          style={{ top: (from + index) * height }}
-          className="absolute inset-x-0 h-(--item-h) border-b border-hair"
-        >
-          <Line {...{ company, id }} isNew={added.includes(id)} />
-        </li>
-      ))}
-    </ul>
-  );
-}
 function Line({ company, id, isNew }: { company: string; id: string; isNew: boolean }) {
   const { records } = useSource();
   const at = { kind: "contact", id };

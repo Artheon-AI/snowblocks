@@ -333,6 +333,11 @@ export function createEdits({
       if (refused) queue.discard(refused.id);
       changed(at.id);
     },
+    /** The record goes for good, with what they typed in it. */
+    forget: (id: string) => {
+      for (const [key, draft] of drafts) if (draft.id === id) drafts.delete(key);
+      for (const edit of of(edits, id)) if (edit.state === "refused") queue.discard(edit.id);
+    },
     /** Ask again about everything that nobody answered. */
     askAgain: () => {
       if (edits.some((e) => e.state === "unknown")) queue.askAgain();

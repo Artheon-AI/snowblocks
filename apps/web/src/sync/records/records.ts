@@ -62,6 +62,11 @@ export function createRecords(
     const isMore = now.length !== open.length;
     open = now;
     if (isMore) count();
+    if (store.isGone(id)) {
+      acts.forget(id);
+      timelines.forEach((timeline) => timeline.forget(id));
+      lists.forEach((list) => list.query.trash && list.takeOut([id]));
+    }
     seen.delete(id);
     told.tell(id);
     if (JSON.stringify(next) === JSON.stringify(needing)) return;
@@ -123,6 +128,11 @@ export function createRecords(
   store.show(edits.needed);
   const acts = createActs({
     ...{ store, requests, edits, undos, wake: () => ask() },
+    made: () => told.tell("made"),
+    moved: (ids, isThere) =>
+      lists.forEach((list) =>
+        isThere === !!list.query.trash ? list.takeOut(ids) : list.putBack(ids),
+      ),
     changed() {
       told.tell("acts");
       count();
@@ -257,7 +267,7 @@ export function createRecords(
       return now;
     },
     watch: told.watch,
-    /** Hear of each value that this person changes. */
+    /** Hear of everything that this person changes. */
     watchMade: (made: () => void) => told.watch("made", made),
     watchNeeding: (changed: () => void) => told.watch("needing", changed),
     cell: edits.cell,
@@ -277,7 +287,8 @@ export function createRecords(
     /** What this person did to whole records or took back, the last one last. */
     acts: acts.all,
     watchActs: (changed: () => void) => told.watch("acts", changed),
-    ...{ delete: acts.delete, restore: acts.restore, undo: acts.undo },
+    ...{ delete: acts.delete, deleteAll: acts.deleteAll, restore: acts.restore },
+    ...{ erase: acts.erase, undo: acts.undo },
     /** The undo of a run that somebody can go on with. */
     undoing: (run: string) => undos.get(run),
     ...{ undoLast: acts.undoLast, stop: acts.stop, goOn: acts.goOn },

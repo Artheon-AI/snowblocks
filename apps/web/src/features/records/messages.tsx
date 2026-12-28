@@ -59,7 +59,13 @@ export function Messages() {
         {toasts.map((toast) => {
           const act = acts.find(({ id }) => id === toast.data?.act);
           return (
-            <Toast.Root key={toast.id} toast={toast} swipeDirection="down" className="w-full">
+            <Toast.Root
+              key={toast.id}
+              toast={toast}
+              swipeDirection="down"
+              // More than fit wait until there is room, as nothing in them can be pressed.
+              className="w-full data-limited:hidden"
+            >
               {act ? (
                 <Message act={act} />
               ) : (

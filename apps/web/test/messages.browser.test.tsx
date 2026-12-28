@@ -114,6 +114,10 @@ it("hears the keys however many messages there are", async () => {
   const records = await open();
   for (let i = 0; i < 5; i++) records.delete(ada!);
   await expect.poll(() => document.querySelector("[role=dialog][inert]")).not.toBeNull();
+  // One whose buttons do nothing is not shown.
+  await expect.element(page.getByRole("button", { name: "Undo" }).nth(2)).toBeVisible();
+  for (const one of document.querySelectorAll("[role=dialog][inert]"))
+    expect(one.checkVisibility()).toBe(false);
   await userEvent.keyboard("{Control>}k{/Control}");
   expect(searches).toBe(1);
   await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");

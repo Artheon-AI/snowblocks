@@ -35,6 +35,8 @@ pub(crate) enum Failure {
     SettingsChanged,
     LayoutChanged,
     HistoryUnavailable,
+    /// No change and no run of this workspace has this ID.
+    ChangeUnknown,
     /// The page was loaded before the server was updated, and has to be loaded again.
     ClientTooOld,
     Restored,
@@ -154,6 +156,7 @@ impl IntoResponse for Failure {
             | Self::InvitationLimit => StatusCode::CONFLICT,
             Self::BlockUnavailable
             | Self::PictureUnavailable
+            | Self::ChangeUnknown
             | Self::InvitationUnknown
             | Self::ResetUnknown
             | Self::SignInUnknown => StatusCode::NOT_FOUND,

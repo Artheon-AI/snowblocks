@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM identities WHERE workspace_id = $1 AND trashed AND record_id = ANY($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "db0238216626ceabac7ac24abdb3ce4b1ddf6332e6428aa263c41da81f1f936b"
+}

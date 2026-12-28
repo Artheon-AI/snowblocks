@@ -371,6 +371,10 @@ export type Edits = ReturnType<typeof createEdits>;
 
 /** Who changed one of these fields last. An agent is named with the person it works for. */
 function authorOf(history: Change[], fields: string[]) {
-  const last = history.find((entry) => entry.fields.some(({ field }) => fields.includes(field)));
-  return last && (last.agent ? `${last.agent} for ${last.person.name}` : last.person.name);
+  const last = history.find(
+    (entry) => entry.entry === "change" && entry.fields.some(({ field }) => fields.includes(field)),
+  );
+  // Nobody for what the server did by itself.
+  const person = last?.person?.name;
+  return person && last.agent ? `${last.agent} for ${person}` : person;
 }

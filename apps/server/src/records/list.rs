@@ -126,8 +126,8 @@ pub(crate) struct Somebody {
 pub(super) struct Reading {
     pub(super) write: Write,
     pub(super) workspace: Uuid,
-    revision: i64,
-    mark: String,
+    pub(super) revision: i64,
+    pub(super) mark: String,
 }
 
 impl Reading {
@@ -391,9 +391,16 @@ async fn roll_back(
 ) -> Result<(), Failure> {
     let ids: Vec<_> = records.keys().copied().collect();
     let changes = sqlx::query!(
-        r#"SELECT record_id, version, what, fields FROM changed_records
-        WHERE workspace_id = $1 AND record_id = ANY($2) AND version > $3 AND what <> 'added'
-        ORDER BY revision DESC"#,
+        r#"SELECT r.record_id, r.version, r.what, r.fields, CASE r.what WHEN 'restored' THEN
+            (SELECT moment(c.at) FROM changed_records d JOIN record_changes c
+                ON c.workspace_id = $1 AND c.revision = d.revision
+                WHERE d.workspace_id = $1 AND d.record_id = r.record_id
+                    AND d.revision < r.revision AND d.what = 'deleted'
+                ORDER BY d.revision DESC LIMIT 1) END AS trashed_at
+        FROM changed_records r
+        WHERE r.workspace_id = $1 AND r.record_id = ANY($2) AND r.version > $3
+            AND r.what <> 'added'
+        ORDER BY r.revision DESC"#,
         workspace,
         &ids,
         version,
@@ -404,8 +411,10 @@ async fn roll_back(
         let Some((kind, record)) = records.get_mut(&change.record_id) else {
             continue;
         };
-        if change.what == "deleted" {
-            record.trashed_at = None;
+        match &*change.what {
+            "deleted" => record.trashed_at = None,
+            "restored" => record.trashed_at = change.trashed_at,
+            _ => {}
         }
         let replaced: Option<Vec<Replaced>> = change
             .fields

@@ -228,6 +228,118 @@ impl Kind for Contacts {
         })
     }
 
+    fn erase<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        ids: &'a [Uuid],
+    ) -> Pending<'a, ()> {
+        Box::pin(async move {
+            sqlx::query!(
+                "DELETE FROM contacts WHERE workspace_id = $1 AND id = ANY($2)",
+                workspace,
+                ids,
+            )
+            .execute(db)
+            .await?;
+            Ok(())
+        })
+    }
+
+    fn due<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        except: &'a [Uuid],
+        limit: i64,
+    ) -> Pending<'a, Vec<(Uuid, Uuid, String)>> {
+        Box::pin(async move {
+            let rows = sqlx::query!(
+                r#"SELECT workspace_id, id, moment(trashed_at) AS "since!" FROM contacts
+                WHERE trashed_at < now() - interval '30 days' AND workspace_id <> ALL($1)
+                ORDER BY workspace_id, trashed_at LIMIT $2"#,
+                except,
+                limit,
+            )
+            .fetch_all(db)
+            .await?;
+            let rows = rows.into_iter();
+            Ok(rows
+                .map(|row| (row.workspace_id, row.id, row.since))
+                .collect())
+        })
+    }
+
+    fn linked_to<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        these: &'a [Uuid],
+    ) -> Pending<'a, Vec<(Uuid, Uuid)>> {
+        Box::pin(async move {
+            let rows = sqlx::query!(
+                "SELECT l.contact_id, l.company_id FROM contact_companies l
+                JOIN contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id
+                WHERE l.workspace_id = $1 AND l.company_id = ANY($2) AND c.trashed_at IS NULL",
+                workspace,
+                these,
+            )
+            .fetch_all(db)
+            .await?;
+            let rows = rows.into_iter();
+            Ok(rows.map(|row| (row.contact_id, row.company_id)).collect())
+        })
+    }
+
+    fn left_by<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        gone: &'a [Uuid],
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async move {
+            // A new link waits for this one, and then finds no company.
+            sqlx::query!(
+                "SELECT id FROM companies WHERE workspace_id = $1 AND id = ANY($2)
+                ORDER BY id FOR UPDATE",
+                workspace,
+                gone,
+            )
+            .fetch_all(&mut *db)
+            .await?;
+            Ok(sqlx::query_scalar!(
+                "SELECT DISTINCT contact_id FROM contact_companies
+                WHERE workspace_id = $1 AND company_id = ANY($2)",
+                workspace,
+                gone,
+            )
+            .fetch_all(db)
+            .await?)
+        })
+    }
+
+    fn let_go<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        these: &'a [Uuid],
+        gone: &'a [Uuid],
+    ) -> Pending<'a, Vec<(Uuid, Uuid)>> {
+        Box::pin(async move {
+            let rows = sqlx::query!(
+                r#"UPDATE contacts c SET main_company = NULL FROM contacts before
+                WHERE c.workspace_id = $1 AND c.id = ANY($2) AND c.main_company = ANY($3)
+                    AND before.workspace_id = $1 AND before.id = c.id
+                RETURNING c.id, before.main_company AS "was!""#,
+                workspace,
+                these,
+                gone,
+            )
+            .fetch_all(db)
+            .await?;
+            Ok(rows.into_iter().map(|row| (row.id, row.was)).collect())
+        })
+    }
+
     /// Two people with one name at different companies are no duplicates.
     fn alike<'a>(
         &'a self,
@@ -242,14 +354,13 @@ impl Kind for Contacts {
                 FROM jsonb_to_recordset($2) AS g (at int, id uuid, name text, links uuid[])
                 CROSS JOIN LATERAL (SELECT c.id FROM contacts c
                     WHERE c.workspace_id = $1 AND c.alike = alike(g.name) AND c.alike <> ''
-                        AND c.trashed_at IS NULL
                         AND c.id <> g.id AND (g.links = '{}'
                             OR NOT EXISTS (SELECT FROM contact_companies l
                                 WHERE l.workspace_id = c.workspace_id AND l.contact_id = c.id)
                             OR EXISTS (SELECT FROM contact_companies l
                                 WHERE l.workspace_id = c.workspace_id AND l.contact_id = c.id
                                     AND l.company_id = ANY(g.links)))
-                    ORDER BY c.id LIMIT $3) found"#,
+                    ORDER BY c.trashed_at IS NOT NULL, c.id LIMIT $3) found"#,
                 workspace,
                 named(self, these, COMPANIES),
                 limit,

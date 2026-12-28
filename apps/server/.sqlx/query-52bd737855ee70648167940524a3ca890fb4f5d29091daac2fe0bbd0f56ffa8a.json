@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.revision AS \"revision!\", c.mark AS \"mark!\",\n            c.account_id = $3 AND c.request = $4 AS \"same!\", r.place AS \"place!\",\n            r.kind AS \"kind!\", r.record_id AS \"id!\", r.version AS \"version!\", r.fields\n        FROM record_changes c\n        JOIN changed_records r ON r.workspace_id = c.workspace_id AND r.revision = c.revision\n        WHERE c.workspace_id = $1 AND c.operation_id = $2 ORDER BY r.place",
+  "query": "SELECT c.revision AS \"revision!\", c.mark AS \"mark!\",\n            c.account_id = $3 AND c.request = $4 AS \"same!\", r.place AS \"place!\",\n            r.kind AS \"kind!\", r.record_id AS \"id!\", r.version AS \"version!\", r.what AS \"what!\",\n            r.fields\n        FROM record_changes c\n        JOIN changed_records r ON r.workspace_id = c.workspace_id AND r.revision = c.revision\n        WHERE c.workspace_id = $1 AND c.operation_id = $2 ORDER BY r.place",
   "describe": {
     "columns": [
       {
@@ -77,6 +77,17 @@
       },
       {
         "ordinal": 7,
+        "name": "what!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "what"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "fields",
         "type_info": "Jsonb",
         "origin": {
@@ -103,8 +114,9 @@
       false,
       false,
       false,
+      false,
       true
     ]
   },
-  "hash": "d18bdf9a9854f5b54326155fb394746dd174abc0083c951c04d7a98a48b54551"
+  "hash": "52bd737855ee70648167940524a3ca890fb4f5d29091daac2fe0bbd0f56ffa8a"
 }

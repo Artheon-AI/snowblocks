@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT record_id, kind FROM changed_records r WHERE workspace_id = $1\n            AND record_id = ANY($2) AND what = 'added' AND NOT EXISTS (SELECT FROM changed_records e\n                WHERE e.workspace_id = $1 AND e.record_id = r.record_id AND e.what = 'erased')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "record_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "record_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "kind"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "05080a40b24f2be32f1a5025292904862f9e3b318e46262b444f6b603f332ae4"
+}

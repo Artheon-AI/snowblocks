@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT i.type, i.key, i.kind, i.record_id FROM identities i\n        JOIN unnest($2::text[], $3::text[]) AS g (type, key) ON i.type = g.type AND i.key = g.key\n        WHERE i.workspace_id = $1 AND NOT i.trashed",
+  "query": "SELECT i.type, i.key, i.kind, i.record_id FROM identities i\n        JOIN unnest($2::text[], $3::text[]) AS g (type, key) ON i.type = g.type AND i.key = g.key\n        WHERE i.workspace_id = $1",
   "describe": {
     "columns": [
       {
@@ -62,5 +62,5 @@
       false
     ]
   },
-  "hash": "b43a52a77d7f06f76daca397c4090e67ac64cb790dfec20fc28f78760ad193ed"
+  "hash": "ed93d0bd28500fbe2083dc0a6c8fe0c53245f3c2220d5a0f92b2c8e62ada2306"
 }

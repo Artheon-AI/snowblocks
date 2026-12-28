@@ -19,11 +19,12 @@ pub(crate) use self::{
     cursor::Cursor,
     domains::name as name_of_domain,
     field::{Description, LONGEST_NAME, LONGEST_TEXT, Start, Type},
-    http::routes,
+    http::{person_routes, routes},
     kind::{Field, Fields, Kind, Kinds, Listed, Loaded, Pending, Row, named, names, said},
     news::{Known, News, subject},
 };
 
+pub(crate) use self::save::tidy;
 pub use self::save::{EditField, SaveRecord, SaveRecords};
 /// For the tests, which write as people do.
 #[cfg(test)]

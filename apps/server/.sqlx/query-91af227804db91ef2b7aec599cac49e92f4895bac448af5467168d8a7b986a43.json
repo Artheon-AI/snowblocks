@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH given AS (SELECT * FROM jsonb_to_recordset($3)\n                AS g (kind text, record uuid, key text, written text, trashed boolean)),\n            gone AS (DELETE FROM phones p WHERE p.workspace_id = $1 AND p.record_id = ANY($2)\n                AND NOT EXISTS (SELECT FROM given g WHERE g.record = p.record_id AND g.key = p.key))\n        INSERT INTO phones AS p (workspace_id, kind, record_id, key, written, trashed)\n        SELECT $1, g.* FROM given g\n        ON CONFLICT (workspace_id, record_id, key) DO UPDATE\n            SET written = excluded.written, trashed = excluded.trashed\n            WHERE (p.written, p.trashed) <> (excluded.written, excluded.trashed)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "91af227804db91ef2b7aec599cac49e92f4895bac448af5467168d8a7b986a43"
+}

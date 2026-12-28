@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH company AS (UPDATE companies SET trashed_at = now() - make_interval(days => $2)\n            WHERE workspace_id = $1 AND trashed_at IS NOT NULL)\n        UPDATE contacts SET trashed_at = now() - make_interval(days => $2)\n        WHERE workspace_id = $1 AND trashed_at IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ab2317a699903a58a9f2e26d9930c3c46b5b9817ecb73c7a8dcdac693789b9fd"
+}

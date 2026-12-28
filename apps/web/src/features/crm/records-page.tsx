@@ -103,8 +103,9 @@ function Known({ kind, layout = {}, arrange, asked, ask, start, leave, add }: Pr
         rows.add(id);
         goTo({ kind, id, column: columns[0]!.name });
       }));
-  /** The first row, once the rows are those that they look for. */
-  const [begun, begin] = useState<object>();
+  /** To the first row, once the rows are those of this search. Another search is no wish for it. */
+  const [begun, begin] = useState<{ search: string }>();
+  if (begun && begun.search !== asked.search) begin(undefined);
   const [wantsSearch, openSearch] = useState<object>();
   const [isChoosing, choose] = useState(false);
   /** The field of a new condition. */
@@ -145,7 +146,7 @@ function Known({ kind, layout = {}, arrange, asked, ask, start, leave, add }: Pr
           label={`Search ${many.toLowerCase()}`}
           text={asked.search}
           search={(text) => ask({ search: text })}
-          goOn={() => begin({})}
+          goOn={() => begin({ search: asked.search })}
           opened={wantsSearch}
         />
         <span className="flex-1 max-sm:hidden" />

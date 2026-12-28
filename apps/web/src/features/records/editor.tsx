@@ -62,8 +62,9 @@ function Typed({
     else if (key === "Enter" && !(hasLines && (place === "cell" ? shiftKey : !all))) to = "down";
     // From a cell with a question Tab goes to its answers, and on a page to what comes next.
     else if (key === "Tab" && place === "cell" && !needsYou(cell)) to = shiftKey ? "left" : "right";
-    // A list or a table around it has other uses for these keys.
-    if (key !== "ArrowDown") event.stopPropagation();
+    // A list or a table around it has other uses for these keys. Those of the page, such as the
+    // search, are for the page here too.
+    if (key !== "ArrowDown" && !all) event.stopPropagation();
     if (!to) return;
     event.preventDefault();
     // A day that is only half typed is none, so it changes nothing.

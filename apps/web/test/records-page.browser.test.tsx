@@ -25,6 +25,12 @@ const fields: Field[] = [
   { ...about("emails", "Email addresses"), type: "email", most: 20 },
   { ...about("main_email", "Main email address"), type: "main", of: "emails" },
   { ...about("location", "Location"), ...line },
+  {
+    ...{ ...about("companies", "Companies"), type: "link", kind: "company", most: 20 },
+    parts: ["job_title"],
+  } as unknown as Field,
+  { ...about("main_company", "Main company"), type: "main", of: "companies" },
+  { ...about("status", "Status"), type: "choice", options: [] },
 ];
 const people = ["Ada", "Bea", "Cy"].map((name, at) => ({
   ...{ kind: "contact", id: `id-${String(at)}`, version: 1, name, first_name: name },
@@ -46,6 +52,7 @@ async function open({ layout = only("name", "main_email"), isAdding = false } = 
     added: undefined as Added | undefined,
   };
   const sent: object[] = [];
+  let saves = 0;
   const nothing = () => Promise.resolve(undefined);
   const records = createRecords(
     kinds,
@@ -60,7 +67,7 @@ async function open({ layout = only("name", "main_email"), isAdding = false } = 
       },
       read: (ids) =>
         Promise.resolve({ ...point, ...nobody, records: people.filter((p) => ids.includes(p.id)) }),
-      save: () => Promise.resolve({ problem: "invalid" }),
+      save: () => (saves++, Promise.resolve({ problem: "invalid" })),
       fields: () => Promise.resolve(fields),
       similar: () => Promise.resolve(now.similar),
       add: (_, all) => {
@@ -116,7 +123,8 @@ async function open({ layout = only("name", "main_email"), isAdding = false } = 
     await expect.element(page.getByText("3 contacts")).toBeVisible();
     (page.getByRole("grid").element() as HTMLElement).focus();
   }
-  return { now, sent, opened, records, may: (canEdit: boolean) => rerender(drawn(canEdit)) };
+  const say = { now, sent, opened, records, saves: () => saves };
+  return { ...say, may: (canEdit: boolean) => rerender(drawn(canEdit)) };
 }
 const selected = page.getByText(/ selected$/);
 
@@ -135,6 +143,33 @@ it("selects no row of the last search while the next one is read", async () => {
   await expect.element(page.getByText("1 contact", { exact: true })).toBeVisible();
   // Whoever asked for all of them gets those that they see then.
   await expect.element(selected).toHaveTextContent("1 selected");
+});
+
+it("goes to a row only for the search that Enter was pressed in", async () => {
+  const p = await open();
+  const field = page.getByRole("searchbox");
+  const find = async (text: string, name: string) => {
+    await userEvent.keyboard("{ControlOrMeta>}f{/ControlOrMeta}");
+    await expect.element(field).toHaveFocus();
+    await userEvent.keyboard(`{ControlOrMeta>}a{/ControlOrMeta}${text}`);
+    const before = p.now.letGo.length;
+    await expect.poll(() => p.now.letGo.length).toBe(before + 1);
+    p.now.letGo.at(-1)!();
+    await expect.element(page.getByText("1 contact", { exact: true })).toBeVisible();
+    await expect.element(page.getByText(name)).toBeVisible();
+    await expect.element(field).toHaveFocus();
+  };
+  await find("Bea", "Bea");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByRole("grid")).toHaveFocus();
+  await find("Cy", "Cy");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByRole("grid")).toHaveFocus();
+  // An open cell lets the keyboard go as well.
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByRole("textbox", { name: "Contact" })).toHaveFocus();
+  await find("Ada", "Ada");
+  expect(p.saves()).toBe(0);
 });
 
 it("offers nothing to do with the selected rows to whoever only reads by now", async () => {

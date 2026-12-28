@@ -19,13 +19,14 @@ export const Line = ({ label, children }: { label: string; children: ReactNode }
 
 /** One field in the details of a record: its name, and all its values, each changed where it is. */
 export function FieldLine({ at }: { at: At }) {
-  const { records } = useSource();
+  const { records, canEdit } = useSource();
   const { label, is, of } = records.column(at)!;
   const text = useShown(is, useCell(records, at).text);
+  const title = useCell(records, { ...at, column: of ? cellOf.title(of) : at.column }).text;
   return (
     <Line label={label}>
       <Place at={at} label={label.toLowerCase()} />
-      {of && is.type === "link" && text && (
+      {of && is.type === "link" && text && (canEdit || title) && (
         <div className="text-text-2">
           <Place
             at={{ ...at, column: cellOf.title(of) }}

@@ -123,6 +123,11 @@ function One({
   const { is, main, of } = records.column(at)!;
   const cell = useCell(records, at);
   const words = wordsOf(source, is, cell.text) || "this";
+  const isLink = is.type === "link";
+  const title = useCell(
+    records,
+    isLink ? { ...at, column: cellOf.title(of!, cell.text) } : at,
+  ).text;
   const { said, copy } = useCopy(words);
   const isSettled = !cell.state;
   const line = useRef<HTMLDivElement>(null);
@@ -139,7 +144,7 @@ function One({
   return (
     <div ref={line} data-text={cell.text} className="relative min-w-0 pr-9">
       <Place at={at} label={words} />
-      {is.type === "link" && isSettled && (
+      {isLink && isSettled && (canEdit || title) && (
         <div className="text-text-2">
           <Place
             at={{ ...at, column: cellOf.title(of!, cell.text) }}

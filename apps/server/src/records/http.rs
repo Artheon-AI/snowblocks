@@ -188,6 +188,7 @@ async fn read_records(
 async fn record_history(
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
     State(database): State<Database>,
+    Extension(kinds): Extension<Kinds>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
@@ -195,7 +196,7 @@ async fn record_history(
         let (instance, mut input) = request::<ReadHistory>(database.id(), &headers, &body)?;
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         input.workspace = input.workspace.at(&workspace_id)?;
-        let found = history::history(&database, &input, token).await?;
+        let found = history::history(&database, kinds, &input, token).await?;
         readable(&headers)?;
         Ok::<_, Failure>(Json(found))
     }

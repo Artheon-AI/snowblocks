@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT FROM crm_settings\n                    WHERE workspace_id = $1 AND NOT creates_companies) AS \"off!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "off!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "26fcd18c31e789532caddddefb1684d0dbf81179715a4538130da534ef4bb0fb"
+}

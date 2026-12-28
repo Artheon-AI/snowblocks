@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH given AS (SELECT * FROM jsonb_to_recordset($3)\n                        AS g (contact uuid, company uuid, title text)),\n                    gone AS (DELETE FROM contact_companies l\n                        WHERE l.workspace_id = $1 AND l.contact_id = ANY($2) AND NOT EXISTS\n                            (SELECT FROM given g\n                                WHERE g.contact = l.contact_id AND g.company = l.company_id))\n                INSERT INTO contact_companies AS l (workspace_id, contact_id, company_id, job_title)\n                SELECT $1, g.* FROM given g ORDER BY g.contact, g.company\n                ON CONFLICT (workspace_id, contact_id, company_id) DO UPDATE\n                    SET job_title = excluded.job_title\n                    WHERE l.job_title IS DISTINCT FROM excluded.job_title",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c5d67e59f53e7b69fcd26bc7ae605d53a14face75d76ab6fe6c693e458dba7c1"
+}

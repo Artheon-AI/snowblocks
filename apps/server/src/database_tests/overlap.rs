@@ -1,5 +1,5 @@
 //! A team that changes all at once: people join, leave, are removed, hand over, invite and end
-//! invitations in two workspaces, while they save contacts, sign out and change passwords.
+//! invitations in two workspaces, while they save contacts and companies, sign out and change passwords.
 //!
 //! A write that takes its locks in another order shows here. PostgreSQL ends one of two that
 //! wait for each other, and that request answers `Unavailable`, which nothing else here does.
@@ -15,7 +15,7 @@ use tokio::task::JoinSet;
 use tokio::time::{Instant, sleep};
 use uuid::Uuid;
 
-use super::race::records::{Order, contacts};
+use super::race::records::{Order, Shared, shared};
 use super::{Business, Guest, Person, add, connect, context, sign_in, team};
 use crate::platform::{Database, Failure, Role, Write, secret};
 use crate::records::Unsaved;
@@ -60,7 +60,7 @@ fn recent(links: &[Link]) -> &[Link] {
 
 struct Place {
     business: Business,
-    contacts: Vec<Uuid>,
+    shared: Shared,
     links: Mutex<Vec<Link>>,
 }
 
@@ -165,7 +165,7 @@ async fn act(
         }),
         9 | 10 => ("add a block", add(db, &me, &id).await.map(drop)),
         16.. => ("save contacts", {
-            let order = Order::next(side, workspace, &place.contacts, dice.roll(1000), id).await;
+            let order = Order::next(side, workspace, &place.shared, dice.roll(1000), id).await;
             save(db, &me, &order).await
         }),
         _ => {
@@ -299,7 +299,7 @@ async fn a_team_that_changes_all_at_once_has_one_owner_and_nobody_waits_for_good
             .find(|m| m.account == people[0].account)
             .unwrap();
         let (owner, to) = (&business.owner, first.id.to_string());
-        let contacts = contacts(&side, owner).await;
+        let shared = shared(&side, owner).await;
         let request =
             owner.asks(json!({ "operation_id": "first", "membership_id": to, "from": "admin" }));
         transfer(&side, request, &owner.token, &owner.context.workspace_id)
@@ -314,7 +314,7 @@ async fn a_team_that_changes_all_at_once_has_one_owner_and_nobody_waits_for_good
         .await
         .unwrap();
         places.push(Place {
-            contacts,
+            shared,
             business,
             links: Mutex::default(),
         });
@@ -396,11 +396,11 @@ async fn a_workspace_that_is_deleted_goes_whole_whatever_else_happens() {
         });
         let joining = serde_json::from_value(json!({ "actor": actor, "secret": link })).unwrap();
         let late = Duration::from_micros(round * 100);
-        let contacts = contacts(&side, owner).await;
+        let shared = shared(&side, owner).await;
         let mut orders = Vec::new();
         for at in 0..8 {
             let id = format!("save-{at}");
-            orders.push(Order::next(&side, business.workspace, &contacts, at, id).await);
+            orders.push(Order::next(&side, business.workspace, &shared, at, id).await);
         }
         let (erased, handed, left, joined, added, saved) = tokio::join!(
             async {

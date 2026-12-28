@@ -1,12 +1,16 @@
 //! What happened to one record, who did it and in which run.
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
 
 use super::cursor::Cursor;
+use super::kind::{Kinds, find};
+use super::list::{Reading, Record};
 use super::save::Replaced;
 use crate::accounts::Named;
-use crate::platform::{Database, Failure, WorkspaceContext, digest, id};
+use crate::platform::{Database, Failure, WorkspaceContext, id};
 
 const ENTRIES: i64 = 50;
 
@@ -25,6 +29,8 @@ pub(crate) struct ReadHistory {
 pub(crate) struct History {
     /// The newest first. Empty for a record that was never here.
     entries: Vec<Entry>,
+    /// The records that those changes linked it to or took away from it, as they are now.
+    linked: Vec<Record>,
     /// Where to go on. None after the first change.
     next: Option<String>,
 }
@@ -60,6 +66,7 @@ struct Change {
 
 pub(super) async fn history(
     db: &Database,
+    kinds: Kinds,
     input: &ReadHistory,
     token: &str,
 ) -> Result<History, Failure> {
@@ -76,60 +83,42 @@ pub(super) async fn history(
         workspace.allows(db, token, |_| true).await?;
         return Err(Failure::InvalidRequest);
     };
-    // One statement, so the access and the changes are of one moment.
+    let mut reading = Reading::open(db, workspace, token).await?;
     let rows = sqlx::query!(
-        r#"SELECT r.workspace_id AS "workspace?", h.revision AS "revision?", h.at AS "at?",
-            h.username AS "username?", h.name AS "name?", h.agent AS "agent?",
-            h.source AS "source?", h.run AS "run?", h.what AS "what?", h.version AS "version?",
-            h.fields AS "fields?"
-        FROM record_reader($1,$2,$3,$4,$5) r
-        LEFT JOIN LATERAL (SELECT c.revision, a.username, a.name, c.agent, c.source, c.run, one.what,
-                one.version, one.fields,
-                to_char(c.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at
-            FROM changed_records one
-            JOIN record_changes c ON c.workspace_id = one.workspace_id AND c.revision = one.revision
-            JOIN accounts a ON a.id = c.account_id
-            WHERE one.workspace_id = r.workspace_id AND one.record_id = $6 AND one.revision < $7
-            ORDER BY one.revision DESC LIMIT $8) h ON true
-        ORDER BY h.revision DESC"#,
-        digest(token),
-        workspace.actor.instance_id,
-        workspace.actor.account_id,
-        workspace.workspace_id,
-        workspace.membership_id,
+        r#"SELECT one.kind, c.revision, a.username, a.name, c.agent, c.source, c.run, one.what,
+            one.version, one.fields,
+            to_char(c.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "at!"
+        FROM changed_records one
+        JOIN record_changes c ON c.workspace_id = one.workspace_id AND c.revision = one.revision
+        JOIN accounts a ON a.id = c.account_id
+        WHERE one.workspace_id = $1 AND one.record_id = $2 AND one.revision < $3
+        ORDER BY one.revision DESC LIMIT $4"#,
+        reading.workspace,
         id(&input.id),
         before,
         ENTRIES + 1,
     )
-    .fetch_all(db.pool()?)
+    .fetch_all(reading.write.db())
     .await?;
-    let first = rows.first().ok_or(Failure::Unauthorized)?;
-    first.workspace.ok_or(Failure::Forbidden)?;
+    let kind = rows.first().and_then(|row| find(kinds, &row.kind));
     let mut entries = Vec::new();
-    // The one row without a change is there for the access.
     for row in rows {
-        let Some(revision) = row.revision else {
-            continue;
-        };
         let fields = row.fields.unwrap_or_else(|| Value::Array(Vec::new()));
-        entries.push((|| {
-            Some(Change {
-                revision,
-                at: row.at?,
-                person: Named::found(row.username, row.name)?,
-                agent: row.agent,
-                source: row.source?,
-                run: row.run.map(|run| run.to_string()),
-                what: row.what?,
-                version: row.version?,
-                fields: serde_json::from_value(fields).ok()?,
-            })
-        })());
+        entries.push(Change {
+            revision: row.revision,
+            at: row.at,
+            person: Named {
+                username: row.username,
+                name: row.name,
+            },
+            agent: row.agent,
+            source: row.source,
+            run: row.run.map(|run| run.to_string()),
+            what: row.what,
+            version: row.version,
+            fields: serde_json::from_value(fields).map_err(|_| Failure::Unavailable)?,
+        });
     }
-    let mut entries = entries
-        .into_iter()
-        .collect::<Option<Vec<_>>>()
-        .ok_or(Failure::Unavailable)?;
     let limit = usize::try_from(ENTRIES).unwrap_or_default();
     let more = entries.len() > limit;
     entries.truncate(limit);
@@ -138,7 +127,14 @@ pub(super) async fn history(
         values: vec![last.revision.into()],
         id,
     });
+    let mut values = Vec::new();
+    for one in entries.iter().flat_map(|one| &one.fields) {
+        let both = one.before.iter().chain(&one.after);
+        values.extend(both.filter_map(|value| Some((kind?, &*one.field, value))));
+    }
+    let linked = reading.linked(kinds, &values, &HashSet::new()).await?;
     Ok(History {
+        linked,
         entries: entries.into_iter().map(Entry::Change).collect(),
         next: next.as_ref().map(Cursor::text).transpose()?,
     })

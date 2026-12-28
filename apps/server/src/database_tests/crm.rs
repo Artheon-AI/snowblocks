@@ -1,0 +1,315 @@
+//! What contacts and companies make of each other, as a program sends it to the routes.
+use axum::http::StatusCode;
+use serde_json::{Value, json};
+
+use super::Business;
+use super::records::{Office, saving};
+
+fn contact(fields: Value) -> Value {
+    json!({ "kind": "contact", "add": fields })
+}
+
+fn company(fields: Value) -> Value {
+    json!({ "kind": "company", "add": fields })
+}
+
+fn edits(kind: &str, id: &Value, edits: Value) -> Value {
+    json!([{ "kind": kind, "id": id, "edit": edits }])
+}
+
+/// What it takes to put back everything that a save replaced.
+fn undo(kind: &str, saved: &Value) -> Value {
+    let replaced = saved["records"][0]["replaced"].as_array().unwrap().iter();
+    let back = replaced
+        .map(|one| json!({ "field": one["field"], "saw": one["after"], "want": one["before"] }));
+    edits(kind, &saved["records"][0]["id"], back.collect())
+}
+
+async fn all(office: &Office, kind: &str) -> Vec<Value> {
+    let owner = &office.business.owner;
+    let list = office.ok(owner, "records/list", json!({ "kind": kind }));
+    list.await["records"].as_array().unwrap().clone()
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_new_contact_brings_their_company_along() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let add = saving(json!([contact(
+        json!({ "first_name": "Nora", "emails": ["nora@home@x", "Nora@Northwind.co.uk"] })
+    ),]));
+    let (status, _) = office.post(owner, "records/save", add).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    // Two of one company in one save, and one whose main address says nothing about them.
+    let add = saving(json!([
+        contact(json!({ "first_name": "Nora", "emails": ["Nora@Northwind.co.uk"] })),
+        contact(json!({ "first_name": "Omar", "emails": ["omar@gmail.com", "o@northwind.co.uk"] })),
+    ]));
+    let saved = office.ok(owner, "records/save", add.clone()).await;
+    let [brought] = &saved["also"].as_array().unwrap()[..] else {
+        panic!("They share one company: {saved}");
+    };
+    assert_eq!(brought["kind"], "company");
+    let northwind = brought["id"].as_str().unwrap();
+    let expected = json!({
+        "kind": "company", "id": northwind, "version": 1, "name": "Northwind",
+        "website": "northwind.co.uk", "domains": ["northwind.co.uk"],
+    });
+    assert_eq!(office.read(owner, northwind).await, expected);
+    for one in saved["records"].as_array().unwrap() {
+        let asked = json!({ "ids": [one["id"]] });
+        let read = office.ok(owner, "records/read", asked).await;
+        let link = json!([{ "id": northwind }]);
+        assert_eq!(read["records"][0]["companies"], link);
+        assert_eq!(read["records"][0]["main_company"], northwind);
+        assert_eq!(read["linked"], json!([expected]));
+    }
+    let told = &office.history(owner, northwind).await[0];
+    assert_eq!(
+        (&told["what"], &told["revision"]),
+        (&"added".into(), &saved["revision"])
+    );
+    assert_eq!(office.ok(owner, "records/save", add).await, saved);
+
+    // From then on it is there.
+    let pia = contact(json!({ "first_name": "Pia", "emails": ["pia@northwind.co.uk"] }));
+    let saved = office.save(owner, json!([pia])).await;
+    assert_eq!(saved["also"], json!([]));
+    let id = saved["records"][0]["id"].as_str().unwrap();
+    assert_eq!(office.read(owner, id).await["main_company"], northwind);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn nobody_brings_a_company_who_should_not() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let own = company(json!({ "name": "Berg" }));
+    let berg = office.save(owner, json!([own])).await["records"][0]["id"].clone();
+    for (fields, companies) in [
+        // Free mail and a host that many share.
+        (
+            json!({ "emails": ["nora@gmail.com", "nora@facebook.com"] }),
+            Value::Null,
+        ),
+        // Somebody says that they have none, or another one.
+        (
+            json!({ "emails": ["a@lind.example"], "companies": [] }),
+            Value::Null,
+        ),
+        (
+            json!({ "emails": ["b@lind.example"], "companies": [{ "id": berg }] }),
+            json!([{ "id": berg }]),
+        ),
+        (json!({ "first_name": "Nora" }), Value::Null),
+    ] {
+        let saved = office.save(owner, json!([contact(fields.clone())])).await;
+        assert_eq!(saved["also"], json!([]), "{fields}");
+        let id = saved["records"][0]["id"].as_str().unwrap();
+        assert_eq!(
+            office.read(owner, id).await["companies"],
+            companies,
+            "{fields}"
+        );
+    }
+    // An address that a contact gets later links nothing.
+    let id = office.add(owner, json!({ "first_name": "Omar" })).await;
+    let edit = json!([{ "field": "emails", "want": "omar@lind.example" }]);
+    let saved = office.save(owner, edits("contact", &json!(id), edit)).await;
+    assert_eq!(saved["also"], json!([]));
+    assert_eq!(office.read(owner, &id).await["companies"], Value::Null);
+
+    // The switch turns off only the creating.
+    sqlx::query!(
+        "INSERT INTO crm_settings (workspace_id, creates_companies) VALUES ($1, false)",
+        office.business.workspace,
+    )
+    .execute(office.db.pool().unwrap())
+    .await
+    .unwrap();
+    let domain = json!([{ "field": "domains", "want": "berg.example" }]);
+    office.save(owner, edits("company", &berg, domain)).await;
+    let two = json!([
+        contact(json!({ "emails": ["c@lind.example"] })),
+        contact(json!({ "emails": ["d@berg.example"] })),
+    ]);
+    let saved = office.save(owner, two).await;
+    assert_eq!(saved["also"], json!([]));
+    let main = [Value::Null, berg];
+    for (one, main) in saved["records"].as_array().unwrap().iter().zip(main) {
+        let id = one["id"].as_str().unwrap();
+        assert_eq!(office.read(owner, id).await["main_company"], main);
+    }
+    assert_eq!(all(&office, "company").await.len(), 1);
+    // Nobody holds the domain, so a company can have it.
+    office
+        .save(
+            owner,
+            json!([company(json!({ "website": "lind.example" }))]),
+        )
+        .await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_company_is_found_by_the_domain_of_its_website() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let add = json!([company(
+        json!({ "website": "https://www.Northwind.example/en" })
+    )]);
+    let id = office.save(owner, add).await["records"][0]["id"].clone();
+    let northwind = id.as_str().unwrap();
+    let now = office.read(owner, northwind).await;
+    assert_eq!(now["name"], "Northwind");
+    assert_eq!(now["website"], "https://www.Northwind.example/en");
+    assert_eq!(now["domains"], json!(["northwind.example"]));
+
+    // The new one is part of the same change, and the old one stays.
+    let page = json!([{ "field": "website", "saw": now["website"], "want": "north.example" }]);
+    let moved = office.save(owner, edits("company", &id, page)).await;
+    let both = json!(["north.example", "northwind.example"]);
+    assert_eq!(office.read(owner, northwind).await["domains"], both);
+    let entry = &office.history(owner, northwind).await[0];
+    assert_eq!(
+        entry["fields"],
+        json!([
+            { "field": "domains", "before": null, "after": "north.example" },
+            { "field": "website", "before": now["website"], "after": "north.example" },
+        ])
+    );
+    office.save(owner, undo("company", &moved)).await;
+    let back = office.read(owner, northwind).await;
+    assert_eq!(
+        [&back["website"], &back["domains"]],
+        [&now["website"], &now["domains"]]
+    );
+
+    // Whoever has a domain is named. A page at a shared host is kept and identifies nobody.
+    let taken = office
+        .refused(
+            owner,
+            json!([company(
+                json!({ "name": "N", "website": "NORTHWIND.example" })
+            )]),
+        )
+        .await;
+    assert_eq!(
+        (&taken[0]["reason"], &taken[0]["field"]),
+        (&"taken".into(), &"domains".into())
+    );
+    let has = json!({ "kind": "company", "id": northwind, "name": "Northwind" });
+    assert_eq!(taken[0]["has"], has);
+    let page = company(json!({ "name": "Bakery", "website": "facebook.com/bakery" }));
+    let saved = office.save(owner, json!([page.clone(), page])).await;
+    let bakery = saved["records"][0]["id"].as_str().unwrap();
+    assert_eq!(office.read(owner, bakery).await["domains"], Value::Null);
+    for wrong in [
+        json!({ "domains": ["facebook.com"], "name": "B" }),
+        json!({}),
+        json!({ "website": "facebook.com/bakery" }),
+    ] {
+        let problems = office.refused(owner, json!([company(wrong.clone())])).await;
+        assert_eq!(problems[0]["reason"], "invalid", "{wrong}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_contact_works_at_several_companies() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let two = json!([
+        company(json!({ "name": "Berg" })),
+        company(json!({ "name": "Lind" }))
+    ]);
+    let saved = office.save(owner, two).await;
+    let [berg, lind] = [0, 1].map(|at| saved["records"][at]["id"].clone());
+    let nora = json!({ "first_name": "Nora", "companies": [
+        { "id": lind, "job_title": "Founder" }, { "id": berg, "job_title": "Adviser" },
+    ] });
+    let id = &office.add(owner, nora).await;
+    assert_eq!(
+        office.read(owner, id).await["main_company"],
+        lind,
+        "The first one is it"
+    );
+
+    // The job title changes, and the main company goes. Both are one change.
+    let founder = json!({ "id": lind, "job_title": "Founder" });
+    let adviser = json!({ "id": berg, "job_title": "Adviser" });
+    let partner = json!({ "id": berg, "job_title": "Partner" });
+    let edit = json!([
+        { "field": "companies", "saw": adviser, "want": partner },
+        { "field": "companies", "saw": founder },
+    ]);
+    office.save(owner, edits("contact", &json!(id), edit)).await;
+    let now = office.read(owner, id).await;
+    assert_eq!(
+        (&now["companies"], &now["main_company"]),
+        (&json!([partner]), &berg)
+    );
+    let asked = json!({ "id": id });
+    let told = office.ok(owner, "records/history", asked).await;
+    let fields = told["entries"][0]["fields"].as_array().unwrap();
+    let main = json!({ "field": "main_company", "before": lind, "after": berg });
+    assert!(fields.contains(&main), "{told}");
+    assert!(
+        !told["entries"].to_string().contains("Lind"),
+        "Only their IDs: {told}"
+    );
+    let named = told["linked"].as_array().unwrap().iter();
+    let mut named: Vec<_> = named.map(|one| one["name"].as_str().unwrap()).collect();
+    named.sort_unstable();
+    assert_eq!(named, ["Berg", "Lind"]);
+    let version = json!({ "ids": [id], "version": 1 });
+    let then = office.ok(owner, "records/read", version).await;
+    assert_eq!(then["records"][0]["main_company"], lind);
+    assert_eq!(then["records"][0]["companies"].as_array().unwrap().len(), 2);
+
+    // Somebody else changed what they do there.
+    let late = json!([{ "field": "companies", "saw": adviser, "want": founder }]);
+    let problems = office
+        .refused(owner, edits("contact", &json!(id), late))
+        .await;
+    assert_eq!(problems[0]["reason"], "invalid", "They are two companies");
+    let late = json!([{ "field": "companies", "saw": adviser, "want": null }]);
+    let problems = office
+        .refused(owner, edits("contact", &json!(id), late))
+        .await;
+    assert_eq!(
+        (&problems[0]["reason"], &problems[0]["saved"]),
+        (&"changed".into(), &partner)
+    );
+
+    // A company of others is like one that never was.
+    let other = Business::start(&office.db).await.owner;
+    let theirs = office
+        .save(&other, json!([company(json!({ "name": "Theirs" }))]))
+        .await;
+    for id in [
+        &theirs["records"][0]["id"],
+        &"00000000-0000-4000-8000-000000000001".into(),
+    ] {
+        let link = contact(json!({ "companies": [{ "id": id }] }));
+        let problems = office.refused(owner, json!([link])).await;
+        assert_eq!(
+            (&problems[0]["reason"], &problems[0]["field"]),
+            (&"missing".into(), &"companies".into())
+        );
+    }
+    // One of the same save is there.
+    let id = "00000000-0000-4000-8000-000000000002";
+    let both = json!([
+        contact(json!({ "first_name": "Omar", "companies": [{ "id": id }] })),
+        { "kind": "company", "id": id, "add": { "name": "New" } },
+    ]);
+    office.save(owner, both).await;
+    // The list brings each company once.
+    let list = office
+        .ok(owner, "records/list", json!({ "kind": "contact" }))
+        .await;
+    assert_eq!(list["linked"].as_array().unwrap().len(), 2, "{list}");
+}

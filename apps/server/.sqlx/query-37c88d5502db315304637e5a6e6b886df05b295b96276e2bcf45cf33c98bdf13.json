@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO crm_settings (workspace_id, creates_companies) VALUES ($1, false)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "37c88d5502db315304637e5a6e6b886df05b295b96276e2bcf45cf33c98bdf13"
+}

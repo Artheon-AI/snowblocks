@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (SELECT count(*) FROM companies c WHERE c.workspace_id = $1) AS \"count!\",\n                    ARRAY(SELECT company_row(c) FROM companies c\n                        WHERE c.workspace_id = $1 AND (c.name, c.id) > ($2, $3)\n                        ORDER BY c.name, c.id LIMIT $4) AS \"rows!: Vec<Json<Row>>\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "rows!: Vec<Json<Row>>",
+        "type_info": "JsonbArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "9dace9d4304169b4a23f794b045e1d69a4133ef5d70ad3b9ed36c7b3a928bf2b"
+}

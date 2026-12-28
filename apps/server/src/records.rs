@@ -4,6 +4,8 @@
 //! has to bring. `just check-sql` sees to both. `docs/adr/0018-how-records-are-saved.md` and
 //! `docs/adr/0019-lists-of-any-size.md` say why it works this way.
 mod cursor;
+mod domains;
+mod field;
 mod history;
 mod http;
 mod kind;
@@ -13,8 +15,10 @@ mod save;
 
 pub(crate) use self::{
     cursor::Cursor,
+    domains::name as name_of_domain,
+    field::{Description, LONGEST_NAME, Type},
     http::routes,
-    kind::{Field, Fields, Invalid, Kind, Kinds, Listed, Loaded, Pending, Reader, names},
+    kind::{Field, Fields, Kind, Kinds, Listed, Loaded, Pending, Row, names, said},
     news::{News, Seen, subject},
 };
 

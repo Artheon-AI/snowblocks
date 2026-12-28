@@ -3,19 +3,21 @@
 //!
 //! Unlike a turn it lets others change the same workspace. Its locks are always taken in this
 //! order: the workspace (only against deletion), session, membership, the records by kind and ID,
-//! what identifies somebody by its text, and last the revision, which every other save of the
-//! workspace waits for. Nothing else writes to the history.
-use std::collections::{BTreeSet, HashMap, HashSet};
+//! what identifies somebody by its text, the records that a new link leads to (only against their
+//! deletion), and last the revision, which every other save of the workspace waits for. The IDs of
+//! the records are known before the first of them is locked. Nothing else writes to the history.
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use axum::Json;
 use axum::response::{IntoResponse, Response};
 use http::StatusCode;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::kind::{Field, Fields, Kind, Kinds, Loaded, find};
+use super::field::{Description, Type, domain_of, find as described, id_in, settle};
+use super::kind::{Field, Fields, Invalid, Kind, Kinds, Loaded, find};
 use crate::platform::{
     Database, Failure, LONGEST, Role, WorkspaceContext, Write, digest, id as known_id, valid_name,
     valid_operation,
@@ -74,6 +76,8 @@ pub(crate) struct Saved {
     pub(crate) mark: Option<String>,
     /// In the order in which they were sent.
     pub(crate) records: Vec<SavedRecord>,
+    /// New records that those brought along, such as the company of a new contact.
+    pub(crate) also: Vec<SavedRecord>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
@@ -147,7 +151,7 @@ pub(crate) enum Reason {
     Changed,
     /// It identifies another record.
     Taken,
-    /// This workspace has no such record.
+    /// This workspace has no such record. With a `field` it is the one that the field names.
     Missing,
     /// This ID was used before.
     Used,
@@ -269,15 +273,80 @@ impl By<'_> {
     }
 }
 
-/// One record of the request, once its kind and its values were read.
-struct Asked {
+/// One record of the request, before its values are read.
+struct Asked<'a> {
     at: usize,
     kind: &'static dyn Kind,
     /// What the request called it.
     named: Option<String>,
     /// The ID of a record that is edited, or of a new one. None if it cannot be the ID of anything.
     id: Option<Uuid>,
+    given: Given<'a>,
+}
+
+enum Given<'a> {
+    Add(&'a Map<String, Value>),
+    Edit(&'a [EditField]),
+}
+
+impl Asked<'_> {
+    const fn is_new(&self) -> bool {
+        matches!(self.given, Given::Add(_))
+    }
+
+    fn problem(&self, reason: Reason) -> Problem {
+        Problem {
+            at: self.at,
+            kind: self.kind.name().to_owned(),
+            id: self.named.clone(),
+            reason,
+            ..Problem::default()
+        }
+    }
+}
+
+/// The records of a request. None if the request itself makes no sense.
+fn asked(kinds: Kinds, records: &[SaveRecord]) -> Option<Vec<Asked<'_>>> {
+    if records.is_empty() || records.len() > MOST {
+        return None;
+    }
+    let mut ids = HashSet::new();
+    let all = records.iter().enumerate().map(|(at, record)| {
+        let (id, given) = match (&record.add, &record.edit) {
+            (Some(add), None) => {
+                let id = match &record.id {
+                    Some(id) => known_id(id)?,
+                    None => new_id()?,
+                };
+                (Some(id), Given::Add(add))
+            }
+            (None, Some(edits)) if !edits.is_empty() => {
+                (known_id(record.id.as_ref()?), Given::Edit(edits))
+            }
+            _ => return None,
+        };
+        id.is_none_or(|id| ids.insert(id)).then_some(Asked {
+            at,
+            kind: find(kinds, &record.kind)?,
+            named: record.id.clone(),
+            id,
+            given,
+        })
+    });
+    all.collect()
+}
+
+fn new_id() -> Option<Uuid> {
+    let mut bytes = [0; 16];
+    getrandom::fill(&mut bytes).ok()?;
+    Some(uuid::Builder::from_random_bytes(bytes).into_uuid())
+}
+
+/// The same record, once its values were read.
+struct Read<'a> {
+    asked: &'a Asked<'a>,
     what: What,
+    brings: Option<Brings>,
 }
 
 enum What {
@@ -292,87 +361,102 @@ struct Edit {
     want: Option<Value>,
 }
 
-impl Asked {
-    fn problem(&self, reason: Reason) -> Problem {
-        Problem {
-            at: self.at,
-            kind: self.kind.name().to_owned(),
-            id: self.named.clone(),
-            reason,
-            ..Problem::default()
+/// Whom a new record is linked to unless somebody said it: whoever has the domain of its address.
+#[derive(Clone)]
+struct Brings {
+    /// The field with the link.
+    field: Field,
+    kind: &'static dyn Kind,
+    domain: String,
+    written: String,
+    /// The ID that they get if nobody has the domain.
+    id: Uuid,
+}
+
+impl Read<'_> {
+    /// Every value that it adds or takes away.
+    fn values(&self) -> Box<dyn Iterator<Item = (&Field, &Value)> + '_> {
+        match &self.what {
+            What::Add(fields) => Box::new(fields.iter()),
+            What::Edit(edits) => Box::new(edits.iter().flat_map(|edit| {
+                let both = edit.saw.iter().chain(&edit.want);
+                both.map(|value| (&edit.field, value))
+            })),
         }
     }
 
-    /// Every field that it is about.
-    fn fields(&self) -> Box<dyn Iterator<Item = &Field> + '_> {
-        match &self.what {
-            What::Add(fields) => Box::new(fields.keys()),
-            What::Edit(edits) => Box::new(edits.iter().map(|edit| &edit.field)),
-        }
+    /// Everything of it that identifies somebody.
+    fn identities(&self) -> impl Iterator<Item = Identity> {
+        let all = self.asked.kind.fields();
+        self.values().flat_map(move |(field, value)| {
+            let of = described(all, &field.name);
+            let own = of.and_then(|of| of.identity(field, value));
+            let page = of.filter(|of| matches!(of.is, Type::Website));
+            let page = page.and_then(|of| domain_of(&of.is, value));
+            let page = page.map(|(domain, _)| ("domain".to_owned(), domain));
+            own.into_iter().chain(page)
+        })
     }
 }
 
-/// Read the records of a request without the database. Values that do not fit are problems.
-/// None if the request itself makes no sense.
-fn read(kinds: Kinds, records: &[SaveRecord]) -> Option<(Vec<Asked>, Vec<Problem>)> {
-    let (mut all, mut problems, mut ids) = (Vec::new(), Vec::new(), HashSet::new());
-    if records.is_empty() || records.len() > MOST {
-        return None;
-    }
-    for (at, record) in records.iter().enumerate() {
-        let kind = find(kinds, &record.kind)?;
-        let mut wrong = Vec::new();
-        let (id, what) = match (&record.add, &record.edit) {
-            (Some(add), None) => {
-                let id = match &record.id {
-                    Some(id) => known_id(id)?,
-                    None => new_id()?,
-                };
-                (Some(id), What::Add(added(kind, add, &mut wrong)))
+/// Read the values of all records. Those that do not fit are problems.
+fn read<'a>(
+    asked: &'a [Asked<'a>],
+    kinds: Kinds,
+) -> Result<(Vec<Read<'a>>, Vec<Problem>), Failure> {
+    let (mut all, mut problems) = (Vec::new(), Vec::new());
+    // Several new ones of one domain bring the same one along.
+    let mut brought: HashMap<String, Uuid> = HashMap::new();
+    for one in asked {
+        let (fields, mut wrong) = (one.kind.fields(), Vec::new());
+        let mut brings = None;
+        let what = match one.given {
+            Given::Add(given) => {
+                let added = added(fields, given, &mut wrong);
+                if let Some((field, of, domain, written)) = whom_it_brings(fields, given, &added) {
+                    let id = match brought.get(&domain) {
+                        Some(id) => *id,
+                        None => new_id().ok_or(Failure::Unavailable)?,
+                    };
+                    brought.insert(domain.clone(), id);
+                    brings = find(kinds, of).map(|kind| Brings {
+                        field,
+                        kind,
+                        domain,
+                        written,
+                        id,
+                    });
+                }
+                What::Add(added)
             }
-            (None, Some(edits)) if !edits.is_empty() => {
-                let id = known_id(record.id.as_ref()?);
-                (id, What::Edit(edited(kind, edits, &mut wrong)))
-            }
-            _ => return None,
-        };
-        if id.is_some_and(|id| !ids.insert(id)) {
-            return None;
-        }
-        let asked = Asked {
-            at,
-            kind,
-            named: record.id.clone(),
-            id,
-            what,
+            Given::Edit(edits) => What::Edit(edited(fields, edits, &mut wrong)),
         };
         problems.extend(wrong.into_iter().map(|wrong: Problem| Problem {
             field: wrong.field,
             saw: wrong.saw,
             want: wrong.want,
-            ..asked.problem(Reason::Invalid)
+            ..one.problem(Reason::Invalid)
         }));
-        all.push(asked);
+        all.push(Read {
+            asked: one,
+            what,
+            brings,
+        });
     }
-    Some((all, problems))
+    Ok((all, problems))
 }
 
-fn new_id() -> Option<Uuid> {
-    let mut bytes = [0; 16];
-    getrandom::fill(&mut bytes).ok()?;
-    Some(uuid::Builder::from_random_bytes(bytes).into_uuid())
-}
-
-fn added(kind: &dyn Kind, given: &Map<String, Value>, wrong: &mut Vec<Problem>) -> Fields {
+fn added(all: &[Description], given: &Map<String, Value>, wrong: &mut Vec<Problem>) -> Fields {
     let mut fields = Fields::new();
     for (name, value) in given {
         let (several, values) = match value {
             Value::Array(all) => (true, &all[..]),
             one => (false, std::slice::from_ref(one)),
         };
+        let of = described(all, name).filter(|of| of.most.is_some() == several);
         for value in values {
-            match kind.read(name, value) {
-                Ok((field, value)) if field.repeats() == several => {
+            match of.map(|of| of.read(all, value)) {
+                Some(Ok((field, value))) => {
                     // The same address twice is one, as it was typed first.
                     fields.entry(field).or_insert(value.unwrap_or_default());
                 }
@@ -387,15 +471,61 @@ fn added(kind: &dyn Kind, given: &Map<String, Value>, wrong: &mut Vec<Problem>) 
         }
     }
     fields.retain(|_, value| !value.is_null());
+    // Of several the first one is the main one, unless somebody said it.
+    for main in all {
+        let Type::MainOf(of) = main.is else { continue };
+        let first = given.get(of).and_then(|several| several.get(0));
+        let read = first.and_then(|first| main.read(all, first).ok());
+        if let Some((field, Some(value))) = read {
+            fields.entry(field).or_insert(value);
+        }
+    }
     fields
 }
 
-fn edited(kind: &dyn Kind, given: &[EditField], wrong: &mut Vec<Problem>) -> Vec<Edit> {
+/// The field, the kind and the domain of whom a new record is linked to. None if somebody said to
+/// whom, or that it is nobody. The main address counts, or else the first that says a domain.
+fn whom_it_brings(
+    all: &[Description],
+    given: &Map<String, Value>,
+    added: &Fields,
+) -> Option<(Field, &'static str, String, String)> {
+    let (link, kind) = all.iter().find_map(|one| match one.is {
+        Type::Link { kind } => Some((one, kind)),
+        _ => None,
+    })?;
+    if given.get(&*link.key).is_some_and(|given| !given.is_null()) {
+        return None;
+    }
+    let emails = all.iter().find(|one| matches!(one.is, Type::Email))?;
+    let main = all
+        .iter()
+        .find(|one| matches!(one.is, Type::MainOf(of) if of == emails.key));
+    let main = main.and_then(|main| {
+        let place = Field {
+            name: main.key.clone(),
+            key: String::new(),
+        };
+        added.get(&place)
+    });
+    let others = given.get(&*emails.key).and_then(Value::as_array);
+    let mut addresses = main.into_iter().chain(others.into_iter().flatten());
+    let (domain, written) = addresses.find_map(|address| domain_of(&emails.is, address))?;
+    let field = Field {
+        name: link.key.clone(),
+        key: String::new(),
+    };
+    Some((field, kind, domain, written))
+}
+
+fn edited(all: &[Description], given: &[EditField], wrong: &mut Vec<Problem>) -> Vec<Edit> {
     let mut edits: Vec<Edit> = Vec::new();
     for edit in given {
+        let of = described(all, &edit.field);
         let read = |value: &Option<Value>| {
             let value = value.as_ref();
-            value.map(|value| kind.read(&edit.field, value)).transpose()
+            let of = of.ok_or(Invalid)?;
+            value.map(|value| of.read(all, value)).transpose()
         };
         let read = read(&edit.saw).and_then(|saw| Ok((saw, read(&edit.want)?)));
         let edit_of = match read {
@@ -433,12 +563,6 @@ fn edited(kind: &dyn Kind, given: &[EditField], wrong: &mut Vec<Problem>) -> Vec
 /// What identifies somebody: its type and its key, as in `identities`.
 type Identity = (String, String);
 
-fn identity(kind: &dyn Kind, field: &Field) -> Option<Identity> {
-    let mut all = kind.identities().iter();
-    let (_, of) = all.find(|(name, _)| *name == field.name)?;
-    Some(((*of).to_owned(), field.key.clone()))
-}
-
 pub(crate) async fn save(
     db: &Database,
     kinds: Kinds,
@@ -447,8 +571,8 @@ pub(crate) async fn save(
     destination: &str,
 ) -> Result<Saved, Unsaved> {
     let workspace = input.workspace.at(destination)?;
-    let read = read(kinds, &input.records).filter(|_| valid_operation(&input.operation_id));
-    let Some((asked, problems)) = read else {
+    let asked = asked(kinds, &input.records).filter(|_| valid_operation(&input.operation_id));
+    let Some(asked) = asked else {
         workspace.allows(db, token, Role::edits).await?;
         return Err(Failure::InvalidRequest.into());
     };
@@ -464,18 +588,20 @@ pub(crate) async fn save(
     if let Some(earlier) = earlier(&mut write, &actor, &operation, &asked).await? {
         return Ok(earlier);
     }
-    let found = Found::hold(&mut write, actor.workspace, kinds, &asked).await?;
-    let decided = decide(&asked, &found, problems);
-    let done = match decided {
+    let (read, problems) = read(&asked, kinds)?;
+    let found = Found::hold(&mut write, actor.workspace, kinds, &read).await?;
+    let done = match decide(&read, &found, problems) {
         Ok(done) => done,
         Err(problems) => return Err(refused(&mut write, actor.workspace, kinds, problems).await?),
     };
-    let records = done.iter().map(Done::answer).collect();
+    let (records, also) = done.split_at(asked.len());
+    let [records, also] = [records, also].map(|all| all.iter().map(Done::answer).collect());
     if !done.iter().any(Done::changes) {
         return Ok(Saved {
             revision: None,
             mark: None,
             records,
+            also,
         });
     }
     store(&mut write, actor.workspace, kinds, &found, &done).await?;
@@ -484,6 +610,7 @@ pub(crate) async fn save(
         revision: Some(revision),
         mark: Some(mark.to_string()),
         records,
+        also,
     })
 }
 
@@ -492,15 +619,15 @@ async fn earlier(
     write: &mut Write,
     actor: &Actor,
     (operation, request): &(&str, Vec<u8>),
-    asked: &[Asked],
+    asked: &[Asked<'_>],
 ) -> Result<Option<Saved>, Failure> {
     let rows = sqlx::query!(
         r#"SELECT c.revision AS "revision!", c.mark AS "mark!",
             c.account_id = $3 AND c.request = $4 AS "same!", r.place AS "place!",
-            r.record_id AS "id!", r.version AS "version!", r.fields
+            r.kind AS "kind!", r.record_id AS "id!", r.version AS "version!", r.fields
         FROM record_changes c
         JOIN changed_records r ON r.workspace_id = c.workspace_id AND r.revision = c.revision
-        WHERE c.workspace_id = $1 AND c.operation_id = $2"#,
+        WHERE c.workspace_id = $1 AND c.operation_id = $2 ORDER BY r.place"#,
         actor.workspace,
         operation,
         actor.account,
@@ -531,26 +658,28 @@ async fn earlier(
         .into_iter()
         .map(|row| (row.record_id, row.version))
         .collect();
-    let mut rows: HashMap<_, _> = rows.into_iter().map(|row| (row.place, row)).collect();
+    let mut answers = BTreeMap::new();
+    for row in rows {
+        let replaced = row.fields.map(serde_json::from_value).transpose();
+        let saved = SavedRecord {
+            kind: row.kind,
+            id: row.id,
+            version: row.version,
+            replaced: replaced
+                .map_err(|_| Failure::Unavailable)?
+                .unwrap_or_default(),
+        };
+        let place = usize::try_from(row.place).map_err(|_| Failure::Unavailable)?;
+        answers.insert(place, saved);
+    }
     let records = asked.iter().map(|one| {
-        let kind = one.kind.name().to_owned();
-        let row = i32::try_from(one.at).ok().and_then(|at| rows.remove(&at));
-        Some(match row {
-            Some(row) => SavedRecord {
-                kind,
-                id: row.id,
-                version: row.version,
-                replaced: match row.fields {
-                    Some(fields) => serde_json::from_value(fields).ok()?,
-                    None => Vec::new(),
-                },
-            },
-            None => SavedRecord {
-                kind,
+        answers.remove(&one.at).or_else(|| {
+            Some(SavedRecord {
+                kind: one.kind.name().to_owned(),
                 id: one.id?,
                 version: *versions.get(&one.id?)?,
                 replaced: Vec::new(),
-            },
+            })
         })
     });
     let records: Option<Vec<_>> = records.collect();
@@ -558,6 +687,8 @@ async fn earlier(
         revision: Some(revision),
         mark: Some(mark.to_string()),
         records: records.ok_or(Failure::Unavailable)?,
+        // What they brought along has its place after them.
+        also: answers.into_values().collect(),
     }))
 }
 
@@ -569,6 +700,10 @@ struct Found {
     holders: HashMap<Identity, Option<(String, Uuid)>>,
     /// The IDs of new records that were used before.
     used: HashSet<Uuid>,
+    /// Those of the records that the save links to and that are there.
+    linked: HashSet<Uuid>,
+    /// The kinds that a new record may bring along here.
+    brought: HashSet<&'static str>,
 }
 
 impl Found {
@@ -576,11 +711,12 @@ impl Found {
         write: &mut Write,
         workspace: Uuid,
         kinds: Kinds,
-        asked: &[Asked],
+        read: &[Read<'_>],
     ) -> Result<Self, Failure> {
         let mut records = HashMap::new();
+        let mut brought = HashSet::new();
         for kind in kinds {
-            let edited = asked.iter().filter(|one| matches!(one.what, What::Edit(_)));
+            let edited = read.iter().map(|one| one.asked).filter(|one| !one.is_new());
             let edited = edited.filter(|one| one.kind.name() == kind.name());
             let ids: Vec<_> = edited.filter_map(|one| one.id).collect();
             if !ids.is_empty() {
@@ -590,33 +726,16 @@ impl Found {
                 let loaded = kind.load(write.db(), workspace, &ids).await?;
                 records.extend(loaded.into_iter().map(|record| (record.id, record)));
             }
-        }
-        let (claims, free) = claim(write, workspace, asked).await?;
-        let mut holders: HashMap<Identity, Option<(String, Uuid)>> =
-            claims.iter().map(|claim| (claim.clone(), None)).collect();
-        if free.len() < claims.len() {
-            let (types, keys): (Vec<_>, Vec<_>) = claims.into_iter().unzip();
-            // Again a statement after the one that waited.
-            let rows = sqlx::query!(
-                "SELECT i.type, i.key, i.kind, i.record_id FROM identities i
-                JOIN unnest($2::text[], $3::text[]) AS asked (type, key)
-                    ON i.type = asked.type AND i.key = asked.key
-                WHERE i.workspace_id = $1",
-                workspace,
-                &types,
-                &keys,
-            )
-            .fetch_all(write.db())
-            .await?;
-            for row in rows {
-                let identity = (row.r#type, row.key);
-                if !free.contains(&identity) {
-                    holders.insert(identity, Some((row.kind, row.record_id)));
-                }
+            let mut brings = read.iter().filter_map(|one| one.brings.as_ref());
+            if brings.any(|one| one.kind.name() == kind.name())
+                && kind.is_brought(write.db(), workspace).await?
+            {
+                brought.insert(kind.name());
             }
         }
+        let holders = holders(write, workspace, read).await?;
         // Whoever left the ID to us got a new one.
-        let chosen = asked.iter().filter(|one| matches!(one.what, What::Add(_)));
+        let chosen = read.iter().map(|one| one.asked).filter(|one| one.is_new());
         let chosen = chosen.filter(|one| one.named.is_some());
         let chosen: Vec<_> = chosen.filter_map(|one| one.id).collect();
         let used = if chosen.is_empty() {
@@ -635,8 +754,70 @@ impl Found {
             records,
             holders,
             used: used.into_iter().collect(),
+            linked: linked(write, workspace, kinds, read).await?,
+            brought,
         })
     }
+}
+
+/// Which of the records that the save links to are there.
+async fn linked(
+    write: &mut Write,
+    workspace: Uuid,
+    kinds: Kinds,
+    read: &[Read<'_>],
+) -> Result<HashSet<Uuid>, Failure> {
+    let mut wanted: HashMap<&'static str, HashSet<Uuid>> = HashMap::new();
+    for one in read {
+        for (field, value) in one.values() {
+            let of = described(one.asked.kind.fields(), &field.name).map(|of| &of.is);
+            if let (Some(Type::Link { kind }), Some(id)) = (of, id_in(value)) {
+                wanted.entry(kind).or_default().insert(id);
+            }
+        }
+    }
+    let mut there = HashSet::new();
+    for (kind, ids) in wanted {
+        let ids: Vec<_> = ids.into_iter().collect();
+        let kind = find(kinds, kind).ok_or(Failure::Unavailable)?;
+        let loaded = kind.load(write.db(), workspace, &ids).await?;
+        there.extend(loaded.into_iter().map(|record| record.id));
+    }
+    Ok(there)
+}
+
+/// Hold everything that identifies somebody in this save, and say who has it.
+async fn holders(
+    write: &mut Write,
+    workspace: Uuid,
+    read: &[Read<'_>],
+) -> Result<HashMap<Identity, Option<(String, Uuid)>>, Failure> {
+    let (claims, free) = claim(write, workspace, read).await?;
+    let mut holders: HashMap<Identity, Option<(String, Uuid)>> =
+        claims.iter().map(|claim| (claim.clone(), None)).collect();
+    if free.len() == claims.len() {
+        return Ok(holders);
+    }
+    let (types, keys): (Vec<_>, Vec<_>) = claims.into_iter().unzip();
+    // Again a statement after the one that waited.
+    let rows = sqlx::query!(
+        "SELECT i.type, i.key, i.kind, i.record_id FROM identities i
+        JOIN unnest($2::text[], $3::text[]) AS asked (type, key)
+            ON i.type = asked.type AND i.key = asked.key
+        WHERE i.workspace_id = $1",
+        workspace,
+        &types,
+        &keys,
+    )
+    .fetch_all(write.db())
+    .await?;
+    for row in rows {
+        let identity = (row.r#type, row.key);
+        if !free.contains(&identity) {
+            holders.insert(identity, Some((row.kind, row.record_id)));
+        }
+    }
+    Ok(holders)
 }
 
 /// Hold everything that the save adds or takes away and that identifies somebody. What was free is
@@ -645,16 +826,21 @@ impl Found {
 async fn claim(
     write: &mut Write,
     workspace: Uuid,
-    asked: &[Asked],
+    read: &[Read<'_>],
 ) -> Result<(HashSet<Identity>, HashSet<Identity>), Failure> {
     let mut claims = HashMap::new();
-    for one in asked {
-        let identities = one.fields().filter_map(|field| identity(one.kind, field));
-        for claim in identities {
-            claims.entry(claim).or_insert((one.kind.name(), one.id));
+    for one in read {
+        if let Some(id) = one.asked.id {
+            for claim in one.identities() {
+                claims.entry(claim).or_insert((one.asked.kind.name(), id));
+            }
         }
     }
-    claims.retain(|_, (_, id)| id.is_some());
+    // Two people who add the first two contacts of a company get one company.
+    for one in read.iter().filter_map(|one| one.brings.as_ref()) {
+        let claim = ("domain".to_owned(), one.domain.clone());
+        claims.entry(claim).or_insert((one.kind.name(), one.id));
+    }
     if claims.is_empty() {
         return Ok((HashSet::new(), HashSet::new()));
     }
@@ -664,7 +850,7 @@ async fn claim(
         types.push(of.clone());
         keys.push(key.clone());
         kinds.push((*kind).to_owned());
-        ids.extend(*id);
+        ids.push(*id);
     }
     // An update that touches nothing still locks the row that is in the way.
     let free = sqlx::query!(
@@ -687,36 +873,46 @@ async fn claim(
     Ok((claims.into_keys().collect(), free))
 }
 
+/// One record while it is decided.
+struct Draft<'a> {
+    read: &'a Read<'a>,
+    id: Uuid,
+    version: i64,
+    before: Fields,
+    after: Fields,
+}
+
 /// What a save makes of one record.
-struct Done<'a> {
-    asked: &'a Asked,
+struct Done {
+    /// Its place in the save. What was brought along stands behind the others.
+    at: usize,
+    kind: &'static dyn Kind,
+    is_new: bool,
     /// As it is afterwards.
     record: Loaded,
     replaced: Vec<Replaced>,
 }
 
-impl Done<'_> {
-    const fn is_new(&self) -> bool {
-        matches!(self.asked.what, What::Add(_))
-    }
+/// What identifies a record of this kind, with the field and the text that says so.
+fn identities<'a>(
+    kind: &'static dyn Kind,
+    fields: &'a Fields,
+) -> impl Iterator<Item = (Identity, &'a Field, &'a Value)> {
+    let all = kind.fields();
+    fields.iter().filter_map(move |(field, value)| {
+        let identity = described(all, &field.name)?.identity(field, value)?;
+        Some((identity, field, value))
+    })
+}
 
-    fn changes(&self) -> bool {
-        self.is_new() || !self.replaced.is_empty()
-    }
-
-    fn title(&self) -> String {
-        self.asked.kind.title(&self.record.fields)
-    }
-
-    /// What identifies it now, with the field and the text that says so.
-    fn identities(&self) -> impl Iterator<Item = (Identity, &Field, &Value)> {
-        let fields = self.record.fields.iter();
-        fields.filter_map(|(field, value)| Some((identity(self.asked.kind, field)?, field, value)))
+impl Done {
+    const fn changes(&self) -> bool {
+        self.is_new || !self.replaced.is_empty()
     }
 
     fn answer(&self) -> SavedRecord {
         SavedRecord {
-            kind: self.asked.kind.name().to_owned(),
+            kind: self.kind.name().to_owned(),
             id: self.record.id,
             version: self.record.version,
             replaced: self.replaced.clone(),
@@ -725,71 +921,202 @@ impl Done<'_> {
 }
 
 /// The rules, without a database. Gives everything that does not fit, or what is left to write.
-fn decide<'a>(
-    asked: &'a [Asked],
+fn decide(
+    read: &[Read<'_>],
     found: &Found,
     mut problems: Vec<Problem>,
-) -> Result<Vec<Done<'a>>, Vec<Problem>> {
+) -> Result<Vec<Done>, Vec<Problem>> {
+    let mut drafts = drafts(read, found, &mut problems);
+    let mut holders = taken(found, &drafts, &mut problems);
+    let also = link(read.len(), found, &mut drafts, &mut holders);
+    missing(found, &drafts, &mut problems);
     let mut all = Vec::new();
-    for one in asked {
-        let nothing = Fields::new();
-        let (id, before, version) = match &one.what {
-            What::Add(_) => (one.id, &nothing, 0),
-            What::Edit(_) => {
-                let record = one.id.and_then(|id| found.records.get(&id));
-                let known = record.map(|record| (&record.fields, record.version));
-                let (fields, version) = known.unwrap_or((&nothing, 0));
-                (record.map(|record| record.id), fields, version)
-            }
-        };
-        let Some(id) = id else {
-            problems.push(one.problem(Reason::Missing));
-            continue;
-        };
-        if found.used.contains(&id) {
-            problems.push(one.problem(Reason::Used));
-        }
-        let mut after = match &one.what {
-            What::Add(fields) => fields.clone(),
-            What::Edit(edits) => {
-                let (after, changed) = compare(before, edits);
-                problems.extend(changed.into_iter().map(|edit| Problem {
-                    field: Some(edit.field.name.to_owned()),
-                    saw: edit.saw.clone(),
-                    want: edit.want.clone(),
-                    saved: before.get(&edit.field).cloned(),
-                    ..one.problem(Reason::Changed)
-                }));
-                after
-            }
-        };
-        let wrong = one.kind.settle(before, &mut after);
+    for mut one in drafts {
+        let Asked { at, kind, .. } = *one.read.asked;
+        let own = kind
+            .settle(&one.before, &mut one.after)
+            .into_iter()
+            .map(str::to_owned);
+        let mut wrong: Vec<_> = own.collect();
+        wrong.extend(settle(kind.fields(), &one.before, &mut one.after));
         problems.extend(wrong.into_iter().map(|field| Problem {
-            field: Some(field.to_owned()),
-            ..one.problem(Reason::Invalid)
+            field: Some(field),
+            ..one.read.asked.problem(Reason::Invalid)
         }));
-        let is_new = matches!(one.what, What::Add(_));
+        let is_new = one.read.asked.is_new();
         let replaced = if is_new {
             Vec::new()
         } else {
-            difference(before, &after)
+            difference(&one.before, &one.after)
         };
         all.push(Done {
-            asked: one,
+            at,
+            kind,
+            is_new,
             record: Loaded {
-                id,
-                version: version + i64::from(is_new || !replaced.is_empty()),
-                fields: after,
+                id: one.id,
+                version: one.version + i64::from(is_new || !replaced.is_empty()),
+                fields: one.after,
             },
             replaced,
         });
     }
-    taken(found, &all, &mut problems);
     if problems.is_empty() {
+        all.extend(also);
         Ok(all)
     } else {
         problems.sort_by_key(|problem| problem.at);
         Err(problems)
+    }
+}
+
+/// What each record says after its own edits. One that is not there is a problem.
+fn drafts<'a>(read: &'a [Read<'a>], found: &Found, problems: &mut Vec<Problem>) -> Vec<Draft<'a>> {
+    let mut drafts = Vec::new();
+    for one in read {
+        let asked = one.asked;
+        let (id, before, version) = if asked.is_new() {
+            (asked.id, Fields::new(), 0)
+        } else {
+            let record = asked.id.and_then(|id| found.records.get(&id));
+            let known = record.map(|record| (record.fields.clone(), record.version));
+            let (fields, version) = known.unwrap_or_default();
+            (record.map(|record| record.id), fields, version)
+        };
+        let Some(id) = id else {
+            problems.push(asked.problem(Reason::Missing));
+            continue;
+        };
+        if found.used.contains(&id) {
+            problems.push(asked.problem(Reason::Used));
+        }
+        let mut after = match &one.what {
+            What::Add(fields) => fields.clone(),
+            What::Edit(edits) => {
+                let (after, changed) = compare(&before, edits);
+                problems.extend(changed.into_iter().map(|edit| Problem {
+                    field: Some(edit.field.name.to_string()),
+                    saw: edit.saw.clone(),
+                    want: edit.want.clone(),
+                    saved: before.get(&edit.field).cloned(),
+                    ..asked.problem(Reason::Changed)
+                }));
+                after
+            }
+        };
+        join_domain(asked.kind.fields(), &before, &mut after);
+        drafts.push(Draft {
+            read: one,
+            id,
+            version,
+            before,
+            after,
+        });
+    }
+    drafts
+}
+
+/// The domain of another website joins those that the record has. The old one stays, because mail
+/// still comes from there.
+fn join_domain(all: &[Description], before: &Fields, after: &mut Fields) {
+    let page = all.iter().find(|one| matches!(one.is, Type::Website));
+    let domains = all.iter().find(|one| matches!(one.is, Type::Domain));
+    let Some((page, domains)) = page.zip(domains) else {
+        return;
+    };
+    let place = Field {
+        name: page.key.clone(),
+        key: String::new(),
+    };
+    let new = after
+        .get(&place)
+        .filter(|new| before.get(&place) != Some(new));
+    if let Some((key, written)) = new.and_then(|new| domain_of(&page.is, new)) {
+        let name = domains.key.clone();
+        after
+            .entry(Field { name, key })
+            .or_insert_with(|| written.into());
+    }
+}
+
+/// Link new records to whoever has their domain, and make those that nobody is yet.
+fn link(
+    places: usize,
+    found: &Found,
+    drafts: &mut [Draft<'_>],
+    holders: &mut HashMap<Identity, (String, Uuid)>,
+) -> Vec<Done> {
+    let mut also: Vec<Done> = Vec::new();
+    for draft in drafts {
+        let Some(brings) = &draft.read.brings else {
+            continue;
+        };
+        let domain = ("domain".to_owned(), brings.domain.clone());
+        let new = |also: &[Done]| {
+            let may = found.brought.contains(brings.kind.name());
+            let fields = brings.kind.brought(&brings.written, &draft.after);
+            let fields = fields.filter(|_| may).map(|mut fields| {
+                join_domain(brings.kind.fields(), &Fields::new(), &mut fields);
+                fields
+            });
+            fields.map(|fields| Done {
+                at: places + also.len(),
+                kind: brings.kind,
+                is_new: true,
+                record: Loaded {
+                    id: brings.id,
+                    version: 1,
+                    fields,
+                },
+                replaced: Vec::new(),
+            })
+        };
+        if !holders.contains_key(&domain)
+            && let Some(done) = new(&also)
+        {
+            holders.insert(domain.clone(), (brings.kind.name().to_owned(), brings.id));
+            also.push(done);
+        }
+        let holder = holders.get(&domain);
+        if let Some((_, id)) = holder.filter(|(kind, _)| kind == brings.kind.name()) {
+            let place = Field {
+                name: brings.field.name.clone(),
+                key: id.to_string(),
+            };
+            draft.after.insert(place, json!({ "id": id }));
+        }
+    }
+    also
+}
+
+/// Whatever a record names for the first time has to be there.
+fn missing(found: &Found, drafts: &[Draft<'_>], problems: &mut Vec<Problem>) {
+    let new = drafts.iter().filter(|one| one.read.asked.is_new());
+    let new: HashSet<_> = new
+        .map(|one| (one.read.asked.kind.name(), one.id))
+        .collect();
+    for draft in drafts {
+        let asked = draft.read.asked;
+        for (field, value) in draft.read.values() {
+            // What it takes away can be gone.
+            if draft.before.contains_key(field) || draft.after.get(field) != Some(value) {
+                continue;
+            }
+            let of = described(asked.kind.fields(), &field.name).map(|of| &of.is);
+            let there = match (of, id_in(value)) {
+                (Some(Type::Link { kind }), Some(id)) => {
+                    found.linked.contains(&id) || new.contains(&(kind, id))
+                }
+                _ => true,
+            };
+            if !there {
+                problems.push(Problem {
+                    field: Some(field.name.to_string()),
+                    want: Some(value.clone()),
+                    ..asked.problem(Reason::Missing)
+                });
+            }
+        }
     }
 }
 
@@ -818,7 +1145,7 @@ fn difference(before: &Fields, after: &Fields) -> Vec<Replaced> {
     let changed = fields.filter(|(_, before, after)| before != after);
     changed
         .map(|(field, before, after)| Replaced {
-            field: field.name.to_owned(),
+            field: field.name.to_string(),
             before: before.cloned(),
             after: after.cloned(),
         })
@@ -826,45 +1153,54 @@ fn difference(before: &Fields, after: &Fields) -> Vec<Replaced> {
 }
 
 /// What identifies somebody has one record at the end of the save. So an address can go from one
-/// record to another in one save, and two new records with the same one are refused.
-fn taken(found: &Found, all: &[Done<'_>], problems: &mut Vec<Problem>) {
+/// record to another in one save, and two new records with the same one are refused. Gives who has
+/// what then.
+fn taken(
+    found: &Found,
+    all: &[Draft<'_>],
+    problems: &mut Vec<Problem>,
+) -> HashMap<Identity, (String, Uuid)> {
     // A new record with an ID that was used is not the one that has it.
-    let saved = all
-        .iter()
-        .filter(|one| !found.used.contains(&one.record.id));
-    let saved: HashMap<_, _> = saved.map(|one| (one.record.id, one)).collect();
-    // Whoever has it keeps it, unless this save takes it away from them.
-    let keeps = |id: &Uuid, identity: &Identity| {
-        let one = saved.get(id);
-        one.is_none_or(|one| one.identities().any(|(own, ..)| own == *identity))
+    let saved = all.iter().filter(|one| !found.used.contains(&one.id));
+    let saved: HashMap<_, _> = saved.map(|one| (one.id, one)).collect();
+    let has = |one: &Draft<'_>, identity: &Identity| {
+        identities(one.read.asked.kind, &one.after).any(|(own, ..)| own == *identity)
     };
+    // Whoever has it keeps it, unless this save takes it away from them.
     let holders = found.holders.iter().filter_map(|(identity, holder)| {
-        let holder = holder.as_ref().filter(|(_, id)| keeps(id, identity));
-        Some((identity.clone(), holder?.clone()))
+        let holder = holder.as_ref();
+        let keeps = |id: &Uuid| saved.get(id).is_none_or(|one| has(one, identity));
+        Some((
+            identity.clone(),
+            holder.filter(|(_, id)| keeps(id))?.clone(),
+        ))
     });
     let mut holders: HashMap<Identity, (String, Uuid)> = holders.collect();
     for one in all {
-        for (identity, field, written) in one.identities() {
+        let asked = one.read.asked;
+        for (identity, field, written) in identities(asked.kind, &one.after) {
             if !found.holders.contains_key(&identity) {
                 continue;
             }
-            let own = || (one.asked.kind.name().to_owned(), one.record.id);
+            let own = || (asked.kind.name().to_owned(), one.id);
             let (kind, id) = holders.entry(identity).or_insert_with(own);
-            if *id == one.record.id {
+            if *id == one.id {
                 continue;
             }
+            let title = |one: &&Draft<'_>| one.read.asked.kind.title(&one.after);
             problems.push(Problem {
-                field: Some(field.name.to_owned()),
+                field: Some(field.name.to_string()),
                 want: Some(written.clone()),
                 has: Some(Holder {
                     kind: kind.clone(),
                     id: *id,
-                    name: saved.get(id).map_or_default(|one| one.title()),
+                    name: saved.get(id).map_or_default(title),
                 }),
-                ..one.asked.problem(Reason::Taken)
+                ..asked.problem(Reason::Taken)
             });
         }
     }
+    holders
 }
 
 /// Say the names of the records that are in the way.
@@ -904,11 +1240,11 @@ async fn store(
     workspace: Uuid,
     kinds: Kinds,
     found: &Found,
-    done: &[Done<'_>],
+    done: &[Done],
 ) -> Result<(), Failure> {
     for kind in kinds {
         let changed = done.iter().filter(|one| one.changes());
-        let changed = changed.filter(|one| one.asked.kind.name() == kind.name());
+        let changed = changed.filter(|one| one.kind.name() == kind.name());
         let mut records: Vec<_> = changed.map(|one| &one.record).collect();
         records.sort_by_key(|record| record.id);
         if !records.is_empty() {
@@ -923,12 +1259,12 @@ async fn store(
     let (mut types, mut keys, mut written) = (Vec::new(), Vec::new(), Vec::new());
     let (mut names, mut ids) = (Vec::new(), Vec::new());
     for one in done {
-        for (identity, _, value) in one.identities() {
+        for (identity, _, value) in identities(one.kind, &one.record.fields) {
             if left.remove(&identity) {
                 types.push(identity.0);
                 keys.push(identity.1);
                 written.push(value.as_str().unwrap_or_default().to_owned());
-                names.push(one.asked.kind.name().to_owned());
+                names.push(one.kind.name().to_owned());
                 ids.push(one.record.id);
             }
         }
@@ -966,7 +1302,7 @@ async fn record(
     mut write: Write,
     actor: &Actor,
     (operation, request): &(&str, Vec<u8>),
-    done: &[Done<'_>],
+    done: &[Done],
 ) -> Result<(i64, Uuid), Failure> {
     // Every other save of this workspace waits from here on, so nothing slow may follow.
     let revision = sqlx::query_scalar!(
@@ -979,13 +1315,13 @@ async fn record(
     let (mut places, mut kinds, mut ids) = (Vec::new(), Vec::new(), Vec::new());
     let (mut versions, mut whats, mut fields) = (Vec::new(), Vec::new(), Vec::new());
     for one in done.iter().filter(|one| one.changes()) {
-        places.push(i32::try_from(one.asked.at).map_err(|_| Failure::InvalidRequest)?);
-        kinds.push(one.asked.kind.name().to_owned());
+        places.push(i32::try_from(one.at).map_err(|_| Failure::InvalidRequest)?);
+        kinds.push(one.kind.name().to_owned());
         ids.push(one.record.id);
         versions.push(one.record.version);
-        whats.push(if one.is_new() { "added" } else { "edited" }.to_owned());
+        whats.push(if one.is_new { "added" } else { "edited" }.to_owned());
         let replaced = serde_json::to_value(&one.replaced).map_err(|_| Failure::Unavailable)?;
-        fields.push((!one.is_new()).then_some(replaced));
+        fields.push((!one.is_new).then_some(replaced));
     }
     // A statement after the one that waited, so it sees the last change of the same agent. Two of
     // its calls at once are then in one run.

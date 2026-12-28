@@ -1,0 +1,443 @@
+//! What a field is. There is one description for each, whoever made it, and its type decides how a
+//! value is read, checked, compared and told. `docs/adr/0021-fields-and-values.md` says why.
+use std::borrow::Cow;
+
+use serde_json::{Value, json};
+use url::Host;
+use uuid::Uuid;
+
+use super::domains;
+use super::kind::{Field, Fields, Invalid};
+use crate::accounts::valid_email;
+use crate::platform::id;
+
+/// What a record is called has at most so many characters, and so has a job title.
+pub(crate) const LONGEST_NAME: usize = 200;
+const LONGEST_ADDRESS: usize = 1000;
+
+#[derive(Clone, Debug)]
+pub(crate) struct Description {
+    /// Such as `first_name`. It never changes.
+    pub(crate) key: Cow<'static, str>,
+    /// What people call it.
+    pub(crate) name: Cow<'static, str>,
+    pub(crate) is: Type,
+    /// How many values it can have. None for one, which is then no list.
+    pub(crate) most: Option<usize>,
+    /// It always says something.
+    pub(crate) needed: bool,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum Type {
+    Text {
+        longest: usize,
+    },
+    Email,
+    /// A web domain that identifies whoever has it. Some identify nobody.
+    Domain,
+    /// The address of a page. Its domain joins the domains of the record.
+    Website,
+    /// Another record of this kind, with what somebody is there: `{"id", "job_title"}`.
+    Link {
+        kind: &'static str,
+    },
+    /// The one of the values of that field that counts first.
+    MainOf(&'static str),
+}
+
+/// A value as it is stored, and what it is found by among several.
+struct Read {
+    key: String,
+    value: Value,
+}
+
+impl Description {
+    pub(crate) const fn new(key: &'static str, name: &'static str, is: Type) -> Self {
+        Self {
+            key: Cow::Borrowed(key),
+            name: Cow::Borrowed(name),
+            is,
+            most: None,
+            needed: false,
+        }
+    }
+
+    pub(crate) const fn several(mut self, most: usize) -> Self {
+        self.most = Some(most);
+        self
+    }
+
+    pub(crate) const fn needed(mut self) -> Self {
+        self.needed = true;
+        self
+    }
+
+    fn field(&self, key: String) -> Field {
+        Field {
+            name: self.key.clone(),
+            key: if self.most.is_some() {
+                key
+            } else {
+                String::new()
+            },
+        }
+    }
+
+    /// Which field a value is about, and the value as it will be stored. None if it says nothing.
+    pub(super) fn read(
+        &self,
+        all: &[Self],
+        value: &Value,
+    ) -> Result<(Field, Option<Value>), Invalid> {
+        match self.is.read(all, value)? {
+            Some(Read { key, value }) => Ok((self.field(key), Some(value))),
+            // Without a value nobody can tell which one it is.
+            None if self.most.is_some() => Err(Invalid),
+            None => Ok((self.field(String::new()), None)),
+        }
+    }
+
+    /// The key of the value that this one names, if this is a main one.
+    pub(super) fn key_of_main(&self, all: &[Self], value: &Value) -> Option<String> {
+        let Type::MainOf(_) = self.is else {
+            return None;
+        };
+        Some(self.is.read(all, value).ok()??.key)
+    }
+
+    /// What this value identifies its record by: the type in `identities` and the key there.
+    pub(super) fn identity(&self, field: &Field, value: &Value) -> Option<(String, String)> {
+        let of = match self.is {
+            Type::Email => "email",
+            Type::Domain => "domain",
+            _ => return None,
+        };
+        let key = if field.repeats() {
+            field.key.clone()
+        } else {
+            self.is.read(&[], value).ok()??.key
+        };
+        Some((of.to_owned(), key))
+    }
+}
+
+/// The description with this key.
+pub(super) fn find<'a>(all: &'a [Description], key: &str) -> Option<&'a Description> {
+    all.iter().find(|one| one.key == key)
+}
+
+/// The domain that a website or an email address stands for, with its key and as somebody typed
+/// it. None if it identifies nobody.
+pub(super) fn domain_of(is: &Type, value: &Value) -> Option<(String, String)> {
+    let typed = value.as_str()?;
+    let host = match is {
+        Type::Email => typed.rsplit_once('@')?.1,
+        Type::Website => typed,
+        _ => return None,
+    };
+    let (key, written) = domains::read(host)?;
+    domains::why_shared(&key)
+        .is_none()
+        .then_some((key, written))
+}
+
+/// A text without the space around it. None if it is empty.
+fn text(value: &Value, longest: usize) -> Result<Option<&str>, Invalid> {
+    let text = match value {
+        Value::Null => return Ok(None),
+        value => value.as_str().ok_or(Invalid)?.trim(),
+    };
+    if text.chars().any(char::is_control) || text.chars().count() > longest {
+        return Err(Invalid);
+    }
+    Ok(Some(text).filter(|text| !text.is_empty()))
+}
+
+/// How an email address is compared: without capital letters, and with its domain in the one
+/// spelling that the network uses. Dots and what follows a `+` do count.
+fn email_key(written: &str) -> Option<String> {
+    let (person, domain) = written.rsplit_once('@')?;
+    let Host::Domain(domain) = Host::parse(domain).ok()? else {
+        return None;
+    };
+    let key = format!("{person}@{domain}").to_ascii_lowercase();
+    valid_email(&key).then_some(key)
+}
+
+/// The record that a link leads to, and what somebody is there.
+fn link(value: &Value) -> Result<Option<Read>, Invalid> {
+    let (to, title) = match value {
+        Value::Null => return Ok(None),
+        Value::String(_) => (value, None),
+        Value::Object(parts) => {
+            let known = |part: &String| part == "id" || part == "job_title";
+            if !parts.keys().all(known) {
+                return Err(Invalid);
+            }
+            let title = parts.get("job_title").unwrap_or(&Value::Null);
+            (parts.get("id").ok_or(Invalid)?, text(title, LONGEST_NAME)?)
+        }
+        _ => return Err(Invalid),
+    };
+    let to = to.as_str().and_then(id).ok_or(Invalid)?;
+    let mut value = json!({ "id": to });
+    if let Some(title) = title {
+        value["job_title"] = title.into();
+    }
+    Ok(Some(Read {
+        key: to.to_string(),
+        value,
+    }))
+}
+
+impl Type {
+    fn read(&self, all: &[Description], value: &Value) -> Result<Option<Read>, Invalid> {
+        let typed = |longest, key: fn(&str) -> Option<String>| {
+            let text = text(value, longest)?;
+            let read = |text: &str| {
+                Ok(Read {
+                    key: key(text).ok_or(Invalid)?,
+                    value: text.into(),
+                })
+            };
+            text.map(read).transpose()
+        };
+        match self {
+            Self::Text { longest } => typed(*longest, |_| Some(String::new())),
+            Self::Email => typed(LONGEST_ADDRESS, email_key),
+            Self::Domain => {
+                let Some(text) = text(value, LONGEST_ADDRESS)? else {
+                    return Ok(None);
+                };
+                let (key, written) = domains::read(text).ok_or(Invalid)?;
+                if domains::why_shared(&key).is_some() {
+                    return Err(Invalid);
+                }
+                Ok(Some(Read {
+                    key,
+                    value: written.into(),
+                }))
+            }
+            Self::Website => typed(LONGEST_ADDRESS, |text| {
+                domains::read(text).map(|(key, _)| key)
+            }),
+            Self::Link { .. } => link(value),
+            Self::MainOf(of) => {
+                let of = find(all, of).ok_or(Invalid)?;
+                let read = of.is.read(all, value)?;
+                Ok(read.map(|one| Read {
+                    value: of.is.called(&one.value),
+                    ..one
+                }))
+            }
+        }
+    }
+
+    /// How a main one names this value.
+    pub(super) fn called(&self, value: &Value) -> Value {
+        match self {
+            Self::Link { .. } => value["id"].clone(),
+            _ => value.clone(),
+        }
+    }
+}
+
+/// Apply the rules that hold for every kind, after a change. `before` is empty for a new record.
+/// Names the fields that do not fit.
+pub(super) fn settle(all: &[Description], before: &Fields, after: &mut Fields) -> Vec<String> {
+    let mut wrong = Vec::new();
+    for one in all {
+        let count = after.keys().filter(|field| field.name == one.key).count();
+        if one.most.is_some_and(|most| count > most) || (one.needed && count == 0) {
+            wrong.push(one.key.clone().into_owned());
+        }
+        if let Type::MainOf(of) = one.is
+            && let Some(of) = find(all, of)
+            && !keep_main(all, one, of, before, after)
+        {
+            wrong.push(one.key.clone().into_owned());
+        }
+    }
+    wrong
+}
+
+/// Whoever has one of these always has a main one. Gives false if somebody chose one that the
+/// record does not have.
+fn keep_main(
+    all: &[Description],
+    main: &Description,
+    of: &Description,
+    before: &Fields,
+    after: &mut Fields,
+) -> bool {
+    let place = main.field(String::new());
+    let chosen = after.get(&place);
+    // Another spelling of one that it has means that one.
+    let read = chosen.and_then(|chosen| of.read(all, chosen).ok());
+    let known = read.and_then(|(field, _)| after.get(&field));
+    let fits = known.is_some() || chosen.is_none() || chosen == before.get(&place);
+    // Whoever removes the main one leaves it to us which is next.
+    let next = || after.iter().find(|(field, _)| field.name == of.key);
+    let known = known.or_else(|| next().map(|(_, value)| value));
+    match known.map(|value| of.is.called(value)) {
+        Some(value) => after.insert(place, value),
+        None => after.remove(&place),
+    };
+    fits
+}
+
+/// The ID in a value that is one, or in a link.
+pub(super) fn id_in(value: &Value) -> Option<Uuid> {
+    value.as_str().or_else(|| value["id"].as_str()).and_then(id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NAME: Field = Field::once("name");
+    const MAIN: Field = Field::once("main_email");
+    const ALL: &[Description] = &[
+        Description::new("name", "Name", Type::Text { longest: 5 }).needed(),
+        Description::new("emails", "Addresses", Type::Email).several(3),
+        Description::new("main_email", "Main address", Type::MainOf("emails")),
+        Description::new("places", "Places", Type::Link { kind: "place" }).several(3),
+        Description::new("main_place", "Main place", Type::MainOf("places")),
+        Description::new("website", "Website", Type::Website),
+        Description::new("domains", "Domains", Type::Domain).several(3),
+    ];
+    const HERE: &str = "00000000-0000-4000-8000-000000000001";
+
+    fn read(field: &str, value: impl Into<Value>) -> Result<(String, Option<Value>), Invalid> {
+        let read = find(ALL, field).unwrap().read(ALL, &value.into())?;
+        Ok((read.0.key, read.1))
+    }
+
+    /// A record with these values.
+    fn has(given: &[(&str, Value)]) -> Fields {
+        let all = given.iter().map(|(field, value)| {
+            let (field, value) = find(ALL, field).unwrap().read(ALL, value).unwrap();
+            (field, value.unwrap())
+        });
+        all.chain([(NAME, "Nora".into())]).collect()
+    }
+
+    #[test]
+    fn an_address_is_the_same_however_it_is_written() {
+        for (written, key) in [
+            ("Nora@Lind.Example", "nora@lind.example"),
+            (" nora@lind.example ", "nora@lind.example"),
+            ("info@PŘÍKLAD.example", "info@xn--pklad-zsa96e.example"),
+            (
+                "info@xn--pklad-zsa96e.example",
+                "info@xn--pklad-zsa96e.example",
+            ),
+            // These can be two people.
+            ("no.ra+crm@lind.example", "no.ra+crm@lind.example"),
+        ] {
+            let expected = (key.to_owned(), Some(written.trim().into()));
+            assert_eq!(read("emails", written), Ok(expected));
+        }
+        for wrong in [
+            "",
+            "nora",
+            "nora@",
+            "@lind.example",
+            "a b@lind.example",
+            "nora@127.0.0.1",
+        ] {
+            assert_eq!(read("emails", wrong), Err(Invalid), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_text_is_kept_without_the_space_around_it() {
+        let once = |value: Option<&str>| Ok((String::new(), value.map(Value::from)));
+        assert_eq!(read("name", " Nora "), once(Some("Nora")));
+        assert_eq!(read("name", "  "), once(None));
+        for wrong in ["Li\nnd".into(), 38.into(), "Noraly".into()] {
+            let wrong: Value = wrong;
+            assert_eq!(read("name", wrong.clone()), Err(Invalid), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_link_is_found_by_where_it_leads() {
+        let title = json!({ "id": HERE, "job_title": " Adviser " });
+        let expected = json!({ "id": HERE, "job_title": "Adviser" });
+        assert_eq!(read("places", title), Ok((HERE.to_owned(), Some(expected))));
+        for same in [HERE.into(), json!({ "id": HERE, "job_title": null })] {
+            let expected = json!({ "id": HERE });
+            assert_eq!(read("places", same), Ok((HERE.to_owned(), Some(expected))));
+        }
+        for wrong in [
+            json!({ "job_title": "Adviser" }),
+            json!({ "id": HERE, "title": "Adviser" }),
+            json!("Berg"),
+        ] {
+            assert_eq!(read("places", wrong.clone()), Err(Invalid), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_host_that_many_share_is_a_website_and_no_domain() {
+        let page = "https://www.facebook.com/northwind";
+        assert_eq!(read("website", page).unwrap().1, Some(page.into()));
+        assert_eq!(domain_of(&Type::Website, &page.into()), None);
+        assert_eq!(read("domains", "facebook.com"), Err(Invalid));
+        let own = domain_of(&Type::Website, &"https://Northwind.example/en".into());
+        let northwind = "northwind.example".to_owned();
+        assert_eq!(own, Some((northwind.clone(), northwind)));
+        assert_eq!(domain_of(&Type::Email, &"nora@gmail.com".into()), None);
+    }
+
+    #[test]
+    fn whoever_has_several_always_has_a_main_one() {
+        let emails = |all: &[&str], main: Option<&str>| {
+            let all = all.iter().map(|one| ("emails", Value::from(*one)));
+            let main = main.map(|main| ("main_email", main.into()));
+            has(&all.chain(main).collect::<Vec<_>>())
+        };
+        let (a, b, c) = ("a@x.example", "b@x.example", "c@x.example");
+        for (before, after, expected) in [
+            // The first one becomes it.
+            (emails(&[], None), emails(&[a], None), Some(a)),
+            // It stays while others come and go.
+            (emails(&[b], Some(b)), emails(&[a, b], Some(b)), Some(b)),
+            // It was removed, and the next one takes its place.
+            (emails(&[b, c], Some(b)), emails(&[c], Some(b)), Some(c)),
+            (emails(&[b], Some(b)), emails(&[], Some(b)), None),
+            // It is shown as somebody typed it.
+            (
+                emails(&[], None),
+                emails(&["B@x.example"], Some("b@X.example")),
+                Some("B@x.example"),
+            ),
+        ] {
+            let mut settled = after.clone();
+            assert_eq!(settle(ALL, &before, &mut settled), [""; 0], "{after:?}");
+            let main = settled.get(&MAIN).and_then(Value::as_str);
+            assert_eq!(main, expected, "{after:?}");
+        }
+        let mut stranger = emails(&[a], Some("z@x.example"));
+        let wrong = settle(ALL, &emails(&[], None), &mut stranger);
+        assert_eq!(wrong, ["main_email"]);
+        // A main link is only the ID.
+        let mut linked = has(&[("places", json!({ "id": HERE, "job_title": "Adviser" }))]);
+        assert_eq!(settle(ALL, &Fields::new(), &mut linked), [""; 0]);
+        assert_eq!(linked[&Field::once("main_place")], HERE);
+    }
+
+    #[test]
+    fn a_field_has_its_limit_and_can_be_needed() {
+        let many = |count: usize| {
+            let all = (0..count).map(|at| ("emails", format!("{at}@x.example").into()));
+            has(&all.collect::<Vec<_>>())
+        };
+        assert_eq!(settle(ALL, &Fields::new(), &mut many(3)), [""; 0]);
+        assert_eq!(settle(ALL, &Fields::new(), &mut many(4)), ["emails"]);
+        let wrong = settle(ALL, &Fields::new(), &mut Fields::new());
+        assert_eq!(wrong, ["name"]);
+    }
+}

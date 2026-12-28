@@ -1,16 +1,20 @@
-//! What one kind of record brings along: its fields and their rules, and the SQL of its own table.
-//! `src/crm/contacts.rs` is the example to copy.
+//! What one kind of record brings along: its fields, the rules between them and the SQL of its own
+//! tables. `src/crm/contacts.rs` is the example to copy.
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::pin::Pin;
 
-use serde_json::Value;
+use serde::Deserialize;
+use serde_json::{Map, Value};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::cursor::Cursor;
-use crate::platform::{Database, Failure, WorkspaceContext, digest};
+use super::field::{Description, Type, find as described};
+use crate::platform::Failure;
 
-/// Every kind that this server has, in the order in which their records are locked.
+/// Every kind that this server has, in the order in which their records are locked. One that
+/// others link to stands before them.
 pub(crate) type Kinds = &'static [&'static dyn Kind];
 
 pub(crate) type Pending<'a, T> = Pin<Box<dyn Future<Output = Result<T, Failure>> + Send + 'a>>;
@@ -18,7 +22,7 @@ pub(crate) type Pending<'a, T> = Pin<Box<dyn Future<Output = Result<T, Failure>>
 /// One thing that a record says.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Field {
-    pub(crate) name: &'static str,
+    pub(crate) name: Cow<'static, str>,
     /// Which one, for a field that a record has several of, such as an address. Each is changed by
     /// itself and found by this. Empty for a field that it has once.
     pub(crate) key: String,
@@ -27,13 +31,9 @@ pub(crate) struct Field {
 impl Field {
     pub(crate) const fn once(name: &'static str) -> Self {
         Self {
-            name,
+            name: Cow::Borrowed(name),
             key: String::new(),
         }
-    }
-
-    pub(crate) const fn one_of(name: &'static str, key: String) -> Self {
-        Self { name, key }
     }
 
     /// Whether a record can have several of it.
@@ -44,6 +44,14 @@ impl Field {
 
 /// Everything that a record says. What it does not say is not in it.
 pub(crate) type Fields = BTreeMap<Field, Value>;
+
+/// The text in a field that a record has once. Empty if it says nothing.
+pub(crate) fn said<'a>(fields: &'a Fields, field: &Field) -> &'a str {
+    fields
+        .get(field)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+}
 
 /// A value that this field cannot have, or a field that the kind does not have.
 #[derive(Debug, PartialEq, Eq)]
@@ -58,42 +66,90 @@ pub(crate) struct Loaded {
     pub(crate) fields: Fields,
 }
 
-/// Some rows of a list, and the revision of the records at that moment.
+/// A record as the function of its kind in the migration gives it. Several values of one field are
+/// a list of keys with their values, and a main one is the key of its value.
+#[derive(Debug, Deserialize)]
+pub(crate) struct Row {
+    id: Uuid,
+    version: i64,
+    fields: Map<String, Value>,
+}
+
+impl Row {
+    /// `fields` are those of its kind.
+    pub(crate) fn loaded(self, fields: &[Description]) -> Loaded {
+        let (mut all, mut mains) = (Fields::new(), Vec::new());
+        for (name, value) in self.fields {
+            let of = described(fields, &name).map(|one| &one.is);
+            match (of, value) {
+                (Some(Type::MainOf(of)), key) => mains.push((name, *of, key)),
+                (_, Value::Array(several)) => {
+                    all.extend(several.into_iter().filter_map(|mut one| {
+                        let key = one[0].as_str()?.to_owned();
+                        let name = name.clone().into();
+                        Some((Field { name, key }, one[1].take()))
+                    }));
+                }
+                (_, value) => {
+                    let (name, key) = (name.into(), String::new());
+                    all.insert(Field { name, key }, value);
+                }
+            }
+        }
+        for (name, of, key) in mains {
+            let key = key.as_str().unwrap_or_default().to_owned();
+            let place = Field {
+                name: of.into(),
+                key,
+            };
+            let main = all.get(&place).zip(described(fields, of));
+            if let Some(value) = main.map(|(value, of)| of.is.called(value)) {
+                let (name, key) = (name.into(), String::new());
+                all.insert(Field { name, key }, value);
+            }
+        }
+        Loaded {
+            id: self.id,
+            version: self.version,
+            fields: all,
+        }
+    }
+}
+
+impl Loaded {
+    /// The columns of its table, for `jsonb_to_recordset`. What it has several of is not in it.
+    pub(crate) fn columns(&self, fields: &[Description]) -> Value {
+        let mut row = Map::new();
+        row.insert("id".to_owned(), self.id.to_string().into());
+        row.insert("version".to_owned(), self.version.into());
+        for (field, value) in self.fields.iter().filter(|(field, _)| !field.repeats()) {
+            let of = described(fields, &field.name);
+            let main = of.and_then(|of| of.key_of_main(fields, value));
+            row.insert(
+                field.name.to_string(),
+                main.map_or_else(|| value.clone(), Into::into),
+            );
+        }
+        row.into()
+    }
+}
+
+/// Some rows of a list.
 pub(crate) struct Listed<T> {
-    pub(crate) revision: i64,
-    pub(crate) mark: String,
     pub(crate) rows: Vec<T>,
     /// Where the next ones begin. None after the last.
     pub(crate) next: Option<Cursor>,
-}
-
-/// Whoever reads a list. The statement that makes it asks `record_reader` who they are.
-pub(crate) struct Reader<'a> {
-    pub(crate) token: Vec<u8>,
-    pub(crate) workspace: &'a WorkspaceContext,
-}
-
-impl<'a> Reader<'a> {
-    pub(crate) fn new(workspace: &'a WorkspaceContext, token: &str) -> Self {
-        Self {
-            token: digest(token),
-            workspace,
-        }
-    }
 }
 
 pub(crate) trait Kind: Sync {
     /// Such as `contact`.
     fn name(&self) -> &'static str;
 
-    /// The fields whose values belong to one record only, each with its type in `identities`.
-    fn identities(&self) -> &'static [(&'static str, &'static str)];
+    /// Its fields, in the order in which people read them.
+    fn fields(&self) -> &'static [Description];
 
-    /// Which field this is, and the value as it will be stored. None if the value says nothing.
-    fn read(&self, field: &str, value: &Value) -> Result<(Field, Option<Value>), Invalid>;
-
-    /// Apply the rules that concern several fields, after a change. `before` is empty for a new
-    /// record. Names the fields that do not fit.
+    /// Apply the rules that only this kind has, after a change and before those of `field.rs`.
+    /// `before` is empty for a new record. Names the fields that do not fit.
     fn settle(&self, before: &Fields, after: &mut Fields) -> Vec<&'static str>;
 
     /// What a record is called.
@@ -116,8 +172,8 @@ pub(crate) trait Kind: Sync {
         ids: &'a [Uuid],
     ) -> Pending<'a, Vec<Loaded>>;
 
-    /// Write these records, sorted by ID. The one with version 1 is new. The engine writes
-    /// `identities` itself.
+    /// Write these records and where they link to, sorted by ID. The one with version 1 is new.
+    /// The engine writes `identities` itself.
     fn write<'a>(
         &'a self,
         db: &'a mut PgConnection,
@@ -128,8 +184,8 @@ pub(crate) trait Kind: Sync {
     /// The rows after `from`, and how many records there are in all.
     fn list<'a>(
         &'a self,
-        db: &'a Database,
-        reader: &'a Reader<'a>,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
         from: Option<&'a Cursor>,
         limit: i64,
     ) -> Pending<'a, (Listed<Loaded>, i64)>;
@@ -137,11 +193,22 @@ pub(crate) trait Kind: Sync {
     /// The same list with nothing but the IDs.
     fn ids<'a>(
         &'a self,
-        db: &'a Database,
-        reader: &'a Reader<'a>,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
         from: Option<&'a Cursor>,
         limit: i64,
     ) -> Pending<'a, Listed<Uuid>>;
+
+    /// What a new record of this kind says that somebody brings along, because their email address
+    /// has this domain, which the engine adds. `by` is what they say themselves. None for a kind that nobody brings along.
+    fn brought(&self, _domain: &str, _by: &Fields) -> Option<Fields> {
+        None
+    }
+
+    /// Whether this workspace wants that.
+    fn is_brought<'a>(&'a self, _db: &'a mut PgConnection, _workspace: Uuid) -> Pending<'a, bool> {
+        Box::pin(async { Ok(false) })
+    }
 }
 
 /// The kind with this name.

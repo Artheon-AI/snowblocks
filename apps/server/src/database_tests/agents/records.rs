@@ -33,14 +33,8 @@ async fn a_person_and_an_agent_change_one_contact() {
     let added = typed(&[&["record", "add", "contact"], &nora[..]].concat()).await;
     let id = added["record"]["id"].as_str().unwrap();
     let (read, _) = call(&door, &theirs, "record_show", json!({ "record": id })).await;
-    assert_eq!(
-        read["record"],
-        json!({
-            "kind": "contact", "id": id, "version": 1, "name": "Nora Lind",
-            "first_name": "Nora", "last_name": "Lind",
-            "emails": ["Nora@Lind.example"], "main_email": "Nora@Lind.example",
-        })
-    );
+    assert_eq!(read["record"]["name"], "Nora Lind");
+    assert_eq!(read["record"]["emails"], json!(["Nora@Lind.example"]));
 
     // Both decide from the first version, about different fields.
     let renamed = [

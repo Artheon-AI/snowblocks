@@ -1,0 +1,202 @@
+//! Companies: where the contacts work. `docs/adr/0021-fields-and-values.md` says what a company
+//! has, and `docs/adr/0020-who-somebody-is.md` how it is found.
+use serde_json::Value;
+use sqlx::PgConnection;
+use sqlx::types::Json;
+use uuid::Uuid;
+
+use super::{page, start};
+use crate::records::{
+    Cursor, Description, Field, Fields, Kind, LONGEST_NAME, Listed, Loaded, Pending, Row, Type,
+    name_of_domain, said,
+};
+
+const NAME: Field = Field::once("name");
+const WEBSITE: Field = Field::once("website");
+const DOMAINS: &str = "domains";
+const EMAILS: &str = "emails";
+/// The most values of a field that has several.
+const MOST: usize = 20;
+
+const FIELDS: &[Description] = &[
+    Description::new(
+        "name",
+        "Name",
+        Type::Text {
+            longest: LONGEST_NAME,
+        },
+    )
+    .needed(),
+    Description::new("website", "Website", Type::Website),
+    Description::new(DOMAINS, "Domains", Type::Domain).several(MOST),
+    Description::new(EMAILS, "Email addresses", Type::Email).several(MOST),
+];
+
+pub(super) struct Companies;
+
+impl Kind for Companies {
+    fn name(&self) -> &'static str {
+        "company"
+    }
+
+    fn fields(&self) -> &'static [Description] {
+        FIELDS
+    }
+
+    /// Somebody who has only the website gets the name in it.
+    fn settle(&self, before: &Fields, after: &mut Fields) -> Vec<&'static str> {
+        let mut domains = after.iter().filter(|(field, _)| field.name == DOMAINS);
+        let domain = domains.find_map(|(_, domain)| domain.as_str());
+        let name = domain.filter(|_| before.is_empty() && !after.contains_key(&NAME));
+        if let Some(name) = name.map(name_of_domain) {
+            after.insert(NAME, name.into());
+        }
+        Vec::new()
+    }
+
+    fn title(&self, fields: &Fields) -> String {
+        said(fields, &NAME).to_owned()
+    }
+
+    fn lock<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        ids: &'a [Uuid],
+    ) -> Pending<'a, ()> {
+        Box::pin(async move {
+            sqlx::query!(
+                "SELECT id FROM companies WHERE workspace_id = $1 AND id = ANY($2)
+                ORDER BY id FOR NO KEY UPDATE",
+                workspace,
+                ids,
+            )
+            .fetch_all(db)
+            .await?;
+            Ok(())
+        })
+    }
+
+    fn load<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        ids: &'a [Uuid],
+    ) -> Pending<'a, Vec<Loaded>> {
+        Box::pin(async move {
+            let rows = sqlx::query_scalar!(
+                r#"SELECT company_row(c) AS "row!: Json<Row>" FROM companies c
+                WHERE c.workspace_id = $1 AND c.id = ANY($2)"#,
+                workspace,
+                ids,
+            )
+            .fetch_all(db)
+            .await?;
+            Ok(rows
+                .into_iter()
+                .map(|Json(row)| row.loaded(FIELDS))
+                .collect())
+        })
+    }
+
+    fn write<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        records: &'a [&'a Loaded],
+    ) -> Pending<'a, ()> {
+        Box::pin(async move {
+            let rows: Value = records.iter().map(|one| one.columns(FIELDS)).collect();
+            sqlx::query!(
+                "WITH given AS (SELECT * FROM jsonb_to_recordset($2)
+                        AS g (id uuid, version bigint, name text, website text)),
+                    changed AS (UPDATE companies c SET version = g.version, name = g.name,
+                        website = g.website
+                    FROM given g WHERE c.workspace_id = $1 AND c.id = g.id AND g.version > 1)
+                INSERT INTO companies (workspace_id, id, version, name, website)
+                SELECT $1, g.id, g.version, g.name, g.website
+                FROM given g WHERE g.version = 1 ORDER BY g.id",
+                workspace,
+                rows,
+            )
+            .execute(db)
+            .await?;
+            Ok(())
+        })
+    }
+
+    fn list<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        from: Option<&'a Cursor>,
+        limit: i64,
+    ) -> Pending<'a, (Listed<Loaded>, i64)> {
+        Box::pin(async move {
+            let (name, id) = start(from)?;
+            let found = sqlx::query!(
+                r#"SELECT (SELECT count(*) FROM companies c WHERE c.workspace_id = $1) AS "count!",
+                    ARRAY(SELECT company_row(c) FROM companies c
+                        WHERE c.workspace_id = $1 AND (c.name, c.id) > ($2, $3)
+                        ORDER BY c.name, c.id LIMIT $4) AS "rows!: Vec<Json<Row>>""#,
+                workspace,
+                name,
+                id,
+                limit + 1,
+            )
+            .fetch_one(db)
+            .await?;
+            let rows = found.rows.into_iter().map(|Json(row)| row.loaded(FIELDS));
+            let last = |last: &Loaded| (self.title(&last.fields), last.id);
+            Ok((page(rows.collect(), limit, last), found.count))
+        })
+    }
+
+    fn ids<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        from: Option<&'a Cursor>,
+        limit: i64,
+    ) -> Pending<'a, Listed<Uuid>> {
+        Box::pin(async move {
+            let (name, id) = start(from)?;
+            let rows = sqlx::query!(
+                r#"SELECT c.id, c.name AS "name!" FROM companies c
+                WHERE c.workspace_id = $1 AND (c.name, c.id) > ($2, $3)
+                ORDER BY c.name, c.id LIMIT $4"#,
+                workspace,
+                name,
+                id,
+                limit + 1,
+            )
+            .fetch_all(db)
+            .await?;
+            let listed = page(rows, limit, |last| (last.name.clone(), last.id));
+            Ok(Listed {
+                rows: listed.rows.into_iter().map(|row| row.id).collect(),
+                next: listed.next,
+            })
+        })
+    }
+
+    fn brought(&self, domain: &str, _by: &Fields) -> Option<Fields> {
+        Some(Fields::from([
+            (NAME, name_of_domain(domain).into()),
+            (WEBSITE, domain.into()),
+        ]))
+    }
+
+    fn is_brought<'a>(&'a self, db: &'a mut PgConnection, workspace: Uuid) -> Pending<'a, bool> {
+        Box::pin(async move {
+            let off = sqlx::query_scalar!(
+                r#"SELECT EXISTS (SELECT FROM crm_settings
+                    WHERE workspace_id = $1 AND NOT creates_companies) AS "off!""#,
+                workspace,
+            )
+            .fetch_one(db)
+            .await?;
+            Ok(!off)
+        })
+    }
+}

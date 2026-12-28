@@ -2276,6 +2276,8 @@ export interface components {
         RecordHistory: {
             /** @description The newest first. Empty for a record that was never here. */
             entries: components["schemas"]["HistoryEntry"][];
+            /** @description The records that those changes linked it to or took away from it, as they are now. */
+            linked: components["schemas"]["Record"][];
             /** @description Where to go on. None after the first change. */
             next?: string | null;
         };
@@ -2294,6 +2296,8 @@ export interface components {
              * @description How many records the whole list has.
              */
             count: number;
+            /** @description The records that those link to. */
+            linked: components["schemas"]["Record"][];
             /** @description Names this revision in this history. */
             mark: string;
             /** @description Where to go on. None after the last one. */
@@ -2346,6 +2350,8 @@ export interface components {
         /** @enum {string} */
         RecordProblemReason: "invalid" | "changed" | "taken" | "missing" | "used";
         Records: {
+            /** @description The records that those link to, as they are now. */
+            linked: components["schemas"]["Record"][];
             mark: string;
             /** @description Those that are there, in the order of the request. One that is missing was never here. */
             records: components["schemas"]["Record"][];
@@ -2482,6 +2488,8 @@ export interface components {
         };
         /** @description What a save did, also when it is repeated. */
         SavedRecords: {
+            /** @description New records that those brought along, such as the company of a new contact. */
+            also: components["schemas"]["SavedRecord"][];
             /** @description Names this revision in this history. */
             mark?: string | null;
             /** @description In the order in which they were sent. */

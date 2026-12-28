@@ -1,7 +1,39 @@
 //! The CRM: the kinds of records that it has. `src/records` saves and lists them.
+mod companies;
 mod contacts;
 
-use crate::records::Kinds;
+use serde_json::Value;
+use uuid::Uuid;
+
+use crate::platform::Failure;
+use crate::records::{Cursor, Kinds, Listed};
 
 /// Their order is the one in which a save locks them.
-pub(crate) const KINDS: Kinds = &[&contacts::Contacts];
+pub(crate) const KINDS: Kinds = &[&companies::Companies, &contacts::Contacts];
+
+/// The name and the ID that the rows of a list come after. Before the first one there is no name
+/// that is smaller than any other, except the empty one.
+fn start(from: Option<&Cursor>) -> Result<(&str, Uuid), Failure> {
+    match from {
+        None => Ok(("", Uuid::nil())),
+        Some(Cursor { values, id }) => match &values[..] {
+            [Value::String(name)] => Ok((name, *id)),
+            _ => Err(Failure::InvalidRequest),
+        },
+    }
+}
+
+/// These rows without the one that was only asked for to see whether there are more.
+fn page<T>(mut rows: Vec<T>, limit: i64, last: impl Fn(&T) -> (String, Uuid)) -> Listed<T> {
+    let limit = usize::try_from(limit).unwrap_or_default();
+    let more = rows.len() > limit;
+    rows.truncate(limit);
+    let next = rows.last().filter(|_| more).map(last);
+    Listed {
+        next: next.map(|(name, id)| Cursor {
+            values: vec![name.into()],
+            id,
+        }),
+        rows,
+    }
+}

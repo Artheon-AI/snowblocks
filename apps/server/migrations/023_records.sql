@@ -63,6 +63,17 @@ CREATE INDEX changed_records_by_kind ON changed_records (workspace_id, kind, rev
 -- An ID is never used again. It also says of which kind a record is.
 CREATE UNIQUE INDEX record_ids ON changed_records (workspace_id, record_id) WHERE what = 'added';
 
+CREATE TABLE companies (
+    workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
+    id uuid NOT NULL,
+    version bigint NOT NULL,
+    name text COLLATE neutral NOT NULL CHECK (name <> ''),
+    -- As somebody typed it. A company is found by its domains, which are in `identities`.
+    website text,
+    PRIMARY KEY (workspace_id, id)
+);
+CREATE INDEX companies_by_name ON companies (workspace_id, name, id);
+
 CREATE TABLE contacts (
     workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
     id uuid NOT NULL,
@@ -71,17 +82,31 @@ CREATE TABLE contacts (
     last_name text NOT NULL,
     name text COLLATE neutral NOT NULL
         GENERATED ALWAYS AS (btrim(first_name || ' ' || last_name)) STORED,
-    -- The key of one of its addresses.
+    -- The key of one of its addresses, and one of its companies.
     main_email text,
+    main_company uuid,
     PRIMARY KEY (workspace_id, id)
 );
 -- The order of the list. Those without a name come last.
 CREATE INDEX contacts_by_name ON contacts (workspace_id, (name = ''), name, id);
 
+-- Where a contact works, and as what.
+CREATE TABLE contact_companies (
+    workspace_id uuid NOT NULL,
+    contact_id uuid NOT NULL,
+    company_id uuid NOT NULL,
+    job_title text,
+    PRIMARY KEY (workspace_id, contact_id, company_id),
+    FOREIGN KEY (workspace_id, contact_id) REFERENCES contacts ON DELETE CASCADE,
+    -- A save holds a company with this, and only whoever deletes the company waits for it.
+    FOREIGN KEY (workspace_id, company_id) REFERENCES companies ON DELETE CASCADE
+);
+CREATE INDEX contacts_of_company ON contact_companies (workspace_id, company_id, contact_id);
+
 -- What identifies somebody. Each belongs to one record of a workspace.
 CREATE TABLE identities (
     workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
-    type text COLLATE "C" NOT NULL CHECK (type IN ('email')),
+    type text COLLATE "C" NOT NULL CHECK (type IN ('email', 'domain')),
     -- How it is compared, and how somebody typed it.
     key text COLLATE "C" NOT NULL,
     written text NOT NULL,
@@ -90,13 +115,17 @@ CREATE TABLE identities (
     -- One column for each kind, so that PostgreSQL keeps the link. Every one needs an index, or
     -- deleting a workspace looks through the whole table for each of its records.
     contact_id uuid GENERATED ALWAYS AS (CASE kind WHEN 'contact' THEN record_id END) STORED,
-    CHECK (num_nonnulls(contact_id) = 1),
-    -- A save takes the address before it writes the contact.
+    company_id uuid GENERATED ALWAYS AS (CASE kind WHEN 'company' THEN record_id END) STORED,
+    CHECK (num_nonnulls(contact_id, company_id) = 1),
+    -- A save takes the address before it writes the record.
     FOREIGN KEY (workspace_id, contact_id) REFERENCES contacts ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED,
+    FOREIGN KEY (workspace_id, company_id) REFERENCES companies ON DELETE CASCADE
         DEFERRABLE INITIALLY DEFERRED
 );
 CREATE UNIQUE INDEX identities_once ON identities (workspace_id, type, key);
 CREATE INDEX identities_of_contact ON identities (workspace_id, contact_id);
+CREATE INDEX identities_of_company ON identities (workspace_id, company_id);
 
 -- The settings of the CRM. A workspace without a row has them as they are at first.
 CREATE TABLE crm_settings (
@@ -146,12 +175,33 @@ LANGUAGE sql STABLE AS $$
             ORDER BY changed_records.revision LIMIT 201) c) told
 $$;
 
--- A contact as `src/crm/contacts.rs` reads it, each address with its key.
+-- Values of one field as `Row` in `src/records/kind.rs` reads them, each with its key. Nothing if
+-- there are none.
+CREATE FUNCTION identities_row(identities[], wanted text) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
+    SELECT jsonb_agg(jsonb_build_array(i.key, i.written)) FROM unnest($1) i WHERE i.type = wanted
+$$;
+
 CREATE FUNCTION contact_row(c contacts) RETURNS jsonb LANGUAGE sql STABLE AS $$
-    SELECT jsonb_build_object('id', c.id, 'version', c.version, 'first_name', c.first_name,
-        'last_name', c.last_name, 'main_email', c.main_email,
-        'emails', coalesce((SELECT jsonb_agg(jsonb_build_array(i.key, i.written))
-            FROM identities i WHERE i.workspace_id = c.workspace_id AND i.contact_id = c.id), '[]'))
+    SELECT jsonb_strip_nulls(jsonb_build_object('id', c.id, 'version', c.version,
+        'fields', jsonb_build_object(
+            'first_name', nullif(c.first_name, ''), 'last_name', nullif(c.last_name, ''),
+            'emails', identities_row(own.identities, 'email'), 'main_email', c.main_email,
+            'companies', (SELECT jsonb_agg(jsonb_build_array(l.company_id,
+                    jsonb_build_object('id', l.company_id, 'job_title', l.job_title)))
+                FROM contact_companies l
+                WHERE l.workspace_id = c.workspace_id AND l.contact_id = c.id),
+            'main_company', c.main_company)))
+    FROM (SELECT ARRAY(SELECT i FROM identities i
+        WHERE i.workspace_id = c.workspace_id AND i.contact_id = c.id) AS identities) own
+$$;
+
+CREATE FUNCTION company_row(c companies) RETURNS jsonb LANGUAGE sql STABLE AS $$
+    SELECT jsonb_strip_nulls(jsonb_build_object('id', c.id, 'version', c.version,
+        'fields', jsonb_build_object('name', c.name, 'website', c.website,
+            'domains', identities_row(own.identities, 'domain'),
+            'emails', identities_row(own.identities, 'email'))))
+    FROM (SELECT ARRAY(SELECT i FROM identities i
+        WHERE i.workspace_id = c.workspace_id AND i.company_id = c.id) AS identities) own
 $$;
 
 -- Only pages that hold records wait for this subject. The others stay asleep during an import.

@@ -17,14 +17,14 @@ use crate::router::router;
 use crate::versions::Versions;
 
 /// One server and a business in it.
-struct Office {
-    db: Database,
+pub(super) struct Office {
+    pub(super) db: Database,
     router: Router,
-    business: Business,
+    pub(super) business: Business,
 }
 
 impl Office {
-    async fn open() -> Self {
+    pub(super) async fn open() -> Self {
         let db = connect().await;
         let config = ServerConfig::from_vars(|_| None).unwrap();
         let origins = Origins::new(None, None);
@@ -36,7 +36,7 @@ impl Office {
     }
 
     /// `more` is what a request says beside who asks for which workspace.
-    async fn post(&self, who: &Person, path: &str, more: Value) -> (StatusCode, Value) {
+    pub(super) async fn post(&self, who: &Person, path: &str, more: Value) -> (StatusCode, Value) {
         let body: Value = who.asks(more);
         let path = format!("/api/workspaces/{}/{path}", who.context.workspace_id);
         let request = Request::post(path)
@@ -51,36 +51,36 @@ impl Office {
         (status, serde_json::from_slice(&body).unwrap())
     }
 
-    async fn ok(&self, who: &Person, path: &str, more: Value) -> Value {
+    pub(super) async fn ok(&self, who: &Person, path: &str, more: Value) -> Value {
         let (status, answer) = self.post(who, path, more).await;
         assert_eq!(status, StatusCode::OK, "{path}: {answer}");
         answer
     }
 
     /// Save these records with an operation of its own.
-    async fn save(&self, who: &Person, records: Value) -> Value {
+    pub(super) async fn save(&self, who: &Person, records: Value) -> Value {
         self.ok(who, "records/save", saving(records)).await
     }
 
     /// The same, for what is refused. Gives the problems.
-    async fn refused(&self, who: &Person, records: Value) -> Vec<Value> {
+    pub(super) async fn refused(&self, who: &Person, records: Value) -> Vec<Value> {
         let (status, answer) = self.post(who, "records/save", saving(records)).await;
         assert_eq!(status, StatusCode::CONFLICT, "{answer}");
         assert_eq!(answer["error"], "records_refused", "{answer}");
         answer["problems"].as_array().unwrap().clone()
     }
 
-    async fn add(&self, who: &Person, fields: Value) -> String {
+    pub(super) async fn add(&self, who: &Person, fields: Value) -> String {
         let saved = self.save(who, json!([{ "kind": "contact", "add": fields }]));
         saved.await["records"][0]["id"].as_str().unwrap().to_owned()
     }
 
-    async fn read(&self, who: &Person, id: &str) -> Value {
+    pub(super) async fn read(&self, who: &Person, id: &str) -> Value {
         let read = self.ok(who, "records/read", json!({ "ids": [id] })).await;
         read["records"][0].clone()
     }
 
-    async fn history(&self, who: &Person, id: &str) -> Vec<Value> {
+    pub(super) async fn history(&self, who: &Person, id: &str) -> Vec<Value> {
         let told = self.ok(who, "records/history", json!({ "id": id })).await;
         told["entries"].as_array().unwrap().clone()
     }
@@ -91,7 +91,7 @@ impl Office {
     }
 }
 
-fn saving(records: impl Into<Value>) -> Value {
+pub(super) fn saving(records: impl Into<Value>) -> Value {
     json!({ "operation_id": secret().unwrap(), "records": records.into() })
 }
 
@@ -105,8 +105,8 @@ fn edit(id: &str, field: &str, saw: impl Into<Value>, want: impl Into<Value>) ->
 async fn different_fields_merge_and_the_same_field_gets_both_values() {
     let office = Office::open().await;
     let Business { owner, admin, .. } = &office.business;
-    let nora =
-        json!({ "first_name": "Nora", "last_name": "Lind", "emails": ["Nora@Lind.example"] });
+    let nora = json!({ "first_name": "Nora", "last_name": "Lind", "emails": ["Nora@Lind.example"],
+            "companies": [] });
     let id = &office.add(owner, nora).await;
 
     // Both decided from the first version.
@@ -348,7 +348,7 @@ async fn a_save_that_changes_nothing_takes_no_revision() {
         answer,
         json!({ "revision": null, "mark": null, "records": [
             { "kind": "contact", "id": id, "version": 1, "replaced": [] },
-        ] })
+        ], "also": [] })
     );
     assert_eq!(office.list(owner).await["revision"], 1);
     assert_eq!(office.history(owner, &id).await.len(), 1);

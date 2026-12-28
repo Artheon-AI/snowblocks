@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (SELECT count(*) FROM contacts c WHERE c.workspace_id = $1) AS \"count!\",\n                    ARRAY(SELECT contact_row(c) FROM contacts c\n                        WHERE c.workspace_id = $1 AND (c.name = '', c.name, c.id) > ($5, $2, $3)\n                        ORDER BY c.name = '', c.name, c.id LIMIT $4) AS \"rows!: Vec<Json<Row>>\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "rows!: Vec<Json<Row>>",
+        "type_info": "JsonbArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "be2bf1c621a034f683ed32ef274a5b41b3f6f4e5704da0aa73bc3eefb450b862"
+}

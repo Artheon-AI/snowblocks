@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.revision AS \"revision!\", c.mark AS \"mark!\",\n            c.account_id = $3 AND c.request = $4 AS \"same!\", r.place AS \"place!\",\n            r.record_id AS \"id!\", r.version AS \"version!\", r.fields\n        FROM record_changes c\n        JOIN changed_records r ON r.workspace_id = c.workspace_id AND r.revision = c.revision\n        WHERE c.workspace_id = $1 AND c.operation_id = $2",
+  "query": "SELECT c.revision AS \"revision!\", c.mark AS \"mark!\",\n            c.account_id = $3 AND c.request = $4 AS \"same!\", r.place AS \"place!\",\n            r.kind AS \"kind!\", r.record_id AS \"id!\", r.version AS \"version!\", r.fields\n        FROM record_changes c\n        JOIN changed_records r ON r.workspace_id = c.workspace_id AND r.revision = c.revision\n        WHERE c.workspace_id = $1 AND c.operation_id = $2 ORDER BY r.place",
   "describe": {
     "columns": [
       {
@@ -44,6 +44,17 @@
       },
       {
         "ordinal": 4,
+        "name": "kind!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
         "name": "id!",
         "type_info": "Uuid",
         "origin": {
@@ -54,7 +65,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "version!",
         "type_info": "Int8",
         "origin": {
@@ -65,7 +76,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "fields",
         "type_info": "Jsonb",
         "origin": {
@@ -91,8 +102,9 @@
       false,
       false,
       false,
+      false,
       true
     ]
   },
-  "hash": "2957810c7c44b38bc6823f86f3a8d5db2512f3848b2e4708cce6b29d1baf0a4a"
+  "hash": "d18bdf9a9854f5b54326155fb394746dd174abc0083c951c04d7a98a48b54551"
 }

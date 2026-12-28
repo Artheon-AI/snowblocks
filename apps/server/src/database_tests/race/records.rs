@@ -2,16 +2,21 @@
 //!
 //! After a change to `src/records/save.rs`, take away what it changed and watch this fail: the
 //! locks on the session, the membership, the records and the operation, the statement that looks
-//! again after the wait, the comparison with what was seen, and the order of the addresses.
+//! again after the wait, the comparison with what was seen, the order of the addresses, and that
+//! companies are locked before contacts.
 use uuid::Uuid;
 
 use super::*;
 use crate::crm::KINDS;
 use crate::records::{SaveRecords, Saved, Unsaved, save};
 
-/// Everybody writes to these few contacts, and wants these few addresses for them.
+/// Everybody writes to these few contacts and companies, and wants these few addresses for them.
 const CONTACTS: usize = 4;
+const COMPANIES: usize = 3;
 const ADDRESSES: usize = 6;
+
+/// All but `Want`.
+const WHAT_IS_SAVED: usize = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum What {
@@ -25,11 +30,19 @@ enum What {
     /// the order of the addresses keeps two of these from waiting for each other. It is always
     /// refused in the end, or it would keep them.
     Want,
+    /// A new contact of a company that nobody has yet. Others add theirs at the same moment, and
+    /// all of them get one company.
+    Bring,
+    /// Two companies get another name, and two contacts leave one of them or join it.
+    Join,
 }
-const WHATS: [What; 6] = [
+const WHATS: [What; 9] = [
     What::Rename,
+    What::Bring,
     What::Move,
+    What::Join,
     What::RenameAll,
+    What::Bring,
     What::Add,
     What::Move,
     What::Want,
@@ -41,8 +54,57 @@ pub(in crate::database_tests) struct Order {
     records: Value,
 }
 
+/// What everybody writes to.
+pub(in crate::database_tests) struct Shared {
+    contacts: Vec<Uuid>,
+    companies: Vec<Uuid>,
+}
+
 fn edit(contact: Uuid, edits: &Value) -> Value {
     json!({ "kind": "contact", "id": contact.to_string(), "edit": edits })
+}
+
+/// Other names for two companies, and the way in or out of the first one for two contacts.
+async fn joins(db: &Database, workspace: Uuid, shared: &Shared, at: usize, id: &str) -> Vec<Value> {
+    let company = shared.companies[at % COMPANIES];
+    let names = sqlx::query!(
+        "SELECT id, name FROM companies WHERE workspace_id = $1 AND id = ANY($2)",
+        workspace,
+        &[company, shared.companies[(at + 1) % COMPANIES]],
+    )
+    .fetch_all(db.pool().unwrap())
+    .await
+    .unwrap();
+    let mut records: Vec<_> = names
+        .iter()
+        .map(|one| {
+            json!({ "kind": "company", "id": one.id, "edit": [
+                { "field": "name", "saw": one.name, "want": id },
+            ] })
+        })
+        .collect();
+    for contact in [at % CONTACTS, (at + 1) % CONTACTS].map(|at| shared.contacts[at]) {
+        let there = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT FROM contact_companies WHERE workspace_id = $1
+                AND contact_id = $2 AND company_id = $3) AS "there!""#,
+            workspace,
+            contact,
+            company,
+        )
+        .fetch_one(db.pool().unwrap())
+        .await
+        .unwrap();
+        let link = json!({ "id": company });
+        records.push(edit(
+            contact,
+            &if there {
+                json!([{ "field": "companies", "saw": link }])
+            } else {
+                json!([{ "field": "companies", "want": link }])
+            },
+        ));
+    }
+    records
 }
 
 impl Order {
@@ -50,7 +112,7 @@ impl Order {
     pub(in crate::database_tests) async fn next(
         db: &Database,
         workspace: Uuid,
-        contacts: &[Uuid],
+        shared: &Shared,
         at: usize,
         id: String,
     ) -> Self {
@@ -60,17 +122,17 @@ impl Order {
                     WHERE i.workspace_id = c.workspace_id AND i.contact_id = c.id) AS keys
             FROM contacts c WHERE c.workspace_id = $1 AND c.id = ANY($2)",
             workspace,
-            contacts,
+            &shared.contacts,
         )
         .fetch_all(db.pool().unwrap())
         .await
         .unwrap();
         let what = WHATS[at % WHATS.len()];
-        let shared = |at: usize| format!("shared-{}@x.example", at % ADDRESSES);
-        let address = shared(at);
+        let wanted = |at: usize| format!("shared-{}@x.example", at % ADDRESSES);
+        let address = wanted(at);
         let mut records = match what {
             What::Add => vec![json!({ "kind": "contact", "add": {
-                "first_name": id, "emails": [format!("{id}@x.example")],
+                "first_name": id, "emails": [format!("{id}@x.example")], "companies": [],
             } })],
             What::Rename => vec![edit(
                 now[0].id,
@@ -98,9 +160,13 @@ impl Order {
                 records
             }
             What::Want => {
-                let emails: Vec<_> = (0..ADDRESSES / 2).map(|more| shared(at + more)).collect();
+                let emails: Vec<_> = (0..ADDRESSES / 2).map(|more| wanted(at + more)).collect();
                 vec![json!({ "kind": "contact", "add": { "shoe_size": 38, "emails": emails } })]
             }
+            What::Bring => vec![json!({ "kind": "contact", "add": {
+                "first_name": id, "emails": [format!("{id}@new-{}.example", at / WHATS.len())],
+            } })],
+            What::Join => joins(db, workspace, shared, at, &id).await,
         };
         // No two in the same order.
         let by = at % records.len();
@@ -128,26 +194,35 @@ impl Order {
 
 struct Office {
     business: Business,
-    contacts: Vec<Uuid>,
+    shared: Shared,
 }
 
-/// The contacts that everybody writes to.
-pub(in crate::database_tests) async fn contacts(db: &Database, owner: &Person) -> Vec<Uuid> {
+/// The contacts and companies that everybody writes to.
+pub(in crate::database_tests) async fn shared(db: &Database, owner: &Person) -> Shared {
     let add = json!({ "kind": "contact", "add": { "first_name": "start", "last_name": "start" } });
+    let company = json!({ "kind": "company", "add": { "name": "start" } });
+    let mut records = vec![add; CONTACTS];
+    records.extend(vec![company; COMPANIES]);
     let start = Order {
         id: "start".to_owned(),
         what: What::Add,
-        records: vec![add; CONTACTS].into(),
+        records: records.into(),
     };
     let saved = start.send(db, owner).await.unwrap();
-    saved.records.iter().map(|one| one.id).collect()
+    let (contacts, companies) = saved.records.split_at(CONTACTS);
+    let [contacts, companies] =
+        [contacts, companies].map(|all| all.iter().map(|one| one.id).collect());
+    Shared {
+        contacts,
+        companies,
+    }
 }
 
 impl Office {
     async fn open(db: &Database) -> Self {
         let business = Business::start(db).await;
         Self {
-            contacts: contacts(db, &business.owner).await,
+            shared: shared(db, &business.owner).await,
             business,
         }
     }
@@ -188,7 +263,7 @@ async fn write(
         let order = Order::next(
             &db,
             office.business.workspace,
-            &office.contacts,
+            &office.shared,
             i + writer,
             format!("{writer}-{i}"),
         )
@@ -220,7 +295,7 @@ async fn write(
     wrote
 }
 
-/// Look at the contacts and their history in one statement, again and again.
+/// Look at the records and their history in one statement, again and again.
 async fn read(db: Database, office: Arc<Office>, stop: Arc<AtomicBool>) -> usize {
     let mut reads = 0;
     while !stop.load(Relaxed) {
@@ -229,22 +304,32 @@ async fn read(db: Database, office: Arc<Office>, stop: Arc<AtomicBool>) -> usize
                 -- The last change to each field. An address is a field of its own.
                 last AS (SELECT DISTINCT ON (record_id, field, key) *
                     FROM (SELECT t.record_id, t.revision, f.*, CASE f.field WHEN 'emails'
-                            THEN coalesce(f.before, f.after) ELSE '' END AS key
+                            THEN coalesce(f.before, f.after) WHEN 'companies'
+                            THEN coalesce(f.before, f.after)::jsonb->>'id' ELSE '' END AS key
                         FROM told t, jsonb_to_recordset(t.fields)
                             AS f (field text, before text, after text)) each
                     ORDER BY record_id, field, key, revision DESC),
                 contact AS (SELECT * FROM contacts WHERE workspace_id = $1),
+                company AS (SELECT * FROM companies WHERE workspace_id = $1),
+                link AS (SELECT * FROM contact_companies WHERE workspace_id = $1),
                 address AS (SELECT * FROM identities WHERE workspace_id = $1)
             SELECT (SELECT revision FROM record_revisions WHERE workspace_id = $1) AS "revision!",
                 (SELECT count(*) FROM record_changes WHERE workspace_id = $1) AS "changes!",
                 (SELECT max(revision) FROM record_changes WHERE workspace_id = $1) AS "last!",
-                (SELECT count(*) FROM contact) AS "contacts!",
+                (SELECT count(*) FROM contact) + (SELECT count(*) FROM company) AS "records!",
                 (SELECT count(*) FROM told WHERE what = 'added') AS "added!",
-                ARRAY(SELECT c.id FROM contact c JOIN told t ON t.record_id = c.id
+                ARRAY(SELECT c.id FROM (SELECT id, version FROM contact
+                        UNION ALL SELECT id, version FROM company) c
+                    JOIN told t ON t.record_id = c.id
                     GROUP BY c.id, c.version HAVING c.version <> count(*)) AS "versions!",
                 ARRAY(SELECT concat_ws(' ', last.field, last.key, last.after)
-                    FROM last JOIN contact c ON c.id = last.record_id
+                    FROM last LEFT JOIN contact c ON c.id = last.record_id
+                    LEFT JOIN company o ON o.id = last.record_id
                     WHERE last.after IS DISTINCT FROM CASE last.field
+                        WHEN 'name' THEN o.name
+                        WHEN 'main_company' THEN c.main_company::text
+                        WHEN 'companies' THEN (SELECT jsonb_build_object('id', l.company_id)::text
+                            FROM link l WHERE l.contact_id = c.id AND l.company_id::text = last.key)
                         WHEN 'first_name' THEN c.first_name
                         WHEN 'last_name' THEN c.last_name
                         WHEN 'main_email' THEN c.main_email
@@ -253,7 +338,20 @@ async fn read(db: Database, office: Arc<Office>, stop: Arc<AtomicBool>) -> usize
                 -- The main address is one of those that the contact has.
                 ARRAY(SELECT c.id FROM contact c WHERE c.main_email IS DISTINCT FROM
                     (SELECT max(a.key) FILTER (WHERE a.key = c.main_email OR c.main_email IS NULL)
-                        FROM address a WHERE a.contact_id = c.id)) AS "main!""#,
+                        FROM address a WHERE a.contact_id = c.id)) AS "main!",
+                ARRAY(SELECT c.id FROM contact c WHERE c.main_company IS NULL
+                    AND EXISTS (SELECT FROM link l WHERE l.contact_id = c.id)
+                    OR c.main_company IS NOT NULL AND NOT EXISTS (SELECT FROM link l
+                        WHERE l.contact_id = c.id AND l.company_id = c.main_company))
+                    AS "main_company!",
+                -- Whoever has an address at a new company is linked to the one that has its domain.
+                ARRAY(SELECT c.id FROM contact c WHERE c.main_email LIKE '%@new-%' AND NOT EXISTS
+                    (SELECT FROM link l JOIN address a ON a.company_id = l.company_id
+                        WHERE l.contact_id = c.id AND a.type = 'domain'
+                            AND a.key = split_part(c.main_email, '@', 2))) AS "strangers!",
+                -- Each of them was brought along once, and nobody has a domain that no company got.
+                (SELECT count(*) FROM company) - (SELECT count(*) FROM address
+                    WHERE type = 'domain') AS "nameless!""#,
             office.business.workspace,
         )
         .fetch_one(db.pool().unwrap())
@@ -265,7 +363,7 @@ async fn read(db: Database, office: Arc<Office>, stop: Arc<AtomicBool>) -> usize
             [at; 2],
             "The history does not match its revision"
         );
-        assert_eq!(seen.contacts, seen.added, "Contacts at {at}");
+        assert_eq!(seen.records, seen.added, "Records at {at}");
         assert!(
             seen.versions.is_empty(),
             "Versions at {at}: {:?}",
@@ -277,6 +375,9 @@ async fn read(db: Database, office: Arc<Office>, stop: Arc<AtomicBool>) -> usize
             "Main addresses at {at}: {:?}",
             seen.main
         );
+        assert!(seen.main_company.is_empty(), "Main companies at {at}");
+        assert!(seen.strangers.is_empty(), "Without their company at {at}");
+        assert_eq!(seen.nameless, COMPANIES as i64, "Companies at {at}");
         reads += 1;
         sleep(Duration::from_millis(1)).await;
     }
@@ -333,12 +434,13 @@ async fn no_change_to_a_contact_is_lost_or_saved_after_access_ended() {
     for change in history {
         let asked = orders.get(&*change.operation_id).map(|order| {
             let place = usize::try_from(change.place).unwrap();
-            order.records[place]["edit"].as_array().cloned()
+            // What a new contact brought along stands behind it.
+            order.records.get(place)?["edit"].as_array().cloned()
         });
         let asked = asked.flatten().unwrap_or_default();
         for field in change.fields.iter().flat_map(|all| all.as_array().unwrap()) {
             let name = field["field"].as_str().unwrap();
-            let single = name != "emails";
+            let single = !["emails", "companies"].contains(&name);
             if single {
                 let before =
                     now.insert((change.record_id, name.to_owned()), field["after"].clone());
@@ -380,7 +482,7 @@ async fn no_change_to_a_contact_is_lost_or_saved_after_access_ended() {
     );
     // It was a race: a lot of each was saved, repeated and cut off.
     assert!(
-        whats.len() == 4 && whats.values().all(|count| *count > OF_EACH),
+        whats.len() == WHAT_IS_SAVED && whats.values().all(|count| *count > OF_EACH),
         "{whats:?}"
     );
     assert!(answers > saved.len() && cut_off > WRITERS);

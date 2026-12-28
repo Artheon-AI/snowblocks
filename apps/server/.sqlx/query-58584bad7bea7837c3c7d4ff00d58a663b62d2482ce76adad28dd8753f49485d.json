@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.workspace_id AS \"id?\", r.revision AS \"revision!\", r.mark AS \"mark?\",\n            ARRAY(SELECT DISTINCT c.kind FROM changed_records c WHERE c.workspace_id = r.workspace_id\n                AND c.record_id = ANY($6) AND c.what = 'added') AS \"kinds!\"\n        FROM record_reader($1,$2,$3,$4,$5) r",
+  "query": "SELECT r.workspace_id AS \"id?\", r.revision AS \"revision!\", r.mark AS \"mark?\"\n            FROM record_reader($1,$2,$3,$4,$5) r",
   "describe": {
     "columns": [
       {
@@ -20,12 +20,6 @@
         "name": "mark?",
         "type_info": "Text",
         "origin": "Expression"
-      },
-      {
-        "ordinal": 3,
-        "name": "kinds!",
-        "type_info": "TextArray",
-        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -34,16 +28,14 @@
         "Text",
         "Text",
         "Text",
-        "Text",
-        "UuidArray"
+        "Text"
       ]
     },
     "nullable": [
       null,
       null,
-      null,
       null
     ]
   },
-  "hash": "64c89f7b8fdbee4800dd7cdf0da969d0d65e58dda3d2dc6586469e9665cbab2a"
+  "hash": "58584bad7bea7837c3c7d4ff00d58a663b62d2482ce76adad28dd8753f49485d"
 }

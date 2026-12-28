@@ -7,6 +7,7 @@ mod actions;
 mod address;
 mod administrators;
 mod agents;
+mod crm;
 mod invitations;
 mod names;
 mod overlap;

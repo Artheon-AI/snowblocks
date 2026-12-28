@@ -1,5 +1,5 @@
 //! Reads records: the first rows of a list, only its IDs, and some records by their ID.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -7,9 +7,10 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::cursor::Cursor;
-use super::kind::{Fields, Kind, Kinds, Loaded, Reader, find};
+use super::field::{Type, find as described, id_in};
+use super::kind::{Fields, Kind, Kinds, Loaded, find};
 use super::save::Replaced;
-use crate::platform::{Database, Failure, WorkspaceContext, Write, id};
+use crate::platform::{Database, Failure, WorkspaceContext, Write, digest, id};
 
 const ROWS: i64 = 50;
 const MOST_IDS: i64 = 10_000;
@@ -37,6 +38,8 @@ pub(crate) struct List {
     count: i64,
     /// The next ones, in their order.
     records: Vec<Record>,
+    /// The records that those link to.
+    linked: Vec<Record>,
     /// Where to go on. None after the last one.
     next: Option<String>,
 }
@@ -69,18 +72,23 @@ pub(crate) struct Record {
 }
 
 impl Record {
-    fn new(kind: &dyn Kind, record: &Loaded) -> Self {
+    pub(super) fn new(kind: &dyn Kind, record: &Loaded) -> Self {
         let mut fields = Map::new();
-        for (field, value) in &record.fields {
+        // Every record says its name, whether that is one of its fields or not.
+        for (field, value) in record
+            .fields
+            .iter()
+            .filter(|(field, _)| field.name != "name")
+        {
             if field.repeats() {
                 let all = fields
-                    .entry(field.name)
+                    .entry(field.name.to_string())
                     .or_insert_with(|| Vec::<Value>::new().into());
                 if let Value::Array(all) = all {
                     all.push(value.clone());
                 }
             } else {
-                fields.insert(field.name.to_owned(), value.clone());
+                fields.insert(field.name.to_string(), value.clone());
             }
         }
         Self {
@@ -91,6 +99,83 @@ impl Record {
             fields,
         }
     }
+}
+
+/// Everything that one answer needs, of one moment. Drop it at the end.
+pub(super) struct Reading {
+    pub(super) write: Write,
+    pub(super) workspace: Uuid,
+    revision: i64,
+    mark: String,
+}
+
+impl Reading {
+    /// Check who reads. It is the first statement, so the access is of the same moment as well.
+    pub(super) async fn open(
+        db: &Database,
+        workspace: &WorkspaceContext,
+        token: &str,
+    ) -> Result<Self, Failure> {
+        let mut write = Write::reading(db).await?;
+        let reader = sqlx::query!(
+            r#"SELECT r.workspace_id AS "id?", r.revision AS "revision!", r.mark AS "mark?"
+            FROM record_reader($1,$2,$3,$4,$5) r"#,
+            digest(token),
+            workspace.actor.instance_id,
+            workspace.actor.account_id,
+            workspace.workspace_id,
+            workspace.membership_id,
+        )
+        .fetch_optional(write.db())
+        .await?
+        .ok_or(Failure::Unauthorized)?;
+        Ok(Self {
+            workspace: reader.id.ok_or(Failure::Forbidden)?,
+            revision: reader.revision,
+            mark: reader.mark.ok_or(Failure::Unavailable)?,
+            write,
+        })
+    }
+
+    /// The records that these values lead to, each once and none that the answer has already.
+    pub(super) async fn linked(
+        &mut self,
+        kinds: Kinds,
+        values: &[Said<'_>],
+        known: &HashSet<Uuid>,
+    ) -> Result<Vec<Record>, Failure> {
+        let mut wanted: HashMap<&'static str, HashSet<Uuid>> = HashMap::new();
+        for &(kind, field, value) in values {
+            let of = described(kind.fields(), field).map(|of| &of.is);
+            if let (Some(Type::Link { kind }), Some(id)) = (of, id_in(value))
+                && !known.contains(&id)
+            {
+                wanted.entry(kind).or_default().insert(id);
+            }
+        }
+        let mut linked = Vec::new();
+        for (kind, ids) in wanted {
+            let kind = find(kinds, kind).ok_or(Failure::Unavailable)?;
+            let mut ids: Vec<_> = ids.into_iter().collect();
+            ids.sort();
+            let loaded = kind.load(self.write.db(), self.workspace, &ids).await?;
+            linked.extend(loaded.iter().map(|record| Record::new(kind, record)));
+        }
+        Ok(linked)
+    }
+}
+
+/// A value in an answer, with the kind and the field that it is of.
+pub(super) type Said<'a> = (&'static dyn Kind, &'a str, &'a Value);
+
+/// Everything that these records say.
+fn values<'a>(records: &'a [(&'static dyn Kind, Loaded)]) -> Vec<Said<'a>> {
+    let mut all = Vec::new();
+    for (kind, record) in records {
+        let fields = record.fields.iter();
+        all.extend(fields.map(|(field, value)| (*kind, &*field.name, value)));
+    }
+    all
 }
 
 fn next(cursor: Option<&Cursor>) -> Result<Option<String>, Failure> {
@@ -120,15 +205,22 @@ pub(super) async fn list(
     token: &str,
 ) -> Result<List, Failure> {
     let (kind, from) = wanted(db, kinds, input, token).await?;
-    let reader = Reader::new(&input.workspace, token);
-    let (listed, count) = kind.list(db, &reader, from.as_ref(), ROWS).await?;
-    let records = listed.rows.into_iter();
+    let mut reading = Reading::open(db, &input.workspace, token).await?;
+    let workspace = reading.workspace;
+    let listed = kind.list(reading.write.db(), workspace, from.as_ref(), ROWS);
+    let (listed, count) = listed.await?;
+    let records: Vec<_> = listed.rows.into_iter().map(|one| (kind, one)).collect();
+    let known = records.iter().map(|(_, record)| record.id).collect();
     Ok(List {
-        revision: listed.revision,
-        mark: listed.mark,
         count,
-        records: records.map(|record| Record::new(kind, &record)).collect(),
+        linked: reading.linked(kinds, &values(&records), &known).await?,
+        records: records
+            .iter()
+            .map(|(kind, one)| Record::new(*kind, one))
+            .collect(),
         next: next(listed.next.as_ref())?,
+        revision: reading.revision,
+        mark: reading.mark,
     })
 }
 
@@ -139,13 +231,15 @@ pub(super) async fn ids(
     token: &str,
 ) -> Result<OnlyIds, Failure> {
     let (kind, from) = wanted(db, kinds, input, token).await?;
-    let reader = Reader::new(&input.workspace, token);
-    let listed = kind.ids(db, &reader, from.as_ref(), MOST_IDS).await?;
+    let mut reading = Reading::open(db, &input.workspace, token).await?;
+    let workspace = reading.workspace;
+    let listed = kind.ids(reading.write.db(), workspace, from.as_ref(), MOST_IDS);
+    let listed = listed.await?;
     Ok(OnlyIds {
-        revision: listed.revision,
-        mark: listed.mark,
         ids: listed.rows,
         next: next(listed.next.as_ref())?,
+        revision: reading.revision,
+        mark: reading.mark,
     })
 }
 
@@ -168,6 +262,8 @@ pub(crate) struct Found {
     mark: String,
     /// Those that are there, in the order of the request. One that is missing was never here.
     pub(crate) records: Vec<Record>,
+    /// The records that those link to, as they are now.
+    linked: Vec<Record>,
 }
 
 pub(crate) async fn read(
@@ -182,41 +278,35 @@ pub(crate) async fn read(
         return Err(Failure::InvalidRequest);
     }
     let ids: Vec<_> = ids.iter().filter_map(|one| id(one)).collect();
-    // The access, the kinds and the records are of one moment.
-    let mut reading = Write::reading(db).await?;
-    let reader = Reader::new(workspace, token);
-    let place = sqlx::query!(
-        r#"SELECT r.workspace_id AS "id?", r.revision AS "revision!", r.mark AS "mark?",
-            ARRAY(SELECT DISTINCT c.kind FROM changed_records c WHERE c.workspace_id = r.workspace_id
-                AND c.record_id = ANY($6) AND c.what = 'added') AS "kinds!"
-        FROM record_reader($1,$2,$3,$4,$5) r"#,
-        reader.token,
-        workspace.actor.instance_id,
-        workspace.actor.account_id,
-        workspace.workspace_id,
-        workspace.membership_id,
+    let mut reading = Reading::open(db, workspace, token).await?;
+    let at = reading.workspace;
+    let names = sqlx::query_scalar!(
+        "SELECT DISTINCT kind FROM changed_records
+        WHERE workspace_id = $1 AND record_id = ANY($2) AND what = 'added'",
+        at,
         &ids,
     )
-    .fetch_optional(reading.db())
-    .await?
-    .ok_or(Failure::Unauthorized)?;
-    let at = place.id.ok_or(Failure::Forbidden)?;
+    .fetch_all(reading.write.db())
+    .await?;
     let mut records = HashMap::new();
-    for kind in place.kinds.iter().filter_map(|name| find(kinds, name)) {
-        for record in kind.load(reading.db(), at, &ids).await? {
+    for kind in names.iter().filter_map(|name| find(kinds, name)) {
+        for record in kind.load(reading.write.db(), at, &ids).await? {
             records.insert(record.id, (kind, record));
         }
     }
     if let Some(version) = input.version {
-        roll_back(&mut reading, at, version, &mut records).await?;
+        roll_back(&mut reading.write, at, version, &mut records).await?;
     }
-    let records = ids.iter().filter_map(|id| records.remove(id));
+    let records: Vec<_> = ids.iter().filter_map(|id| records.remove(id)).collect();
+    let known = records.iter().map(|(_, record)| record.id).collect();
     Ok(Found {
-        revision: place.revision,
-        mark: place.mark.ok_or(Failure::Unavailable)?,
+        linked: reading.linked(kinds, &values(&records), &known).await?,
         records: records
-            .map(|(kind, record)| Record::new(kind, &record))
+            .iter()
+            .map(|(kind, one)| Record::new(*kind, one))
             .collect(),
+        revision: reading.revision,
+        mark: reading.mark,
     })
 }
 
@@ -253,7 +343,10 @@ async fn roll_back(
 }
 
 fn put_back(kind: &dyn Kind, fields: &mut Fields, replaced: &Replaced) {
-    let read = |value: &Option<Value>| kind.read(&replaced.field, value.as_ref()?).ok();
+    let read = |value: &Option<Value>| {
+        let of = described(kind.fields(), &replaced.field)?;
+        of.read(kind.fields(), value.as_ref()?).ok()
+    };
     if let Some((field, _)) = read(&replaced.after) {
         fields.remove(&field);
     }

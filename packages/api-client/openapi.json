@@ -8962,7 +8962,8 @@
       "RecordHistory": {
         "type": "object",
         "required": [
-          "entries"
+          "entries",
+          "linked"
         ],
         "properties": {
           "entries": {
@@ -8971,6 +8972,13 @@
               "$ref": "#/components/schemas/HistoryEntry"
             },
             "description": "The newest first. Empty for a record that was never here."
+          },
+          "linked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            },
+            "description": "The records that those changes linked it to or took away from it, as they are now."
           },
           "next": {
             "type": [
@@ -9018,13 +9026,21 @@
           "revision",
           "mark",
           "count",
-          "records"
+          "records",
+          "linked"
         ],
         "properties": {
           "count": {
             "type": "integer",
             "format": "int64",
             "description": "How many records the whole list has."
+          },
+          "linked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            },
+            "description": "The records that those link to."
           },
           "mark": {
             "type": "string",
@@ -9176,9 +9192,17 @@
         "required": [
           "revision",
           "mark",
-          "records"
+          "records",
+          "linked"
         ],
         "properties": {
+          "linked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            },
+            "description": "The records that those link to, as they are now."
+          },
           "mark": {
             "type": "string"
           },
@@ -9592,9 +9616,17 @@
         "type": "object",
         "description": "What a save did, also when it is repeated.",
         "required": [
-          "records"
+          "records",
+          "also"
         ],
         "properties": {
+          "also": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavedRecord"
+            },
+            "description": "New records that those brought along, such as the company of a new contact."
+          },
           "mark": {
             "type": [
               "string",

@@ -904,6 +904,8 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
             "/api/workspaces/{workspace_id}/blocks/edit",
             "/api/workspaces/{workspace_id}/blocks/remove",
             "/api/workspaces/{workspace_id}/blocks/share",
+            "/api/workspaces/{workspace_id}/crm/settings",
+            "/api/workspaces/{workspace_id}/crm/settings/change",
             "/api/workspaces/{workspace_id}/delete",
             "/api/workspaces/{workspace_id}/invitations",
             "/api/workspaces/{workspace_id}/invitations/create",
@@ -923,6 +925,7 @@ async fn every_operation_is_either_forwarded_or_kept_from_the_page() {
             "/api/workspaces/{workspace_id}/records/read",
             "/api/workspaces/{workspace_id}/records/save",
             "/api/workspaces/{workspace_id}/rename",
+            "/api/workspaces/{workspace_id}/settings",
             "/api/workspaces/{workspace_id}/transfer",
         ]
     );

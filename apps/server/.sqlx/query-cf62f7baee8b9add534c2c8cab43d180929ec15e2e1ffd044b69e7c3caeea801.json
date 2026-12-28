@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id::text AS \"id?\", a.username AS \"username?\", a.name AS \"name?\",\n            a.email AS \"email?\",\n            p.id::text AS \"photo?\", m.role AS \"role?: Role\",\n            m.id = actor.membership_id AS \"current?\",\n            assignable_roles(actor.role, m.role) AS \"assignable?: Vec<Role>\",\n            maker.username AS \"by?\", maker.name AS \"by_name?\",\n            to_char(v.at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS \"at?\"\n        FROM active_membership($1,$2,$3,$4,$5) actor\n        LEFT JOIN memberships m ON m.workspace_id = actor.workspace_id\n        LEFT JOIN accounts a ON a.id = m.account_id\n        LEFT JOIN pictures p ON p.account_id = a.id\n        LEFT JOIN LATERAL (SELECT o.by, o.at FROM account_events o\n            WHERE o.account_id = a.id AND o.at > now() - interval '30 days'\n                AND (o.what = 'password_recovered'\n                    OR (o.what = 'password_reset' AND o.by IS NOT NULL))\n                AND actor.role IN ('owner', 'admin')\n            ORDER BY o.id DESC LIMIT 1) v ON true\n        LEFT JOIN accounts maker ON maker.id = v.by\n        ORDER BY array_position(ARRAY['owner','admin','editor','viewer'], m.role),\n            lower(a.username)",
+  "query": "SELECT m.id::text AS \"id?\", a.id::text AS \"account?\", a.username AS \"username?\", a.name AS \"name?\",\n            a.email AS \"email?\",\n            p.id::text AS \"photo?\", m.role AS \"role?: Role\",\n            m.id = actor.membership_id AS \"current?\",\n            assignable_roles(actor.role, m.role) AS \"assignable?: Vec<Role>\",\n            maker.username AS \"by?\", maker.name AS \"by_name?\",\n            to_char(v.at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS \"at?\"\n        FROM active_membership($1,$2,$3,$4,$5) actor\n        LEFT JOIN memberships m ON m.workspace_id = actor.workspace_id\n        LEFT JOIN accounts a ON a.id = m.account_id\n        LEFT JOIN pictures p ON p.account_id = a.id\n        LEFT JOIN LATERAL (SELECT o.by, o.at FROM account_events o\n            WHERE o.account_id = a.id AND o.at > now() - interval '30 days'\n                AND (o.what = 'password_recovered'\n                    OR (o.what = 'password_reset' AND o.by IS NOT NULL))\n                AND actor.role IN ('owner', 'admin')\n            ORDER BY o.id DESC LIMIT 1) v ON true\n        LEFT JOIN accounts maker ON maker.id = v.by\n        ORDER BY array_position(ARRAY['owner','admin','editor','viewer'], m.role),\n            lower(a.username)",
   "describe": {
     "columns": [
       {
@@ -11,6 +11,12 @@
       },
       {
         "ordinal": 1,
+        "name": "account?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
         "name": "username?",
         "type_info": "Text",
         "origin": {
@@ -21,7 +27,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "name?",
         "type_info": "Text",
         "origin": {
@@ -32,7 +38,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "email?",
         "type_info": "Text",
         "origin": {
@@ -43,13 +49,13 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "photo?",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "role?: Role",
         "type_info": "Text",
         "origin": {
@@ -60,19 +66,19 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "current?",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "assignable?: Vec<Role>",
         "type_info": "TextArray",
         "origin": "Expression"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "by?",
         "type_info": "Text",
         "origin": {
@@ -83,7 +89,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "by_name?",
         "type_info": "Text",
         "origin": {
@@ -94,7 +100,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "at?",
         "type_info": "Text",
         "origin": "Expression"
@@ -111,6 +117,7 @@
     },
     "nullable": [
       null,
+      null,
       false,
       false,
       false,
@@ -123,5 +130,5 @@
       null
     ]
   },
-  "hash": "b00338bd1be7af134d9de502e9c554edc5b12e1b0d937074d5b82960ae1c893b"
+  "hash": "cf62f7baee8b9add534c2c8cab43d180929ec15e2e1ffd044b69e7c3caeea801"
 }

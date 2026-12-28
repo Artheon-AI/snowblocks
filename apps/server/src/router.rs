@@ -92,6 +92,7 @@ fn api() -> OpenApiRouter<Database> {
         .merge(blocks::routes())
         .merge(pictures::routes())
         .merge(records::routes())
+        .merge(crm::routes())
         // For the routes of records, and for whoever waits for changes to them.
         .layer(Extension(crm::KINDS))
         .route_layer(middleware::from_fn(|request, next| {

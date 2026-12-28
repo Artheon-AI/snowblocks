@@ -2,6 +2,7 @@
 use serde_json::{Value, json};
 
 use super::actions::joins;
+use super::names::mark;
 use super::{Business, Person, connect};
 use crate::platform::{Database, Failure};
 use crate::workspaces::members;
@@ -36,14 +37,18 @@ async fn every_member_sees_the_others_and_only_managers_see_a_new_password() {
     let all = sees(&db, &business.owner).await.unwrap();
     assert_eq!(all.len(), 4);
     assert_eq!(all[0]["role"], "owner");
-    assert_eq!(all[2]["password_reset"]["by"]["username"], all[0]["username"]);
+    assert_eq!(
+        all[2]["password_reset"]["by"]["username"],
+        all[0]["username"]
+    );
     // The same people by name, address and role. What may be done with them stays with those who do it.
     for reader in [&editor, &viewer] {
         let expected: Vec<Value> = all
             .iter()
             .map(|member| {
                 let mut member = member.clone();
-                member["current"] = (member["membership_id"] == reader.context.membership_id).into();
+                member["current"] =
+                    (member["membership_id"] == reader.context.membership_id).into();
                 member["assignable_roles"] = json!([]);
                 member["password_reset"] = Value::Null;
                 member
@@ -55,6 +60,26 @@ async fn every_member_sees_the_others_and_only_managers_see_a_new_password() {
         let address = format!("{}@example.test", member["username"].as_str().unwrap());
         assert_eq!(member["email"], address);
     }
+    let accounts: Vec<_> = all
+        .iter()
+        .map(|member| member["account_id"].clone())
+        .collect();
+    let expected = [&business.owner, &business.admin, &editor, &viewer];
+    assert_eq!(
+        accounts,
+        expected.map(|who| Value::from(who.account.to_string()))
+    );
+
+    // They hear of a new address, like of a new name.
+    let before = mark(&db, &viewer).await;
+    sqlx::query!(
+        "UPDATE accounts SET email = 'new-' || email WHERE id = $1",
+        editor.account,
+    )
+    .execute(db.pool().unwrap())
+    .await
+    .unwrap();
+    assert_ne!(mark(&db, &viewer).await, before);
 
     // Nobody else, with whichever IDs.
     let stranger = Person {

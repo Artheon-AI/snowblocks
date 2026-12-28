@@ -15,6 +15,7 @@ mod people;
 mod pictures;
 mod race;
 mod records;
+mod settings;
 mod startup;
 mod turn;
 mod versions;

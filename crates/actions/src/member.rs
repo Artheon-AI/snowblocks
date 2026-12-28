@@ -31,7 +31,7 @@ pub const GROUP: Group = Group {
 
 pub const LIST: Action = Action {
     name: "list",
-    about: "Lists who belongs to a workspace, with their email address and role.",
+    about: "Lists who belongs to a workspace.",
     more: "In JSON, assignable_roles are the roles that you can give someone. Without any, you \
            can neither change their role nor remove them.",
     arguments: &[],

@@ -10,6 +10,10 @@ pub(crate) enum Failure {
     InvalidRequest,
     InvalidName,
     InvalidDestination,
+    /// Not the name of a time zone, such as `Europe/Prague`.
+    InvalidTimeZone,
+    /// Not the code of a currency, such as `EUR`.
+    InvalidCurrency,
     /// No app in the list has this ID, or it is no longer offered.
     AppUnavailable,
     /// The block stands for no app, so it has no logo to show.
@@ -27,6 +31,8 @@ pub(crate) enum Failure {
     BlockUnavailable,
     /// Someone gave the workspace another name meanwhile.
     NameChanged,
+    /// Someone else set another time zone or currency meanwhile.
+    SettingsChanged,
     LayoutChanged,
     HistoryUnavailable,
     /// The page was loaded before the server was updated, and has to be loaded again.
@@ -111,6 +117,8 @@ impl IntoResponse for Failure {
             Self::InvalidCredentials | Self::Unauthorized => StatusCode::UNAUTHORIZED,
             Self::InvalidName
             | Self::InvalidDestination
+            | Self::InvalidTimeZone
+            | Self::InvalidCurrency
             | Self::AppUnavailable
             | Self::NoLogo
             | Self::InvalidUsername
@@ -129,6 +137,7 @@ impl IntoResponse for Failure {
             | Self::OperationReused
             | Self::BlockChanged
             | Self::NameChanged
+            | Self::SettingsChanged
             | Self::LayoutChanged
             | Self::HistoryUnavailable
             | Self::ClientTooOld

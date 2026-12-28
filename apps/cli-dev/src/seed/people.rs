@@ -193,6 +193,7 @@ async fn found(seed: &mut Seed<'_>, workspace: &'static str) -> Result<(), Outco
         creation_id: once().map_err(Outcome::NotRun)?,
         name: workspace.to_owned(),
         first_setup: seed.places.is_empty(),
+        time_zone: None,
     };
     let place = seed.call("createWorkspace", Some(ADAM), &create).await?;
     seed.places.insert((ADAM, workspace), place);

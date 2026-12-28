@@ -122,7 +122,7 @@ fn schema(action: &Action) -> Arc<JsonObject> {
         .map(|argument| (argument.name.to_owned(), property(action, argument)))
         .collect();
     if action.in_workspace {
-        let about = "The workspace, by name or ID. Only needed if you have several";
+        let about = "Its name or ID. Only needed if you have several";
         let workspace = json!({ "type": "string", "description": about });
         properties.insert(WORKSPACE.to_owned(), workspace);
     }
@@ -324,6 +324,7 @@ mod tests {
                 ("workspace_list", true, None, false),
                 ("workspace_create", false, Some(false), false),
                 ("workspace_rename", false, Some(false), false),
+                ("workspace_edit", false, Some(false), false),
                 ("workspace_leave", false, Some(true), true),
                 ("block_list", true, None, false),
                 ("block_apps", true, None, false),
@@ -337,6 +338,8 @@ mod tests {
                 ("record_add", false, Some(false), false),
                 ("record_edit", false, Some(false), false),
                 ("record_history", true, None, false),
+                ("crm_show", true, None, false),
+                ("crm_edit", false, Some(false), false),
                 ("member_list", true, None, false),
                 ("member_role", false, Some(true), true),
                 ("member_remove", false, Some(true), true),

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.username AS \"username!\", a.name AS \"called!\",\n            a.instance_admin AS \"instance_admin!\", w.id::text AS \"id?\",\n            m.id::text AS \"membership?\", w.name AS \"name?\", m.role AS \"role?: Role\",\n            mine.id::text AS \"photo?\", p.id::text AS \"picture?\"\n        FROM active_session($1,$2,$3) actor\n        JOIN accounts a ON a.id = actor.account_id\n        LEFT JOIN memberships m ON m.account_id = a.id\n        LEFT JOIN workspaces w ON w.id = m.workspace_id\n        LEFT JOIN pictures mine ON mine.account_id = a.id\n        LEFT JOIN pictures p ON p.workspace_id = w.id\n        ORDER BY w.created_at, w.id",
+  "query": "SELECT a.username AS \"username!\", a.name AS \"called!\",\n            a.instance_admin AS \"instance_admin!\", w.id::text AS \"id?\",\n            m.id::text AS \"membership?\", w.name AS \"name?\", m.role AS \"role?: Role\",\n            mine.id::text AS \"photo?\", p.id::text AS \"picture?\",\n            w.time_zone AS \"time_zone?\", w.currency AS \"currency?\"\n        FROM active_session($1,$2,$3) actor\n        JOIN accounts a ON a.id = actor.account_id\n        LEFT JOIN memberships m ON m.account_id = a.id\n        LEFT JOIN workspaces w ON w.id = m.workspace_id\n        LEFT JOIN pictures mine ON mine.account_id = a.id\n        LEFT JOIN pictures p ON p.workspace_id = w.id\n        ORDER BY w.created_at, w.id",
   "describe": {
     "columns": [
       {
@@ -81,6 +81,28 @@
         "name": "picture?",
         "type_info": "Text",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "time_zone?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workspaces",
+            "name": "time_zone"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "currency?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workspaces",
+            "name": "currency"
+          }
+        }
       }
     ],
     "parameters": {
@@ -99,8 +121,10 @@
       false,
       false,
       null,
-      null
+      null,
+      false,
+      false
     ]
   },
-  "hash": "c015ee90a8a4a9de49269f43669b871d99a17f3058f56463fd99ee223be1e4b7"
+  "hash": "562f10780499cff3648b93e1536c2b8eb962ad339f8841e3f1bbb32e77ffd021"
 }

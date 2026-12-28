@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT i.id AS \"id!\", i.role AS \"role!: Role\", invitation_state(i) AS \"state!: State\",\n            i.membership_id AS \"began?\", w.id AS \"workspace!\", w.name AS \"name!\",\n            m.id AS \"membership?\", m.role AS \"has?: Role\", p.id::text AS \"picture?\"\n        FROM invitations i JOIN workspaces w ON w.id = i.workspace_id\n        LEFT JOIN pictures p ON p.workspace_id = w.id\n        LEFT JOIN memberships m ON m.workspace_id = w.id AND m.account_id = $2\n        WHERE i.secret_hash = $1 FOR UPDATE OF i",
+  "query": "SELECT i.id AS \"id!\", i.role AS \"role!: Role\", invitation_state(i) AS \"state!: State\",\n            i.membership_id AS \"began?\", w.id AS \"workspace!\", w.name AS \"name!\",\n            m.id AS \"membership?\", m.role AS \"has?: Role\", p.id::text AS \"picture?\",\n            w.time_zone, w.currency\n        FROM invitations i JOIN workspaces w ON w.id = i.workspace_id\n        LEFT JOIN pictures p ON p.workspace_id = w.id\n        LEFT JOIN memberships m ON m.workspace_id = w.id AND m.account_id = $2\n        WHERE i.secret_hash = $1 FOR UPDATE OF i",
   "describe": {
     "columns": [
       {
@@ -91,6 +91,28 @@
         "name": "picture?",
         "type_info": "Text",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "time_zone",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workspaces",
+            "name": "time_zone"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workspaces",
+            "name": "currency"
+          }
+        }
       }
     ],
     "parameters": {
@@ -108,8 +130,10 @@
       false,
       false,
       false,
-      null
+      null,
+      false,
+      false
     ]
   },
-  "hash": "a6f0625554d198277e6a7c8d32869fb3822d7fc1591929877bebf04bb5ec8306"
+  "hash": "e2c0f2395dd0d1bfc5c4fa6fa0b937ff8c0bf0ab343fc41acdc20de6643b06df"
 }

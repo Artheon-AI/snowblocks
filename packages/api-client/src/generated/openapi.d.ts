@@ -909,6 +909,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/crm/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Shows the settings of the CRM to every member of the workspace. */
+        post: operations["getCrmSettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/crm/settings/change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Changes the settings of the CRM, for the Owner and Admins. */
+        post: operations["changeCrmSettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/delete": {
         parameters: {
             query?: never;
@@ -1037,7 +1071,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Lists who belongs to a workspace, for its Owner and Admins. */
+        /** Lists who belongs to a workspace, for every member of it. */
         post: operations["listMembers"];
         delete?: never;
         options?: never;
@@ -1226,6 +1260,23 @@ export interface paths {
         put?: never;
         /** Renames a workspace for everyone in it. */
         post: operations["renameWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Changes the time zone and the currency of a workspace, for its Owner and Admins. */
+        post: operations["changeWorkspaceSettings"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1478,8 +1529,8 @@ export interface components {
             mark: string;
             /**
              * @description Another value than before means that the list of this reader's workspaces changed,
-             *     or who is in the team or invited, if they may see that. They then read them
-             *     again. It says nothing else, and nothing at all to someone who may not see a team.
+             *     or who is in this one, or who is invited to it, if they may see that. They then
+             *     read them again. It says nothing else.
              */
             people: string;
             /** Format: int64 */
@@ -1529,6 +1580,10 @@ export interface components {
             /** @description The administrator's own password. */
             password: string;
         };
+        ChangeCrmSettings: {
+            creates_companies: boolean;
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
         ChangeEmail: {
             actor: components["schemas"]["AccountContext"];
             email: string;
@@ -1560,6 +1615,13 @@ export interface components {
             /** @description The member to change, not the person asking. */
             membership_id: string;
             to: components["schemas"]["Role"];
+            workspace: components["schemas"]["WorkspaceContext"];
+        };
+        ChangeSettings: {
+            /** @description What the person saw. */
+            from: components["schemas"]["Settings"];
+            /** @description What they want. Whatever is the same as in `from` stays as it is saved. */
+            to: components["schemas"]["Settings"];
             workspace: components["schemas"]["WorkspaceContext"];
         };
         ChangedRecord: {
@@ -1655,6 +1717,12 @@ export interface components {
             creation_id: string;
             first_setup: boolean;
             name: string;
+            /** @description Where the person is. Without one, or if the server does not know it, it is `UTC`. */
+            time_zone?: string | null;
+        };
+        CrmSettings: {
+            /** @description Whether a new contact brings the company of their address along, if it is not there yet. */
+            creates_companies: boolean;
         };
         Directory: {
             can_create: boolean;
@@ -1741,6 +1809,12 @@ export interface components {
             error: "invalid_destination";
         } | {
             /** @enum {string} */
+            error: "invalid_time_zone";
+        } | {
+            /** @enum {string} */
+            error: "invalid_currency";
+        } | {
+            /** @enum {string} */
             error: "app_unavailable";
         } | {
             /** @enum {string} */
@@ -1775,6 +1849,9 @@ export interface components {
         } | {
             /** @enum {string} */
             error: "name_changed";
+        } | {
+            /** @enum {string} */
+            error: "settings_changed";
         } | {
             /** @enum {string} */
             error: "layout_changed";
@@ -2094,6 +2171,8 @@ export interface components {
             secret: string;
         };
         Member: {
+            /** @description Who they are in every workspace. A record names its owner by it. */
+            account_id: string;
             /**
              * @description Roles the person asking may give this member. Empty means they can
              *     neither change this member's role nor remove them.
@@ -2101,6 +2180,7 @@ export interface components {
             assignable_roles: components["schemas"]["Role"][];
             /** @description The person asking. */
             current: boolean;
+            email: string;
             membership_id: string;
             name: string;
             password_reset?: components["schemas"]["MemberReset"] | null;
@@ -2529,6 +2609,12 @@ export interface components {
             image: string;
             workspace: components["schemas"]["WorkspaceContext"];
         };
+        Settings: {
+            /** @description By its ISO code, such as `EUR`. */
+            currency: string;
+            /** @description By its name in the IANA database, such as `Europe/Prague`. */
+            time_zone: string;
+        };
         ShareBlock: {
             block_id: string;
             /** @description Chosen by the client for this one change and repeated on every retry. */
@@ -2630,12 +2716,16 @@ export interface components {
             updating: boolean;
         };
         Workspace: {
+            /** @description By its ISO code, such as `EUR`. */
+            currency: string;
             /** @description The account's current stay in this workspace. Rejoining issues another. */
             membership_id: string;
             name: string;
             /** @description The ID of its picture, or nothing while it has none. */
             picture?: string | null;
             role: components["schemas"]["Role"];
+            /** @description By its name in the IANA database, such as `Europe/Prague`. Its days are those of filters. */
+            time_zone: string;
             workspace_id: string;
         };
         /**
@@ -6006,6 +6096,120 @@ export interface operations {
             };
         };
     };
+    getCrmSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceContext"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrmSettings"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    changeCrmSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeCrmSettings"];
+            };
+        };
+        responses: {
+            /** @description The CRM has the requested settings. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for the Owner and Admins. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
     deleteWorkspace: {
         parameters: {
             query?: never;
@@ -6485,7 +6689,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Members, for the Owner and Admins. */
+            /** @description Everyone in the workspace, for its members. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7277,6 +7481,80 @@ export interface operations {
                 };
             };
             /** @description The outcome is unknown. Repeat the same operation. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    changeWorkspaceSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeSettings"];
+            };
+        };
+        responses: {
+            /** @description The workspace has the requested settings. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Only for the Owner and Admins. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Someone else changed one of them. Read the workspace again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
             503: {
                 headers: {
                     [name: string]: unknown;

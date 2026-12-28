@@ -18,6 +18,8 @@ pub(crate) struct MemberReset {
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Member {
     membership_id: String,
+    /// Who they are in every workspace. A record names its owner by it.
+    account_id: String,
     username: String,
     name: String,
     email: String,
@@ -39,7 +41,7 @@ pub(crate) async fn list(
     token: &str,
 ) -> Result<Vec<Member>, Failure> {
     let rows = sqlx::query!(
-        r#"SELECT m.id::text AS "id?", a.username AS "username?", a.name AS "name?",
+        r#"SELECT m.id::text AS "id?", a.id::text AS "account?", a.username AS "username?", a.name AS "name?",
             a.email AS "email?",
             p.id::text AS "photo?", m.role AS "role?: Role",
             m.id = actor.membership_id AS "current?",
@@ -74,6 +76,7 @@ pub(crate) async fn list(
         .map(|row| {
             Some(Member {
                 membership_id: row.id?,
+                account_id: row.account?,
                 username: row.username?,
                 name: row.name?,
                 email: row.email?,

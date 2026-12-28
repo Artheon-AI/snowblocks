@@ -18,13 +18,16 @@ use crate::output::Here;
 use crate::program::Words;
 use crate::text::Text;
 use crate::work::Work;
-use crate::{account, address, admin, agent, block, invite, member, record, version, workspace};
+use crate::{
+    account, address, admin, agent, block, crm, invite, member, record, version, workspace,
+};
 
 /// In the order of help, which is the one of the table.
 const GROUPS: &[&Group] = &[
     &workspace::GROUP,
     &block::GROUP,
     &record::GROUP,
+    &crm::GROUP,
     &member::GROUP,
     &invite::GROUP,
     &account::GROUP,

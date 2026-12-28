@@ -1610,12 +1610,16 @@ export async function converging(database: Postgres, browser: Browser) {
           history.pushState({}, "", to);
           window.dispatchEvent(new PopStateEvent("popstate", { state: {} }));
         }, to);
-        await until(`${c.who} has another ${place}`, 10000, async () => {
+        const isSame = await until(`${c.who} has another ${place}`, 10000, async () => {
+          // A page that trusts no answer any more reads for ever.
+          if (await c.page.locator("#sheet .skeleton").count()) return "it still loads";
           await other.goto(to);
           const fresh = await read(other);
           const shown = await read(c.page);
           return shown === fresh ? "" : `${shown}\nand not\n${fresh}`;
         });
+        // The others would only say the same.
+        if (!isSame) break;
       }
       await other.close();
       const told = await c.page.getByText(/^Could not confirm/).count();

@@ -375,7 +375,11 @@ export function RecordTable({
     }));
     let what = pasted({ is, label }, given, people);
     if (what && "find" in what && is.type === "link") {
+      const before = records.cell(at).text;
       const answer = await records.find(is.kind, what.find);
+      // Nobody replaces what they did not see.
+      if (records.cell(at).text !== before || wayOf(records, at, canEdit) !== "free")
+        return say("This changed meanwhile. Paste again.");
       what = answer
         ? theOne(answer.found, what.find, `No ${is.kind} is called “${what.find}”.`)
         : { problem: "Could not search. Check your connection." };

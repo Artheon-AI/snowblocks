@@ -334,6 +334,28 @@ it("empties with Backspace, never with Space, and pastes what was copied", async
   expect(p.saved.get("id-1")!["status"]).toBe("c");
 });
 
+it("pastes the name of a company only while the cell says what it said", async () => {
+  const p = await open({ rows: 2, columns: ["name", "location", "main_company"] });
+  const cell = { kind: "contact", id: "id-0", column: "main_company" };
+  // The name of a company, copied as a text.
+  p.records.set({ ...cell, column: "location" }, "Berg");
+  await expect.poll(p.sent).toBe(1);
+  const paste = async (times: number) => {
+    await userEvent.keyboard(held("v"));
+    await expect.poll(() => p.searches.length).toBe(times);
+  };
+  await userEvent.keyboard(`{ArrowDown}{ArrowRight}${held("c")}{ArrowRight}`);
+  await paste(1);
+  p.records.set(cell, "lind");
+  await expect.poll(p.sent).toBe(2);
+  p.searches[0]!();
+  await expect.element(page.getByText("This changed meanwhile. Paste again.")).toBeVisible();
+  expect(p.records.cell(cell).text).toBe("lind");
+  await paste(2);
+  p.searches[1]!();
+  await expect.poll(() => p.records.cell(cell).text).toBe("berg");
+});
+
 it("names a text as not saved once its cell closed under it", async () => {
   const p = await open({ rows: 2 });
   await userEvent.keyboard("{ArrowDown}{End}{Enter}, Finland");

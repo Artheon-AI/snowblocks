@@ -78,26 +78,43 @@ export function createStore({
 
   /**
    * The only place where a record comes in. Answers can arrive in another order than they were
-   * made in. Of two versions the higher one counts. Without a record there is no version, so
-   * the later revision counts.
+   * made in. Of two versions the higher one counts. Without a record there is no version, and what
+   * a record links to can be erased without another one, so then the later revision counts.
    */
   function take({ revision, mark, records, linked, people: named }: Records, asked: string[] = []) {
     rely({ revision, mark });
     for (const person of named) people.set(person.account_id, person);
     const found = new Map([...linked, ...records].map((record) => [record.id, record]));
+    const erased = new Set<string>();
     for (const id of new Set([...asked, ...found.keys()])) {
       const [now, before] = [found.get(id), held.get(id)];
+      const isNewer = (now?.version ?? 0) - (before?.record?.version ?? 0);
       const isOlder =
-        before &&
-        (now && before.record ? now.version < before.record.version : revision < before.at);
+        before && (now && before.record && isNewer ? isNewer < 0 : revision < before.at);
       if (isOlder) continue;
-      const isSame = !!before && before.record?.version === now?.version;
+      if (!now && (!before || before.record)) erased.add(id);
+      const isSame = !!before && JSON.stringify(before.record) === JSON.stringify(now);
       held.set(id, {
         record: isSame ? before.record : now,
         at: Math.max(before?.at ?? 0, revision),
       });
       if (!isSame || asked.includes(id)) changed(id);
     }
+    if (!erased.size) return;
+    // Whatever led there leads nowhere now, and nobody else says so.
+    for (const [id, { record }] of held)
+      if (record && links(record).some((to) => erased.has(to))) again.add(id);
+    load();
+  }
+
+  /** What somebody looks at, and what those are called that it links to. */
+  function inSight() {
+    const ids = [...viewers].flatMap((ids) => ids());
+    const behind = ids.flatMap((id) => {
+      const record = held.get(id)?.record;
+      return record ? links(record) : [];
+    });
+    return new Set([...ids, ...behind]);
   }
 
   /** Read what somebody looks at and is missing or old. */
@@ -106,14 +123,7 @@ export function createStore({
     isQueued = true;
     queueMicrotask(() => {
       isQueued = false;
-      const inSight = [...viewers].flatMap((ids) => ids());
-      // Whoever looks at a record sees what those are called that it links to.
-      const behind = inSight.flatMap((id) => {
-        const record = held.get(id)?.record;
-        return record ? links(record) : [];
-      });
-      const wanted = new Set([...inSight, ...behind]);
-      const old = [...wanted].filter((id) => !loading.has(id) && isOld(id));
+      const old = [...inSight()].filter((id) => !loading.has(id) && isOld(id));
       for (let from = 0; from < old.length && lanes < LANES; from += BATCH)
         void ask(old.slice(from, from + BATCH));
     });

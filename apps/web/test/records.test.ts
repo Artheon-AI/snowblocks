@@ -15,6 +15,7 @@ import type {
   Query,
   RecordData,
   Requests,
+  Undone,
 } from "../src/sync/records/types";
 
 type Contact = {
@@ -154,6 +155,8 @@ function page(count = 3) {
   }
   /** Whom the server finds by a name that is not in the first rows of the list. */
   const alike: SimilarRecord[] = [];
+  /** What the next undo leaves as it is. */
+  const stays: Undone["stayed"] = [];
   const requests: Requests = {
     list: (query, cursor) => {
       asked.list++;
@@ -193,7 +196,11 @@ function page(count = 3) {
     },
     fields: () => Promise.resolve(fields),
     similar: () => answer({ similar: [{ id: null, records: alike }], links_to: null }),
-    add: () => answer(undefined),
+    add: (_, [record]) => {
+      put(record!.id!, record!.add as Contact);
+      revision++;
+      return answer({ revision, mark: mark(), records: [], also: [] });
+    },
     move: (_, all, to) => {
       const before = all.map(({ id }) => ({ id, trashed_at: saved.get(id)!.trashed_at }));
       trash(all.map(({ id }) => ({ id, trashed_at: to === "trash" ? "today" : undefined })));
@@ -202,8 +209,9 @@ function page(count = 3) {
     },
     undo: (undo, id) => {
       trash(back.get(id)!);
-      const count = { records: 1, left: 0, stayed: [], stayed_count: 0 };
-      return answer({ undo, changes: 1, ...count, revision, mark: mark(), ...nobody });
+      const count = { records: 1, left: 0, stayed: stays, stayed_count: stays.length };
+      const linked = stays.map((one) => saved.get(one.id)!);
+      return answer({ undo, changes: 1, ...count, revision, mark: mark(), people: [], linked });
     },
     erase: (_, id) => {
       gone(id);
@@ -221,7 +229,7 @@ function page(count = 3) {
   });
   const at = (id: string, column = "name") => ({ kind: "contact", id, column });
   return {
-    ...{ alike, asked, queries, heard, records, at },
+    ...{ alike, stays, asked, queries, heard, records, at },
     list: records.list({ kind: "contact" }),
     open: async () => {
       records.list({ kind: "contact" }).show();
@@ -1029,4 +1037,33 @@ test("whoever was erased is in no list, act or cell of the page any more", async
   expect(trash.get()).toMatchObject({ ids: [], count: 0 });
   expect(p.records.acts().map(({ does }) => does)).toEqual(["erase"]);
   expect([p.records.undoLast(), p.heard.unsaved]).toEqual([false, 0]);
+});
+
+test("a company that was erased can be replaced, although its contact is no newer", async () => {
+  let revision = 1;
+  let isErased = false;
+  const company = { kind: "company", id: "berg", version: 1, name: "Berg" };
+  const contact = { kind: "contact", id: "ada", version: 1, name: "Ada" };
+  const nothing = () => Promise.resolve(undefined);
+  const records = createRecords(
+    [contacts],
+    {
+      ...{ ids: nothing, save: nothing, history: nothing, list: nothing, fields: nothing },
+      ...{ similar: nothing, add: nothing, move: nothing, undo: nothing, erase: nothing },
+      read(ids) {
+        const ada = { ...contact, ...(!isErased && { companies: [{ id: "berg" }] }) };
+        const all = [ada, ...(isErased ? [] : [company])].filter(({ id }) => ids.includes(id));
+        return Promise.resolve({ revision, mark: "one", records: all, linked: [], people: [] });
+      },
+    },
+    { restored: () => {}, unsaved: () => {} },
+  );
+  records.show(["ada"]);
+  await settled();
+  [revision, isErased] = [2, true];
+  const changed = [{ kind: "company", id: "berg" }];
+  records.hear(records.point(), { revision, mark: "one", known: true, changed, many: [] });
+  await settled();
+  expect(records.isMissing("berg")).toBe(true);
+  expect(records.get("ada")).toEqual(contact);
 });

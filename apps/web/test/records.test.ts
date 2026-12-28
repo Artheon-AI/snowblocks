@@ -335,7 +335,7 @@ test("an edit shows at once, is saved, and shows what was saved then", async () 
   expect(p.list.get()).toEqual({
     ids: ["id-0", "id-1", "id-2"],
     count: 3,
-    ...{ isReading: false, failed: false, isWaiting: false },
+    ...{ isBeginning: false, isReading: false, failed: false, isWaiting: false },
   });
   expect(p.heard.woken).toBe(1);
   p.records.type(p.at("id-0"), "Ada Lovelace");

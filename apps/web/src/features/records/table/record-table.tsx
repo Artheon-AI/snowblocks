@@ -99,7 +99,7 @@ export function RecordTable({
   after: ReactNode;
 }) {
   const { records, canEdit, open } = useSource();
-  const { list, ids, count = 0, isReading, failed, canUpdate: isWaiting } = rows;
+  const { list, ids, count = 0, isReading, isBeginning, failed, canUpdate: isWaiting } = rows;
   /** A column whose edge they have in their hand. */
   const [pulled, pull] = useState<Shown>();
   const columns = pulled
@@ -134,6 +134,8 @@ export function RecordTable({
   const at = selected && { kind, id: selected.id, column: selected.column };
   const row = selected ? ids.indexOf(selected.id) : -1;
   const place = selected ? names.indexOf(selected.column) : 0;
+  /** The keys are about rows that nobody knows yet. */
+  const isMoving = isReading || (row < 0 && !!selected && isBeginning);
   /** What the last key could not do. */
   const [said, say] = useState("");
 
@@ -166,8 +168,11 @@ export function RecordTable({
     reveal(id, name);
     if (id !== selected?.id) follow(id);
   }
-  /** Where the keys begin while no cell is selected: at the open record, or at the first one. */
-  const start = () => (opened === undefined ? -1 : ids.indexOf(opened));
+  /** The record that is open, or was until they closed it. */
+  const [lastOpened, setLastOpened] = useState(opened);
+  if (opened !== undefined && opened !== lastOpened) setLastOpened(opened);
+  /** Where the keys begin while no cell is selected: at that record, or at the first one. */
+  const start = () => (lastOpened === undefined ? -1 : ids.indexOf(lastOpened));
   /** Whether there is a cell before or after this one, in its row or in the next. */
   function hasNext(by: 1 | -1) {
     const cell = row * names.length + place + by;
@@ -189,7 +194,8 @@ export function RecordTable({
     want(undefined);
     if (ids.length) goTo({ id: ids.at(-1)!, column: names[wanted]! }, { isByKey: true });
   }
-  const [answeredFound, setAnsweredFound] = useState<Goal>();
+  // Whoever comes back to another cell stays there.
+  const [answeredFound, setAnsweredFound] = useState(selected ? found : undefined);
   if (found !== answeredFound) {
     setAnsweredFound(found);
     seek(found);
@@ -218,19 +224,23 @@ export function RecordTable({
     if (now >= 0 && (isInSight || first)) at.scrollTop += (now - was) * height;
   }, [list, ids, height, selected?.id]);
 
-  // Another list has other rows, and they can delete this one or put it out of the list. The cell
-  // stays selected where it is, or else the one that stands in its place now. What they typed is
-  // saved by then.
-  const [last, setLast] = useState({ list, ids, row });
-  if (last.list !== list || last.ids !== ids || (row >= 0 && last.row !== row)) {
+  // The cell of a record stays selected in another list, wherever it stands there. Where it does
+  // not, or so far down that nobody knows, no cell is selected, because the keys would change
+  // somebody else. In the same list the next row takes the place of one that went out of it. What
+  // they typed is saved by then.
+  const [last, setLast] = useState({ list, row, known: ids.length });
+  if (!(selected && row < 0 && isMoving)) {
     const isOther = last.list !== list;
-    const isGone = !!selected && row < 0 && !isReading;
-    setLast({ list, ids, row: row < 0 && !isGone ? last.row : Math.max(row, 0) });
-    if (isGone) {
-      const id = last.row < 0 ? undefined : ids[Math.min(last.row, ids.length - 1)];
+    if (selected && row < 0) {
+      // Fewer are known only when some were taken out.
+      const isOut = !isOther && (ids.length >= count || ids.length < last.known);
+      const id = isOut ? ids[Math.min(last.row, ids.length - 1)] : undefined;
       setSelected(id === undefined ? undefined : { id, column: selected.column, isEdited: false });
     } else if (selected?.isEdited && isOther)
       setSelected({ id: selected.id, column: selected.column, isEdited: false });
+    if (isOther || last.known !== ids.length || (row >= 0 && last.row !== row))
+      setLast({ list, row: row < 0 ? last.row : row, known: ids.length });
+    if (isOther && lastOpened !== opened) setLastOpened(opened);
   }
   // They hid its column.
   if (selected && place < 0) setSelected({ id: selected.id, column: names[0]!, isEdited: false });
@@ -376,7 +386,9 @@ export function RecordTable({
         if (isOpening) return edit(" ");
         return at && openOne(at.id, { isBeside: true });
       case "deselect":
-        return closePeek ? closePeek() : setSelected(undefined);
+        if (closePeek) return closePeek();
+        setLastOpened(undefined);
+        return setSelected(undefined);
     }
   }
   const first = () => Math.ceil(box.current!.scrollTop / height);
@@ -401,7 +413,7 @@ export function RecordTable({
     const what = actOf(event.nativeEvent, spot);
     // These rows make way for others, and nothing of them can be used any more. All of them are
     // those that come.
-    if (isReading && what?.do !== "all") return;
+    if (isMoving && what?.do !== "all") return;
     // The question or the note below the cell comes first.
     const note =
       event.key === "Tab" && !event.shiftKey && box.current!.querySelector<HTMLElement>(inNote);
@@ -419,7 +431,7 @@ export function RecordTable({
   // The arrows, J and K begin in the table while nothing else has the keyboard.
   const onPageKey = useEffectEvent((event: globalThis.KeyboardEvent) => {
     if (document.activeElement !== document.body && document.activeElement?.role !== "main") return;
-    if (isReading || event.defaultPrevented || isElsewhere(event)) return;
+    if (isMoving || event.defaultPrevented || isElsewhere(event)) return;
     const what = actOf(event, at ? "command" : "nowhere");
     if (what?.do !== "move") return;
     event.preventDefault();
@@ -433,7 +445,7 @@ export function RecordTable({
   }, []);
   const isDayAt = (cell: At | undefined) => !!cell && records.column(cell)!.is.type === "date";
 
-  useClipboard(box, isReading ? undefined : at, edit, say);
+  useClipboard(box, isMoving ? undefined : at, edit, say);
 
   const toTable = () => box.current?.focus({ preventScroll: true });
   /** The keyboard goes on in the table after a press on a box. */
@@ -472,7 +484,7 @@ export function RecordTable({
         onFocus={({ target, currentTarget }) => {
           setKeyboard(!target.closest("[data-after]"));
           // Whoever comes with the keyboard sees where they are.
-          const isIn = target === currentTarget && !selected && ids.length > 0 && !isReading;
+          const isIn = target === currentTarget && !selected && ids.length > 0 && !isMoving;
           if (!isIn || !currentTarget.matches(":focus-visible")) return;
           const id = ids[start() < 0 ? first() : start()] ?? ids[0]!;
           // No key asked for another record, so the open one stays.

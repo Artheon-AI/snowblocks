@@ -12,6 +12,8 @@ export type Listed = {
   isReading: boolean;
   /** The last request for it was not answered. */
   failed: boolean;
+  /** Only the first rows are here, and the IDs behind them are on their way. */
+  isBeginning: boolean;
   /** Another order or count is here and waits until nobody holds this one, or until `renew`. */
   isWaiting: boolean;
 };
@@ -49,7 +51,13 @@ export function createList(
 ) {
   const { tell, watch } = createTold();
   const told = () => tell("list");
-  const nothing: Listed = { ids: [], isReading: true, failed: false, isWaiting: false };
+  const nothing: Listed = {
+    ids: [],
+    isReading: true,
+    isBeginning: false,
+    failed: false,
+    isWaiting: false,
+  };
   let now = nothing;
   /** The kinds whose records decide what is in it. Until the first answer it can be any. */
   let needs: string[] | undefined;
@@ -114,6 +122,7 @@ export function createList(
     store,
     read,
     done(found: Found | undefined) {
+      now = { ...now, isBeginning: false };
       const isAsked = answering.length > 0;
       // Without an answer they get what is here already.
       const best = found ?? (isAsked ? waiting : undefined);
@@ -137,6 +146,7 @@ export function createList(
     };
     // Somebody waits for the first rows, and the IDs only say how it goes on.
     if (now.count === undefined) {
+      now = { ...now, isBeginning: !!found.next };
       apply(found);
       // They typed on, and want the IDs of another list. This one goes on when they come back.
       if (!runner.isShown()) return found;

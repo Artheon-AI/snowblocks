@@ -14,7 +14,7 @@ import { Ticked } from "@/features/records/table/ticked";
 import { useTicks } from "@/features/records/table/ticks";
 import { cellOf } from "@/sync/records/columns";
 import { createRecords } from "@/sync/records/records";
-import type { EditField, Field, RecordData } from "@/sync/records/types";
+import type { EditField, Field, Query, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
 
 const about = (field: string, name: string) => ({
@@ -46,9 +46,11 @@ const people = [
 /** The table with its rows, as a page has it. */
 function Held({
   kind,
+  query = usual,
   columns,
 }: {
   kind: "contact" | "company";
+  query?: Query | undefined;
   columns: { name: string; width: number }[];
 }) {
   const { records, canEdit } = useSource();
@@ -80,7 +82,7 @@ function Held({
 }
 type Saved = RecordData & Record<string, unknown>;
 const names = ["name", "main_email", "status", "owner", "location"];
-const query = { kind: "contact" };
+const usual: Query = { kind: "contact" };
 const count = (many: number) =>
   page.getByRole("status").filter({ hasText: new RegExp(`^Count\\s*${String(many)}$`) });
 
@@ -92,10 +94,12 @@ async function open({
   first = {},
   lind = {},
   all = Promise.resolve(),
+  /** So many IDs come in one answer after the first rows. */
+  part = Infinity,
 } = {}) {
   let revision = 1;
   /** What each answer about single records waits for. */
-  const now: { reads?: Promise<void>; refuses?: boolean } = {};
+  const now: { reads?: Promise<void>; refuses?: boolean; ids?: Promise<unknown> } = {};
   const saved = new Map<string, Saved>();
   for (let i = 0; i < rows; i++) {
     const [id, name] = [`id-${String(i)}`, `Person ${String(i).padStart(3, "0")}`];
@@ -129,7 +133,11 @@ async function open({
     revision++;
     sent++;
   }
-  const there = () => [...saved.values()].filter((one) => !one.trashed_at);
+  const there = ({ sort, where }: Partial<Query> = {}) => {
+    const all = [...saved.values()].filter((one) => !one.trashed_at);
+    const found = where ? all.filter((one) => one.location === where[0]!.value) : all;
+    return sort?.[0]?.descending ? found.reverse() : found;
+  };
   /** The IDs of each change, the last one last. */
   const moves: string[][] = [];
   function trash(ids: string[], trashed_at: string | null) {
@@ -143,20 +151,24 @@ async function open({
   const records = createRecords(
     kinds,
     {
-      async list({ kind }) {
-        if (kind === "company") {
+      async list(query) {
+        if (query.kind === "company") {
           await new Promise<void>((go) => searches.push(go));
           return { ...point(), count: 2, next: null, records: companies };
         }
         return {
-          ...{ ...point(), count: there().length, next: "50" },
-          records: structuredClone(there().slice(0, 50)),
+          ...{ ...point(), count: there(query).length, next: "50" },
+          records: structuredClone(there(query).slice(0, 50)),
         };
       },
-      async ids() {
+      async ids(query, cursor) {
         await all;
-        const ids = there().map((one) => one.id);
-        return { ...point(), ids: ids.slice(50), next: null };
+        await now.ids;
+        const [ids, to] = [there(query).map((one) => one.id), Number(cursor) + part];
+        return {
+          ...{ ...point(), ids: ids.slice(Number(cursor), to) },
+          next: to < ids.length ? String(to) : null,
+        };
       },
       async read(ids) {
         await now.reads;
@@ -202,7 +214,7 @@ async function open({
   } as unknown as ComponentProps<typeof RecordsProvider>["people"];
   const opened: [string, Opening | undefined][] = [];
   const cache = new QueryClient();
-  const drawn = (canEdit: boolean) => (
+  const drawn = (canEdit: boolean, query?: Query) => (
     <QueryClientProvider client={cache}>
       <RecordsProvider
         {...{ records, canEdit }}
@@ -211,7 +223,11 @@ async function open({
       >
         <Toast.Provider>
           <div className="flex h-96 w-200 flex-col">
-            <Held kind="contact" columns={columns.map((name) => ({ name, width: 220 }))} />
+            <Held
+              kind="contact"
+              query={query}
+              columns={columns.map((name) => ({ name, width: 220 }))}
+            />
           </div>
         </Toast.Provider>
       </RecordsProvider>
@@ -226,6 +242,8 @@ async function open({
   return {
     ...{ grid, saved, records, opened, moves, searches, now },
     may: (canEdit: boolean) => rerender(drawn(canEdit)),
+    /** They sort or filter. */
+    ask: (query: Query) => rerender(drawn(true, query)),
     /** Somebody else changes this one. */
     async change(id: string, fields: object) {
       const before = { revision, mark: "one", seen: [] };
@@ -311,8 +329,8 @@ it("goes to every place with the keyboard, and leaves with Tab once no cell is s
   // On its name Enter opens it, and Space opens it beside the table from every cell.
   await goes(" {Home}{Enter}", "0 name");
   expect(p.opened).toEqual([
-    ["id-0", { from: query, as: "side" }],
-    ["id-0", { from: query }],
+    ["id-0", { from: usual, as: "side" }],
+    ["id-0", { from: usual }],
   ]);
   await goes("{Escape}", undefined);
   await expect.element(p.grid).toHaveFocus();
@@ -345,6 +363,45 @@ it("selects rows, also those that nobody has seen yet, and leaves them with Esca
   await userEvent.keyboard("{Escape}");
   await expect.element(p.grid).toHaveFocus();
   expect(p.at()).toBe("199 name");
+  expect(p.sent()).toBe(0);
+});
+
+const backwards: Query = { kind: "contact", sort: [{ field: "name", descending: true }] };
+it("stays at the same person after another order, also while the rest of it is on its way", async () => {
+  const p = await open({ rows: 200 });
+  await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}");
+  expect(p.at()).toBe("3 main_email");
+  let goOn = () => {};
+  p.now.ids = new Promise<void>((go) => (goOn = go));
+  await p.ask(backwards);
+  await expect.element(page.getByText("Person 199")).toBeVisible();
+  // Nobody knows yet where the person stands, so no key is for anybody.
+  await userEvent.keyboard("{ArrowDown}{Delete}x");
+  expect(p.at()).toBe("3 main_email");
+  goOn();
+  await expect.poll(() => p.records.list(backwards).get().ids.length).toBe(200);
+  expect(p.at()).toBe("3 main_email");
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.poll(p.at).toBe("2 main_email");
+  expect(p.sent()).toBe(0);
+});
+
+it("selects nobody else where a person is too far down, or not in the list", async () => {
+  const p = await open({ rows: 2000, part: 700, first: { location: "Oslo" } });
+  await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
+  expect(p.at()).toBe("3 name");
+  await p.ask(backwards);
+  await expect.poll(() => p.records.list(backwards).get().ids.length).toBe(750);
+  await expect.poll(p.at).toBeUndefined();
+  await userEvent.keyboard("{Delete}");
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.poll(p.at).toBe("1999 name");
+  // The rows that somebody deletes make way for the next, also where not all are known.
+  p.records.delete({ kind: "contact", id: "id-1999" });
+  await expect.poll(p.at).toBe("1998 name");
+  await p.ask({ kind: "contact", where: [{ field: "location", is: "is", value: "Oslo" }] });
+  await expect.element(page.getByText("Person 000")).toBeVisible();
+  await expect.poll(p.at).toBeUndefined();
   expect(p.sent()).toBe(0);
 });
 

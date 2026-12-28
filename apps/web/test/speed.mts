@@ -33,6 +33,7 @@ function watching() {
   };
   Object.assign(globalThis, {
     speed: {
+      isShown,
       /** From the last key or press until another list is painted. `search` is what it is for. */
       async list(search?: string) {
         from = NaN;
@@ -90,6 +91,7 @@ function watching() {
   });
 }
 type InPage = {
+  isShown: () => boolean;
   list: (search?: string) => Promise<number>;
   cell: (id: string, text: string) => Promise<{ ms: number; frames: number }>;
   end: () => Promise<number>;
@@ -122,7 +124,10 @@ async function open(browser: Browser, address: string, password: string) {
   return page;
 }
 
-async function work(page: Page, times: number): Promise<{ seen: Seen[]; asked: number }> {
+async function work(
+  page: Page,
+  times: number,
+): Promise<{ seen: Seen[]; asked: number; scrolled: number }> {
   const grid = page.getByRole("grid", { name: "Contacts" });
   let asked = 0;
   page.on("request", (request) => void (asked += Number(request.url().endsWith("/records/list"))));
@@ -135,16 +140,29 @@ async function work(page: Page, times: number): Promise<{ seen: Seen[]; asked: n
     await delay(700);
     return ms;
   }
-  async function sort(column: string, order: string) {
+  const isShown = () => page.waitForFunction(() => globalThis.speed.isShown());
+  async function choose(column: string, order: string) {
     await grid.getByRole("columnheader", { name: column }).getByRole("button").first().click();
     const item = page.getByRole("menuitem", { name: order });
     await item.waitFor();
+    return item;
+  }
+  async function sort(column: string, order: string) {
+    const item = await choose(column, order);
     return list(() => item.click());
   }
   const seen: Record<string, number[]> = {};
   const add = (what: string, ms: number) => void (seen[what] ??= []).push(ms);
   const words = ["nora", "capek", "north", "jana", "berg", "stone", "lind", "mill", "oscar"];
   for (let at = 0; at < times; at++) {
+    // A page keeps a list for a while. Only a new one asks for each of these again, so it opens
+    // in an order that none of them has.
+    await (await choose("Owner", "A to Z")).click();
+    await delay(700);
+    await page.reload();
+    await grid.waitFor();
+    await isShown();
+    await delay(700);
     add("By company", await sort("Company", "A to Z"));
     add("Last created first", await sort("Created", "Newest first"));
     add("By name", await sort("Contact", "A to Z"));
@@ -154,15 +172,18 @@ async function work(page: Page, times: number): Promise<{ seen: Seen[]; asked: n
     const customer = page.getByRole("option", { name: "Customer", exact: true });
     await customer.waitFor();
     add("Status is Customer", await list(() => customer.click()));
-    await list(() => page.getByRole("button", { name: "Remove the filter Status" }).click());
+    await page.getByRole("button", { name: "Remove the filter Status" }).click();
+    await delay(700);
 
     const word = words[at % words.length]!;
     await page.keyboard.press("ControlOrMeta+f");
     add("Search", await list(() => page.keyboard.type(word, { delay: 60 }), word));
-    await list(() => page.keyboard.press("Escape"), "");
     await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await delay(700);
   }
 
+  await isShown();
   // Ten cells below each other, over and over.
   await grid.evaluate((box) => (box.scrollTop = 0));
   const frames: number[] = [];
@@ -204,6 +225,10 @@ async function work(page: Page, times: number): Promise<{ seen: Seen[]; asked: n
   const long = Math.max(3000, times * 300);
   const slow = await scroll(60, long);
   const fast = await scroll(4000, long);
+  const row = await grid
+    .locator('[role="rowgroup"] [role="row"]')
+    .last()
+    .getAttribute("aria-rowindex");
 
   await grid.focus();
   await page.keyboard.press("ArrowDown");
@@ -214,6 +239,7 @@ async function work(page: Page, times: number): Promise<{ seen: Seen[]; asked: n
   const lists = ["By name", "Last created first", "Status is Customer", "By company", "Search"];
   return {
     asked,
+    scrolled: Number(row),
     seen: [
       ...lists.map((what) => ({ what, ms: seen[what]!, limit: limits.rows })),
       { what: "A frame, scrolling slowly", ms: slow, limit: limits.frame },

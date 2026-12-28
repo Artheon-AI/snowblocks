@@ -582,7 +582,7 @@ async function person() {
     return value;
   };
   await next();
-  return async () => JSON.parse(await next()) as { seen: Seen[]; asked: number };
+  return async () => JSON.parse(await next()) as { seen: Seen[]; asked: number; scrolled: number };
 }
 
 /** What somebody saw in the browser. */
@@ -641,14 +641,14 @@ asks, runs on the computer itself (${String(availableParallelism())} processors)
     const work = await person();
     const from = performance.now();
     const long = 12 * times;
-    const [beside, { seen, asked, spent }] = await Promise.all([
+    const [beside, { seen, asked, scrolled, spent }] = await Promise.all([
       load(people, importer, ids, half, long),
       work().then((what) => ({ ...what, spent: (performance.now() - from) / 1000 })),
     ]);
     report("The same load with the browser", beside, true);
     reportSeen(seen);
     console.log(
-      `  The browser asked for a list ${String(asked)} times and was done after ${spent.toFixed(0)}s of ${String(long)}s.`,
+      `  The browser scrolled to row ${String(scrolled)}, asked for a list ${String(asked)} times and was done after ${spent.toFixed(0)}s of ${String(long)}s.`,
     );
     if (spent > long) met = false;
   } else {

@@ -2,9 +2,9 @@
 //! always says what is there, nobody waits for each other, and nothing is taken back twice.
 //!
 //! After a change to `src/records/save/undo.rs` or `erase.rs`, take away what it changed and watch
-//! this fail: the look at whether a change is still in force once its records are held, that
-//! erasing holds the contacts before it removes their company, and that it holds the changes in
-//! one order.
+//! this fail: the look at whether a change is still in force once its records are held, and that
+//! erasing holds the contacts before it removes their company. The second test is for the one order
+//! in which erasing holds the changes.
 use std::fmt::Write as _;
 
 use axum::http::StatusCode;
@@ -406,4 +406,38 @@ async fn whatever_is_taken_back_or_erased_the_history_fits() {
     println!("{worked:?}, {reads} reads");
     assert!(reads > WRITERS && worked.len() == 7, "{worked:?}");
     assert!(worked.values().all(|count| *count > WORKED), "{worked:?}");
+}
+
+/// Contacts of one import share its changes. Whoever erases one of them empties these as well.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn those_who_erase_one_import_do_not_wait_for_each_other() {
+    let office = Arc::new(Office::open().await);
+    let owner = &office.business.owner;
+    let add = json!({ "kind": "contact", "add": { "first_name": "0", "companies": [] } });
+    let saved = office.save(owner, json!(vec![add; 8])).await;
+    let ids = saved["records"].as_array().unwrap().iter();
+    let ids: Vec<_> = ids.map(|one| one["id"].clone()).collect();
+    for step in 0..30 {
+        let edit = json!([{ "field": "first_name", "saw": step.to_string(),
+            "want": (step + 1).to_string() }]);
+        let all = ids.iter();
+        let all = all.map(|id| json!({ "kind": "contact", "id": id, "edit": edit }));
+        office.save(owner, all.collect()).await;
+    }
+    let all = ids.iter();
+    let all = all.map(|id| json!({ "kind": "contact", "id": id, "trash": true }));
+    office.save(owner, all.collect()).await;
+
+    let mut erased = JoinSet::new();
+    for id in ids {
+        let office = Arc::clone(&office);
+        erased.spawn(async move {
+            let body = json!({ "operation_id": Uuid::new_v4(), "ids": [id] });
+            office
+                .ok(&office.business.owner, "records/erase", body)
+                .await
+        });
+    }
+    assert_eq!(erased.join_all().await.len(), 8);
 }

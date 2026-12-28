@@ -16,6 +16,7 @@ use super::failure::Failure;
 use super::live::Live;
 use super::migrate::{
     INTERRUPTED, MIGRATOR, Problem, TIMED_OUT, UNREACHABLE, check, inspect, installation, migrate,
+    reorder,
 };
 
 /// How many operations go on at once, each with a connection of its own.
@@ -221,7 +222,7 @@ pub(crate) fn report(Problem(reason): Problem) {
     tracing::error!(reason, "Cannot use the PostgreSQL database.");
 }
 
-/// Bring the schema up to date and say which installation this is.
+/// Bring the schema and its indexes up to date and say which installation this is.
 async fn initialize(place: &Place) -> Result<String, Problem> {
     if !place.socket.is_absolute() {
         return Err(Problem(
@@ -242,6 +243,7 @@ async fn initialize(place: &Place) -> Result<String, Problem> {
     let mut db = timeout(ANSWER, connect).await.map_err(|_| TIMED_OUT)??;
     let id = timeout(MIGRATING, async {
         migrate(&mut db, ours).await?;
+        reorder(&mut db).await?;
         installation(&mut db).await
     })
     .await

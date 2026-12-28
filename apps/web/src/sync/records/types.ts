@@ -43,6 +43,8 @@ export type Column = {
   main?: string;
   /** The field by which a list sorts for it. */
   by: string;
+  /** The field that a filter asks about. Of several values one has to fit. */
+  asks: string;
   /** The cell with the link that it is about. Without a link it has nothing to say. */
   through?: string;
   /** It is about one of several values, and has nothing to show once there is another one. */

@@ -3,6 +3,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { availableParallelism, homedir, loadavg } from "node:os";
 import path from "node:path";
+import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { portProblem } from "./ports.ts";
@@ -14,6 +15,9 @@ import { portProblem } from "./ports.ts";
 // What asks runs outside of the container. It takes none of the two processors on a Mac, whose
 // Docker has a machine of its own, and says so elsewhere. Everything here is made and removed by
 // this run, and nothing else is touched.
+//
+// With --browser it makes the same load twice, the second time while a person works in the table in
+// a browser on this computer, and says what they see. It leaves out what is about the server alone.
 
 const limits = {
   rows: 100,
@@ -42,6 +46,11 @@ const titles: Record<Group, string> = {
   import: "Import of 500",
 };
 const seconds = Number(process.env["SNOWBLOCKS_SPEED_SECONDS"] ?? 60);
+
+const hasBrowser = process.argv.includes("--browser");
+/** How often the browser does each thing. */
+const times = Math.max(3, Math.round(seconds / 2));
+const password = "snowblocks-local-dev";
 
 process.chdir(path.resolve(import.meta.dirname, ".."));
 const name = `snowblocks-speed-${String(process.pid)}`;
@@ -107,6 +116,7 @@ async function build() {
     ...["--bin", "snowblocks-server", "--features", "snowblocks-release/vendored"],
   ]);
   await long("cargo", ["build", "--locked", "--quiet", "--package", "snowblocks-cli-dev"]);
+  if (hasBrowser) await long("just", ["web-build"]);
 }
 
 async function freePort() {
@@ -138,6 +148,7 @@ async function start() {
     ...["-e", "POSTGRES_HOST_AUTH_METHOD=trust"],
     ...["-e", "POSTGRES_INITDB_ARGS=--encoding=UTF8 --locale=C"],
     ...["-v", `${target}/release/snowblocks-server:/usr/local/bin/snowblocks-server:ro`],
+    ...(hasBrowser ? ["-v", `${path.resolve("apps/web/dist")}:/web:ro`] : []),
     ...[postgres, "-clog_error_verbosity=terse"],
   ]);
   // The first one, which only prepares the folder, does not listen there.
@@ -150,6 +161,7 @@ async function start() {
     RUNS_IN: "compose",
     PORT: port,
     DATABASE_SOCKET: "/var/run/postgresql",
+    ...(hasBrowser && { WEB_DIR: "/web" }),
   };
   const env = Object.entries(settings).flatMap(([key, value]) => [
     "-e",
@@ -556,6 +568,42 @@ async function alone(who: Context, lists: List[], times: number) {
   ${"".padEnd(44)}   95th middle\n${rows.join("\n")}`);
 }
 
+type Seen = { what: string; ms: (number | null)[]; limit?: number };
+/** Somebody works in a browser of their own process, so that the load here does not slow it. */
+async function person() {
+  const child = spawn("node", ["apps/web/test/speed.mts", address, String(times)], {
+    stdio: ["ignore", "pipe", "inherit"],
+    env: { ...process.env, SNOWBLOCKS_SPEED_PASSWORD: password },
+  });
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  const next = async () => {
+    const { value, done } = await lines.next();
+    if (done) throw new Error("The browser gave up.");
+    return value;
+  };
+  await next();
+  return async () => JSON.parse(await next()) as { seen: Seen[]; asked: number; scrolled: number };
+}
+
+/** What somebody saw in the browser. */
+function reportSeen(all: Seen[]) {
+  console.log(`\nWhat a person sees in the browser meanwhile, in ms
+  ${"".padEnd(28)}   95th middle slowest  limit  times over`);
+  for (const { what, ms: took, limit = Infinity } of all) {
+    // What never came has no number.
+    const ms = took.map((one) => one ?? Infinity);
+    // Of frames each one counts.
+    const worst = Math.max(...ms);
+    const value = what.startsWith("A frame") || what.startsWith("In which") ? worst : at(ms, 0.95);
+    const isOver = value > limit;
+    if (isOver) met = false;
+    const over = ms.filter((one) => one > limit).length;
+    console.log(
+      `  ${what.padEnd(28)} ${round(at(ms, 0.95))} ${round(at(ms, 0.5))}  ${round(worst)} ${(Number.isFinite(limit) ? String(limit) : "").padStart(6)} ${String(ms.length).padStart(6)} ${String(over).padStart(4)}${isOver ? "  OVER" : ""}`,
+    );
+  }
+}
+
 try {
   await build();
   const docker = run("docker", ["info", "--format", "{{.NCPU}} processors, {{.OperatingSystem}}"]);
@@ -572,7 +620,7 @@ asks, runs on the computer itself (${String(availableParallelism())} processors)
   );
   if (existsSync(sessions)) rmSync(sessions, { recursive: true });
   const adam = ["--username", "adam", "--email", "adam@large.example"];
-  const secrets = `${code}\nsnowblocks-local-dev\n`;
+  const secrets = `${code}\n${password}\n`;
   developing(["api", "claimInstance", ...adam, "--code", "-", "--password", "-"], secrets);
   prepareFill();
   const filled = JSON.parse(developing(["dev", "fill"])) as {
@@ -585,22 +633,44 @@ asks, runs on the computer itself (${String(availableParallelism())} processors)
     kind: "contact",
   });
   const { half, quarter } = await mixes(people[0]!);
-  report(
-    "Right after the fill, before PostgreSQL looked after its tables",
-    await load(people, importer, ids, half, seconds / 2),
-  );
-  console.log(`\nPostgreSQL was done with its tables by itself after ${String(await settle())}s.`);
-  await alone(people[0]!, await every(people[0]!), 20);
-  report(
-    "THE NUMBERS THAT COUNT: half of the first rows by name",
-    await load(people, importer, ids, half, seconds * 2),
-    true,
-  );
-  await settle();
-  report(
-    "A quarter of the first rows by name",
-    await load(people, importer, ids, quarter, seconds),
-  );
+  if (hasBrowser) {
+    await settle();
+    const alone = await load(people, importer, ids, half, seconds * 2);
+    report("The load without the browser", alone, true);
+    await settle();
+    const work = await person();
+    const from = performance.now();
+    const long = 12 * times;
+    const [beside, { seen, asked, scrolled, spent }] = await Promise.all([
+      load(people, importer, ids, half, long),
+      work().then((what) => ({ ...what, spent: (performance.now() - from) / 1000 })),
+    ]);
+    report("The same load with the browser", beside, true);
+    reportSeen(seen);
+    console.log(
+      `  The browser scrolled to row ${String(scrolled)}, asked for a list ${String(asked)} times and was done after ${spent.toFixed(0)}s of ${String(long)}s.`,
+    );
+    if (spent > long) met = false;
+  } else {
+    report(
+      "Right after the fill, before PostgreSQL looked after its tables",
+      await load(people, importer, ids, half, seconds / 2),
+    );
+    console.log(
+      `\nPostgreSQL was done with its tables by itself after ${String(await settle())}s.`,
+    );
+    await alone(people[0]!, await every(people[0]!), 20);
+    report(
+      "THE NUMBERS THAT COUNT: half of the first rows by name",
+      await load(people, importer, ids, half, seconds * 2),
+      true,
+    );
+    await settle();
+    report(
+      "A quarter of the first rows by name",
+      await load(people, importer, ids, quarter, seconds),
+    );
+  }
   console.log(
     `\n${String(imported)} contacts were imported meanwhile. ${sql("SELECT pg_size_pretty(pg_database_size('snowblocks'))")} in all.`,
   );

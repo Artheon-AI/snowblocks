@@ -53,7 +53,7 @@ const isEqual = (one: unknown, other: unknown) =>
   (typeof one !== "object" || typeof other !== "object" || titleOf(one) === titleOf(other));
 
 /** What is saved for this text. One that does not fit goes as it is, and the server refuses it. */
-function valueFrom({ type }: FieldType, text: string): unknown {
+export function valueFrom({ type }: FieldType, text: string): unknown {
   const typed = text.trim();
   if (!typed) return null;
   if (type === "link") return { id: typed };
@@ -135,9 +135,9 @@ function replace(
 }
 
 /** A field with one value. */
-const single = (is: Field): Column => ({
-  ...{ label: is.name, is, needed: is.needed, made: is.made, fields: [is.field] },
-  by: is.field,
+const single = (is: Field, label = is.name): Column => ({
+  ...{ label, is, needed: is.needed, made: is.made, fields: [is.field] },
+  ...{ by: is.field, asks: is.field },
   read: (record) => textOf(valueOf(record, is.field)),
   edit: (saw, want) =>
     changed([{ field: is.field, saw: valueOf(saw, is.field), want: valueFrom(is, want) }]),
@@ -153,7 +153,8 @@ function title(is: Field, main: Field | undefined, id: string): Column {
   return {
     ...{ label: "Job title", is: { type: "text", longest: 200, lines: false } },
     ...{ of: is.field, fields: [is.field] },
-    ...{ by: `${is.field}.job_title`, through: main?.field ?? is.field },
+    ...{ by: `${is.field}.job_title`, asks: `${is.field}.job_title` },
+    ...{ through: main?.field ?? is.field },
     read: (record) => titleOf(linkOf(record)) ?? "",
     edit(saw, want) {
       const link = linkOf(saw);
@@ -192,12 +193,12 @@ export function columnOf(kind: Kind, fields: Field[], name: string): Column | un
   const found = fields.find((one) => one.field === field);
   if (!found) return undefined;
   const is = found.type === "main" ? fields.find((one) => one.field === found.of)! : found;
-  if (!is.most) return single(is);
+  if (!is.most) return single(is, kind.labels?.[is.field]);
   const main = fields.find((one) => one.type === "main" && one.of === is.field);
   if (mark === "#") return title(is, main, which);
   const label = kind.labels?.[main?.field ?? is.field] ?? is.name;
   const by = (main ?? is).field;
-  const column = { label, is, by, of: is.field, ...(main && { main: main.field }) };
+  const column = { label, is, by, asks: is.field, of: is.field, ...(main && { main: main.field }) };
   if (mark === "=" || mark === "+") {
     const old = mark === "=" ? which : "";
     const job_title = mark === "+" ? which.split("#").slice(1).join("#") : "";

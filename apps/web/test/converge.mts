@@ -204,6 +204,14 @@ function watch() {
       if (!input) see(column === "name" ? id : `${id} email`, text);
       if (cell.querySelector('[title="Not saved"]')) now.add(text);
     }
+    // A phone has lines, and a name is changed on the page of its contact.
+    for (const line of Array.from(document.querySelectorAll('#sheet a[id^="line-"]')))
+      see(line.id.slice(5), line.querySelector(".truncate")?.textContent ?? "");
+    const title = document.querySelector("#sheet h2:has(button, input)");
+    if (title?.querySelector('[title="Not saved"]'))
+      now.add(
+        title.querySelector("input")?.value ?? title.querySelector("button + span")!.textContent,
+      );
     for (const notice of Array.from(document.querySelectorAll("[data-notices] section")))
       now.add(notice.getAttribute("aria-label")!.replace("Changes to ", ""));
     const form = document.querySelector('[role="dialog"] form');
@@ -265,7 +273,12 @@ function tidy() {
 /** The same for the contacts, where a question is about a cell. Afterwards no cell is selected. */
 function tidyContacts() {
   const press = (button: HTMLButtonElement | undefined) => button?.click();
-  const grid = document.querySelector<HTMLElement>('[role="grid"]');
+  // A phone has lines, and questions are on the page of a contact.
+  const lines = document.querySelector('#sheet a[id^="line-"]');
+  const page = document.querySelector("#sheet h2 [aria-label='Change name'], #sheet h2 input");
+  const grid =
+    document.querySelector<HTMLElement>('[role="grid"]') ??
+    (lines || page ? document.querySelector<HTMLElement>("#sheet") : undefined);
   if (!grid) return "no table";
   const named = (...names: string[]) =>
     Array.from(grid.querySelectorAll("button")).find((b) => names.includes(b.textContent.trim()));
@@ -275,7 +288,15 @@ function tidyContacts() {
     press(answer ?? asked.querySelector("button") ?? undefined);
     return asked.textContent;
   }
+  if (page && answer) {
+    press(answer);
+    return "a question on a page";
+  }
   if (grid.querySelector('[title="Saving…"]')) return "something unsaved";
+  if (page) {
+    history.back();
+    return "a page";
+  }
   // Whoever changed something keeps their rows until they ask for the order of now.
   const update = Array.from(document.querySelectorAll("button")).find(
     (b) => b.textContent.trim() === "Update rows",
@@ -785,31 +806,42 @@ export async function converging(database: Postgres, browser: Browser) {
       async function showContacts() {
         await drawer();
         await page.locator('button[aria-label="CRM"]:visible').first().press("Enter");
-        await page.getByRole("grid", { name: "Contacts" }).waitFor();
+        const lines = page.locator('#sheet a[id^="line-"]');
+        await page.getByRole("grid", { name: "Contacts" }).or(lines.first()).waitFor();
       }
       async function changeInTable(id: string, column: "name" | "main_email") {
         await showContacts();
-        const cell = page.locator(`[id="cell-${id}-${column}"]`);
-        await cell.click({ position: { x: 8, y: 8 } });
-        await page.getByRole("grid").press("F2");
+        const isPhone = who === "phone";
+        if (isPhone) {
+          await page.locator(`[id="line-${id}"]`).press("Enter");
+          await button("Change name").press("Enter");
+        } else {
+          const cell = page.locator(`[id="cell-${id}-${column}"]`);
+          await cell.click({ position: { x: 8, y: 8 } });
+          await page.getByRole("grid").press("F2");
+        }
+        const field = isPhone ? "#sheet h2 input" : '[role="grid"] input:not([type="checkbox"])';
         const next = column === "name" ? `N${String(++made)}` : `n${String(++made)}@people.example`;
-        const typed = await page.waitForFunction((next) => {
-          const input = document.querySelector<HTMLInputElement>('[role="grid"] input');
-          if (!input) return undefined;
-          const before = input.value;
-          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
-            input,
-            next,
-          );
-          input.dispatchEvent(new Event("input", { bubbles: true }));
-          return { before };
-        }, next);
+        const typed = await page.waitForFunction(
+          ([next, field]) => {
+            const input = document.querySelector<HTMLInputElement>(field);
+            if (!input) return undefined;
+            const before = input.value;
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+              input,
+              next,
+            );
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            return { before };
+          },
+          [next, field] as const,
+        );
         const { before: saw } = (await typed.jsonValue())!;
         return async () => {
           const what = column === "name" ? id : emailOf(id);
           const wish = { who, block_id: what, name: next, saw, at: Date.now() };
           wanted.push(wish);
-          await page.locator('[role="grid"] input').press("Enter");
+          await page.locator(field).press("Enter");
           wish.at = await page.evaluate(() => Date.now());
           count(tally, column === "name" ? "contacts changed" : "addresses changed");
         };
@@ -818,7 +850,8 @@ export async function converging(database: Postgres, browser: Browser) {
       async function rename(id: string) {
         for (const contact of contacts) {
           if (id === contact.id) return changeInTable(contact.id, "name");
-          if (id === emailOf(contact.id)) return changeInTable(contact.id, "main_email");
+          if (id === emailOf(contact.id))
+            return changeInTable(contact.id, who === "phone" ? "name" : "main_email");
         }
         if (id === WORKSPACE) await settings();
         else {
@@ -1501,7 +1534,7 @@ export async function converging(database: Postgres, browser: Browser) {
         const seen = await c.page.evaluate(table);
         const [shown, fresh] = [
           { ...seen, rows: seen.rows.slice(0, 10) },
-          asTable(await contactsOf(place), 10),
+          asTable(await contactsOf(place), 10, c.who === "phone"),
         ];
         return isDeepStrictEqual(shown, fresh)
           ? ""
@@ -1555,6 +1588,8 @@ export async function converging(database: Postgres, browser: Browser) {
     await Promise.all(
       left.map(async (c) => {
         await until(`${c.who} waits for an answer`, 10000, () => answered(c));
+        // The tab of a phone can have the name of a contact that still waits for an answer.
+        if (c.who === "phone") await settleContacts(c);
         await compare(c);
         await settleContacts(c);
       }),

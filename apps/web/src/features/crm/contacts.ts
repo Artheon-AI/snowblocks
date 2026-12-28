@@ -18,7 +18,7 @@ const name: Column = {
   label: "Contact",
   is: { type: "text", longest: 200, lines: false },
   fields: ["first_name", "last_name"],
-  by: "name",
+  ...{ by: "name", asks: "name" },
   read: ({ first_name = "", last_name = "" }: Contact) => `${first_name} ${last_name}`.trim(),
   edit(saw: Contact, want) {
     const [first, last] = split(want.trim(), saw);

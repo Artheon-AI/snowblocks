@@ -40,7 +40,7 @@ export function AddRecord({
   added: (id: string) => void;
   close: () => void;
   /** Whether the keyboard goes back to where it was. */
-  finalFocus: () => boolean;
+  finalFocus: () => HTMLElement | boolean;
 }) {
   const { records, open } = useSource();
   const { fields } = useFields(records, kind);

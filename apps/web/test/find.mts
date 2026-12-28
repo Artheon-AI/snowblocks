@@ -266,21 +266,21 @@ export async function browserFind(database: Postgres, browser: Browser) {
 
     "search by keyboard": async () => {
       const alex = await start("alex");
-      // Nothing moves under someone who types, from every result to none.
+      // Nothing moves under someone who types, from every result to the way on.
       await alex.searchFor("");
       await inTheMiddle(alex.page);
       const many = await alex.options.count();
       const place = await alex.window.boundingBox();
-      for (const [text, left] of [
-        ["wik", 1],
-        ["nothing like this", 0],
+      for (const [text, only] of [
+        ["wik", "Wiki"],
+        ["nothing like this", "Search contacts for"],
       ] as const) {
         await alex.input.fill(text);
-        await alex.page.waitForFunction(
-          (count) => document.querySelectorAll('[role="option"]').length === count,
-          left,
-        );
-        assert(many > left);
+        await alex.page.waitForFunction((name) => {
+          const [first, ...others] = document.querySelectorAll('[role="option"]');
+          return !others.length && first?.textContent.includes(name);
+        }, only);
+        assert(many > 1);
         assert.deepEqual(await alex.window.boundingBox(), place, "The search window moved");
       }
       await alex.input.press("Escape");
@@ -293,7 +293,9 @@ export async function browserFind(database: Postgres, browser: Browser) {
       for (const text of ["orchard", "south-sales", southSales.block_id]) {
         await alex.searchFor(text);
         await alex.says("No matches");
-        assert.equal(await alex.options.count(), 0);
+        assert.deepEqual(await alex.options.allInnerTexts(), [
+          `Search contacts for “${text}”\nCommand`,
+        ]);
         await alex.input.press("Escape");
       }
       await alex.searchFor("sales");

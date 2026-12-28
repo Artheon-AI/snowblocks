@@ -52,16 +52,25 @@ export async function renameContact(place: Place, id: string, want: string) {
   return saveContacts(place, [{ id, edit: [{ field: "first_name", saw, want }] }]);
 }
 
-/** What the table of contacts shows. Runs in the page. */
+/** What the table of contacts shows, or its lines on a phone, without an address. Runs in the page. */
 export function table() {
   const rows = Array.from(document.querySelectorAll('[role="grid"] [role="rowgroup"] > *'));
   const place = (row: Element) => Number(row.getAttribute("aria-rowindex"));
+  const placeOf = (line: Element) => Number(line.closest("li")!.getAttribute("aria-posinset"));
   /** What a cell says, or what somebody types in it. */
   const says = (cell: Element) =>
     cell.querySelector("input")?.value ?? cell.querySelector(".truncate")?.textContent ?? "";
   const count = Array.from(document.querySelectorAll('#sheet p[role="status"]'), (p) =>
     /^([\d,]+) contacts?$/.exec(p.textContent),
   ).find((found) => found);
+  const lines = Array.from(document.querySelectorAll<HTMLElement>('#sheet a[id^="line-"]'));
+  if (lines.length)
+    return {
+      count: count ? Number(count[1]!.replaceAll(",", "")) : undefined,
+      rows: lines
+        .toSorted((a, b) => placeOf(a) - placeOf(b))
+        .map((line) => ({ id: line.id.slice(5), name: says(line), email: undefined })),
+    };
   return {
     count: count ? Number(count[1]!.replaceAll(",", "")) : undefined,
     rows: rows
@@ -77,10 +86,10 @@ export function table() {
   };
 }
 /** The same of what the instance answered. */
-export const asTable = ({ count, records }: Contacts, rows: number) => ({
+export const asTable = ({ count, records }: Contacts, rows: number, isPhone = false) => ({
   count,
   rows: records.slice(0, rows).map(({ id, name, main_email = "" }) => ({
-    ...{ id, name: name || main_email || "No name", email: main_email },
+    ...{ id, name: name || main_email || "No name", email: isPhone ? undefined : main_email },
   })),
 });
 
@@ -127,11 +136,17 @@ export function driver(page: Page) {
   const cell = (id: string, column = "name") => page.locator(`[id="cell-${id}-${column}"]`);
   return {
     cell,
-    input: page.locator('[role="grid"] input'),
+    input: page.locator('[role="grid"] input:not([type="checkbox"])'),
     async open() {
       await button("CRM").first().press("Enter");
-      await page.getByRole("grid", { name: "Contacts" }).waitFor();
+      const lines = page.locator('#sheet a[id^="line-"]');
+      await page.getByRole("grid", { name: "Contacts" }).or(lines.first()).waitFor();
     },
+    /** The link to the page of a contact, in the table or on a phone. */
+    link: (id: string) =>
+      cell(id)
+        .getByRole("link", { name: "Open" })
+        .or(page.locator(`[id="line-${id}"]`)),
     /** Begin to change a cell and type, without leaving it. */
     async type(id: string, text: string, column = "name") {
       await cell(id, column).dblclick();
@@ -299,6 +314,93 @@ async function pageOfARecord(
   for (const c of both) await c.open();
 }
 
+/** Dev looks for some of the contacts, and the tab keeps that until a reload. */
+async function lookingFor(north: Place, dev: Person, ida: string) {
+  const { page } = dev;
+  const search = page.getByRole("searchbox", { name: "Search contacts" });
+  const chosen = page.getByRole("group", { name: "Selected rows" });
+  const all = (await contactsOf(north)).count;
+  const only = async (count: number) => dev.says(new RegExp(`^${String(count)} contacts?$`));
+  // Two rows are ticked, and a search clears them.
+  await page.getByRole("grid").press("ArrowDown");
+  for (const key of ["x", "ArrowDown", "x"]) await page.keyboard.press(key);
+  await chosen.getByText("2 selected").waitFor();
+  await page.keyboard.press("ControlOrMeta+f");
+  await page.keyboard.type("wen");
+  await only(1);
+  assert.equal(await chosen.count(), 0, "Rows that nobody sees are still selected");
+  // Whom somebody adds stands first, also where the search has no place for them.
+  const added = page.getByRole("rowheader").getByText("Quill Hidden");
+  await dev.button("New contact").press("Enter");
+  await page.getByRole("textbox", { name: "Name or email address" }).fill("Quill Hidden");
+  await page.keyboard.press("Enter");
+  await added.waitFor();
+  await only(2);
+  await dev.button("Update rows").press("Enter");
+  await only(1);
+  // Another page and back finds the same search.
+  await dev.button("Home").press("Enter");
+  await dev.open();
+  assert.equal(await search.inputValue(), "wen");
+  await only(1);
+  await search.press("Escape");
+  await only(all + 1);
+  // A condition, and then a search as well.
+  await search.press("Escape");
+  await page.keyboard.press("/");
+  await page.getByRole("combobox", { name: "Filter by" }).fill("Location");
+  await page
+    .getByRole("option", { name: "Location" })
+    .and(page.locator("[data-highlighted]"))
+    .waitFor();
+  await page.keyboard.press("Enter");
+  await page.getByRole("textbox", { name: "Location" }).fill("oslo");
+  await page.keyboard.press("Enter");
+  await only(1);
+  await dev.stand([ida]);
+  await page.keyboard.press("ControlOrMeta+f");
+  await page.keyboard.type("nobody at all");
+  await dev.says("Nothing matches “nobody at all”");
+  await page.locator("main").getByRole("button", { name: "Clear the search" }).last().click();
+  await only(1);
+  await page.reload();
+  await dev.open();
+  await only(all + 1);
+  assert.equal(await page.getByRole("list", { name: "Filters" }).count(), 0);
+  // Search everywhere has no contacts, and leads to the table that looks for them: over what the
+  // table looks for now, and in a tab of its own.
+  const everywhere = page.getByRole("combobox", { name: "Search", exact: true });
+  for (const [text, enter] of [
+    ["wen", "Enter"],
+    ["quill", "ControlOrMeta+Enter"],
+  ] as const) {
+    await page.keyboard.press("ControlOrMeta+k");
+    await everywhere.fill(` ${text} `);
+    await page
+      .getByRole("option", { name: `Search contacts for “${text}”`, selected: true })
+      .waitFor();
+    await everywhere.press(enter);
+    await everywhere.waitFor({ state: "detached" });
+    await only(1);
+    assert.equal(await search.inputValue(), text);
+  }
+  const kept = await page.evaluate(() => JSON.stringify(localStorage) + location.href);
+  assert(!/quill/i.test(kept), "The device keeps what somebody searched for");
+  await page.keyboard.press("ControlOrMeta+k");
+  await everywhere.press("Escape");
+  await everywhere.waitFor({ state: "detached" });
+  await page
+    .getByRole("button", { name: /^Close / })
+    .last()
+    .press("Enter");
+  await only(1);
+  await search.press("Escape");
+  await only(all + 1);
+  const quill = (await contactsOf(north)).records.find(({ name }) => name === "Quill Hidden")!;
+  await expect(await saveContacts(north, [{ id: quill.id, trash: true }]), 200);
+  await only(all);
+}
+
 /** Somebody is added once, also when the answer is lost, and not when they are there already. */
 async function addingAContact(
   north: Place,
@@ -379,6 +481,11 @@ async function addingAContact(
   await tab.getByText("2", { exact: true }).waitFor();
   await tab.press("Enter");
   const contacts = dev.page.getByRole("list", { name: "Contacts" });
+  await dev.button("New contact").waitFor();
+  await dev.page.keyboard.press("n");
+  await who.press("Escape");
+  await who.waitFor({ state: "detached" });
+  await tab.and(dev.page.locator(":focus")).waitFor();
   for (const name of ["Zed Fjord", "Yan Fjord"]) {
     await dev.button("New contact").waitFor();
     await dev.page.keyboard.press("n");
@@ -551,6 +658,7 @@ export async function browserContacts(database: Postgres, browser: Browser) {
   assert.deepEqual([lost, once.length], [1, 1]);
 
   await pageOfARecord(north, await alex.enter("South"), address, ida, { dev, cam });
+  await lookingFor(north, dev, ida);
 
   // An import of hundreds is one piece of news. A page reads what is in sight and no more.
   const read: number[] = [];
@@ -611,6 +719,7 @@ export async function browserContacts(database: Postgres, browser: Browser) {
   await cam.page.keyboard.press("Enter");
   assert.equal(await cam.input.count(), 0, "A Viewer can type");
   assert.equal(await cam.button(/^New c/).count(), 0, "A Viewer can add");
+  assert.equal(await cam.page.getByRole("checkbox").count(), 0, "A Viewer can select rows");
   await addingAContact(north, dev);
 
   // After a sleep the table catches up at once.

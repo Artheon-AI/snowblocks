@@ -43,6 +43,14 @@ test("the keys that move and change", () => {
   expect(press("Backspace", "value")).toEqual({ do: "clear" });
 });
 
+test("rows are selected on the name and where nobody can type", () => {
+  expect(press("x", "command")).toEqual({ do: "tick" });
+  expect(press("x", "value")).toEqual({ do: "write", text: "x" });
+  for (const spot of ["value", "command", "nowhere"] as const)
+    expect(press("a", spot, { metaKey: true })).toEqual({ do: "all" });
+  expect(press("F10", "value", { shiftKey: true })).toEqual({ do: "menu" });
+});
+
 test("without a cell only the arrows begin, and Tab leaves the table", () => {
   expect(press("ArrowDown", "nowhere")).toEqual({ do: "move", rows: 1, columns: 0 });
   for (const key of ["Tab", "End", "PageDown", "Enter", "Escape", " "])

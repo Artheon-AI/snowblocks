@@ -43,3 +43,21 @@ export function useKeys(acts: Record<string, (() => void) | undefined>) {
     act();
   });
 }
+
+/** ⌘F searches here. In the search itself it is the one of the browser. */
+export function useFind(find: () => void) {
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    const isFind = event.key.toLowerCase() === "f" && (event.metaKey || event.ctrlKey);
+    if (!isFind || event.shiftKey || event.altKey || event.defaultPrevented) return;
+    const at = event.target instanceof Element ? event.target : document.body;
+    // The list of a cell closes when the keyboard leaves it.
+    const isBlocked = document.querySelector(windows) && !at.closest("[data-editor]");
+    if (isBlocked || at.closest("[role=searchbox]")) return;
+    event.preventDefault();
+    find();
+  });
+  useEffect(() => {
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+}

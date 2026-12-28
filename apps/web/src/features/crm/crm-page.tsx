@@ -6,6 +6,7 @@ import { Scrim } from "@/components/window";
 import { ChangesPage } from "@/features/records/changes-page";
 import { Messages, useUndoLast } from "@/features/records/messages";
 import { RecordsProvider, useSource, type Opening } from "@/features/records/source";
+import { useAsked, type Views } from "@/features/records/table/views";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { TeamProps } from "@/features/team/types";
 import { changesIn, changesPlace, recordIn, recordPlace, type RecordKind } from "@/lib/place";
@@ -27,12 +28,14 @@ export function CrmPage({
   people,
   nav,
   trails,
+  views,
 }: {
   /** Missing until this membership has its records. */
   records: RecordsOfPage | undefined;
   people: TeamProps;
   nav: Navigation;
   trails: Trails;
+  views: Views;
 }) {
   const latest = useRef(nav);
   useLayoutEffect(() => void (latest.current = nav));
@@ -54,7 +57,7 @@ export function CrmPage({
     <RecordsProvider {...{ people, records, open }} canEdit={editsRecords(people.workspace.role)}>
       {/* What one workspace says is nothing for the next one. */}
       <Toast.Provider key={people.workspace.workspace_id}>
-        <Pages {...{ record, kind, nav }} trail={trails.get(nav.active)} />
+        <Pages {...{ record, kind, nav, views }} trail={trails.get(nav.active)} />
         <Messages />
       </Toast.Provider>
     </RecordsProvider>
@@ -73,11 +76,13 @@ type Adding = {
 function Pages({
   record,
   nav,
+  views,
   kind: shown,
   trail,
 }: {
   record: ReturnType<typeof recordIn>;
   nav: Navigation;
+  views: Views;
   /** The kind of the table, where no record is open. */
   kind: RecordKind;
   trail: ComponentProps<typeof RecordPage>["trail"];
@@ -89,9 +94,14 @@ function Pages({
   const [opened, setOpened] = useState(0);
   const undoLast = useUndoLast();
   useUndoKey(canEdit ? undoLast : undefined);
+  const tab = nav.active;
+  const asked = useAsked(views, tab, shown);
   const wasAdded = useRef(false);
+  /** What had the keyboard. The window takes it before anything else could note that. */
+  const opener = useRef<Element>(null);
   const add = (next: Adding) => {
     wasAdded.current = false;
+    opener.current = document.activeElement;
     setAbout(next);
     setOpened((times) => times + 1);
     setAdding(true);
@@ -110,10 +120,15 @@ function Pages({
         />
       ) : (
         <RecordsPage
-          key={shown}
+          // Each tab looks for something else.
+          key={`${tab} ${shown}`}
           kind={shown}
           layout={nav.tables[shown]}
           arrange={(change) => nav.arrange(shown, change)}
+          asked={asked}
+          ask={(change) => views.ask(tab, shown, change)}
+          start={views.spot(tab, shown)}
+          leave={(spot) => views.leave(tab, shown, spot)}
           add={canEdit ? (added) => add({ kind: shown, added }) : undefined}
         />
       )}
@@ -131,7 +146,11 @@ function Pages({
             company={about.company}
             close={close}
             // The table selects the new one, and has the keyboard then.
-            finalFocus={() => !!record || !wasAdded.current}
+            finalFocus={() => {
+              if (!record && wasAdded.current) return false;
+              const from = opener.current;
+              return from instanceof HTMLElement && from.isConnected ? from : true;
+            }}
             added={(id) => {
               close();
               wasAdded.current = true;

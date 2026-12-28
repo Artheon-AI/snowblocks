@@ -33,16 +33,20 @@ function GettingAround({ role }: { role: Role }) {
           : "The plus button below the blocks adds one just for you."}
       </p>
       <p>
-        Search finds blocks, pages, settings, and other workspaces, while Home shows what you opened
-        last. Each workspace is one business or team with its people and blocks. You can be in
-        several, and switch or log out from your account menu at the bottom left, or in the phone
-        menu.
+        Search finds blocks, pages, settings, and other workspaces, and leads on to your contacts
+        when nothing else matches. Home shows what you opened last. Each workspace is one business
+        or team with its people and blocks. You can be in several, and switch or log out from your
+        account menu at the bottom left, or in the phone menu.
       </p>
     </div>
   );
 }
 
-const groups: { title: string; rows: [string, ComponentProps<typeof Keys>][] }[] = [
+const groups: {
+  title: string;
+  note?: string;
+  rows: [string, ComponentProps<typeof Keys>][];
+}[] = [
   {
     title: "Anywhere",
     rows: [
@@ -57,9 +61,25 @@ const groups: { title: string; rows: [string, ComponentProps<typeof Keys>][] }[]
   {
     title: "In the CRM",
     rows: [
-      ["New contact, in the table", { keys: ["N"] }],
       ["Next in the list, on a page", { keys: ["J"] }],
       ["Previous in the list, on a page", { keys: ["K"] }],
+    ],
+  },
+  {
+    title: "In a table of the CRM",
+    note: "In a cell you can change, a letter starts typing. Shortcuts with one letter work on the name, and while no cell is selected.",
+    rows: [
+      ["New contact or company", { keys: ["N"] }],
+      ["Filter", { keys: ["/"] }],
+      ["Search the table", { keys: ["mod", "F"] }],
+      ["Change the cell", { keys: ["↵"] }],
+      ["Open the page", { keys: ["mod", "↵"] }],
+      ["Select the row", { keys: ["X"] }],
+      ["Select all rows", { keys: ["mod", "A"] }],
+      ["More for the row", { keys: ["Shift", "F10"] }],
+      ["First row", { keys: ["mod", "↑"] }],
+      ["Last row", { keys: ["mod", "↓"] }],
+      ["Leave the cell", { keys: ["Esc"] }],
     ],
   },
   {
@@ -81,9 +101,10 @@ const groups: { title: string; rows: [string, ComponentProps<typeof Keys>][] }[]
 function Shortcuts() {
   return (
     <div className="flex flex-col gap-(--space-7)">
-      {groups.map(({ title, rows }) => (
+      {groups.map(({ title, note, rows }) => (
         <section key={title} aria-label={title} className="flex flex-col gap-1">
           <h2 className="font-semibold">{title}</h2>
+          {note && <p className="max-w-prose text-pretty text-text-2">{note}</p>}
           <dl className="divide-y divide-hair">
             {rows.map(([label, keys]) => (
               <div key={label} className="flex min-h-(--line-h) items-center justify-between gap-4">

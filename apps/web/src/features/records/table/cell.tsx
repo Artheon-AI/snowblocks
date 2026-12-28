@@ -30,6 +30,7 @@ export const TableCell = memo(function TableCell({
   label,
   query,
   place,
+  isFirst,
   isNew,
   isSelected,
   isEdited,
@@ -43,6 +44,8 @@ export const TableCell = memo(function TableCell({
   query: Query;
   /** Its column in the table, from 1. */
   place: number;
+  /** It is the name, which stays in sight. */
+  isFirst: boolean;
   /** They just added the record. */
   isNew: boolean;
   isSelected: boolean;
@@ -91,12 +94,20 @@ export const TableCell = memo(function TableCell({
   }, [isBelow, others]);
   return (
     <div
-      role={place === 1 ? "rowheader" : "gridcell"}
+      role={isFirst ? "rowheader" : "gridcell"}
       aria-colindex={place}
       aria-selected={isSelected}
       aria-readonly={way !== "free"}
       id={`cell-${id}-${column}`}
-      onPointerDown={() => select(id, column)}
+      onPointerDown={({ pointerType }) => {
+        // A finger can also be about to scroll.
+        if (pointerType !== "touch") select(id, column);
+      }}
+      onClick={({ nativeEvent, defaultPrevented }) => {
+        if ((nativeEvent as PointerEvent).pointerType !== "touch" || defaultPrevented) return;
+        if (!isSelected) select(id, column);
+        else if (!isOpen) edit();
+      }}
       onDoubleClick={isOpen ? undefined : edit}
       onBlur={(event) => {
         if (isOpen && isLeft(event)) leave("away");
@@ -112,8 +123,8 @@ export const TableCell = memo(function TableCell({
       className={cn(
         "relative flex min-w-0 items-center border-r border-hair",
         // It stays in place while the others scroll below it, so it is solid.
-        place === 1 &&
-          "left-0 z-10 bg-panel font-medium group-hover/row:bg-[linear-gradient(var(--wash-hover),var(--wash-hover))] sm:sticky",
+        isFirst &&
+          "left-(--lead) z-10 bg-panel font-medium group-hover/row:bg-[linear-gradient(var(--wash-hover),var(--wash-hover))] group-aria-selected/row:bg-[linear-gradient(var(--wash-on),var(--wash-on))] sm:sticky",
         isSelected && "outline-2 -outline-offset-1 outline-ring",
         isSelected &&
           !isOpen &&
@@ -148,7 +159,7 @@ export const TableCell = memo(function TableCell({
           className="mr-(--space-3)"
         />
       )}
-      {place === 1 && !isOpen && <Open {...{ kind, id }} from={query} />}
+      {isFirst && !isOpen && <Open {...{ kind, id }} from={query} />}
       {isBelow && (
         <div ref={below} data-note="" className="absolute top-full left-0 z-20 pt-1 pb-3">
           <div className="flex max-h-72 w-80 max-w-[calc(100vw-2rem)] cursor-default flex-col overflow-y-auto rounded-xl border border-hair-2 bg-popover font-normal whitespace-normal shadow-(--sh-toast)">
@@ -224,7 +235,7 @@ function Open({ kind, id, from }: { kind: string; id: string; from: Query }) {
       // The table has one stop for the keyboard.
       tabIndex={-1}
       onDoubleClick={(event) => event.stopPropagation()}
-      className="mr-(--space-2) grid size-(--ctl-sm) shrink-0 place-items-center rounded-md text-icon opacity-0 group-hover/row:opacity-100 hover:bg-(--wash-press) hover:text-foreground in-aria-selected:opacity-100 pointer-coarse:opacity-100"
+      className="mr-(--space-2) grid size-(--ctl-sm) shrink-0 place-items-center rounded-md text-icon opacity-0 group-hover/row:opacity-100 hover:bg-(--wash-press) hover:text-foreground in-[[role=rowheader][aria-selected=true]]:opacity-100 pointer-coarse:opacity-100"
     >
       <Maximize2 aria-hidden className="size-3.5" />
     </a>

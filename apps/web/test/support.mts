@@ -332,8 +332,13 @@ export function nextRequest(page: Page, address: string | RegExp) {
         handled.resolve();
       });
       return {
-        /** The instance has acted on it. */
-        done: acted.promise,
+        /** The instance has acted on it. One that never comes is an error, not a wait without end. */
+        get done() {
+          const late = Promise.withResolvers<never>();
+          const why = `The page never sent ${String(address)}, or nobody answered`;
+          const limit = setTimeout(() => late.reject(new Error(why)), 30_000);
+          return Promise.race([acted.promise, late.promise]).finally(() => clearTimeout(limit));
+        },
         /** Let the answer through, and wait until the page has handled it and drawn the result. */
         async release() {
           released.resolve();

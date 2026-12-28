@@ -2,6 +2,7 @@ import { ExternalLink } from "lucide-react";
 
 import { OutsideLink } from "@/components/outside";
 import { called, PersonPicture } from "@/components/person";
+import { bareAddress, callTo, mailTo } from "@/lib/links";
 import { dayFor, dayLabel, isDay, wholeDay } from "@/lib/days";
 import { cn } from "@/lib/utils";
 import type { RecordKind } from "@/lib/place";
@@ -25,13 +26,10 @@ export const Dot = ({ option }: { option: Option }) => (
 export const isStatus = (is: FieldType) =>
   is.type === "choice" && is.options.some(({ means }) => means);
 
-/** A website as people write it, without what every address begins with. */
-const bareAddress = (text: string) => text.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
-
 /** The page, the address or the number that a text leads to, if it is one. */
 function targetOf({ type }: FieldType, text: string) {
-  if (type === "email") return `mailto:${text}`;
-  if (type === "phone") return `tel:${text.replace(/[^\d+]/g, "")}`;
+  if (type === "email") return mailTo(text);
+  if (type === "phone") return callTo(text);
   if (type !== "website" && type !== "domain" && type !== "profile") return undefined;
   const page = /^https?:\/\//i.test(text) ? text : `https://${text}`;
   return URL.canParse(page) ? page : undefined;

@@ -22,7 +22,7 @@ use tracing::warn;
 
 use self::passwords::Proofs;
 use crate::address::{Address, authorize_page};
-use crate::config::is_external_page;
+use crate::config::leaves;
 use crate::connections::{Connection, Connections, Known};
 use crate::credentials::{Credentials, Replaced};
 use crate::sign_in::{Attempt, Outcome, Started};
@@ -243,7 +243,8 @@ fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way> {
             "workspaces",
             id,
             "records",
-            "list" | "ids" | "read" | "save" | "history" | "fields" | "similar" | "undo" | "erase",
+            "list" | "ids" | "hits" | "read" | "save" | "history" | "fields" | "similar" | "undo"
+            | "erase",
         ]
         | ["workspaces", id, "members", "role" | "remove"]
         | ["workspaces", id, "crm", "settings"]
@@ -716,12 +717,12 @@ impl Host {
     /// Open the page a person chose to leave for, such as the app behind a block.
     ///
     /// # Errors
-    /// Refuses anything but an ordinary web page, whatever was saved, and
+    /// Refuses anything but a web page, an email address or a phone number, whatever was saved, and
     /// fails if the system browser cannot open.
     pub async fn open_page(&self, url: &str) -> Result<(), HostError> {
         let page = tauri::Url::parse(url)
             .ok()
-            .filter(is_external_page)
+            .filter(leaves)
             .ok_or(HostError::Blocked)?;
         self.launch(page.into()).await
     }

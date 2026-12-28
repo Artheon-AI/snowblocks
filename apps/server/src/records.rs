@@ -12,11 +12,12 @@ mod kind;
 mod list;
 mod news;
 mod save;
+mod shape;
 
 pub(crate) use self::{
     cursor::Cursor,
     domains::name as name_of_domain,
-    field::{Description, LONGEST_NAME, Type},
+    field::{Description, LONGEST_NAME, LONGEST_TEXT, Start, Type},
     http::routes,
     kind::{Field, Fields, Kind, Kinds, Listed, Loaded, Pending, Row, names, said},
     news::{News, Seen, subject},

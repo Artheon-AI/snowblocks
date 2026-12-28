@@ -63,6 +63,67 @@ CREATE INDEX changed_records_by_kind ON changed_records (workspace_id, kind, rev
 -- An ID is never used again. It also says of which kind a record is.
 CREATE UNIQUE INDEX record_ids ON changed_records (workspace_id, record_id) WHERE what = 'added';
 
+-- What a field with a choice can say. Each workspace has its own, and a record has the ID. Only
+-- the save checks that, because the option of a field of a team is inside `own`.
+CREATE TABLE record_options (
+    workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
+    id uuid NOT NULL DEFAULT gen_random_uuid(),
+    -- Contacts and companies share `status` and `source`.
+    list text NOT NULL,
+    name text NOT NULL,
+    colour text NOT NULL CHECK (colour IN
+        ('red', 'orange', 'amber', 'green', 'teal', 'blue', 'violet', 'pink', 'slate')),
+    place integer NOT NULL,
+    -- What Snowblocks knows it by, whatever a team calls it.
+    means text CHECK (means IN ('prospect', 'customer')),
+    PRIMARY KEY (workspace_id, id),
+    UNIQUE (workspace_id, list, means)
+);
+CREATE INDEX record_options_by_list ON record_options (workspace_id, list, place);
+
+-- The options that every workspace starts with.
+CREATE FUNCTION first_options()
+RETURNS TABLE (list text, name text, colour text, place integer, means text)
+LANGUAGE sql IMMUTABLE AS $$
+    VALUES ('status', 'Prospect', 'blue', 1, 'prospect'),
+        ('status', 'Customer', 'green', 2, 'customer'),
+        ('status', 'Former customer', 'slate', 3, NULL),
+        ('status', 'Partner', 'violet', 4, NULL),
+        ('industry', 'Software', 'blue', 1, NULL),
+        ('industry', 'Services', 'teal', 2, NULL),
+        ('industry', 'Finance', 'green', 3, NULL),
+        ('industry', 'Healthcare', 'red', 4, NULL),
+        ('industry', 'Manufacturing', 'orange', 5, NULL),
+        ('industry', 'Construction', 'amber', 6, NULL),
+        ('industry', 'Real estate', 'violet', 7, NULL),
+        ('industry', 'Retail', 'pink', 8, NULL),
+        ('industry', 'Food and hospitality', 'amber', 9, NULL),
+        ('industry', 'Transport and logistics', 'orange', 10, NULL),
+        ('industry', 'Education', 'blue', 11, NULL),
+        ('industry', 'Media', 'pink', 12, NULL),
+        ('industry', 'Energy', 'green', 13, NULL),
+        ('industry', 'Public sector', 'slate', 14, NULL),
+        ('industry', 'Non-profit', 'teal', 15, NULL),
+        ('source', 'Website', 'blue', 1, NULL),
+        ('source', 'Referral', 'green', 2, NULL),
+        ('source', 'Event', 'violet', 3, NULL),
+        ('source', 'Cold outreach', 'teal', 4, NULL),
+        ('source', 'Advertising', 'orange', 5, NULL),
+        ('source', 'Partner', 'pink', 6, NULL)
+$$;
+INSERT INTO record_options (workspace_id, list, name, colour, place, means)
+SELECT w.id, o.* FROM workspaces w CROSS JOIN first_options() o;
+
+CREATE FUNCTION add_first_options() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO record_options (workspace_id, list, name, colour, place, means)
+    SELECT NEW.id, o.* FROM first_options() o;
+    RETURN NULL;
+END
+$$;
+CREATE TRIGGER first_options AFTER INSERT ON workspaces
+    FOR EACH ROW EXECUTE FUNCTION add_first_options();
+
 CREATE TABLE companies (
     workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
     id uuid NOT NULL,
@@ -71,6 +132,17 @@ CREATE TABLE companies (
     -- As somebody typed it. A company is found by its domains, which are in `identities`.
     website text,
     linkedin text,
+    status uuid NOT NULL,
+    industry uuid,
+    source uuid,
+    owner uuid REFERENCES accounts,
+    description text,
+    location text,
+    employees bigint,
+    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    -- Who added it, and what their agent called itself if it was one.
+    added_by uuid NOT NULL REFERENCES accounts,
+    added_with text,
     PRIMARY KEY (workspace_id, id)
 );
 CREATE INDEX companies_by_name ON companies (workspace_id, name, id);
@@ -84,6 +156,15 @@ CREATE TABLE contacts (
     name text COLLATE neutral NOT NULL
         GENERATED ALWAYS AS (btrim(first_name || ' ' || last_name)) STORED,
     linkedin text,
+    -- Their own, which counts while they have no company. Otherwise that of the main one does.
+    status uuid NOT NULL,
+    source uuid,
+    owner uuid REFERENCES accounts,
+    location text,
+    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    -- Who added it, and what their agent called itself if it was one.
+    added_by uuid NOT NULL REFERENCES accounts,
+    added_with text,
     -- The key of one of its addresses, of one of its numbers, and one of its companies.
     main_email text,
     main_phone text,
@@ -206,6 +287,10 @@ CREATE FUNCTION identities_row(identities[], wanted text) RETURNS jsonb LANGUAGE
     SELECT jsonb_agg(jsonb_build_array(i.key, i.written)) FROM unnest($1) i WHERE i.type = wanted
 $$;
 
+CREATE FUNCTION moment(at timestamptz) RETURNS text LANGUAGE sql STABLE AS $$
+    SELECT to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+$$;
+
 CREATE FUNCTION phones_row(workspace uuid, record uuid) RETURNS jsonb LANGUAGE sql STABLE AS $$
     SELECT jsonb_agg(jsonb_build_array(p.key, p.written)) FROM phones p
     WHERE p.workspace_id = workspace AND p.record_id = record
@@ -217,7 +302,9 @@ CREATE FUNCTION contact_row(c contacts) RETURNS jsonb LANGUAGE sql STABLE AS $$
             'first_name', nullif(c.first_name, ''), 'last_name', nullif(c.last_name, ''),
             'emails', identities_row(own.identities, 'email'), 'main_email', c.main_email,
             'phones', phones_row(c.workspace_id, c.id), 'main_phone', c.main_phone,
-            'linkedin', c.linkedin,
+            'linkedin', c.linkedin, 'status', c.status, 'source', c.source, 'owner', c.owner,
+            'location', c.location, 'created_at', moment(c.created_at), 'added_by', c.added_by,
+            'added_with', c.added_with,
             'companies', (SELECT jsonb_agg(jsonb_build_array(l.company_id,
                     jsonb_build_object('id', l.company_id, 'job_title', l.job_title)))
                 FROM contact_companies l
@@ -232,7 +319,10 @@ CREATE FUNCTION company_row(c companies) RETURNS jsonb LANGUAGE sql STABLE AS $$
         'fields', jsonb_build_object('name', c.name, 'website', c.website,
             'domains', identities_row(own.identities, 'domain'),
             'emails', identities_row(own.identities, 'email'),
-            'phones', phones_row(c.workspace_id, c.id), 'linkedin', c.linkedin)))
+            'phones', phones_row(c.workspace_id, c.id), 'linkedin', c.linkedin,
+            'status', c.status, 'industry', c.industry, 'source', c.source, 'owner', c.owner,
+            'description', c.description, 'location', c.location, 'employees', c.employees,
+            'created_at', moment(c.created_at), 'added_by', c.added_by, 'added_with', c.added_with)))
     FROM (SELECT ARRAY(SELECT i FROM identities i
         WHERE i.workspace_id = c.workspace_id AND i.company_id = c.id) AS identities) own
 $$;

@@ -5,7 +5,7 @@ use sqlx::PgConnection;
 use sqlx::types::Json;
 use uuid::Uuid;
 
-use super::{page, start};
+use super::{ADDED_BY, ADDED_WITH, CREATED, LOCATION, OWNER, SOURCE, STATUS, page, start};
 use crate::records::{
     Cursor, Description, Field, Fields, Kind, LONGEST_NAME, Listed, Loaded, Pending, Row, Type,
     said,
@@ -20,20 +20,8 @@ const COMPANIES: &str = "companies";
 const MOST: usize = 20;
 
 const FIELDS: &[Description] = &[
-    Description::new(
-        "first_name",
-        "First name",
-        Type::Text {
-            longest: LONGEST_NAME,
-        },
-    ),
-    Description::new(
-        "last_name",
-        "Last name",
-        Type::Text {
-            longest: LONGEST_NAME,
-        },
-    ),
+    Description::new("first_name", "First name", Type::line(LONGEST_NAME)),
+    Description::new("last_name", "Last name", Type::line(LONGEST_NAME)),
     Description::new(COMPANIES, "Companies", Type::Link { kind: "company" }).several(MOST),
     Description::new("main_company", "Main company", Type::MainOf(COMPANIES)),
     Description::new(EMAILS, "Email addresses", Type::Email).several(MOST),
@@ -41,6 +29,13 @@ const FIELDS: &[Description] = &[
     Description::new(PHONES, "Phones", Type::Phone).several(MOST),
     Description::new("main_phone", "Main phone", Type::MainOf(PHONES)),
     Description::new("linkedin", "LinkedIn", Type::Profile { paths: &["in"] }),
+    STATUS,
+    OWNER,
+    LOCATION,
+    SOURCE,
+    CREATED,
+    ADDED_BY,
+    ADDED_WITH,
 ];
 
 pub(super) struct Contacts;
@@ -120,17 +115,22 @@ impl Kind for Contacts {
             sqlx::query!(
                 "WITH given AS (SELECT * FROM jsonb_to_recordset($2)
                         AS g (id uuid, version bigint, first_name text, last_name text,
-                            linkedin text, main_email text, main_phone text, main_company uuid)),
+                            linkedin text, status uuid, source uuid, owner uuid, location text,
+                            main_email text, main_phone text, main_company uuid, added_by uuid,
+                            added_with text)),
                     changed AS (UPDATE contacts c SET version = g.version,
                         first_name = coalesce(g.first_name, ''),
                         last_name = coalesce(g.last_name, ''),
-                        linkedin = g.linkedin, main_email = g.main_email,
+                        linkedin = g.linkedin, status = g.status, source = g.source,
+                        owner = g.owner, location = g.location, main_email = g.main_email,
                         main_phone = g.main_phone, main_company = g.main_company
                     FROM given g WHERE c.workspace_id = $1 AND c.id = g.id AND g.version > 1)
                 INSERT INTO contacts (workspace_id, id, version, first_name, last_name, linkedin,
-                    main_email, main_phone, main_company)
+                    status, source, owner, location, main_email, main_phone, main_company, added_by,
+                    added_with)
                 SELECT $1, g.id, g.version, coalesce(g.first_name, ''), coalesce(g.last_name, ''),
-                    g.linkedin, g.main_email, g.main_phone, g.main_company
+                    g.linkedin, g.status, g.source, g.owner, g.location, g.main_email, g.main_phone,
+                    g.main_company, g.added_by, g.added_with
                 FROM given g WHERE g.version = 1 ORDER BY g.id",
                 workspace,
                 rows,

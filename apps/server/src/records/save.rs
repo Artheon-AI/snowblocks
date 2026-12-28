@@ -16,8 +16,9 @@ use serde_json::{Map, Value, json};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::field::{Description, Type, domain_of, find as described, id_in, settle};
+use super::field::{Choice, Description, Start, Type, domain_of, find as described, id_in, settle};
 use super::kind::{Field, Fields, Invalid, Kind, Kinds, Loaded, find};
+use super::shape::Shape;
 use crate::platform::{
     Database, Failure, LONGEST, Role, WorkspaceContext, Write, digest, id as known_id, valid_name,
     valid_operation,
@@ -151,7 +152,8 @@ pub(crate) enum Reason {
     Changed,
     /// It identifies another record.
     Taken,
-    /// This workspace has no such record. With a `field` it is the one that the field names.
+    /// This workspace has no such record. With a `field` it is the record or the member that the
+    /// field names.
     Missing,
     /// This ID was used before.
     Used,
@@ -345,6 +347,8 @@ fn new_id() -> Option<Uuid> {
 /// The same record, once its values were read.
 struct Read<'a> {
     asked: &'a Asked<'a>,
+    /// What a record of its kind can say here.
+    fields: &'a [Description],
     what: What,
     brings: Option<Brings>,
 }
@@ -387,7 +391,7 @@ impl Read<'_> {
 
     /// Everything of it that identifies somebody.
     fn identities(&self) -> impl Iterator<Item = Identity> {
-        let all = self.asked.kind.fields();
+        let all = self.fields;
         self.values().flat_map(move |(field, value)| {
             let of = described(all, &field.name);
             let own = of.and_then(|of| of.identity(field, value));
@@ -403,16 +407,19 @@ impl Read<'_> {
 fn read<'a>(
     asked: &'a [Asked<'a>],
     kinds: Kinds,
+    shape: &'a Shape,
+    actor: &Actor,
 ) -> Result<(Vec<Read<'a>>, Vec<Problem>), Failure> {
     let (mut all, mut problems) = (Vec::new(), Vec::new());
     // Several new ones of one domain bring the same one along.
     let mut brought: HashMap<String, Uuid> = HashMap::new();
     for one in asked {
-        let (fields, mut wrong) = (one.kind.fields(), Vec::new());
+        let (fields, mut wrong) = (shape.of(one.kind), Vec::new());
         let mut brings = None;
         let what = match one.given {
             Given::Add(given) => {
-                let added = added(fields, given, &mut wrong);
+                let mut added = added(fields, given, &mut wrong);
+                start(fields.iter(), given, actor, &mut added);
                 if let Some((field, of, domain, written)) = whom_it_brings(fields, given, &added) {
                     let id = match brought.get(&domain) {
                         Some(id) => *id,
@@ -439,6 +446,7 @@ fn read<'a>(
         }));
         all.push(Read {
             asked: one,
+            fields,
             what,
             brings,
         });
@@ -453,7 +461,7 @@ fn added(all: &[Description], given: &Map<String, Value>, wrong: &mut Vec<Proble
             Value::Array(all) => (true, &all[..]),
             one => (false, std::slice::from_ref(one)),
         };
-        let of = described(all, name).filter(|of| of.most.is_some() == several);
+        let of = described(all, name).filter(|of| of.most.is_some() == several && !of.made);
         for value in values {
             match of.map(|of| of.read(all, value)) {
                 Some(Ok((field, value))) => {
@@ -483,6 +491,38 @@ fn added(all: &[Description], given: &Map<String, Value>, wrong: &mut Vec<Proble
     fields
 }
 
+/// Say what nobody decided about a new record.
+fn start<'a>(
+    all: impl Iterator<Item = &'a Description>,
+    given: &Map<String, Value>,
+    actor: &Actor,
+    fields: &mut Fields,
+) {
+    for of in all.filter(|of| !given.contains_key(&*of.key)) {
+        let value: Option<Value> = match (of.starts, &of.is) {
+            (Start::Means(wanted), Type::Choice { options, .. }) => {
+                let means = |one: &&Choice| one.means.as_deref() == Some(wanted);
+                let option = options.iter().find(means);
+                option.map(|one| one.id.to_string().into())
+            }
+            (Start::Adder, _) => Some(actor.account.to_string().into()),
+            (Start::Agent, _) => actor.agent.clone().map(Into::into),
+            _ => None,
+        };
+        if let Some(value) = value {
+            fields.entry(place(of)).or_insert(value);
+        }
+    }
+}
+
+/// Where a value stands that a record has once.
+fn place(of: &Description) -> Field {
+    Field {
+        name: of.key.clone(),
+        key: String::new(),
+    }
+}
+
 /// The field, the kind and the domain of whom a new record is linked to. None if somebody said to
 /// whom, or that it is nobody. The main address counts, or else the first that says a domain.
 fn whom_it_brings(
@@ -501,27 +541,17 @@ fn whom_it_brings(
     let main = all
         .iter()
         .find(|one| matches!(one.is, Type::MainOf(of) if of == emails.key));
-    let main = main.and_then(|main| {
-        let place = Field {
-            name: main.key.clone(),
-            key: String::new(),
-        };
-        added.get(&place)
-    });
+    let main = main.and_then(|main| added.get(&place(main)));
     let others = given.get(&*emails.key).and_then(Value::as_array);
     let mut addresses = main.into_iter().chain(others.into_iter().flatten());
     let (domain, written) = addresses.find_map(|address| domain_of(&emails.is, address))?;
-    let field = Field {
-        name: link.key.clone(),
-        key: String::new(),
-    };
-    Some((field, kind, domain, written))
+    Some((place(link), kind, domain, written))
 }
 
 fn edited(all: &[Description], given: &[EditField], wrong: &mut Vec<Problem>) -> Vec<Edit> {
     let mut edits: Vec<Edit> = Vec::new();
     for edit in given {
-        let of = described(all, &edit.field);
+        let of = described(all, &edit.field).filter(|of| !of.made);
         let read = |value: &Option<Value>| {
             let value = value.as_ref();
             let of = of.ok_or(Invalid)?;
@@ -588,9 +618,10 @@ pub(crate) async fn save(
     if let Some(earlier) = earlier(&mut write, &actor, &operation, &asked).await? {
         return Ok(earlier);
     }
-    let (read, problems) = read(&asked, kinds)?;
+    let shape = Shape::read(write.db(), kinds, actor.workspace).await?;
+    let (read, problems) = read(&asked, kinds, &shape, &actor)?;
     let found = Found::hold(&mut write, actor.workspace, kinds, &read).await?;
-    let done = match decide(&read, &found, problems) {
+    let done = match decide(&read, &found, &actor, problems) {
         Ok(done) => done,
         Err(problems) => return Err(refused(&mut write, actor.workspace, kinds, problems).await?),
     };
@@ -702,6 +733,8 @@ struct Found {
     used: HashSet<Uuid>,
     /// Those of the records that the save links to and that are there.
     linked: HashSet<Uuid>,
+    /// Those of the people that the save names and that are members.
+    members: HashSet<Uuid>,
     /// The kinds that a new record may bring along here.
     brought: HashSet<&'static str>,
 }
@@ -755,6 +788,7 @@ impl Found {
             holders,
             used: used.into_iter().collect(),
             linked: linked(write, workspace, kinds, read).await?,
+            members: members(write, workspace, read).await?,
             brought,
         })
     }
@@ -784,6 +818,33 @@ async fn linked(
         there.extend(loaded.into_iter().map(|record| record.id));
     }
     Ok(there)
+}
+
+/// Which of the people that the save names are members.
+async fn members(
+    write: &mut Write,
+    workspace: Uuid,
+    read: &[Read<'_>],
+) -> Result<HashSet<Uuid>, Failure> {
+    let mut wanted = HashSet::new();
+    for one in read {
+        let people = one.values().filter(|(field, _)| {
+            let of = described(one.fields, &field.name);
+            of.is_some_and(|of| matches!(of.is, Type::Person))
+        });
+        wanted.extend(people.filter_map(|(_, value)| id_in(value)));
+    }
+    if wanted.is_empty() {
+        return Ok(wanted);
+    }
+    let there = sqlx::query_scalar!(
+        "SELECT account_id FROM memberships WHERE workspace_id = $1 AND account_id = ANY($2)",
+        workspace,
+        &wanted.into_iter().collect::<Vec<_>>(),
+    )
+    .fetch_all(write.db())
+    .await?;
+    Ok(there.into_iter().collect())
 }
 
 /// Hold everything that identifies somebody in this save, and say who has it.
@@ -924,11 +985,12 @@ impl Done {
 fn decide(
     read: &[Read<'_>],
     found: &Found,
+    actor: &Actor,
     mut problems: Vec<Problem>,
 ) -> Result<Vec<Done>, Vec<Problem>> {
     let mut drafts = drafts(read, found, &mut problems);
     let mut holders = taken(found, &drafts, &mut problems);
-    let also = link(read.len(), found, &mut drafts, &mut holders);
+    let also = link(read.len(), found, actor, &mut drafts, &mut holders);
     missing(found, &drafts, &mut problems);
     let mut all = Vec::new();
     for mut one in drafts {
@@ -1024,10 +1086,7 @@ fn join_domain(all: &[Description], before: &Fields, after: &mut Fields) {
     let Some((page, domains)) = page.zip(domains) else {
         return;
     };
-    let place = Field {
-        name: page.key.clone(),
-        key: String::new(),
-    };
+    let place = place(page);
     let new = after
         .get(&place)
         .filter(|new| before.get(&place) != Some(new));
@@ -1043,6 +1102,7 @@ fn join_domain(all: &[Description], before: &Fields, after: &mut Fields) {
 fn link(
     places: usize,
     found: &Found,
+    actor: &Actor,
     drafts: &mut [Draft<'_>],
     holders: &mut HashMap<Identity, (String, Uuid)>,
 ) -> Vec<Done> {
@@ -1057,6 +1117,9 @@ fn link(
             let fields = brings.kind.brought(&brings.written, &draft.after);
             let fields = fields.filter(|_| may).map(|mut fields| {
                 join_domain(brings.kind.fields(), &Fields::new(), &mut fields);
+                // Whoever adds the one adds the other. The kind says everything else.
+                let made = brings.kind.fields().iter().filter(|of| of.made);
+                start(made, &Map::new(), actor, &mut fields);
                 fields
             });
             fields.map(|fields| Done {
@@ -1098,15 +1161,16 @@ fn missing(found: &Found, drafts: &[Draft<'_>], problems: &mut Vec<Problem>) {
     for draft in drafts {
         let asked = draft.read.asked;
         for (field, value) in draft.read.values() {
-            // What it takes away can be gone.
-            if draft.before.contains_key(field) || draft.after.get(field) != Some(value) {
+            // What it takes away can be gone, and so can what it said before.
+            if draft.before.get(field) == Some(value) || draft.after.get(field) != Some(value) {
                 continue;
             }
-            let of = described(asked.kind.fields(), &field.name).map(|of| &of.is);
+            let of = described(draft.read.fields, &field.name).map(|of| &of.is);
             let there = match (of, id_in(value)) {
                 (Some(Type::Link { kind }), Some(id)) => {
                     found.linked.contains(&id) || new.contains(&(kind, id))
                 }
+                (Some(Type::Person), Some(id)) => found.members.contains(&id),
                 _ => true,
             };
             if !there {

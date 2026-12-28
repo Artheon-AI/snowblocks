@@ -5,7 +5,7 @@ use sqlx::PgConnection;
 use sqlx::types::Json;
 use uuid::Uuid;
 
-use super::{page, start};
+use super::{ADDED_BY, ADDED_WITH, CREATED, LOCATION, OWNER, SOURCE, STATUS, page, start};
 use crate::records::{
     Cursor, Description, Field, Fields, Kind, LONGEST_NAME, Listed, Loaded, Pending, Row, Type,
     name_of_domain, said,
@@ -23,19 +23,29 @@ const LINKEDIN: Type = Type::Profile {
 };
 
 const FIELDS: &[Description] = &[
+    Description::new("name", "Name", Type::line(LONGEST_NAME)).needed(),
+    STATUS,
+    OWNER,
     Description::new(
-        "name",
-        "Name",
+        "description",
+        "Description",
         Type::Text {
-            longest: LONGEST_NAME,
+            longest: 5000,
+            lines: true,
         },
-    )
-    .needed(),
+    ),
     Description::new("website", "Website", Type::Website),
     Description::new(DOMAINS, "Domains", Type::Domain).several(MOST),
+    Description::choice("industry", "Industry"),
+    Description::new("employees", "Employees", Type::Count),
+    LOCATION,
     Description::new(EMAILS, "Email addresses", Type::Email).several(MOST),
     Description::new("phones", "Phones", Type::Phone).several(MOST),
     Description::new("linkedin", "LinkedIn", LINKEDIN),
+    SOURCE,
+    CREATED,
+    ADDED_BY,
+    ADDED_WITH,
 ];
 
 pub(super) struct Companies;
@@ -115,13 +125,18 @@ impl Kind for Companies {
             let rows: Value = records.iter().map(|one| one.columns(FIELDS)).collect();
             sqlx::query!(
                 "WITH given AS (SELECT * FROM jsonb_to_recordset($2)
-                        AS g (id uuid, version bigint, name text, website text, linkedin text)),
+                        AS g (id uuid, version bigint, name text, website text, linkedin text,
+                            status uuid, industry uuid, source uuid, owner uuid, description text,
+                            location text, employees bigint, added_by uuid, added_with text)),
                     changed AS (UPDATE companies c SET version = g.version, name = g.name,
-                        website = g.website, linkedin = g.linkedin
+                        website = g.website, linkedin = g.linkedin, status = g.status,
+                        industry = g.industry, source = g.source, owner = g.owner,
+                        description = g.description, location = g.location,
+                        employees = g.employees
                     FROM given g WHERE c.workspace_id = $1 AND c.id = g.id AND g.version > 1)
-                INSERT INTO companies (workspace_id, id, version, name, website, linkedin)
-                SELECT $1, g.id, g.version, g.name, g.website, g.linkedin
-                FROM given g WHERE g.version = 1 ORDER BY g.id",
+                INSERT INTO companies (workspace_id, id, version, name, website, linkedin, status,
+                    industry, source, owner, description, location, employees, added_by, added_with)
+                SELECT $1, g.* FROM given g WHERE g.version = 1 ORDER BY g.id",
                 workspace,
                 rows,
             )
@@ -186,11 +201,16 @@ impl Kind for Companies {
         })
     }
 
-    fn brought(&self, domain: &str, _by: &Fields) -> Option<Fields> {
-        Some(Fields::from([
+    /// It has the owner and the status of the contact, who shows its status from then on.
+    fn brought(&self, domain: &str, by: &Fields) -> Option<Fields> {
+        let same = ["owner", "status"].map(Field::once).into_iter();
+        let same = same.filter_map(|field| by.get_key_value(&field));
+        let same = same.map(|(field, value)| (field.clone(), value.clone()));
+        let own = [
             (NAME, name_of_domain(domain).into()),
             (WEBSITE, domain.into()),
-        ]))
+        ];
+        Some(own.into_iter().chain(same).collect())
     }
 
     fn is_brought<'a>(&'a self, db: &'a mut PgConnection, workspace: Uuid) -> Pending<'a, bool> {

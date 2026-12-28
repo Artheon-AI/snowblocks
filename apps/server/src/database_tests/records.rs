@@ -118,14 +118,14 @@ async fn different_fields_merge_and_the_same_field_gets_both_values() {
         .save(admin, json!([edit(id, "emails", Value::Null, own)]))
         .await;
     let now = office.read(owner, id).await;
-    assert_eq!(
-        now,
-        json!({
-            "kind": "contact", "id": id, "version": 3, "name": "Nora Berg",
-            "first_name": "Nora", "last_name": "Berg",
-            "emails": ["n@berg.example", "Nora@Lind.example"], "main_email": "Nora@Lind.example",
-        })
-    );
+    let expected = json!({
+        "kind": "contact", "id": id, "version": 3, "name": "Nora Berg",
+        "first_name": "Nora", "last_name": "Berg",
+        "emails": ["n@berg.example", "Nora@Lind.example"], "main_email": "Nora@Lind.example",
+        "owner": owner.account, "added_by": owner.account,
+        "status": now["status"], "created_at": now["created_at"],
+    });
+    assert_eq!(now, expected);
 
     // One field fits, and still nothing of the edit is saved.
     let late = json!([{ "kind": "contact", "id": id, "edit": [
@@ -677,17 +677,28 @@ async fn a_workspace_with_many_contacts_is_deleted_in_time() {
         .await
         .unwrap();
     sqlx::query!(
-        "WITH new AS (INSERT INTO contacts (workspace_id, id, version, first_name, last_name)
-            SELECT $1, gen_random_uuid(), 1, 'Nora', n::text FROM generate_series(1, 20000) n
-            RETURNING id),
+        "WITH status AS (SELECT id FROM record_options WHERE workspace_id = $1 AND means = 'prospect'),
+        places AS (INSERT INTO companies (workspace_id, id, version, name, status, added_by)
+            SELECT $1, gen_random_uuid(), 1, n::text, status.id, $2
+            FROM generate_series(1, 5000) n, status RETURNING id, name::int AS n),
+        new AS (INSERT INTO contacts
+                (workspace_id, id, version, first_name, last_name, status, added_by)
+            SELECT $1, gen_random_uuid(), 1, 'Nora', n::text, status.id, $2
+            FROM generate_series(1, 20000) n, status RETURNING id, last_name::int AS n),
         change AS (INSERT INTO record_changes
             (workspace_id, revision, operation_id, request, account_id, source)
             VALUES ($1, 1, 'many', '', $2, 'browser')),
         told AS (INSERT INTO changed_records
                 (workspace_id, revision, place, kind, record_id, version, what)
-            SELECT $1, 1, row_number() OVER (), 'contact', id, 1, 'added' FROM new)
+            SELECT $1, 1, row_number() OVER (), kind, id, 1, 'added'
+            FROM (SELECT 'contact' AS kind, id FROM new UNION ALL SELECT 'company', id FROM places)),
+        work AS (INSERT INTO contact_companies (workspace_id, contact_id, company_id)
+            SELECT $1, new.id, places.id FROM new JOIN places ON places.n = 1 + new.n % 5000),
+        called AS (INSERT INTO phones (workspace_id, kind, record_id, key, written)
+            SELECT $1, 'contact', id, 777000000 + n, '' FROM new)
         INSERT INTO identities (workspace_id, type, key, written, kind, record_id)
-        SELECT $1, 'email', id || '@x.example', '', 'contact', id FROM new",
+        SELECT $1, 'email', id || '@x.example', '', 'contact', id FROM new
+        UNION ALL SELECT $1, 'domain', id || '.example', '', 'company', id FROM places",
         workspace,
         office.business.owner.account,
     )
@@ -701,9 +712,16 @@ async fn a_workspace_with_many_contacts_is_deleted_in_time() {
     crate::workspaces::delete(&office.db, request, &owner.token, &workspace.to_string())
         .await
         .unwrap();
-    println!("20,000 contacts went in {:?}", started.elapsed());
+    println!(
+        "20,000 contacts and 5,000 companies went in {:?}",
+        started.elapsed()
+    );
     let left = sqlx::query_scalar!(
         r#"SELECT (SELECT count(*) FROM contacts WHERE workspace_id = $1)
+            + (SELECT count(*) FROM companies WHERE workspace_id = $1)
+            + (SELECT count(*) FROM contact_companies WHERE workspace_id = $1)
+            + (SELECT count(*) FROM phones WHERE workspace_id = $1)
+            + (SELECT count(*) FROM record_options WHERE workspace_id = $1)
             + (SELECT count(*) FROM identities WHERE workspace_id = $1)
             + (SELECT count(*) FROM changed_records WHERE workspace_id = $1) AS "left!""#,
         workspace,

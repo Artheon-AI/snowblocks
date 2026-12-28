@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH status AS (SELECT id FROM record_options WHERE workspace_id = $1 AND means = 'prospect'),\n        places AS (INSERT INTO companies (workspace_id, id, version, name, status, added_by)\n            SELECT $1, gen_random_uuid(), 1, n::text, status.id, $2\n            FROM generate_series(1, 5000) n, status RETURNING id, name::int AS n),\n        new AS (INSERT INTO contacts\n                (workspace_id, id, version, first_name, last_name, status, added_by)\n            SELECT $1, gen_random_uuid(), 1, 'Nora', n::text, status.id, $2\n            FROM generate_series(1, 20000) n, status RETURNING id, last_name::int AS n),\n        change AS (INSERT INTO record_changes\n            (workspace_id, revision, operation_id, request, account_id, source)\n            VALUES ($1, 1, 'many', '', $2, 'browser')),\n        told AS (INSERT INTO changed_records\n                (workspace_id, revision, place, kind, record_id, version, what)\n            SELECT $1, 1, row_number() OVER (), kind, id, 1, 'added'\n            FROM (SELECT 'contact' AS kind, id FROM new UNION ALL SELECT 'company', id FROM places)),\n        work AS (INSERT INTO contact_companies (workspace_id, contact_id, company_id)\n            SELECT $1, new.id, places.id FROM new JOIN places ON places.n = 1 + new.n % 5000),\n        called AS (INSERT INTO phones (workspace_id, kind, record_id, key, written)\n            SELECT $1, 'contact', id, 777000000 + n, '' FROM new)\n        INSERT INTO identities (workspace_id, type, key, written, kind, record_id)\n        SELECT $1, 'email', id || '@x.example', '', 'contact', id FROM new\n        UNION ALL SELECT $1, 'domain', id || '.example', '', 'company', id FROM places",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6baa7c0613d81d757dac92704111fd8888f1ee73f93c27b20154b04590d061ee"
+}

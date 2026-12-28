@@ -8,8 +8,10 @@ use uuid::Uuid;
 
 use super::cursor::Cursor;
 use super::field::{Type, find as described, id_in};
-use super::kind::{Fields, Kind, Kinds, Loaded, find};
+use super::kind::{Field, Fields, Kind, Kinds, Loaded, find};
 use super::save::Replaced;
+use super::shape::Shape;
+use crate::accounts::Named;
 use crate::platform::{Database, Failure, WorkspaceContext, Write, digest, id};
 
 const ROWS: i64 = 50;
@@ -40,6 +42,8 @@ pub(crate) struct List {
     records: Vec<Record>,
     /// The records that those link to.
     linked: Vec<Record>,
+    /// Everybody whom the fields of the records name.
+    people: Vec<Somebody>,
     /// Where to go on. None after the last one.
     next: Option<String>,
 }
@@ -99,6 +103,18 @@ impl Record {
             fields,
         }
     }
+}
+
+/// Somebody whom a record names by the ID of their account.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = RecordPerson)]
+pub(crate) struct Somebody {
+    #[schema(value_type = String)]
+    account_id: Uuid,
+    #[serde(flatten)]
+    person: Named,
+    /// Whether they are no member any more.
+    left: bool,
 }
 
 /// Everything that one answer needs, of one moment. Drop it at the end.
@@ -163,6 +179,42 @@ impl Reading {
         }
         Ok(linked)
     }
+
+    /// Everybody whom these values name, each once.
+    pub(super) async fn people(
+        &mut self,
+        kinds: Kinds,
+        values: &[Said<'_>],
+    ) -> Result<Vec<Somebody>, Failure> {
+        let shape = Shape::read(self.write.db(), kinds, self.workspace).await?;
+        let person = |&&(kind, field, _): &&Said<'_>| {
+            let of = described(shape.of(kind), field);
+            of.is_some_and(|of| matches!(of.is, Type::Person))
+        };
+        let named = values.iter().filter(person);
+        let named: HashSet<_> = named.filter_map(|(.., value)| id_in(value)).collect();
+        if named.is_empty() {
+            return Ok(Vec::new());
+        }
+        let people = sqlx::query!(
+            r#"SELECT a.id, a.username, a.name, NOT EXISTS (SELECT FROM memberships m
+                WHERE m.workspace_id = $1 AND m.account_id = a.id) AS "left!"
+            FROM accounts a WHERE a.id = ANY($2) ORDER BY a.username"#,
+            self.workspace,
+            &named.into_iter().collect::<Vec<_>>(),
+        )
+        .fetch_all(self.write.db())
+        .await?;
+        let people = people.into_iter().map(|row| Somebody {
+            account_id: row.id,
+            person: Named {
+                username: row.username,
+                name: row.name,
+            },
+            left: row.left,
+        });
+        Ok(people.collect())
+    }
 }
 
 /// A value in an answer, with the kind and the field that it is of.
@@ -213,6 +265,7 @@ pub(super) async fn list(
     let known = records.iter().map(|(_, record)| record.id).collect();
     Ok(List {
         count,
+        people: reading.people(kinds, &values(&records)).await?,
         linked: reading.linked(kinds, &values(&records), &known).await?,
         records: records
             .iter()
@@ -264,6 +317,8 @@ pub(crate) struct Found {
     pub(crate) records: Vec<Record>,
     /// The records that those link to, as they are now.
     linked: Vec<Record>,
+    /// Everybody whom the fields of the records name.
+    people: Vec<Somebody>,
 }
 
 pub(crate) async fn read(
@@ -300,6 +355,7 @@ pub(crate) async fn read(
     let records: Vec<_> = ids.iter().filter_map(|id| records.remove(id)).collect();
     let known = records.iter().map(|(_, record)| record.id).collect();
     Ok(Found {
+        people: reading.people(kinds, &values(&records)).await?,
         linked: reading.linked(kinds, &values(&records), &known).await?,
         records: records
             .iter()
@@ -343,14 +399,19 @@ async fn roll_back(
 }
 
 fn put_back(kind: &dyn Kind, fields: &mut Fields, replaced: &Replaced) {
-    let read = |value: &Option<Value>| {
-        let of = described(kind.fields(), &replaced.field)?;
-        of.read(kind.fields(), value.as_ref()?).ok()
+    let of = described(kind.fields(), &replaced.field).filter(|of| of.most.is_some());
+    let place = |value: &Value| match of {
+        Some(of) => Some(of.read(kind.fields(), value).ok()?.0),
+        // It has only one, whatever that says. Its option may be gone by now.
+        None => Some(Field {
+            name: replaced.field.clone().into(),
+            key: String::new(),
+        }),
     };
-    if let Some((field, _)) = read(&replaced.after) {
+    if let Some(field) = replaced.after.as_ref().and_then(place) {
         fields.remove(&field);
     }
-    if let Some((field, Some(value))) = read(&replaced.before) {
-        fields.insert(field, value);
+    if let Some((field, value)) = replaced.before.as_ref().and_then(|v| Some((place(v)?, v))) {
+        fields.insert(field, value.clone());
     }
 }

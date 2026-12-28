@@ -7,7 +7,7 @@ use utoipa::ToSchema;
 
 use super::cursor::Cursor;
 use super::kind::{Kinds, find};
-use super::list::{Reading, Record};
+use super::list::{Reading, Record, Somebody};
 use super::save::Replaced;
 use crate::accounts::Named;
 use crate::platform::{Database, Failure, WorkspaceContext, id};
@@ -31,6 +31,8 @@ pub(crate) struct History {
     entries: Vec<Entry>,
     /// The records that those changes linked it to or took away from it, as they are now.
     linked: Vec<Record>,
+    /// Everybody whom those values name.
+    people: Vec<Somebody>,
     /// Where to go on. None after the first change.
     next: Option<String>,
 }
@@ -134,6 +136,7 @@ pub(super) async fn history(
     }
     let linked = reading.linked(kinds, &values, &HashSet::new()).await?;
     Ok(History {
+        people: reading.people(kinds, &values).await?,
         linked,
         entries: entries.into_iter().map(Entry::Change).collect(),
         next: next.as_ref().map(Cursor::text).transpose()?,

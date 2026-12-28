@@ -25,6 +25,20 @@ fn undo(kind: &str, saved: &Value) -> Value {
     edits(kind, &saved["records"][0]["id"], back.collect())
 }
 
+/// The ID of an option of this workspace.
+async fn option(office: &Office, list: &str, name: &str) -> String {
+    sqlx::query_scalar!(
+        r#"SELECT id::text AS "id!" FROM record_options
+        WHERE workspace_id = $1 AND list = $2 AND name = $3"#,
+        office.business.workspace,
+        list,
+        name,
+    )
+    .fetch_one(office.db.pool().unwrap())
+    .await
+    .unwrap()
+}
+
 async fn all(office: &Office, kind: &str) -> Vec<Value> {
     let owner = &office.business.owner;
     let list = office.ok(owner, "records/list", json!({ "kind": kind }));
@@ -53,11 +67,14 @@ async fn a_new_contact_brings_their_company_along() {
     };
     assert_eq!(brought["kind"], "company");
     let northwind = brought["id"].as_str().unwrap();
+    let now = office.read(owner, northwind).await;
     let expected = json!({
         "kind": "company", "id": northwind, "version": 1, "name": "Northwind",
         "website": "northwind.co.uk", "domains": ["northwind.co.uk"],
+        "owner": owner.account, "added_by": owner.account,
+        "status": now["status"], "created_at": now["created_at"],
     });
-    assert_eq!(office.read(owner, northwind).await, expected);
+    assert_eq!(now, expected);
     for one in saved["records"].as_array().unwrap() {
         let asked = json!({ "ids": [one["id"]] });
         let read = office.ok(owner, "records/read", asked).await;
@@ -401,4 +418,125 @@ async fn a_number_can_be_shared_and_a_profile_cannot() {
     office.save(owner, edits("contact", &json!(id), gone)).await;
     let free = json!({ "linkedin": "linkedin.com/in/nora-lind" });
     office.save(owner, json!([contact(free)])).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_record_starts_with_its_owner_and_a_status() {
+    let office = Office::open().await;
+    let Business { owner, admin, .. } = &office.business;
+    let [prospect, customer] = [
+        option(&office, "status", "Prospect").await,
+        option(&office, "status", "Customer").await,
+    ];
+    let finance = option(&office, "industry", "Finance").await;
+
+    // The company that a contact brings along has their owner and their status.
+    let nora = json!({ "emails": ["nora@lind.example"], "status": customer,
+        "owner": admin.account });
+    let saved = office.save(owner, json!([contact(nora)])).await;
+    let lind = office
+        .read(owner, saved["also"][0]["id"].as_str().unwrap())
+        .await;
+    assert_eq!(lind["status"], *customer);
+    assert_eq!(
+        [&lind["owner"], &lind["added_by"]],
+        [&json!(admin.account), &json!(owner.account)]
+    );
+    let nobody = office
+        .add(owner, json!({ "first_name": "Omar", "owner": null }))
+        .await;
+    let asked = json!({ "ids": [nobody, lind["id"]] });
+    let read = office.ok(owner, "records/read", asked).await;
+    let omar = &read["records"][0];
+    assert_eq!(
+        (&omar["owner"], &omar["status"]),
+        (&Value::Null, &json!(prospect))
+    );
+    // Whoever is named is there once, with the name that they have now.
+    let people = read["people"].as_array().unwrap();
+    assert_eq!(people.len(), 2, "{people:?}");
+    assert!(
+        people
+            .iter()
+            .all(|one| one["left"] == false && one["username"].is_string())
+    );
+
+    let change = json!([
+        { "field": "industry", "want": finance },
+        { "field": "employees", "want": 12 },
+        { "field": "description", "want": "Two lines,\r\nboth kept." },
+        { "field": "location", "want": "Brno" },
+    ]);
+    let saved = office
+        .save(owner, edits("company", &lind["id"], change))
+        .await;
+    let now = office.read(owner, lind["id"].as_str().unwrap()).await;
+    assert_eq!(now["description"], "Two lines,\nboth kept.");
+    assert_eq!(
+        [&now["employees"], &now["location"]],
+        [&json!(12), &json!("Brno")]
+    );
+    office.save(owner, undo("company", &saved)).await;
+    assert_eq!(
+        office.read(owner, lind["id"].as_str().unwrap()).await["employees"],
+        Value::Null
+    );
+
+    let stranger = Business::start(&office.db).await.owner;
+    let hers = json!(option(&office, "source", "Event").await);
+    for (field, saw, want, reason) in [
+        // The status is needed, and it is one of its own list.
+        ("status", json!(customer), Value::Null, "invalid"),
+        ("status", json!(customer), json!(finance), "invalid"),
+        ("status", json!(customer), hers, "invalid"),
+        (
+            "owner",
+            json!(admin.account),
+            json!(stranger.account),
+            "missing",
+        ),
+        ("employees", Value::Null, json!(-3), "invalid"),
+        // Nobody changes who added it.
+        (
+            "added_by",
+            json!(owner.account),
+            json!(admin.account),
+            "invalid",
+        ),
+        (
+            "created_at",
+            now["created_at"].clone(),
+            Value::Null,
+            "invalid",
+        ),
+    ] {
+        let edit = json!([{ "field": field, "saw": saw, "want": want }]);
+        let problems = office
+            .refused(owner, edits("company", &lind["id"], edit))
+            .await;
+        assert_eq!(
+            (&problems[0]["reason"], &problems[0]["field"]),
+            (&reason.into(), &field.into())
+        );
+    }
+
+    // Whoever left is still named, and what they own can be changed.
+    sqlx::query!("DELETE FROM memberships WHERE id = $1", admin.membership)
+        .execute(office.db.pool().unwrap())
+        .await
+        .unwrap();
+    let edit = json!([{ "field": "location", "want": "Praha" }]);
+    office
+        .save(owner, edits("company", &lind["id"], edit))
+        .await;
+    let read = office
+        .ok(owner, "records/read", json!({ "ids": [lind["id"]] }))
+        .await;
+    let left = read["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|one| one["left"] == true);
+    assert_eq!(left.unwrap()["account_id"], json!(admin.account));
 }

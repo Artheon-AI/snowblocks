@@ -2,8 +2,10 @@
 //! value is read, checked, compared and told. `docs/adr/0021-fields-and-values.md` says why.
 use std::borrow::Cow;
 
+use serde::Serialize;
 use serde_json::{Value, json};
 use url::Host;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::domains;
@@ -13,7 +15,8 @@ use crate::platform::id;
 
 /// What a record is called has at most so many characters, and so has a job title.
 pub(crate) const LONGEST_NAME: usize = 200;
-const LONGEST_ADDRESS: usize = 1000;
+pub(crate) const LONGEST_TEXT: usize = 1000;
+const MOST_OF_A_COUNT: u64 = 1_000_000_000;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Description {
@@ -26,13 +29,53 @@ pub(crate) struct Description {
     pub(crate) most: Option<usize>,
     /// It always says something.
     pub(crate) needed: bool,
+    /// What a new record says if nobody decided it. Nobody at all is a decision as well.
+    pub(crate) starts: Start,
+    /// It is written once, by the save that adds the record.
+    pub(crate) made: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Start {
+    Empty,
+    /// The option that has this meaning.
+    Means(&'static str),
+    /// Whoever adds it, also through their agent.
+    Adder,
+    /// What that agent calls itself.
+    Agent,
+}
+
+/// What a field with a choice can say.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[schema(as = FieldOption)]
+pub(crate) struct Choice {
+    #[schema(value_type = String)]
+    pub(crate) id: Uuid,
+    pub(crate) name: String,
+    pub(crate) colour: String,
+    /// What Snowblocks knows it by, such as `customer`.
+    pub(crate) means: Option<String>,
 }
 
 #[derive(Clone, Debug)]
 pub(crate) enum Type {
     Text {
         longest: usize,
+        /// Whether it can have several lines.
+        lines: bool,
     },
+    /// A whole number from 0.
+    Count,
+    /// A moment in UTC.
+    Moment,
+    /// The ID of one of these options, which `Shape` reads from this list.
+    Choice {
+        list: Cow<'static, str>,
+        options: Vec<Choice>,
+    },
+    /// The ID of an account.
+    Person,
     Email,
     Phone,
     /// A page at LinkedIn whose address begins with one of these, such as `in` for a person.
@@ -52,6 +95,7 @@ pub(crate) enum Type {
 }
 
 /// A value as it is stored, and what it is found by among several.
+#[derive(Debug, PartialEq)]
 struct Read {
     key: String,
     value: Value,
@@ -65,7 +109,26 @@ impl Description {
             is,
             most: None,
             needed: false,
+            starts: Start::Empty,
+            made: false,
         }
+    }
+
+    /// One of our options.
+    pub(crate) const fn choice(key: &'static str, name: &'static str) -> Self {
+        let list = Cow::Borrowed(key);
+        let options = Vec::new();
+        Self::new(key, name, Type::Choice { list, options })
+    }
+
+    pub(crate) const fn starts(mut self, starts: Start) -> Self {
+        self.starts = starts;
+        self
+    }
+
+    pub(crate) const fn made(mut self) -> Self {
+        self.made = true;
+        self
     }
 
     pub(crate) const fn several(mut self, most: usize) -> Self {
@@ -148,16 +211,38 @@ pub(super) fn domain_of(is: &Type, value: &Value) -> Option<(String, String)> {
         .then_some((key, written))
 }
 
-/// A text without the space around it. None if it is empty.
+/// A text without the space around it, on one line. None if it is empty.
 fn text(value: &Value, longest: usize) -> Result<Option<&str>, Invalid> {
+    let line = |text: &&str| !text.chars().any(char::is_control);
+    let text = lines(value, longest)?;
+    text.map(|text| Some(text).filter(line).ok_or(Invalid))
+        .transpose()
+}
+
+/// The same on several lines.
+fn lines(value: &Value, longest: usize) -> Result<Option<&str>, Invalid> {
     let text = match value {
         Value::Null => return Ok(None),
         value => value.as_str().ok_or(Invalid)?.trim(),
     };
-    if text.chars().any(char::is_control) || text.chars().count() > longest {
+    let strange = |letter: char| letter.is_control() && !['\n', '\t'].contains(&letter);
+    if text.chars().any(strange) || text.chars().count() > longest {
         return Err(Invalid);
     }
     Ok(Some(text).filter(|text| !text.is_empty()))
+}
+
+fn id_or_nothing(value: &Value) -> Result<Option<Uuid>, Invalid> {
+    let typed = text(value, LONGEST_NAME)?;
+    typed.map(|typed| id(typed).ok_or(Invalid)).transpose()
+}
+
+/// The value of a field that a record has once.
+fn once(value: Option<impl Into<Value>>) -> Option<Read> {
+    value.map(|value| Read {
+        key: String::new(),
+        value: value.into(),
+    })
 }
 
 /// How an email address is compared: without capital letters, and with its domain in the one
@@ -227,6 +312,14 @@ fn link(value: &Value) -> Result<Option<Read>, Invalid> {
 }
 
 impl Type {
+    /// A text on one line.
+    pub(crate) const fn line(longest: usize) -> Self {
+        Self::Text {
+            longest,
+            lines: false,
+        }
+    }
+
     fn read(&self, all: &[Description], value: &Value) -> Result<Option<Read>, Invalid> {
         let typed = |longest, key: fn(&str) -> Option<String>| {
             let text = text(value, longest)?;
@@ -239,11 +332,38 @@ impl Type {
             text.map(read).transpose()
         };
         match self {
-            Self::Text { longest } => typed(*longest, |_| Some(String::new())),
-            Self::Email => typed(LONGEST_ADDRESS, email_key),
+            Self::Text {
+                longest,
+                lines: true,
+            } => {
+                let text = value
+                    .as_str()
+                    .map(|text| Value::from(text.replace("\r\n", "\n")));
+                let text = text.as_ref().unwrap_or(value);
+                Ok(once(lines(text, *longest)?))
+            }
+            Self::Text { longest, .. } => Ok(once(text(value, *longest)?)),
+            Self::Count => match value {
+                Value::Null => Ok(None),
+                value => {
+                    let count = value.as_u64().filter(|count| *count <= MOST_OF_A_COUNT);
+                    Ok(once(Some(count.ok_or(Invalid)?)))
+                }
+            },
+            // Nobody types it.
+            Self::Moment => Err(Invalid),
+            Self::Choice { options, .. } => {
+                let chosen = id_or_nothing(value)?;
+                if chosen.is_some_and(|id| options.iter().all(|one| one.id != id)) {
+                    return Err(Invalid);
+                }
+                Ok(once(chosen.map(|id| id.to_string())))
+            }
+            Self::Person => Ok(once(id_or_nothing(value)?.map(|id| id.to_string()))),
+            Self::Email => typed(LONGEST_TEXT, email_key),
             Self::Phone => typed(LONGEST_NAME, phone_key),
             Self::Profile { paths } => {
-                let Some(text) = text(value, LONGEST_ADDRESS)? else {
+                let Some(text) = text(value, LONGEST_TEXT)? else {
                     return Ok(None);
                 };
                 Ok(Some(Read {
@@ -252,7 +372,7 @@ impl Type {
                 }))
             }
             Self::Domain => {
-                let Some(text) = text(value, LONGEST_ADDRESS)? else {
+                let Some(text) = text(value, LONGEST_TEXT)? else {
                     return Ok(None);
                 };
                 let (key, written) = domains::read(text).ok_or(Invalid)?;
@@ -264,9 +384,7 @@ impl Type {
                     value: written.into(),
                 }))
             }
-            Self::Website => typed(LONGEST_ADDRESS, |text| {
-                domains::read(text).map(|(key, _)| key)
-            }),
+            Self::Website => typed(LONGEST_TEXT, |text| domains::read(text).map(|(key, _)| key)),
             Self::Link { .. } => link(value),
             Self::MainOf(of) => {
                 let of = find(all, of).ok_or(Invalid)?;
@@ -344,7 +462,7 @@ mod tests {
     const NAME: Field = Field::once("name");
     const MAIN: Field = Field::once("main_email");
     const ALL: &[Description] = &[
-        Description::new("name", "Name", Type::Text { longest: 5 }).needed(),
+        Description::new("name", "Name", Type::line(5)).needed(),
         Description::new("emails", "Addresses", Type::Email).several(3),
         Description::new("main_email", "Main address", Type::MainOf("emails")),
         Description::new("places", "Places", Type::Link { kind: "place" }).several(3),
@@ -436,6 +554,42 @@ mod tests {
         for wrong in ["Li\nnd".into(), 38.into(), "Noraly".into()] {
             let wrong: Value = wrong;
             assert_eq!(read("name", wrong.clone()), Err(Invalid), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_text_of_several_lines_keeps_them() {
+        let text = Type::Text {
+            longest: 9,
+            lines: true,
+        };
+        let read = |value: &str| {
+            text.read(&[], &value.into())
+                .map(|read| read.unwrap().value)
+        };
+        assert_eq!(read(" One\r\nTwo\n"), Ok("One\nTwo".into()));
+        assert_eq!(read("One\u{7}"), Err(Invalid));
+        assert_eq!(read("0123456789"), Err(Invalid));
+    }
+
+    #[test]
+    fn a_choice_is_one_of_its_options() {
+        let options = vec![Choice {
+            id: HERE.parse().unwrap(),
+            name: "Prospect".to_owned(),
+            colour: "blue".to_owned(),
+            means: None,
+        }];
+        let list = "status".into();
+        let status = Type::Choice { list, options };
+        let read = |value: Value| Ok(status.read(&[], &value)?.map(|read| read.value));
+        assert_eq!(read(HERE.into()), Ok(Some(HERE.into())));
+        assert_eq!(read(Value::Null), Ok(None));
+        for wrong in ["Prospect", "00000000-0000-4000-8000-000000000002"] {
+            assert_eq!(read(wrong.into()), Err(Invalid), "{wrong}");
+        }
+        for wrong in [json!(-1), json!(1.5), json!("12"), json!(1_000_000_001)] {
+            assert!(Type::Count.read(&[], &wrong).is_err(), "{wrong}");
         }
     }
 

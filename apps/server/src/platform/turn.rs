@@ -4,7 +4,8 @@
 //! Records are saved beside turns, see `records/save.rs`.
 //!
 //! Nothing else begins or commits a transaction or writes to `changes`. Clippy and
-//! `just check-sql` see to that. No function in the database writes.
+//! `just check-sql` see to that. No function in the database writes,
+//! except that a new workspace gets the options of its records from a trigger.
 //!
 //! Locks are always taken in this order: workspace, account, session, membership, then
 //! everything else. While a turn is open, hash no password, call nobody and use no other

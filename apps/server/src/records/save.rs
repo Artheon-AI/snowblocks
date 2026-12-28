@@ -793,7 +793,6 @@ pub(crate) async fn save(
         workspace.allows(db, token, Role::edits).await?;
         return Err(Failure::InvalidRequest.into());
     };
-    let request = serde_json::to_string(&input.records).map_err(|_| Failure::Unavailable)?;
     let by = By::Person {
         workspace: &workspace,
         token,
@@ -802,8 +801,10 @@ pub(crate) async fn save(
     };
     let mut write = Write::in_line(db, &format!("records/{}", workspace.workspace_id)).await?;
     let actor = by.enter(&mut write, &input.operation_id).await?;
-    let operation = (input.operation_id.as_str(), digest(&request));
-    if let Some(earlier) = earlier(&mut write, kinds, &actor, &operation, &asked).await? {
+    let operation = input.operation_id.as_str();
+    if let Some(earlier) =
+        earlier(&mut write, kinds, &actor, operation, &input.records, &asked).await?
+    {
         return Ok(earlier);
     }
     let shape = Shape::read(write.db(), kinds, actor.workspace).await?;
@@ -828,7 +829,13 @@ pub(crate) async fn save(
     store(&mut write, actor.workspace, kinds, &found, &done).await?;
     // It may be somebody whom this save adds.
     whose(&mut write, actor.workspace, kinds, &mut records).await?;
-    let (revision, mark) = record(write, &actor, &operation, &done, None).await?;
+    let changed: HashSet<_> = done
+        .iter()
+        .filter(|one| one.changes())
+        .map(|one| one.at)
+        .collect();
+    let request = requested(&input.records, &changed)?;
+    let (revision, mark) = record(write, &actor, &(operation, request), &done, None).await?;
     Ok(Saved {
         revision: Some(revision),
         mark: Some(mark.to_string()),
@@ -837,17 +844,33 @@ pub(crate) async fn save(
     })
 }
 
+/// The digest of what was asked for. Of a record that stayed as it is only the ID counts. Nothing
+/// in the history belongs to it then, so what this says of it would outlast it.
+fn requested(records: &[SaveRecord], changed: &HashSet<usize>) -> Result<Vec<u8>, Failure> {
+    let all = records.iter().enumerate().map(|(at, record)| {
+        if changed.contains(&at) {
+            serde_json::to_value(record)
+        } else {
+            Ok(json!([record.kind, record.id]))
+        }
+    });
+    let all: Result<Value, _> = all.collect();
+    let all = all.map_err(|_| Failure::Unavailable)?;
+    Ok(digest(&all.to_string()))
+}
+
 /// What an operation that was saved before did, from the history.
 async fn earlier(
     write: &mut Write,
     kinds: Kinds,
     actor: &Actor,
-    (operation, request): &(&str, Vec<u8>),
+    operation: &str,
+    records: &[SaveRecord],
     asked: &[Asked<'_>],
 ) -> Result<Option<Saved>, Failure> {
     let rows = sqlx::query!(
         r#"SELECT c.revision AS "revision!", c.mark AS "mark!",
-            c.account_id = $3 AND c.request = $4 AS "same!", r.place AS "place!",
+            c.account_id = $3 AS "theirs!", c.request AS "request!", r.place AS "place!",
             r.kind AS "kind!", r.record_id AS "id!", r.version AS "version!", r.what AS "what!",
             r.fields
         FROM record_changes c
@@ -856,14 +879,16 @@ async fn earlier(
         actor.workspace,
         operation,
         actor.account,
-        request,
     )
     .fetch_all(write.db())
     .await?;
     let Some(first) = rows.first() else {
         return Ok(None);
     };
-    if !first.same {
+    let places = rows.iter().map(|row| usize::try_from(row.place));
+    let places: Result<_, _> = places.collect();
+    let places = places.map_err(|_| Failure::Unavailable)?;
+    if !first.theirs || first.request != requested(records, &places)? {
         return Err(Failure::OperationReused);
     }
     let (revision, mark) = (first.revision, first.mark);

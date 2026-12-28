@@ -595,7 +595,7 @@ async fn share(work: &mut Work<'_>) -> Result<Value, Outcome> {
             ),
             name,
             command: "block share",
-            what: wanted,
+            what: &[wanted],
         })?;
     }
     // Nobody's layout names a new block, and then it stands at the end. So this person's has to

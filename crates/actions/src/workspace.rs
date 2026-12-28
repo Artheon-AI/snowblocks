@@ -250,7 +250,7 @@ async fn transfer(work: &mut Work<'_>) -> Result<Value, Outcome> {
             ),
             name,
             command: "workspace transfer",
-            what: text(&to["username"]),
+            what: &[text(&to["username"])],
         })?;
     }
     let values = json!({
@@ -284,7 +284,7 @@ async fn leave(work: &mut Work<'_>) -> Result<Value, Outcome> {
             ),
             name,
             command: "workspace leave",
-            what: "",
+            what: &[],
         })?;
     }
     let values = json!({ "workspace": place.context });
@@ -311,7 +311,7 @@ async fn delete(work: &mut Work<'_>) -> Result<Value, Outcome> {
             ),
             name,
             command: "workspace delete",
-            what: "",
+            what: &[],
         })?;
     }
     let values = json!({ "workspace": place.context });

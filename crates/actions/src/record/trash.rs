@@ -103,7 +103,7 @@ pub(super) async fn erase(work: &mut Work<'_>) -> Result<Value, Outcome> {
             ),
             name: &name,
             command: "record erase",
-            what: &ids.join(" "),
+            what: &ids,
         })?;
     }
     let input = json!({ "workspace": place.context, "ids": ids });

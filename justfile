@@ -188,6 +188,10 @@ test-database *names:
 @snowblocks *args:
     cargo run --locked --quiet --package snowblocks-cli-dev -- "$@"
 
+# Measure the lists of a workspace with 100,000 contacts against the limits of ADR 19, in Docker. Takes about ten minutes.
+speed:
+    exec bun run scripts/speed.ts
+
 # Check server discovery, operator commands and interrupted local startup.
 test-launcher: build-rust
     bun scripts/test-postgres.ts

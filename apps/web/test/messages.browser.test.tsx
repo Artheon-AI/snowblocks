@@ -185,6 +185,26 @@ it("says how much of a run stayed, and stays until somebody read it", async () =
   await says("Took back 340 changes, but 2 values stayed as they were.");
 });
 
+it("is there again after another page until somebody dismissed it", async () => {
+  const undone = { changes: 340, records: 338, stayed: [stayed, stayed], stayed_count: 2 };
+  const records = await open(undone);
+  const text = "Took back 340 changes, but 2 values stayed as they were.";
+  records.undo("run", { did: "run", changes: 340 });
+  await says(text);
+  const leave = async () => {
+    show(false);
+    await expect.poll(() => page.getByRole("dialog").elements().length).toBe(0);
+    show(true);
+  };
+  await leave();
+  await says(text);
+  document.querySelector<HTMLElement>("[aria-label=Dismiss]")!.click();
+  await expect.poll(() => page.getByRole("dialog").elements().length).toBe(0);
+  await leave();
+  await expect.element(page.getByLabelText("A field")).toBeVisible();
+  expect(page.getByRole("dialog").elements()).toHaveLength(0);
+});
+
 it("says that a job title stayed, and not the company", async () => {
   const at = (job_title?: string) => ({ id: "berg", ...(job_title && { job_title }) });
   const one = { kind: "contact", id: "ada", field: "companies", because: "changed" } as const;

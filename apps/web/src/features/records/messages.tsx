@@ -1,6 +1,6 @@
 import { Toast } from "@base-ui/react/toast";
 import { X } from "lucide-react";
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 
 import { buttonVariants } from "@/components/ui/button";
 import type { RecordKind } from "@/lib/place";
@@ -72,6 +72,19 @@ export function Messages() {
       else if (isNews(records, act))
         add({ id: act.id, data: { act: act.id }, timeout: needsReading(act) ? 0 : LONG_ENOUGH });
   }, [records, acts, add, close]);
+  const shown = useRef(toasts);
+  useEffect(() => void (shown.current = toasts), [toasts]);
+  // The messages go with the page. What nobody read or dismissed is there again on the next one.
+  useEffect(
+    () => () => {
+      for (const { id, transitionStatus } of shown.current) {
+        const act = records.acts().find((one) => one.id === id);
+        if (act && needsReading(act) && transitionStatus !== "ending")
+          saidOf.get(records)?.delete(id);
+      }
+    },
+    [records],
+  );
   return (
     <Toast.Portal>
       <Toast.Viewport className="fixed inset-x-2 bottom-12 z-10 flex flex-col items-center gap-2 outline-none sm:inset-x-auto sm:left-1/2 sm:w-96 sm:-translate-x-1/2">

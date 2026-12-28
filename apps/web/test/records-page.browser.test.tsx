@@ -120,6 +120,23 @@ async function open({ layout = only("name", "main_email"), isAdding = false } = 
 }
 const selected = page.getByText(/ selected$/);
 
+it("selects no row of the last search while the next one is read", async () => {
+  const p = await open();
+  await page.getByRole("button", { name: "Search contacts" }).click();
+  await page.getByRole("searchbox").or(page.getByRole("textbox")).fill("Cy");
+  await expect.poll(() => p.now.letGo.length).toBe(1);
+  // The rows of before are still there.
+  await expect.element(page.getByText("Ada")).toBeVisible();
+  (page.getByRole("grid").element() as HTMLElement).focus();
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
+  await userEvent.keyboard("{ArrowDown}x");
+  expect(page.getByText("3 selected").query()).toBeNull();
+  p.now.letGo.forEach((go) => go());
+  await expect.element(page.getByText("1 contact", { exact: true })).toBeVisible();
+  // Whoever asked for all of them gets those that they see then.
+  await expect.element(selected).toHaveTextContent("1 selected");
+});
+
 it("leads to what was not saved also where the table does not show it", async () => {
   const p = await open({ layout: only("name", "location") });
   const refused = async (id: string, column: string) => {

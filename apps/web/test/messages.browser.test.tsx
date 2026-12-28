@@ -218,6 +218,17 @@ it("names the address that somebody else has now", async () => {
   await says("Ada Holm is back, without ada@holm.example. Other Ida has it now.");
 });
 
+it("names nobody when different ones have the addresses now", async () => {
+  const [email, has] = [{ field: "emails" }, others[0]!];
+  const records = await open({}, [
+    { ...email, value: "ada@holm.example", has: other },
+    { ...email, value: "holm@berg.example", has },
+  ]);
+  records.restore(ada!);
+  const without = "without ada@holm.example, holm@berg.example";
+  await says(`Ada Holm is back, ${without}. Others have them now.`);
+});
+
 it("says so when it was taken back already", async () => {
   const records = await open({ changes: 0, records: 0 });
   records.undo("change", { did: "changed", ...ada! });

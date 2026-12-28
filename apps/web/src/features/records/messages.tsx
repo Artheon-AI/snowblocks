@@ -292,16 +292,20 @@ function Words({ act }: { act: Act }) {
       </>
     );
   }
+  const holder = taken[0]?.has;
+  const isOfOne = holder && taken.every(({ has }) => has?.id === holder.id);
   if (taken.length)
     return (
       <>
         <Outcome act={act} />, without{" "}
         {taken.map(({ value }) => String(value as string)).join(", ")}.{" "}
-        {taken[0]!.has && (
+        {isOfOne ? (
           <>
-            <NameOf id={taken[0]!.has.id} missing="Another record" /> has{" "}
+            <NameOf id={holder.id} missing="Another record" /> has{" "}
             {taken.length === 1 ? "it" : "them"} now.
           </>
+        ) : (
+          holder && "Others have them now."
         )}
       </>
     );

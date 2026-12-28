@@ -6,7 +6,14 @@ import { dayOf, time } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import type { About, Change } from "@/sync/records/types";
 import { isOver } from "@/sync/records/acts";
-import { useActs, useFields, useSeen, useShown, useTimeline } from "@/sync/records/use-records";
+import {
+  useActs,
+  useFields,
+  useSeen,
+  useShown,
+  useTimeline,
+  useOf,
+} from "@/sync/records/use-records";
 import { earlierIn, namedIn, partsOf, whatOf, type Earlier, type Part } from "./changes";
 import { useRecordLink } from "./record-link";
 import { Did, isLong, Listed, Named, Said, Saved, Whole } from "./sentence";
@@ -125,9 +132,12 @@ function Entry({
   joins: boolean;
   restored: (() => void) | undefined;
 }) {
-  const { canEdit } = useSource();
-  // Nobody brings back who was erased.
-  const isErased = (entry.entry === "change" ? entry : entry.records[0])?.what === "erased";
+  const { records, canEdit } = useSource();
+  // Nobody brings back who was erased, then or since.
+  const only = entry.entry === "change" ? entry.record_id : "";
+  const isMissing = useOf(records, only, () => !!only && records.isMissing(only));
+  const isErased =
+    isMissing || (entry.entry === "change" ? entry : entry.records[0])?.what === "erased";
   /** In the list of everything it stands for its whole run. People look at that before they undo it. */
   const run =
     !about.kind && !about.id && (entry.of_run?.changes ?? 0) > 1 ? entry.of_run! : undefined;

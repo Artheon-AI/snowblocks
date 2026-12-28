@@ -80,7 +80,7 @@ WHERE r.what = 'erased' AND c.at > 'TIME_OF_THE_COPY'
 ORDER BY w.name, r.kind;
 ```
 
-It also lists what the server erased by itself after 30 days in the trash. The Owner or an Admin of the workspace then does it again, once Snowblocks runs:
+It also lists what the server erased by itself after 30 days in the trash. The Owner or an Admin of the workspace then does it again, once Snowblocks runs. For one or two, open the link of the record, `?page=record-contact-ID` or `?page=record-company-ID`, choose **Delete** and then **Erase now**. For more, use a terminal:
 
 ```sh
 snowblocks record remove ID -w WORKSPACE

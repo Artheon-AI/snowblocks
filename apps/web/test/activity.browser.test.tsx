@@ -243,6 +243,7 @@ it("offers to undo what counts, and says what stayed when it was taken back", as
       did([["status", "p", "c"]], { in_force: false, stayed: "all" }),
       did([["status", "p", "c"]], { in_force: false, stayed: "some" }),
       did([], { what: "erased" }),
+      did([], { what: "deleted", record_id: "gone" }),
     ],
     undefined,
     true,

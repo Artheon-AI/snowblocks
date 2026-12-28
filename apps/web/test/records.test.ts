@@ -1118,6 +1118,29 @@ test("what changed out of sight is not there until somebody looks at it", async 
   expect(p.records.isMissing("id-0")).toBe(true);
 });
 
+test("an answer from before somebody was erased does not bring them back", async () => {
+  const p = page();
+  await p.open();
+  const timeline = p.records.timeline({ kind: "contact", id: "id-1" });
+  p.other("id-1", "name", "Bea Secret");
+  await p.news();
+  p.records.show(["id-1"]);
+  await settled();
+  p.hold();
+  timeline.show();
+  void p.records.find("contact", "");
+  await wait(0);
+  // The page learns that they are gone, and only then come the answers from before.
+  const old = p.later();
+  ["id-0", "id-1"].forEach(p.remove);
+  await p.news();
+  await p.release();
+  expect(p.records.isMissing("id-1")).toBe(true);
+  await old();
+  expect(p.records.get("id-0")).toBeUndefined();
+  expect(JSON.stringify(timeline.get().entries ?? [])).not.toContain("Secret");
+});
+
 test("what is typed before a record is read is kept whole, wherever they go meanwhile", async () => {
   const p = page(4);
   await p.open();

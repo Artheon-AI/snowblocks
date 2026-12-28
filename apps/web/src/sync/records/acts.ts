@@ -18,6 +18,8 @@ export type Act = {
   problem?: Problem;
   /** An answer was lost, so a refusal says nothing about the first time. */
   isUnsure?: boolean;
+  /** The name that they typed to erase it. It is nowhere else, and goes with this page. */
+  called?: string;
   /** The edit that it was about was not saved, and waits for its person. */
   unsaved?: At;
   /** The change or the run that an undo is about. Missing until that is saved. */
@@ -27,6 +29,8 @@ export type Act = {
   change?: string;
   /** The addresses that a record came back without. */
   taken?: TakenValue[];
+  /** Another record that was added with it, such as the company of a new contact. */
+  brought?: Named;
 };
 /** The server takes so many records as one change. */
 export const MOST_AT_ONCE = 500;
@@ -98,6 +102,8 @@ export function createActs({
   let inLine = 0;
   /** Those that got no answer, until it is time to ask again. */
   let asking: (() => void)[] = [];
+  /** How often it was time. */
+  let times = 0;
   /** Undos of a step that is still being saved, by the step. */
   const waiting = new Map<string, (change: string | undefined) => void>();
   const stopping = new Set<string>();
@@ -120,10 +126,13 @@ export function createActs({
     for (;;) {
       if (!isHere(act)) return undefined;
       set(act.id, { state: "doing" });
+      const before = times;
       const answer = await request();
       if (!isHere(act)) return undefined;
       if (answer) return answer;
       set(act.id, { state: "unknown", isUnsure: true });
+      // The server said something in the meantime, and may say nothing more for long.
+      if (times !== before) continue;
       await new Promise<void>((again) => asking.push(again));
     }
   }
@@ -154,9 +163,12 @@ export function createActs({
   }
 
   /** Erase a record for good. Nothing of it stays on this page either, and nobody undoes it. */
-  async function erase(record: Named) {
+  async function erase(record: Named, called?: string) {
     const what: Did = { did: "erased", ...record };
-    const act = begin({ id: crypto.randomUUID(), does: "erase", what, state: "waiting" });
+    const act = begin({
+      ...{ id: crypto.randomUUID(), does: "erase", what, state: "waiting" },
+      ...(called && { called }),
+    });
     const answer = await ask(act, () => requests.erase(act.id, record.id));
     if (!answer) return;
     if ("problem" in answer) return set(act.id, { state: "refused", problem: answer.problem });
@@ -254,6 +266,7 @@ export function createActs({
 
   /** Ask again for everything that got no answer. */
   function askAgain() {
+    times++;
     const those = asking;
     asking = [];
     those.forEach((again) => again());
@@ -274,9 +287,11 @@ export function createActs({
       void move("delete", records, what);
     },
     restore: (record: Named) => void move("restore", [record], { did: "restored", ...record }),
-    erase: (record: Named) => void erase(record),
+    erase: (record: Named, called?: string) => void erase(record, called),
     forget,
     undo,
+    /** What this person did last here, as long as it can be taken back. */
+    lastStep: () => steps.last(done)?.id,
     /** Take back what this person did last on this page. Says whether there was anything. */
     undoLast: (): boolean => {
       const step = steps.last(done);
@@ -318,11 +333,23 @@ export function createActs({
     stop: (id: string) => void stopping.add(id),
     goOn,
 
-    /** This person added records. The last one is what they were after. */
-    added(record: Named, { mark }: { mark: string }) {
+    /**
+     * This person added a record, which can have brought another one along. Where they see it by
+     * itself nothing has to say so.
+     */
+    added(
+      record: Named,
+      { mark }: { mark: string },
+      {
+        brought,
+        isSeen = false,
+      }: { brought?: Named | undefined; isSeen?: boolean | undefined } = {},
+    ) {
       const what: Did = { did: "added", ...record };
       done = steps.add(done, { id: mark, change: mark, what });
-      begin({ id: mark, does: "add", what, state: "done", change: mark });
+      if (isSeen) return changed();
+      const act: Act = { id: mark, does: "add", what, state: "done", change: mark };
+      begin({ ...act, ...(brought && { brought }) });
     },
     /** They left something else in a cell. */
     edited(id: string, at: At) {

@@ -48,10 +48,11 @@ async function page(undos = new Map<string, string>(), changes = 1200) {
   /** Do something once for each operation, and say the same again. */
   async function once<T extends object>(name: string, operation: string, act: () => T) {
     asked.push([name, operation]);
+    const isLost = isDeaf;
     if (held) await new Promise<void>((go) => held!.push(go));
     if (refuses) return { problem: refuses };
     if (!answers.has(operation)) answers.set(operation, act());
-    return isDeaf ? undefined : (answers.get(operation) as T);
+    return isLost ? undefined : (answers.get(operation) as T);
   }
   /** Change the record, so that it can be taken back. */
   function change(next: Partial<Contact>) {
@@ -67,6 +68,7 @@ async function page(undos = new Map<string, string>(), changes = 1200) {
     ...{
       list: nothing,
       ids: nothing,
+      hits: nothing,
       history: nothing,
       similar: nothing,
       add: nothing,
@@ -184,6 +186,18 @@ test("a lost answer is asked for again with the same operation, and nothing happ
     expect([all.length, new Set(all).size]).toEqual([2, 1]);
   }
   expect(p.now().version).toBe(3);
+});
+
+test("an answer is lost while the server says something, which can be the last for long", async () => {
+  const p = await page();
+  p.deaf(true);
+  p.hold();
+  p.records.delete(ada);
+  await settled();
+  p.deaf(false);
+  await p.news();
+  await p.release();
+  expect([p.says(), p.heard.unsaved]).toEqual([["delete", "done"], 0]);
 });
 
 test("what is still being saved goes back once it is, and only then", async () => {

@@ -121,7 +121,8 @@ export function requestsOf(
     async erase(operation_id, id) {
       try {
         const answer = await client.POST("/api/workspaces/{workspace_id}/records/erase", {
-          ...options(15_000),
+          // Longer than the instance takes at most. Whoever gives up earlier undoes it.
+          ...options(65_000),
           body: { workspace, operation_id, ids: [id] },
         });
         if (answer.data) return answer.data;

@@ -16,9 +16,10 @@ use crate::session::Session;
 
 /// The instance answers within twelve seconds, also when it only says that it cannot.
 const PATIENCE: Duration = Duration::from_secs(30);
-/// The same for a request that brings a picture, which takes a while on a slow connection. The
-/// instance gives up a little earlier.
-const PICTURE_PATIENCE: Duration = Duration::from_secs(65);
+/// The same for a request that brings a picture, which takes a while on a slow connection, and for
+/// one that removes much at once. The instance gives up a little earlier.
+const LONG_PATIENCE: Duration = Duration::from_secs(65);
+const REMOVE_MUCH: [&str; 2] = ["eraseRecords", "deleteWorkspace"];
 /// No other request is longer than this.
 const TEXT: usize = 8 * 1024;
 
@@ -90,8 +91,8 @@ impl Instance {
         };
         if let Some(body) = &request.body {
             let body = body.to_string();
-            if body.len() > TEXT {
-                call = call.timeout(PICTURE_PATIENCE);
+            if body.len() > TEXT || REMOVE_MUCH.contains(&&*operation.id) {
+                call = call.timeout(LONG_PATIENCE);
             }
             call = call.header(CONTENT_TYPE, "application/json").body(body);
         }

@@ -3,16 +3,21 @@ import { createContext, use, useMemo, type ReactNode } from "react";
 import type { Person, Pictured } from "@/components/person";
 import { useTeam } from "@/features/team/queries";
 import type { Member, TeamProps } from "@/features/team/types";
+import type { RecordKind } from "@/lib/place";
 import type { RecordsOfPage } from "@/sync/records/records";
-import type { FieldType } from "@/sync/records/types";
+import type { FieldType, Query } from "@/sync/records/types";
 import { useOf } from "@/sync/records/use-records";
 
+/** How a record is opened: in a tab of its own, or from a list that they can go on through. */
+export type Opening = { separate?: boolean; from?: Query };
 type Source = {
   records: RecordsOfPage;
   /** Without it nothing on the screen offers to change something. */
   canEdit: boolean;
   /** The members by their account. Nothing until they are known. */
   members: Map<string, Member> | undefined;
+  /** Go to the page of a record. */
+  open: (kind: RecordKind, id: string, how?: Opening) => void;
 };
 const RecordsSource = createContext<Source | null>(null);
 
@@ -21,14 +26,18 @@ export function RecordsProvider({
   records,
   canEdit,
   people,
+  open,
   children,
-}: Pick<Source, "records" | "canEdit"> & { people: TeamProps; children: ReactNode }) {
+}: Pick<Source, "records" | "canEdit" | "open"> & { people: TeamProps; children: ReactNode }) {
   const all = useTeam(people).data;
   const members = useMemo(
     () => (all ? new Map(all.map((member) => [member.account_id, member])) : undefined),
     [all],
   );
-  const source = useMemo(() => ({ records, canEdit, members }), [records, canEdit, members]);
+  const source = useMemo(
+    () => ({ records, canEdit, members, open }),
+    [records, canEdit, members, open],
+  );
   return <RecordsSource value={source}>{children}</RecordsSource>;
 }
 export function useSource() {

@@ -24,6 +24,20 @@ it("leaves out a tab that it does not know and keeps the others", () => {
   expect(opened([all[1], null, "nothing"], "b").places).toEqual(["home"]);
 });
 
+it("keeps a record as a place, and leaves out one of a kind that it does not know", () => {
+  const id = "0b9d7c1e-1111-4222-8333-444455556666";
+  const all = [
+    tab("a", `record-contact-${id}`),
+    tab("b", `record-company-${id}`),
+    tab("c", `record-planet-${id}`),
+    tab("d", "record-contact-nora"),
+  ];
+  expect(opened(all, "b")).toEqual({
+    places: [`record-contact-${id}`, `record-company-${id}`],
+    active: "b",
+  });
+});
+
 it("leaves out a step back to a place that it does not know", () => {
   const steps = [
     { step: "1", place: "home" },

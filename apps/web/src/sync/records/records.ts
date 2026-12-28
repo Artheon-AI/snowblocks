@@ -131,6 +131,16 @@ export function createRecords(
     /** Keep these records up to date while somebody looks at them. */
     show: (ids: string[]) => store.show(() => ids),
     get: store.get,
+    /** Whether the server said that no record of this kind has this ID. */
+    isGone(kind: string, id: string) {
+      const record = store.get(id);
+      return record ? record.kind !== kind : store.isGone(id);
+    },
+    /** What people call a record. Some have only an address. Nothing until it is read. */
+    called(id: string) {
+      const record: (RecordData & { main_email?: string }) | undefined = store.get(id);
+      return record && (record.name || record.main_email || "No name");
+    },
     person: store.person,
     find,
     /** What the records of a kind can say. */

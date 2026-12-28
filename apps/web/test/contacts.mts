@@ -150,6 +150,69 @@ export function driver(page: Page) {
   };
 }
 
+/** Everything of one record: two people have its page open, and each sees the other. */
+async function pageOfARecord(
+  north: Place,
+  south: Place,
+  address: string,
+  id: string,
+  {
+    dev,
+    cam,
+  }: Record<"dev" | "cam", Awaited<ReturnType<typeof visit>> & ReturnType<typeof driver>>,
+) {
+  const both = [dev, cam];
+  const title = (c: typeof dev) => c.page.locator("#sheet h2");
+  const link = (kind: string, id: string) => `${address}?page=record-${kind}-${id}`;
+  await dev.cell(id).getByRole("link", { name: "Open" }).press("Enter");
+  await dev.says(/^\d of \d in Contacts$/);
+  // The other one has the link.
+  await cam.page.goto(link("contact", id));
+  const place = async (c: typeof dev, change: string, text: string) => {
+    await c.button(`Change ${change}`).press("Enter");
+    await c.page.keyboard.press("ControlOrMeta+a");
+    await c.page.keyboard.type(text);
+    await c.page.keyboard.press("Enter");
+  };
+  await place(dev, "name", "Ida Page");
+  await cam.page.getByRole("tab", { name: "Ida Page" }).waitFor();
+  await title(cam).getByText("Ida Page", { exact: true }).waitFor();
+  // Several addresses, and another main one.
+  await dev.button("Add another email address").press("Enter");
+  await dev.page.keyboard.type("ida@second.example");
+  await dev.page.keyboard.press("Enter");
+  await cam.button("More for ida@second.example").press("Enter");
+  await cam.page.getByRole("menuitem", { name: "Make it the main one" }).press("Enter");
+  await dev.button("More for ida@falk.example").press("Enter");
+  await dev.page.getByRole("menuitem", { name: "Remove" }).press("Enter");
+  await cam.page.getByText("ida@falk.example").waitFor({ state: "detached" });
+  const saved = async () => (await contactsOf(north)).records.find((one) => one.id === id);
+  for (let waited = 0; (await saved())?.main_email !== "ida@second.example"; waited += 25) {
+    assert(waited < 5000, "The other address is not the main one");
+    await delay(25);
+  }
+  await dev.button("Home").press("Enter");
+  const recent = dev.page.getByRole("region", { name: "Recently visited" });
+  await renameContact(north, id, "Idalia");
+  await recent.getByText("Idalia Page", { exact: true }).waitFor();
+
+  // A record of another workspace, one of another kind and one that never was are the same.
+  const theirs = crypto.randomUUID();
+  await expect(await saveContacts(south, [{ id: theirs, add: { first_name: "Secret" } }]), 200);
+  const answers = new Set<string>();
+  for (const [kind, other] of [
+    ["contact", crypto.randomUUID()],
+    ["contact", theirs],
+    ["company", id],
+  ] as const) {
+    await cam.page.goto(link(kind, other));
+    await cam.page.getByRole("heading", { name: "Page unavailable" }).waitFor();
+    answers.add((await cam.page.locator("main").innerText()).replace("company", "contact"));
+  }
+  assert.equal(answers.size, 1, [...answers].join("\n---\n"));
+  for (const c of both) await c.open();
+}
+
 /**
  * Three people and the agent of one of them work in the same contacts. Everyone sees the others,
  * and whatever is not saved stays with the person who typed it.
@@ -273,6 +336,8 @@ export async function browserContacts(database: Postgres, browser: Browser) {
   const once = entries.filter((e) => e.fields.some(({ after }) => after === "Once"));
   assert.deepEqual([lost, once.length], [1, 1]);
 
+  await pageOfARecord(north, await alex.enter("South"), address, ida, { dev, cam });
+
   // An import of hundreds is one piece of news. A page reads what is in sight and no more.
   const read: number[] = [];
   dev.page.on("request", (request) => {
@@ -280,12 +345,12 @@ export async function browserContacts(database: Postgres, browser: Browser) {
       read.push((request.postDataJSON() as { ids: string[] }).ids.length);
   });
   await saveContacts(north, [
-    { id: ida, edit: [{ field: "last_name", saw: "Lundgren", want: "Imported" }] },
+    { id: ida, edit: [{ field: "last_name", saw: "Page", want: "Imported" }] },
     ...Array.from({ length: 300 }, (_, i) => ({
       ...{ id: crypto.randomUUID(), add: { first_name: `Z ${String(i).padStart(3, "0")}` } },
     })),
   ]).then((response) => expect(response, 200));
-  await dev.shows(ida, "Ida Imported");
+  await dev.shows(ida, "Idalia Imported");
   // The order and the count wait until nobody has a cell under their hands.
   assert.equal(await dev.page.getByText("3 contacts", { exact: true }).count(), 1);
   await dev.page.getByRole("grid").press("Escape");
@@ -307,7 +372,7 @@ export async function browserContacts(database: Postgres, browser: Browser) {
   for (const c of [dev, cam]) await c.shows(bea, "Lost Meanwhile");
   await cam.context.setOffline(true);
   await cam.edit(ida, "Ida Typed");
-  await cam.button("Ida Imported, contact").waitFor();
+  await cam.button("Idalia Imported, contact").waitFor();
   database.sql(`SET session_replication_role=replica; BEGIN; ${copies.restore("then")} COMMIT`);
   await renameContact(north, wen, "Anew");
   await cam.context.setOffline(false);
@@ -316,10 +381,10 @@ export async function browserContacts(database: Postgres, browser: Browser) {
     await c.shows(bea, "Bea Meanwhile");
     await c.shows(wen, "Anew Once");
   }
-  await dev.shows(ida, "Ida Imported");
+  await dev.shows(ida, "Idalia Imported");
   await cam.shows(ida, "Ida Typed");
-  await cam.button("Ida Imported, contact").press("Enter");
-  await cam.says("The workspace was restored. This is Ida Imported again.");
+  await cam.button("Idalia Imported, contact").press("Enter");
+  await cam.says("The workspace was restored. This is Idalia Imported again.");
   await cam.answer("Keep mine");
   await dev.shows(ida, "Ida Typed");
 

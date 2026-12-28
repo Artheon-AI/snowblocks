@@ -32,7 +32,8 @@ export function Table({
   asked: At | undefined;
 }) {
   const { records, canEdit } = useSource();
-  const { list, ids, count = 0 } = useList(records, { kind });
+  const [query] = useState({ kind });
+  const { list, ids, count = 0 } = useList(records, query);
   const box = useRef<HTMLDivElement>(null);
   const probe = useRef<HTMLSpanElement>(null);
   // Beyond the IDs that are known the table is as long as it will be.
@@ -199,7 +200,7 @@ export function Table({
             aria-rowindex={index + 2}
             style={{ top: index * height }}
             className={cn(
-              "absolute inset-x-0 grid h-(--line-h) grid-cols-[minmax(12rem,20rem)_minmax(14rem,1fr)] border-b border-hair",
+              "group/row absolute inset-x-0 grid h-(--line-h) grid-cols-[minmax(12rem,20rem)_minmax(14rem,1fr)] border-b border-hair",
               // Its question lies over the rows below.
               id === selected?.id ? "z-1" : "hover:bg-(--wash-hover)",
             )}
@@ -209,7 +210,7 @@ export function Table({
               return (
                 <TableCell
                   key={name}
-                  {...{ kind, id, select, leave }}
+                  {...{ kind, id, query, select, leave }}
                   column={name}
                   label={records.column({ kind, column: name })!.label}
                   place={place + 1}

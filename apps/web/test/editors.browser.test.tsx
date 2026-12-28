@@ -5,12 +5,14 @@ import { expect, it } from "vitest";
 import { page, userEvent, type Locator } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
+import { companies as companyKind } from "@/features/crm/companies";
 import { contacts } from "@/features/crm/contacts";
+import { RecordPage } from "@/features/crm/record-page";
 import { Table } from "@/features/crm/table";
 import { FieldLine } from "@/features/records/field-line";
 import { RecordsProvider } from "@/features/records/source";
 import { createRecords } from "@/sync/records/records";
-import type { EditField, Field, Problem, RecordData } from "@/sync/records/types";
+import type { EditField, Field, Problem, Query, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
 
 const about = (field: string, name = field) => ({ field, name, needed: false, made: false });
@@ -47,14 +49,20 @@ const people = [
 async function open({
   canEdit = true,
   columns = ["name"],
+  trail,
   ...own
-}: Record<string, unknown> & { canEdit?: boolean; columns?: string[] }) {
+}: Record<string, unknown> & {
+  canEdit?: boolean;
+  columns?: string[];
+  /** Show the whole page of the contact, opened from this list. */
+  trail?: Query;
+}) {
   let revision = 1;
   const ada = {
     ...{ kind: "contact", id: "ada", version: 1, first_name: "Ada", name: "Ada" },
     ...{ status: "p", owner: "nora", ...own },
   } as RecordData & Record<string, unknown>;
-  const companies = [company("berg", "Berg"), company("lind", "Lind Studio")];
+  const companies = [{ ...company("berg", "Berg"), status: "c" }, company("lind", "Lind Studio")];
   const sent: EditField[][] = [];
   let refuses: Problem | undefined;
   const point = () => ({
@@ -78,7 +86,7 @@ async function open({
     ada.version++;
   }
   const records = createRecords(
-    [contacts],
+    [contacts, companyKind],
     {
       list: ({ kind }) => {
         const all = kind === "company" ? companies : [structuredClone(ada)];
@@ -108,9 +116,15 @@ async function open({
   } as unknown as ComponentProps<typeof RecordsProvider>["people"];
   records.list({ kind: "contact" }).show();
   await expect.poll(() => records.get("ada")).toBeDefined();
+  const opened: string[] = [];
   await render(
     <QueryClientProvider client={new QueryClient()}>
-      <RecordsProvider {...{ records, canEdit }} people={team}>
+      <RecordsProvider
+        {...{ records, canEdit }}
+        people={team}
+        open={(_, id) => void opened.push(id)}
+      >
+        {trail && <RecordPage kind="contact" id="ada" trail={trail} />}
         <dl className="w-80">
           {columns.map((column) => (
             <FieldLine key={column} at={{ kind: "contact", id: "ada", column }} />
@@ -123,7 +137,7 @@ async function open({
     </QueryClientProvider>,
   );
   return {
-    ...{ sent, records },
+    ...{ sent, records, opened },
     refuse: (problem?: Problem) => void (refuses = problem),
     /** Somebody else saves. */
     other(edits: EditField[]) {
@@ -331,4 +345,37 @@ it("offers nothing to change to whoever may only read, and says who left", async
   await expect.poll(() => text(lines.nth(0))).toMatch(/Otto Vale.*left/);
   await expect.poll(() => text(lines.nth(2))).toContain("None");
   expect(lines.getByRole("button").query()).toBeNull();
+});
+
+it("shows the status of the company on the page of a contact, and does not change it there", async () => {
+  const p = await open({
+    ...{ companies: [{ id: "berg", job_title: "CEO" }], main_company: "berg", columns: [] },
+    trail: { kind: "contact" },
+  });
+  const status = page.getByRole("definition").filter({ hasText: "This is the status of" });
+  // Their own one is another, and nobody sees it.
+  await expect.poll(() => text(status)).toBe("CustomerThis is the status of Berg.");
+  expect(status.getByRole("button").query()).toBeNull();
+  await status.getByRole("link", { name: "Berg" }).click();
+  expect(p.opened).toEqual(["berg"]);
+  // Without a company it is theirs.
+  await change("company").click();
+  p.other([
+    { field: "companies", saw: { id: "berg" }, want: null },
+    { field: "main_company", saw: "berg", want: null },
+  ]);
+  await userEvent.keyboard("{Escape}");
+  await change("status").click();
+  await expect.element(page.getByRole("combobox", { name: "Search status" })).toHaveFocus();
+});
+
+it("shows the empty fields when somebody asks, and keeps one that they filled in", async () => {
+  await open({ columns: [], trail: { kind: "contact" } });
+  await expect.element(change("notes")).not.toBeInTheDocument();
+  await page.getByRole("button", { name: /^\d+ empty fields$/ }).click();
+  await change("notes").click();
+  await userEvent.keyboard("First{Enter}{Control>}{Enter}{/Control}");
+  await page.getByRole("button", { name: "Hide empty fields" }).click();
+  await expect.element(change("notes")).toBeVisible();
+  await expect.element(change("location")).not.toBeInTheDocument();
 });

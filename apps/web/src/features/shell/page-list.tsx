@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { Navigation } from "@/features/tabs/use-navigation";
-import { places, type Section } from "./places";
+import { places, sectionOf, type Section } from "./places";
 
 const row =
   "flex h-11 w-full items-center gap-2 rounded-lg px-(--space-2) text-left text-text-2 hover:bg-(--wash-hover) aria-[current=page]:bg-(--wash-on) aria-[current=page]:font-medium aria-[current=page]:text-foreground sm:h-(--row-h) [&>svg]:size-4 [&>svg]:shrink-0";
@@ -31,7 +31,7 @@ export function PageList({
             <button
               key={place}
               type="button"
-              aria-current={nav.tab.place === place ? "page" : undefined}
+              aria-current={sectionOf(nav.tab.place)?.page === place ? "page" : undefined}
               onClick={(event) => pick(place, event.metaKey || event.ctrlKey)}
               className={row}
             >

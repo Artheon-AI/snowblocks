@@ -246,9 +246,9 @@ export function createRecords(
     similar: requests.similar,
     /**
      * Add new records, of which the last one is what somebody is after. Whoever got no answer asks
-     * again with the same operation. `isSeen` says that they see it by itself.
+     * again with the same operation. `isSeen` finds out whether they see it by itself.
      */
-    async add(operation: string, records: Adding[], isSeen?: boolean) {
+    async add(operation: string, records: Adding[], isSeen?: () => Promise<boolean>) {
       const began = store.history();
       const answer = await requests.add(operation, records);
       // It was added before the database went back to a copy, and may not be in that.

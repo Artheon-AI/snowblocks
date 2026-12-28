@@ -36,7 +36,7 @@ We measured on a server with two processors and 100,000 contacts in 20,000 compa
 
 **A changed record shows at once, and its place and the count follow.** The page runs the list again at the earliest after two seconds, and after ten times as long as the last run took. So an expensive list costs little while an import runs.
 
-**Nothing moves under the hands of a person.** While somebody has a cell selected, rows ticked or a menu open, the order waits until they ask for it. Without that it follows by itself, and the first row they see stays in its place. A record that they just added stands at the top until then, also where the order or the filter would hide it.
+**Nothing moves under the hands of a person.** While somebody has a cell selected, rows ticked or a menu open, the order waits until they ask for it. Without that it follows by itself, and the first row they see stays in its place. A record that they add from the line below the table comes in at once where the order and the filter put it. If it is out of their sight there, a message says that it was added, with an Undo.
 
 **Of two answers about one record, the one with the higher version counts**, however late the other arrives.
 

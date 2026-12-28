@@ -2,32 +2,18 @@ import { Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { useSay } from "@/features/records/messages";
-import { invalid } from "@/features/records/notice";
 import { RecordMark } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { Adding, SimilarRecord } from "@/sync/records/types";
-import { useTypedForm } from "@/sync/unsaved";
 import { asked, empty, readDraft, type Draft } from "./draft";
 import { recordKinds } from "./kinds";
+import { useLine } from "./lines";
 import { isHereAs, isSame } from "./twin";
 
 /** So long nobody types before the instance is asked who is there already. */
 const PAUSE = 150;
-/** One that somebody typed, until it is saved. */
-type Sent = {
-  operation: string;
-  called: string;
-  one: Adding;
-  /** Why it is not there. Missing while it is on its way. */
-  problem?: string;
-  /** Who has the address already. */
-  has?: { kind: string; id: string } | undefined;
-  /** Nobody answered, so it can be saved. */
-  isUnknown?: boolean;
-};
 const look =
   "sticky left-0 flex h-(--line-h) w-fit min-w-60 items-center gap-2 rounded-md px-3 text-left text-text-3 hover:text-foreground max-sm:h-14 max-sm:px-5";
 const small =
@@ -49,18 +35,11 @@ export function AddLine({
   end: () => void;
 }) {
   const { records, open } = useSource();
-  const say = useSay();
-  const [isOpen, setOpen] = useState(false);
-  const [text, setText] = useState("");
+  const { text, sent, setText, save, drop } = useLine(kind);
+  // What they typed before they went elsewhere is there again, and the keyboard is where it was.
+  const [state, setState] = useState<"closed" | "kept" | "open">(text ? "kept" : "closed");
   const [answer, setAnswer] = useState<{ text: string; twin: SimilarRecord | undefined }>();
-  const [sent, setSent] = useState<Sent[]>([]);
   const input = useRef<HTMLInputElement>(null);
-  const isHere = useRef(true);
-  useEffect(() => {
-    isHere.current = true;
-    return () => void (isHere.current = false);
-  }, []);
-  useTypedForm(!!text.trim() || sent.length > 0);
   const { one } = recordKinds[kind];
   const label = `New ${one.toLowerCase()}`;
   const draft: Draft = { ...empty, ...start, who: text };
@@ -84,58 +63,29 @@ export function AddLine({
   const twin = answer?.text === text ? answer.twin : undefined;
   const isTaken = !!twin && isSame(twin);
 
-  const change = (operation: string, next: Partial<Sent>) =>
-    setSent((now) => now.map((it) => (it.operation === operation ? { ...it, ...next } : it)));
-  const drop = (operation: string) =>
-    setSent((now) => now.filter((it) => it.operation !== operation));
-  /** Whoever left the page meanwhile hears of it all the same. */
-  function fail({ operation, called }: Sent, next: Partial<Sent>) {
-    if (isHere.current) change(operation, next);
-    else say(`${called} was not added. ${next.problem}`);
-  }
-  async function save(it: Sent) {
-    change(it.operation, { problem: undefined!, isUnknown: false });
-    const result = await records.add(it.operation, [it.one], true);
-    if (!result)
-      return fail(it, { problem: "Could not confirm that this was saved.", isUnknown: true });
-    if ("also" in result) return drop(it.operation);
-    const [problem] = result.problems;
-    const field = records.fields(kind)?.find((of) => of.field === problem?.field);
-    if (problem?.reason === "taken")
-      return fail(it, { problem: "Already here.", has: problem.has ?? undefined });
-    fail(it, {
-      problem:
-        problem?.field === "name"
-          ? "This name is too long."
-          : field
-            ? invalid(field)
-            : "This was not accepted. Check your access and try again.",
-    });
-  }
   function add() {
     if (!read || isTaken) return;
-    const it: Sent = {
+    void save({
       operation: crypto.randomUUID(),
       called: read.name || read.email || text.trim(),
       one: { kind, id: crypto.randomUUID(), add: asked(kind, draft) },
-    };
-    setSent((now) => [...now, it]);
-    void save(it);
+      text,
+    });
     setText("");
   }
   const close = () => {
     setText("");
-    setOpen(false);
+    setState("closed");
   };
   const failed = sent.filter(({ problem }) => problem);
   return (
     <>
-      {isOpen ? (
+      {state !== "closed" ? (
         <div className={cn(look, "w-full max-w-xl hover:text-text-3")}>
           <Plus aria-hidden className="size-4 shrink-0 text-icon" />
           <input
             ref={input}
-            autoFocus
+            autoFocus={state === "open"}
             value={text}
             aria-label={label}
             autoComplete="off"
@@ -144,7 +94,7 @@ export function AddLine({
             enterKeyHint="done"
             placeholder={kind === "company" ? "Name or website" : "Name or email address"}
             onChange={(event) => setText(event.target.value)}
-            onBlur={() => !text.trim() && setOpen(false)}
+            onBlur={() => !text.trim() && setState("closed")}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing) return;
               if (event.key === "Enter") {
@@ -186,7 +136,7 @@ export function AddLine({
           )}
         </div>
       ) : (
-        <button type="button" onClick={() => setOpen(true)} className={look}>
+        <button type="button" onClick={() => setState("open")} className={look}>
           <Plus aria-hidden className="size-4 text-icon" /> {label}
         </button>
       )}
@@ -211,11 +161,25 @@ export function AddLine({
               variant="outline"
               size="sm"
               onClick={() => {
-                drop(it.operation);
+                drop(it);
                 open(it.has!.kind as RecordKind, it.has!.id);
               }}
             >
               Open
+            </Button>
+          )}
+          {!it.isUnknown && !text.trim() && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                drop(it);
+                setText(it.text);
+                setState("open");
+                input.current?.focus();
+              }}
+            >
+              Edit
             </Button>
           )}
           <Button
@@ -223,7 +187,7 @@ export function AddLine({
             size="icon-sm"
             aria-label={`Leave out ${it.called}`}
             title="Leave it out"
-            onClick={() => drop(it.operation)}
+            onClick={() => drop(it)}
           >
             <X aria-hidden />
           </Button>

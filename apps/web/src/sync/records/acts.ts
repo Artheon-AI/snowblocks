@@ -342,14 +342,17 @@ export function createActs({
       { mark }: { mark: string },
       {
         brought,
-        isSeen = false,
-      }: { brought?: Named | undefined; isSeen?: boolean | undefined } = {},
+        isSeen,
+      }: { brought?: Named | undefined; isSeen?: (() => Promise<boolean>) | undefined } = {},
     ) {
       const what: Did = { did: "added", ...record };
       done = steps.add(done, { id: mark, change: mark, what });
-      if (isSeen) return changed();
       const act: Act = { id: mark, does: "add", what, state: "done", change: mark };
-      begin({ ...act, ...(brought && { brought }) });
+      const say = () => void begin({ ...act, ...(brought && { brought }) });
+      if (!isSeen) return say();
+      changed();
+      // Meanwhile they can have taken it back.
+      void isSeen().then((isIt) => !isIt && done.all.some(({ id }) => id === mark) && say());
     },
     /** They left something else in a cell. */
     edited(id: string, at: At) {

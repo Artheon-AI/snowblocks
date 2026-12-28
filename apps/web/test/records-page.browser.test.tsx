@@ -56,6 +56,7 @@ async function open({
     added: undefined as Added | undefined,
   };
   const sent: object[] = [];
+  const added: typeof people = [];
   let saves = 0;
   const nothing = () => Promise.resolve(undefined);
   const records = createRecords(
@@ -88,12 +89,21 @@ async function open({
         return { ...answer, count: found.length, records: found };
       },
       read: (ids) =>
-        Promise.resolve({ ...point, ...nobody, records: people.filter((p) => ids.includes(p.id)) }),
+        Promise.resolve({
+          ...{ ...point, ...nobody },
+          records: [...people, ...added].filter((p) => ids.includes(p.id)),
+        }),
       save: () => (saves++, Promise.resolve({ problem: "invalid" })),
       fields: () => Promise.resolve(fields),
       similar: () => Promise.resolve(now.similar),
       add: (_, all) => {
         sent.push(...all);
+        for (const { id } of all)
+          added.push({
+            ...{ kind: "contact", id, version: 1 },
+            name: "Dina Moe",
+            first_name: "Dina",
+          });
         return Promise.resolve(now.added);
       },
     },
@@ -101,20 +111,22 @@ async function open({
   );
   await Promise.all(["contact", "company"].map(records.learn));
   const opened: Opened[] = [];
-  function Page({ canEdit }: { canEdit: boolean }) {
+  function Page({ canEdit, isAway = false }: { canEdit: boolean; isAway?: boolean }) {
     const [asked, ask] = useState<Asked>({ filters: [], search: "", only });
     return (
       <InCrm {...{ records, canEdit, opened }}>
         <AskBeforeLeaving />
         <div className="flex h-96 w-200 flex-col">
-          <RecordsPage
-            {...{ kind: "contact", layout, asked, start: undefined, opened: undefined }}
-            closePeek={undefined}
-            trash={() => {}}
-            ask={(change) => ask((before) => ({ ...before, ...change }))}
-            arrange={() => {}}
-            leave={() => {}}
-          />
+          {!isAway && (
+            <RecordsPage
+              {...{ kind: "contact", layout, asked, start: undefined, opened: undefined }}
+              closePeek={undefined}
+              trash={() => {}}
+              ask={(change) => ask((before) => ({ ...before, ...change }))}
+              arrange={() => {}}
+              leave={() => {}}
+            />
+          )}
         </div>
         <Dialog.Root open={isAdding}>
           <Dialog.Portal>
@@ -128,7 +140,7 @@ async function open({
       </InCrm>
     );
   }
-  const drawn = (canEdit: boolean) => <Page canEdit={canEdit} />;
+  const drawn = (canEdit: boolean, isAway = false) => <Page {...{ canEdit, isAway }} />;
   await page.viewport(1200, 700);
   const { rerender } = await render(drawn(true));
   if (!isAdding) {
@@ -136,7 +148,12 @@ async function open({
     (page.getByRole("grid").element() as HTMLElement).focus();
   }
   const say = { now, sent, opened, records, saves: () => saves };
-  return { ...say, may: (canEdit: boolean) => rerender(drawn(canEdit)) };
+  return {
+    ...say,
+    may: (canEdit: boolean) => rerender(drawn(canEdit)),
+    /** They look at another page, or at this one again. */
+    goes: (isAway: boolean) => rerender(drawn(true, isAway)),
+  };
 }
 const selected = page.getByText(/ selected$/);
 /** The line below the table says so many. */
@@ -273,6 +290,53 @@ it("says that the rows are old when it could not read them again", async () => {
   p.now.isOffline = false;
   await page.getByRole("button", { name: "Retry" }).click();
   await expect.element(page.getByText(/^Could not update this list/)).not.toBeInTheDocument();
+});
+
+it("keeps what somebody typed under the table while they are on another page", async () => {
+  const p = await open();
+  const line = page.getByRole("textbox", { name: "New contact" });
+  const start = page.getByRole("grid").getByRole("button", { name: "New contact" });
+  await start.click();
+  await userEvent.keyboard("Dina Moe{Enter}Eli");
+  // Nobody answers.
+  await expect.element(page.getByText(/^Could not confirm/)).toBeVisible();
+  await p.goes(true);
+  await expect.element(line).not.toBeInTheDocument();
+  await p.goes(false);
+  await expect.element(line).toHaveValue("Eli");
+  const name = { id: "x", kind: "contact", field: "name", reason: "invalid" };
+  p.now.added = { problem: "invalid", problems: [name] } as unknown as Added;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect.element(page.getByText("This name is too long.")).toBeVisible();
+  // They change it once the line is free.
+  expect(page.getByRole("button", { name: "Edit" }).query()).toBeNull();
+  await line.fill("");
+  await page.getByRole("button", { name: "Edit" }).click();
+  await expect.element(line).toHaveValue("Dina Moe");
+  expect(p.sent).toHaveLength(2);
+  expect(p.sent[0]).toEqual(p.sent[1]);
+});
+
+it("says that somebody was added whom the table does not show", async () => {
+  const p = await open();
+  p.now.added = { revision: 2, mark: "two", also: [] } as unknown as Added;
+  await page.getByRole("grid").getByRole("button", { name: "New contact" }).click();
+  await userEvent.keyboard("Dina Moe{Enter}");
+  await expect.element(page.getByText(/ is added$/)).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Undo" })).toBeVisible();
+});
+
+it("brings back only whoever fits what stands there now", async () => {
+  const p = await open({ isAdding: true });
+  const twin = { kind: "contact", id: "old", name: "Ada Holm", because: ["name"] };
+  const trashed = { ...twin, trashed_at: "2026-01-05T10:00:00Z" };
+  p.now.similar = { similar: [{ records: [trashed] }], links_to: null } as unknown as SimilarTo;
+  await page.getByLabelText("Name or email address").fill("Ada Holm");
+  const back = page.getByRole("button", { name: "Bring back Ada Holm" });
+  await expect.element(back).toBeEnabled();
+  p.now.similar = undefined;
+  await page.getByLabelText("Name or email address").fill("Ada Lind");
+  await expect.element(back).toHaveAttribute("aria-disabled", "true");
 });
 
 it("adds nobody before it could ask who is there already", async () => {

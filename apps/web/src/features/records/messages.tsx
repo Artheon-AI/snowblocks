@@ -63,14 +63,17 @@ export function useUndoLast() {
   };
 }
 
+/** Says something also where there are no records yet. */
+export function useTell() {
+  const { add } = Toast.useToastManager<About>();
+  return (said: string, step?: string) =>
+    void add({ id: SAID, data: { said, step }, timeout: LONG_ENOUGH });
+}
 /** Says that something was done where nobody sees it by itself. A change has an Undo beside it. */
 export function useSay() {
   const { records } = useSource();
-  const { add } = Toast.useToastManager<About>();
-  return (said: string, isChange = false) => {
-    const step = isChange ? records.lastStep() : undefined;
-    add({ id: SAID, data: { said, step }, timeout: LONG_ENOUGH });
-  };
+  const tell = useTell();
+  return (said: string, isChange = false) => tell(said, isChange ? records.lastStep() : undefined);
 }
 /** Puts a text where somebody can paste it from, and says so. */
 export function useCopied() {

@@ -116,6 +116,7 @@ export function isInUse(cache: QueryClient) {
   const fields = document.querySelectorAll<HTMLInputElement>("input, textarea");
   return (
     formsOf(cache).open > 0 ||
+    formsOf(cache).typed > 0 ||
     worksIn(cache).some(([, work]) => work && count(work) > 0) ||
     [...fields].some(({ type, value }) => !["checkbox", "radio"].includes(type) && value !== "")
   );

@@ -23,6 +23,7 @@ import type { Query } from "@/sync/records/types";
 import { AddRecord } from "./add-record";
 import type { Draft } from "./draft";
 import { recordKinds } from "./kinds";
+import { KeepsLines } from "./lines";
 
 /** The list that somebody goes through in a tab, by the tab and the kind. Only this page knows it. */
 const trailKey = (tab: string, kind: RecordKind) => `${tab} ${kind}`;
@@ -122,7 +123,7 @@ export function CrmAround({
     >
       <Toast.Provider>
         <InCrm value={crm}>
-          {children}
+          <KeepsLines records={records}>{children}</KeepsLines>
           {records && (
             <>
               <Messages />

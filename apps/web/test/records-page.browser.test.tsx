@@ -163,3 +163,13 @@ it("leads to what was not saved also where the table does not show it", async ()
     .element(page.getByRole("grid"))
     .toHaveAttribute("aria-activedescendant", "cell-id-2-location");
 });
+
+it("says that the rows are old when it could not read them again", async () => {
+  const p = await open();
+  p.now.isOffline = true;
+  void p.records.list({ kind: "contact" }).renew();
+  await expect.element(page.getByText(/^Could not update this list/)).toBeVisible();
+  p.now.isOffline = false;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect.element(page.getByText(/^Could not update this list/)).not.toBeInTheDocument();
+});

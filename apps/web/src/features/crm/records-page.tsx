@@ -270,7 +270,7 @@ function Known({ kind, layout = {}, arrange, asked, ask, start, leave, add }: Pr
           )}
           {failed && (
             <p role="alert" className="flex items-center gap-2">
-              Could not load more
+              {ids.length < count ? "Could not load more" : "Could not update this list"}
               <button
                 type="button"
                 onClick={list.retry}

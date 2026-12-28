@@ -476,6 +476,9 @@ async function lookingFor(north: Place, dev: Person, ida: string) {
   await dev.counts(1);
   await search.press("Escape");
   await dev.counts(all + 1);
+  // The search leaves its cell selected, and until they let go of it the count waits.
+  await page.keyboard.press("Escape");
+  await page.getByRole("gridcell", { selected: true }).first().waitFor({ state: "detached" });
   const quill = (await contactsOf(north)).records.find(({ name }) => name === "Quill Hidden")!;
   await expect(await saveContacts(north, [{ id: quill.id, trash: true }]), 200);
   await dev.counts(all);

@@ -198,7 +198,7 @@ function watch() {
     for (const cell of Array.from(document.querySelectorAll('[id^="cell-"]'))) {
       const [, id, column] = /^cell-(.*)-(name|main_email)$/.exec(cell.id)!;
       const input = cell.querySelector("input");
-      const text = input?.value ?? cell.querySelector(".truncate")!.textContent;
+      const text = input?.value ?? cell.querySelector(".truncate")?.textContent ?? "";
       if (!input) see(column === "name" ? id! : `${id!} email`, text);
       if (cell.querySelector('[title="Not saved"]')) now.add(text);
     }

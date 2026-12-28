@@ -54,7 +54,7 @@ export function table() {
   const place = (row: Element) => Number(row.getAttribute("aria-rowindex"));
   /** What a cell says, or what somebody types in it. */
   const says = (cell: Element) =>
-    cell.querySelector("input")?.value ?? cell.querySelector(".truncate")!.textContent;
+    cell.querySelector("input")?.value ?? cell.querySelector(".truncate")?.textContent ?? "";
   const count = Array.from(document.querySelectorAll('#sheet p[role="status"]'), (p) =>
     /^([\d,]+) contacts?$/.exec(p.textContent),
   ).find((found) => found);

@@ -95,7 +95,10 @@ export async function browserRun(database: Postgres, browser: Browser) {
   await nextRequest(page, /\/records\/undo$/).losesReply();
   await button("Go on").press("Enter");
   await status(page, "All of it was taken back, except what stayed");
-  const stayed = await page.getByRole("region", { name: "What stayed" }).innerText();
+  const what = page.getByRole("region", { name: "What stayed" });
+  // The name of the field comes a moment later.
+  await what.getByText(/The undo wanted/).waitFor();
+  const stayed = await what.innerText();
   assert.equal(
     stayed.replaceAll(/\s+/g, " "),
     "What stayed The location of P0-7 stayed Porto. The undo wanted it empty. It changed since.",

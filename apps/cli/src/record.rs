@@ -1,5 +1,6 @@
 //! The group `record` in a terminal: how somebody writes a record, and how they read the answers.
 //! What each command does is in `crates/actions`.
+use std::fmt::Write;
 use std::io::{self, IsTerminal};
 
 use clap::Arg;
@@ -676,10 +677,10 @@ fn in_all(run: &Value) -> Option<Row> {
     let mut says = format!("{} in this run", count(&run["changes"], "change"));
     let undone = all.saturating_sub(run["in_force"].as_u64().unwrap_or(all));
     if undone > 0 {
-        says += &format!(", {undone} undone since");
+        let _ = write!(says, ", {undone} undone since");
     }
     if run["stayed"].as_u64().is_some_and(|stayed| stayed > 0) {
-        says += &format!(", something stayed in {}", run["stayed"]);
+        let _ = write!(says, ", something stayed in {}", run["stayed"]);
     }
     Some(Row::new("In all", &says))
 }

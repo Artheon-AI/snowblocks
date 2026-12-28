@@ -1,6 +1,6 @@
 //! Who may be the same as somebody, and why. It is asked before a person adds a record, with what
 //! they typed until then, and after a command added some.
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -109,15 +109,17 @@ struct Asked {
     /// None for the draft.
     id: Option<Uuid>,
     record: Loaded,
-    alike: BTreeMap<Uuid, (String, Vec<Because>)>,
+    /// In the order in which they were found, so the one with the very same number is first.
+    alike: Vec<(Uuid, String, Vec<Because>)>,
 }
 
 impl Asked {
     fn is_like(&mut self, kind: &str, id: Uuid, because: Because) {
         if self.record.id != id {
-            let alike = self.alike.entry(id);
-            let (_, all) = alike.or_insert_with(|| (kind.to_owned(), Vec::new()));
-            all.push(because);
+            match self.alike.iter_mut().find(|(known, ..)| *known == id) {
+                Some((_, _, all)) => all.push(because),
+                None => self.alike.push((id, kind.to_owned(), vec![because])),
+            }
         }
     }
 }
@@ -167,7 +169,7 @@ pub(super) async fn similar(
         kind,
         id: Some(record.id).filter(|id| !id.is_nil()),
         record,
-        alike: BTreeMap::new(),
+        alike: Vec::new(),
     })
     .collect::<Vec<_>>();
     by_identity(&mut reading, &mut asked).await?;
@@ -176,15 +178,17 @@ pub(super) async fn similar(
         by_name(&mut reading, *kind, &mut asked).await?;
     }
 
-    let names = asked.iter().flat_map(|one| one.alike.keys().copied());
+    let names = asked
+        .iter()
+        .flat_map(|one| one.alike.iter().map(|(id, ..)| *id));
     let names: Vec<_> = names.collect::<HashSet<_>>().into_iter().collect();
     let names = reading.records(kinds, &names).await?;
     for one in &mut asked {
-        one.alike.retain(|id, _| names.contains_key(id));
+        one.alike.retain(|(id, ..)| names.contains_key(id));
     }
     let mut similar = Vec::new();
     for one in asked.into_iter().filter(|one| !one.alike.is_empty()) {
-        let records = one.alike.into_iter().map(|(id, (kind, mut because))| {
+        let records = one.alike.into_iter().map(|(id, kind, mut because)| {
             because.sort_unstable();
             because.dedup();
             let name = names.get(&id);
@@ -295,10 +299,11 @@ async fn by_phone(reading: &mut Reading, asked: &mut [Asked]) -> Result<(), Fail
     let rows = sqlx::query!(
         r#"SELECT g.at AS "at!", g.kind AS "kind!", found.record_id AS "id!"
         FROM unnest($2::int[], $3::text[], $4::text[]) AS g (at, kind, key)
-        CROSS JOIN LATERAL (SELECT p.record_id FROM phones p
+        CROSS JOIN LATERAL (SELECT p.record_id, p.trashed, p.key FROM phones p
             WHERE p.workspace_id = $1 AND p.tail = right(g.key, 9) AND p.kind = g.kind
                 AND p.record_id <> ($5::uuid[])[g.at + 1]
-            ORDER BY p.trashed, p.key <> g.key, p.record_id LIMIT $6) found"#,
+            ORDER BY p.trashed, p.key <> g.key, p.record_id LIMIT $6) found
+        ORDER BY found.trashed, found.key <> g.key, found.record_id"#,
         reading.workspace,
         &places,
         &kinds,

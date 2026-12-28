@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { expect, it } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { page, userEvent, type Locator } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
 import { CrmPage } from "@/features/crm/crm-page";
 import { kinds } from "@/features/crm/kinds";
+import type { TableLayout } from "@/features/records/table/layout";
 import { createViews } from "@/features/records/table/views";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { Peek, Place } from "@/lib/place";
@@ -41,7 +42,11 @@ const people = ["Ada Holm", "Bea Holm", "Cy Lind"].map((name, at) => {
 });
 
 /** The page of all contacts, and what opens over it, as in the app. */
-async function open(opens: Peek["as"] = "side", first?: Peek) {
+async function open(
+  opens: Peek["as"] = "side",
+  first?: Peek,
+  arranged: Record<string, TableLayout> = {},
+) {
   const point = { revision: 1, mark: "one" };
   const nobody = { linked: [], people: [] };
   const nothing = () => Promise.resolve(undefined);
@@ -51,8 +56,9 @@ async function open(opens: Peek["as"] = "side", first?: Peek) {
     {
       ...{ ids: nothing, hits: nothing, move: nothing, undo: nothing, erase: nothing },
       ...{ similar: nothing, add: nothing },
-      list: ({ trash }) => {
-        const records = trash ? [] : people;
+      list: ({ trash, sort }) => {
+        const all = sort?.[0]?.descending ? people.toReversed() : people;
+        const records = trash ? [] : all;
         const list = { depends_on: ["contact"], next: null, count: records.length, records };
         return Promise.resolve({ ...point, ...nobody, ...list });
       },
@@ -70,13 +76,17 @@ async function open(opens: Peek["as"] = "side", first?: Peek) {
   await Promise.all(["contact", "company"].map(records.learn));
   const views = createViews();
   const passed: Place[] = [];
-  function Page() {
+  type Shown = { tables?: Record<string, TableLayout>; tab?: string };
+  function Page({ tables = arranged, tab = "tab" }: Shown) {
     const [peek, show] = useState(first);
     const [headEnd, setHeadEnd] = useState<HTMLElement | null>(null);
     const [side, setSide] = useState<HTMLElement | null>(null);
     const nav = {
-      ...{ active: "tab", tables: {}, arrange: () => {} },
-      tab: { id: "tab", step: "one", place: "crm-contacts", peek, back: [], forward: [] },
+      ...{ active: tab, tables, arrange: () => {} },
+      tab: {
+        ...{ id: tab, step: "one", place: "crm-contacts", back: [], forward: [] },
+        peek: tab === "tab" ? peek : undefined,
+      },
       open(place: Place, { as, isPassed }: { as?: Peek["as"]; isPassed?: boolean } = {}) {
         if (isPassed) passed.push(place);
         show({ place, as: as ?? peek?.as ?? opens });
@@ -88,7 +98,7 @@ async function open(opens: Peek["as"] = "side", first?: Peek) {
     return (
       <InCrm records={records} nav={nav}>
         <header ref={setHeadEnd} />
-        <div className="@container/body flex h-150 w-275">
+        <div className="@container/body isolate flex h-150 w-275">
           <div className="flex min-w-0 flex-1 flex-col">
             <CrmPage {...shown} />
           </div>
@@ -98,9 +108,9 @@ async function open(opens: Peek["as"] = "side", first?: Peek) {
     );
   }
   await page.viewport(1200, 700);
-  await render(<Page />);
+  const { rerender } = await render(<Page />);
   await expect.element(page.getByText("Ada Holm")).toBeVisible();
-  return { saved, records, passed };
+  return { saved, records, passed, shows: (now: Shown) => rerender(<Page {...now} />) };
 }
 const grid = page.getByRole("grid");
 const beside = (name: string) => page.getByRole("complementary", { name });
@@ -136,6 +146,76 @@ it("keeps the way back for each J, and passes the others while it is held down",
   next.dispatchEvent(new KeyboardEvent("keydown", { key: "j", repeat: true, bubbles: true }));
   await expect.element(beside("Cy Lind")).toBeVisible();
   expect(passed).toEqual([`record-contact-${people[2]!.id}`]);
+});
+
+it("hears the keys while a dimmed button has the keyboard", async () => {
+  await open("center");
+  // The first one of the table, before which there is none.
+  await page.getByText("Ada Holm").click();
+  const window = (name: string) => page.getByRole("dialog", { name });
+  // The record has the keyboard, and none of its buttons.
+  await expect.element(window("Ada Holm")).toHaveFocus();
+  const previous = page.getByRole("button", { name: "Previous" });
+  await expect.element(previous).toHaveAttribute("aria-disabled", "true");
+  (previous.element() as HTMLElement).focus();
+  await userEvent.keyboard("j");
+  await expect.element(window("Bea Holm")).toBeVisible();
+  await userEvent.keyboard("k");
+  await expect.element(window("Ada Holm")).toBeVisible();
+  await expect.element(previous).toHaveFocus();
+  // It does nothing itself.
+  await userEvent.keyboard("{Enter}");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(window("Ada Holm")).not.toBeInTheDocument();
+  await expect.element(grid).toHaveFocus();
+  // The keys go on from the record that was open.
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.element(grid).toHaveAttribute("aria-activedescendant", `cell-${people[1]!.id}-name`);
+});
+
+/** The record has the keyboard itself, and none of its buttons. */
+const hasKeys = (record: Locator) =>
+  expect
+    .poll(
+      () => record.element().contains(document.activeElement) && document.activeElement?.tagName,
+    )
+    .toBe("DIV");
+/** Shows the open record in another way, as with the mouse. */
+async function shows(mode: "Side peek" | "Center peek") {
+  await page.getByRole("button", { name: "Switch peek mode" }).click();
+  await page.getByRole("menuitemradio", { name: mode }).click();
+}
+it("keeps the keyboard in the record from side to centre and back, and gives it back once", async () => {
+  await open();
+  await page.getByText("Bea Holm").click();
+  await expect.element(beside("Bea Holm")).toBeVisible();
+  await shows("Center peek");
+  const window = page.getByRole("dialog", { name: "Bea Holm" });
+  await hasKeys(window);
+  await shows("Side peek");
+  await expect.element(beside("Bea Holm")).toBeVisible();
+  await expect.poll(() => beside("Bea Holm").element().contains(document.activeElement)).toBe(true);
+  await shows("Center peek");
+  await hasKeys(window);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(window).not.toBeInTheDocument();
+  await expect.element(grid).toHaveFocus();
+});
+
+it("goes through the list of the table also after a reload, and follows it", async () => {
+  const peek = { place: `record-contact-${people[1]!.id}`, as: "side" } as const;
+  const p = await open("side", peek, { contact: { sort: [{ field: "name", descending: true }] } });
+  await expect.element(page.getByText("2 of 3 in Contacts")).toBeVisible();
+  const next = page.getByRole("button", { name: "Next" });
+  await next.click();
+  await expect.element(beside("Ada Holm")).toBeVisible();
+  // They look at another tab and come back, and then ask for another order.
+  await p.shows({ tab: "other" });
+  await expect.element(beside("Ada Holm")).not.toBeInTheDocument();
+  await p.shows({});
+  await expect.element(page.getByText("3 of 3 in Contacts")).toBeVisible();
+  await p.shows({ tables: {} });
+  await expect.element(page.getByText("1 of 3 in Contacts")).toBeVisible();
 });
 
 it("shows the same record when the keyboard comes to the table", async () => {

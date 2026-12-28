@@ -29,13 +29,22 @@ import { KeepsLines } from "./lines";
 /** The list that somebody goes through in a tab, by the tab and the kind. Only this page knows it. */
 const trailKey = (tab: string, kind: RecordKind) => `${tab} ${kind}`;
 
+/** The list that somebody goes through. */
+export type Trail = {
+  query: Query;
+  /** They opened the record from it, so it is somewhere in there. */
+  isOpener: boolean;
+};
 type Crm = {
   /** Opens the window for a new one, which knows this already. Missing for whoever only reads. */
   add: ((kind: RecordKind, known?: Partial<Draft>) => void) | undefined;
-  /** The list from which somebody opened a record of this kind, in the tab that is open. */
-  trail: (kind: RecordKind) => Query | undefined;
-  /** The table shows another list now, so whoever goes through the one of before goes on in it. */
-  follow: (kind: RecordKind, before: Query, now: Query) => void;
+  /**
+   * The list from which somebody opened a record of this kind in the tab that is open, or else that
+   * of the table there.
+   */
+  trail: (kind: RecordKind) => Trail | undefined;
+  /** The table of this kind shows this list now, and whoever goes through it goes on in it. */
+  follow: (kind: RecordKind, now: Query) => void;
   /** Whether the window for a new one is open. */
   isAdding: boolean;
 };
@@ -62,7 +71,11 @@ export function CrmAround({
   nav: Navigation;
   children: ReactNode;
 }) {
-  const [trails, setTrails] = useState<Record<string, Query>>({});
+  const [trails, setTrails] = useState<Record<string, Query | "table">>({});
+  /** What the table of each tab shows, by the same key. */
+  const [tables, setTables] = useState<Record<string, Query>>({});
+  const latestTables = useRef(tables);
+  useLayoutEffect(() => void (latestTables.current = tables));
   const latest = useRef(nav);
   useLayoutEffect(() => void (latest.current = nav));
   const zone = people.workspace.time_zone;
@@ -85,16 +98,17 @@ export function CrmAround({
         ...(separate && { separate }),
         ...(isPassed && { isPassed }),
       });
-      if (from) setTrails((all) => ({ ...all, [trailKey(shown, kind)]: from }));
+      if (!from) return;
+      const key = trailKey(shown, kind);
+      const isTable = JSON.stringify(from) === JSON.stringify(latestTables.current[key]);
+      setTrails((all) => ({ ...all, [key]: isTable ? "table" : from }));
     },
     [],
   );
   const { active } = nav;
   const follow = useCallback(
-    (kind: RecordKind, before: Query, now: Query) => {
-      const key = trailKey(active, kind);
-      setTrails((all) => (all[key] === before ? { ...all, [key]: now } : all));
-    },
+    (kind: RecordKind, now: Query) =>
+      setTables((all) => ({ ...all, [trailKey(active, kind)]: now })),
     [active],
   );
   const canEdit = !!records && editsRecords(people.workspace.role);
@@ -118,11 +132,15 @@ export function CrmAround({
   const crm = useMemo<Crm>(
     () => ({
       add: canEdit ? add : undefined,
-      trail: (kind) => trails[trailKey(active, kind)],
+      trail(kind) {
+        const [from, table] = [trails, tables].map((all) => all[trailKey(active, kind)]);
+        const query = !from || from === "table" ? (table as Query | undefined) : from;
+        return query && { query, isOpener: !!from };
+      },
       follow,
       isAdding: isAdding && canEdit,
     }),
-    [canEdit, add, trails, follow, active, isAdding],
+    [canEdit, add, trails, tables, follow, active, isAdding],
   );
   return (
     <RecordsProvider

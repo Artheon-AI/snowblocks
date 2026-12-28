@@ -175,7 +175,7 @@ function Over({
       change={(mode) => {
         if (mode !== "tab") return void nav.open(peek.place, { as: mode });
         // The other tab goes on in the same list.
-        openRecord(open.kind, open.id, { separate: true, from: trail(open.kind) });
+        openRecord(open.kind, open.id, { separate: true, from: trail(open.kind)?.query });
       }}
     >
       {children}

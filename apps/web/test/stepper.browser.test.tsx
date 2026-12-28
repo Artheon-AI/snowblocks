@@ -49,7 +49,10 @@ it("finds a record again that moved far down, and looks for none that left the l
   };
   await render(
     <InCrm records={records}>
-      <Stepper kind="contact" id="id-1" trail={{ kind: "contact" }} as="page" />
+      <Stepper
+        {...{ kind: "contact", id: "id-1", as: "page" }}
+        trail={{ query: { kind: "contact" }, isOpener: true }}
+      />
     </InCrm>,
   );
   await expect.element(page.getByText("2 of 5,000 in Contacts")).toBeVisible();

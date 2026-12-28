@@ -8,6 +8,7 @@ import type { OpenIn } from "@/features/records/table/layout";
 import type { RecordKind } from "@/lib/place";
 import type { Query } from "@/sync/records/types";
 import { useList } from "@/sync/records/use-records";
+import type { Trail } from "./around";
 import { companyIn } from "./company-contacts";
 import { recordKinds } from "./kinds";
 import { useKeys } from "./use-keys";
@@ -30,15 +31,17 @@ type About = {
 
 /**
  * "3 of 24 in Companies", with the record before and after. It is about the list from which somebody
- * opened the record, or else about all of its kind.
+ * opened the record, or else about the table under it, or about all of its kind.
  */
-export function Stepper({ trail, ...about }: About & { trail: Query | undefined }) {
+export function Stepper({ trail, ...about }: About & { trail: Trail | undefined }) {
   const { kind } = about;
   const all = <In key={`all ${kind}`} {...about} query={{ kind }} most={MOST} />;
-  if (trail?.kind !== kind) return all;
+  if (trail?.query.kind !== kind) return all;
+  const { query, isOpener } = trail;
   // Whoever is not among all of them is nowhere else.
-  const isWhole = !trail.where?.length && !trail.search;
-  return <In key="trail" {...about} query={trail} most={Infinity} otherwise={!isWhole && all} />;
+  const otherwise = (!!query.where?.length || !!query.search) && all;
+  const most = isOpener ? Infinity : MOST;
+  return <In key="trail" {...{ ...about, query, most, otherwise }} />;
 }
 
 function In({

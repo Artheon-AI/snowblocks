@@ -130,11 +130,7 @@ function Known({
     ...(hides && search && { search, shown: columns.map(({ name }) => columnOf(name)!.by) }),
   });
   const query = useMemo(() => JSON.parse(wanted) as Query, [wanted]);
-  const listed = useRef(query);
-  useEffect(() => {
-    if (listed.current !== query) follow(kind, listed.current, query);
-    listed.current = query;
-  }, [follow, kind, query]);
+  useEffect(() => follow(kind, query), [follow, kind, query]);
   const rows = useRowsHeld(records, query);
   const { list, count, ids, failed, isReading } = rows;
   const { finds, found } = useFinds(

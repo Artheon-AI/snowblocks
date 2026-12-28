@@ -70,7 +70,7 @@ fn steps(
             json!({ "record": contact, "version": 1, "name": "Nina" }),
             EDITORS,
         ),
-        ("member_list", json!({}), MANAGERS),
+        ("member_list", json!({}), EVERYONE),
         (
             "member_role",
             json!({ "member": member, "role": "viewer" }),

@@ -123,13 +123,13 @@ async fn a_new_name_tells_those_who_see_it_to_look_again() {
     let after = everyone().await;
     assert_eq!(heard(&before, &after), [true, true, true]);
 
-    // A Viewer does not see the team, so they are not told of it either.
+    // A Viewer sees everyone in the workspace too.
     let before = after;
     let name = called(&db, admin.account).await;
     let who = (admin.account, &*admin.token);
     rename(&db, who, &name, "Nora").await.unwrap();
     let after = everyone().await;
-    assert_eq!(heard(&before, &after), [true, true, false]);
+    assert_eq!(heard(&before, &after), [true, true, true]);
 
     // The invitations still name whoever left.
     let gone = owner.asks(json!({ "membership_id": viewer.membership.to_string() }));

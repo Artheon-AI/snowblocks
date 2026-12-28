@@ -7,7 +7,7 @@ use crate::lookup::one;
 use crate::outcome::{Outcome, Problem};
 use crate::person::called;
 use crate::text;
-use crate::work::Work;
+use crate::work::{MEMBERS, Work};
 
 const MANAGERS: &str = "The Owner can change and remove everyone else in a workspace. Admins can \
                         do that with Editors and Viewers.";
@@ -31,14 +31,14 @@ pub const GROUP: Group = Group {
 
 pub const LIST: Action = Action {
     name: "list",
-    about: "Lists who belongs to a workspace.",
+    about: "Lists who belongs to a workspace, with their email address and role.",
     more: "In JSON, assignable_roles are the roles that you can give someone. Without any, you \
            can neither change their role nor remove them.",
     arguments: &[],
     in_workspace: true,
     operations: &["listMembers"],
     effect: Effect::Reads,
-    who: "Only the Owner and Admins of a workspace can see who is in it.",
+    who: MEMBERS,
     look: None,
     run: Run::Everywhere(|work| Box::pin(list(work))),
 };

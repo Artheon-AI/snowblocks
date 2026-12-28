@@ -147,7 +147,7 @@ async fn rename_workspace(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
-/// Lists who belongs to a workspace, for its Owner and Admins.
+/// Lists who belongs to a workspace, for every member of it.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/members",
@@ -156,7 +156,7 @@ async fn rename_workspace(
     tag = "workspaces",
     request_body = WorkspaceContext,
     responses(
-        (status = 200, description = "Members, for the Owner and Admins.", body = [Member]),
+        (status = 200, description = "Everyone in the workspace, for its members.", body = [Member]),
         (status = 400, body = Failure),
         (status = 401, body = Failure),
         (status = 403, body = Failure),

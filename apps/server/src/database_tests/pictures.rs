@@ -174,11 +174,11 @@ async fn a_picture_opens_only_for_those_who_see_whom_it_is_of() {
         assert_eq!(opens(id, member).await, hidden);
     }
 
-    // An Editor and a Viewer see the workspace, and not who is in it.
+    // An Editor and a Viewer see who is in their workspace too.
     for role in ["editor", "viewer"] {
         become_a(&db, admin, role).await;
         assert_eq!(opens(&shared, member).await, Ok(()));
-        assert_eq!(opens(&photo, member).await, hidden);
+        assert_eq!(opens(&photo, member).await, Ok(()));
     }
     let gone = owner.asks(json!({ "membership_id": admin.membership.to_string() }));
     remove(&db, gone, &owner.token, &business.workspace.to_string())
@@ -217,11 +217,11 @@ async fn a_new_picture_tells_those_who_see_it_to_look_again() {
     let set = set_photo(&db, &who, photo.as_deref(), None, &owner.token).await;
     assert_eq!(changes(set, &mut before).await, (true, true));
 
-    // An Editor does not see the team, so only the workspace tells them anything.
+    // An Editor hears the same.
     become_a(&db, admin, "editor").await;
     before = marks().await;
     let set = set_photo(&db, &who, None, Some(&first), &owner.token).await;
-    assert_eq!(changes(set, &mut before).await, (true, false));
+    assert_eq!(changes(set, &mut before).await, (true, true));
     let context: &WorkspaceContext = &owner.context;
     let set = set_workspace_picture(&db, context, None, Some(&first), &owner.token).await;
     assert_eq!(changes(set, &mut before).await, (true, true));

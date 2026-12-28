@@ -51,7 +51,8 @@ fn listed(answer: &Value, here: &Here) -> Text {
                 };
                 role = format!("{role}, new password on {} {how}", time(at));
             }
-            Row::new(text(&member["username"]), &about(member, &role))
+            let more = format!("{}, {role}", text(&member["email"]));
+            Row::new(text(&member["username"]), &about(member, &more))
         })
         .collect();
     let next = if team.len() > 1 {

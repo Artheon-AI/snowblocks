@@ -182,11 +182,10 @@ async fn members_are_the_same_inside_as_over_http() {
     let (viewer, name) = sides.joins("viewer").await;
 
     let list = &["member", "list"][..];
-    sides
-        .step(&viewer, list, json!({}), &NOBODY, "forbidden")
-        .await;
-    let team = sides.step(&admin, list, json!({}), &NOBODY, "").await;
-    assert_eq!(team["members"].as_array().unwrap().len(), 3);
+    for who in [&admin, &viewer] {
+        let team = sides.step(who, list, json!({}), &NOBODY, "").await;
+        assert_eq!(team["members"].as_array().unwrap().len(), 3);
+    }
 
     let role = |to| {
         (

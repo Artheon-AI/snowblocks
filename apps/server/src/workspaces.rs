@@ -15,7 +15,7 @@ pub(crate) use self::http::{credential_routes, owner_routes, routes};
 #[cfg(test)]
 pub(crate) use self::{
     invitations::{accept, create as invite, join, replace, revoke},
-    members::{change_role, remove},
+    members::{change_role, list as members, remove},
     name::rename,
     ownership::{delete, leave, transfer},
 };

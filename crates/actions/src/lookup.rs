@@ -161,29 +161,9 @@ impl<'a> Lookup<'a> {
     /// Names those that fit or come close, if there is not exactly one.
     pub async fn member(&mut self, workspace: &str, wanted: &str) -> Result<Value, Problem> {
         let place = self.place(Some(workspace)).await?;
-        let id = place.workspace["workspace_id"].clone();
-        let mut answer = self.members(&place).await;
-        // Editors and Viewers are not told who else is in the team.
-        if refused(&answer) {
-            for seat in self.others().await {
-                let theirs = self.visible(&seat).await.unwrap_or_default();
-                let mut theirs = theirs.into_iter();
-                let Some(place) = theirs.find(|place| place.workspace["workspace_id"] == id) else {
-                    continue;
-                };
-                if let Ok(members) = self.members(&place).await {
-                    answer = Ok(members);
-                    break;
-                }
-            }
-        }
-        one(
-            "member",
-            wanted,
-            &list(answer?),
-            "membership_id",
-            "username",
-        )
+        let input = context(&place.seat, &place.workspace);
+        let known = list(self.ask("listMembers", place.seat.who, input).await?);
+        one("member", wanted, &known, "membership_id", "username")
     }
 
     /// The one account of the instance with this name or ID.
@@ -354,11 +334,6 @@ impl<'a> Lookup<'a> {
                 workspace,
             })
             .collect())
-    }
-
-    async fn members(&self, Place { seat, workspace }: &Place) -> Result<Value, Problem> {
-        let input = context(seat, workspace);
-        self.ask("listMembers", seat.who, input).await
     }
 
     /// Read something. The command itself was not sent yet, whatever goes wrong here.

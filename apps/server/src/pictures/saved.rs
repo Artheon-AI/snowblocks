@@ -171,8 +171,7 @@ pub(crate) async fn load(
         LEFT JOIN pictures p ON p.id = $4 AND (p.account_id = actor.account_id
             OR EXISTS (SELECT FROM memberships m WHERE m.account_id = actor.account_id
                 AND (m.workspace_id = p.workspace_id
-                    -- Only these see who is in the team.
-                    OR m.role IN ('owner', 'admin') AND EXISTS (SELECT FROM memberships other
+                    OR EXISTS (SELECT FROM memberships other
                         WHERE other.workspace_id = m.workspace_id
                             AND other.account_id = p.account_id))))"#,
         digest(token),

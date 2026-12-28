@@ -146,8 +146,8 @@ pub(crate) struct BlockChanges {
     /// The role this reader has now. Nobody else is told when it changes.
     pub(crate) role: Role,
     /// Another value than before means that the list of this reader's workspaces changed,
-    /// or who is in the team or invited, if they may see that. They then read them
-    /// again. It says nothing else, and nothing at all to someone who may not see a team.
+    /// or who is in this one, or who is invited to it, if they may see that. They then
+    /// read them again. It says nothing else.
     pub(crate) people: String,
     /// In the order they were committed.
     pub(crate) changes: Vec<BlockChange>,

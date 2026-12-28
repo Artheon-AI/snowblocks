@@ -14,6 +14,7 @@ The people and companies a workspace knows. People change them in the table of t
 - **Look-alikes** are added, and the answer lists them under `similar` with the reason, `name` or `phone`.
 - **Editing** says what it replaced. Different fields merge, and so do different addresses of one contact. The same field, changed since the version that somebody read, is refused with both values, and nothing of that edit is saved.
 - **Removing the main address** makes the next one the main one in the same change.
+- **Deleting** moves up to 500 records to the trash as one change. They are in no list then, nobody is like them, and others can have their addresses. Whoever has the ID still sees everything they had, and nothing changes them there. A contact keeps the link to a deleted company, and neither shows it nor its status.
 - **Names instead of IDs:** options, people and companies. A name that fits twice or not at all changes nothing, and the answer says which there are.
 - **The status of a contact** is that of its main company, and is changed there.
 - **The list** is by name, 50 at a time, with the number of all.
@@ -34,6 +35,7 @@ The people and companies a workspace knows. People change them in the table of t
 | `record show` | `record_show` |
 | `record add` | `record_add` |
 | `record edit` | `record_edit` |
+| `record remove` | `record_remove` |
 | `record history` | `record_history` |
 | `record fields` | `record_fields` |
 | `crm show` | `crm_show` |
@@ -68,7 +70,7 @@ just snowblocks record history "$ID" -w Tidewell --as mia
 just snowblocks record list company -w Tidewell --as mia
 ```
 
-The first answer has the company Falk under `also`. Adam and Nora both decide from version 1, and both are saved, as versions 2 and 3. Nora's new name is refused with `records_refused` and the reason `changed`: she saw `Falk`, wants `Holm`, and it says `Storm` now. The second contact is refused with the reason `taken`, and `has` is Ida Storm, although the address was typed in other letters. Mia sees version 3 with three addresses, and three entries by Nora, Adam and Félix. The contact stays until the next `just fresh`, because nothing removes one yet.
+The first answer has the company Falk under `also`. Adam and Nora both decide from version 1, and both are saved, as versions 2 and 3. Nora's new name is refused with `records_refused` and the reason `changed`: she saw `Falk`, wants `Holm`, and it says `Storm` now. The second contact is refused with the reason `taken`, and `has` is Ida Storm, although the address was typed in other letters. Mia sees version 3 with three addresses, and three entries by Nora, Adam and Félix.
 
 ```sh
 just snowblocks record edit "$ID" emails-=ida@falk.example -w Tidewell --as nora
@@ -114,6 +116,16 @@ just snowblocks crm edit --create-companies on -w Tidewell --as nora
 ```
 
 Mia sees `on` and is refused with `forbidden`. After each of Nora's commands an open **Settings → CRM** of Mia says **Off** or **On** without a reload.
+
+```sh
+just snowblocks record remove "$ID" -w Tidewell --as mia
+just snowblocks record remove "$ID" -w Tidewell --as nora
+just snowblocks record show "$ID" -w Tidewell --as mia
+just snowblocks record edit "$ID" name="Ida Holm" -w Tidewell --as nora
+just snowblocks record add contact name="Ida Falk" emails=ida@storm.example -w Tidewell --as nora
+```
+
+Mia is refused with `forbidden`. After Nora deleted it, Mia still sees the contact with all it had and `trashed_at`. The edit is refused with the reason `trashed`, and the new contact gets the address.
 
 `just journey agent-tools` runs an agent beside a person. To see an agent in the history, connect one as [Agents](agents.md) shows, or let it use a terminal that is [signed in](command-line.md). Ask for two changes: both entries have its name and the same `run`.
 

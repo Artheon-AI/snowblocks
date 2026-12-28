@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO identities (workspace_id, type, key, written, kind, record_id, trashed)\n        SELECT $1, h.*, true FROM jsonb_to_recordset($2)\n            AS h (type text, key text, written text, kind text, record uuid)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6314f1602db7266cd9bfba70949ee28aab71f71f47a90b6a34f9c67f75bb02a2"
+}

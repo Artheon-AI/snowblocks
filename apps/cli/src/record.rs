@@ -50,6 +50,12 @@ pub(crate) const GROUP: Group = Group {
             edited,
         )
         .with(one_or_many),
+        Entry::of(
+            &shared::REMOVE,
+            "Example:\n  NAME record remove ID",
+            &["records"],
+            removed,
+        ),
         Entry::of(&shared::HISTORY, "", &["record"], history),
         Entry::of(
             &shared::FIELDS,
@@ -274,6 +280,9 @@ fn shown(answer: &Value, here: &Here) -> Text {
         };
         rows.push(Row::new(text(&one[1]), &value));
     }
+    if let Some(since) = record["trashed_at"].as_str() {
+        rows.push(Row::new("In the trash since", &time(since)));
+    }
     let id = text(&record["id"]);
     rows.push(Row::new("ID", id));
     title
@@ -384,6 +393,15 @@ fn edited(answer: &Value, here: &Here) -> Text {
     done.next(&here.command(&next))
 }
 
+fn removed(answer: &Value, here: &Here) -> Text {
+    match records(answer) {
+        [record] => Text::done(&format!("Moved {} to the trash", name(record)))
+            .next(&here.command(&format!("record show {}", text(&record["id"])))),
+        all => Text::done(&format!("Moved {} records to the trash", all.len()))
+            .next(&here.command("record show ID")),
+    }
+}
+
 fn fields(answer: &Value, here: &Here) -> Text {
     let kind = text(&answer["kind"]);
     let mut list = Text::title(&format!("What a {kind} can say"), "");
@@ -415,10 +433,10 @@ fn history(answer: &Value, here: &Here) -> Text {
     for one in entries.iter().filter(|one| one["entry"] == "change") {
         let agent = one["agent"].as_str();
         let agent = agent.map_or_default(|agent| format!(" with {agent}"));
-        let did = if one["what"] == "added" {
-            "added it"
-        } else {
-            "changed it"
+        let did = match text(&one["what"]) {
+            "added" => "added it",
+            "deleted" => "moved it to the trash",
+            _ => "changed it",
         };
         let who = called(&one["person"]);
         history = history

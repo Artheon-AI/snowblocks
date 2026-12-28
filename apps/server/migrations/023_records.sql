@@ -63,7 +63,7 @@ CREATE TABLE changed_records (
     record_id uuid NOT NULL,
     -- The version that the record has since.
     version bigint NOT NULL,
-    what text NOT NULL CHECK (what IN ('added', 'edited')),
+    what text NOT NULL CHECK (what IN ('added', 'edited', 'deleted')),
     -- Each field that changed with its value before and after. A new record has its values itself.
     fields jsonb,
     PRIMARY KEY (workspace_id, revision, place),
@@ -172,9 +172,11 @@ CREATE TABLE companies (
     -- Who added it, and what their agent called itself if it was one.
     added_by uuid NOT NULL REFERENCES accounts,
     added_with text,
+    -- When it went to the trash. Empty for one that is not there.
+    trashed_at timestamptz,
     PRIMARY KEY (workspace_id, id)
 );
-CREATE INDEX companies_by_name ON companies (workspace_id, name, id);
+CREATE INDEX companies_by_name ON companies (workspace_id, name, id) WHERE trashed_at IS NULL;
 CREATE INDEX companies_alike ON companies (workspace_id, alike, id);
 
 CREATE TABLE contacts (
@@ -203,10 +205,13 @@ CREATE TABLE contacts (
     main_email text,
     main_phone text,
     main_company uuid,
+    -- When it went to the trash. Empty for one that is not there.
+    trashed_at timestamptz,
     PRIMARY KEY (workspace_id, id)
 );
 -- The order of the list. Those without a name come last.
-CREATE INDEX contacts_by_name ON contacts (workspace_id, (name = ''), name, id);
+CREATE INDEX contacts_by_name ON contacts (workspace_id, (name = ''), name, id)
+    WHERE trashed_at IS NULL;
 CREATE INDEX contacts_alike ON contacts (workspace_id, alike, id);
 
 -- Where a contact works, and as what.
@@ -222,7 +227,8 @@ CREATE TABLE contact_companies (
 );
 CREATE INDEX contacts_of_company ON contact_companies (workspace_id, company_id, contact_id);
 
--- What identifies somebody. Each belongs to one record of a workspace.
+-- What identifies somebody. Each belongs to one record of a workspace, and to any number of those
+-- in the trash.
 CREATE TABLE identities (
     workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
     type text COLLATE "C" NOT NULL CHECK (type IN ('email', 'profile', 'domain')),
@@ -231,6 +237,8 @@ CREATE TABLE identities (
     written text NOT NULL,
     kind text NOT NULL,
     record_id uuid NOT NULL,
+    -- Whether the record is in the trash. It then only remembers this and does not hold it.
+    trashed boolean NOT NULL DEFAULT false,
     -- One column for each kind, so that PostgreSQL keeps the link. Every one needs an index, or
     -- deleting a workspace looks through the whole table for each of its records.
     contact_id uuid GENERATED ALWAYS AS (CASE kind WHEN 'contact' THEN record_id END) STORED,
@@ -242,7 +250,7 @@ CREATE TABLE identities (
     FOREIGN KEY (workspace_id, company_id) REFERENCES companies ON DELETE CASCADE
         DEFERRABLE INITIALLY DEFERRED
 );
-CREATE UNIQUE INDEX identities_once ON identities (workspace_id, type, key);
+CREATE UNIQUE INDEX identities_once ON identities (workspace_id, type, key) WHERE NOT trashed;
 CREATE INDEX identities_of_contact ON identities (workspace_id, contact_id);
 CREATE INDEX identities_of_company ON identities (workspace_id, company_id);
 
@@ -348,6 +356,7 @@ $$;
 
 CREATE FUNCTION contact_row(c contacts) RETURNS jsonb LANGUAGE sql STABLE AS $$
     SELECT jsonb_strip_nulls(jsonb_build_object('id', c.id, 'version', c.version,
+        'trashed_at', moment(c.trashed_at),
         'fields', own_row(c.own) || jsonb_build_object(
             'first_name', nullif(c.first_name, ''), 'last_name', nullif(c.last_name, ''),
             'emails', identities_row(own.identities, 'email'), 'main_email', c.main_email,
@@ -366,6 +375,7 @@ $$;
 
 CREATE FUNCTION company_row(c companies) RETURNS jsonb LANGUAGE sql STABLE AS $$
     SELECT jsonb_strip_nulls(jsonb_build_object('id', c.id, 'version', c.version,
+        'trashed_at', moment(c.trashed_at),
         'fields', own_row(c.own) || jsonb_build_object('name', c.name, 'website', c.website,
             'domains', identities_row(own.identities, 'domain'),
             'emails', identities_row(own.identities, 'email'),

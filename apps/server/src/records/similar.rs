@@ -119,6 +119,7 @@ pub(super) async fn similar(
             let record = Loaded {
                 id: Uuid::nil(),
                 version: 0,
+                trashed_at: None,
                 fields: added(shape.of(kind), &draft.add, &mut Vec::new()),
             };
             vec![(kind, record)]
@@ -145,7 +146,11 @@ pub(super) async fn similar(
 
     let names = asked.iter().flat_map(|one| one.alike.keys().copied());
     let names: Vec<_> = names.collect::<HashSet<_>>().into_iter().collect();
-    let names = reading.records(kinds, &names).await?;
+    let mut names = reading.records(kinds, &names).await?;
+    names.retain(|_, (_, record)| record.trashed_at.is_none());
+    for one in &mut asked {
+        one.alike.retain(|id, _| names.contains_key(id));
+    }
     let mut similar = Vec::new();
     for one in asked.into_iter().filter(|one| !one.alike.is_empty()) {
         let records = one.alike.into_iter().map(|(id, (kind, mut because))| {
@@ -185,7 +190,7 @@ async fn by_identity(reading: &mut Reading, asked: &mut [Asked]) -> Result<(), F
     let rows = sqlx::query!(
         "SELECT i.type, i.key, i.kind, i.record_id FROM identities i
         JOIN unnest($2::text[], $3::text[]) AS g (type, key) ON i.type = g.type AND i.key = g.key
-        WHERE i.workspace_id = $1",
+        WHERE i.workspace_id = $1 AND NOT i.trashed",
         reading.workspace,
         &types,
         &keys,

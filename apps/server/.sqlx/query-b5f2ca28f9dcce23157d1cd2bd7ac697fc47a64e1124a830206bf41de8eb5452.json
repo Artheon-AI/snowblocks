@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.id, c.name AS \"name!\" FROM companies c\n                WHERE c.workspace_id = $1 AND (c.name, c.id) > ($2, $3)\n                ORDER BY c.name, c.id LIMIT $4",
+  "query": "SELECT c.id, c.name AS \"name!\" FROM companies c\n                WHERE c.workspace_id = $1 AND c.trashed_at IS NULL AND (c.name, c.id) > ($2, $3)\n                ORDER BY c.name, c.id LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -39,5 +39,5 @@
       false
     ]
   },
-  "hash": "ee6a69d55e500b39b92dc1a3947e835f6875481c9cc4551043824c6b5c01d6c3"
+  "hash": "b5f2ca28f9dcce23157d1cd2bd7ac697fc47a64e1124a830206bf41de8eb5452"
 }

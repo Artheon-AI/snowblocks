@@ -133,6 +133,7 @@ export function createEdits({
       if (edit.retried) return edit;
       const now = savedNow(edit.at.id);
       if (!now) return store.isGone(edit.at.id) ? "missing" : undefined;
+      if (now.trashed_at) return "trashed";
       if (clashes(now, edit.at, edit.saw, edit.want).length) return "changed";
       return { ...edit, fields: columnOf(edit.at).edit(edit.saw, edit.want) };
     },
@@ -150,7 +151,7 @@ export function createEdits({
         if (!isRead) store.reread(at.id);
         return undefined;
       }
-      if (answer.problem === "changed" || answer.problem === "missing") store.reread(at.id);
+      if (["changed", "missing", "trashed"].includes(answer.problem)) store.reread(at.id);
       update((all) => all.map((e) => (e.id === id ? { ...e, has: answer.has } : e)));
       return answer.problem;
     },

@@ -163,8 +163,8 @@ Filters, the search and other orders follow.
 
 The engine saves, lists, tells and remembers every kind the same way, and names none. [contacts.rs](../apps/server/src/crm/contacts.rs) is the example to copy for what a kind brings along:
 
-1. Its table, with `version` and `own`, and the function that makes one row of it, such as `contact_row`. What it has several of is in tables of their own.
-2. Its `Kind`, with a `Description` for each field and the SQL that locks, reads, writes and lists it. Lock with `FOR NO KEY UPDATE`, in the order of the IDs.
+1. Its table, with `version`, `own` and `trashed_at`, and the function that makes one row of it, such as `contact_row`. What it has several of is in tables of their own.
+2. Its `Kind`, with a `Description` for each field and the SQL that locks, reads, writes and lists it. Lock with `FOR NO KEY UPDATE`, in the order of the IDs. `load` also gives those in the trash, and a list leaves them out.
 3. Its place in [crm.rs](../apps/server/src/crm.rs), which gives the engine all kinds. Their order there is the order of the locks, and a kind that others link to stands before them.
 4. The kind in `record.rs` of [crates/actions](../crates/actions/src/record.rs), which is one group of commands and tools for all of them. They learn its fields from the server.
 5. Its columns for the page, beside [contacts.ts](../apps/web/src/features/crm/contacts.ts): what each one shows, on which fields it can conflict, and what an edit sends. `links` names the fields with other records in them, so that the page reads those again when they change. Its place in [kinds.ts](../apps/web/src/features/crm/kinds.ts). The table, the conflicts and the news need nothing more.
@@ -176,7 +176,7 @@ Never write `record_revisions`, `record_changes` or `changed_records` yourself. 
 
 - **A field with a choice** has its options in `record_options`, for each workspace. The migration that adds the field gives them to every workspace, and `first_options` to each new one. `means` marks the one that the code has to find, whatever a team calls it.
 - **A link** has the ID of the other record. An answer brings the records that it links to in `linked`, and the people that it names in `people`, so nobody asks twice.
-- **What says who somebody is** is in `identities`, which only the save writes. [ADR 20](adr/0020-who-somebody-is.md) has the rules.
+- **What says who somebody is** is in `identities`, which only the save writes. What a record in the trash remembers has `trashed` there. A query that asks who has an address leaves it out. [ADR 20](adr/0020-who-somebody-is.md) has the rules.
 
 ## Prove it
 

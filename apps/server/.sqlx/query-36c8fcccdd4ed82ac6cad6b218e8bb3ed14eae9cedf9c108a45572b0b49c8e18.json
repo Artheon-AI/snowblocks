@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT record_id, version, fields AS \"fields!\" FROM changed_records\n        WHERE workspace_id = $1 AND record_id = ANY($2) AND version > $3 AND what = 'edited'\n        ORDER BY revision DESC",
+  "query": "SELECT record_id, version, what, fields FROM changed_records\n        WHERE workspace_id = $1 AND record_id = ANY($2) AND version > $3 AND what <> 'added'\n        ORDER BY revision DESC",
   "describe": {
     "columns": [
       {
@@ -27,7 +27,18 @@
       },
       {
         "ordinal": 2,
-        "name": "fields!",
+        "name": "what",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "changed_records",
+            "name": "what"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "fields",
         "type_info": "Jsonb",
         "origin": {
           "Table": {
@@ -47,8 +58,9 @@
     "nullable": [
       false,
       false,
+      false,
       true
     ]
   },
-  "hash": "bc4726c87a373bd599723b016eab27325784f64ca4fa97bdcaca92c84d4b8271"
+  "hash": "36c8fcccdd4ed82ac6cad6b218e8bb3ed14eae9cedf9c108a45572b0b49c8e18"
 }

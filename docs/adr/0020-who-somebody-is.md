@@ -4,7 +4,7 @@ Date: 2026-12-27. Status: accepted.
 
 ## Context
 
-People type somebody in, an agent adds them, an import brings them, and later a mail comes from them. All of these have to find the same contact. [ADR 14](0014-groundwork-of-native-blocks.md) says that an email address or a LinkedIn profile decides who it is, and the web domain which company. This record says how. The trash, merging and leads are not built yet.
+People type somebody in, an agent adds them, an import brings them, and later a mail comes from them. All of these have to find the same contact. [ADR 14](0014-groundwork-of-native-blocks.md) says that an email address or a LinkedIn profile decides who it is, and the web domain which company. This record says how. Bringing back, merging and leads are not built yet.
 
 ## Decision
 
@@ -22,7 +22,7 @@ People type somebody in, an agent adds them, an import brings them, and later a 
 
 ### What the trash does
 
-A record in the trash does not hold its addresses, so somebody can be added again. If it comes back and an address is taken, it comes back without it, and the answer says who has it.
+A record in the trash does not hold its addresses, so somebody can be added again. It only remembers them, in the same table. If it comes back and an address is taken, it comes back without it, and the answer says who has it.
 
 A contact keeps the link to a company in the trash, and does not show it. When the company comes back, so does the link. Erasing the company removes the link.
 

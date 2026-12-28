@@ -350,6 +350,7 @@ mod tests {
                 ("record_show", true, None, false),
                 ("record_add", false, Some(false), false),
                 ("record_edit", false, Some(false), false),
+                ("record_remove", false, Some(true), false),
                 ("record_history", true, None, false),
                 ("record_fields", true, None, false),
                 ("crm_show", true, None, false),

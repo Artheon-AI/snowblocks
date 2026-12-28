@@ -69,6 +69,10 @@ pub(crate) struct Record {
     id: Uuid,
     /// How often it was saved. Of two answers about one record the higher one counts.
     version: i64,
+    /// When it went to the trash. Without it the record is not there. A record that links to one in
+    /// the trash keeps the link, and nobody shows it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    trashed_at: Option<String>,
     /// What to call it. Empty if it has no name.
     name: String,
     #[serde(flatten)]
@@ -99,6 +103,7 @@ impl Record {
             kind: kind.name().to_owned(),
             id: record.id,
             version: record.version,
+            trashed_at: record.trashed_at.clone(),
             name: kind.title(&record.fields),
             fields,
         }
@@ -336,7 +341,8 @@ pub(crate) struct ReadRecords {
 pub(crate) struct Found {
     revision: i64,
     mark: String,
-    /// Those that are there, in the order of the request. One that is missing was never here.
+    /// Those that are there or in the trash, in the order of the request. One that is missing was
+    /// never here.
     pub(crate) records: Vec<Record>,
     /// The records that those link to, as they are now.
     linked: Vec<Record>,
@@ -385,8 +391,8 @@ async fn roll_back(
 ) -> Result<(), Failure> {
     let ids: Vec<_> = records.keys().copied().collect();
     let changes = sqlx::query!(
-        r#"SELECT record_id, version, fields AS "fields!" FROM changed_records
-        WHERE workspace_id = $1 AND record_id = ANY($2) AND version > $3 AND what = 'edited'
+        r#"SELECT record_id, version, what, fields FROM changed_records
+        WHERE workspace_id = $1 AND record_id = ANY($2) AND version > $3 AND what <> 'added'
         ORDER BY revision DESC"#,
         workspace,
         &ids,
@@ -398,9 +404,15 @@ async fn roll_back(
         let Some((kind, record)) = records.get_mut(&change.record_id) else {
             continue;
         };
-        let replaced: Vec<Replaced> =
-            serde_json::from_value(change.fields).map_err(|_| Failure::Unavailable)?;
-        for one in replaced {
+        if change.what == "deleted" {
+            record.trashed_at = None;
+        }
+        let replaced: Option<Vec<Replaced>> = change
+            .fields
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|_| Failure::Unavailable)?;
+        for one in replaced.unwrap_or_default() {
             put_back(*kind, &mut record.fields, &one);
         }
         record.version = change.version - 1;

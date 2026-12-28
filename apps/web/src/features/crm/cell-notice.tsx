@@ -24,6 +24,8 @@ export function reasonFor({ state, problem, who, saved, has }: Cell) {
       return "This cannot be saved. Check how it is written.";
     case "missing":
       return "This contact is not there any more.";
+    case "trashed":
+      return "This contact is in the trash.";
     default:
       return "This was not accepted. Check your access and try again.";
   }

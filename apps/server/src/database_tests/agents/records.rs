@@ -351,6 +351,42 @@ async fn says_what_is_wrong(typed: &impl AsyncFn(&[&str]) -> Value, id: &str) {
     assert_eq!(now["record"]["version"], 2);
 }
 
+/// Somebody copies the address of a page from their browser. It never shows another record.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn the_link_of_a_page_shows_its_record() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let theirs = agent(&door, &business.owner).await;
+    let nora = json!({ "kind": "contact", "records": [{ "name": "Nora Lind" }] });
+    let (added, _) = call(&door, &theirs, "record_add", nora).await;
+    let id = added["records"][0]["id"].as_str().unwrap();
+    let place = added["workspace"]["workspace_id"].as_str().unwrap();
+    let instance = door.db.id().unwrap();
+    let show =
+        async |link: String| call(&door, &theirs, "record_show", json!({ "record": link })).await;
+    let link = |instance: &str, place: &str, page: &str| {
+        format!("https://blocks.example/instances/{instance}/workspaces/{place}?page={page}-{id}")
+    };
+
+    let (shown, failed) = show(link(instance, place, "record-contact")).await;
+    assert!(!failed, "{shown}");
+    assert_eq!(shown["record"]["name"], "Nora Lind");
+    let other = "00000000-0000-4000-8000-000000000001";
+    for (link, error) in [
+        (link(other, place, "record-contact"), "another_instance"),
+        (link(instance, other, "record-contact"), "another_workspace"),
+        // Nothing is at these addresses in the app either.
+        (link(instance, place, "record-company"), "no_record"),
+        (link(instance, place, "block"), "no_record"),
+        (link(instance, place, "record-contact") + "0", "no_record"),
+    ] {
+        let (refused, failed) = show(link.clone()).await;
+        assert!(failed, "{link}: {refused}");
+        assert_eq!(refused["error"], error, "{link}: {refused}");
+    }
+}
+
 /// An answer about many costs an agent little.
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]

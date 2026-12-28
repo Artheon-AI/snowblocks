@@ -5,6 +5,7 @@
 //! first, and `version` lets it be decided from what was read before.
 mod changes;
 mod names;
+mod page;
 
 use serde_json::{Value, json};
 
@@ -64,7 +65,9 @@ pub const SHOW: Action = Action {
     name: "show",
     about: "Shows one record with its version.",
     more: "One with trashed_at is in the trash.",
-    arguments: &[RECORD],
+    arguments: &[
+        Argument::text("record", "ID", "Its ID, or the link of its page").needed(Need::Required),
+    ],
     in_workspace: true,
     operations: &["readRecords"],
     effect: Effect::Reads,
@@ -196,8 +199,11 @@ async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
 
 async fn show(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
-    let found = read(work, &place, &[&work.given("record").clone()], None).await?;
+    let given = work.text("record").unwrap_or_default();
+    let (id, kind) = page::meant(work, &place, given)?;
+    let found = read(work, &place, &[&id.into()], None).await?;
     let record = all(&found["records"]).first();
+    let record = record.filter(|one| kind.is_none_or(|kind| one["kind"] == kind));
     let record = record.ok_or_else(|| nowhere(work))?;
     let mut names = Names::new(&place);
     names.learn(&found);

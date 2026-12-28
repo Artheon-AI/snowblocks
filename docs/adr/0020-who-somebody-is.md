@@ -4,7 +4,7 @@ Date: 2026-12-27. Status: accepted.
 
 ## Context
 
-People type somebody in, an agent adds them, an import brings them, and later a mail comes from them. All of these have to find the same contact. [ADR 14](0014-groundwork-of-native-blocks.md) says that an email address or a LinkedIn profile decides who it is, and the web domain which company. This record says how. None of it is built yet.
+People type somebody in, an agent adds them, an import brings them, and later a mail comes from them. All of these have to find the same contact. [ADR 14](0014-groundwork-of-native-blocks.md) says that an email address or a LinkedIn profile decides who it is, and the web domain which company. This record says how. The trash, merging and leads are not built yet.
 
 ## Decision
 
@@ -12,9 +12,9 @@ People type somebody in, an agent adds them, an import brings them, and later a 
 
 **How it is written does not count.** Capital letters, `www` and the two spellings of an international domain are the same. Dots and what follows a `+` in an email address do count, because not every mail service ignores them. The record also keeps what was typed, and shows that.
 
-**A company shows its website and is found by its domains.** The website is what somebody typed. The domain in it identifies the company, and it can have more of them. A subdomain is another domain. A company can have email addresses too, such as `info@`.
+**A company shows its website and is found by its domains.** The website is what somebody typed. The domain in it identifies the company, and it can have more of them. A subdomain is another domain. Another website adds its domain and leaves the old one, because mail still comes from there. A company can have email addresses too, such as `info@`.
 
-**Some domains identify nobody.** These are free mail services, and hosts that many companies share, such as a social network or a site builder. One list in the code names them, each with its reason.
+**Some domains identify nobody.** These are free mail services, and hosts that many companies share, such as a social network or a site builder. One list in the code names them, each with its reason. A website at such a host is saved and identifies nobody, and the host alone is refused as a domain.
 
 **A phone number or a name only suggests a duplicate.** Numbers are in a table of their own and can repeat. They are alike when their last nine digits are the same. Names are compared without accents, capital letters and legal forms such as Ltd. Two contacts with the same name at different companies are no duplicates.
 
@@ -28,7 +28,7 @@ A contact keeps the link to a company in the trash, and does not show it. When t
 
 ### The company of a new contact
 
-**A new contact is linked to the company with the domain of their email address, always.** If there is none, Snowblocks creates it. A switch in the settings of the CRM turns off only the creating, and it starts on. Whoever adds somebody can also say that this one has no company. It works the same for people, agents and the command line, and the answer says what happened. An address that a contact gets later links nothing.
+**A new contact is linked to the company with the domain of their email address, always.** If there is none, Snowblocks creates it, and calls it what stands before the ending of the domain: Northwind for `northwind.co.uk`. A switch in the settings of the CRM turns off only the creating, and it starts on. Whoever adds somebody can also say that this one has no company. It works the same for people, agents and the command line, and the answer says what happened. An address that a contact gets later links nothing.
 
 | Alternative | Why not |
 | --- | --- |

@@ -168,7 +168,7 @@ pub(super) async fn edit(work: &mut Work<'_>) -> Result<Value, Outcome> {
     }
     let place = work.workspace().await?;
     let mut names = Names::new(&place);
-    let before = decided_from(work, &place, &mut names, given).await?;
+    let mut before = decided_from(work, &place, &mut names, given).await?;
     let mut changes = Vec::new();
     for (at, one) in given.iter().enumerate() {
         let before = before.get(text(&one["id"])).ok_or_else(|| nowhere(work));
@@ -182,6 +182,21 @@ pub(super) async fn edit(work: &mut Work<'_>) -> Result<Value, Outcome> {
         work.looks(format!("record show {}", text(&one["id"])));
     }
     let saved = save(work, &place, &mut names, changes).await?;
+    // What somebody else changed since can be the name.
+    let newer = all(&saved["records"]).iter().filter(|one| {
+        let decided = before.get(text(&one["id"]));
+        let decided = decided.and_then(|before| before["version"].as_u64());
+        let own = u64::from(!all(&one["replaced"]).is_empty());
+        decided.map(|decided| decided + own) != one["version"].as_u64()
+    });
+    let newer: Vec<_> = newer.map(|one| &one["id"]).collect();
+    for ids in newer.chunks(PART) {
+        // The change is saved, whether or not this answers.
+        let now = read(work, &place, ids, None).await.unwrap_or_default();
+        for one in all(&now["records"]) {
+            before.insert(text(&one["id"]).to_owned(), one.clone());
+        }
+    }
     let saved = all(&saved["records"]).iter().map(|one| {
         let (id, kind) = (&one["id"], text(&one["kind"]));
         let before = before.get(text(id)).unwrap_or(&Value::Null);

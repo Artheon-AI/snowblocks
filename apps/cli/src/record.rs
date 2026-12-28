@@ -395,7 +395,7 @@ fn fields(answer: &Value, here: &Here) -> Text {
                 text(&one["name"]).to_owned(),
                 options,
                 text(&one["about"]).to_owned(),
-                most.map_or_default(|most| format!("up to {most}")),
+                most.map_or_default(|most| format!("Up to {most}")),
             ];
             let parts: Vec<_> = parts.into_iter().filter(|part| !part.is_empty()).collect();
             Row::new(text(&one["field"]), &parts.join(". "))

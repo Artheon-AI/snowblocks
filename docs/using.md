@@ -14,8 +14,8 @@ If the address begins with `http://127.0.0.1`, Snowblocks runs only for that mac
 
 | Role | What it adds |
 | --- | --- |
-| Viewer | Open the blocks of the workspace, see its contacts, its settings and who else is in it, arrange their own rail, and add personal blocks |
-| Editor | Add and change contacts |
+| Viewer | Open the blocks of the workspace, see its contacts and companies, its settings and who else is in it, arrange their own rail, and add personal blocks |
+| Editor | Add and change contacts and companies |
 | Admin | Add, edit and remove blocks for everyone, rename the workspace, change its settings, and invite, change and remove Editors and Viewers |
 | Owner | Everything, also with Admins. Hands over or deletes the workspace. There is always exactly one |
 
@@ -41,13 +41,14 @@ A block stands for an app that your team uses. It opens the app in a new tab and
 - **Your rail is yours.** Order, folders and what you take off it change nothing for others, and follow you to each device.
 - **Removing a block** takes it away from everyone. The app and its data stay as they are.
 
-## Contacts
+## Contacts and companies
 
-A workspace keeps the people it knows. **CRM** below **Home** shows them in a table that everyone works in at once, and you see what others change as they do it. Select a cell and type, or press Enter to change what is there. Enter saves it and Esc takes it back. New contacts come from a terminal, where `snowblocks record --help` shows the commands, or from your agent.
+A workspace keeps the people it knows. **CRM** below **Home** shows them in a table that everyone works in at once, and you see what others change as they do it. Select a cell and type, or press Enter to change what is there. Enter saves it and Esc takes it back. New contacts come from a terminal, where `snowblocks record --help` shows the commands, or from your agent. So do companies, and everything about a contact that has no column yet, such as phones and the owner. `snowblocks record fields contact` says what there is.
 
 - **Several people can edit one contact.** Different fields are all saved. If somebody changed the same field meanwhile, yours is not saved. You see both values and who the other one is from, and choose.
 - **What is not saved stays with you.** Above the table stands which cells wait for you, also after you lost the connection. Closing or reloading the page loses them, and signing out says so first.
-- **An email address belongs to one contact.** Another one with it is refused, and you hear who has it.
+- **An email address belongs to one contact or company.** So does a LinkedIn profile, and a web domain to one company. Another one with it is refused, and you hear who has it. If only the name or the phone is alike, it is added and you hear of both.
+- **A new contact comes with their company.** It is the one with the domain of their work address, and a new one if nobody has it yet. Addresses at free mail services say nothing. `companies=` adds somebody without a company.
 - **The history stays.** It names who changed what, and which agent did it for them. Every member of the workspace can read it.
 
 ## Invite people
@@ -66,7 +67,7 @@ All three are at the end of **Settings → Workspace**.
 
 - **Transfer.** The new Owner has everything at once, and the former one becomes an Admin. Only the new Owner can give it back. Open invitations for Admins stop working until the new Owner replaces them.
 - **Leave.** You lose access at once, together with your rail and your personal blocks. Blocks that you added for everyone stay. The Owner has to transfer the workspace first, or delete it.
-- **Delete.** Blocks, contacts with their history, rails, memberships and invitations are gone for good. Accounts, other workspaces and the apps behind the blocks stay. An earlier [copy of the database](restore.md) still has the workspace.
+- **Delete.** Blocks, contacts and companies with their history, rails, memberships and invitations are gone for good. Accounts, other workspaces and the apps behind the blocks stay. An earlier [copy of the database](restore.md) still has the workspace.
 
 ## Changes by several people
 

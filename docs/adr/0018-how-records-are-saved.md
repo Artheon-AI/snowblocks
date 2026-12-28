@@ -13,7 +13,7 @@ The first records set the pattern for all blocks, so we tried this against Postg
 **`Save` stands beside `Turn`, and everything that changes a record goes through it.** One save holds up to 500 records of any kinds, and all of them are saved or none. A contact with its email addresses and its companies is one record. So a won deal and the customer it makes are one change, and one undo.
 
 1. It locks the row of the workspace only against deletion, then the session and the membership, and checks the role. A turn and a save do not wait for each other.
-2. It locks the records by their ID and the [identities](0020-who-somebody-is.md) by their text, always in that order.
+2. It locks the records by their kind and ID, companies before contacts, then the [identities](0020-who-somebody-is.md) by their text, and then the records that a new link leads to, those only against erasing. The order is always the same.
 3. The kind of record applies its rules, as plain functions without a database.
 4. The last statements take the next revision of the workspace, and write the change and its history.
 
@@ -64,10 +64,13 @@ The first records set the pattern for all blocks, so we tried this against Postg
 
 **Erasing removes the record, its addresses, every value of it in the history, and the digests of the changes it was in.** What stays is its random ID, who erased it and when.
 
+**Erasing locks the record first and then what identifies it, like every save.** A save that adds a contact by its address holds the domain before it reaches the company. If it met somebody who erases that company, each could wait for the other. PostgreSQL would then end one of them after a second. Nothing of that one is saved, and repeating it works. It does not come to that as long as only a record in the trash is erased, because such a record holds no domain any more. A save that names the erased company by its ID waits, fails, and hears that it is not there when it is repeated.
+
 ## Consequences
 
 - **The strongest argument against this:** two ways to write are more to learn than one. A block with a few shared things, such as its settings, uses a turn. Whatever people keep many of is a record.
 - One edit takes 0.3 ms in PostgreSQL. A batch of 500 new contacts takes 21 ms while others work.
+- Whoever adds a contact to a company waits for an import of 500 contacts into the same company. With 60,000 contacts that is 18 ms in the middle and 84 ms at most, and 1 ms beside an import into other companies. In an instance that was empty a minute ago it was 320 ms, because PostgreSQL did not know the size of its tables yet.
 - The history is never shortened. An edit of one record takes about 550 bytes, and each further record of the same change 220.
 - A copy of the database still has whoever was erased after it was made. Once erasing is built, [the page about copies](../restore.md) has to say that, and that somebody has to erase them again.
 - A test races writers that share records and addresses, and fails when the fixed order is gone.

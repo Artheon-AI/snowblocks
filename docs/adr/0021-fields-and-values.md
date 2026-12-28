@@ -4,11 +4,13 @@ Date: 2026-12-27. Status: accepted.
 
 ## Context
 
-[ADR 14](0014-groundwork-of-native-blocks.md) keeps our fields in columns and the fields that a team adds in one JSON column. Tables, filters, forms, imports, the history and agents all have to know what a field is, whichever of the two it is. None of it is built yet.
+[ADR 14](0014-groundwork-of-native-blocks.md) keeps our fields in columns and the fields that a team adds in one JSON column. Tables, filters, forms, imports, the history and agents all have to know what a field is, whichever of the two it is. Filters, other orders and forms are not built yet.
 
 ## Decision
 
 **Each field has one description: its key, name, type and what may be done with it.** Ours are in the code and a team's in a table. The type decides how a value is checked, shown, filtered, sorted and told to an agent. Nothing outside the description asks whose field it is.
+
+**A field with one value has it, and a field with several has a list.** Each value of a list is changed by itself, as [ADR 18](0018-how-records-are-saved.md#two-people-change-one-record) says. A field such as `main_email` says which of them is the main one.
 
 **A field of a team has a key that never changes.** It is made from the first name, and written `own.plan`. The name can change at any time.
 
@@ -20,7 +22,7 @@ Date: 2026-12-27. Status: accepted.
 
 - **A date is a day** without a time, such as `2026-12-27`, and the same everywhere.
 - **A moment is kept in UTC** and shown in the time zone of whoever looks.
-- **Money is an exact decimal with its currency.** It travels as a text, because a number in JavaScript loses digits.
+- **Money is an exact decimal with its currency.** It travels as a text, because a number in JavaScript loses digits. No field has money before deals come.
 - **A workspace has a time zone and a currency**, under **Settings → Workspace**. Everyone's filter "added since 1 December" then finds the same records. A new workspace takes the time zone of the browser and the euro.
 - **A contact has a first and a last name**, shown and typed as one. The first space divides them, and a person can correct it. The last name can be empty.
 

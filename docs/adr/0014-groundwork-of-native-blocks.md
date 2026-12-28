@@ -6,7 +6,7 @@ Date: 2026-12-27. Status: accepted.
 
 [ADR 13](0013-one-suite-on-the-crm.md) makes the native blocks one suite with the CRM as its base. This record says how that works underneath: where records live, how blocks tell each other what happened, and what a person can take back.
 
-None of it is built. Each part arrives with the first feature that uses it, so it is tried on something real, and it can change with what we learn.
+Contacts and companies are saved, listed and remembered as it says here. Every other part arrives with the first feature that uses it, so it is tried on something real, and it can change with what we learn.
 
 ## Decision
 

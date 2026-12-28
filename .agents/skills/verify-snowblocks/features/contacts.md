@@ -1,16 +1,21 @@
-# Contacts
+# Contacts and companies
 
-The people a workspace knows, which people change in the table of the CRM and in a terminal, and agents with their tools, all at the same time.
+The people and companies a workspace knows. People change them in the table of the CRM and in a terminal, and agents with their tools, all at the same time.
 
 ## Sub-features
 
-- **The table** has a row for each contact with the name and the main address. A cell is changed in place, and everyone else sees it within 1.5 seconds.
+- **The table** has a row for each contact with the name and the main address. Companies and the other fields have no screen yet. A cell is changed in place, and everyone else sees it within 1.5 seconds.
 - **A conflict in a cell** shows what the person typed, what is saved now and who changed it, also while they still type. It stays until they press **Use saved** or **Keep mine**.
 - **Not saved** stands above the table with a button for each cell that waits for its person. It opens the cell.
 - **Holding still:** order and count wait while a cell is selected. Values change all the same.
-- **Adding** a contact with a name, several email addresses, or both. The first address is the main one.
-- **An address belongs to one contact.** A second one with it is refused, with the ID and the name of the one that has it.
-- **Editing** says what it replaced. Different fields merge. The same field, changed since the version that somebody read, is refused with both values, and nothing of that edit is saved.
+- **Adding** a contact or a company with any of its fields, up to 500 at once from JSON. The first address, phone or company is the main one.
+- **The company of a new contact** is the one with the domain of their address, or a new one. The answer names it under `also`. Free mail, `companies=` and the switch prevent it.
+- **What says who somebody is belongs to one record:** an email address, a LinkedIn profile, a domain. A second one with it is refused, with the ID and the name of the one that has it.
+- **Look-alikes** are added, and the answer lists them under `similar` with the reason, `name` or `phone`.
+- **Editing** says what it replaced. Different fields merge, and so do different addresses of one contact. The same field, changed since the version that somebody read, is refused with both values, and nothing of that edit is saved.
+- **Removing the main address** makes the next one the main one in the same change.
+- **Names instead of IDs:** options, people and companies. A name that fits twice or not at all changes nothing, and the answer says which there are.
+- **The status of a contact** is that of its main company, and is changed there.
 - **The list** is by name, 50 at a time, with the number of all.
 - **The history** tells who changed what and when, with the agent and its run if an agent did it.
 - **The settings of the CRM** have one switch, **Create the company of a new contact**. Everyone sees it, and the Owner and Admins change it.
@@ -30,12 +35,13 @@ The people a workspace knows, which people change in the table of the CRM and in
 | `record add` | `record_add` |
 | `record edit` | `record_edit` |
 | `record history` | `record_history` |
+| `record fields` | `record_fields` |
 | `crm show` | `crm_show` |
 | `crm edit` | `crm_edit` |
 
 ## Driving the table
 
-`just fresh` seeds no contacts, so add some first as below.
+`just fresh` puts five contacts and four companies into Tidewell, and two of each into Oatfield Bakery. Nora added those in Tidewell. Félix and the agent of Nora changed some, so the history of Zoë Lindgren has all three.
 
 | Do | With |
 | --- | --- |
@@ -52,28 +58,42 @@ Only the rows in sight and a few around them are in the page. For another one, s
 ## Driving it from a terminal
 
 ```sh
-ID=$(just snowblocks record add contact --name "Ida Falk" --email ida@falk.example -w Tidewell --as felix | jq -r .record.id)
-just snowblocks record edit "$ID" --version 1 --name "Ida Storm" -w Tidewell --as adam
-just snowblocks record edit "$ID" --version 1 --add-email ida@storm.example -w Tidewell --as nora
-just snowblocks record edit "$ID" --version 1 --name "Ida Holm" -w Tidewell --as nora
-just snowblocks record add contact --name "I. Falk" --email IDA@storm.example -w Tidewell --as nora
+ID=$(just snowblocks record add contact name="Ida Falk" emails=ida@falk.example emails=ida@home.example phones="+46 70 174 06 33" -w Tidewell --as felix | jq -r '.records[0].id')
+just snowblocks record edit "$ID" --version 1 name="Ida Storm" -w Tidewell --as adam
+just snowblocks record edit "$ID" --version 1 emails+=ida@storm.example -w Tidewell --as nora
+just snowblocks record edit "$ID" --version 1 name="Ida Holm" -w Tidewell --as nora
+just snowblocks record add contact name="I. Falk" emails=IDA@storm.example -w Tidewell --as nora
 just snowblocks record show "$ID" -w Tidewell --as mia
 just snowblocks record history "$ID" -w Tidewell --as mia
-just snowblocks record list contact -w Tidewell --as mia
+just snowblocks record list company -w Tidewell --as mia
 ```
 
-Adam and Nora both decide from version 1, and both are saved, as versions 2 and 3. Nora's new name is refused with `records_refused` and the reason `changed`: she saw `Falk`, wants `Holm`, and it says `Storm` now. The second contact is refused with the reason `taken`, and `has` is Ida Storm, although the address was typed in other letters. Mia sees version 3 with both addresses, and three entries by Nora, Adam and Félix. The contact stays until the next `just fresh`, because nothing removes one yet.
+The first answer has the company Falk under `also`. Adam and Nora both decide from version 1, and both are saved, as versions 2 and 3. Nora's new name is refused with `records_refused` and the reason `changed`: she saw `Falk`, wants `Holm`, and it says `Storm` now. The second contact is refused with the reason `taken`, and `has` is Ida Storm, although the address was typed in other letters. Mia sees version 3 with three addresses, and three entries by Nora, Adam and Félix. The contact stays until the next `just fresh`, because nothing removes one yet.
 
 ```sh
-just snowblocks record edit "$ID" --name "Ida Lund" -w Tidewell --as mia
+just snowblocks record edit "$ID" emails-=ida@falk.example -w Tidewell --as nora
+just snowblocks record edit "$ID" companies+="Café Průhonice" source=Event owner=nora -w Tidewell --as nora
+just snowblocks record add contact name="Ida Storm" companies= -w Tidewell --as nora
+echo '[{"name":"Bo Ek","companies":[{"company":"Falk","job_title":"Buyer"}]}]' | just snowblocks record add contact - -w Tidewell --as nora
+just snowblocks record fields company -w Tidewell --as mia
+```
+
+The first one replaces two fields, `emails` and `main_email`. The second Ida Storm is added without a company, and `similar` names the first with the reason `name`. Bo Ek is a buyer at Falk.
+
+```sh
+just snowblocks record edit "$ID" emails=x@y.example -w Tidewell --as nora
+just snowblocks record edit "$ID" status=Customer -w Tidewell --as nora
+just snowblocks record edit "$ID" owner=mallory -w Tidewell --as nora
+just snowblocks record edit "$ID" plan=Gold -w Tidewell --as nora
+just snowblocks record edit "$ID" name="Ida Lund" -w Tidewell --as mia
 just snowblocks record show "$ID" -w Tidewell --as oscar
 ```
 
-Both are refused with `forbidden`. Mia is a Viewer, and Oscar is no member.
+All are refused and change nothing: `usage` because it is not clear which address, `status_of_company`, `unknown_name` with the members, `no_field` with the fields that a contact has, and `forbidden` twice. Mia is a Viewer, and Oscar is no member.
 
 ```sh
 SEEN=$(just snowblocks api listRecordIds --kind contact -w Tidewell --as mia | jq -c '{mark, revision}')
-just snowblocks record edit "$ID" --name "Ida Lund" -w Tidewell --as felix
+just snowblocks record edit "$ID" name="Ida Lund" -w Tidewell --as felix
 just snowblocks api followBlocks --wait true --records "$SEEN" -w Tidewell --as mia
 just snowblocks api followBlocks --wait true --records '{"mark":"00000000-0000-4000-8000-000000000001","revision":1}' -w Tidewell --as mia
 ```
@@ -98,4 +118,5 @@ Mia sees `on` and is refused with `forbidden`. After each of Nora's commands an 
 - A name is typed as one and saved as two, divided at the first space. A part that was not touched stays as it was.
 - With `--as` the entry says `browser` and names no agent, also when an agent types it. Only a terminal that a person signed in says which agent is at work.
 - Without `--version` an edit is compared with what the command read a moment before. It then replaces what somebody else saved since the person looked.
+- What a field with several values says comes sorted and not with the main one first.
 - An edit that changes nothing succeeds, has nothing under `replaced` and leaves no entry.

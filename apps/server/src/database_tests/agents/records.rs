@@ -52,6 +52,7 @@ async fn a_person_and_an_agent_change_one_contact() {
     let (changed, failed) = call(&door, &theirs, "record_edit", emails).await;
     assert!(!failed, "{changed}");
     assert_eq!(changed["records"][0]["version"], 3);
+    assert_eq!(changed["records"][0]["name"], "Nora Berg", "as it is now");
     let replaced = changed["records"][0]["replaced"].as_array().unwrap();
     assert_eq!(replaced.len(), 3, "{changed}");
 

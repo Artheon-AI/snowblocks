@@ -42,7 +42,7 @@ pub const GROUP: Group = Group {
         },
         Refusal {
             reason: "change_unknown",
-            message: "This workspace has no change and no run with this ID.",
+            message: "This workspace has no change and no run with this ID that can be taken back.",
             next: "{record history} has the id and the run of each change.",
         },
         Refusal {

@@ -256,10 +256,18 @@ async fn an_undo_leaves_what_the_trash_and_erasing_took() {
 
     office.save(owner, moved(true)).await;
     let erase = json!({ "operation_id": Uuid::new_v4(), "ids": [id] });
-    office.ok(owner, "records/erase", erase).await;
+    let erased = office.ok(owner, "records/erase", erase).await;
     let undone = undo(&office, owner, &undone["undo"]).await;
     assert_eq!(because(&undone), "erased");
     assert_eq!(undone["linked"], json!([]));
+    // Erasing itself is nothing that can be taken back, and nobody is told that it was.
+    let entries = office.ok(owner, "records/history", json!({})).await["entries"].clone();
+    let of = entries.as_array().unwrap().iter();
+    let erasing: Vec<_> = of.filter(|one| one["what"] == "erased").collect();
+    assert_eq!(erasing.len(), 1, "{erased}");
+    let asked = undoing(&erasing[0]["id"]);
+    let (_, answer) = office.post(owner, "records/undo", asked).await;
+    assert_eq!(answer["error"], "change_unknown");
 }
 
 #[tokio::test]

@@ -7,6 +7,7 @@ import { invalid } from "@/features/records/notice";
 import { Choice } from "@/features/records/picker";
 import { RecordMark } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
+import { bareAddress } from "@/lib/links";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { Adding, FieldType, SimilarTo } from "@/sync/records/types";
@@ -168,10 +169,10 @@ export function AddRecord({
     : brings && (brings.id ? brings.name : `${brings.name}, a new company`);
   const text =
     kind === "company"
-      ? draft.website.trim() || read?.website || "New company"
+      ? bareAddress(draft.website.trim() || read?.website || "") || "New company"
       : [draft.email.trim() || read?.email, company].filter(Boolean).join(", ") || "New contact";
   return (
-    <FormWindow title={`New ${what}`} finalFocus={finalFocus}>
+    <FormWindow title={`New ${what}`} isSheet finalFocus={finalFocus}>
       <form
         ref={form}
         noValidate

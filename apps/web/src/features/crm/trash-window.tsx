@@ -52,6 +52,10 @@ export function TrashWindow({
     [contacts.ids, companies.ids],
   );
   useShown(records, ids);
+  useEffect(() => {
+    void contacts.list.reach(MOST);
+    void companies.list.reach(MOST);
+  }, [contacts.list, companies.list, ids]);
   const items = useNewest(ids);
   const isKnown = lists.every(({ count }) => count !== undefined);
   const count = (contacts.count ?? 0) + (companies.count ?? 0);
@@ -60,13 +64,13 @@ export function TrashWindow({
     if (document.activeElement === document.body) window.current?.focus({ preventScroll: true });
   }, [items]);
   return (
-    <FormWindow title="Trash" {...{ finalFocus }} initialFocus={window}>
+    <FormWindow title="Trash" isSheet {...{ finalFocus }} initialFocus={window}>
       <div
         ref={window}
         tabIndex={-1}
         className="flex min-h-0 flex-col gap-(--space-4) outline-none"
       >
-        {all !== undefined && all > MANY && (
+        {((all !== undefined && all > MANY) || !!text) && (
           <Input
             type="search"
             aria-label="Find in the trash"

@@ -455,7 +455,7 @@ export default function Station({
               />
             ) : windowName === "folder" && folder ? (
               <FolderSettings key={folderId} {...{ folder, close, finalFocus }} act={arrange.act} />
-            ) : windowName === "trash" ? (
+            ) : windowName === "trash" && list.records ? (
               <TrashWindow {...{ close, finalFocus }} />
             ) : windowName === "settings" || (asking && windows.fromSettings) ? (
               // Settings are still closing while a question takes their place.

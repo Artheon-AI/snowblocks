@@ -2449,6 +2449,11 @@ export interface components {
             /** @description What to call it. Empty if it has no name. */
             name: string;
             /**
+             * @description When it went to the trash. Without it the record is not there. A record that links to one in
+             *     the trash keeps the link, and nobody shows it.
+             */
+            trashed_at?: string | null;
+            /**
              * Format: int64
              * @description How often it was saved. Of two answers about one record the higher one counts.
              */
@@ -2460,7 +2465,10 @@ export interface components {
             /** @description What the agent called itself that did it for this person. Nobody checked that. */
             agent?: string | null;
             at: string;
-            /** @description Empty for a new record, which has its values itself. */
+            /**
+             * @description Empty for a new record, which has its values itself, and for one that went to the trash with
+             *     all of them.
+             */
             fields: components["schemas"]["ReplacedField"][];
             person: components["schemas"]["Person"];
             /** Format: int64 */
@@ -2474,7 +2482,7 @@ export interface components {
              * @description The version that the record has since.
              */
             version: number;
-            /** @description `added` or `edited`. */
+            /** @description `added`, `edited` or `deleted`. */
             what: string;
         };
         RecordHistory: {
@@ -2569,14 +2577,17 @@ export interface components {
             want?: unknown;
         };
         /** @enum {string} */
-        RecordProblemReason: "invalid" | "changed" | "taken" | "missing" | "used";
+        RecordProblemReason: "invalid" | "changed" | "taken" | "missing" | "used" | "trashed";
         Records: {
             /** @description The records that those link to, as they are now. */
             linked: components["schemas"]["Record"][];
             mark: string;
             /** @description Everybody whom the fields of the records name. */
             people: components["schemas"]["RecordPerson"][];
-            /** @description Those that are there, in the order of the request. One that is missing was never here. */
+            /**
+             * @description Those that are there or in the trash, in the order of the request. One that is missing was
+             *     never here.
+             */
             records: components["schemas"]["Record"][];
             /** Format: int64 */
             revision: number;
@@ -2672,7 +2683,7 @@ export interface components {
         };
         /** @enum {string} */
         Role: "owner" | "admin" | "editor" | "viewer";
-        /** @description One record, with either `add` or `edit`. */
+        /** @description One record, with one of `add`, `edit` and `trash`. */
         SaveRecord: {
             /** @description The fields of a new record. A field that it can have several of takes a list. */
             add?: {
@@ -2686,6 +2697,11 @@ export interface components {
             id?: string | null;
             /** @description Such as `contact`. */
             kind: string;
+            /**
+             * @description `true` puts it in the trash. It keeps everything that it says, and others can have its
+             *     addresses.
+             */
+            trash?: boolean | null;
         };
         SaveRecords: {
             /**
@@ -2701,7 +2717,10 @@ export interface components {
         SavedRecord: {
             id: string;
             kind: string;
-            /** @description What was there before, for each field that changed. Empty for a new record. */
+            /**
+             * @description What was there before, for each field that changed. Empty for a new record and for one that
+             *     went to the trash.
+             */
             replaced: components["schemas"]["ReplacedField"][];
             /**
              * Format: int64

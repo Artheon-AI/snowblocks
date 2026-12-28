@@ -84,11 +84,11 @@ export const asTable = ({ count, records }: Contacts, rows: number) => ({
 export function recordCopies(workspace: string, table: string) {
   const all = {
     companies: `workspace_id, id, version, name, website, linkedin, status, industry, source, owner,
-      description, location, employees, own, created_at, added_by, added_with`,
+      description, location, employees, own, created_at, added_by, added_with, trashed_at`,
     contacts: `workspace_id, id, version, first_name, last_name, linkedin, status, source, owner,
-      location, own, created_at, added_by, added_with, main_email, main_phone, main_company`,
+      location, own, created_at, added_by, added_with, main_email, main_phone, main_company, trashed_at`,
     contact_companies: "*",
-    identities: "workspace_id, type, key, written, kind, record_id",
+    identities: "workspace_id, type, key, written, kind, record_id, trashed",
     phones: "workspace_id, kind, record_id, key, written",
     record_revisions: "*",
     record_changes: "*",

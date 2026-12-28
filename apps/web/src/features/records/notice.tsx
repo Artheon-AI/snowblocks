@@ -54,6 +54,8 @@ export function reasonFor(
       return needed && !text ? `${label} cannot be empty.` : invalid(is);
     case "missing":
       return "This is not there any more.";
+    case "trashed":
+      return "This is in the trash.";
     default:
       return "This was not accepted. Check your access and try again.";
   }

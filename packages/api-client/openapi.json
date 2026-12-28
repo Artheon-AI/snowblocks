@@ -9789,6 +9789,13 @@
             "type": "string",
             "description": "What to call it. Empty if it has no name."
           },
+          "trashed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it went to the trash. Without it the record is not there. A record that links to one in\nthe trash keeps the link, and nobody shows it."
+          },
           "version": {
             "type": "integer",
             "format": "int64",
@@ -9824,7 +9831,7 @@
             "items": {
               "$ref": "#/components/schemas/ReplacedField"
             },
-            "description": "Empty for a new record, which has its values itself."
+            "description": "Empty for a new record, which has its values itself, and for one that went to the trash with\nall of them."
           },
           "person": {
             "$ref": "#/components/schemas/Person"
@@ -9851,7 +9858,7 @@
           },
           "what": {
             "type": "string",
-            "description": "`added` or `edited`."
+            "description": "`added`, `edited` or `deleted`."
           }
         }
       },
@@ -10144,7 +10151,8 @@
           "changed",
           "taken",
           "missing",
-          "used"
+          "used",
+          "trashed"
         ]
       },
       "Records": {
@@ -10179,7 +10187,7 @@
             "items": {
               "$ref": "#/components/schemas/Record"
             },
-            "description": "Those that are there, in the order of the request. One that is missing was never here."
+            "description": "Those that are there or in the trash, in the order of the request. One that is missing was\nnever here."
           },
           "revision": {
             "type": "integer",
@@ -10478,7 +10486,7 @@
       },
       "SaveRecord": {
         "type": "object",
-        "description": "One record, with either `add` or `edit`.",
+        "description": "One record, with one of `add`, `edit` and `trash`.",
         "required": [
           "kind"
         ],
@@ -10514,6 +10522,13 @@
           "kind": {
             "type": "string",
             "description": "Such as `contact`."
+          },
+          "trash": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true` puts it in the trash. It keeps everything that it says, and others can have its\naddresses."
           }
         },
         "additionalProperties": false
@@ -10571,7 +10586,7 @@
             "items": {
               "$ref": "#/components/schemas/ReplacedField"
             },
-            "description": "What was there before, for each field that changed. Empty for a new record."
+            "description": "What was there before, for each field that changed. Empty for a new record and for one that\nwent to the trash."
           },
           "version": {
             "type": "integer",

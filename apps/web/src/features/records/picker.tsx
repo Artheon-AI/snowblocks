@@ -4,11 +4,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { called, PersonPicture } from "@/components/person";
 import { ComboboxList, ComboboxRoot, ComboboxTrigger, type Item } from "@/components/ui/combobox";
 import { cn } from "@/lib/utils";
-import { textsOf } from "@/sync/records/columns";
+import { cellOf, textsOf } from "@/sync/records/columns";
 import type { FieldType } from "@/sync/records/types";
 import { useCell, useSeen } from "@/sync/records/use-records";
 import { partOfEditor, type EditorProps } from "./leaving";
-import { useSource, wordsOf } from "./source";
+import { useShown, useSource, wordsOf } from "./source";
 import { Dot, Value } from "./value";
 
 /** So long nobody types before records are looked for. */
@@ -70,26 +70,27 @@ export function Picker({ at, label, place, typed = "", leave, controlRef }: Edit
   const { records } = source;
   const column = records.column(at)!;
   const { is, needed, of } = column;
-  const cell = useCell(records, at);
+  const saved = useCell(records, at).text;
+  const now = useShown(is, saved);
   const seen = useSeen(records, at.id);
   const [text, setText] = useState(typed);
   // Whoever has a company already sees all of them first, with their job titles.
-  const [isOpen, setOpen] = useState(!(of && !column.isOne && cell.text) || !!typed);
+  const [isOpen, setOpen] = useState(!(of && !column.isOne && now) || !!typed);
   const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (controlRef) controlRef.current = trigger.current;
   }, [controlRef]);
   const taken = useMemo(
-    () => (of && seen ? textsOf(seen, of).filter((one) => one !== cell.text) : []),
-    [of, seen, cell.text],
+    () => (of && seen ? textsOf(seen, of).filter((one) => one !== now) : []),
+    [of, seen, now],
   );
   const { items, status } = useOffer(is, text, taken);
   const nothing: Item[] =
-    needed || !cell.text || text
+    needed || !now || text
       ? []
       : [{ value: "", label: is.type === "person" ? "Nobody" : "Leave empty" }];
   const isLink = is.type === "link";
-  const chosen = cell.text ? { value: cell.text, label: wordsOf(source, is, cell.text) } : null;
+  const chosen = now ? { value: now, label: wordsOf(source, is, now) } : null;
   return (
     <ComboboxRoot
       items={[...items, ...nothing]}
@@ -111,11 +112,17 @@ export function Picker({ at, label, place, typed = "", leave, controlRef }: Edit
         if (open) return setText("");
         if (reason === "item-press") return;
         // Behind the list are the other companies.
-        if (reason === "escape-key" && of && !column.isOne && cell.text) return;
+        if (reason === "escape-key" && of && !column.isOne && now) return;
         leave(reason === "outside-press" || reason === "focus-out" ? "away" : "here");
       }}
       onValueChange={(next: Item | null) => {
-        if (next && next.value !== cell.text) records.set(at, next.value);
+        if (next && next.value !== now) {
+          if (saved && !now && column.main) {
+            // The main one is in the trash and keeps its link, so this one goes beside it.
+            records.set({ ...at, column: cellOf.added(of!) }, next.value);
+            records.set({ ...at, column: cellOf.chosen(column.main) }, next.value);
+          } else records.set(at, next.value);
+        }
         leave("here");
       }}
     >
@@ -147,7 +154,7 @@ export function Picker({ at, label, place, typed = "", leave, controlRef }: Edit
         )}
       >
         <span className="flex min-w-0 flex-1">
-          <Value is={is} text={cell.text} />
+          <Value is={is} text={now} />
         </span>
         <ChevronDown aria-hidden className="size-3.5 shrink-0 text-icon" />
       </ComboboxTrigger>

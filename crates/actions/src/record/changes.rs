@@ -216,6 +216,40 @@ pub(super) async fn edit(work: &mut Work<'_>) -> Result<Value, Outcome> {
     Ok(json!({ "workspace": place.shown, "records": saved, "labels": labels }))
 }
 
+pub(super) async fn remove(work: &mut Work<'_>) -> Result<Value, Outcome> {
+    let mut seen = HashSet::new();
+    let ids = records(work)?.iter();
+    let ids: Vec<_> = ids.filter(|id| seen.insert(text(id))).collect();
+    let place = work.workspace().await?;
+    let mut names = Names::new(&place);
+    for ids in ids.chunks(PART) {
+        names.learn(&read(work, &place, ids, None).await?);
+    }
+    let mut changes = Vec::new();
+    for id in &ids {
+        let record = names.record_of(id).ok_or_else(|| {
+            let problem = nowhere(work);
+            if ids.len() < 2 {
+                problem
+            } else {
+                problem.with("id", (*id).clone())
+            }
+        })?;
+        changes.push(json!({ "kind": record["kind"], "id": record["id"], "trash": true }));
+    }
+    if let [one] = ids[..] {
+        work.looks(format!("record show {}", text(one)));
+    }
+    let saved = save(work, &place, &mut names, changes).await?;
+    let deleted = all(&saved["records"]).iter().map(|one| {
+        let mut said = names.name_of(&one["id"]);
+        said["kind"] = one["kind"].clone();
+        said
+    });
+    let deleted: Vec<_> = deleted.collect();
+    Ok(json!({ "workspace": place.shown, "records": deleted }))
+}
+
 /// Each record as it was when somebody decided to change it.
 async fn decided_from(
     work: &mut Work<'_>,
@@ -265,7 +299,7 @@ async fn edited(
             return Err(which_of_them(work, key).into());
         }
         let company = &before["main_company"];
-        if key == "status" && !company.is_null() {
+        if key == "status" && !company.is_null() && !names.is_trashed(company) {
             let message = "A contact has the status of its main company, so nothing was saved.";
             let next = work.said("Change it there with {record edit}.");
             let problem = Problem::new("status_of_company", message, next);
@@ -519,6 +553,10 @@ fn said_about(names: &Names<'_>, problem: &Value) -> Option<(&'static str, &'sta
         ("missing", _) => (
             "Somebody that a field names is not in this workspace, so nothing was saved.",
             "The answer says which field. Name somebody else there.",
+        ),
+        ("trashed", _) => (
+            "This record is in the trash, so nothing was saved.",
+            "{record list} shows those that are not.",
         ),
         ("invalid", "domain") => (
             "This domain cannot be saved, so nothing was saved.",

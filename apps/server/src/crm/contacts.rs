@@ -116,15 +116,15 @@ impl Kind for Contacts {
                 "WITH given AS (SELECT * FROM jsonb_to_recordset($2)
                         AS g (id uuid, version bigint, first_name text, last_name text,
                             linkedin text, status uuid, source uuid, owner uuid, location text,
-                            main_email text, main_phone text, main_company uuid, own jsonb, added_by uuid,
-                            added_with text)),
+                            main_email text, main_phone text, main_company uuid, own jsonb,
+                            added_by uuid, added_with text, trashed_at timestamptz)),
                     changed AS (UPDATE contacts c SET version = g.version,
                         first_name = coalesce(g.first_name, ''),
                         last_name = coalesce(g.last_name, ''),
                         linkedin = g.linkedin, status = g.status, source = g.source,
                         owner = g.owner, location = g.location, main_email = g.main_email,
                         main_phone = g.main_phone, main_company = g.main_company,
-                        own = g.own
+                        own = g.own, trashed_at = g.trashed_at
                     FROM given g WHERE c.workspace_id = $1 AND c.id = g.id AND g.version > 1)
                 INSERT INTO contacts (workspace_id, id, version, first_name, last_name, linkedin,
                     status, source, owner, location, main_email, main_phone, main_company, own, added_by,
@@ -180,9 +180,10 @@ impl Kind for Contacts {
         Box::pin(async move {
             let (name, id) = start(from)?;
             let found = sqlx::query!(
-                r#"SELECT (SELECT count(*) FROM contacts c WHERE c.workspace_id = $1) AS "count!",
+                r#"SELECT (SELECT count(*) FROM contacts c WHERE c.workspace_id = $1
+                        AND c.trashed_at IS NULL) AS "count!",
                     ARRAY(SELECT contact_row(c) FROM contacts c
-                        WHERE c.workspace_id = $1 AND (c.name = '', c.name, c.id) > ($5, $2, $3)
+                        WHERE c.workspace_id = $1 AND c.trashed_at IS NULL AND (c.name = '', c.name, c.id) > ($5, $2, $3)
                         ORDER BY c.name = '', c.name, c.id LIMIT $4) AS "rows!: Vec<Json<Row>>""#,
                 workspace,
                 name,
@@ -209,7 +210,7 @@ impl Kind for Contacts {
             let (name, id) = start(from)?;
             let rows = sqlx::query!(
                 r#"SELECT c.id, c.name AS "name!" FROM contacts c
-                WHERE c.workspace_id = $1 AND (c.name = '', c.name, c.id) > ($5, $2, $3)
+                WHERE c.workspace_id = $1 AND c.trashed_at IS NULL AND (c.name = '', c.name, c.id) > ($5, $2, $3)
                 ORDER BY c.name = '', c.name, c.id LIMIT $4"#,
                 workspace,
                 name,
@@ -241,6 +242,7 @@ impl Kind for Contacts {
                 FROM jsonb_to_recordset($2) AS g (at int, id uuid, name text, links uuid[])
                 CROSS JOIN LATERAL (SELECT c.id FROM contacts c
                     WHERE c.workspace_id = $1 AND c.alike = alike(g.name) AND c.alike <> ''
+                        AND c.trashed_at IS NULL
                         AND c.id <> g.id AND (g.links = '{}'
                             OR NOT EXISTS (SELECT FROM contact_companies l
                                 WHERE l.workspace_id = c.workspace_id AND l.contact_id = c.id)

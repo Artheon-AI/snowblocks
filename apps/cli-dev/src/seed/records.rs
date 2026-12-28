@@ -95,6 +95,7 @@ fn record(kind: &str, id: Option<&str>, fields: &Value) -> SaveRecord {
         id: id.map(str::to_owned),
         add: fields.as_object().cloned(),
         edit: None,
+        trash: None,
     }
 }
 
@@ -123,6 +124,7 @@ fn edit(id: &str, field: &str, want: Value) -> SaveRecord {
         id: Some(id.to_owned()),
         add: None,
         edit: Some(vec![field]),
+        trash: None,
     }
 }
 

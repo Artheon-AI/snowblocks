@@ -36,6 +36,8 @@ const fields: Field[] = [
   { ...about("main_company", "Main company"), type: "main", of: "companies" },
 ];
 const company = (id: string, name: string) => ({ kind: "company", id, version: 1, name });
+/** A company in the trash. Whoever links to it keeps the link. */
+const old = { ...company("old", "Old Works"), trashed_at: "2026-01-01T00:00:00Z" };
 const people = [
   { account_id: "nora", name: "Nora Berg", username: "nora" },
   { account_id: "mia", name: "Mia Lind", username: "mia" },
@@ -58,7 +60,7 @@ async function open({
   const point = () => ({
     revision,
     mark: "one",
-    linked: companies,
+    linked: [...companies, old],
     people: [
       { ...people[0]!, account_id: "gone", name: "Otto Vale", username: "otto", left: true },
     ],
@@ -241,6 +243,24 @@ it("links another company and says what the contact does there", async () => {
   await change("job title at Lind Studio").click();
   await userEvent.keyboard("Adviser{Enter}");
   expect(last(p)).toEqual([["companies", { id: "lind", job_title: "Adviser" }]]);
+});
+
+it("does not show a company in the trash, and keeps the link to it", async () => {
+  const p = await open({
+    ...{ companies: [{ id: "old", job_title: "CEO" }, { id: "berg" }], main_company: "old" },
+    columns: ["main_company"],
+  });
+  const all = page.getByRole("definition");
+  await expect.poll(() => text(all)).toMatch(/^Add(?!.*(Old|CEO)).*Berg/);
+  await change("company").click();
+  await page.getByRole("option", { name: "Lind Studio" }).click();
+  await expect
+    .poll(() => p.sent.flat().map(({ field, want }) => [field, want]))
+    .toEqual([
+      ["companies", { id: "lind" }],
+      ["main_company", "lind"],
+    ]);
+  await expect.poll(() => text(all)).toMatch(/^Lind Studio(?!.*Old).*Berg/);
 });
 
 it("changes a choice and every address in a cell, and goes on to the next one", async () => {

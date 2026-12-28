@@ -22,8 +22,8 @@ const KINDS: &[&str] = &["contact", "company"];
 
 pub const GROUP: Group = Group {
     name: "record",
-    about: "Lists, adds and changes the records of a workspace: contacts and companies.",
-    actions: &[LIST, SHOW, ADD, EDIT, HISTORY, FIELDS],
+    about: "Lists, adds, changes and deletes the records of a workspace: contacts and companies.",
+    actions: &[LIST, SHOW, ADD, EDIT, REMOVE, HISTORY, FIELDS],
     refusals: &[
         Refusal {
             reason: "records_refused",
@@ -63,7 +63,7 @@ pub const LIST: Action = Action {
 pub const SHOW: Action = Action {
     name: "show",
     about: "Shows one record with its version.",
-    more: "",
+    more: "One with trashed_at is in the trash.",
     arguments: &[RECORD],
     in_workspace: true,
     operations: &["readRecords"],
@@ -131,6 +131,19 @@ pub const EDIT: Action = Action {
     who: EDITORS,
     look: None,
     run: Run::Everywhere(|work| Box::pin(changes::edit(work))),
+};
+
+pub const REMOVE: Action = Action {
+    name: "remove",
+    about: "Moves up to 500 records to the trash.",
+    more: "They keep all they say, and others can have their addresses.",
+    arguments: &[Argument::new("records", "ID", Kind::Texts, "Their IDs").needed(Need::Required)],
+    in_workspace: true,
+    operations: &["saveRecords"],
+    effect: Effect::Removes,
+    who: EDITORS,
+    look: None,
+    run: Run::Everywhere(|work| Box::pin(changes::remove(work))),
 };
 
 pub const HISTORY: Action = Action {

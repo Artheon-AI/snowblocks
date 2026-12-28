@@ -369,6 +369,7 @@ async fn a_viewer_reads_and_changes_nothing() {
     for records in [
         json!([{ "kind": "contact", "add": { "first_name": "Omar" } }]),
         json!([edit(&id, "first_name", "Nora", "Omar")]),
+        json!([{ "kind": "contact", "id": id, "trash": true }]),
         // Whoever may not save does not hear either that this is no request.
         json!([]),
     ] {

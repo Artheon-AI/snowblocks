@@ -5,6 +5,7 @@ import { useTeam } from "@/features/team/queries";
 import type { Member, TeamProps } from "@/features/team/types";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { FieldType } from "@/sync/records/types";
+import { useOf } from "@/sync/records/use-records";
 
 type Source = {
   records: RecordsOfPage;
@@ -45,6 +46,15 @@ export function personIn(
   if (member) return { person: member, left: false };
   const named = records.person(account);
   return named && { person: named satisfies Person, left: named.left };
+}
+
+/** Whether a value leads to a record in the trash. The link stays, and nobody shows it. */
+export const isTrashed = (records: RecordsOfPage, { type }: FieldType, text: string) =>
+  type === "link" && !!records.get(text)?.trashed_at;
+/** What a person sees of a value. Nothing while its record is in the trash. */
+export function useShown(is: FieldType, text: string) {
+  const { records } = useSource();
+  return useOf(records, text, () => isTrashed(records, is, text)) ? "" : text;
 }
 
 const number = new Intl.NumberFormat("en", { maximumFractionDigits: 20 });

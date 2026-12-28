@@ -7,7 +7,7 @@ import { Editor } from "./editor";
 import { isLeft } from "./leaving";
 import { Mark } from "./mark";
 import { needsYou, Notice } from "./notice";
-import { useSource } from "./source";
+import { useShown, useSource } from "./source";
 import { Value } from "./value";
 
 /** One value on a page. A press changes it where it stands, and its question stands below it. */
@@ -31,6 +31,7 @@ export function Place({
   const { records, canEdit } = useSource();
   const cell = useCell(records, at);
   const column = records.column(at)!;
+  const text = useShown(column.is, cell.text);
   const [isEdited, setEdited] = useState(startsOpen);
   const [returns, setReturns] = useState(0);
   const button = useRef<HTMLButtonElement>(null);
@@ -80,8 +81,8 @@ export function Place({
           )}
           {/* A link in there can be pressed, and everything else is the button below it. */}
           <span className="pointer-events-none relative flex min-w-0 flex-1 [&_a]:pointer-events-auto">
-            {cell.text ? (
-              <Value is={column.is} text={cell.text} links whole />
+            {text ? (
+              <Value is={column.is} text={text} links whole />
             ) : (
               <span className="text-text-3">{isOpen ? empty : "None"}</span>
             )}

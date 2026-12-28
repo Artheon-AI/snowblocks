@@ -12,7 +12,7 @@ import { useCell, useOpen, useSeen } from "@/sync/records/use-records";
 import { partOfEditor } from "./leaving";
 import { needsYou } from "./notice";
 import { Place } from "./place";
-import { useSource, wordsOf } from "./source";
+import { isTrashed, useSource, wordsOf } from "./source";
 
 /** What one of several is called. */
 const nameOf: Partial<Record<FieldType["type"], string>> = {
@@ -21,7 +21,7 @@ const nameOf: Partial<Record<FieldType["type"], string>> = {
 
 /** The cells of the values beside the first one, with those that somebody is not done with. */
 export function othersOf(records: RecordsOfPage, at: At): string[] {
-  const { of, main, read } = records.column(at)!;
+  const { of, main, read, is } = records.column(at)!;
   const seen = records.seen(at.id);
   if (!of || !seen) return [];
   const open = records
@@ -31,7 +31,7 @@ export function othersOf(records: RecordsOfPage, at: At): string[] {
   const cell = (column: string) => records.cell({ ...at, column });
   const first = read(seen);
   const there = textsOf(seen, of)
-    .filter((text) => text !== first)
+    .filter((text) => text !== first && !isTrashed(records, is, text))
     .map((text) => {
       // While it is on its way, it is still the cell in which it was typed.
       const sent = open.find((column) => {

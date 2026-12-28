@@ -153,7 +153,7 @@ async fn a_viewer_changes_no_record_from_a_terminal_or_with_an_agent() {
     let server = Server::start(&door.db).await;
     in_a_terminal(&door.db, &viewer).await;
 
-    let lines: [(&[&str], &str, Value); 2] = [
+    let lines: [(&[&str], &str, Value); 3] = [
         (
             &["record", "add", "contact", "name=Omar"],
             "record_add",
@@ -163,6 +163,11 @@ async fn a_viewer_changes_no_record_from_a_terminal_or_with_an_agent() {
             &["record", "edit", id, "name=Omar"],
             "record_edit",
             json!({ "records": [{ "id": id, "set": { "name": "Omar" } }] }),
+        ),
+        (
+            &["record", "remove", id],
+            "record_remove",
+            json!({ "records": [id] }),
         ),
     ];
     for (line, tool, given) in lines {
@@ -371,4 +376,63 @@ async fn many_new_contacts_come_back_as_ids_and_names() {
         panic!("All of them have the same company: {}", added["also"]);
     };
     assert_eq!([&company["kind"], &company["name"]], ["company", "Many"]);
+}
+
+/// Deleting is the same in both, and what is in the trash shows nowhere else.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_person_and_an_agent_delete_records() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let Business { owner, admin, .. } = &business;
+    let theirs = agent(&door, admin).await;
+    let server = Server::start(&door.db).await;
+    in_a_terminal(&door.db, owner).await;
+    let typed = async |line: &[&str]| server.typed(&owner.token, line).await;
+    let tool = async |tool: &str, given: Value| call(&door, &theirs, tool, given).await;
+
+    let nora = [
+        "name=Nora Lind",
+        "emails=nora@lind.example",
+        "status=Partner",
+    ];
+    let added = typed(&[&["record", "add", "contact"], &nora[..]].concat()).await;
+    let id = added["records"][0]["id"].as_str().unwrap();
+    let lind = added["also"][0]["id"].as_str().unwrap();
+    typed(&["record", "edit", lind, "status=Customer"]).await;
+    let (shown, _) = tool("record_show", json!({ "record": id })).await;
+    assert_eq!(shown["record"]["status"], "Customer");
+
+    let (deleted, failed) = tool("record_remove", json!({ "records": [lind] })).await;
+    assert!(!failed, "{deleted}");
+    let company = json!([{ "kind": "company", "id": lind, "name": "Lind" }]);
+    assert_eq!(deleted["records"], company);
+    let shown = typed(&["record", "show", lind]).await;
+    assert!(shown["record"]["trashed_at"].is_string(), "{shown}");
+    // Its contact shows as one without a company, and has a status of their own then.
+    let shown = typed(&["record", "show", id]).await;
+    assert_eq!(shown["record"]["companies"], json!([]), "{shown}");
+    assert_eq!(shown["record"]["main_company"], Value::Null);
+    assert_eq!(shown["record"]["status"], "Partner");
+    let edited = typed(&["record", "edit", id, "status=Prospect"]).await;
+    assert_eq!(edited["records"][0]["version"], 2, "{edited}");
+    let joining = ["record", "add", "contact", "name=Omar", "companies=Lind"];
+    assert_eq!(typed(&joining).await["error"], "unknown_name");
+
+    let deleted = typed(&["record", "remove", id]).await;
+    assert_eq!(deleted["records"][0]["name"], "Nora Lind", "{deleted}");
+    let change = json!({ "records": [{ "id": id, "set": { "name": "Ina" } }] });
+    let (refused, failed) = tool("record_edit", change).await;
+    assert!(failed, "{refused}");
+    assert_eq!(refused["problems"][0]["reason"], "trashed");
+    let message = "This record is in the trash, so nothing was saved.";
+    assert_eq!(refused["message"], message);
+    let list = typed(&["record", "list", "contact"]).await;
+    assert_eq!(list["count"], 0);
+    let nowhere = json!({ "records": [id, "00000000-0000-4000-8000-000000000001"] });
+    let (refused, _) = tool("record_remove", nowhere).await;
+    assert_eq!(refused["error"], "no_record");
+    assert_eq!(refused["id"], "00000000-0000-4000-8000-000000000001");
+    let (told, _) = tool("record_history", json!({ "record": id })).await;
+    assert_eq!(told["entries"][0]["what"], "deleted");
 }

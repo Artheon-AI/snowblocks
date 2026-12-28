@@ -18,6 +18,7 @@ mod race;
 mod records;
 mod settings;
 mod startup;
+mod trash;
 mod turn;
 mod versions;
 

@@ -6,7 +6,7 @@ Date: 2026-12-27. Status: accepted.
 
 Contacts, companies, leads and messages come in large numbers. People change them, and so do agents, imports and later mailboxes and automations. [ADR 5](0005-database-access-and-writes.md) keeps them out of the shared turn, because a turn locks the workspace. [ADR 14](0014-groundwork-of-native-blocks.md#taking-something-back) promises that a change, a whole import and a deletion can be taken back.
 
-The first records set the pattern for all blocks, so we tried this against PostgreSQL with 100,000 contacts, eight editors and two imports at once. Undo and the trash are not built yet.
+The first records set the pattern for all blocks, so we tried this against PostgreSQL with 100,000 contacts, eight editors and two imports at once. Undo, bringing back and erasing are not built yet.
 
 ## Decision
 

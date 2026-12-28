@@ -76,6 +76,8 @@ pub(crate) struct Loaded {
     pub(crate) id: Uuid,
     /// How often it was saved, from 1.
     pub(crate) version: i64,
+    /// When it went to the trash. None for one that is not there.
+    pub(crate) trashed_at: Option<String>,
     pub(crate) fields: Fields,
 }
 
@@ -85,6 +87,7 @@ pub(crate) struct Loaded {
 pub(crate) struct Row {
     id: Uuid,
     version: i64,
+    trashed_at: Option<String>,
     fields: Map<String, Value>,
 }
 
@@ -124,6 +127,7 @@ impl Row {
         Loaded {
             id: self.id,
             version: self.version,
+            trashed_at: self.trashed_at,
             fields: all,
         }
     }
@@ -136,6 +140,7 @@ impl Loaded {
         let (mut row, mut own) = (Map::new(), Map::new());
         row.insert("id".to_owned(), self.id.to_string().into());
         row.insert("version".to_owned(), self.version.into());
+        row.insert("trashed_at".to_owned(), self.trashed_at.clone().into());
         for (field, value) in self.fields.iter().filter(|(field, _)| !field.repeats()) {
             if let Some(key) = field.name.strip_prefix(OWN) {
                 own.insert(key.to_owned(), value.clone());
@@ -183,7 +188,7 @@ pub(crate) trait Kind: Sync {
         ids: &'a [Uuid],
     ) -> Pending<'a, ()>;
 
-    /// Those of these records that are there.
+    /// Those of these records that are there, also in the trash.
     fn load<'a>(
         &'a self,
         db: &'a mut PgConnection,
@@ -200,7 +205,7 @@ pub(crate) trait Kind: Sync {
         records: &'a [&'a Loaded],
     ) -> Pending<'a, ()>;
 
-    /// The rows after `from`, and how many records there are in all.
+    /// The rows after `from`, and how many records there are in all. None of them is in the trash.
     fn list<'a>(
         &'a self,
         db: &'a mut PgConnection,
@@ -218,7 +223,7 @@ pub(crate) trait Kind: Sync {
         limit: i64,
     ) -> Pending<'a, Listed<Uuid>>;
 
-    /// Those that may be the same as one of `these` because of their name. Of each it gives up to
+    /// Those outside the trash that may be the same as one of `these` because of their name. Of each it gives up to
     /// `limit` others, with the place of that one.
     fn alike<'a>(
         &'a self,

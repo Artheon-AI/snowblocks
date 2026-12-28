@@ -78,6 +78,7 @@ A tool can end what its own agent works with, or do something that nobody can un
 | `account_end` | A browser, app or terminal is signed out | Signing in again is all it takes. No agent is on that list |
 | `address_remove` | Whoever comes through the domain, also the agent | The address of the server still works, and an administrator can set the domain again |
 | `workspace_leave`, `member_remove` | A membership, with the rail and the personal blocks | The program asks the person |
+| `record_remove` | Up to 500 records go to the trash | They keep everything there |
 | `block_share` | A personal block belongs to everyone from then on | The program asks the person |
 
 - **The last two rows are marked**, with `anthropic/requiresUserInteraction` beside the usual hint for something destructive. Snowblocks does not ask by itself and has no argument to confirm, because an agent would answer for its person.

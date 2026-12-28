@@ -127,17 +127,20 @@ impl Kind for Companies {
                 "WITH given AS (SELECT * FROM jsonb_to_recordset($2)
                         AS g (id uuid, version bigint, name text, website text, linkedin text,
                             status uuid, industry uuid, source uuid, owner uuid, description text,
-                            location text, employees bigint, own jsonb, added_by uuid, added_with text)),
+                            location text, employees bigint, own jsonb, added_by uuid, added_with text,
+                            trashed_at timestamptz)),
                     changed AS (UPDATE companies c SET version = g.version, name = g.name,
                         website = g.website, linkedin = g.linkedin, status = g.status,
                         industry = g.industry, source = g.source, owner = g.owner,
                         description = g.description, location = g.location,
-                        employees = g.employees, own = g.own
+                        employees = g.employees, own = g.own, trashed_at = g.trashed_at
                     FROM given g WHERE c.workspace_id = $1 AND c.id = g.id AND g.version > 1)
                 INSERT INTO companies (workspace_id, id, version, name, website, linkedin, status,
                     industry, source, owner, description, location, employees, own, added_by,
                     added_with)
-                SELECT $1, g.* FROM given g WHERE g.version = 1 ORDER BY g.id",
+                SELECT $1, g.id, g.version, g.name, g.website, g.linkedin, g.status, g.industry, g.source,
+                    g.owner, g.description, g.location, g.employees, g.own, g.added_by, g.added_with
+                FROM given g WHERE g.version = 1 ORDER BY g.id",
                 workspace,
                 rows,
             )
@@ -157,9 +160,10 @@ impl Kind for Companies {
         Box::pin(async move {
             let (name, id) = start(from)?;
             let found = sqlx::query!(
-                r#"SELECT (SELECT count(*) FROM companies c WHERE c.workspace_id = $1) AS "count!",
+                r#"SELECT (SELECT count(*) FROM companies c WHERE c.workspace_id = $1
+                        AND c.trashed_at IS NULL) AS "count!",
                     ARRAY(SELECT company_row(c) FROM companies c
-                        WHERE c.workspace_id = $1 AND (c.name, c.id) > ($2, $3)
+                        WHERE c.workspace_id = $1 AND c.trashed_at IS NULL AND (c.name, c.id) > ($2, $3)
                         ORDER BY c.name, c.id LIMIT $4) AS "rows!: Vec<Json<Row>>""#,
                 workspace,
                 name,
@@ -185,7 +189,7 @@ impl Kind for Companies {
             let (name, id) = start(from)?;
             let rows = sqlx::query!(
                 r#"SELECT c.id, c.name AS "name!" FROM companies c
-                WHERE c.workspace_id = $1 AND (c.name, c.id) > ($2, $3)
+                WHERE c.workspace_id = $1 AND c.trashed_at IS NULL AND (c.name, c.id) > ($2, $3)
                 ORDER BY c.name, c.id LIMIT $4"#,
                 workspace,
                 name,
@@ -215,6 +219,7 @@ impl Kind for Companies {
                 FROM jsonb_to_recordset($2) AS g (at int, id uuid, name text)
                 CROSS JOIN LATERAL (SELECT c.id FROM companies c
                     WHERE c.workspace_id = $1 AND c.alike = alike(g.name) AND c.alike <> ''
+                        AND c.trashed_at IS NULL
                         AND c.id <> g.id
                     ORDER BY c.id LIMIT $3) found"#,
                 workspace,

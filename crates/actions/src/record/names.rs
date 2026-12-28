@@ -296,6 +296,12 @@ impl<'p> Names<'p> {
         }
     }
 
+    /// Whether another record links to this one without anybody seeing it.
+    pub(super) fn is_trashed(&self, id: &Value) -> bool {
+        self.record_of(id)
+            .is_some_and(|one| one["trashed_at"].is_string())
+    }
+
     pub(super) fn name_of(&self, id: &Value) -> Value {
         json!({ "id": id, "name": self.record_of(id).map(|one| &one["name"]) })
     }
@@ -305,13 +311,22 @@ impl<'p> Names<'p> {
         let kind = text(&record["kind"]);
         let mut said = Map::new();
         for (key, value) in record.as_object().into_iter().flatten() {
+            let is_link = self.is_link(&self.field(kind, key).unwrap_or(&Value::Null)["of"]);
             let value = match value {
-                Value::Array(all) => all.iter().map(|one| self.said(kind, key, one)).collect(),
+                Value::Array(all) => {
+                    let seen = all.iter().filter(|one| !self.is_trashed(&one["id"]));
+                    seen.map(|one| self.said(kind, key, one)).collect()
+                }
+                value if is_link && self.is_trashed(value) => Value::Null,
                 value => self.said(kind, key, value),
             };
             said.insert(key.clone(), value);
         }
-        if let Some(company) = self.record_of(&record["main_company"]) {
+        let company = &record["main_company"];
+        let company = self
+            .record_of(company)
+            .filter(|_| !self.is_trashed(company));
+        if let Some(company) = company {
             // Both kinds have the same options for it.
             let status = self.said(kind, "status", &company["status"]);
             said.insert("status".to_owned(), status);

@@ -5,7 +5,7 @@ import { isLeft, type Leaving } from "@/features/records/leaving";
 import { Mark } from "@/features/records/mark";
 import { needsYou, Notice } from "@/features/records/notice";
 import { Others, othersOf } from "@/features/records/several";
-import { useSource } from "@/features/records/source";
+import { useShown, useSource } from "@/features/records/source";
 import { Value } from "@/features/records/value";
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
@@ -41,6 +41,7 @@ export const TableCell = memo(function TableCell({
   const { records } = useSource();
   const cell = useCell(records, at);
   const { is, of } = records.column(at)!;
+  const shown = useShown(is, cell.text);
   const others = useOf(records, id, () => othersOf(records, at).length);
   /** Something beside the first value waits for them, which only the editor shows. */
   const asksBeside = useOf(records, id, () =>
@@ -85,7 +86,7 @@ export const TableCell = memo(function TableCell({
         <Editor {...{ at, label, typed, leave }} controlRef={control} place="cell" />
       ) : (
         <span className="flex min-w-0 flex-1 items-center gap-1.5 px-(--space-3)">
-          <Value is={is} text={cell.text} />
+          <Value is={is} text={shown} />
           {others > 0 && <span className="shrink-0 font-normal text-text-2">+{others}</span>}
         </span>
       )}

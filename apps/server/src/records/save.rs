@@ -7,6 +7,7 @@
 //! deletion), and last the revision, which every other save of the workspace waits for. The IDs of
 //! the records are known before the first of them is locked. Nothing else writes to the history.
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::iter;
 
 use axum::Json;
 use axum::response::{IntoResponse, Response};
@@ -40,7 +41,7 @@ pub struct SaveRecords {
     pub records: Vec<SaveRecord>,
 }
 
-/// One record, with either `add` or `edit`.
+/// One record, with one of `add`, `edit` and `trash`.
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SaveRecord {
@@ -53,6 +54,9 @@ pub struct SaveRecord {
     pub add: Option<Map<String, Value>>,
     #[schema(min_items = 1)]
     pub edit: Option<Vec<EditField>>,
+    /// `true` puts it in the trash. It keeps everything that it says, and others can have its
+    /// addresses.
+    pub trash: Option<bool>,
 }
 
 /// Another value for one field. Of a field that a record has several of, such as `emails`, it is
@@ -88,7 +92,8 @@ pub(crate) struct SavedRecord {
     pub(crate) id: Uuid,
     /// The version that this save left.
     pub(crate) version: i64,
-    /// What was there before, for each field that changed. Empty for a new record.
+    /// What was there before, for each field that changed. Empty for a new record and for one that
+    /// went to the trash.
     pub(crate) replaced: Vec<Replaced>,
 }
 
@@ -157,6 +162,8 @@ pub(crate) enum Reason {
     Missing,
     /// This ID was used before.
     Used,
+    /// It is in the trash, where nothing changes it.
+    Trashed,
 }
 
 /// Everyone in a workspace may read all of its records, so this gives nothing away.
@@ -289,6 +296,7 @@ struct Asked<'a> {
 enum Given<'a> {
     Add(&'a Map<String, Value>),
     Edit(&'a [EditField]),
+    Trash,
 }
 
 impl Asked<'_> {
@@ -314,17 +322,18 @@ fn asked(kinds: Kinds, records: &[SaveRecord]) -> Option<Vec<Asked<'_>>> {
     }
     let mut ids = HashSet::new();
     let all = records.iter().enumerate().map(|(at, record)| {
-        let (id, given) = match (&record.add, &record.edit) {
-            (Some(add), None) => {
+        let (id, given) = match (&record.add, &record.edit, record.trash) {
+            (Some(add), None, None) => {
                 let id = match &record.id {
                     Some(id) => known_id(id)?,
                     None => new_id()?,
                 };
                 (Some(id), Given::Add(add))
             }
-            (None, Some(edits)) if !edits.is_empty() => {
+            (None, Some(edits), None) if !edits.is_empty() => {
                 (known_id(record.id.as_ref()?), Given::Edit(edits))
             }
+            (None, None, Some(true)) => (known_id(record.id.as_ref()?), Given::Trash),
             _ => return None,
         };
         id.is_none_or(|id| ids.insert(id)).then_some(Asked {
@@ -370,6 +379,7 @@ struct Read<'a> {
 enum What {
     Add(Fields),
     Edit(Vec<Edit>),
+    Trash,
 }
 
 /// One field, once its values were read.
@@ -400,13 +410,24 @@ impl Read<'_> {
                 let both = edit.saw.iter().chain(&edit.want);
                 both.map(|value| (&edit.field, value))
             })),
+            // It says the same as before.
+            What::Trash => Box::new(iter::empty()),
         }
     }
 
-    /// Everything of it that identifies somebody.
-    fn identities(&self) -> impl Iterator<Item = Identity> {
-        self.values()
+    /// Everything that it adds or takes away and that identifies somebody. A record that goes to
+    /// the trash gives up all that it has.
+    fn identities(&self, records: &HashMap<Uuid, Loaded>) -> Vec<Identity> {
+        if let What::Trash = self.what {
+            let record = self.asked.id.and_then(|id| records.get(&id));
+            let all = record.into_iter();
+            let all = all.flat_map(|one| identities(self.asked.kind, &one.fields));
+            return all.map(|(identity, ..)| identity).collect();
+        }
+        let values = self.values();
+        values
             .flat_map(|(field, value)| identified(self.fields, field, value))
+            .collect()
     }
 }
 
@@ -444,6 +465,7 @@ fn read<'a>(
                 What::Add(added)
             }
             Given::Edit(edits) => What::Edit(edited(fields, edits, &mut wrong)),
+            Given::Trash => What::Trash,
         };
         problems.extend(wrong.into_iter().map(|wrong: Problem| Problem {
             field: wrong.field,
@@ -777,7 +799,7 @@ impl Found {
                 brought.insert(kind.name());
             }
         }
-        let holders = holders(write, workspace, read).await?;
+        let holders = holders(write, workspace, read, &records).await?;
         // Whoever left the ID to us got a new one.
         let chosen = read.iter().map(|one| one.asked).filter(|one| one.is_new());
         let chosen = chosen.filter(|one| one.named.is_some());
@@ -805,7 +827,7 @@ impl Found {
     }
 }
 
-/// Which of the records that the save links to are there.
+/// Which of the records that the save links to are there, and not in the trash.
 async fn linked(
     write: &mut Write,
     workspace: Uuid,
@@ -826,7 +848,10 @@ async fn linked(
         let ids: Vec<_> = ids.into_iter().collect();
         let kind = find(kinds, kind).ok_or(Failure::Unavailable)?;
         let loaded = kind.load(write.db(), workspace, &ids).await?;
-        there.extend(loaded.into_iter().map(|record| record.id));
+        let loaded = loaded
+            .into_iter()
+            .filter(|record| record.trashed_at.is_none());
+        there.extend(loaded.map(|record| record.id));
     }
     Ok(there)
 }
@@ -863,8 +888,9 @@ async fn holders(
     write: &mut Write,
     workspace: Uuid,
     read: &[Read<'_>],
+    records: &HashMap<Uuid, Loaded>,
 ) -> Result<HashMap<Identity, Option<(String, Uuid)>>, Failure> {
-    let (claims, free) = claim(write, workspace, read).await?;
+    let (claims, free) = claim(write, workspace, read, records).await?;
     let mut holders: HashMap<Identity, Option<(String, Uuid)>> =
         claims.iter().map(|claim| (claim.clone(), None)).collect();
     if free.len() == claims.len() {
@@ -876,7 +902,7 @@ async fn holders(
         "SELECT i.type, i.key, i.kind, i.record_id FROM identities i
         JOIN unnest($2::text[], $3::text[]) AS asked (type, key)
             ON i.type = asked.type AND i.key = asked.key
-        WHERE i.workspace_id = $1",
+        WHERE i.workspace_id = $1 AND NOT i.trashed",
         workspace,
         &types,
         &keys,
@@ -899,11 +925,12 @@ async fn claim(
     write: &mut Write,
     workspace: Uuid,
     read: &[Read<'_>],
+    records: &HashMap<Uuid, Loaded>,
 ) -> Result<(HashSet<Identity>, HashSet<Identity>), Failure> {
     let mut claims = HashMap::new();
     for one in read {
         if let Some(id) = one.asked.id {
-            for claim in one.identities() {
+            for claim in one.identities(records) {
                 claims.entry(claim).or_insert((one.asked.kind.name(), id));
             }
         }
@@ -931,7 +958,7 @@ async fn claim(
         FROM unnest($2::text[], $3::text[], $4::text[], $5::uuid[])
             AS c (type, key, kind, record_id)
         ORDER BY c.type COLLATE "C", c.key COLLATE "C"
-        ON CONFLICT (workspace_id, type, key) DO UPDATE SET key = excluded.key WHERE false
+        ON CONFLICT (workspace_id, type, key) WHERE NOT trashed DO UPDATE SET key = excluded.key WHERE false
         RETURNING type, key"#,
         workspace,
         &types,
@@ -952,6 +979,32 @@ struct Draft<'a> {
     version: i64,
     before: Fields,
     after: Fields,
+    /// When it went to the trash, or that it does now.
+    trashed_at: Option<String>,
+    happens: Happens,
+}
+
+impl Draft<'_> {
+    fn holds(&self) -> impl Iterator<Item = (Identity, &Field, &Value)> {
+        held(self.read.asked.kind, &self.after, self.trashed_at.as_ref())
+    }
+
+    fn done(self, replaced: Vec<Replaced>) -> Done {
+        let mut done = Done {
+            at: self.read.asked.at,
+            kind: self.read.asked.kind,
+            happens: self.happens,
+            record: Loaded {
+                id: self.id,
+                version: self.version,
+                trashed_at: self.trashed_at,
+                fields: self.after,
+            },
+            replaced,
+        };
+        done.record.version += i64::from(done.changes());
+        done
+    }
 }
 
 /// What a save makes of one record.
@@ -959,11 +1012,35 @@ struct Done {
     /// Its place in the save. What was brought along stands behind the others.
     at: usize,
     kind: &'static dyn Kind,
-    is_new: bool,
+    happens: Happens,
     /// As it is afterwards.
     record: Loaded,
     replaced: Vec<Replaced>,
 }
+
+/// What happens to a record in a save.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Happens {
+    Added,
+    Edited,
+    Deleted,
+    /// It was in the trash already.
+    Nothing,
+}
+
+impl Happens {
+    /// What the history calls it.
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Added => "added",
+            Self::Deleted => "deleted",
+            Self::Edited | Self::Nothing => "edited",
+        }
+    }
+}
+
+/// PostgreSQL reads it as the moment at which the save began.
+const NOW: &str = "now";
 
 /// What identifies a record of this kind, with the field and the text that says so.
 fn identities<'a>(
@@ -977,9 +1054,31 @@ fn identities<'a>(
     })
 }
 
+/// The part of it that nobody else can have. That is nothing for a record in the trash.
+fn held<'a>(
+    kind: &'static dyn Kind,
+    fields: &'a Fields,
+    trashed_at: Option<&String>,
+) -> impl Iterator<Item = (Identity, &'a Field, &'a Value)> {
+    let there = trashed_at.is_none();
+    identities(kind, fields).filter(move |_| there)
+}
+
 impl Done {
     const fn changes(&self) -> bool {
-        self.is_new || !self.replaced.is_empty()
+        match self.happens {
+            Happens::Added | Happens::Deleted => true,
+            Happens::Edited => !self.replaced.is_empty(),
+            Happens::Nothing => false,
+        }
+    }
+
+    fn holds(&self) -> impl Iterator<Item = (Identity, &Field, &Value)> {
+        held(
+            self.kind,
+            &self.record.fields,
+            self.record.trashed_at.as_ref(),
+        )
     }
 
     fn answer(&self) -> SavedRecord {
@@ -1005,7 +1104,12 @@ fn decide(
     missing(found, &drafts, &mut problems);
     let mut all = Vec::new();
     for mut one in drafts {
-        let Asked { at, kind, .. } = *one.read.asked;
+        let kind = one.read.asked.kind;
+        // What goes to the trash stays as it is, also what no longer fits.
+        if let What::Trash = one.read.what {
+            all.push(one.done(Vec::new()));
+            continue;
+        }
         let own = kind
             .settle(&one.before, &mut one.after)
             .into_iter()
@@ -1016,23 +1120,12 @@ fn decide(
             field: Some(field),
             ..one.read.asked.problem(Reason::Invalid)
         }));
-        let is_new = one.read.asked.is_new();
-        let replaced = if is_new {
+        let replaced = if one.happens == Happens::Added {
             Vec::new()
         } else {
             difference(&one.before, &one.after)
         };
-        all.push(Done {
-            at,
-            kind,
-            is_new,
-            record: Loaded {
-                id: one.id,
-                version: one.version + i64::from(is_new || !replaced.is_empty()),
-                fields: one.after,
-            },
-            replaced,
-        });
+        all.push(one.done(replaced));
     }
     if problems.is_empty() {
         all.extend(also);
@@ -1048,23 +1141,39 @@ fn drafts<'a>(read: &'a [Read<'a>], found: &Found, problems: &mut Vec<Problem>) 
     let mut drafts = Vec::new();
     for one in read {
         let asked = one.asked;
-        let (id, before, version) = if asked.is_new() {
-            (asked.id, Fields::new(), 0)
-        } else {
-            let record = asked.id.and_then(|id| found.records.get(&id));
-            let known = record.map(|record| (record.fields.clone(), record.version));
-            let (fields, version) = known.unwrap_or_default();
-            (record.map(|record| record.id), fields, version)
-        };
-        let Some(id) = id else {
+        let new = asked.id.filter(|_| asked.is_new()).map(|id| Loaded {
+            id,
+            version: 0,
+            trashed_at: None,
+            fields: Fields::new(),
+        });
+        let known = asked.id.and_then(|id| found.records.get(&id)).cloned();
+        let Some(record) = new.or(known) else {
             problems.push(asked.problem(Reason::Missing));
             continue;
         };
+        let Loaded {
+            id,
+            version,
+            trashed_at,
+            fields: before,
+        } = record;
         if found.used.contains(&id) {
             problems.push(asked.problem(Reason::Used));
         }
+        let happens = match one.what {
+            What::Add(_) => Happens::Added,
+            What::Edit(_) => Happens::Edited,
+            What::Trash if trashed_at.is_some() => Happens::Nothing,
+            What::Trash => Happens::Deleted,
+        };
         let mut after = match &one.what {
             What::Add(fields) => fields.clone(),
+            What::Trash => before.clone(),
+            What::Edit(_) if trashed_at.is_some() => {
+                problems.push(asked.problem(Reason::Trashed));
+                continue;
+            }
             What::Edit(edits) => {
                 let (after, changed) = compare(&before, edits);
                 problems.extend(changed.into_iter().map(|edit| Problem {
@@ -1084,6 +1193,9 @@ fn drafts<'a>(read: &'a [Read<'a>], found: &Found, problems: &mut Vec<Problem>) 
             version,
             before,
             after,
+            trashed_at: trashed_at
+                .or_else(|| (happens == Happens::Deleted).then(|| NOW.to_owned())),
+            happens,
         });
     }
     drafts
@@ -1136,10 +1248,11 @@ fn link(
             fields.map(|fields| Done {
                 at: places + also.len(),
                 kind: brings.kind,
-                is_new: true,
+                happens: Happens::Added,
                 record: Loaded {
                     id: brings.id,
                     version: 1,
+                    trashed_at: None,
                     fields,
                 },
                 replaced: Vec::new(),
@@ -1169,6 +1282,8 @@ fn missing(found: &Found, drafts: &[Draft<'_>], problems: &mut Vec<Problem>) {
     let new: HashSet<_> = new
         .map(|one| (one.read.asked.kind.name(), one.id))
         .collect();
+    let gone = drafts.iter().filter(|one| one.trashed_at.is_some());
+    let gone: HashSet<_> = gone.map(|one| one.id).collect();
     for draft in drafts {
         let asked = draft.read.asked;
         for (field, value) in draft.read.values() {
@@ -1179,7 +1294,8 @@ fn missing(found: &Found, drafts: &[Draft<'_>], problems: &mut Vec<Problem>) {
             let of = described(draft.read.fields, &field.name).map(|of| &of.is);
             let there = match (of, id_in(value)) {
                 (Some(Type::Link { kind }), Some(id)) => {
-                    found.linked.contains(&id) || new.contains(&(kind, id))
+                    let there = found.linked.contains(&id) && !gone.contains(&id);
+                    there || new.contains(&(kind, id))
                 }
                 (Some(Type::Person), Some(id)) => found.members.contains(&id),
                 _ => true,
@@ -1238,9 +1354,7 @@ fn taken(
     // A new record with an ID that was used is not the one that has it.
     let saved = all.iter().filter(|one| !found.used.contains(&one.id));
     let saved: HashMap<_, _> = saved.map(|one| (one.id, one)).collect();
-    let has = |one: &Draft<'_>, identity: &Identity| {
-        identities(one.read.asked.kind, &one.after).any(|(own, ..)| own == *identity)
-    };
+    let has = |one: &Draft<'_>, identity: &Identity| one.holds().any(|(own, ..)| own == *identity);
     // Whoever has it keeps it, unless this save takes it away from them.
     let holders = found.holders.iter().filter_map(|(identity, holder)| {
         let holder = holder.as_ref();
@@ -1253,7 +1367,7 @@ fn taken(
     let mut holders: HashMap<Identity, (String, Uuid)> = holders.collect();
     for one in all {
         let asked = one.read.asked;
-        for (identity, field, written) in identities(asked.kind, &one.after) {
+        for (identity, field, written) in one.holds() {
             if !found.holders.contains_key(&identity) {
                 continue;
             }
@@ -1335,7 +1449,7 @@ async fn store(
     let (mut types, mut keys, mut written) = (Vec::new(), Vec::new(), Vec::new());
     let (mut names, mut ids) = (Vec::new(), Vec::new());
     for one in done {
-        for (identity, _, value) in identities(one.kind, &one.record.fields) {
+        for (identity, _, value) in one.holds() {
             if left.remove(&identity) {
                 types.push(identity.0);
                 keys.push(identity.1);
@@ -1354,11 +1468,12 @@ async fn store(
     let (gone_types, gone_keys): (Vec<_>, Vec<_>) = left.into_iter().unzip();
     sqlx::query!(
         "WITH gone AS (DELETE FROM identities i USING unnest($2::text[], $3::text[]) AS g (type, key)
-            WHERE i.workspace_id = $1 AND i.type = g.type AND i.key = g.key)
+            WHERE i.workspace_id = $1 AND i.type = g.type AND i.key = g.key
+                AND NOT i.trashed)
         UPDATE identities i SET written = h.written, kind = h.kind, record_id = h.record_id
         FROM unnest($4::text[], $5::text[], $6::text[], $7::text[], $8::uuid[])
             AS h (type, key, written, kind, record_id)
-        WHERE i.workspace_id = $1 AND i.type = h.type AND i.key = h.key",
+        WHERE i.workspace_id = $1 AND i.type = h.type AND i.key = h.key AND NOT i.trashed",
         workspace,
         &gone_types,
         &gone_keys,
@@ -1367,6 +1482,32 @@ async fn store(
         &written,
         &names,
         &ids,
+    )
+    .execute(write.db())
+    .await?;
+    remember(write, workspace, done).await
+}
+
+/// Keep what the records had that go to the trash. It holds nothing there.
+async fn remember(write: &mut Write, workspace: Uuid, done: &[Done]) -> Result<(), Failure> {
+    let deleted = done.iter().filter(|one| one.happens == Happens::Deleted);
+    let had = deleted.flat_map(|one| {
+        let all = identities(one.kind, &one.record.fields);
+        all.map(|((of, key), _, written)| {
+            json!({ "type": of, "key": key, "written": written, "kind": one.kind.name(),
+                "record": one.record.id })
+        })
+    });
+    let had: Vec<_> = had.collect();
+    if had.is_empty() {
+        return Ok(());
+    }
+    sqlx::query!(
+        "INSERT INTO identities (workspace_id, type, key, written, kind, record_id, trashed)
+        SELECT $1, h.*, true FROM jsonb_to_recordset($2)
+            AS h (type text, key text, written text, kind text, record uuid)",
+        workspace,
+        Value::Array(had),
     )
     .execute(write.db())
     .await?;
@@ -1387,7 +1528,7 @@ async fn phones(write: &mut Write, workspace: Uuid, done: &[Done]) -> Result<(),
             json!({ "kind": one.kind.name(), "record": one.record.id, "key": field.key,
                 "written": written })
         });
-        if one.is_new {
+        if one.happens == Happens::Added {
             all.extend(numbers);
         } else if one.replaced.iter().any(|replaced| phone(&replaced.field)) {
             touched.push(one.record.id);
@@ -1437,9 +1578,9 @@ async fn record(
         kinds.push(one.kind.name().to_owned());
         ids.push(one.record.id);
         versions.push(one.record.version);
-        whats.push(if one.is_new { "added" } else { "edited" }.to_owned());
+        whats.push(one.happens.name().to_owned());
         let replaced = serde_json::to_value(&one.replaced).map_err(|_| Failure::Unavailable)?;
-        fields.push((!one.is_new).then_some(replaced));
+        fields.push((one.happens == Happens::Edited).then_some(replaced));
     }
     // A statement after the one that waited, so it sees the last change of the same agent. Two of
     // its calls at once are then in one run.

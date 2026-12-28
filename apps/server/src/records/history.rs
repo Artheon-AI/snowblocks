@@ -60,11 +60,12 @@ struct Change {
     source: String,
     /// What an agent did in one go has the same run.
     run: Option<String>,
-    /// `added` or `edited`.
+    /// `added`, `edited` or `deleted`.
     what: String,
     /// The version that the record has since.
     version: i64,
-    /// Empty for a new record, which has its values itself.
+    /// Empty for a new record, which has its values itself, and for one that went to the trash with
+    /// all of them.
     fields: Vec<Replaced>,
 }
 

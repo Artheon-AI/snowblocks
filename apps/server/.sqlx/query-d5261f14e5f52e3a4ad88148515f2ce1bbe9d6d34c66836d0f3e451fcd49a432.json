@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.id, c.name AS \"name!\" FROM contacts c\n                WHERE c.workspace_id = $1 AND (c.name = '', c.name, c.id) > ($5, $2, $3)\n                ORDER BY c.name = '', c.name, c.id LIMIT $4",
+  "query": "SELECT c.id, c.name AS \"name!\" FROM contacts c\n                WHERE c.workspace_id = $1 AND c.trashed_at IS NULL AND (c.name = '', c.name, c.id) > ($5, $2, $3)\n                ORDER BY c.name = '', c.name, c.id LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -40,5 +40,5 @@
       false
     ]
   },
-  "hash": "35b8f3a979f93ae43b60cc02df54918eee5228927093778930be4e93bcd45495"
+  "hash": "d5261f14e5f52e3a4ad88148515f2ce1bbe9d6d34c66836d0f3e451fcd49a432"
 }

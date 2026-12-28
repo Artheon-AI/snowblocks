@@ -17,7 +17,9 @@ import type { At } from "@/sync/records/edits";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { FieldType } from "@/sync/records/types";
 import { useCell, useSeen, useShown as useShownRecords } from "@/sync/records/use-records";
+import { oneOf } from "./changes";
 import { partOfEditor, type EditorProps } from "./leaving";
+import { useSay } from "./messages";
 import { RecordMark } from "./record-mark";
 import { isTrashed, useShown, useSource, wordsOf } from "./source";
 import { Dot, isStatus, Value } from "./value";
@@ -125,6 +127,7 @@ export function Choice({
   onListKeyDown,
   className,
   children,
+  isLeft,
   ...trigger
 }: {
   is: FieldType;
@@ -144,6 +147,8 @@ export function Choice({
   /** The list went without a choice. */
   closed?: (how: "away" | "escape" | "other") => void;
   onListKeyDown?: (event: KeyboardEvent) => void;
+  /** It goes together with its list, and whoever put it here takes the keyboard. */
+  isLeft?: () => boolean;
 } & Omit<ComponentProps<typeof ComboboxTrigger>, "aria-label" | "className" | "is"> & {
     className: string;
   }) {
@@ -209,6 +214,7 @@ export function Choice({
         search={isLink ? `Find a ${is.kind}` : `Search ${label.toLowerCase()}`}
         empty={status && !items.length ? "" : undefined}
         status={status}
+        finalFocus={() => !isLeft?.()}
         {...(onListKeyDown && { onKeyDown: onListKeyDown })}
       />
     </ComboboxRoot>
@@ -225,11 +231,14 @@ export function PickMany({
   is,
   label,
   value,
+  most,
   pick,
 }: {
   is: FieldType;
   label: string;
   value: string[];
+  /** So many can be chosen. */
+  most: number;
   pick: (value: string[]) => void;
 }) {
   const source = useSource();
@@ -264,7 +273,9 @@ export function PickMany({
       onInputValueChange={(next, { reason }) => {
         if (reason === "input-change" || reason === "input-clear") setText(next);
       }}
-      onValueChange={(next: Item[]) => pick(next.map((one) => one.value))}
+      onValueChange={(next: Item[]) => {
+        if (next.length <= most) pick(next.map((one) => one.value));
+      }}
     >
       <Combobox.Input
         autoFocus
@@ -297,9 +308,9 @@ export function PickMany({
           </Combobox.Item>
         )}
       </Combobox.List>
-      {status && (
+      {(status ?? value.length >= most) && (
         <p role="status" className="px-2 py-1.5 text-pretty text-text-2">
-          {status}
+          {value.length >= most ? `${String(most)} are the most that one filter can have.` : status}
         </p>
       )}
     </Combobox.Root>
@@ -318,13 +329,20 @@ export function chooseIn(records: RecordsOfPage, at: At, next: string) {
 }
 
 /** Chooses the value of a cell. What somebody chooses is saved at once. */
-export function Picker({ at, label, place, typed = "", leave, controlRef }: EditorProps) {
-  const { records } = useSource();
+export function Picker({ at, label, place, typed = "", leave: left, controlRef }: EditorProps) {
+  const source = useSource();
+  const { records } = source;
+  const say = useSay();
   const column = records.column(at)!;
-  const { is, needed, of } = column;
+  const { is, needed, of, main } = column;
   const now = useShown(is, useCell(records, at).text);
   const seen = useSeen(records, at.id);
   const trigger = useRef<HTMLButtonElement>(null);
+  const isLeft = useRef(false);
+  const leave: typeof left = (to) => {
+    isLeft.current = true;
+    left(to);
+  };
   useEffect(() => {
     if (controlRef) controlRef.current = trigger.current;
   }, [controlRef]);
@@ -332,18 +350,26 @@ export function Picker({ at, label, place, typed = "", leave, controlRef }: Edit
     () => (of && seen ? textsOf(seen, of).filter((one) => one !== now) : []),
     [of, seen, now],
   );
-  /** Whoever has a company already sees all of them behind the list, with their job titles. */
-  const hasMore = !!of && !column.isOne && !!now;
+  /**
+   * Whoever has a company already sees all of them behind the list of a cell, with their job titles.
+   * On a page they stand below each other.
+   */
+  const hasMore = place === "cell" && !!of && !column.isOne && !!now;
   return (
     <Choice
       {...{ is, label, now, taken, typed }}
       ref={trigger}
+      isLeft={() => isLeft.current}
       autoFocus
       isBare
       startsOpen={!hasMore || !!typed}
       nothing={needed || !now ? undefined : is.type === "person" ? "Nobody" : "Leave empty"}
       choose={(next, isByKey) => {
-        if (next !== now) chooseIn(records, at, next);
+        if (next !== now) {
+          chooseIn(records, at, next);
+          if (next && place !== "cell" && at.column === main)
+            say(`${wordsOf(source, is, next)} is the main ${oneOf[is.type] ?? "one"}`, true);
+        }
         leave(place === "cell" && isByKey ? "down" : "here");
       }}
       closed={(how) => {

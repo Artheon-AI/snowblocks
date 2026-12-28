@@ -87,6 +87,12 @@ function PeekMode({
   view: ViewDefault;
 }) {
   const Icon = as === "center" ? AppWindow : PanelRight;
+  /** The button goes away with the way in which the record was shown. */
+  const isLast = useRef(false);
+  function leave(mode: OpenIn | "tab") {
+    isLast.current = mode !== as;
+    change(mode);
+  }
   return (
     <Menu.Root>
       <Menu.Trigger
@@ -98,11 +104,11 @@ function PeekMode({
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="end" sideOffset={4} collisionPadding={8} className="z-50">
-          <Menu.Popup className={cn(surface, "w-52")}>
+          <Menu.Popup finalFocus={() => !isLast.current} className={cn(surface, "w-52")}>
             <Menu.Group>
               <MenuLabel>Switch peek mode</MenuLabel>
-              <Modes value={as} change={change} />
-              <MenuItem onClick={() => change("tab")}>
+              <Modes value={as} change={leave} />
+              <MenuItem onClick={() => leave("tab")}>
                 <PlusSquare aria-hidden /> New tab
               </MenuItem>
             </Menu.Group>
@@ -152,6 +158,11 @@ export function PeekFrame({
   children: ReactNode;
 }) {
   const isNarrow = useNarrow();
+  const isSwitched = useRef(false);
+  function show(mode: OpenIn | "tab") {
+    isSwitched.current = mode !== as;
+    change(mode);
+  }
   const bar = (
     <div className="flex h-(--head-h) shrink-0 items-center gap-1 border-b border-hair px-(--space-2)">
       {(back ?? forward) && (
@@ -180,10 +191,10 @@ export function PeekFrame({
       )}
       {stepper}
       <div className="ml-auto flex shrink-0 items-center">
-        <Tool label="Open as a page" onClick={() => change("page")}>
+        <Tool label="Open as a page" onClick={() => show("page")}>
           <Maximize2 aria-hidden />
         </Tool>
-        {!isNarrow && <PeekMode {...{ as, change, view }} />}
+        {!isNarrow && <PeekMode {...{ as, view }} change={show} />}
         <Button
           variant="tool"
           size="icon-sm"
@@ -217,7 +228,8 @@ export function PeekFrame({
         <Dialog.Popup
           data-peek=""
           aria-label={label}
-          finalFocus={under}
+          // In another way of showing it the record takes the keyboard itself.
+          finalFocus={() => (isSwitched.current ? false : under())}
           className={cn(
             "flex flex-col bg-panel shadow-(--sh-pop) outline-none",
             isNarrow

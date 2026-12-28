@@ -239,6 +239,7 @@ it("adds one more value, makes it the main one and removes the other", async () 
   await userEvent.keyboard("ada@two.example{Enter}");
   await expect.element(add).toHaveFocus();
   expect(last(p)).toEqual([["emails", "ada@two.example"]]);
+  await expect.element(page.getByText("ada@two.example is added")).toBeVisible();
   const act = async (value: string, name: string, next = add) => {
     await page.getByRole("button", { name: `More about ${value}` }).click();
     await page.getByRole("menuitem", { name }).click();
@@ -251,15 +252,18 @@ it("adds one more value, makes it the main one and removes the other", async () 
   await act("ada@one.example", "Remove", change("email"));
   expect(p.sent.at(-1)).toEqual([{ field: "emails", saw: "ada@one.example", want: null }]);
   await expect.poll(said).not.toContain("ada@one");
-  // One that is refused stays until its person gives it up.
+  // One that is refused can be changed right there, until its person gives it up.
   p.refuse("invalid");
   await page.getByRole("button", { name: "More about email" }).click();
   await add.click();
   await userEvent.keyboard("not one{Enter}");
   await expect.element(page.getByText("This is not an email address.")).toBeVisible();
-  await expect.element(change("not one")).toBeVisible();
-  await page.getByRole("button", { name: "Discard" }).click();
-  await expect.element(change("not one")).not.toBeInTheDocument();
+  const field = page.getByRole("textbox", { name: "Another email address" });
+  await expect.element(field).toHaveValue("not one");
+  await expect.element(field).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(field).not.toBeInTheDocument();
+  expect(p.records.needing()).toEqual([]);
   await expect.element(change("email")).toHaveFocus();
 });
 

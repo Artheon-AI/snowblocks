@@ -22,7 +22,12 @@ export function Details({ kind, id, fields }: { kind: RecordKind; id: string; fi
   const open = useOpen(records, id);
   const [all, setAll] = useState(false);
   // The main one of several is the first of them.
-  const own = fields.filter(({ field, type }) => type !== "main" && !elsewhere.includes(field));
+  const listed = fields.filter(({ field, type }) => type !== "main" && !elsewhere.includes(field));
+  // The status of a contact is that of the company, and stands behind the owner.
+  const status = kind === "contact" && listed.find(({ field }) => field === "status");
+  const own = status
+    ? listed.flatMap((one) => (one === status ? [] : one.field === "owner" ? [one, status] : [one]))
+    : listed;
   const columnOf = (column: string) => records.column({ kind, column })!;
   const isFilled = ({ field }: Field) =>
     columnOf(field).read(seen) !== "" ||

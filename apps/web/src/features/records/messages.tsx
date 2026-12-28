@@ -269,7 +269,9 @@ function Outcome({ act }: { act: Act }) {
       return `${act.called ?? `The ${what.kind}`} is erased`;
     case "edited": {
       const name = <NameOf id={what.at.id} missing={`an erased ${what.at.kind}`} />;
-      const label = small(records.column(what.at)?.label ?? "value");
+      // The column of the name is called after the whole record.
+      const label =
+        what.at.column === "name" ? "name" : small(records.column(what.at)?.label ?? "value");
       return isAgain ? (
         <>
           Changed the {label} of {name} again

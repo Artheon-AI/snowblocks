@@ -62,7 +62,9 @@ export function Others({
   isAdding?: boolean;
   setAdding?: (isAdding: boolean) => void;
 }) {
-  const { records, canEdit } = useSource();
+  const source = useSource();
+  const { records, canEdit } = source;
+  const say = useSay();
   const { of, is } = records.column(at)!;
   const seen = useSeen(records, at.id);
   useOpen(records, at.id);
@@ -105,6 +107,7 @@ export function Others({
           label={`Another ${what}`}
           {...(hints[is.type] && { hint: hints[is.type]! })}
           startsOpen
+          added={(text) => say(`${wordsOf(source, is, text)} is added`, true)}
           left={() => {
             setAdded(undefined);
             setAdding?.(false);

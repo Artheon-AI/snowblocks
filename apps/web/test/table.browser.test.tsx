@@ -1,3 +1,4 @@
+import { Toast } from "@base-ui/react/toast";
 import { createClientWith } from "@snowblocks/api-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
@@ -208,9 +209,11 @@ async function open({
         people={team}
         open={(_, one, how) => void opened.push([one, how])}
       >
-        <div className="flex h-96 w-200 flex-col">
-          <Held kind="contact" columns={columns.map((name) => ({ name, width: 220 }))} />
-        </div>
+        <Toast.Provider>
+          <div className="flex h-96 w-200 flex-col">
+            <Held kind="contact" columns={columns.map((name) => ({ name, width: 220 }))} />
+          </div>
+        </Toast.Provider>
       </RecordsProvider>
     </QueryClientProvider>
   );

@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
 import { useCell } from "@/sync/records/use-records";
 import { Editor } from "./editor";
-import { isLeft } from "./leaving";
+import { isLeft, type Leaving } from "./leaving";
 import { Mark } from "./mark";
 import { needsYou, Notice } from "./notice";
 import { useShown, useSource } from "./source";
@@ -26,6 +26,7 @@ export function Place({
   look = "line",
   startsOpen = false,
   left,
+  added,
   className,
 }: {
   at: At;
@@ -41,6 +42,8 @@ export function Place({
   startsOpen?: boolean;
   /** They are done with it. Without this the keyboard stays with the value. */
   left?: () => void;
+  /** It is one more value, and stays open until it is saved or they give it up. */
+  added?: (text: string) => void;
   className?: string | undefined;
 }) {
   const { records, canEdit } = useSource();
@@ -50,6 +53,9 @@ export function Place({
   const { kind, id, column: name } = at;
   const [isEdited, setEdited] = useState(startsOpen);
   const [returns, setReturns] = useState(0);
+  /** Whether they added it and wait until it is saved. */
+  const isSent = useRef(false);
+  useEffect(() => () => void (isSent.current = false), []);
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (returns) button.current?.focus({ preventScroll: true });
@@ -63,9 +69,29 @@ export function Place({
     if (!isOpen) records.leave({ kind, id, column: name });
   }, [records, isOpen, kind, id, name]);
   function done(back: boolean) {
+    isSent.current = false;
     setEdited(false);
     if (left) left();
     else if (back) setReturns((count) => count + 1);
+  }
+  async function send(text: string) {
+    if (isSent.current) return;
+    isSent.current = true;
+    await records.settled(id);
+    if (!isSent.current) return;
+    isSent.current = false;
+    if (records.cell(at).state) return;
+    added?.(text);
+    done(true);
+  }
+  function leave(to: Leaving) {
+    if (to === "away") records.leave(at);
+    if (!added || to === "away") return done(to !== "away");
+    const now = records.cell(at);
+    // Escape gives up what was refused, and Enter keeps it here to be changed.
+    if (to === "here" && needsYou(now)) records.useSaved(at);
+    else if (now.state) return needsYou(now) ? undefined : void send(now.text);
+    done(true);
   }
   return (
     <div className="min-w-0">
@@ -79,14 +105,7 @@ export function Place({
             done(false);
           }}
         >
-          <Editor
-            {...{ at, label, hint }}
-            place={isLine ? "page" : look}
-            leave={(to) => {
-              if (to === "away") records.leave(at);
-              done(to !== "away");
-            }}
-          />
+          <Editor {...{ at, label, hint }} place={isLine ? "page" : look} leave={leave} />
         </div>
       ) : (
         <div

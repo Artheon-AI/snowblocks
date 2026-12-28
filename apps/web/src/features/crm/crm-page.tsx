@@ -55,7 +55,8 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
   const shown = view === "company" ? "company" : "contact";
   const asked = useAsked(views, tab, shown);
   /** The part of a record that they look at, which stays while they go from one to the next. */
-  const [part, setPart] = useState<string>();
+  const [partOfPage, setPartOfPage] = useState<string>();
+  const [partOfPeek, setPartOfPeek] = useState<string>();
   const page = useRef<HTMLDivElement>(null);
   const settings: ViewDefault = {
     opens: tables[view]?.opens ?? "side",
@@ -71,7 +72,9 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
           <ChangesPage key={place} id={changes} />
         ) : record ? (
           <RecordPage
-            {...{ ...record, part, setPart }}
+            {...record}
+            part={partOfPage}
+            setPart={setPartOfPage}
             under="page"
             isCovered={!!peek}
             leave={() => nav.go(recordKinds[record.kind].page)}
@@ -121,7 +124,9 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
             stepper={<Stepper {...open} trail={trail(open.kind)} as={peek.as} isInPeek />}
           >
             <RecordPage
-              {...{ ...open, part, setPart }}
+              {...open}
+              part={partOfPeek}
+              setPart={setPartOfPeek}
               under="peek"
               isCovered={false}
               leave={nav.closePeek}

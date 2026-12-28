@@ -152,7 +152,16 @@ it("keeps the keyboard in a record in the centre, and gives it back to the table
   // The keys of the page are there too.
   await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
   await expect.element(page.getByText("Nothing to undo")).toBeVisible();
+  // Shown beside the table instead, it keeps the keyboard.
+  const mode = window.getByRole("button", { name: "Switch peek mode" }).element();
+  (mode as HTMLElement).focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByRole("menuitemradio", { name: "Side peek" })).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  const side = beside("Bea Holm");
+  await expect.element(side).toBeVisible();
+  await expect.poll(() => side.element().contains(document.activeElement)).toBe(true);
   await userEvent.keyboard("{Escape}");
-  await expect.element(window).not.toBeInTheDocument();
+  await expect.element(side).not.toBeInTheDocument();
   await expect.element(grid).toHaveFocus();
 });

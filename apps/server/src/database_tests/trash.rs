@@ -294,11 +294,6 @@ async fn look_alikes_outside_the_trash_come_first() {
     assert_eq!(trashed.count(), 3);
 }
 
-/// Every table in the database that has this word somewhere.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a table that nobody knows of yet counts as well"
-)]
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn the_trash_lists_the_last_one_first() {
@@ -360,6 +355,11 @@ async fn the_trash_lists_the_last_one_first() {
     office.ok(&viewer, "records/list", wrong).await;
 }
 
+/// Every table in the database that has this word somewhere.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a table that nobody knows of yet counts as well"
+)]
 async fn places_with(office: &Office, word: &str) -> Vec<String> {
     let pool = office.db.pool().unwrap();
     let tables = sqlx::query_scalar!(

@@ -28,7 +28,14 @@ for (const file of new Glob(".sqlx/query-*.json").scanSync({ cwd: server, dot: t
 
 // Positions follow the order of commits only because a turn gives them out under its lock, and
 // revisions of records only because a save does.
-type Writer = { only: string; beside?: string; tests: string; see: string; tables: string; counter?: string };
+type Writer = {
+  only: string;
+  beside?: string;
+  tests: string;
+  see: string;
+  tables: string;
+  counter?: string;
+};
 const writers: Writer[] = [
   {
     only: "src/platform/turn.rs",

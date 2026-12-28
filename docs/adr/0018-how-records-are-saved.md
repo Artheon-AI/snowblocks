@@ -50,7 +50,7 @@ The first records set the pattern for all blocks, so we tried this against Postg
 
 **Undo is a change of its own.** Every Editor can undo what anyone did, and undo the undo. A field goes back only if it still has the value that the change gave it, and the answer says which fields stayed, why, and what they have now. A record that was added goes to the trash, unless it changed since. A deleted one comes back.
 
-**A change is in force until a change that is in force takes it back.** A record changed since a change if a later one of it is in force and is not an undo. Nothing else is marked: undoing an undo puts the first change in force again, and whatever has to know whether a change counts asks `in_force`.
+**A change is in force until a change that is in force takes it back.** A record changed since a change if a later one of it is in force and is not an undo. Nothing else is marked: undoing an undo puts the first change in force again, and whatever has to know whether a change counts asks `in_force`. Whoever takes back a change waits for anyone who takes back the same one or an undo of it. They cannot wait at its records, because these may be erased.
 
 **A company that others joined stays.** An agent adds somebody and their company, and a colleague adds a second contact there. Undoing the agent then leaves the company and names it, or the second contact would lose it.
 

@@ -199,6 +199,7 @@ async fn take_back(
     let mut write = Write::in_line(db, &format!("records/{line}")).await?;
     let operation = format!("{}-{}", undoes.run, undoes.revision);
     let actor = by.enter(&mut write, &operation).await?;
+    one_at_a_time(&mut write, actor.workspace, undoes.revision).await?;
     let back = replaced_by(&mut write, kinds, actor.workspace, undoes.revision).await?;
     let asked: Vec<_> = back
         .iter()
@@ -215,7 +216,6 @@ async fn take_back(
     let shape = Shape::read(write.db(), kinds, actor.workspace).await?;
     let (read, _) = read(&asked, kinds, &shape, &actor)?;
     let found = Found::hold(&mut write, actor.workspace, kinds, &read).await?;
-    // Whoever takes back the same change holds its records first.
     let in_force = sqlx::query_scalar!(
         r#"SELECT in_force($1, $2) AND NOT EXISTS (SELECT FROM record_changes
             WHERE workspace_id = $1 AND operation_id = $3) AS "in_force!""#,
@@ -248,6 +248,25 @@ async fn take_back(
     keep(&mut write, actor.workspace, undoes.run, &read).await?;
     let request = digest(&operation);
     record(write, &actor, &(&operation, request), &done, Some(undoes)).await?;
+    Ok(())
+}
+
+/// Wait for whoever takes back the same change, an undo of it, or an undo of that one. Any of them
+/// decides whether the others are in force. The records do not do for it, because they can be
+/// erased. Only an undo waits here, and before it holds anything else.
+async fn one_at_a_time(write: &mut Write, workspace: Uuid, revision: i64) -> Result<(), Failure> {
+    sqlx::query!(
+        "WITH RECURSIVE chain AS (SELECT $2::bigint AS revision UNION ALL
+            SELECT c.undoes FROM chain JOIN record_changes c
+                ON c.workspace_id = $1 AND c.revision = chain.revision
+                WHERE c.undoes IS NOT NULL)
+        SELECT pg_advisory_xact_lock(hashtextextended($1::text || '/undo/' || first, 0))::text
+        FROM (SELECT min(revision) AS first FROM chain) began",
+        workspace,
+        revision,
+    )
+    .fetch_one(write.db())
+    .await?;
     Ok(())
 }
 

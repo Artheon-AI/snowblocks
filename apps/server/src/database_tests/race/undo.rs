@@ -4,7 +4,8 @@
 //! After a change to `src/records/save/undo.rs` or `erase.rs`, take away what it changed and watch
 //! this fail: the look at whether a change is still in force once its records are held, and that
 //! erasing holds the contacts before it removes their company. The second test is for the one order
-//! in which erasing holds the changes.
+//! in which erasing holds the changes, and the third for the place where those wait who take back
+//! the same change.
 use std::fmt::Write as _;
 
 use axum::http::StatusCode;
@@ -440,4 +441,36 @@ async fn those_who_erase_one_import_do_not_wait_for_each_other() {
         });
     }
     assert_eq!(erased.join_all().await.len(), 100);
+}
+
+/// Nothing of the record is left where they could wait for each other.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_change_of_an_erased_record_is_taken_back_once() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let add = json!({ "kind": "contact", "add": { "first_name": "0", "companies": [] } });
+    let saved = office.save(owner, json!([add])).await;
+    let id = &saved["records"][0]["id"];
+    let mut changes = Vec::new();
+    for step in 0..30 {
+        let edit = json!([{ "field": "first_name", "saw": step.to_string(),
+            "want": (step + 1).to_string() }]);
+        let edit = json!([{ "kind": "contact", "id": id, "edit": edit }]);
+        changes.push(office.save(owner, edit).await["mark"].clone());
+    }
+    let gone = json!([{ "kind": "contact", "id": id, "trash": true }]);
+    office.save(owner, gone).await;
+    let body = json!({ "operation_id": Uuid::new_v4(), "ids": [id] });
+    office.ok(owner, "records/erase", body).await;
+
+    for change in changes {
+        let undo = || {
+            let body = json!({ "operation_id": Uuid::new_v4(), "id": change });
+            office.ok(owner, "records/undo", body)
+        };
+        let (one, other) = tokio::join!(undo(), undo());
+        let both = [&one, &other].map(|one| one["changes"].as_i64().unwrap());
+        assert_eq!(both.iter().sum::<i64>(), 1, "{one} {other}");
+    }
 }

@@ -44,7 +44,7 @@ The people and companies a workspace knows. People change them in the table of t
 | `record remove` | `record_remove` |
 | `record restore` | `record_restore` |
 | `record undo` | `record_undo` |
-| `record erase` | None. Only a person erases |
+| `record erase` | None. What an agent reads can mislead it, and nobody could take this back. What is in the trash goes by itself after 30 days. |
 | `record history` | `record_history` |
 | `record fields` | `record_fields` |
 | `crm show` | `crm_show` |

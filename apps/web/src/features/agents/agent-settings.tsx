@@ -28,7 +28,8 @@ export function AgentSettings(whose: Whose) {
             Connect an agent
           </h2>
           <p className="text-text-2">
-            It works here as you, but can’t hand over or delete a workspace.
+            It works here as you, but can’t hand over or delete a workspace, or erase a contact for
+            good.
           </p>
         </div>
         <div className="surface-card rounded-xl p-(--space-4)">

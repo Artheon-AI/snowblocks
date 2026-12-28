@@ -73,7 +73,7 @@ it("says who asks, for what, and where the access goes", async () => {
   );
   expect(
     screen.getByText(
-      /except change your password, sign in anyone else, or hand over or delete a workspace\./,
+      /except change your password, sign in anyone else, hand over or delete a workspace, or erase a contact for good\./,
     ),
   ).toBeTruthy();
   expect(answers).toEqual([]);

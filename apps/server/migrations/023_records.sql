@@ -10,30 +10,28 @@ CREATE EXTENSION IF NOT EXISTS unaccent;
 -- The order of names, the same in every language.
 CREATE COLLATION neutral (provider = icu, locale = 'und');
 
--- A text without accents and capital letters. It names everything in full, so that a copy of the
--- database can be restored, and the order, because a database with the locale C knows no letters
--- but the English ones.
-CREATE FUNCTION without_accents(text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
-    SELECT lower(public.unaccent('public.unaccent', $1) COLLATE public.neutral) COLLATE "C"
-$$;
+-- A text without accents and capital letters. The tables below have columns made by these three, so
+-- they are no texts in quotes. PostgreSQL then knows what each of them needs, and a copy of the
+-- database has it in an order that can be restored. This one names the order of the letters,
+-- because a database with the locale C knows none but the English ones.
+CREATE FUNCTION without_accents(text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    RETURN lower(public.unaccent('public.unaccent', $1) COLLATE public.neutral) COLLATE "C";
 
 -- The same, as a search and a filter compare it. Most texts have only English letters, for which
 -- there is a shorter way. PostgreSQL puts this one into the query itself, and the other one it
 -- calls for each row, which takes twice as long.
-CREATE FUNCTION fold(text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
-    SELECT CASE WHEN octet_length($1) = length($1) THEN lower($1 COLLATE "C")
-        ELSE public.without_accents($1) END
-$$;
+CREATE FUNCTION fold(text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    RETURN CASE WHEN octet_length($1) = length($1) THEN lower($1 COLLATE "C")
+        ELSE public.without_accents($1) END;
 
 -- What two names have in common that only differ in accents, capital letters, punctuation or the
 -- legal form at the end. Empty for a name of nothing else.
-CREATE FUNCTION alike(name text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
-    SELECT btrim(regexp_replace(regexp_replace(
+CREATE FUNCTION alike(name text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    RETURN btrim(regexp_replace(regexp_replace(
         ' ' || public.fold(name) COLLATE public.neutral || ' ',
         '[^[:alnum:]]+', ' ', 'g'),
         '( (ltd|limited|inc|incorporated|llc|corp|corporation|co|plc|gmbh|ag|kg|ug|bv|nv|sa|sas|sarl'
-        '|srl|spa|ab|as|oy|aps|sro|s r o|a s|spol|s a|b v|s l|sl|sp z o o|k s))+ $', ''))
-$$;
+        '|srl|spa|ab|as|oy|aps|sro|s r o|a s|spol|s a|b v|s l|sl|sp z o o|k s))+ $', ''));
 
 -- How often the records of a workspace changed. It is no column of `workspaces`, because a save
 -- would then wait for every turn. No row yet is revision 0.

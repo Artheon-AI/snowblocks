@@ -260,7 +260,7 @@ export function createActs({
     unfinished: () => all.filter((act) => !isOver(act)).length,
     delete: (record: Named) => void move("delete", [record], { did: "deleted", ...record }),
     /** Delete up to `MOST_AT_ONCE` records as one change. `called` is what people call several of them. */
-    deleteAll(records: Named[], called: string) {
+    deleteAll: (records: Named[], called: string) => {
       const [first] = records;
       if (!first) return;
       const ids = records.map(({ id }) => id);

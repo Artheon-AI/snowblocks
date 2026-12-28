@@ -25,7 +25,8 @@ import type { Postgres } from "../../../scripts/postgres.ts";
 /**
  * Four people's clients change one workspace at once, on a network that delays, loses,
  * repeats and refuses, while something larger happens to one of them or to the instance.
- * An agent works in their contacts beside them. Then everything calms down, and each client must show, and keep on its device, exactly
+ * An agent works in their contacts beside them. Two of these go to the trash and come back again
+ * and again. Then everything calms down, and each client must show, and keep on its device, exactly
  * what a new client of the same person would read.
  *
  * A seed decides who does what, and what the network does to each request. How long the
@@ -587,6 +588,10 @@ export async function converging(database: Postgres, browser: Browser) {
       ]),
       200,
     );
+    /** Nobody renames these. They only go to the trash and come back. */
+    const loose = ["D1", "D2"].map((name) => ({ id: crypto.randomUUID(), name }));
+    const adding = loose.map(({ id, name }) => ({ id, add: { first_name: name } }));
+    await expect(await saveContacts(owner, adding), 200);
     const revision = () =>
       Number(
         database.sql(`SELECT revision FROM record_revisions WHERE workspace_id='${workspace_id}'`),
@@ -613,6 +618,16 @@ export async function converging(database: Postgres, browser: Browser) {
       // Or somebody was faster.
       if (reply) assert([409, 503].includes(reply.status), `The agent got ${String(reply.status)}`);
       count(tally, "acts given up");
+    }
+    /** The agent moves one of the others, wherever it is now. */
+    async function moveOne() {
+      const trash = agent.upTo(2) > 0;
+      const reply = await saveContacts(ofAgent, [{ id: agent.pick(loose).id, trash }]).catch(
+        (error: { name: string; actual?: unknown }) => {
+          if (error.name !== "TypeError" && error.actual !== 503) throw error;
+        },
+      );
+      if (reply?.ok) count(tally, "contacts moved by an agent");
     }
     const address = `${origin}/instances/${instance_id}/workspaces/${workspace_id}`;
     let made = 0;
@@ -648,11 +663,11 @@ export async function converging(database: Postgres, browser: Browser) {
     function overlookContact(body: string) {
       const save = JSON.parse(body) as {
         operation_id: string;
-        records: { id: string; edit: { field: string; saw: unknown }[] }[];
+        records: { id: string; edit?: { field: string; saw: unknown }[] }[];
       };
       const before = overlooked.get(save.operation_id);
       if (before) return before;
-      for (const { id, edit } of save.records) {
+      for (const { id, edit = [] } of save.records) {
         const now = JSON.parse(
           database.sql(`SELECT json_build_object('first_name', nullif(first_name, ''),
             'last_name', nullif(last_name, '')) FROM contacts
@@ -724,6 +739,7 @@ export async function converging(database: Postgres, browser: Browser) {
           bodies.push(response.text().catch(() => ""));
       });
       const theirs = random(seed * 53 + everyone.indexOf(who));
+      const moving = random(seed * 71 + everyone.indexOf(who));
       const luck = random(seed * 131 + everyone.indexOf(who));
       const net = await network(page, luck, tally, rewriting());
       page.on("pageerror", (error) => crashes.push(`${who}: ${error.stack ?? error.message}`));
@@ -922,7 +938,8 @@ export async function converging(database: Postgres, browser: Browser) {
           await choose(id, "Remove from my rail");
           count(tally, "blocks taken off");
           if (mine.upTo(2)) return;
-          await button("Undo").press("Enter");
+          const off = page.getByRole("region", { name: "Off your rail" });
+          await off.getByRole("button", { name: "Undo" }).press("Enter");
           count(tally, "blocks put back");
         },
         "put back": async () => {
@@ -1022,14 +1039,51 @@ export async function converging(database: Postgres, browser: Browser) {
           const save = rename(cell).then((send) => send());
           await save.catch(gaveUp);
           await acts[what]!().catch(gaveUp);
+          if (who !== "phone") {
+            await self.leave();
+            await self.move().catch(gaveUp);
+          }
           await delay(mine.upTo(150));
           await self.leave();
+        },
+        /** Delete a contact on its page or bring it back, and half of the time think again. */
+        async move() {
+          const { id, name } = moving.pick(loose);
+          const link = page.locator(`[id="cell-${id}-name"] a`);
+          await showContacts();
+          if (await link.count()) await link.first().press("Enter");
+          else {
+            // Whoever had it open finds it on Home.
+            await button("Home").first().press("Enter");
+            const recent = page.getByRole("region", { name: "Recently visited" });
+            await recent.getByRole("button", { name }).press("Enter");
+          }
+          const title = page.locator("#sheet h2").getByText(name, { exact: true });
+          await title.waitFor();
+          const restore = button("Restore");
+          const isBack = await restore.isVisible();
+          if (isBack) await restore.press("Enter");
+          else {
+            await button("More for this contact").press("Enter");
+            await page.getByRole("menuitem", { name: "Delete" }).press("Enter");
+          }
+          count(tally, isBack ? "contacts brought back" : "contacts deleted");
+          if (moving.upTo(2)) return;
+          const said = page.getByRole("dialog", {
+            name: `${name} is ${isBack ? "back" : "in the trash"}`,
+          });
+          await said.getByRole("button", { name: "Undo" }).press("Enter");
+          count(tally, "moves taken back");
         },
         /** Close whatever is open. Only a removal under way stays until there is an answer. */
         async leave() {
           for (let i = 0; i < 80; i++) {
             if (
-              !(await page.locator('[role="dialog"], [role="alertdialog"], [role="menu"]').count())
+              !(await page
+                .locator(
+                  '[role="dialog"]:not([aria-modal="false"]), [role="alertdialog"], [role="menu"]',
+                )
+                .count())
             )
               return;
             await page.keyboard.press("Escape");
@@ -1286,7 +1340,7 @@ export async function converging(database: Postgres, browser: Browser) {
       );
       await Promise.all([
         ...able.map((c) => c.act()),
-        work(agent.pick(open)),
+        work(agent.pick(open)).then(moveOne),
         ...(what ? [happen[what]().then(() => count(tally, what))] : []),
       ]);
       // In the new history too, where some still have the old one on screen.
@@ -1350,6 +1404,8 @@ export async function converging(database: Postgres, browser: Browser) {
           "Get started",
           "New tab",
           "Contacts",
+          "Recent changes",
+          ...loose.map(({ name }) => name),
           "Unavailable block",
           ...fresh.blocks.map((b) => b.name),
         ]);
@@ -1452,6 +1508,38 @@ export async function converging(database: Postgres, browser: Browser) {
           : `${JSON.stringify(shown)} and not ${JSON.stringify(fresh)}`;
       });
     }
+    /**
+     * The page of each contact that moved and Recent changes say the same as in another tab, which
+     * reads all of it anew. The first one is never loaded again, as that would put it right.
+     */
+    async function comparePages(c: Client) {
+      const { href } = new URL(c.page.url());
+      const other = await c.page.context().newPage();
+      const read = async (page: Page) => {
+        await page.locator('#sheet [aria-label="Activity"] li').first().waitFor();
+        await page.locator("#sheet .skeleton").first().waitFor({ state: "detached" });
+        const text = await page.locator("#sheet").innerText();
+        // Only who came from a list has a place in it.
+        return text.replace(/^\d+ of \d+ in .*\n+/m, "");
+      };
+      for (const place of ["crm-changes", ...loose.map(({ id }) => `record-contact-${id}`)]) {
+        const to = new URL(`?page=${place}`, href).href;
+        // Without a reload, as somebody goes there by themselves.
+        await c.page.evaluate((to) => {
+          history.pushState({}, "", to);
+          window.dispatchEvent(new PopStateEvent("popstate", { state: {} }));
+        }, to);
+        await until(`${c.who} has another ${place}`, 10000, async () => {
+          await other.goto(to);
+          const fresh = await read(other);
+          const shown = await read(c.page);
+          return shown === fresh ? "" : `${shown}\nand not\n${fresh}`;
+        });
+      }
+      await other.close();
+      const told = await c.page.getByText(/^Could not confirm/).count();
+      if (told) problems.push(`${c.who} still asks about a contact that moved`);
+    }
     // Someone can remove a block while a change to it is on its way. The page shows what is
     // saved then, and can only say that the change was not once it has the answer.
     const answered = async (c: Client) => {
@@ -1474,6 +1562,7 @@ export async function converging(database: Postgres, browser: Browser) {
     // Once more with nothing after it, because the next change would bring the list up to date.
     if (event === "import") await happen.import();
     await Promise.all(left.map(compareContacts));
+    await Promise.all(left.filter((c) => c.who !== "phone").map(comparePages));
 
     // What the instance recorded, against what each person saw and asked for. After a
     // restore there are two histories, and each has to be right.
@@ -1728,6 +1817,7 @@ export async function browserConverge(databases: Postgres[], browser: Browser, p
       ...["personal blocks added", "personal names saved", "blocks shared", "shared blocks told"],
       ...["contacts changed", "contacts changed by an agent"],
       ...["addresses changed", "addresses added by an agent"],
+      ...["contacts deleted", "contacts brought back", "moves taken back"],
     ])
       assert(total[what], `There was never ${what}`);
 }

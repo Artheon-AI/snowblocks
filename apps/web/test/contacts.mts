@@ -89,7 +89,10 @@ export function recordCopies(workspace: string, table: string) {
       .join("");
   return {
     copy: (at: string) =>
-      each((name, columns) => `CREATE TABLE ${table}_${at}_${name} AS SELECT ${columns} FROM ${name} ${of};`),
+      each(
+        (name, columns) =>
+          `CREATE TABLE ${table}_${at}_${name} AS SELECT ${columns} FROM ${name} ${of};`,
+      ),
     /** In a session without triggers. */
     restore: (at: string) =>
       each((name) => `DELETE FROM ${name} ${of};`) +

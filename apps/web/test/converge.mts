@@ -5,6 +5,15 @@ import { isDeepStrictEqual } from "node:util";
 import type { Browser, BrowserContext, Page, Request, Route } from "playwright";
 
 import { add, added, addOwn, sales, visit, type Block, type Place } from "./blocks.mts";
+import {
+  asTable,
+  contactsOf,
+  recordCopies,
+  renameContact,
+  saveContacts,
+  table,
+  type Contact,
+} from "./contacts.mts";
 import { deviceOf, type Device } from "./device.mts";
 import { invitee, inviter } from "./invitations.mts";
 import type { Layout } from "./layout.mts";
@@ -16,7 +25,7 @@ import type { Postgres } from "../../../scripts/postgres.ts";
 /**
  * Four people's clients change one workspace at once, on a network that delays, loses,
  * repeats and refuses, while something larger happens to one of them or to the instance.
- * Then everything calms down, and each client must show, and keep on its device, exactly
+ * An agent works in their contacts beside them. Then everything calms down, and each client must show, and keep on its device, exactly
  * what a new client of the same person would read.
  *
  * A seed decides who does what, and what the network does to each request. How long the
@@ -58,6 +67,7 @@ const events = [
   "cold start",
   "warm start",
   "removed twice",
+  "import",
 ] as const;
 type Event = (typeof events)[number];
 /** Those that leave everyone a member and the history as it is. */
@@ -68,7 +78,18 @@ const smaller = [
   "cold start",
   "warm start",
   "removed twice",
+  "import",
 ] as const;
+/** What the network does to a page to prove that the journey notices. Each breaks one rule. */
+type Break =
+  /** The instance saves an edit whatever happened to the block since. */
+  | "an edit of a block that says it saw the latest"
+  /** Every field says that it saw what is saved now. */
+  | "an edit of a contact that says it saw the latest"
+  /** A record comes as this page first had it, with the version it has now. */
+  | "an older record as the latest"
+  | "news without the kinds with many changes"
+  | "news that calls another history the same";
 
 /** Counted, to know that a run did what it says. */
 type Tally = Record<string, number>;
@@ -80,7 +101,7 @@ const WORKSPACE = "workspace";
 /** What one client asked for. */
 type Wanted = {
   who: Who;
-  /** Or `WORKSPACE`. */
+  /** Or a contact, or `WORKSPACE`. */
   block_id: string;
   name: string;
   /** The name that was there when they started. */
@@ -170,6 +191,12 @@ function watch() {
       const [, name] = /^(.*), opens /.exec(tile.getAttribute("aria-label") ?? "") ?? [];
       if (name) see(tile.dataset["drag"]!, name);
     }
+    for (const cell of Array.from(document.querySelectorAll('[id^="cell-"][id$="-name"]'))) {
+      const input = cell.querySelector("input");
+      const text = input?.value ?? cell.querySelector(".truncate")!.textContent;
+      if (!input) see(cell.id.slice("cell-".length, -"-name".length), text);
+      if (cell.querySelector('[title="Not saved"]')) now.add(text);
+    }
     for (const notice of Array.from(document.querySelectorAll("[data-notices] section")))
       now.add(notice.getAttribute("aria-label")!.replace("Changes to ", ""));
     const form = document.querySelector('[role="dialog"] form');
@@ -228,15 +255,38 @@ function tidy() {
   return "";
 }
 
-/**
- * The network between one page and the instance, with a fate for each request. `careless`
- * rewrites an edit before the instance gets it.
- */
+/** The same for the contacts, where a question is about a cell. Afterwards no cell is selected. */
+function tidyContacts() {
+  const press = (button: HTMLButtonElement | undefined) => button?.click();
+  const grid = document.querySelector<HTMLElement>('[role="grid"]');
+  if (!grid) return "no table";
+  const named = (...names: string[]) =>
+    Array.from(grid.querySelectorAll("button")).find((b) => names.includes(b.textContent.trim()));
+  const answer = named("Use saved", "Discard", "Try again");
+  const asked = document.querySelector('section[aria-label="Not saved"]');
+  if (asked) {
+    press(answer ?? asked.querySelector("button") ?? undefined);
+    return asked.textContent;
+  }
+  if (grid.querySelector('[title="Saving…"]')) return "something unsaved";
+  if (!grid.querySelector('[aria-selected="true"]')) return "";
+  grid.focus();
+  grid.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  return "a cell";
+}
+
+/** Rewrites what a page sends, or what it is answered. */
+type Rewriting = {
+  request?: (operation: string, body: string) => string;
+  reply?: (operation: string, body: string) => string;
+};
+
+/** The network between one page and the instance, with a fate for each request. */
 async function network(
   page: Page,
   chance: Random,
   tally: Tally,
-  careless?: (edit: string) => string,
+  { request: rewritten, reply: answered }: Rewriting,
 ) {
   let calm = false;
   /** Every change that this page heard was saved, with the mark of where. */
@@ -253,17 +303,21 @@ async function network(
       waiting.add(done);
     });
   async function pass(route: Route, kind: string) {
+    const operation = operationOf(route.request().url());
     const body = () =>
-      careless && route.request().url().endsWith("/edit")
-        ? { postData: careless(route.request().postData()!) }
-        : {};
-    if (calm) return route.continue(body());
-    const fate = chance.next();
-    const ms = chance.upTo(kind === "feed" ? 150 : 400);
+      rewritten ? { postData: rewritten(operation, route.request().postData()!) } : {};
     const fetched = async () => {
       const reply = await route.fetch(body());
-      return { reply, text: await reply.text() };
+      const text = await reply.text();
+      return { reply, text: reply.ok() && answered ? answered(operation, text) : text };
     };
+    if (calm && !answered) return route.continue(body());
+    if (calm) {
+      const { reply, text } = await fetched();
+      return route.fulfill({ response: reply, body: text });
+    }
+    const fate = chance.next();
+    const ms = chance.upTo(kind === "feed" ? 150 : 400);
     if (kind === "feed") {
       if (fate < 0.1) {
         count(tally, "changes lost");
@@ -333,14 +387,15 @@ async function network(
     heard.push({ operation: operation_id, mark: (JSON.parse(text) as { mark: string }).mark });
   }
   await page.route(
-    /\/blocks(\/changes|\/add|\/edit|\/share|\/remove)?$|\/(layout|rename)$/,
+    /\/blocks(\/changes|\/add|\/edit|\/share|\/remove)?$|\/(layout|rename)$|\/records\/\w+$/,
     async (route) => {
-      const { pathname } = new URL(route.request().url());
-      const kind = pathname.endsWith("/changes")
-        ? "feed"
-        : pathname.endsWith("/blocks")
-          ? "list"
-          : "change";
+      const operation = operationOf(route.request().url());
+      const kind =
+        operation === "blocks/changes"
+          ? "feed"
+          : /^(blocks|records\/(list|ids|read|history))$/.test(operation)
+            ? "list"
+            : "change";
       // The page gave the request up meanwhile, or the instance is away.
       await pass(route, kind).catch(() => route.abort().catch(() => {}));
     },
@@ -349,8 +404,8 @@ async function network(
   const open = new Set<Request>();
   page.on("request", (request) => {
     if (
-      /\/blocks(\/add|\/edit|\/share|\/remove)?$|\/(layout|rename)$/.test(
-        new URL(request.url()).pathname,
+      /^(blocks(\/add|\/edit|\/share|\/remove)?|layout|rename|records\/\w+)$/.test(
+        operationOf(request.url()),
       )
     )
       open.add(request);
@@ -366,6 +421,10 @@ async function network(
     },
   };
 }
+
+/** What a request is for, such as `blocks/edit`. */
+const operationOf = (url: string) =>
+  /^\/api\/workspaces\/[^/]+\/(.*)$/.exec(new URL(url).pathname)?.[1] ?? "";
 
 export const readAll = async (place: Place) =>
   JSON.parse(
@@ -466,12 +525,11 @@ export async function converging(database: Postgres, browser: Browser) {
     {
       event = events[seed % events.length]!,
       rounds = 5,
-      careless = false,
+      breaks,
     }: {
       event?: Event;
       rounds?: number;
-      /** The instance saves an edit whatever happened to the block since. */
-      careless?: boolean;
+      breaks?: Break;
     } = {},
   ): Promise<Run> {
     const started = performance.now();
@@ -494,6 +552,31 @@ export async function converging(database: Postgres, browser: Browser) {
       );
     const secret = `Secret ${String(seed)}`;
     await added(await add(await accounts.alex.enter(other), { ...sales, name: secret }));
+    // The last one changes only when an event says so.
+    const contacts = ["C1", "C2", "C3", "C4"].map((name) => ({ id: crypto.randomUUID(), name }));
+    const [open, quiet] = [contacts.slice(0, 3), contacts[3]!];
+    await expect(
+      await saveContacts(
+        owner,
+        contacts.map(({ id, name }) => ({ id, add: { first_name: name } })),
+      ),
+      200,
+    );
+    const revision = () =>
+      Number(
+        database.sql(`SELECT revision FROM record_revisions WHERE workspace_id='${workspace_id}'`),
+      );
+    const agent = random(seed * 17);
+    /** An agent of Dev gives a contact another name. It may meet somebody, or no instance. */
+    async function work({ id }: { id: string }) {
+      try {
+        const name = `G${String(++made)}`;
+        const { ok } = await renameContact(await accounts.dev.enter(here), id, name);
+        if (ok) count(tally, "contacts changed by an agent");
+      } catch {
+        count(tally, "acts given up");
+      }
+    }
     const address = `${origin}/instances/${instance_id}/workspaces/${workspace_id}`;
     let made = 0;
     const wanted: Wanted[] = [];
@@ -524,6 +607,68 @@ export async function converging(database: Postgres, browser: Browser) {
       return text;
     }
 
+    /** The edit of a contact as if its author had seen what is saved. */
+    function overlookContact(body: string) {
+      const save = JSON.parse(body) as {
+        operation_id: string;
+        records: { id: string; edit: { field: string; saw: unknown }[] }[];
+      };
+      const before = overlooked.get(save.operation_id);
+      if (before) return before;
+      for (const { id, edit } of save.records) {
+        const now = JSON.parse(
+          database.sql(`SELECT json_build_object('first_name', nullif(first_name, ''),
+            'last_name', nullif(last_name, '')) FROM contacts
+            WHERE workspace_id='${workspace_id}' AND id='${id}'`),
+        ) as Record<string, unknown>;
+        for (const field of edit) field.saw = now[field.field] ?? null;
+      }
+      const text = JSON.stringify(save);
+      overlooked.set(save.operation_id, text);
+      return text;
+    }
+    /** The network of one page that breaks a rule. */
+    function rewriting(): Rewriting {
+      if (!breaks) return {};
+      const first = new Map<string, Contact>();
+      const changing =
+        (operations: RegExp, change: (answer: never) => void) =>
+        (operation: string, body: string) => {
+          if (!operations.test(operation)) return body;
+          const answer = JSON.parse(body) as never;
+          change(answer);
+          return JSON.stringify(answer);
+        };
+      type Feed = { records?: { known: boolean; many: string[] } };
+      switch (breaks) {
+        case "an edit of a block that says it saw the latest":
+          return { request: (to, body) => (to === "blocks/edit" ? overlook(body) : body) };
+        case "an edit of a contact that says it saw the latest":
+          return { request: (to, body) => (to === "records/save" ? overlookContact(body) : body) };
+        case "an older record as the latest":
+          return {
+            reply: changing(/^records\/(list|read)$/, (answer: { records: Contact[] }) => {
+              answer.records = answer.records.map((record) => {
+                if (!first.has(record.id)) first.set(record.id, record);
+                return { ...first.get(record.id)!, version: record.version };
+              });
+            }),
+          };
+        case "news without the kinds with many changes":
+          return {
+            reply: changing(/^blocks\/changes$/, ({ records }: Feed) => {
+              if (records) records.many = [];
+            }),
+          };
+        case "news that calls another history the same":
+          return {
+            reply: changing(/^blocks\/changes$/, ({ records }: Feed) => {
+              if (records) records.known = true;
+            }),
+          };
+      }
+    }
+
     /** Someone removed the block, or the page went elsewhere, under a person's hands. */
     function gaveUp(error: unknown) {
       if (!(error instanceof Error) || error.name !== "TimeoutError") throw error;
@@ -541,8 +686,9 @@ export async function converging(database: Postgres, browser: Browser) {
         if (new URL(response.url()).pathname.startsWith("/api/"))
           bodies.push(response.text().catch(() => ""));
       });
+      const theirs = random(seed * 53 + everyone.indexOf(who));
       const luck = random(seed * 131 + everyone.indexOf(who));
-      const net = await network(page, luck, tally, careless ? overlook : undefined);
+      const net = await network(page, luck, tally, rewriting());
       page.on("pageerror", (error) => crashes.push(`${who}: ${error.stack ?? error.message}`));
       await page.addInitScript(watch);
       await page.goto(address);
@@ -583,8 +729,40 @@ export async function converging(database: Postgres, browser: Browser) {
         await button("Workspace").press("Enter");
         await button("Rename").press("Enter");
       }
-      /** Fill in another name for a block or the workspace, and return what sends it. */
+      async function showContacts() {
+        await drawer();
+        await page.locator('button[aria-label="CRM"]:visible').first().press("Enter");
+        await page.getByRole("grid", { name: "Contacts" }).waitFor();
+      }
+      async function renameInTable(id: string) {
+        await showContacts();
+        const cell = page.locator(`[id="cell-${id}-name"]`);
+        await cell.click({ position: { x: 8, y: 8 } });
+        await page.getByRole("grid").press("F2");
+        const next = `N${String(++made)}`;
+        const typed = await page.waitForFunction((next) => {
+          const input = document.querySelector<HTMLInputElement>('[role="grid"] input');
+          if (!input) return undefined;
+          const before = input.value;
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+            input,
+            next,
+          );
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          return { before };
+        }, next);
+        const { before: saw } = (await typed.jsonValue())!;
+        return async () => {
+          const wish = { who, block_id: id, name: next, saw, at: Date.now() };
+          wanted.push(wish);
+          await page.locator('[role="grid"] input').press("Enter");
+          wish.at = await page.evaluate(() => Date.now());
+          count(tally, "contacts changed");
+        };
+      }
+      /** Fill in another name for a block, a contact or the workspace, and return what sends it. */
       async function rename(id: string) {
+        if (contacts.some((c) => c.id === id)) return renameInTable(id);
         if (id === WORKSPACE) await settings();
         else {
           await show(id);
@@ -758,6 +936,7 @@ export async function converging(database: Postgres, browser: Browser) {
           net,
           now,
           show,
+          showContacts,
           rename,
           remove,
           tile,
@@ -797,11 +976,9 @@ export async function converging(database: Postgres, browser: Browser) {
                 ...["move", "group", "take off", "take off", "put back", "put back"],
                 ...["add", "add", "rename", "rename twice", "remove"],
               ]);
-          try {
-            await acts[what]!();
-          } catch (error) {
-            gaveUp(error);
-          }
+          const save = rename(theirs.pick(open).id).then((send) => send());
+          await save.catch(gaveUp);
+          await acts[what]!().catch(gaveUp);
           await delay(mine.upTo(150));
           await self.leave();
         },
@@ -875,21 +1052,25 @@ export async function converging(database: Postgres, browser: Browser) {
       await Promise.all([one, two].map((c) => c.leave()));
     }
     /** When the instance went back, and where its copy ends. */
-    let restored: { at: number; position: number } | undefined;
+    let restored: { at: number; position: number; revision: number } | undefined;
     /** Where someone's access ended, and what they had asked for by then. */
-    let ended = { at: Infinity, wanted: [] as Wanted[] };
+    let ended = { at: Infinity, revision: Infinity, wanted: [] as Wanted[] };
     const endAccess = (...gone: Client[]) => {
       const at = database.sql(`SELECT sync_position FROM workspaces WHERE id='${workspace_id}'`);
-      ended = { at: Number(at), wanted: wanted.filter((w) => gone.some((c) => c.who === w.who)) };
+      ended = {
+        ...{ at: Number(at), revision: revision() },
+        wanted: wanted.filter((w) => gone.some((c) => c.who === w.who)),
+      };
     };
-    const table = `kept_${String(seed)}`;
+    const kept = `kept_${String(seed)}`;
+    const records = recordCopies(workspace_id, kept);
     const copy = () =>
-      database.sql(`CREATE TABLE ${table}_blocks AS SELECT * FROM blocks WHERE workspace_id='${workspace_id}';
-        CREATE TABLE ${table}_changes AS SELECT * FROM changes WHERE workspace_id='${workspace_id}';
-        CREATE TABLE ${table}_layouts AS SELECT l.* FROM layouts l JOIN memberships m ON m.id=l.membership_id
+      database.sql(`CREATE TABLE ${kept}_blocks AS SELECT * FROM blocks WHERE workspace_id='${workspace_id}';
+        CREATE TABLE ${kept}_changes AS SELECT * FROM changes WHERE workspace_id='${workspace_id}';
+        CREATE TABLE ${kept}_layouts AS SELECT l.* FROM layouts l JOIN memberships m ON m.id=l.membership_id
           WHERE m.workspace_id='${workspace_id}';
-        CREATE TABLE ${table}_at AS SELECT sync_position, name, named_at
-          FROM workspaces WHERE id='${workspace_id}'`);
+        CREATE TABLE ${kept}_at AS SELECT sync_position, name, named_at
+          FROM workspaces WHERE id='${workspace_id}'; ${records.copy("then")}`);
     /** The copy is from before everything, or it ends where somebody's change begins. */
     const justBefore = event === "restored history" && chance.next() < 0.5;
     if (event === "restored history" && !justBefore) copy();
@@ -913,25 +1094,31 @@ export async function converging(database: Postgres, browser: Browser) {
           // They may have heard that it is saved, and nothing else since.
           for (let i = 0; i < 40 && dev.net.heard.length === length; i++) await delay(10);
         } else await delay(200);
+        // Cam looks at a name that will never have been.
+        await cam.showContacts().catch(gaveUp);
+        await work(quiet);
+        await delay(200);
         const at = Date.now();
         database.sql(`SET session_replication_role=replica; BEGIN;
           SELECT FROM workspaces WHERE id='${workspace_id}' FOR UPDATE;
-          CREATE TABLE ${table}_lost AS SELECT * FROM changes WHERE workspace_id='${workspace_id}';
-          CREATE TABLE ${table}_lost_own AS SELECT * FROM own_history WHERE workspace_id='${workspace_id}';
+          CREATE TABLE ${kept}_lost AS SELECT * FROM changes WHERE workspace_id='${workspace_id}';
+          CREATE TABLE ${kept}_lost_own AS SELECT * FROM own_history WHERE workspace_id='${workspace_id}';
           DELETE FROM own_history WHERE workspace_id='${workspace_id}'
-            AND position > (SELECT sync_position FROM ${table}_at);
+            AND position > (SELECT sync_position FROM ${kept}_at);
           DELETE FROM blocks WHERE workspace_id='${workspace_id}';
           DELETE FROM changes WHERE workspace_id='${workspace_id}';
           DELETE FROM layouts WHERE membership_id IN (SELECT id FROM memberships WHERE workspace_id='${workspace_id}');
-          INSERT INTO blocks SELECT * FROM ${table}_blocks;
-          INSERT INTO changes SELECT * FROM ${table}_changes;
-          INSERT INTO layouts SELECT * FROM ${table}_layouts;
+          INSERT INTO blocks SELECT * FROM ${kept}_blocks;
+          INSERT INTO changes SELECT * FROM ${kept}_changes;
+          INSERT INTO layouts SELECT * FROM ${kept}_layouts;
           UPDATE workspaces w SET sync_position=k.sync_position, name=k.name, named_at=k.named_at
-            FROM ${table}_at k WHERE id='${workspace_id}';
+            FROM ${kept}_at k WHERE id='${workspace_id}';
+          ${records.copy("lost")} ${records.restore("then")}
           COMMIT`);
         restored = {
           at,
-          position: Number(database.sql(`SELECT sync_position FROM ${table}_at`)),
+          position: Number(database.sql(`SELECT sync_position FROM ${kept}_at`)),
+          revision: revision(),
         };
       },
       "revoked and back": async () => {
@@ -1012,14 +1199,26 @@ export async function converging(database: Postgres, browser: Browser) {
         ]);
         await Promise.all([desk, phone, dev].map((c) => c.leave()));
       },
+      // More than the instance names one by one, with one that everybody has on screen.
+      import: async () => {
+        const saw = (await contactsOf(owner)).records.find((c) => c.id === quiet.id)!.first_name!;
+        const want = `I${String(++made)}`;
+        await saveContacts(owner, [
+          { id: quiet.id, edit: [{ field: "first_name", saw, want }] },
+          ...Array.from({ length: 220 }, (_, i) => ({
+            ...{ id: crypto.randomUUID(), add: { first_name: `Z${String(made)}-${String(i)}` } },
+          })),
+        ]).then((response) => expect(response, 200));
+      },
     };
 
     const first = (await readAll(owner)).blocks[1]!.block_id;
     await contest(desk, dev, first);
     await contest(desk, dev, WORKSPACE);
+    await contest(desk, dev, contacts[0]!.id);
     const busy: Record<Event, Who[]> = {
       restart: [],
-      "restored history": justBefore ? ["dev"] : [],
+      "restored history": justBefore ? ["dev", "cam"] : ["cam"],
       "revoked and back": ["dev"],
       "transfer and departure": ["desk", "phone"],
       "switch while saving": ["desk"],
@@ -1027,10 +1226,11 @@ export async function converging(database: Postgres, browser: Browser) {
       "cold start": ["dev", "cam"],
       "warm start": ["dev", "cam"],
       "removed twice": ["desk", "phone", "dev"],
+      import: [],
     };
     // And something smaller before or after it. Whoever left has nothing to do after it.
     const middle = rounds >> 1;
-    const more = chance.pick(smaller.filter((one) => one !== event));
+    const more = chance.pick(smaller.filter((one) => one !== event && one !== "import"));
     const plan: Partial<Record<number, Event>> = {
       [event === "transfer and departure" || chance.next() < 0.5 ? middle - 1 : middle + 1]: more,
       [middle]: event,
@@ -1042,6 +1242,7 @@ export async function converging(database: Postgres, browser: Browser) {
       );
       await Promise.all([
         ...able.map((c) => c.act()),
+        work(agent.pick(open)),
         ...(what ? [happen[what]().then(() => count(tally, what))] : []),
       ]);
       // In the new history too, where some still have the old one on screen.
@@ -1049,6 +1250,7 @@ export async function converging(database: Postgres, browser: Browser) {
         const block = (await readAll(owner)).blocks.filter((b) => !b.personal)[2];
         if (block) await contest(desk, dev, block.block_id);
         await contest(desk, dev, WORKSPACE);
+        await contest(desk, dev, contacts[0]!.id);
       }
     }
 
@@ -1103,6 +1305,7 @@ export async function converging(database: Postgres, browser: Browser) {
           "Help",
           "Get started",
           "New tab",
+          "Contacts",
           "Unavailable block",
           ...fresh.blocks.map((b) => b.name),
         ]);
@@ -1143,15 +1346,15 @@ export async function converging(database: Postgres, browser: Browser) {
       // What this device keeps may be a moment older, and is whole all the same.
       await setVisible(c.page, false);
       await until(`${c.who} keeps something else`, 5000, async () => {
-        const kept = (await devices[c.who].found()).find(
+        const list = (await devices[c.who].found()).find(
           ({ key }) => key[2] === workspace_id,
         )?.list;
-        if (!kept) return "nothing";
+        if (!list) return "nothing";
         const { layout } = await readAll(place);
         const changes = JSON.parse(
           database.sql(`SELECT coalesce(json_agg(json_strip_nulls(json_build_object('position', position,
               'mark', mark, 'removed', removed, 'block', block, 'named', named)) ORDER BY position), '[]')
-            FROM ${everyChange()} WHERE workspace_id='${workspace_id}' AND position <= ${String(kept.position)}
+            FROM ${everyChange()} WHERE workspace_id='${workspace_id}' AND position <= ${String(list.position)}
               AND (member IS NULL OR member = '${place.context.membership_id}')`),
         ) as { position: number; mark: string; removed?: string; block?: Block; named?: string }[];
         let called = { name: here, version: 0 };
@@ -1172,15 +1375,39 @@ export async function converging(database: Postgres, browser: Browser) {
         const plain = (blocks: Block[]) =>
           JSON.stringify(blocks.map((b) => [b.block_id, b.version, b.name, b.destination]));
         const mark = database.sql(`SELECT mark FROM changes
-          WHERE workspace_id='${workspace_id}' AND position = ${String(kept.position)}`);
-        return mark === kept.mark &&
-          plain(then) === plain(kept.blocks) &&
-          isDeepStrictEqual(called, kept.workspace) &&
-          (layout.version > kept.position || isDeepStrictEqual(layout, kept.layout))
+          WHERE workspace_id='${workspace_id}' AND position = ${String(list.position)}`);
+        return mark === list.mark &&
+          plain(then) === plain(list.blocks) &&
+          isDeepStrictEqual(called, list.workspace) &&
+          (layout.version > list.position || isDeepStrictEqual(layout, list.layout))
           ? ""
-          : `position ${String(kept.position)}`;
+          : `position ${String(list.position)}`;
       });
     };
+    async function settleContacts(c: Client) {
+      await setVisible(c.page, true);
+      await c.leave();
+      await c.showContacts();
+      await until(`${c.who} is not settled in the contacts`, 10000, () =>
+        c.page.evaluate(tidyContacts),
+      );
+    }
+    async function compareContacts(c: Client) {
+      const place = await accounts[people[c.who].username].enter(workspace_id);
+      await until(`${c.who} has other contacts`, 10000, async () => {
+        const open = await c.page.evaluate(tidyContacts);
+        if (open) return `it still has ${open}`;
+        // The beginning is enough of an import. Those whom people changed come first.
+        const seen = await c.page.evaluate(table);
+        const [shown, fresh] = [
+          { ...seen, rows: seen.rows.slice(0, 10) },
+          asTable(await contactsOf(place), 10),
+        ];
+        return isDeepStrictEqual(shown, fresh)
+          ? ""
+          : `${JSON.stringify(shown)} and not ${JSON.stringify(fresh)}`;
+      });
+    }
     // Someone can remove a block while a change to it is on its way. The page shows what is
     // saved then, and can only say that the change was not once it has the answer.
     const answered = async (c: Client) => {
@@ -1192,30 +1419,46 @@ export async function converging(database: Postgres, browser: Browser) {
       }
       return "";
     };
+    const left = Object.values(clients).filter((c) => !isGone(c));
     await Promise.all(
-      Object.values(clients)
-        .filter((c) => !isGone(c))
-        .map(async (c) => {
-          await until(`${c.who} waits for an answer`, 10000, () => answered(c));
-          await compare(c);
-        }),
+      left.map(async (c) => {
+        await until(`${c.who} waits for an answer`, 10000, () => answered(c));
+        await compare(c);
+        await settleContacts(c);
+      }),
     );
+    // Once more with nothing after it, because the next change would bring the list up to date.
+    if (event === "import") await happen.import();
+    await Promise.all(left.map(compareContacts));
 
     // What the instance recorded, against what each person saw and asked for. After a
     // restore there are two histories, and each has to be right.
     type Named = { position: number; id: string; name: string };
     /** Every name that each block and the workspace had, in order. */
     type Names = Record<string, string[]>;
-    function namesIn(changes?: string, own?: string): Names {
-      const history = JSON.parse(
+    function namesIn(changes?: string, own?: string, changed = "changed_records"): Names {
+      const ofBlocks = JSON.parse(
         database.sql(`SELECT coalesce(json_agg(json_build_object('position', position,
             'id', coalesce(block->>'block_id', '${WORKSPACE}'), 'name', coalesce(block->>'name', named))
             ORDER BY position), '[]')
           FROM ${everyChange(changes, own)} WHERE workspace_id='${workspace_id}'
             AND (block IS NOT NULL OR named IS NOT NULL)`),
       ) as Named[];
-      const names: Names = { [WORKSPACE]: [here] };
-      for (const { position, id, name } of history) {
+      const ofContacts = JSON.parse(
+        database.sql(`SELECT coalesce(json_agg(json_build_object('position', c.revision,
+            'id', c.record_id, 'name', f->>'after') ORDER BY c.revision), '[]')
+          FROM ${changed} c, jsonb_array_elements(c.fields) f
+          WHERE c.workspace_id='${workspace_id}' AND f->>'field' = 'first_name'`),
+      ) as Named[];
+      const names: Names = {
+        [WORKSPACE]: [here],
+        ...Object.fromEntries(contacts.map((c) => [c.id, [c.name]])),
+      };
+      const history = [
+        ...ofBlocks.map((one) => ({ ...one, last: ended.at })),
+        ...ofContacts.map((one) => ({ ...one, last: ended.revision })),
+      ];
+      for (const { position, id, name, last } of history) {
         const all = (names[id] ??= []);
         const before = all.at(-1);
         if (before === name) continue;
@@ -1223,7 +1466,7 @@ export async function converging(database: Postgres, browser: Browser) {
         all.push(name);
         const at = wanted.findIndex((w) => w.name === name);
         const by = wanted[at];
-        if (by && position > ended.at && ended.wanted.includes(by))
+        if (by && position > last && ended.wanted.includes(by))
           problems.push(`${name} was saved after its author's access ended`);
         if (!by || before === undefined) continue;
         // What was there when they made an earlier edit is no news either, which only a
@@ -1236,14 +1479,22 @@ export async function converging(database: Postgres, browser: Browser) {
     }
     const names = namesIn();
     /** What there was until the restore. Nothing else of it is left. */
-    const lost = restored ? namesIn(`${table}_lost`, `${table}_lost_own`) : {};
+    const lost = restored
+      ? namesIn(`${kept}_lost`, `${kept}_lost_own`, `${kept}_lost_changed_records`)
+      : {};
     if (restored) {
       const after = `position > ${String(restored.position)}`;
+      const revised = `revision > ${String(restored.revision)}`;
       const again = new Set(
         JSON.parse(
-          database.sql(`SELECT coalesce(json_agg(l.operation_id || ' ' || l.mark), '[]')
-            FROM ${table}_lost l JOIN changes c USING (workspace_id, operation_id)
-            WHERE l.${after} AND c.${after}`),
+          database.sql(`SELECT coalesce(json_agg(done), '[]') FROM (
+            SELECT l.operation_id || ' ' || l.mark AS done
+            FROM ${kept}_lost l JOIN changes c USING (workspace_id, operation_id)
+            WHERE l.${after} AND c.${after}
+            UNION ALL SELECT l.operation_id || ' ' || l.mark
+            FROM ${kept}_lost_record_changes l
+            JOIN record_changes c USING (workspace_id, operation_id)
+            WHERE l.${revised} AND c.${revised}) again`),
         ) as string[],
       );
       // Whoever had heard that it was saved has to be asked first. Without that a page may
@@ -1257,7 +1508,7 @@ export async function converging(database: Postgres, browser: Browser) {
     }
 
     // Everyone was told what a personal block is from when it was shared, and nothing it was before.
-    const shared = ["changes", ...(restored ? [`${table}_lost`] : [])].map((changes) =>
+    const shared = ["changes", ...(restored ? [`${kept}_lost`] : [])].map((changes) =>
       database.sql(`SELECT coalesce(json_agg(json_build_array(block->>'name', block->>'destination')), '[]')
         FROM ${changes} WHERE workspace_id='${workspace_id}' AND block IS NOT NULL`),
     );
@@ -1347,6 +1598,30 @@ export async function converging(database: Postgres, browser: Browser) {
   return { run, stop: () => running.stop() };
 }
 
+/** Each with an event after which it matters, and what the journey says about it then. */
+const proofs: { breaks: Break; event: Event; notices: RegExp }[] = [
+  ...(["sleep", "restored history"] as const).map((event) => ({
+    ...{ breaks: "an edit of a block that says it saw the latest" as const, event },
+    notices: /replaced .* and never saw it/,
+  })),
+  {
+    ...{ breaks: "an edit of a contact that says it saw the latest", event: "sleep" },
+    notices: /replaced .* and never saw it/,
+  },
+  {
+    ...{ breaks: "an older record as the latest", event: "sleep" },
+    notices: /has other contacts/,
+  },
+  {
+    ...{ breaks: "news without the kinds with many changes", event: "import" },
+    notices: /has other contacts/,
+  },
+  {
+    ...{ breaks: "news that calls another history the same", event: "restored history" },
+    notices: /has other contacts/,
+  },
+];
+
 const faults = [
   ...["changes lost", "changes repeated", "a gap in the changes", "a list lost", "a late list"],
   ...["a request lost", "a request repeated", "a reply lost", "saved, but answered with an error"],
@@ -1362,7 +1637,7 @@ export async function browserConverge(databases: Postgres[], browser: Browser, p
   const waiting = Array.from({ length: to - from }, (_, i) => from + i);
   const failed: string[] = [];
   const total: Tally = {};
-  async function next(database: Postgres, proving: boolean) {
+  async function next(database: Postgres) {
     const { run, stop } = await converging(database, browser);
     for (let seed = waiting.shift(); seed !== undefined; seed = waiting.shift())
       try {
@@ -1373,18 +1648,20 @@ export async function browserConverge(databases: Postgres[], browser: Browser, p
         failed.push(error instanceof Error ? (error.stack ?? error.message) : String(error));
         console.log(failed.at(-1));
       }
-    if (proving)
-      for (const [i, event] of (["sleep", "restored history"] as const).entries())
+    if (proves && !chosen)
+      for (let proof = proofs.shift(); proof; proof = proofs.shift()) {
+        const { breaks, event, notices } = proof;
         await assert.rejects(
-          run(to + i, { event, rounds: 3, careless: true }),
+          run(to + proofs.length, { event, rounds: 3, breaks }),
           ({ message }: Error) => {
-            console.log(JSON.stringify({ careless: message.split("\n") }));
-            return /replaced .* and never saw it/.test(message);
+            console.log(JSON.stringify({ breaks, event, said: message.split("\n") }));
+            return notices.test(message);
           },
         );
+      }
     await stop();
   }
-  await Promise.all(databases.map((database, i) => next(database, i === 0 && proves && !chosen)));
+  await Promise.all(databases.map(next));
   assert(!failed.length, `Failed: ${String(failed.length)}`);
   if (!chosen)
     for (const what of [
@@ -1392,6 +1669,7 @@ export async function browserConverge(databases: Postgres[], browser: Browser, p
       ...faults,
       ...["workspace names saved", "blocks taken off", "blocks put back"],
       ...["personal blocks added", "personal names saved", "blocks shared", "shared blocks told"],
+      ...["contacts changed", "contacts changed by an agent"],
     ])
       assert(total[what], `There was never ${what}`);
 }

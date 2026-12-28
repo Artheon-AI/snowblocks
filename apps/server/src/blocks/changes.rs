@@ -189,7 +189,9 @@ pub(crate) async fn changes(
             (SELECT count(*) FROM changes r WHERE r.workspace_id = w.id
                 AND r.position > $6 AND r.position <= $6 + $9) AS recorded
             OFFSET 0) history
-        LEFT JOIN LATERAL record_news(w.id, $10, $11, $12) news ON $10::bigint IS NOT NULL
+        -- Whoever has no access has no workspace here either.
+        LEFT JOIN LATERAL record_news(w.id, $10, $11, $12) news
+            ON w.id IS NOT NULL AND $10::bigint IS NOT NULL
         -- Someone else's layout and personal blocks are only counted, and nothing about them is told.
         LEFT JOIN LATERAL (
             (SELECT * FROM changes b WHERE b.workspace_id = w.id AND b.arranged IS NULL

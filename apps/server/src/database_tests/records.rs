@@ -395,6 +395,12 @@ async fn a_viewer_reads_and_changes_nothing() {
         ("records/ids", json!({ "kind": "contact" })),
         ("records/read", json!({ "ids": [id] })),
         ("records/history", json!({ "id": id })),
+        // Whoever waits for changes learns in the same way that their access ended.
+        (
+            "blocks/changes",
+            json!({ "after": 0, "seen": [], "wait": false,
+                "records": { "revision": 1, "mark": id } }),
+        ),
     ];
     sqlx::query!("DELETE FROM memberships WHERE id = $1", viewer.membership)
         .execute(office.db.pool().unwrap())

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH given AS (SELECT * FROM jsonb_to_recordset($3)\n                AS g (kind text, id uuid, field text, key text, want jsonb, because text)),\n            fits AS (DELETE FROM record_undo_kept k USING given g\n                WHERE k.workspace_id = $1 AND k.run = $2 AND k.record_id = g.id\n                    AND k.field = g.field AND k.key = g.key AND g.because IS NULL)\n        INSERT INTO record_undo_kept\n            AS k (workspace_id, run, kind, record_id, field, key, want, because, changes)\n        SELECT $1, $2, g.kind, g.id, g.field, g.key, g.want, g.because, ARRAY[$4::bigint]\n        FROM given g WHERE g.because IS NOT NULL\n        ON CONFLICT (workspace_id, run, record_id, field, key)\n            DO UPDATE SET want = excluded.want, because = excluded.because,\n                changes = k.changes || excluded.changes",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Jsonb",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4b1099c0f7be2ce6ef127d5cde6911b8c70c1b716047fc1ada4bab8393922774"
+}

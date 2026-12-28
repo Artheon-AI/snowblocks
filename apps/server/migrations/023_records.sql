@@ -124,6 +124,8 @@ CREATE TABLE record_undo_kept (
     -- What the undo wanted there.
     want jsonb,
     because text NOT NULL,
+    -- The changes that the undo could not take back there. A run can have several of one value.
+    changes bigint[] NOT NULL,
     PRIMARY KEY (workspace_id, run, record_id, field, key)
 );
 CREATE INDEX record_undo_kept_by_record ON record_undo_kept (workspace_id, record_id);
@@ -136,8 +138,7 @@ BEGIN
 END
 $$;
 
--- What stayed as it was when a change was taken back: `all`, `some` or nothing. A run can have
--- several changes of a record. That it could not go says something only of the one that added it.
+-- What stayed as it was when a change was taken back: `all`, `some` or nothing.
 CREATE FUNCTION stayed_of(workspace uuid, wanted bigint) RETURNS text LANGUAGE sql STABLE AS $$
     SELECT CASE WHEN EXISTS (SELECT FROM changed_records r
             WHERE r.workspace_id = workspace AND r.revision = u.revision) THEN 'some' ELSE 'all' END
@@ -145,11 +146,7 @@ CREATE FUNCTION stayed_of(workspace uuid, wanted bigint) RETURNS text LANGUAGE s
     WHERE u.workspace_id = workspace AND u.undoes = wanted AND in_force(workspace, u.revision)
         AND EXISTS (SELECT FROM changed_records r JOIN record_undo_kept k
             ON k.workspace_id = workspace AND k.run = u.run AND k.record_id = r.record_id
-                AND CASE WHEN k.field = ''
-                    THEN r.what <> 'edited' OR k.because NOT IN ('changed', 'linked')
-                    -- It came back without an address, which this change never had to name.
-                    ELSE r.what = 'deleted' AND k.because = 'taken'
-                        OR r.fields @> jsonb_build_array(jsonb_build_object('field', k.field)) END
+                AND wanted = ANY(k.changes)
             WHERE r.workspace_id = workspace AND r.revision = wanted)
 $$;
 

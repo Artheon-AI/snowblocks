@@ -1,0 +1,266 @@
+//! Who may be the same as somebody, and why. It is asked before a person adds a record, with what
+//! they typed until then, and after a command added some.
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use super::field::{Type, find as described};
+use super::kind::{Fields, Kind, Kinds, Loaded, find};
+use super::list::Reading;
+use super::save::{Holder, Identity, added, identified};
+use super::shape::Shape;
+use crate::platform::{Database, Failure, WorkspaceContext, id};
+
+const MOST: usize = 100;
+/// So many of them say enough.
+const FEW: usize = 5;
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct FindSimilar {
+    pub(super) workspace: WorkspaceContext,
+    /// Somebody who is not saved yet.
+    draft: Option<Draft>,
+    /// Or these records, up to 100.
+    #[schema(max_items = 100)]
+    ids: Option<Vec<String>>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Draft {
+    /// Such as `contact`.
+    kind: String,
+    /// As in a save. A value that nobody finished typing says nothing yet.
+    add: Map<String, Value>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(as = SimilarRecords)]
+pub(crate) struct Found {
+    /// Only those that somebody is like.
+    similar: Vec<Similar>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct Similar {
+    /// The record that was asked about. None for the draft.
+    #[schema(value_type = Option<String>)]
+    id: Option<Uuid>,
+    /// Up to five, and first those that are the same for certain.
+    records: Vec<Alike>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(as = SimilarRecord)]
+struct Alike {
+    #[serde(flatten)]
+    record: Holder,
+    because: Vec<Because>,
+}
+
+/// What they have in common.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = SimilarBecause)]
+enum Because {
+    /// This and the next two identify somebody, so both cannot be saved.
+    Email,
+    Profile,
+    Domain,
+    /// This and the next one only suggest it.
+    Name,
+    Phone,
+}
+
+impl Because {
+    fn of(identity: &str) -> Self {
+        match identity {
+            "profile" => Self::Profile,
+            "domain" => Self::Domain,
+            _ => Self::Email,
+        }
+    }
+}
+
+/// One that was asked about.
+struct Asked {
+    kind: &'static dyn Kind,
+    /// None for the draft.
+    id: Option<Uuid>,
+    record: Loaded,
+    alike: BTreeMap<Uuid, (String, Vec<Because>)>,
+}
+
+impl Asked {
+    fn is_like(&mut self, kind: &str, id: Uuid, because: Because) {
+        if self.record.id != id {
+            let alike = self.alike.entry(id);
+            let (_, all) = alike.or_insert_with(|| (kind.to_owned(), Vec::new()));
+            all.push(because);
+        }
+    }
+}
+
+pub(super) async fn similar(
+    db: &Database,
+    kinds: Kinds,
+    input: FindSimilar,
+    token: &str,
+) -> Result<Found, Failure> {
+    let mut reading = Reading::open(db, &input.workspace, token).await?;
+    let mut asked = match (input.draft, input.ids) {
+        (Some(draft), None) => {
+            let kind = find(kinds, &draft.kind).ok_or(Failure::InvalidRequest)?;
+            let shape = Shape::read(reading.write.db(), kinds, reading.workspace).await?;
+            let record = Loaded {
+                id: Uuid::nil(),
+                version: 0,
+                fields: added(shape.of(kind), &draft.add, &mut Vec::new()),
+            };
+            vec![(kind, record)]
+        }
+        (None, Some(ids)) if ids.len() <= MOST => {
+            let ids: Vec<_> = ids.iter().filter_map(|one| id(one)).collect();
+            reading.records(kinds, &ids).await?.into_values().collect()
+        }
+        _ => return Err(Failure::InvalidRequest),
+    }
+    .into_iter()
+    .map(|(kind, record): (&'static dyn Kind, Loaded)| Asked {
+        kind,
+        id: Some(record.id).filter(|id| !id.is_nil()),
+        record,
+        alike: BTreeMap::new(),
+    })
+    .collect::<Vec<_>>();
+    by_identity(&mut reading, &mut asked).await?;
+    by_phone(&mut reading, &mut asked).await?;
+    for kind in kinds {
+        by_name(&mut reading, *kind, &mut asked).await?;
+    }
+
+    let names = asked.iter().flat_map(|one| one.alike.keys().copied());
+    let names: Vec<_> = names.collect::<HashSet<_>>().into_iter().collect();
+    let names = reading.records(kinds, &names).await?;
+    let mut similar = Vec::new();
+    for one in asked.into_iter().filter(|one| !one.alike.is_empty()) {
+        let records = one.alike.into_iter().map(|(id, (kind, mut because))| {
+            because.sort_unstable();
+            because.dedup();
+            let name = names.get(&id);
+            let name = name.map_or_default(|(kind, record)| kind.title(&record.fields));
+            let record = Holder { kind, id, name };
+            Alike { record, because }
+        });
+        let mut records: Vec<_> = records.collect();
+        records.sort_by(|a, b| a.because.cmp(&b.because));
+        records.truncate(FEW);
+        similar.push(Similar {
+            id: one.id,
+            records,
+        });
+    }
+    Ok(Found { similar })
+}
+
+async fn by_identity(reading: &mut Reading, asked: &mut [Asked]) -> Result<(), Failure> {
+    let mut wanted: HashMap<Identity, Vec<usize>> = HashMap::new();
+    for (at, one) in asked.iter().enumerate() {
+        for (field, value) in &one.record.fields {
+            for identity in identified(one.kind.fields(), field, value) {
+                wanted.entry(identity).or_default().push(at);
+            }
+        }
+    }
+    // What is saved belongs to nobody else.
+    wanted.retain(|_, all| all.iter().any(|at| asked[*at].id.is_none()));
+    if wanted.is_empty() {
+        return Ok(());
+    }
+    let (types, keys): (Vec<_>, Vec<_>) = wanted.keys().cloned().unzip();
+    let rows = sqlx::query!(
+        "SELECT i.type, i.key, i.kind, i.record_id FROM identities i
+        JOIN unnest($2::text[], $3::text[]) AS g (type, key) ON i.type = g.type AND i.key = g.key
+        WHERE i.workspace_id = $1",
+        reading.workspace,
+        &types,
+        &keys,
+    )
+    .fetch_all(reading.write.db())
+    .await?;
+    for row in rows {
+        let because = Because::of(&row.r#type);
+        for at in wanted.get(&(row.r#type, row.key)).into_iter().flatten() {
+            asked[*at].is_like(&row.kind, row.record_id, because);
+        }
+    }
+    Ok(())
+}
+
+/// Numbers are alike when their last nine digits are.
+async fn by_phone(reading: &mut Reading, asked: &mut [Asked]) -> Result<(), Failure> {
+    let (mut places, mut kinds, mut keys) = (Vec::new(), Vec::new(), Vec::new());
+    for (at, one) in asked.iter().enumerate() {
+        for field in phones(one.kind, &one.record.fields) {
+            places.push(i32::try_from(at).map_err(|_| Failure::InvalidRequest)?);
+            kinds.push(one.kind.name().to_owned());
+            keys.push(field.to_owned());
+        }
+    }
+    if keys.is_empty() {
+        return Ok(());
+    }
+    let own: Vec<_> = asked.iter().map(|one| one.record.id).collect();
+    let rows = sqlx::query!(
+        r#"SELECT g.at AS "at!", g.kind AS "kind!", found.record_id AS "id!"
+        FROM unnest($2::int[], $3::text[], $4::text[]) AS g (at, kind, key)
+        CROSS JOIN LATERAL (SELECT p.record_id FROM phones p
+            WHERE p.workspace_id = $1 AND p.tail = right(g.key, 9) AND p.kind = g.kind
+                AND p.record_id <> ($5::uuid[])[g.at + 1] ORDER BY p.record_id LIMIT $6) found"#,
+        reading.workspace,
+        &places,
+        &kinds,
+        &keys,
+        &own,
+        i64::try_from(FEW).unwrap_or_default(),
+    )
+    .fetch_all(reading.write.db())
+    .await?;
+    for row in rows {
+        let at = usize::try_from(row.at).map_err(|_| Failure::Unavailable)?;
+        asked[at].is_like(&row.kind, row.id, Because::Phone);
+    }
+    Ok(())
+}
+
+fn phones<'a>(kind: &'static dyn Kind, fields: &'a Fields) -> impl Iterator<Item = &'a str> {
+    let phones = fields.keys().filter(|field| {
+        let of = described(kind.fields(), &field.name);
+        of.is_some_and(|of| matches!(of.is, Type::Phone))
+    });
+    phones.map(|field| field.key.as_str())
+}
+
+async fn by_name(
+    reading: &mut Reading,
+    kind: &'static dyn Kind,
+    asked: &mut [Asked],
+) -> Result<(), Failure> {
+    let of = asked.iter().enumerate();
+    let of = of.filter(|(_, one)| one.kind.name() == kind.name());
+    let (places, these): (Vec<_>, Vec<_>) = of.map(|(at, one)| (at, one.record.clone())).unzip();
+    if these.is_empty() {
+        return Ok(());
+    }
+    let limit = i64::try_from(FEW).unwrap_or_default();
+    let workspace = reading.workspace;
+    let alike = kind.alike(reading.write.db(), workspace, &these, limit);
+    for (at, id) in alike.await? {
+        asked[places[at]].is_like(kind.name(), id, Because::Name);
+    }
+    Ok(())
+}

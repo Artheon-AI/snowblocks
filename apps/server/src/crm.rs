@@ -54,3 +54,8 @@ fn page<T>(mut rows: Vec<T>, limit: i64, last: impl Fn(&T) -> (String, Uuid)) ->
         rows,
     }
 }
+
+/// A place that PostgreSQL gives back.
+fn place(at: i32) -> usize {
+    usize::try_from(at).unwrap_or_default()
+}

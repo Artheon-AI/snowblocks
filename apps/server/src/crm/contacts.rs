@@ -5,10 +5,10 @@ use sqlx::PgConnection;
 use sqlx::types::Json;
 use uuid::Uuid;
 
-use super::{ADDED_BY, ADDED_WITH, CREATED, LOCATION, OWNER, SOURCE, STATUS, page, start};
+use super::{ADDED_BY, ADDED_WITH, CREATED, LOCATION, OWNER, SOURCE, STATUS, page, place, start};
 use crate::records::{
     Cursor, Description, Field, Fields, Kind, LONGEST_NAME, Listed, Loaded, Pending, Row, Type,
-    said,
+    named, said,
 };
 
 const FIRST_NAME: Field = Field::once("first_name");
@@ -224,6 +224,40 @@ impl Kind for Contacts {
                 rows: listed.rows.into_iter().map(|row| row.id).collect(),
                 next: listed.next,
             })
+        })
+    }
+
+    /// Two people with one name at different companies are no duplicates.
+    fn alike<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        these: &'a [Loaded],
+        limit: i64,
+    ) -> Pending<'a, Vec<(usize, Uuid)>> {
+        Box::pin(async move {
+            let rows = sqlx::query!(
+                r#"SELECT g.at AS "at!", found.id AS "id!"
+                FROM jsonb_to_recordset($2) AS g (at int, id uuid, name text, links uuid[])
+                CROSS JOIN LATERAL (SELECT c.id FROM contacts c
+                    WHERE c.workspace_id = $1 AND c.alike = alike(g.name) AND c.alike <> ''
+                        AND c.id <> g.id AND (g.links = '{}'
+                            OR NOT EXISTS (SELECT FROM contact_companies l
+                                WHERE l.workspace_id = c.workspace_id AND l.contact_id = c.id)
+                            OR EXISTS (SELECT FROM contact_companies l
+                                WHERE l.workspace_id = c.workspace_id AND l.contact_id = c.id
+                                    AND l.company_id = ANY(g.links)))
+                    ORDER BY c.id LIMIT $3) found"#,
+                workspace,
+                named(self, these, COMPANIES),
+                limit,
+            )
+            .fetch_all(db)
+            .await?;
+            Ok(rows
+                .into_iter()
+                .map(|row| (place(row.at), row.id))
+                .collect())
         })
     }
 }

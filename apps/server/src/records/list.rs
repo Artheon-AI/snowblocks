@@ -153,6 +153,29 @@ impl Reading {
         })
     }
 
+    /// Those of these records that are there, whatever kind they are.
+    pub(super) async fn records(
+        &mut self,
+        kinds: Kinds,
+        ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, (&'static dyn Kind, Loaded)>, Failure> {
+        let names = sqlx::query_scalar!(
+            "SELECT DISTINCT kind FROM changed_records
+            WHERE workspace_id = $1 AND record_id = ANY($2) AND what = 'added'",
+            self.workspace,
+            ids,
+        )
+        .fetch_all(self.write.db())
+        .await?;
+        let mut records = HashMap::new();
+        for kind in names.iter().filter_map(|name| find(kinds, name)) {
+            for record in kind.load(self.write.db(), self.workspace, ids).await? {
+                records.insert(record.id, (kind, record));
+            }
+        }
+        Ok(records)
+    }
+
     /// The records that these values lead to, each once and none that the answer has already.
     pub(super) async fn linked(
         &mut self,
@@ -335,20 +358,7 @@ pub(crate) async fn read(
     let ids: Vec<_> = ids.iter().filter_map(|one| id(one)).collect();
     let mut reading = Reading::open(db, workspace, token).await?;
     let at = reading.workspace;
-    let names = sqlx::query_scalar!(
-        "SELECT DISTINCT kind FROM changed_records
-        WHERE workspace_id = $1 AND record_id = ANY($2) AND what = 'added'",
-        at,
-        &ids,
-    )
-    .fetch_all(reading.write.db())
-    .await?;
-    let mut records = HashMap::new();
-    for kind in names.iter().filter_map(|name| find(kinds, name)) {
-        for record in kind.load(reading.write.db(), at, &ids).await? {
-            records.insert(record.id, (kind, record));
-        }
-    }
+    let mut records = reading.records(kinds, &ids).await?;
     if let Some(version) = input.version {
         roll_back(&mut reading.write, at, version, &mut records).await?;
     }

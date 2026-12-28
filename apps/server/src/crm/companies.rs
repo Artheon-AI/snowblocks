@@ -5,10 +5,10 @@ use sqlx::PgConnection;
 use sqlx::types::Json;
 use uuid::Uuid;
 
-use super::{ADDED_BY, ADDED_WITH, CREATED, LOCATION, OWNER, SOURCE, STATUS, page, start};
+use super::{ADDED_BY, ADDED_WITH, CREATED, LOCATION, OWNER, SOURCE, STATUS, page, place, start};
 use crate::records::{
     Cursor, Description, Field, Fields, Kind, LONGEST_NAME, Listed, Loaded, Pending, Row, Type,
-    name_of_domain, said,
+    name_of_domain, named, said,
 };
 
 const NAME: Field = Field::once("name");
@@ -199,6 +199,34 @@ impl Kind for Companies {
                 rows: listed.rows.into_iter().map(|row| row.id).collect(),
                 next: listed.next,
             })
+        })
+    }
+
+    fn alike<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        these: &'a [Loaded],
+        limit: i64,
+    ) -> Pending<'a, Vec<(usize, Uuid)>> {
+        Box::pin(async move {
+            let rows = sqlx::query!(
+                r#"SELECT g.at AS "at!", found.id AS "id!"
+                FROM jsonb_to_recordset($2) AS g (at int, id uuid, name text)
+                CROSS JOIN LATERAL (SELECT c.id FROM companies c
+                    WHERE c.workspace_id = $1 AND c.alike = alike(g.name) AND c.alike <> ''
+                        AND c.id <> g.id
+                    ORDER BY c.id LIMIT $3) found"#,
+                workspace,
+                named(self, these, ""),
+                limit,
+            )
+            .fetch_all(db)
+            .await?;
+            Ok(rows
+                .into_iter()
+                .map(|row| (place(row.at), row.id))
+                .collect())
         })
     }
 

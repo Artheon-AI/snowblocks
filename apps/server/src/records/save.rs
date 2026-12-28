@@ -338,6 +338,20 @@ fn asked(kinds: Kinds, records: &[SaveRecord]) -> Option<Vec<Asked<'_>>> {
     all.collect()
 }
 
+/// What this value says about who somebody is. That is also the domain of a website.
+pub(super) fn identified(
+    all: &[Description],
+    field: &Field,
+    value: &Value,
+) -> impl Iterator<Item = Identity> {
+    let of = described(all, &field.name);
+    let own = of.and_then(|of| of.identity(field, value));
+    let page = of.filter(|of| matches!(of.is, Type::Website));
+    let page = page.and_then(|of| domain_of(&of.is, value));
+    let page = page.map(|(domain, _)| ("domain".to_owned(), domain));
+    own.into_iter().chain(page)
+}
+
 fn new_id() -> Option<Uuid> {
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes).ok()?;
@@ -391,15 +405,8 @@ impl Read<'_> {
 
     /// Everything of it that identifies somebody.
     fn identities(&self) -> impl Iterator<Item = Identity> {
-        let all = self.fields;
-        self.values().flat_map(move |(field, value)| {
-            let of = described(all, &field.name);
-            let own = of.and_then(|of| of.identity(field, value));
-            let page = of.filter(|of| matches!(of.is, Type::Website));
-            let page = page.and_then(|of| domain_of(&of.is, value));
-            let page = page.map(|(domain, _)| ("domain".to_owned(), domain));
-            own.into_iter().chain(page)
-        })
+        self.values()
+            .flat_map(|(field, value)| identified(self.fields, field, value))
     }
 }
 
@@ -454,7 +461,11 @@ fn read<'a>(
     Ok((all, problems))
 }
 
-fn added(all: &[Description], given: &Map<String, Value>, wrong: &mut Vec<Problem>) -> Fields {
+pub(super) fn added(
+    all: &[Description],
+    given: &Map<String, Value>,
+    wrong: &mut Vec<Problem>,
+) -> Fields {
     let mut fields = Fields::new();
     for (name, value) in given {
         let (several, values) = match value {
@@ -591,7 +602,7 @@ fn edited(all: &[Description], given: &[EditField], wrong: &mut Vec<Problem>) ->
 }
 
 /// What identifies somebody: its type and its key, as in `identities`.
-type Identity = (String, String);
+pub(super) type Identity = (String, String);
 
 pub(crate) async fn save(
     db: &Database,

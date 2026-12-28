@@ -5,13 +5,23 @@ use std::collections::BTreeMap;
 use std::pin::Pin;
 
 use serde::Deserialize;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::cursor::Cursor;
 use super::field::{Description, Type, find as described};
 use crate::platform::Failure;
+
+/// How a kind gives the names of `these` to `alike`, for `jsonb_to_recordset`.
+pub(crate) fn named(kind: &dyn Kind, these: &[Loaded], links: &str) -> Value {
+    let all = these.iter().enumerate().map(|(at, one)| {
+        let links = one.fields.keys().filter(|field| field.name == links);
+        let links: Vec<_> = links.map(|field| field.key.as_str()).collect();
+        json!({ "at": at, "id": one.id, "name": kind.title(&one.fields), "links": links })
+    });
+    all.collect()
+}
 
 /// Every kind that this server has, in the order in which their records are locked. One that
 /// others link to stands before them.
@@ -207,6 +217,16 @@ pub(crate) trait Kind: Sync {
         from: Option<&'a Cursor>,
         limit: i64,
     ) -> Pending<'a, Listed<Uuid>>;
+
+    /// Those that may be the same as one of `these` because of their name. Of each it gives up to
+    /// `limit` others, with the place of that one.
+    fn alike<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        these: &'a [Loaded],
+        limit: i64,
+    ) -> Pending<'a, Vec<(usize, Uuid)>>;
 
     /// What a new record of this kind says that somebody brings along, because their email address
     /// has this domain, which the engine adds. `by` is what they say themselves. None for a kind that nobody brings along.

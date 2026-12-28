@@ -10,6 +10,18 @@ CREATE EXTENSION IF NOT EXISTS unaccent;
 -- The order of names, the same in every language.
 CREATE COLLATION neutral (provider = icu, locale = 'und');
 
+-- What two names have in common that only differ in accents, capital letters, punctuation or the
+-- legal form at the end. Empty for a name of nothing else. It names everything in full, so that a
+-- copy of the database can be restored, and the order, because a database with the locale C knows
+-- no letters but the English ones.
+CREATE FUNCTION alike(name text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+    SELECT btrim(regexp_replace(regexp_replace(
+        ' ' || lower(public.unaccent('public.unaccent', name) COLLATE public.neutral) || ' ',
+        '[^[:alnum:]]+', ' ', 'g'),
+        '( (ltd|limited|inc|incorporated|llc|corp|corporation|co|plc|gmbh|ag|kg|ug|bv|nv|sa|sas|sarl'
+        '|srl|spa|ab|as|oy|aps|sro|s r o|a s|spol|s a|b v|s l|sl|sp z o o|k s))+ $', ''))
+$$;
+
 -- How often the records of a workspace changed. It is no column of `workspaces`, because a save
 -- would then wait for every turn. No row yet is revision 0.
 CREATE TABLE record_revisions (
@@ -143,6 +155,7 @@ CREATE TABLE companies (
     id uuid NOT NULL,
     version bigint NOT NULL,
     name text COLLATE neutral NOT NULL CHECK (name <> ''),
+    alike text COLLATE "C" NOT NULL GENERATED ALWAYS AS (alike(name)) STORED,
     -- As somebody typed it. A company is found by its domains, which are in `identities`.
     website text,
     linkedin text,
@@ -162,6 +175,7 @@ CREATE TABLE companies (
     PRIMARY KEY (workspace_id, id)
 );
 CREATE INDEX companies_by_name ON companies (workspace_id, name, id);
+CREATE INDEX companies_alike ON companies (workspace_id, alike, id);
 
 CREATE TABLE contacts (
     workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
@@ -171,6 +185,8 @@ CREATE TABLE contacts (
     last_name text NOT NULL,
     name text COLLATE neutral NOT NULL
         GENERATED ALWAYS AS (btrim(first_name || ' ' || last_name)) STORED,
+    alike text COLLATE "C" NOT NULL
+        GENERATED ALWAYS AS (alike(first_name || ' ' || last_name)) STORED,
     linkedin text,
     -- Their own, which counts while they have no company. Otherwise that of the main one does.
     status uuid NOT NULL,
@@ -191,6 +207,7 @@ CREATE TABLE contacts (
 );
 -- The order of the list. Those without a name come last.
 CREATE INDEX contacts_by_name ON contacts (workspace_id, (name = ''), name, id);
+CREATE INDEX contacts_alike ON contacts (workspace_id, alike, id);
 
 -- Where a contact works, and as what.
 CREATE TABLE contact_companies (

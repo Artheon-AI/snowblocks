@@ -653,3 +653,113 @@ async fn a_field_of_a_team_is_like_ours() {
     let ours = office.ok(&there, "records/fields", asked).await;
     assert_eq!(fields.len(), ours["fields"].as_array().unwrap().len() + 5);
 }
+
+/// Whoever only looks alike is added. The question is asked with a draft and about saved ones.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn whoever_looks_alike_is_found_with_the_reason() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let there = Business::start(&office.db).await.owner;
+    let two = json!([
+        company(
+            json!({ "name": "Příklad s.r.o.", "website": "priklad.example",
+            "phones": ["777 123 456"] })
+        ),
+        company(json!({ "name": "Lind & Co." })),
+    ]);
+    let saved = office.save(owner, two.clone()).await;
+    office.save(&there, two).await;
+    let [priklad, lind] = [0, 1].map(|at| saved["records"][at]["id"].clone());
+    let nora = |companies: Value| {
+        contact(json!({ "first_name": "Nóra", "last_name": "LIND", "companies": companies }))
+    };
+    let mut omar = nora(json!([]));
+    omar["add"] = json!({ "first_name": "Omar", "emails": ["omar@x.example"], "companies": [],
+        "phones": ["+420 777 123 456"], "linkedin": "linkedin.com/in/omar" });
+    let four = json!([
+        nora(json!([{ "id": priklad }])),
+        nora(json!([{ "id": lind }])),
+        nora(json!([])),
+        omar,
+    ]);
+    let saved = office.save(owner, four).await;
+    let [at_priklad, at_lind, nowhere, omar] =
+        [0, 1, 2, 3].map(|at| saved["records"][at]["id"].clone());
+
+    let like = async |draft: Value| {
+        let (kind, add) = (&draft["kind"], &draft["add"]);
+        let asked = json!({ "draft": { "kind": kind, "add": add } });
+        let found = office.ok(owner, "records/similar", asked).await;
+        let similar = found["similar"].as_array().unwrap();
+        let records = similar
+            .first()
+            .map(|one| one["records"].as_array().unwrap().clone());
+        let records = records.unwrap_or_default().into_iter();
+        let mut told: Vec<_> = records
+            .map(|one| (one["id"].clone(), one["because"].clone()))
+            .collect();
+        told.sort_by_key(|(id, _)| id.to_string());
+        told
+    };
+    let sorted = |mut all: Vec<(Value, Value)>| {
+        all.sort_by_key(|(id, _)| id.to_string());
+        all
+    };
+    let name = || json!(["name"]);
+    for (draft, expected) in [
+        // Two people with one name at different companies are two.
+        (
+            nora(json!([{ "id": lind }])),
+            vec![(at_lind.clone(), name()), (nowhere.clone(), name())],
+        ),
+        (
+            nora(json!([])),
+            vec![
+                (at_priklad, name()),
+                (at_lind, name()),
+                (nowhere.clone(), name()),
+            ],
+        ),
+        (
+            contact(
+                json!({ "first_name": "Omar", "emails": ["OMAR@x.example", "half@"],
+                "phones": ["00421 777 123 456"], "linkedin": "https://linkedin.com/in/Omar/" }),
+            ),
+            vec![(omar.clone(), json!(["email", "profile", "name", "phone"]))],
+        ),
+        // A contact with the number of a company is not that company.
+        (
+            contact(json!({ "phones": ["777123456"] })),
+            vec![(omar.clone(), json!(["phone"]))],
+        ),
+        (
+            company(json!({ "name": "PRIKLAD, a.s." })),
+            vec![(priklad.clone(), name())],
+        ),
+        (
+            company(json!({ "website": "https://www.priklad.example/en" })),
+            vec![(priklad.clone(), json!(["domain"]))],
+        ),
+        (company(json!({ "name": "Lind Ltd" })), vec![(lind, name())]),
+        // Nothing but a legal form is no name.
+        (company(json!({ "name": "Ltd." })), vec![]),
+        (contact(json!({ "first_name": "Pia" })), vec![]),
+    ] {
+        assert_eq!(like(draft.clone()).await, sorted(expected), "{draft}");
+    }
+
+    let asked = json!({ "ids": [nowhere, omar, priklad, "00000000-0000-4000-8000-000000000001"] });
+    let found = office.ok(owner, "records/similar", asked).await;
+    let [one] = &found["similar"].as_array().unwrap()[..] else {
+        panic!("Nobody is like the others: {found}");
+    };
+    assert_eq!(
+        (&one["id"], one["records"].as_array().unwrap().len()),
+        (&nowhere, 2)
+    );
+    assert_eq!(one["records"][0]["name"], "Nóra LIND");
+    let many = json!({ "ids": vec!["x"; 101] });
+    let (status, _) = office.post(owner, "records/similar", many).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}

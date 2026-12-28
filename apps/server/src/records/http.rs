@@ -11,6 +11,7 @@ use super::kind::Kinds;
 use super::list::{self, Found, List, ListRecords, OnlyIds, ReadRecords};
 use super::save::{self, SaveRecords, Saved, Unsaved};
 use super::shape::{self, DescribeFields, Described};
+use super::similar::{self, FindSimilar, Found as Similar};
 use crate::platform::{Database, Failure, readable, request, session_token};
 
 /// Whoever adds these gives them the kinds in an `Extension`.
@@ -25,6 +26,8 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
         .routes(routes!(read_records))
         .routes(routes!(record_history))
         .routes(routes!(describe_fields))
+        // A draft can have a long description.
+        .routes(routes!(find_similar).layer(DefaultBodyLimit::max(64 * 1024)))
 }
 
 /// Adds and changes up to 500 records at once. All of them are saved, or none.
@@ -235,6 +238,42 @@ async fn describe_fields(
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         input.workspace = input.workspace.at(&workspace_id)?;
         let found = shape::describe(&database, kinds, &input, token).await?;
+        readable(&headers)?;
+        Ok::<_, Failure>(Json(found))
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+/// Finds records that may be the same as a new one or as these, and says why.
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/records/similar",
+    params(("workspace_id" = String, Path)),
+    operation_id = "findSimilar",
+    tag = "records",
+    request_body = FindSimilar,
+    responses(
+        (status = 200, description = "Those that are like somebody.", body = Similar),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "The page is from an earlier version of the server. Load it again.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+async fn find_similar(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<Database>,
+    Extension(kinds): Extension<Kinds>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, mut input) = request::<FindSimilar>(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        input.workspace = input.workspace.at(&workspace_id)?;
+        let found = similar::similar(&database, kinds, input, token).await?;
         readable(&headers)?;
         Ok::<_, Failure>(Json(found))
     }

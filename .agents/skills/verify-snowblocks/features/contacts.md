@@ -7,6 +7,13 @@ The people and companies a workspace knows. People change them in the table of t
 - **The table of contacts and the table of companies** have a row for each. `+1` in a cell counts the other addresses or companies. A cell is changed in place, and everyone else sees it within 1.5 seconds. A cell that is changed elsewhere, such as the status of a contact with a company, says where and leads there.
 - **The keyboard** does everything a spreadsheet does with one cell: move, jump, page, type, empty, copy and paste. On the name and for a Viewer a letter is a command, such as N and J.
 - **Columns** are sorted, moved, hidden and made wider at their heading, and added with **Columns**. Each membership has its own on each machine, and a restart keeps them.
+- **Filter** has up to 20 conditions, and all of them hold. Each stands above the table as a sentence, such as `Status is Customer`, with its form behind it. A heading has **Filter** in its menu too.
+- **Search contacts** or **Search companies** finds what the search of `record list` finds, while somebody types. Filter, search and order work together.
+- **What a tab looks for** stays in that tab, also after another page, and each tab has its own. It is gone with the tab and after a reload, because no name stays on a device.
+- **An empty table** says why, with the way out: **Clear the search**, **Remove the filters**, or **New contact** when there are none at all. A Viewer finds no button that changes something.
+- **Selected rows** are counted in the line below the table, with **Clear**. **Select all** takes every row of the list, also those that nobody scrolled to. Another filter or search clears them, and another order does not.
+- **The menu of a row** has **Open**, **Open in new tab**, **Copy name** and **Copy link**.
+- **On a phone** the table is a list. Each line has the name, the job title and company, and the status or what the list is sorted by. It leads to the page of the record, where it is changed. **Sort** stands beside **Filter** and the search. **Not saved** leads to that page too.
 - **The page of a contact or a company** has every detail, each changed where it stands. A new name shows at once in every tab and on Home. The status of a contact with a company is only shown there, with a link to the company.
 - **Activity** on that page has everything that happened, the newest first and 25 at a time, with **Show older** up to the first entry. A company has the entries of the contacts that are linked to it now too, each with the name of the contact. Three or more fields of one save are one line, which **Show all of it** opens. An undo says what it took back, and what does not count any more is struck through.
 - **The history of one field** is in the menu **More about …** of its line.
@@ -76,6 +83,11 @@ The people and companies a workspace knows. People change them in the table of t
 | Sort, move or hide a column | Press its heading for the menu, or drag it |
 | Make a column wider | Drag its edge, or Shift with the left and right arrow on its heading |
 | See the order of now | **Update rows**, which is there only when something would move |
+| Filter | **Filter** or `/`, then the field, and then the value. Backspace on a condition removes it |
+| Search | **Search contacts** or ⌘F. Enter goes to the first row. Esc clears the search, and once more closes it |
+| Select rows | X on the name, the box at the beginning of a row, or ⌘A for all. Esc clears them |
+| Open the menu of a row | Shift with F10, or a right-click |
+| Change a cell on a tablet | Tap it, and then tap it again |
 | Save | Enter and then the cell below, Tab and then the next one, or a click elsewhere |
 | Go to the other addresses | Arrow down in an open address cell |
 | Take it back | Esc |
@@ -199,6 +211,9 @@ For a run, sign a terminal in as [Command line](command-line.md) says and let an
 ## Gotchas
 
 - While a cell is selected, or after a change of your own, a new contact of somebody else or another order does not show. Press **Update rows**.
+- A page narrower than 640 pixels has no grid. Its lines are links with `[id="line-<ID of the record>"]`.
+- The boxes that select rows have hidden inputs. The one in which somebody types is `[role="grid"] input:not([type="checkbox"])`.
+- X types an x in a cell that can be changed. It selects the row on the name.
 - After **Keep mine** in a cell that is still open the person goes on typing. It is saved once they leave the cell.
 - A name is typed as one and saved as two, divided at the first space. A part that was not touched stays as it was.
 - With `--as` the entry says `browser` and names no agent, also when an agent types it. Only a terminal that a person signed in says which agent is at work.

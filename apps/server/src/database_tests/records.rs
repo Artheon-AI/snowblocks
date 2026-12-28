@@ -672,7 +672,7 @@ async fn a_workspace_with_many_contacts_is_deleted_in_time() {
     // Through the tables, because 40 saves would take most of the time of this test.
     let mut write = Write::begin(&office.db).await.unwrap();
     // Only the deletion has to be quick, also while the computer is busy.
-    sqlx::query("SET LOCAL statement_timeout = 0")
+    sqlx::query!("SET LOCAL statement_timeout = 0")
         .execute(write.db())
         .await
         .unwrap();

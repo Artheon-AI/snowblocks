@@ -22,8 +22,9 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
             routes!(save_records).layer(DefaultBodyLimit::max(1024 * 1024)),
         )
         .routes(routes!(undo_records))
-        .routes(routes!(list_records))
-        .routes(routes!(list_record_ids))
+        // A place in a list has what the list is sorted by, such as a long description.
+        .routes(routes!(list_records).layer(DefaultBodyLimit::max(64 * 1024)))
+        .routes(routes!(list_record_ids).layer(DefaultBodyLimit::max(64 * 1024)))
         .routes(routes!(read_records))
         .routes(routes!(record_history))
         .routes(routes!(describe_fields))

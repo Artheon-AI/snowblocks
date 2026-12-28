@@ -788,6 +788,25 @@ async fn a_company_in_the_trash_gives_a_contact_nothing() {
 /// A day begins in Prague one hour before it does in UTC, and two hours in summer.
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
+async fn a_long_text_can_be_the_place_where_a_list_goes_on() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let long = "€".repeat(4900);
+    let many = (0..51).map(|at| {
+        json!({ "kind": "company", "add": {
+            "name": format!("Company {at}"), "description": format!("{at} {long}") } })
+    });
+    office.save(owner, many.collect()).await;
+    let order = json!({ "field": "description", "descending": false });
+    let mut asked = json!({ "kind": "company", "sort": order });
+    let first = office.ok(owner, "records/list", asked.clone()).await;
+    asked["cursor"] = first["next"].clone();
+    let rest = office.ok(owner, "records/list", asked).await;
+    assert_eq!(rest["records"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
 async fn a_day_begins_in_the_time_zone_of_the_workspace() {
     let office = Office::open().await;
     let owner = &office.business.owner;

@@ -251,22 +251,24 @@ function Known({ kind, layout = {}, arrange, asked, ask, start, leave, add }: Pr
           <p role="status">
             {count.toLocaleString("en")} {(count === 1 ? one : many).toLowerCase()}
           </p>
-          <Ticked
-            ticks={ticks}
-            remove={(ids) => {
-              records.deleteAll(
-                ids.map((id) => ({ kind, id })),
-                many.toLowerCase(),
-              );
-              ticks.clear();
-              document.querySelector<HTMLElement>('[role="grid"]')?.focus();
-            }}
-            clear={() => {
-              ticks.clear();
-              document.querySelector<HTMLElement>('[role="grid"]')?.focus();
-            }}
-          />
-          {failed && ids.length < count && (
+          {canEdit && (
+            <Ticked
+              ticks={ticks}
+              remove={(ids) => {
+                records.deleteAll(
+                  ids.map((id) => ({ kind, id })),
+                  many.toLowerCase(),
+                );
+                ticks.clear();
+                document.querySelector<HTMLElement>('[role="grid"]')?.focus();
+              }}
+              clear={() => {
+                ticks.clear();
+                document.querySelector<HTMLElement>('[role="grid"]')?.focus();
+              }}
+            />
+          )}
+          {failed && (
             <p role="alert" className="flex items-center gap-2">
               Could not load more
               <button

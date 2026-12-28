@@ -137,6 +137,15 @@ it("selects no row of the last search while the next one is read", async () => {
   await expect.element(selected).toHaveTextContent("1 selected");
 });
 
+it("offers nothing to do with the selected rows to whoever only reads by now", async () => {
+  const p = await open();
+  await userEvent.keyboard("{ArrowDown}x");
+  await expect.element(selected).toHaveTextContent("1 selected");
+  await p.may(false);
+  await expect.element(selected).not.toBeInTheDocument();
+  expect(page.getByRole("button", { name: "Delete" }).query()).toBeNull();
+});
+
 it("leads to what was not saved also where the table does not show it", async () => {
   const p = await open({ layout: only("name", "location") });
   const refused = async (id: string, column: string) => {

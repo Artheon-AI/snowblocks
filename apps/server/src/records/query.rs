@@ -9,18 +9,20 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::types::Json;
-use sqlx::{Encode, PgConnection, Postgres, QueryBuilder};
+use sqlx::{Encode, FromRow, PgConnection, Postgres, QueryBuilder};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::cursor::Cursor;
 use super::field::{
-    Choice, Description, LONGEST_NAME, Stored, Type, find as described, is_day, number, text,
+    Choice, Description, Elsewhere, LONGEST_NAME, Stored, Type, find as described, is_day, number,
+    text,
 };
 use super::kind::{Kind, Row};
 use crate::platform::{Failure, id};
 
 const MOST_CONDITIONS: usize = 20;
+const MOST_SHOWN: usize = 100;
 /// A hundred years.
 const MOST_DAYS: u64 = 36_500;
 
@@ -228,6 +230,13 @@ fn anywhere(text: &str) -> String {
     pattern
 }
 
+/// Whether a day such as `27 dec 2026` can have this in it.
+fn can_be_day(text: &str) -> bool {
+    const MONTHS: &str = "jan feb mar apr may jun jul aug sep oct nov dec";
+    text.split_whitespace()
+        .all(|part| part.bytes().all(|one| one.is_ascii_digit()) || MONTHS.contains(part))
+}
+
 /// A statement on its way.
 struct Statement(QueryBuilder<Postgres>);
 
@@ -286,6 +295,96 @@ impl Statement {
         })
     }
 
+    /// Whether a cell with this field has the text in it, as it shows the value.
+    fn says(&mut self, field: &Description, is: &Type, text: &str) -> Result<&mut Self, Failure> {
+        let own = matches!(field.stored, Stored::Own);
+        match is {
+            Type::Email | Type::Domain => {
+                self.value(field)?.sql(" LIKE ").bind(anywhere(text));
+            }
+            Type::Phone => match digits(text) {
+                Some(digits) => {
+                    self.value(field)?.sql(" LIKE ").bind(anywhere(&digits));
+                }
+                None => {
+                    self.sql("false");
+                }
+            },
+            Type::Choice { options, .. } => {
+                let names: Vec<_> = options.iter().map(|one| one.name.clone()).collect();
+                let ids = options.iter().map(|one| one.id);
+                self.value(field)?.sql(" IN (SELECT o.id FROM unnest(");
+                if own {
+                    self.bind(ids.map(|id| id.to_string()).collect::<Vec<_>>());
+                } else {
+                    self.bind(ids.collect::<Vec<_>>());
+                }
+                self.sql(", ").bind(names);
+                self.sql(") o (id, name) WHERE fold(o.name) LIKE ")
+                    .bind(anywhere(text))
+                    .sql(")");
+            }
+            Type::Person => {
+                self.value(field)?;
+                self.sql(if own {
+                    " IN (SELECT a.id::text"
+                } else {
+                    " IN (SELECT a.id"
+                });
+                self.sql(" FROM accounts a WHERE fold(a.name) LIKE ")
+                    .bind(anywhere(text))
+                    .sql(")");
+            }
+            Type::Count | Type::Number => {
+                let number = text.replace(',', "");
+                self.sql("(");
+                self.value(field)?
+                    .sql(")::text LIKE ")
+                    .bind(anywhere(&number));
+            }
+            Type::Date | Type::Moment if !can_be_day(text) => {
+                self.sql("false");
+            }
+            Type::Date | Type::Moment => {
+                self.sql("lower(to_char((");
+                self.value(field)?;
+                self.sql(if matches!(is, Type::Moment) {
+                    ") AT TIME ZONE (SELECT w.time_zone FROM workspaces w WHERE w.id = $1)"
+                } else {
+                    ")::date"
+                });
+                self.sql(", 'FMDD Mon YYYY')) LIKE ").bind(anywhere(text));
+            }
+            // A link is shown by the name that it sorts by.
+            Type::Link { .. } => match field.stored {
+                Stored::Elsewhere(Elsewhere {
+                    order: Some(name), ..
+                }) => {
+                    self.sql("fold(")
+                        .sql(name)
+                        .sql(") LIKE ")
+                        .bind(anywhere(text));
+                }
+                _ => {
+                    self.sql("false");
+                }
+            },
+            Type::Text { .. } | Type::Profile { .. } | Type::Website | Type::MainOf(_) => {
+                self.sql("(");
+                if field.searched {
+                    // The text is in there as well, and is folded already.
+                    self.sql("r.search LIKE ").bind(anywhere(text)).sql(" AND ");
+                }
+                self.sql("fold(");
+                self.value(field)?
+                    .sql(") LIKE ")
+                    .bind(anywhere(text))
+                    .sql(")");
+            }
+        }
+        Ok(self)
+    }
+
     /// An ID as this field has it.
     fn id(&mut self, field: &Description, id: Uuid) -> &mut Self {
         match field.stored {
@@ -342,6 +441,14 @@ fn cast(field: &Description, is: &Type) -> &'static str {
     }
 }
 
+/// What a search looks for in the fields that a table shows.
+struct Seen<'a> {
+    /// Each with its type.
+    fields: Vec<(&'a Description, &'a Type)>,
+    /// All that was typed, as `fold` made it.
+    text: String,
+}
+
 /// A list, read and ready to be asked for.
 pub(super) struct Query<'a> {
     kind: &'static dyn Kind,
@@ -350,7 +457,23 @@ pub(super) struct Query<'a> {
     descending: bool,
     conditions: Vec<Fits<'a>>,
     words: Vec<Word>,
+    seen: Option<Seen<'a>>,
     trash: bool,
+}
+
+/// A record with the places of the fields that say what somebody looks for.
+#[derive(FromRow)]
+pub(super) struct Hit {
+    pub(super) id: Uuid,
+    key: Option<String>,
+    pub(super) fits: Vec<i32>,
+}
+
+#[derive(FromRow)]
+struct Counted {
+    #[sqlx(flatten)]
+    hit: Hit,
+    count: i64,
 }
 
 /// A part of a list, with where it goes on.
@@ -368,6 +491,8 @@ struct Keyed {
 /// What a request says about a list, beside whose it is.
 pub(super) struct Asked<'a> {
     pub(super) search: Option<&'a str>,
+    /// The search looks at what these fields say as well.
+    pub(super) shown: &'a [String],
     pub(super) sort: Option<&'a Sort>,
     pub(super) conditions: &'a [Condition],
     pub(super) trash: bool,
@@ -387,9 +512,14 @@ impl<'a> Query<'a> {
             None if asked.trash => &TRASHED,
             None => field("name")?,
         };
-        if asked.conditions.len() > MOST_CONDITIONS {
+        if asked.conditions.len() > MOST_CONDITIONS || asked.shown.len() > MOST_SHOWN {
             return Err(Failure::InvalidRequest);
         }
+        let shown = asked.shown.iter().map(|key| {
+            let field = field(key)?;
+            Ok((field, kept(all, field)))
+        });
+        let shown = shown.collect::<Result<Vec<_>, Failure>>()?;
         let mut conditions = Vec::new();
         for Condition {
             field: key,
@@ -442,8 +572,18 @@ impl<'a> Query<'a> {
             descending: asked.sort.map_or(asked.trash, |sort| sort.descending),
             conditions,
             words: words.into_iter().map(Word::new).collect(),
+            seen: (!shown.is_empty() && !search.trim().is_empty()).then(|| Seen {
+                fields: shown,
+                text: search.trim().to_owned(),
+            }),
             trash: asked.trash,
         })
+    }
+
+    /// The fields that the search looks at because a table shows them.
+    fn shown(&self) -> impl Iterator<Item = &'a Description> {
+        let fields = self.seen.iter().flat_map(|seen| &seen.fields);
+        fields.map(|(field, _)| *field)
     }
 
     /// The kinds whose records decide what is in the list and in which order.
@@ -452,6 +592,7 @@ impl<'a> Query<'a> {
             .conditions
             .iter()
             .map(|one| one.field)
+            .chain(self.shown())
             .chain([self.sort]);
         let mut kinds: Vec<_> = fields
             .filter_map(|field| match field.stored {
@@ -476,6 +617,12 @@ impl<'a> Query<'a> {
 
     /// What is in the list, as `found` with the key that orders it.
     fn found(&self, workspace: Uuid) -> Result<Statement, Failure> {
+        self.found_with(workspace, false)
+    }
+
+    /// With `hits` it has only those where one of the shown fields says what somebody looks for,
+    /// and which ones do as `fits`.
+    fn found_with(&self, workspace: Uuid, hits: bool) -> Result<Statement, Failure> {
         let table = self.kind.table();
         let mut all = Statement::new(workspace);
         // Without a condition the count and the first rows each take the shortest way, which is
@@ -485,12 +632,14 @@ impl<'a> Query<'a> {
             .sql(if is_whole { "NOT " } else { "" });
         all.sql("MATERIALIZED (SELECT r.id, ");
         self.key(&mut all)?;
-        all.sql(" AS key FROM ").sql(table.name).sql(" r");
+        all.sql(if hits { " AS key, h.fits" } else { " AS key" });
+        all.sql(" FROM ").sql(table.name).sql(" r");
         let mut joined: Vec<&str> = Vec::new();
         for field in self
             .conditions
             .iter()
             .map(|one| one.field)
+            .chain(self.shown())
             .chain([self.sort])
         {
             if let Stored::Elsewhere(at) = field.stored {
@@ -512,6 +661,20 @@ impl<'a> Query<'a> {
             });
             all.value(self.sort)?;
         }
+        if let Some(seen) = self.seen.as_ref().filter(|_| hits) {
+            // Without the offset PostgreSQL would work all of it out twice.
+            all.sql(" CROSS JOIN LATERAL (SELECT array_remove(ARRAY[");
+            for (at, (field, is)) in (0_i32..).zip(&seen.fields) {
+                all.sql(if at == 0 {
+                    "CASE WHEN "
+                } else {
+                    ", CASE WHEN "
+                });
+                all.says(field, is, &seen.text)?;
+                all.sql(" THEN ").bind(at).sql(" END");
+            }
+            all.sql("], NULL) AS fits OFFSET 0) h");
+        }
         all.sql(" WHERE r.workspace_id = $1");
         // Which rows count.
         all.sql(if self.trash {
@@ -523,10 +686,21 @@ impl<'a> Query<'a> {
             all.sql(" AND ");
             one.write(&mut all)?;
         }
+        if hits {
+            all.sql(" AND cardinality(h.fits) > 0) ");
+            return Ok(all);
+        }
+        if let Some(seen) = &self.seen {
+            all.sql(" AND (");
+            for (field, is) in &seen.fields {
+                all.says(field, is, &seen.text)?.sql(" OR ");
+            }
+            all.sql("(true");
+        }
         for word in &self.words {
             word.write(&mut all, self.kind);
         }
-        all.sql(") ");
+        all.sql(if self.seen.is_some() { "))) " } else { ") " });
         Ok(all)
     }
 
@@ -667,6 +841,36 @@ impl<'a> Query<'a> {
             },
             count,
         ))
+    }
+
+    /// Where the shown fields say what somebody looks for, in the order of the list, and in how
+    /// many cells altogether. The search has to say something.
+    pub(super) async fn hits(
+        &self,
+        db: &mut PgConnection,
+        workspace: Uuid,
+        from: Option<&Cursor>,
+        limit: i64,
+    ) -> Result<(Listed<Hit>, i64), Failure> {
+        if self.seen.is_none() {
+            return Err(Failure::InvalidRequest);
+        }
+        let mut all = self.found_with(workspace, true)?;
+        all.sql("SELECT p.id, p.key::text, z.fits, (SELECT sum(cardinality(fits)) FROM found) AS count FROM (");
+        self.after(&mut all, from, limit + 1)?;
+        all.sql(") p JOIN found z ON z.id = p.id ORDER BY p.key")
+            .sql(self.direction())
+            .sql(" NULLS LAST, p.id");
+        let rows: Vec<Counted> = all
+            .0
+            .build_query_as()
+            .persistent(false)
+            .fetch_all(db)
+            .await?;
+        let count = rows.first().map_or(0, |row| row.count);
+        let rows = rows.into_iter().map(|row| row.hit).collect();
+        let last = |last: &Hit| (last.id, last.key.clone().into());
+        Ok((self.page(rows, limit, last), count))
     }
 
     /// The same list with nothing but the IDs.

@@ -5411,6 +5411,93 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/records/hits": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Finds the cells of a table that say something, in the order of the list. `search` says what\nand `shown` which fields the table has.",
+        "operationId": "findInRecords",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListRecords"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Up to 10,000 records with such a cell.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordHits"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The page is from an earlier version of the server. Load it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/records/ids": {
       "post": {
         "tags": [
@@ -9719,6 +9806,14 @@
             "description": "Words that all have to be in what a record is found by: its name, addresses, numbers and web\naddresses, or in those of a record that it belongs to. Accents and capital letters make no\ndifference.",
             "maxLength": 200
           },
+          "shown": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The fields that a table shows, `name` among them. The search then also finds what one of\nthem says there, such as a status or the name of an owner.",
+            "maxItems": 100
+          },
           "sort": {
             "oneOf": [
               {
@@ -10424,6 +10519,72 @@
               "$ref": "#/components/schemas/RecordPerson"
             },
             "description": "Everybody whom those values name."
+          }
+        }
+      },
+      "RecordHit": {
+        "type": "object",
+        "required": [
+          "id",
+          "fields"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "The places in `shown` of the fields that say it, from 0."
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "RecordHits": {
+        "type": "object",
+        "description": "Where a table says what somebody looks for.",
+        "required": [
+          "revision",
+          "mark",
+          "count",
+          "hits",
+          "depends_on"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many cells say it in the whole list."
+          },
+          "depends_on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "As in the list of whole records."
+          },
+          "hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordHit"
+            },
+            "description": "Up to 10,000 records with such a cell, in the order of the list."
+          },
+          "mark": {
+            "type": "string"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to go on. None after the last one."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

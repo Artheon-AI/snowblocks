@@ -583,6 +583,129 @@ async fn a_search_finds_what_people_remember() {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
+async fn a_table_says_in_which_cells_something_stands() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let company = json!({ "name": "Prospéro Tools", "location": "Brno",
+        "website": "https://tools.example", "employees": 1200 });
+    let saved = office.save(owner, json!([new("company", &company)])).await;
+    let at = &saved["records"][0]["id"];
+    let people = json!([
+        new(
+            "contact",
+            &json!({ "first_name": "Ada", "emails": ["ada@brno.example"],
+                "phones": ["+420 777 123 456"],
+                "companies": [{ "id": at, "job_title": "Head of Prospects" }] })
+        ),
+        new(
+            "contact",
+            &json!({ "first_name": "Bo", "location": "Brno", "companies": [] })
+        ),
+        new(
+            "contact",
+            &json!({ "first_name": "Cy", "companies": [], "owner": null })
+        ),
+    ]);
+    let saved = office.save(owner, people).await;
+    let [ada, bo, cy] = &ids(&saved)[..] else {
+        panic!("{saved}")
+    };
+    let shown = json!([
+        "name",
+        "companies.job_title",
+        "companies",
+        "status",
+        "emails",
+        "phones",
+        "location",
+        "created_at",
+        "owner"
+    ]);
+    let hits = async |search: &str, more: Value| {
+        let mut asked = json!({ "kind": "contact", "search": search, "shown": shown });
+        asked
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        let found = office.ok(owner, "records/hits", asked).await;
+        let all = found["hits"].as_array().unwrap().iter();
+        let all: Vec<_> = all
+            .map(|one| (one["id"].clone(), one["fields"].clone()))
+            .collect();
+        let cells = all.iter().map(|(_, at)| at.as_array().unwrap().len());
+        assert_eq!(found["count"], cells.sum::<usize>(), "{search}");
+        all
+    };
+    let one = |id: &Value, at: Value| (id.clone(), at);
+    let added = office.read(owner, ada.as_str().unwrap()).await;
+    let year = &added["created_at"].as_str().unwrap()[..4];
+    for (search, found) in [
+        // In a job title, in the name of a company and in the status, whatever its accents are.
+        (
+            "PROSPE",
+            vec![
+                one(ada, json!([1, 2, 3])),
+                one(bo, json!([3])),
+                one(cy, json!([3])),
+            ],
+        ),
+        ("brno", vec![one(ada, json!([4])), one(bo, json!([6]))]),
+        ("777 123", vec![one(ada, json!([5]))]),
+        // All that was typed stands together in the cell.
+        ("head prospects", vec![]),
+        ("of prospects", vec![one(ada, json!([1]))]),
+        ("%", vec![]),
+        (
+            year,
+            vec![
+                one(ada, json!([7])),
+                one(bo, json!([7])),
+                one(cy, json!([7])),
+            ],
+        ),
+    ] {
+        assert_eq!(hits(search, json!({})).await, found, "{search}");
+    }
+    let last_first = json!({ "sort": { "field": "name", "descending": true } });
+    let found = hits("brno", last_first).await;
+    assert_eq!(found, [one(bo, json!([6])), one(ada, json!([4]))]);
+    let only = json!({ "where": [{ "field": "owner", "is": "empty" }] });
+    assert_eq!(hits("prospect", only).await, [one(cy, json!([3]))]);
+
+    // The rows with such a cell are a list too, beside those that a search finds anyway.
+    let rows = async |search: &str, shown: Value| {
+        let asked = json!({ "kind": "contact", "search": search, "shown": shown });
+        names(&office, owner, asked).await
+    };
+    assert_eq!(
+        rows("prospect", json!(["status"])).await,
+        ["Ada", "Bo", "Cy"]
+    );
+    assert_eq!(rows("ada@brno", json!(["status"])).await, ["Ada"]);
+    assert_eq!(rows("prospect", json!([])).await, [] as [&str; 0]);
+
+    // Every field can be asked, of both kinds, and an empty search is no question.
+    for kind in ["contact", "company"] {
+        let all = fields(&office, kind).await;
+        let all: Vec<_> = all.iter().map(|one| one["field"].clone()).collect();
+        for search in ["1 dec", "tools"] {
+            let asked = json!({ "kind": kind, "search": search, "shown": all });
+            office.ok(owner, "records/hits", asked).await;
+        }
+    }
+    for (search, shown) in [
+        (" ", json!(["name"])),
+        ("a", json!([])),
+        ("a", json!(["x"])),
+    ] {
+        let asked = json!({ "kind": "contact", "search": search, "shown": shown });
+        let (status, _) = office.post(owner, "records/hits", asked).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
 async fn a_list_says_what_it_depends_on_and_what_does_not_fit() {
     let office = Office::open().await;
     let owner = &office.business.owner;

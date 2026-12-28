@@ -405,6 +405,10 @@ async fn a_viewer_reads_and_changes_nothing() {
         ("records/list", json!({ "kind": "contact" })),
         ("records/list", json!({ "kind": "unknown" })),
         ("records/ids", json!({ "kind": "contact" })),
+        (
+            "records/hits",
+            json!({ "kind": "contact", "search": "a", "shown": ["name"] }),
+        ),
         ("records/read", json!({ "ids": [id] })),
         ("records/history", json!({ "id": id })),
         // Whoever waits for changes learns in the same way that their access ended.

@@ -1215,6 +1215,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/records/hits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finds the cells of a table that say something, in the order of the list. `search` says what
+         *     and `shown` which fields the table has.
+         */
+        post: operations["findInRecords"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/records/ids": {
         parameters: {
             query?: never;
@@ -2404,6 +2424,11 @@ export interface components {
              *     difference.
              */
             search?: string | null;
+            /**
+             * @description The fields that a table shows, `name` among them. The search then also finds what one of
+             *     them says there, such as a status or the name of an owner.
+             */
+            shown?: string[];
             sort?: components["schemas"]["Sort"] | null;
             /** @description Whether to list the trash, and not what is outside of it. */
             trash?: boolean;
@@ -2632,6 +2657,28 @@ export interface components {
             next?: string | null;
             /** @description Everybody whom those values name. */
             people: components["schemas"]["RecordPerson"][];
+        };
+        RecordHit: {
+            /** @description The places in `shown` of the fields that say it, from 0. */
+            fields: number[];
+            id: string;
+        };
+        /** @description Where a table says what somebody looks for. */
+        RecordHits: {
+            /**
+             * Format: int64
+             * @description How many cells say it in the whole list.
+             */
+            count: number;
+            /** @description As in the list of whole records. */
+            depends_on: string[];
+            /** @description Up to 10,000 records with such a cell, in the order of the list. */
+            hits: components["schemas"]["RecordHit"][];
+            mark: string;
+            /** @description Where to go on. None after the last one. */
+            next?: string | null;
+            /** Format: int64 */
+            revision: number;
         };
         RecordIds: {
             /** @description As in the list of whole records. */
@@ -7672,6 +7719,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecordHistory"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The page is from an earlier version of the server. Load it again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+        };
+    };
+    findInRecords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListRecords"];
+            };
+        };
+        responses: {
+            /** @description Up to 10,000 records with such a cell. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordHits"];
                 };
             };
             400: {

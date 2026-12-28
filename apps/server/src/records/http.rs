@@ -8,7 +8,7 @@ use utoipa_axum::routes;
 
 use super::history::{self, History, ReadHistory};
 use super::kind::Kinds;
-use super::list::{self, Found, List, ListRecords, OnlyIds, ReadRecords};
+use super::list::{self, Found, Hits, List, ListRecords, OnlyIds, ReadRecords};
 use super::save::{self, EraseRecords, Erased, SaveRecords, Saved, UndoRecords, Undone, Unsaved};
 use super::shape::{self, DescribeFields, Described};
 use super::similar::{self, FindSimilar, Found as Similar};
@@ -25,6 +25,7 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
         // A place in a list has what the list is sorted by, such as a long description.
         .routes(routes!(list_records).layer(DefaultBodyLimit::max(64 * 1024)))
         .routes(routes!(list_record_ids).layer(DefaultBodyLimit::max(64 * 1024)))
+        .routes(routes!(find_in_records).layer(DefaultBodyLimit::max(64 * 1024)))
         .routes(routes!(read_records))
         .routes(routes!(record_history))
         .routes(routes!(describe_fields))
@@ -209,6 +210,43 @@ async fn list_record_ids(
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         input.workspace = input.workspace.at(&workspace_id)?;
         let found = list::ids(&database, kinds, &input, token).await?;
+        readable(&headers)?;
+        Ok::<_, Failure>(Json(found))
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+/// Finds the cells of a table that say something, in the order of the list. `search` says what
+/// and `shown` which fields the table has.
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/records/hits",
+    params(("workspace_id" = String, Path)),
+    operation_id = "findInRecords",
+    tag = "records",
+    request_body = ListRecords,
+    responses(
+        (status = 200, description = "Up to 10,000 records with such a cell.", body = Hits),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "The page is from an earlier version of the server. Load it again.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+async fn find_in_records(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<Database>,
+    Extension(kinds): Extension<Kinds>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, mut input) = request::<ListRecords>(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        input.workspace = input.workspace.at(&workspace_id)?;
+        let found = list::hits(&database, kinds, &input, token).await?;
         readable(&headers)?;
         Ok::<_, Failure>(Json(found))
     }

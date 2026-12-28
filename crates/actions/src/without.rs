@@ -59,6 +59,11 @@ pub const WITHOUT: &[(&str, &str)] = &[
          scrolls. `record list` goes through the same list.",
     ),
     (
+        "findInRecords",
+        "It says where on a table a text stands, for whoever looks at one. `record list --search` \
+         finds the records.",
+    ),
+    (
         "findSimilar",
         "`record add` asks it about what it added, and `record show` and others find a record by its \
          name with it, so nobody has to think of it.",

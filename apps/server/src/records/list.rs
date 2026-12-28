@@ -34,6 +34,11 @@ pub(crate) struct ListRecords {
     #[serde(default)]
     #[schema(max_length = 200)]
     search: Option<String>,
+    /// The fields that a table shows, `name` among them. The search then also finds what one of
+    /// them says there, such as a status or the name of an owner.
+    #[serde(default)]
+    #[schema(max_items = 100)]
+    shown: Vec<String>,
     /// By name if nothing is said, and in the trash the last one first.
     #[serde(default)]
     sort: Option<Sort>,
@@ -80,6 +85,31 @@ pub(crate) struct OnlyIds {
     next: Option<String>,
     /// As in the list of whole records.
     depends_on: Vec<&'static str>,
+}
+
+/// Where a table says what somebody looks for.
+#[derive(Serialize, ToSchema)]
+#[schema(as = RecordHits)]
+pub(crate) struct Hits {
+    revision: i64,
+    mark: String,
+    /// How many cells say it in the whole list.
+    count: i64,
+    /// Up to 10,000 records with such a cell, in the order of the list.
+    hits: Vec<OneHit>,
+    /// Where to go on. None after the last one.
+    next: Option<String>,
+    /// As in the list of whole records.
+    depends_on: Vec<&'static str>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(as = RecordHit)]
+pub(crate) struct OneHit {
+    #[schema(value_type = String)]
+    id: Uuid,
+    /// The places in `shown` of the fields that say it, from 0.
+    fields: Vec<i32>,
 }
 
 /// A record as it is saved. Beside these it has the fields of its kind that say something. One that
@@ -312,6 +342,7 @@ impl ListRecords {
     fn asked(&self) -> Asked<'_> {
         Asked {
             search: self.search.as_deref(),
+            shown: &self.shown,
             sort: self.sort.as_ref(),
             conditions: &self.conditions,
             trash: self.trash,
@@ -378,6 +409,39 @@ pub(super) async fn ids(
         .await?;
     Ok(OnlyIds {
         ids: listed.rows,
+        next: next(listed.next.as_ref())?,
+        depends_on: query.depends_on(),
+        revision: reading.revision,
+        mark: std::mem::take(&mut reading.mark),
+    })
+}
+
+/// The list is the one without the search, which only says what to look for in it.
+pub(super) async fn hits(
+    db: &Database,
+    kinds: Kinds,
+    input: &ListRecords,
+    token: &str,
+) -> Result<Hits, Failure> {
+    let mut wanted = Wanted::open(db, kinds, input, token).await?;
+    let Wanted {
+        kind,
+        reading,
+        shape,
+        from,
+    } = &mut wanted;
+    let (workspace, fields) = (reading.workspace, shape.of(*kind));
+    let query = Query::read(reading.write.db(), *kind, fields, input.asked()).await?;
+    let (listed, count) = query
+        .hits(reading.write.db(), workspace, from.as_ref(), MOST_IDS)
+        .await?;
+    let hits = listed.rows.into_iter().map(|hit| OneHit {
+        id: hit.id,
+        fields: hit.fits,
+    });
+    Ok(Hits {
+        count,
+        hits: hits.collect(),
         next: next(listed.next.as_ref())?,
         depends_on: query.depends_on(),
         revision: reading.revision,

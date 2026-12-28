@@ -315,3 +315,62 @@ async fn a_long_run_is_undone_in_parts_and_a_new_one_begins() {
     assert_eq!(history["entries"].as_array().unwrap().len(), 2, "{history}");
     assert_eq!(history["linked"][0]["id"], *id);
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_address_that_was_lost_in_the_trash_is_nothing_to_take_back() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let nora = contact(json!({ "first_name": "Nora", "companies": [] }));
+    let id = &office.save(owner, json!([nora])).await["records"][0]["id"];
+    let more = json!([{ "field": "emails", "want": "nora@lind.example" }]);
+    let added = &office.save(owner, json!([edit(id, more)])).await["mark"];
+    let moved = |trash: bool| json!([{ "kind": "contact", "id": id, "trash": trash }]);
+    office.save(owner, moved(true)).await;
+    let omar =
+        contact(json!({ "first_name": "Omar", "emails": ["nora@lind.example"], "companies": [] }));
+    let omar = &office.save(owner, json!([omar])).await["records"][0]["id"];
+    let back = &office.save(owner, moved(false)).await;
+    assert_eq!(back["records"][0]["taken"][0]["has"]["id"], *omar);
+
+    // It wanted to add the address, which nobody has to take away any more.
+    let undone = undo(&office, owner, added).await;
+    assert_eq!(
+        [&undone["records"], &undone["stayed_count"]],
+        [0, 0],
+        "{undone}"
+    );
+    let omar = office.read(owner, omar.as_str().unwrap()).await;
+    assert_eq!(omar["emails"], json!(["nora@lind.example"]));
+
+    // Undoing the return is another deletion, and undoing that another return.
+    let undone = undo(&office, owner, &back["mark"]).await;
+    undo(&office, owner, &undone["undo"]).await;
+    let told = office.history(owner, id.as_str().unwrap()).await;
+    let what: Vec<_> = told.iter().rev().map(|one| &one["what"]).collect();
+    assert_eq!(
+        what,
+        [
+            "added", "edited", "deleted", "restored", "deleted", "restored"
+        ]
+    );
+    // Each version is what it was then. In the trash it remembers the address again.
+    for (version, addresses, trashed) in [
+        (1, 0, false),
+        (2, 1, false),
+        (3, 1, true),
+        (4, 0, false),
+        (5, 1, true),
+        (6, 0, false),
+    ] {
+        let asked = json!({ "ids": [id], "version": version });
+        let then = office.ok(owner, "records/read", asked).await["records"][0].clone();
+        let emails = then["emails"].as_array().map_or(0, Vec::len);
+        assert_eq!(
+            (emails, then["trashed_at"].is_string()),
+            (addresses, trashed),
+            "{version}"
+        );
+        assert_eq!(then["version"], version);
+    }
+}

@@ -267,6 +267,33 @@ async fn a_record_comes_back_without_what_somebody_else_has_now() {
     assert_eq!(twice["revision"], Value::Null);
 }
 
+/// Whoever is in the trash never takes the place of somebody who is not.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn look_alikes_outside_the_trash_come_first() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let same = |name: &str| {
+        json!({ "kind": "contact", "add": { "first_name": name,
+        "phones": ["+420 777 123 456"], "companies": [] } })
+    };
+    let many = office.save(owner, json!(vec![same("Nora"); 7])).await;
+    let many = many["records"].as_array().unwrap().iter();
+    let gone: Vec<_> = many.map(|one| trash("contact", &one["id"])).collect();
+    office.save(owner, json!(gone)).await;
+    // They have less in common, and are still first.
+    let there = office.save(owner, json!([same("Omar"), same("Mia")])).await;
+    let there: Vec<_> = [0, 1].map(|at| &there["records"][at]["id"]).into();
+    let draft = json!({ "draft": { "kind": "contact", "add": same("Nora")["add"] } });
+    let similar = office.ok(owner, "records/similar", draft).await;
+    let records = similar["similar"][0]["records"].as_array().unwrap();
+    assert_eq!(records.len(), 5);
+    let first: Vec<_> = records[..2].iter().map(|one| &one["id"]).collect();
+    assert!(there.iter().all(|id| first.contains(id)), "{similar}");
+    let trashed = records.iter().filter(|one| one["trashed_at"].is_string());
+    assert_eq!(trashed.count(), 3);
+}
+
 /// Every table in the database that has this word somewhere.
 #[expect(
     clippy::disallowed_methods,

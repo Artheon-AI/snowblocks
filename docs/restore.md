@@ -73,7 +73,7 @@ A copied data directory only starts with the same major version of PostgreSQL th
 Somebody who was erased after the copy was made is back with everything about them, and nobody is told. If you still have the database you replaced, it knows their IDs and nothing else about them. Ask it with the time of the copy:
 
 ```sql
-SELECT w.name AS workspace, r.kind, r.record_id FROM changed_records r
+SELECT w.name AS workspace, w.id AS workspace_id, r.kind, r.record_id FROM changed_records r
 JOIN record_changes c ON c.workspace_id = r.workspace_id AND c.revision = r.revision
 JOIN workspaces w ON w.id = r.workspace_id
 WHERE r.what = 'erased' AND c.at > 'TIME_OF_THE_COPY'
@@ -87,7 +87,7 @@ snowblocks record remove ID -w WORKSPACE
 snowblocks record erase ID -w WORKSPACE
 ```
 
-Both take up to 500 IDs. The second one asks for the name first, or for several for their number, such as `2 records`. A script gives it with `--confirm`. If one ID is answered with `no_record`, nothing is done with the others either. That record was added after the copy was made and is not in it, so leave it out. Without the old database, only the people who asked for it know whom to erase. Every other copy that you keep has them too, until you delete it.
+`WORKSPACE` is the name or the ID, and two workspaces can have the same name. Both commands take up to 500 IDs. The second one asks for the name first, or for several for their number, such as `2 records`. A script gives it with `--confirm`. If one ID is answered with `no_record`, nothing is done with the others either. That record was added after the copy was made and is not in it, so leave it out. Without the old database, only the people who asked for it know whom to erase. Every other copy that you keep has them too, until you delete it.
 
 ## Open the database while Snowblocks is stopped
 

@@ -47,7 +47,7 @@ The people and companies a workspace knows. People change them in the table of t
 - **Names instead of IDs:** options, people and companies. A name that fits twice or not at all changes nothing, and the answer says which there are.
 - **The status of a contact** is that of its main company, and is changed there.
 - **The list** in a terminal and for an agent is by name, 50 at a time, with the number of all. It can have another order, up to 20 conditions that all have to fit, and a search. The search finds names, addresses, phones, websites and the company, with and without accents. Empty values come last in both directions.
-- **A condition** is a field, an operator and a value, such as `owner is not nora`. That one also finds those without an owner. One that cannot be read is refused with what would fit, and nothing is listed.
+- **A condition** is a field, an operator and a value, such as `owner is not nora`. That one also finds those without an owner. Nobody can name somebody who left the workspace. One that cannot be read is refused with what would fit, and nothing is listed.
 - **A record is found** by its ID, the link of its page, its name, an email address, a domain or a number, for `record show`, `record history` and `record edit`. A name that fits several is refused with the ID and the address of each. Deleting, bringing back and erasing take IDs only.
 - **The answer to an agent about one record** has the link of its page.
 - **The history** tells who changed what and when, with the agent and its run if an agent did it. It is about one record, one run or the whole CRM, 25 changes at a time, and says which changes were taken back. Among everything a run is there once, with its last change and how many it made.
@@ -82,7 +82,7 @@ The people and companies a workspace knows. People change them in the table of t
 
 | Do | With |
 | --- | --- |
-| Find a cell | `[id="cell-<ID of the record>-<column>"]`, such as `-name` or `-main_email`. The table has the role `grid` and the name **Contacts** or **Companies** |
+| Find a cell | `[id="cell-<ID of the record>-<column>"]`, such as `-name`, `-main_email` or `-companies#` for the job title. The table has the role `grid` and the name **Contacts** or **Companies** |
 | Move | The arrow keys, Tab, Home, End, Page Up and Page Down, once a cell is selected. ⌘ or Ctrl with an arrow goes to the end. After Esc, Tab goes to the headings and then out of the table |
 | Change a cell | Double-click, Enter or F2 to go on with what is there. Typing replaces it, but not in the name |
 | Empty a cell | Backspace or Delete |

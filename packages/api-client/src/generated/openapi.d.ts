@@ -2680,7 +2680,7 @@ export interface components {
              */
             count: number;
             /** @description The first of them. */
-            records: components["schemas"]["ChangedRecord"][];
+            records: components["schemas"]["TouchedRecord"][];
         };
         RecordsRefused: {
             error: components["schemas"]["RefusedBecause"];
@@ -2985,6 +2985,12 @@ export interface components {
             expires_at: string;
             /** @description The terminal says so, and nobody checked it. */
             name: string;
+        };
+        TouchedRecord: {
+            id: string;
+            kind: string;
+            /** @description As in the history of a record. */
+            what: string;
         };
         TransferOwnership: {
             /** @description The role shown when the person chose them. */

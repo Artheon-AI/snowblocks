@@ -15,7 +15,7 @@ import { Place } from "./place";
 import { isTrashed, useSource, wordsOf } from "./source";
 
 /** What one of several is called. */
-const nameOf: Partial<Record<FieldType["type"], string>> = {
+export const oneOf: Partial<Record<FieldType["type"], string>> = {
   ...{ email: "email address", phone: "phone number", domain: "domain", link: "company" },
 };
 
@@ -60,7 +60,7 @@ export function Others({ at }: { at: At }) {
   const own = useRef<HTMLDivElement>(null);
   const add = useRef<HTMLButtonElement>(null);
   if (!of || !seen) return null;
-  const what = nameOf[is.type] ?? "value";
+  const what = oneOf[is.type] ?? "value";
   const field = records.fields(at.kind)!.find(({ field }) => field === of)!;
   const all = textsOf(seen, of);
   const back = () => (add.current ?? own.current)?.focus({ preventScroll: true });
@@ -142,7 +142,7 @@ function One({
     };
   }, []);
   return (
-    <div ref={line} data-text={cell.text} className="relative min-w-0 pr-9">
+    <div ref={line} data-text={cell.text} className="relative min-w-0">
       <Place at={at} label={words} />
       {isLink && isSettled && (canEdit || title) && (
         <div className="text-text-2">
@@ -156,7 +156,7 @@ function One({
       <Menu.Root>
         <Menu.Trigger
           aria-label={`More for ${words}`}
-          className="absolute top-[calc(var(--row-h)/2)] right-0 grid size-(--ctl-sm) -translate-y-1/2 place-items-center rounded-md text-icon hover:bg-(--wash-on) hover:text-foreground max-sm:top-5.5 max-sm:size-11"
+          className="absolute top-[calc(var(--row-h)/2)] -right-9 grid size-(--ctl-sm) -translate-y-1/2 place-items-center rounded-md text-icon hover:bg-(--wash-on) hover:text-foreground max-sm:top-5.5 max-sm:-right-10 max-sm:size-11"
         >
           <MoreHorizontal aria-hidden className="size-4" />
         </Menu.Trigger>

@@ -27,7 +27,7 @@ const listOf = (record: RecordData, field: string) =>
   (valueOf(record, field) as unknown[] | null) ?? [];
 
 /** A value as somebody types or chooses it. Of a link it is the ID. */
-const textOf = (value: unknown): string => {
+export const textOf = (value: unknown): string => {
   if (value == null) return "";
   return typeof value === "object" ? (value as Link).id : String(value as string);
 };
@@ -46,7 +46,8 @@ function keyOf({ type }: FieldType, text: string) {
 }
 const isSame = (is: FieldType, one: string, other: string) => keyOf(is, one) === keyOf(is, other);
 
-const titleOf = (value: unknown) => (value as Link | null)?.job_title ?? null;
+/** What somebody is at the record that a link leads to. */
+export const titleOf = (value: unknown) => (value as Link | null)?.job_title ?? null;
 const isEqual = (one: unknown, other: unknown) =>
   textOf(one) === textOf(other) &&
   (typeof one !== "object" || typeof other !== "object" || titleOf(one) === titleOf(other));

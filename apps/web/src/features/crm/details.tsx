@@ -35,7 +35,7 @@ export function Details({ kind, id, fields }: { kind: RecordKind; id: string; fi
   const shown = all ? own : own.filter((one) => !empty.includes(one));
   return (
     <section aria-label="Details" className="flex min-w-0 flex-col gap-1">
-      <h3 className="flex h-6 items-center font-semibold">Details</h3>
+      <h3 className="flex h-6 items-center font-semibold max-md:sr-only">Details</h3>
       <dl className="-mr-2 flex flex-col gap-px">
         {shown.map(({ field }) => {
           const at = { kind, id, column: field };

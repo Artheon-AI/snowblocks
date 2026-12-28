@@ -16,7 +16,10 @@ export function StatusLine({ at }: { at: At }) {
   const company = useShown(records.column(main)!.is, useCell(records, main).text);
   if (!company) return <FieldLine at={at} />;
   return (
-    <Line label={records.column(at)!.label}>
+    <Line
+      label={records.column(at)!.label}
+      about={{ kind: companies.name, id: company, column: "status" }}
+    >
       <StatusOf company={company} />
       <p className="px-2 pb-1 text-text-2">
         This is the status of <RecordLink kind="company" id={company} className="wrap-anywhere" />.

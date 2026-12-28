@@ -111,7 +111,7 @@ struct Save {
 }
 
 #[derive(Serialize, ToSchema)]
-#[schema(as = ChangedRecord)]
+#[schema(as = TouchedRecord)]
 struct Touched {
     kind: String,
     #[schema(value_type = String)]

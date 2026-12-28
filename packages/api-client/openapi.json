@@ -10581,7 +10581,7 @@
               "records": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/ChangedRecord"
+                  "$ref": "#/components/schemas/TouchedRecord"
                 },
                 "description": "The first of them."
               }
@@ -11489,6 +11489,26 @@
           "name": {
             "type": "string",
             "description": "The terminal says so, and nobody checked it."
+          }
+        }
+      },
+      "TouchedRecord": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "what"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string",
+            "description": "As in the history of a record."
           }
         }
       },

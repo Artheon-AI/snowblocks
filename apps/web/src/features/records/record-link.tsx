@@ -9,6 +9,8 @@ import { useSource, type Opening } from "./source";
 export function NameOf({ id, className }: { id: string; className?: string }) {
   const { records } = useSource();
   const name = useOf(records, id, () => records.called(id));
+  const isMissing = useOf(records, id, () => records.isMissing(id));
+  if (isMissing) return <span className={className}>Erased</span>;
   if (name === undefined)
     return <span aria-label="Loading…" className="skeleton h-3 w-24 rounded-xs" />;
   return <span className={className}>{name}</span>;

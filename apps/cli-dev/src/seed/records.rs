@@ -81,6 +81,7 @@ pub(super) async fn fill(seed: &Seed<'_>, agent: &Agent) -> Result<(), Outcome> 
     let twice = id()?;
     let jiri = json!({
         "first_name": "Jirka", "last_name": "Dvořák", "emails": ["jirka@dvorak.example"],
+        "companies": [],
     });
     save(seed, "felix", TIDEWELL, vec![contact(&twice, &jiri)]).await?;
     save(seed, "felix", TIDEWELL, vec![deleted(&twice)]).await?;

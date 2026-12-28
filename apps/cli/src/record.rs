@@ -571,7 +571,13 @@ fn history(answer: &Value, here: &Here) -> Text {
     let mut history = Text::title("History", "the newest first");
     for one in entries {
         let what = match text(&one["entry"]) {
-            "change" => format!("{} it, version {}", did(text(&one["what"])), one["version"]),
+            "change" => {
+                let did = match text(&one["what"]) {
+                    "restored" => "brought it back".to_owned(),
+                    what => format!("{} it", did(what)),
+                };
+                format!("{did}, version {}", one["version"])
+            }
             "save" => saved(one),
             _ => continue,
         };

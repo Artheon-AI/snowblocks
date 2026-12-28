@@ -15,11 +15,16 @@ The people and companies a workspace knows. People change them in the table of t
 - **Look-alikes** are added, and the answer lists them under `similar` with the reason, `name` or `phone`.
 - **Editing** says what it replaced. Different fields merge, and so do different addresses of one contact. The same field, changed since the version that somebody read, is refused with both values, and nothing of that edit is saved.
 - **Removing the main address** makes the next one the main one in the same change.
-- **Deleting** moves up to 500 records to the trash as one change. They are in no list then, nobody is like them, and others can have their addresses. Whoever has the ID still sees everything they had, and nothing changes them there. A contact keeps the link to a deleted company, and neither shows it nor its status.
+- **Deleting** moves up to 500 records to the trash as one change. They are in no list then but that of the trash, and others can have their addresses. Whoever has the ID still sees everything they had, and nothing changes them there. A contact keeps the link to a deleted company, and neither shows it nor its status.
+- **The trash** has a list of its own, with the last one first. A look-alike in it is named too, after the others and with `trashed_at`.
+- **Bringing back** gives a record everything it had. An address that somebody else has now stays with them, and the answer names it under `taken`.
+- **Undoing** takes back one change, or a whole run from the newest change on. A field goes back only if nobody changed it since. The answer names what stayed under `stayed`, with the reason. An undo has an ID and can be undone.
+- **A long run** goes back in parts. The command repeats until `left` is 0, and an agent calls the tool again as `next` says. Whoever stops it goes on with `--undo` and the ID of the undo.
+- **Erasing** removes a record in the trash for good, with all that the history says about it. Only the Owner and Admins can, and no agent. The server does it by itself after 30 days, once an hour.
 - **Names instead of IDs:** options, people and companies. A name that fits twice or not at all changes nothing, and the answer says which there are.
 - **The status of a contact** is that of its main company, and is changed there.
 - **The list** is by name, 50 at a time, with the number of all.
-- **The history** tells who changed what and when, with the agent and its run if an agent did it.
+- **The history** tells who changed what and when, with the agent and its run if an agent did it. It is about one record, one run or the whole CRM, and says which changes were taken back.
 - **The settings of the CRM** have one switch, **Create the company of a new contact**. Everyone sees it, and the Owner and Admins change it.
 - **Roles:** every member reads. The Owner, Admins and Editors change.
 - **Following:** a request that waits for changes hears of a changed record by its kind and ID.
@@ -37,6 +42,9 @@ The people and companies a workspace knows. People change them in the table of t
 | `record add` | `record_add` |
 | `record edit` | `record_edit` |
 | `record remove` | `record_remove` |
+| `record restore` | `record_restore` |
+| `record undo` | `record_undo` |
+| `record erase` | None. Only a person erases |
 | `record history` | `record_history` |
 | `record fields` | `record_fields` |
 | `crm show` | `crm_show` |
@@ -44,7 +52,7 @@ The people and companies a workspace knows. People change them in the table of t
 
 ## Driving the table
 
-`just fresh` puts five contacts and four companies into Tidewell, and two of each into Oatfield Bakery. Nora added those in Tidewell. Félix and the agent of Nora changed some, so the history of Zoë Lindgren has all three.
+`just fresh` puts five contacts and four companies into Tidewell, and two of each into Oatfield Bakery. A sixth contact, Jirka Dvořák, is in the trash. Nora added those in Tidewell. Félix and the agent of Nora changed some, so the history of Zoë Lindgren has all three.
 
 | Do | With |
 | --- | --- |
@@ -127,7 +135,22 @@ just snowblocks record edit "$ID" name="Ida Holm" -w Tidewell --as nora
 just snowblocks record add contact name="Ida Falk" emails=ida@storm.example -w Tidewell --as nora
 ```
 
-Mia is refused with `forbidden`. After Nora deleted it, Mia still sees the contact with all it had and `trashed_at`. The edit is refused with the reason `trashed`, and the new contact gets the address.
+Mia is refused with `forbidden`. After Nora deleted it, Mia still sees the contact with all it had and `trashed_at`. The edit is refused with the reason `trashed`, and the new contact gets the address. It has the deleted one under `similar`.
+
+```sh
+just snowblocks record list contact --trash -w Tidewell --as mia
+just snowblocks record restore "$ID" -w Tidewell --as felix
+CHANGE=$(just snowblocks record history "$ID" -w Tidewell --as mia | jq -r '.entries[0].id')
+just snowblocks record undo "$CHANGE" -w Tidewell --as nora
+just snowblocks record erase "$ID" --confirm "Ida Storm" -w Tidewell --as felix
+just snowblocks record erase "$ID" --confirm "Ida Storm" -w Tidewell --as nora
+just snowblocks record show "$ID" -w Tidewell --as mia
+just snowblocks record history "$ID" -w Tidewell --as mia
+```
+
+The trash has Ida first and then Jirka. Ida comes back without `ida@storm.example`, and `taken` names the new contact. The undo puts Ida into the trash again. Félix is an Editor and may not erase. Nora may, and in a terminal without `--confirm` the command asks for the name. After that `no_record` is the answer for the ID, and the history still says who changed it and when, with no value in it.
+
+For a run, sign a terminal in as [Command line](command-line.md) says and let an agent change a few records there. `record history` without an ID has the `run`, and `record undo RUN` takes all of it back. Press Ctrl-C in between, and `record history` has the run of the undo for `--undo`.
 
 `just journey agent-tools` runs an agent beside a person. To see an agent in the history, connect one as [Agents](agents.md) shows, or let it use a terminal that is [signed in](command-line.md). Ask for two changes: both entries have its name and the same `run`.
 

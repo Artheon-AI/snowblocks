@@ -2685,7 +2685,10 @@ export interface components {
             count: number;
             /** @description As in the list of whole records. */
             depends_on: string[];
-            /** @description Up to 10,000 records with such a cell, in the order of the list. */
+            /**
+             * @description The first 1,000 records with such a cell, in the order of the list, and up to 10,000 behind
+             *     a cursor.
+             */
             hits: components["schemas"]["RecordHit"][];
             mark: string;
             /** @description Where to go on. None after the last one. */

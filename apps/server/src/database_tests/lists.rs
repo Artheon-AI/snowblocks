@@ -752,6 +752,7 @@ async fn a_table_says_in_which_cells_something_stands() {
             ],
         ),
         (year, vec![]),
+        ("owner", vec![one(ada, json!([8])), one(bo, json!([8]))]),
     ] {
         assert_eq!(hits(search, json!({})).await, found, "{search}");
     }

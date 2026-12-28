@@ -39,6 +39,12 @@ const AT_MAIN_COMPANY: Says = Says {
     joins: &[MAIN],
     sql: "m.id IN (SELECT k.id FROM companies k
         WHERE k.workspace_id = $1 AND k.search LIKE ? AND fold(k.name) LIKE ?)",
+    word: None,
+    ids: Some(
+        "SELECT v.contact_id FROM companies k JOIN contact_companies v
+            ON v.workspace_id = k.workspace_id AND v.company_id = k.id
+        WHERE k.workspace_id = $1 AND k.search LIKE ?",
+    ),
 };
 /// The key of an address is what somebody wrote in small letters, unless its domain has others than
 /// those from a to z.
@@ -47,16 +53,32 @@ const MAIN_EMAIL: Says = Says {
     sql: "r.search LIKE ? AND CASE WHEN r.main_email LIKE '%xn--%' THEN (SELECT fold(v.written)
             FROM identities v WHERE v.workspace_id = r.workspace_id AND v.contact_id = r.id
             AND v.type = 'email' AND v.key = r.main_email)
-        ELSE fold(r.main_email) END LIKE ?",
+        ELSE r.main_email END LIKE ?",
+    word: Some(
+        "CASE WHEN r.main_email LIKE '%xn--%' THEN (SELECT fold(v.written)
+            FROM identities v WHERE v.workspace_id = r.workspace_id AND v.contact_id = r.id
+            AND v.type = 'email' AND v.key = r.main_email)
+        ELSE r.main_email END LIKE ?",
+    ),
+    ids: None,
 };
-/// Whoever has no name is called by their address.
+/// Whoever has no name is called by their address. `alike` is the name as `fold` makes it, with
+/// spaces for everything between its letters and digits.
 const CALLED: Says = Says {
     joins: &[],
     sql: "r.search LIKE ? AND CASE WHEN r.name IS NOT NULL THEN fold(r.name)
         WHEN r.main_email LIKE '%xn--%' THEN (SELECT fold(v.written)
             FROM identities v WHERE v.workspace_id = r.workspace_id AND v.contact_id = r.id
             AND v.type = 'email' AND v.key = r.main_email)
-        ELSE fold(r.main_email) END LIKE ?",
+        ELSE r.main_email END LIKE ?",
+    word: Some(
+        "CASE WHEN r.name IS NOT NULL THEN r.alike
+        WHEN r.main_email LIKE '%xn--%' THEN (SELECT fold(v.written)
+            FROM identities v WHERE v.workspace_id = r.workspace_id AND v.contact_id = r.id
+            AND v.type = 'email' AND v.key = r.main_email)
+        ELSE r.main_email END LIKE ?",
+    ),
+    ids: None,
 };
 /// Whoever has a company has its status.
 const SHOWN_STATUS: Elsewhere = Elsewhere {
@@ -84,7 +106,14 @@ const AT_COMPANY: &[Description] =
                 joins: &[MAIN],
                 // PostgreSQL works out the titles once. It takes long for a row without a company.
                 sql: "m.id IS NOT NULL AND (r.id, m.id) IN (SELECT v.contact_id, v.company_id
-                    FROM contact_companies v WHERE v.workspace_id = $1 AND fold(v.job_title) LIKE ?)",
+                    FROM contact_companies v WHERE v.workspace_id = $1
+                        AND v.job_title IS NOT NULL AND fold(v.job_title) LIKE ?)",
+                word: None,
+                ids: Some(
+                    "SELECT v.contact_id FROM contact_companies v
+                    WHERE v.workspace_id = $1 AND v.job_title IS NOT NULL
+                        AND fold(v.job_title) LIKE ?",
+                ),
             }),
     ];
 

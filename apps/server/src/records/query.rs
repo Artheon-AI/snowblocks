@@ -233,6 +233,11 @@ struct Word {
     indexed: bool,
 }
 
+fn is_indexed(text: &str) -> bool {
+    let mut parts = text.split(|letter: char| !letter.is_ascii_alphanumeric());
+    parts.any(|part| part.len() >= 3)
+}
+
 /// The digits of a number that has no letters, as the key of a phone has them.
 fn digits(word: &str) -> Option<String> {
     if word.chars().any(char::is_alphabetic) {
@@ -258,12 +263,8 @@ impl Word {
             .unwrap_or(site);
         let mut ways = vec![site.to_owned()];
         ways.extend(digits(word).filter(|digits| digits != site));
-        let long = |way: &String| {
-            let mut parts = way.split(|letter: char| !letter.is_ascii_alphanumeric());
-            parts.any(|part| part.len() >= 3)
-        };
         Self {
-            indexed: ways.iter().all(long),
+            indexed: ways.iter().all(|way| is_indexed(way)),
             ways,
         }
     }
@@ -370,13 +371,9 @@ impl Statement {
         let Cell { field, is, says } = cell;
         let text = &*seen.text;
         if let Some(says) = says {
-            for (at, piece) in says.sql.split('?').enumerate() {
-                if at > 0 {
-                    self.bind(anywhere(text));
-                }
-                self.sql(piece);
-            }
-            return Ok(self);
+            let is_word = text.bytes().all(|one| one.is_ascii_alphanumeric());
+            let short = says.word.filter(|_| is_word);
+            return Ok(self.finds(short.unwrap_or(says.sql), text));
         }
         let own = matches!(field.stored, Stored::Own);
         match is {
@@ -388,31 +385,14 @@ impl Statement {
                     self.sql("false");
                 }
             },
-            Type::Choice { options, .. } => {
-                let names: Vec<_> = options.iter().map(|one| one.name.clone()).collect();
-                let ids = options.iter().map(|one| one.id);
-                self.value(field)?.sql(" IN (SELECT o.id FROM unnest(");
-                if own {
-                    self.bind(ids.map(|id| id.to_string()).collect::<Vec<_>>());
-                } else {
-                    self.bind(ids.collect::<Vec<_>>());
+            Type::Choice { .. } | Type::Person => match &seen.named(is)[..] {
+                [] => {
+                    self.sql("false");
                 }
-                self.sql(", ").bind(names);
-                self.sql(") o (id, name) WHERE fold(o.name) LIKE ")
-                    .bind(anywhere(text))
-                    .sql(")");
-            }
-            Type::Person => {
-                self.value(field)?;
-                self.sql(if own {
-                    " IN (SELECT a.id::text"
-                } else {
-                    " IN (SELECT a.id"
-                });
-                self.sql(" FROM accounts a WHERE fold(a.name) LIKE ")
-                    .bind(anywhere(text))
-                    .sql(")");
-            }
+                ids => {
+                    self.value(field)?.one_of(field, ids);
+                }
+            },
             Type::Count | Type::Number => {
                 let number = text.replace(',', "");
                 if number.is_empty() {
@@ -460,6 +440,17 @@ impl Statement {
         Ok(self)
     }
 
+    /// This piece, with the pattern that finds the text for each `?`.
+    fn finds(&mut self, piece: &'static str, text: &str) -> &mut Self {
+        for (at, piece) in piece.split('?').enumerate() {
+            if at > 0 {
+                self.bind(anywhere(text));
+            }
+            self.sql(piece);
+        }
+        self
+    }
+
     /// Whether the value of a field has the text in it.
     fn within(
         &mut self,
@@ -471,11 +462,19 @@ impl Statement {
         if searched {
             self.sql("r.search LIKE ").bind(anywhere(text)).sql(" AND ");
         }
-        self.sql("fold(");
-        self.value(field)?
-            .sql(") LIKE ")
-            .bind(anywhere(text))
-            .sql(")");
+        if matches!(field.stored, Stored::Column) {
+            // As `fold` does it. PostgreSQL calls that for each text with an accent, which takes
+            // four times as long.
+            self.sql("CASE WHEN octet_length(").value(field)?;
+            self.sql(") = length(").value(field)?;
+            self.sql(") THEN lower(").value(field)?;
+            self.sql(" COLLATE \"C\") ELSE lower(unaccent('unaccent', ")
+                .value(field)?;
+            self.sql(") COLLATE neutral) COLLATE \"C\" END");
+        } else {
+            self.sql("fold(").value(field)?.sql(")");
+        }
+        self.sql(" LIKE ").bind(anywhere(text)).sql(")");
         Ok(self)
     }
 
@@ -562,6 +561,9 @@ struct Seen<'a> {
     text: String,
     /// Only if a cell with a day can say it.
     now: Option<Now>,
+    /// The people and the options that are called so.
+    people: Vec<Uuid>,
+    options: Vec<Uuid>,
 }
 
 impl<'a> Seen<'a> {
@@ -581,11 +583,55 @@ impl<'a> Seen<'a> {
         } else {
             None
         };
+        let people = if cells.iter().any(|cell| matches!(cell.is, Type::Person)) {
+            sqlx::query_scalar!(
+                "SELECT a.id FROM accounts a WHERE fold(a.name) LIKE $1",
+                anywhere(text)
+            )
+            .fetch_all(&mut *db)
+            .await?
+        } else {
+            Vec::new()
+        };
+        let options = cells.iter().filter_map(|cell| match cell.is {
+            Type::Choice { options, .. } => Some(options),
+            _ => None,
+        });
+        let (ids, names): (Vec<_>, Vec<_>) = options
+            .flat_map(|all| all.iter().map(|one| (one.id, one.name.clone())))
+            .unzip();
+        let options = if ids.is_empty() {
+            Vec::new()
+        } else {
+            sqlx::query_scalar!(
+                r#"SELECT o.id AS "id!" FROM unnest($1::uuid[], $2::text[]) o (id, name)
+                WHERE fold(o.name) LIKE $3"#,
+                &ids,
+                &names,
+                anywhere(text),
+            )
+            .fetch_all(db)
+            .await?
+        };
         Ok(Some(Self {
             cells,
             text: text.to_owned(),
             now,
+            people,
+            options,
         }))
+    }
+
+    /// Whom or what a cell of this type can name so.
+    fn named(&self, is: &Type) -> Vec<Uuid> {
+        match is {
+            Type::Person => self.people.clone(),
+            Type::Choice { options, .. } => {
+                let ids = options.iter().map(|one| one.id);
+                ids.filter(|id| self.options.contains(id)).collect()
+            }
+            _ => Vec::new(),
+        }
     }
 
     /// How many numbers have a bit for each cell.
@@ -609,6 +655,47 @@ impl Cell<'_> {
             _ => &[],
         }
     }
+
+    /// By what its records are found.
+    fn by(&self, seen: &Seen) -> Finding {
+        if let Some(says) = self.says {
+            return says
+                .ids
+                .map_or_else(|| Finding::Search(seen.text.clone()), Finding::Index);
+        }
+        match self.is {
+            Type::Phone => digits(&seen.text).map_or(Finding::Nothing, Finding::Search),
+            Type::Choice { .. } | Type::Person if seen.named(self.is).is_empty() => {
+                Finding::Nothing
+            }
+            Type::Date | Type::Moment if seen.now.is_none() => Finding::Nothing,
+            Type::Choice { .. }
+            | Type::Person
+            | Type::Count
+            | Type::Number
+            | Type::Date
+            | Type::Moment => Finding::Reading,
+            Type::Profile { .. } | Type::Website
+                if !matches!(self.field.stored, Stored::Own) || is_in_start(&seen.text) =>
+            {
+                Finding::Search(seen.text.clone())
+            }
+            _ if self.field.searched => Finding::Search(seen.text.clone()),
+            _ => Finding::Reading,
+        }
+    }
+}
+
+/// How PostgreSQL finds the records whose cell can have the text.
+enum Finding {
+    /// None of them has it.
+    Nothing,
+    /// `search` has this, for which there is an index.
+    Search(String),
+    /// By a statement with an index of its own.
+    Index(&'static str),
+    /// By looking into each of them.
+    Reading,
 }
 
 /// The day that it is for whoever looks, and where.
@@ -923,6 +1010,7 @@ impl<'a> Query<'a> {
             all.sql(" AND ");
             one.write(&mut all)?;
         }
+        self.narrow(&mut all)?;
         let Some(seen) = &self.seen else {
             for word in &self.words {
                 word.write(&mut all, self.kind);
@@ -946,6 +1034,51 @@ impl<'a> Query<'a> {
         }
         all.sql(")) ");
         Ok(all)
+    }
+
+    /// Only the rows that the indexes find for what somebody looks for in the shown fields, so that
+    /// PostgreSQL works out what the cells say for a few and not for each.
+    fn narrow(&self, all: &mut Statement) -> Result<(), Failure> {
+        let Some(seen) = &self.seen else {
+            return Ok(());
+        };
+        let mut ways: Vec<_> = seen
+            .cells
+            .iter()
+            .map(|cell| (cell, cell.by(seen)))
+            .collect();
+        ways.retain(|(_, by)| !matches!(by, Finding::Nothing));
+        let is_long = |(_, by): &(&Cell, Finding)| match by {
+            Finding::Search(text) => is_indexed(text),
+            _ => is_indexed(&seen.text),
+        };
+        if !ways.iter().all(is_long) {
+            return Ok(());
+        }
+        let table = self.kind.table().name;
+        let read = ways.iter().filter(|(_, by)| matches!(by, Finding::Reading));
+        let read: Vec<_> = read.map(|(cell, _)| *cell).collect();
+        all.sql(" AND (");
+        for cell in read {
+            all.says(cell, seen)?.sql(" OR ");
+        }
+        all.sql("r.id IN (SELECT NULL::uuid");
+        let mut known = BTreeSet::new();
+        for (_, by) in &ways {
+            match by {
+                Finding::Search(text) if known.insert(text.as_str()) => {
+                    all.sql(" UNION ALL SELECT x.id FROM ").sql(table);
+                    all.sql(" x WHERE x.workspace_id = $1 AND x.search LIKE ");
+                    all.bind(anywhere(text));
+                }
+                Finding::Index(ids) if known.insert(ids) => {
+                    all.sql(" UNION ALL ").finds(ids, &seen.text);
+                }
+                _ => {}
+            }
+        }
+        all.sql("))");
+        Ok(())
     }
 
     /// Those of `found` that come after this row, up to a limit, in their order.

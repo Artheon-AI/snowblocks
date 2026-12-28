@@ -17,6 +17,8 @@ use crate::platform::{Database, Failure, WorkspaceContext, Write, digest, id};
 
 const ROWS: i64 = 50;
 const MOST_IDS: i64 = 10_000;
+/// Whoever looks for something mostly sees the first cells. The others come once they go on.
+const FIRST_HITS: i64 = 1000;
 const MOST_READ: usize = 100;
 
 /// Which list, and from where.
@@ -103,7 +105,8 @@ pub(crate) struct Hits {
     mark: String,
     /// How many cells say it in the whole list.
     count: i64,
-    /// Up to 10,000 records with such a cell, in the order of the list.
+    /// The first 1,000 records with such a cell, in the order of the list, and up to 10,000 behind
+    /// a cursor.
     #[serde(rename = "hits")]
     records: Vec<OneHit>,
     /// Where to go on. None after the last one.
@@ -464,8 +467,9 @@ pub(super) async fn hits(
         input.asked(),
     )
     .await?;
+    let limit = if from.is_some() { MOST_IDS } else { FIRST_HITS };
     let (listed, count) = query
-        .hits(reading.write.db(), workspace, from.as_ref(), MOST_IDS)
+        .hits(reading.write.db(), workspace, from.as_ref(), limit)
         .await?;
     let hits = listed.rows.into_iter().map(|hit| OneHit {
         id: hit.id,

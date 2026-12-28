@@ -103,6 +103,10 @@ pub(crate) struct Says {
     pub(crate) joins: &'static [&'static str],
     /// The condition. Each `?` stands for the pattern that finds the text, as `fold` made it.
     pub(crate) sql: &'static str,
+    /// The same for a text of nothing but letters from a to z and digits, if that is shorter.
+    pub(crate) word: Option<&'static str>,
+    /// Finds the IDs of all records that can fit, by an index. Without it `search` has the text.
+    pub(crate) ids: Option<&'static str>,
 }
 
 #[derive(Clone, Copy, Debug)]

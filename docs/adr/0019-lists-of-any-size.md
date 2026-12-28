@@ -18,7 +18,7 @@ We measured on a server with two processors and 100,000 contacts in 20,000 compa
 
 **An order can have several fields**, up to ten. The next one decides between records that are the same by the one before, and the ID comes last.
 
-**A search in a table names the cells that have the text**, and leaves the rows where they are. The answer has their exact number and up to 10,000 records in the order of the list, each with the fields that say it. A page knows only the rows it has read, so it could neither count them nor go to the next one by itself. The same search can also leave out all other rows, as it does for an agent and in a terminal.
+**A search in a table names the cells that have the text**, and leaves the rows where they are. The answer has their exact number and the first 1,000 records in the order of the list, each with the fields that say it. The others follow once somebody goes behind these, 10,000 at a time. A page knows only the rows it has read, so it could neither count them nor go to the next one by itself. The same search can also leave out all other rows, as it does for an agent and in a terminal.
 
 **The first rows come first, and the IDs follow**, up to 10,000 of them. With the IDs a page knows how long the list is and can scroll to any place. It loads the rows it is about to show.
 

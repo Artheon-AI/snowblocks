@@ -73,6 +73,8 @@ const FIELDS: &[Description] = &[
             sql: "r.search LIKE ? AND (SELECT fold(v.written) FROM identities v
                 WHERE v.workspace_id = r.workspace_id AND v.company_id = r.id AND v.type = 'domain'
                 ORDER BY v.key LIMIT 1) LIKE ?",
+            word: None,
+            ids: None,
         }),
     Description::choice("industry", "Industry"),
     Description::new("employees", "Employees", Type::Count),
@@ -85,6 +87,8 @@ const FIELDS: &[Description] = &[
             sql: "r.search LIKE ? AND (SELECT fold(v.written) FROM identities v
                 WHERE v.workspace_id = r.workspace_id AND v.company_id = r.id AND v.type = 'email'
                 ORDER BY v.key LIMIT 1) LIKE ?",
+            word: None,
+            ids: None,
         }),
     Description::new("phones", "Phones", Type::Phone)
         .several(MOST)

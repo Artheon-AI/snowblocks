@@ -34,6 +34,11 @@ pub(crate) enum Type {
         longest: usize,
     },
     Email,
+    Phone,
+    /// A page at LinkedIn whose address begins with one of these, such as `in` for a person.
+    Profile {
+        paths: &'static [&'static str],
+    },
     /// A web domain that identifies whoever has it. Some identify nobody.
     Domain,
     /// The address of a page. Its domain joins the domains of the record.
@@ -110,6 +115,7 @@ impl Description {
     pub(super) fn identity(&self, field: &Field, value: &Value) -> Option<(String, String)> {
         let of = match self.is {
             Type::Email => "email",
+            Type::Profile { .. } => "profile",
             Type::Domain => "domain",
             _ => return None,
         };
@@ -165,6 +171,35 @@ fn email_key(written: &str) -> Option<String> {
     valid_email(&key).then_some(key)
 }
 
+/// How a phone number is compared: by its digits, and `00` is the same as `+`.
+fn phone_key(written: &str) -> Option<String> {
+    let between = |letter: char| letter.is_whitespace() || "+-()./".contains(letter);
+    if !written
+        .chars()
+        .all(|letter| letter.is_ascii_digit() || between(letter))
+    {
+        return None;
+    }
+    let digits: String = written.chars().filter(char::is_ascii_digit).collect();
+    let key = digits.strip_prefix("00").unwrap_or(&digits);
+    (3..=20).contains(&key.len()).then(|| key.to_owned())
+}
+
+/// How the address of a profile is compared: as `in/nora-lind`, whatever country or language it
+/// was opened from.
+fn profile_key(written: &str, paths: &[&str]) -> Option<String> {
+    let page = written.split_once("://").map_or(written, |(_, page)| page);
+    let (host, path) = page.split_once('/')?;
+    let (key, _) = domains::read(written).filter(|_| !host.is_empty())?;
+    if key != "linkedin.com" && !key.ends_with(".linkedin.com") {
+        return None;
+    }
+    let path = path.split(['?', '#']).next()?;
+    let mut parts = path.split('/').filter(|part| !part.is_empty());
+    let (of, who) = (parts.next()?.to_lowercase(), parts.next()?.to_lowercase());
+    paths.contains(&&*of).then(|| format!("{of}/{who}"))
+}
+
 /// The record that a link leads to, and what somebody is there.
 fn link(value: &Value) -> Result<Option<Read>, Invalid> {
     let (to, title) = match value {
@@ -206,6 +241,16 @@ impl Type {
         match self {
             Self::Text { longest } => typed(*longest, |_| Some(String::new())),
             Self::Email => typed(LONGEST_ADDRESS, email_key),
+            Self::Phone => typed(LONGEST_NAME, phone_key),
+            Self::Profile { paths } => {
+                let Some(text) = text(value, LONGEST_ADDRESS)? else {
+                    return Ok(None);
+                };
+                Ok(Some(Read {
+                    key: profile_key(text, paths).ok_or(Invalid)?,
+                    value: text.into(),
+                }))
+            }
             Self::Domain => {
                 let Some(text) = text(value, LONGEST_ADDRESS)? else {
                     return Ok(None);
@@ -348,6 +393,38 @@ mod tests {
             "nora@127.0.0.1",
         ] {
             assert_eq!(read("emails", wrong), Err(Invalid), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_number_and_a_profile_are_the_same_however_they_are_written() {
+        for (written, key) in [
+            ("+420 777 123 456", "420777123456"),
+            ("00420 777-123-456", "420777123456"),
+            ("(777) 123.456", "777123456"),
+            ("112", "112"),
+        ] {
+            assert_eq!(phone_key(written).as_deref(), Some(key), "{written}");
+        }
+        for wrong in ["", "12", "777 123 456 ext. 2", "123456789012345678901"] {
+            assert_eq!(phone_key(wrong), None, "{wrong}");
+        }
+        for written in [
+            "https://www.linkedin.com/in/Nora-Lind/",
+            "linkedin.com/in/nora-lind",
+            "http://cz.linkedin.com/in/nora-lind/en?trk=page",
+        ] {
+            let key = profile_key(written, &["in"]);
+            assert_eq!(key.as_deref(), Some("in/nora-lind"), "{written}");
+        }
+        for wrong in [
+            "nora-lind",
+            "linkedin.com/in/",
+            "linkedin.com/company/lind",
+            "notlinkedin.com/in/nora-lind",
+            "linkedin.com.example/in/nora-lind",
+        ] {
+            assert_eq!(profile_key(wrong, &["in"]), None, "{wrong}");
         }
     }
 

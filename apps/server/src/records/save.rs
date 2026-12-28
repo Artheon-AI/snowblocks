@@ -1251,6 +1251,7 @@ async fn store(
             kind.write(write.db(), workspace, &records).await?;
         }
     }
+    phones(write, workspace, done).await?;
     if found.holders.is_empty() {
         return Ok(());
     }
@@ -1291,6 +1292,48 @@ async fn store(
         &written,
         &names,
         &ids,
+    )
+    .execute(write.db())
+    .await?;
+    Ok(())
+}
+
+/// Write the phone numbers of the records that got or lost one.
+async fn phones(write: &mut Write, workspace: Uuid, done: &[Done]) -> Result<(), Failure> {
+    let (mut touched, mut all) = (Vec::new(), Vec::new());
+    for one in done {
+        let phone = |name: &str| {
+            let of = described(one.kind.fields(), name);
+            of.is_some_and(|of| matches!(of.is, Type::Phone))
+        };
+        let numbers = one.record.fields.iter();
+        let numbers = numbers.filter(|(field, _)| phone(&field.name));
+        let numbers = numbers.map(|(field, written)| {
+            json!({ "kind": one.kind.name(), "record": one.record.id, "key": field.key,
+                "written": written })
+        });
+        if one.is_new {
+            all.extend(numbers);
+        } else if one.replaced.iter().any(|replaced| phone(&replaced.field)) {
+            touched.push(one.record.id);
+            all.extend(numbers);
+        }
+    }
+    if touched.is_empty() && all.is_empty() {
+        return Ok(());
+    }
+    sqlx::query!(
+        "WITH given AS (SELECT * FROM jsonb_to_recordset($3)
+                AS g (kind text, record uuid, key text, written text)),
+            gone AS (DELETE FROM phones p WHERE p.workspace_id = $1 AND p.record_id = ANY($2)
+                AND NOT EXISTS (SELECT FROM given g WHERE g.record = p.record_id AND g.key = p.key))
+        INSERT INTO phones AS p (workspace_id, kind, record_id, key, written)
+        SELECT $1, g.* FROM given g
+        ON CONFLICT (workspace_id, record_id, key) DO UPDATE SET written = excluded.written
+            WHERE p.written <> excluded.written",
+        workspace,
+        &touched,
+        Value::Array(all),
     )
     .execute(write.db())
     .await?;

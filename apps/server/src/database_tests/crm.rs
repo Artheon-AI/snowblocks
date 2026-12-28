@@ -313,3 +313,92 @@ async fn a_contact_works_at_several_companies() {
         .await;
     assert_eq!(list["linked"].as_array().unwrap().len(), 2, "{list}");
 }
+
+/// Two contacts and a company can have one number, and only one of them a profile.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_number_can_be_shared_and_a_profile_cannot() {
+    let office = Office::open().await;
+    let Business { owner, admin, .. } = &office.business;
+    let id = &office
+        .add(
+            owner,
+            json!({
+                "first_name": "Nora", "emails": ["c@x.example", "a@x.example", "b@x.example"],
+                "phones": ["+420 777 123 456", "00420 222 111 000"],
+                "linkedin": "https://www.linkedin.com/in/Nora-Lind",
+            }),
+        )
+        .await;
+    let now = office.read(owner, id).await;
+    assert_eq!(now["main_email"], "c@x.example", "The first one is it");
+    assert_eq!(now["main_phone"], "+420 777 123 456");
+    assert_eq!(
+        now["phones"],
+        json!(["00420 222 111 000", "+420 777 123 456"])
+    );
+
+    // Two people add one each at the same moment, from the same version.
+    let more = |field: &str, want: &str| {
+        edits(
+            "contact",
+            &json!(id),
+            json!([{ "field": field, "want": want }]),
+        )
+    };
+    tokio::join!(
+        office.save(owner, more("emails", "d@x.example")),
+        office.save(admin, more("emails", "e@x.example")),
+    );
+    let emails = office.read(owner, id).await["emails"].clone();
+    assert_eq!(emails.as_array().unwrap().len(), 5, "{emails}");
+
+    // Another way to write it is the same number, and takes the place of the old one.
+    let other = json!([{ "field": "phones", "saw": "+420 777 123 456", "want": "+420777123456" }]);
+    let saved = office
+        .save(owner, edits("contact", &json!(id), other))
+        .await;
+    let main = json!({ "field": "main_phone", "before": "+420 777 123 456",
+        "after": "+420777123456" });
+    assert!(
+        saved["records"][0]["replaced"]
+            .as_array()
+            .unwrap()
+            .contains(&main),
+        "{saved}"
+    );
+    let gone = json!([{ "field": "phones", "saw": "+420777123456" }]);
+    office.save(owner, edits("contact", &json!(id), gone)).await;
+    let now = office.read(owner, id).await;
+    assert_eq!(now["phones"], json!(["00420 222 111 000"]));
+    assert_eq!(now["main_phone"], "00420 222 111 000");
+
+    let same = json!({ "name": "Lind", "phones": ["+420222111000"], "emails": ["info@x.example"],
+        "linkedin": "linkedin.com/company/lind" });
+    office.save(owner, json!([company(same)])).await;
+    let twice = json!([
+        contact(
+            json!({ "phones": ["+420222111000"], "linkedin": "cz.linkedin.com/in/nora-lind/" })
+        ),
+        contact(json!({ "emails": ["INFO@x.example"] })),
+        contact(json!({ "linkedin": "linkedin.com/company/other" })),
+    ]);
+    let problems = office.refused(owner, twice).await;
+    let told: Vec<_> = problems
+        .iter()
+        .map(|one| [&one["reason"], &one["field"], &one["has"]["name"]].map(|one| one.as_str()))
+        .collect();
+    assert_eq!(
+        told,
+        [
+            [Some("taken"), Some("linkedin"), Some("Nora")],
+            [Some("taken"), Some("emails"), Some("Lind")],
+            [Some("invalid"), Some("linkedin"), None],
+        ]
+    );
+    // Whoever gives it up lets somebody else have it.
+    let gone = json!([{ "field": "linkedin", "saw": now["linkedin"] }]);
+    office.save(owner, edits("contact", &json!(id), gone)).await;
+    let free = json!({ "linkedin": "linkedin.com/in/nora-lind" });
+    office.save(owner, json!([contact(free)])).await;
+}

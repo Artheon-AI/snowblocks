@@ -18,6 +18,10 @@ const EMAILS: &str = "emails";
 /// The most values of a field that has several.
 const MOST: usize = 20;
 
+const LINKEDIN: Type = Type::Profile {
+    paths: &["company", "school", "showcase"],
+};
+
 const FIELDS: &[Description] = &[
     Description::new(
         "name",
@@ -30,6 +34,8 @@ const FIELDS: &[Description] = &[
     Description::new("website", "Website", Type::Website),
     Description::new(DOMAINS, "Domains", Type::Domain).several(MOST),
     Description::new(EMAILS, "Email addresses", Type::Email).several(MOST),
+    Description::new("phones", "Phones", Type::Phone).several(MOST),
+    Description::new("linkedin", "LinkedIn", LINKEDIN),
 ];
 
 pub(super) struct Companies;
@@ -109,12 +115,12 @@ impl Kind for Companies {
             let rows: Value = records.iter().map(|one| one.columns(FIELDS)).collect();
             sqlx::query!(
                 "WITH given AS (SELECT * FROM jsonb_to_recordset($2)
-                        AS g (id uuid, version bigint, name text, website text)),
+                        AS g (id uuid, version bigint, name text, website text, linkedin text)),
                     changed AS (UPDATE companies c SET version = g.version, name = g.name,
-                        website = g.website
+                        website = g.website, linkedin = g.linkedin
                     FROM given g WHERE c.workspace_id = $1 AND c.id = g.id AND g.version > 1)
-                INSERT INTO companies (workspace_id, id, version, name, website)
-                SELECT $1, g.id, g.version, g.name, g.website
+                INSERT INTO companies (workspace_id, id, version, name, website, linkedin)
+                SELECT $1, g.id, g.version, g.name, g.website, g.linkedin
                 FROM given g WHERE g.version = 1 ORDER BY g.id",
                 workspace,
                 rows,

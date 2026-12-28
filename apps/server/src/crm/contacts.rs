@@ -14,6 +14,7 @@ use crate::records::{
 const FIRST_NAME: Field = Field::once("first_name");
 const LAST_NAME: Field = Field::once("last_name");
 const EMAILS: &str = "emails";
+const PHONES: &str = "phones";
 const COMPANIES: &str = "companies";
 /// The most values of a field that has several.
 const MOST: usize = 20;
@@ -37,6 +38,9 @@ const FIELDS: &[Description] = &[
     Description::new("main_company", "Main company", Type::MainOf(COMPANIES)),
     Description::new(EMAILS, "Email addresses", Type::Email).several(MOST),
     Description::new("main_email", "Main email address", Type::MainOf(EMAILS)),
+    Description::new(PHONES, "Phones", Type::Phone).several(MOST),
+    Description::new("main_phone", "Main phone", Type::MainOf(PHONES)),
+    Description::new("linkedin", "LinkedIn", Type::Profile { paths: &["in"] }),
 ];
 
 pub(super) struct Contacts;
@@ -116,16 +120,17 @@ impl Kind for Contacts {
             sqlx::query!(
                 "WITH given AS (SELECT * FROM jsonb_to_recordset($2)
                         AS g (id uuid, version bigint, first_name text, last_name text,
-                            main_email text, main_company uuid)),
+                            linkedin text, main_email text, main_phone text, main_company uuid)),
                     changed AS (UPDATE contacts c SET version = g.version,
                         first_name = coalesce(g.first_name, ''),
                         last_name = coalesce(g.last_name, ''),
-                        main_email = g.main_email, main_company = g.main_company
+                        linkedin = g.linkedin, main_email = g.main_email,
+                        main_phone = g.main_phone, main_company = g.main_company
                     FROM given g WHERE c.workspace_id = $1 AND c.id = g.id AND g.version > 1)
-                INSERT INTO contacts (workspace_id, id, version, first_name, last_name, main_email,
-                    main_company)
+                INSERT INTO contacts (workspace_id, id, version, first_name, last_name, linkedin,
+                    main_email, main_phone, main_company)
                 SELECT $1, g.id, g.version, coalesce(g.first_name, ''), coalesce(g.last_name, ''),
-                    g.main_email, g.main_company
+                    g.linkedin, g.main_email, g.main_phone, g.main_company
                 FROM given g WHERE g.version = 1 ORDER BY g.id",
                 workspace,
                 rows,

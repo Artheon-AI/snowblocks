@@ -70,6 +70,7 @@ CREATE TABLE companies (
     name text COLLATE neutral NOT NULL CHECK (name <> ''),
     -- As somebody typed it. A company is found by its domains, which are in `identities`.
     website text,
+    linkedin text,
     PRIMARY KEY (workspace_id, id)
 );
 CREATE INDEX companies_by_name ON companies (workspace_id, name, id);
@@ -82,8 +83,10 @@ CREATE TABLE contacts (
     last_name text NOT NULL,
     name text COLLATE neutral NOT NULL
         GENERATED ALWAYS AS (btrim(first_name || ' ' || last_name)) STORED,
-    -- The key of one of its addresses, and one of its companies.
+    linkedin text,
+    -- The key of one of its addresses, of one of its numbers, and one of its companies.
     main_email text,
+    main_phone text,
     main_company uuid,
     PRIMARY KEY (workspace_id, id)
 );
@@ -106,7 +109,7 @@ CREATE INDEX contacts_of_company ON contact_companies (workspace_id, company_id,
 -- What identifies somebody. Each belongs to one record of a workspace.
 CREATE TABLE identities (
     workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
-    type text COLLATE "C" NOT NULL CHECK (type IN ('email', 'domain')),
+    type text COLLATE "C" NOT NULL CHECK (type IN ('email', 'profile', 'domain')),
     -- How it is compared, and how somebody typed it.
     key text COLLATE "C" NOT NULL,
     written text NOT NULL,
@@ -126,6 +129,28 @@ CREATE TABLE identities (
 CREATE UNIQUE INDEX identities_once ON identities (workspace_id, type, key);
 CREATE INDEX identities_of_contact ON identities (workspace_id, contact_id);
 CREATE INDEX identities_of_company ON identities (workspace_id, company_id);
+
+-- Phone numbers. Several records can have the same one, so it only suggests that they are one.
+CREATE TABLE phones (
+    workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
+    kind text NOT NULL,
+    record_id uuid NOT NULL,
+    -- Its digits, and how somebody typed it.
+    key text COLLATE "C" NOT NULL,
+    written text NOT NULL,
+    -- What two numbers have in common if only one of them has the prefix of its country.
+    tail text COLLATE "C" NOT NULL GENERATED ALWAYS AS (right(key, 9)) STORED,
+    -- One column for each kind, as in `identities`.
+    contact_id uuid GENERATED ALWAYS AS (CASE kind WHEN 'contact' THEN record_id END) STORED,
+    company_id uuid GENERATED ALWAYS AS (CASE kind WHEN 'company' THEN record_id END) STORED,
+    PRIMARY KEY (workspace_id, record_id, key),
+    CHECK (num_nonnulls(contact_id, company_id) = 1),
+    FOREIGN KEY (workspace_id, contact_id) REFERENCES contacts ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, company_id) REFERENCES companies ON DELETE CASCADE
+);
+CREATE INDEX phones_by_tail ON phones (workspace_id, tail);
+CREATE INDEX phones_of_contact ON phones (workspace_id, contact_id);
+CREATE INDEX phones_of_company ON phones (workspace_id, company_id);
 
 -- The settings of the CRM. A workspace without a row has them as they are at first.
 CREATE TABLE crm_settings (
@@ -181,11 +206,18 @@ CREATE FUNCTION identities_row(identities[], wanted text) RETURNS jsonb LANGUAGE
     SELECT jsonb_agg(jsonb_build_array(i.key, i.written)) FROM unnest($1) i WHERE i.type = wanted
 $$;
 
+CREATE FUNCTION phones_row(workspace uuid, record uuid) RETURNS jsonb LANGUAGE sql STABLE AS $$
+    SELECT jsonb_agg(jsonb_build_array(p.key, p.written)) FROM phones p
+    WHERE p.workspace_id = workspace AND p.record_id = record
+$$;
+
 CREATE FUNCTION contact_row(c contacts) RETURNS jsonb LANGUAGE sql STABLE AS $$
     SELECT jsonb_strip_nulls(jsonb_build_object('id', c.id, 'version', c.version,
         'fields', jsonb_build_object(
             'first_name', nullif(c.first_name, ''), 'last_name', nullif(c.last_name, ''),
             'emails', identities_row(own.identities, 'email'), 'main_email', c.main_email,
+            'phones', phones_row(c.workspace_id, c.id), 'main_phone', c.main_phone,
+            'linkedin', c.linkedin,
             'companies', (SELECT jsonb_agg(jsonb_build_array(l.company_id,
                     jsonb_build_object('id', l.company_id, 'job_title', l.job_title)))
                 FROM contact_companies l
@@ -199,7 +231,8 @@ CREATE FUNCTION company_row(c companies) RETURNS jsonb LANGUAGE sql STABLE AS $$
     SELECT jsonb_strip_nulls(jsonb_build_object('id', c.id, 'version', c.version,
         'fields', jsonb_build_object('name', c.name, 'website', c.website,
             'domains', identities_row(own.identities, 'domain'),
-            'emails', identities_row(own.identities, 'email'))))
+            'emails', identities_row(own.identities, 'email'),
+            'phones', phones_row(c.workspace_id, c.id), 'linkedin', c.linkedin)))
     FROM (SELECT ARRAY(SELECT i FROM identities i
         WHERE i.workspace_id = c.workspace_id AND i.company_id = c.id) AS identities) own
 $$;

@@ -24,6 +24,7 @@ pub(crate) use self::{
     news::{News, Seen, subject},
 };
 
+pub use self::save::{EditField, SaveRecord, SaveRecords};
 /// For the tests, which write as people do.
 #[cfg(test)]
-pub(crate) use self::save::{SaveRecords, Saved, Unsaved, save};
+pub(crate) use self::save::{Saved, Unsaved, save};

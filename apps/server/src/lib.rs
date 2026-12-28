@@ -44,6 +44,7 @@ pub mod api {
     };
     pub use crate::pictures::{SetPhoto, SetWorkspacePicture};
     pub use crate::platform::{AccountContext, Role, WorkspaceContext};
+    pub use crate::records::{EditField, SaveRecord, SaveRecords};
     pub use crate::workspaces::{
         AcceptInvitation, CreateInvitation, CreateWorkspace, EndWorkspace, JoinWithInvitation,
         Joined, TransferOwnership, Workspace,

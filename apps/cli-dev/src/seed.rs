@@ -21,12 +21,13 @@ use crate::ours::Ours;
 mod agents;
 mod blocks;
 pub(crate) mod people;
+mod records;
 
 pub(crate) const NAME: &str = "seed";
 
 pub(crate) fn command() -> Command {
     Command::new(NAME)
-        .about("Fills the empty instance of this checkout with people, workspaces and blocks.")
+        .about("Fills the empty instance of this checkout with people, workspaces, blocks, contacts and companies.")
         .after_help(
             "just fresh does this for you. An instance that is seeded already stays as it is, \
              and one with other data is refused.",
@@ -88,7 +89,8 @@ impl Seed<'_> {
     async fn fill(&mut self) -> Result<(), Outcome> {
         people::fill(self).await?;
         blocks::fill(self).await?;
-        agents::fill(self).await
+        let agent = agents::fill(self).await?;
+        records::fill(self, &agent).await
     }
 
     /// Do one operation as someone, or as nobody yet.

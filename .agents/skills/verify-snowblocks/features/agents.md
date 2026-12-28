@@ -35,7 +35,7 @@ A person lets a program such as Claude Code or Codex work as them, and it does a
 
 ### The list
 
-Nora comes with an agent called **Claude Code (snowblocks)**, as the real one calls itself. Its access was thrown away, so it never does anything. Adam has none, and **Get started** offers it to him.
+Nora comes with an agent called **Claude Code (snowblocks)**, as the real one calls itself. It changed a few contacts and companies in Tidewell once. Its access was thrown away, so it never does anything again. Adam has none, and **Get started** offers it to him.
 
 ```sh
 just snowblocks agent list --as nora

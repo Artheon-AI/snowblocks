@@ -27,44 +27,44 @@ use crate::platform::{
 /// The most records in one save. It then takes a few hundredths of a second.
 const MOST: usize = 500;
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct SaveRecords {
-    workspace: WorkspaceContext,
-    operation_id: String,
+pub struct SaveRecords {
+    pub workspace: WorkspaceContext,
+    pub operation_id: String,
     /// The agent that works in this terminal, as the command line recognises it. Only a terminal
     /// says it, because the server knows every other agent by its access.
-    agent: Option<String>,
+    pub agent: Option<String>,
     /// Each record once. All of them are saved, or none.
     #[schema(min_items = 1, max_items = 500)]
-    records: Vec<SaveRecord>,
+    pub records: Vec<SaveRecord>,
 }
 
 /// One record, with either `add` or `edit`.
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct SaveRecord {
+pub struct SaveRecord {
     /// Such as `contact`.
-    kind: String,
+    pub kind: String,
     /// Which one to edit. For a new record it can be left out, or a client chooses a random UUID.
     /// It is never used again.
-    id: Option<String>,
+    pub id: Option<String>,
     /// The fields of a new record. A field that it can have several of takes a list.
-    add: Option<Map<String, Value>>,
+    pub add: Option<Map<String, Value>>,
     #[schema(min_items = 1)]
-    edit: Option<Vec<EditField>>,
+    pub edit: Option<Vec<EditField>>,
 }
 
 /// Another value for one field. Of a field that a record has several of, such as `emails`, it is
 /// about one: without `saw` it is added, and without `want` it is removed.
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct EditField {
-    field: String,
+pub struct EditField {
+    pub field: String,
     /// What the field said when it was decided. None if it was empty.
-    saw: Option<Value>,
+    pub saw: Option<Value>,
     /// What it should say. None empties it.
-    want: Option<Value>,
+    pub want: Option<Value>,
 }
 
 /// What a save did, also when it is repeated.

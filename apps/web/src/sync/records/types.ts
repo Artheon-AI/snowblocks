@@ -8,6 +8,7 @@ export type RecordName = Schemas["RecordName"];
 export type EditField = Schemas["EditField"];
 export type News = Schemas["RecordNews"];
 export type Change = Schemas["HistoryEntry"];
+export type History = Schemas["RecordHistory"];
 /** A revision, and the mark that it has in its history. Another history has another mark there. */
 export type RecordPoint = { revision: number; mark: string };
 /** Up to where the page heard of every change, and the later points that answers were from. */
@@ -50,6 +51,8 @@ export type Kind = {
   labels?: Record<string, string>;
   /** The fields with links to other records, such as the companies of a contact. */
   links?: string[];
+  /** The kinds of records whose changes are in the history of this one too. */
+  joins?: string[];
 };
 
 /** Why an edit was not saved. The first ones come from the save, see `RecordProblemReason`. */
@@ -91,7 +94,8 @@ export type Requests = {
     id: string,
     edit: EditField[],
   ) => Promise<Saved | undefined>;
-  history: (id: string) => Promise<Change[] | undefined>;
+  /** The newest first, a page at a time. */
+  history: (about: About, cursor?: string) => Promise<History | undefined>;
   /** What the records of a kind can say. */
   fields: (kind: string) => Promise<Field[] | undefined>;
   /** New records, all or none. The same operation gets the same answer again. */
@@ -100,5 +104,10 @@ export type Requests = {
   similar: (kind: string, add: Adding["add"]) => Promise<SimilarTo | undefined>;
 };
 
+/**
+ * What a history is about: a record, some of its fields, or a run, which has no kind. Without an
+ * ID it is everything.
+ */
+export type About = { kind?: string; id?: string; fields?: string[] };
 /** Which list it is. */
 export type Query = { kind: string };

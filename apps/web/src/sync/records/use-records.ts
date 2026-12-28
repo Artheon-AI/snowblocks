@@ -6,7 +6,7 @@ import { workKey, type Work } from "@/sync/work";
 import type { At } from "./edits";
 import { createRecords, type RecordsOfPage } from "./records";
 import { requestsOf } from "./requests";
-import type { Kind, Query } from "./types";
+import type { About, Kind, Query } from "./types";
 
 /**
  * Give the work of this membership its records. They go with it, so nothing of them is left when
@@ -48,6 +48,12 @@ export function useList(records: RecordsOfPage, query: Query) {
   const list = records.list(query);
   useEffect(() => list.show(), [list]);
   return { list, ...useSyncExternalStore(list.watch, list.get) };
+}
+/** What happened, up to date for as long as this is on screen. */
+export function useTimeline(records: RecordsOfPage, about: About) {
+  const timeline = records.timeline(about);
+  useEffect(() => timeline.show(), [timeline]);
+  return { timeline, ...useSyncExternalStore(timeline.watch, timeline.get) };
 }
 /** Keep these records up to date for as long as this is on screen. */
 export function useShown(records: RecordsOfPage, ids: string[]) {

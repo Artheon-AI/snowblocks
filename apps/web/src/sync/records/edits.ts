@@ -202,10 +202,10 @@ export function createEdits({
     if (authors.has(key)) return;
     // Asked once for each version, however often the cell is drawn.
     authors.set(key, undefined);
-    const history = await requests.history(at.id);
-    if (!history) return void authors.delete(key);
     const names = fields.map(({ field }) => field);
-    authors.set(key, authorOf(history, names));
+    const history = await requests.history({ kind: at.kind, id: at.id, fields: names });
+    if (!history) return void authors.delete(key);
+    authors.set(key, authorOf(history.entries, names));
     changed(at.id);
   }
 

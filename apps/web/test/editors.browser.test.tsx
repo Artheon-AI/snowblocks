@@ -100,7 +100,7 @@ async function open({
         save(edits);
         return Promise.resolve({ version: ada.version, revision, mark: "one" });
       },
-      history: () => Promise.resolve([]),
+      history: () => Promise.resolve({ entries: [], linked: [], people: [] }),
       fields: () => Promise.resolve(fields),
       similar: () => Promise.resolve({ similar: [], links_to: null }),
       add: () => Promise.resolve(undefined),

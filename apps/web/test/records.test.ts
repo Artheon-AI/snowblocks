@@ -149,9 +149,9 @@ function page(count = 3) {
         typeof outcome === "object" ? outcome : { problem: outcome as Problem },
       );
     },
-    history: (id) => {
+    history: ({ id }) => {
       asked.history++;
-      return answer(history.get(id) ?? []);
+      return answer({ entries: history.get(id!) ?? [], ...nobody });
     },
     fields: () => Promise.resolve(fields),
     similar: () => answer({ similar: [{ id: null, records: alike }], links_to: null }),

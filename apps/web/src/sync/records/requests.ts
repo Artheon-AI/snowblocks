@@ -51,15 +51,13 @@ export function requestsOf(
           body: { workspace, ids },
         }),
       ),
-    async history(id) {
-      const history = await reading(
+    history: ({ id, fields }, cursor) =>
+      reading(
         client.POST("/api/workspaces/{workspace_id}/records/history", {
           ...options(10_000),
-          body: { workspace, id },
+          body: { workspace, ...(id && { id }), ...(fields && { fields }), ...from(cursor) },
         }),
-      );
-      return history?.entries;
-    },
+      ),
     async fields(kind) {
       const described = await reading(
         client.POST("/api/workspaces/{workspace_id}/records/fields", {

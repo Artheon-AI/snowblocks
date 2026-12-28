@@ -1,0 +1,93 @@
+import { retryAfter, type Store } from "./store";
+
+/** At the earliest after so long it runs again. */
+const PAUSE = 2000;
+
+/**
+ * Asks for something again after it changed, while somebody looks at it. What was asked for in
+ * another history than that of now does not count.
+ */
+export function createRunner<Found>({
+  store,
+  read,
+  done,
+}: {
+  store: Pick<Store, "history">;
+  /** Ask for it. Nothing if nobody answered. */
+  read: (isLate: () => boolean) => Promise<Found | undefined>;
+  /** Here it is, or nothing after a failure. */
+  done: (found: Found | undefined) => void;
+}) {
+  let viewers = 0;
+  let isRunning = false;
+  /** Something changed since it began to run. */
+  let isOld = true;
+  let failures = 0;
+  /** Not to run before. What takes long runs less often. */
+  let earliest = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Run when it is time, if anybody looks at it. */
+  function plan() {
+    clearTimeout(timer);
+    if (!viewers || !isOld || isRunning) return;
+    timer = setTimeout(() => void run(), Math.max(0, earliest - performance.now()));
+  }
+  /** Ask for something. Nothing comes back from another history. */
+  async function ask<T>(what: (isLate: () => boolean) => Promise<T>) {
+    const began = store.history();
+    const isLate = () => began !== store.history();
+    isRunning = true;
+    const answer = await what(isLate);
+    isRunning = false;
+    if (!isLate()) return { answer };
+    isOld = true;
+    return undefined;
+  }
+  async function run() {
+    const started = performance.now();
+    isOld = false;
+    const found = await ask(read);
+    if (found?.answer) {
+      failures = 0;
+      const ended = performance.now();
+      earliest = ended + Math.max(PAUSE, 10 * (ended - started));
+      done(found.answer);
+    } else if (found) {
+      isOld = true;
+      earliest = performance.now() + retryAfter(++failures);
+      done(undefined);
+    }
+    plan();
+  }
+
+  return {
+    isRunning: () => isRunning,
+    /** Follow it while somebody looks at it. */
+    show() {
+      viewers++;
+      plan();
+      return () => {
+        viewers--;
+        plan();
+      };
+    },
+    /** It changed. */
+    hear() {
+      isOld = true;
+      plan();
+    },
+    /** Ask for more of it. It does not run meanwhile. */
+    async more<T>(what: (isLate: () => boolean) => Promise<T>, take: (answer: T) => void) {
+      if (isRunning) return;
+      const found = await ask(what);
+      if (found) take(found.answer);
+      plan();
+    },
+    /** Run again without a pause, because it failed or nothing of it counts any more. */
+    restart() {
+      [isOld, earliest] = [true, 0];
+      plan();
+    },
+  };
+}

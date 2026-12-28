@@ -2,8 +2,10 @@ import { columnOf } from "./columns";
 import { createEdits, type At } from "./edits";
 import { createList, type List } from "./list";
 import { createStore } from "./store";
+import { createTimeline, type Timeline } from "./timeline";
 import { createTold } from "./told";
 import type {
+  About,
   Adding,
   Column,
   Field,
@@ -38,6 +40,7 @@ export function createRecords(
   const told = createTold();
   let ask = () => {};
   const lists = new Map<string, List>();
+  const timelines = new Map<string, Timeline>();
   /** The cells with something that is not known to be saved. */
   let open: At[] = [];
   /** Those of them that wait for the person. */
@@ -142,6 +145,16 @@ export function createRecords(
       lists.set(key, list);
       return list;
     },
+    /** What happened, by what it is about. */
+    timeline(about: About) {
+      const key = JSON.stringify(about);
+      const joined = kinds.find(({ name }) => name === about.kind)?.joins;
+      const timeline =
+        timelines.get(key) ??
+        createTimeline(about, { requests, store, kinds: (!about.fields && joined) || [] });
+      timelines.set(key, timeline);
+      return timeline;
+    },
     /** Keep these records up to date while somebody looks at them. */
     show: (ids: string[]) => store.show(() => ids),
     get: store.get,
@@ -150,6 +163,8 @@ export function createRecords(
       const record = store.get(id);
       return record ? record.kind !== kind : store.isGone(id);
     },
+    /** Whether the server said that there is no record with this ID, such as one that was erased. */
+    isMissing: store.isGone,
     /** What people call a record. Some have only an address. Nothing until it is read. */
     called(id: string) {
       const record: (RecordData & { main_email?: string }) | undefined = store.get(id);
@@ -205,15 +220,19 @@ export function createRecords(
     hear(asked: Relied | undefined, news: News | undefined) {
       if (asked && news && store.hear(asked, news)) {
         const kinds = [...news.changed.map((r) => r.kind), ...news.many];
-        if (news.known) lists.forEach((list) => list.hear(kinds));
-        else {
+        if (news.known) {
+          lists.forEach((list) => list.hear(kinds));
+          timelines.forEach((timeline) => timeline.hear(news));
+        } else {
           edits.restored();
           for (const kind of fields.keys()) void learn(kind);
           lists.forEach((list) => list.restart());
+          timelines.forEach((timeline) => timeline.restart());
           restored();
         }
       }
       lists.forEach((list) => list.retry());
+      timelines.forEach((timeline) => timeline.retry());
       for (const [kind, state] of learning) if (state === "failed") void learn(kind);
       store.load();
       edits.askAgain();

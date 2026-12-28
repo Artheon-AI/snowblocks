@@ -89,6 +89,8 @@ const query = { kind: "contact" };
 /** A table of contacts, and a server that saves what it is sent. */
 async function open({ rows = 10, canEdit = true, columns = names, first = {}, lind = {} } = {}) {
   let revision = 1;
+  /** What each answer about single records waits for. */
+  const now: { reads?: Promise<void> } = {};
   const saved = new Map<string, Saved>();
   for (let i = 0; i < rows; i++) {
     const [id, name] = [`id-${String(i)}`, `Person ${String(i).padStart(3, "0")}`];
@@ -154,11 +156,13 @@ async function open({ rows = 10, canEdit = true, columns = names, first = {}, li
             .slice(50),
           next: null,
         }),
-      read: (ids) =>
-        Promise.resolve({
+      async read(ids) {
+        await now.reads;
+        return {
           ...point(),
           records: structuredClone(ids.flatMap((one) => saved.get(one) ?? [])),
-        }),
+        };
+      },
       save: (_, __, of, edits) => {
         save(of, edits);
         const { version } = saved.get(of)!;
@@ -210,7 +214,17 @@ async function open({ rows = 10, canEdit = true, columns = names, first = {}, li
   await expect.element(page.getByText("Person 000")).toBeVisible();
   (grid.element() as HTMLElement).focus();
   return {
-    ...{ grid, saved, records, opened, moves, searches },
+    ...{ grid, saved, records, opened, moves, searches, now },
+    /** Somebody else changes this one. */
+    async change(id: string, fields: object) {
+      const before = { revision, mark: "one", seen: [] };
+      const record = saved.get(id)!;
+      saved.set(id, { ...record, ...fields, version: record.version + 1 });
+      revision++;
+      const changed = [{ kind: "contact", id }];
+      records.hear(before, { revision, mark: "one", known: true, changed, many: [] });
+      await Promise.resolve();
+    },
     /** Somebody else deletes these. */
     async other(ids: string[]) {
       const before = { revision, mark: "one", seen: [] };
@@ -367,6 +381,22 @@ it("copies nothing of a company in the trash, which the cell does not show", asy
   const event = new ClipboardEvent("copy", { clipboardData: new DataTransfer() });
   document.dispatchEvent(event);
   expect([...event.clipboardData!.types]).toEqual([]);
+});
+
+it("opens a cell only once its record is there, so that nothing typed is lost", async () => {
+  const p = await open({ rows: 50 });
+  // It is far from what is in sight, so the page lets it go.
+  await p.change("id-49", { location: "Oslo" });
+  let read = () => {};
+  p.now.reads = new Promise((go) => (read = go));
+  await userEvent.keyboard(`{ArrowDown}${held("{ArrowDown}")}{End}`);
+  await expect.poll(p.at).toBe("49 location");
+  await userEvent.keyboard("{F2}");
+  expect(p.cell(49, "location").querySelector("input")).toBeNull();
+  read();
+  await expect.element(p.grid.getByRole("textbox")).toHaveValue("Oslo");
+  await userEvent.keyboard(" West{Enter}");
+  await expect.poll(() => p.saved.get("id-49")!["location"]).toBe("Oslo West");
 });
 
 it("names a text as not saved once its cell closed under it", async () => {

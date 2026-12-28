@@ -329,9 +329,10 @@ export function RecordTable({
       event.preventDefault();
       return ticks.clear();
     }
+    const isValue = at && at.column !== "name";
     const spot = !at
       ? "nowhere"
-      : at.column !== "name" && wayOf(records, at, canEdit) === "free"
+      : isValue && ["free", "unread"].includes(wayOf(records, at, canEdit))
         ? "value"
         : "command";
     const what = actOf(event.nativeEvent, spot);

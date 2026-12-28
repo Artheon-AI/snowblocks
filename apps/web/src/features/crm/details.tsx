@@ -1,17 +1,17 @@
 import { useState } from "react";
 
-import { FieldLine } from "@/features/records/field-line";
+import { FieldLine, TitleLine } from "@/features/records/field-line";
 import { useSource } from "@/features/records/source";
 import type { RecordKind } from "@/lib/place";
 import type { Field } from "@/sync/records/types";
 import { useOpen, useSeen } from "@/sync/records/use-records";
 import { StatusLine } from "./status-line";
 
-/** The name stands at the top of the page. */
-const elsewhere = ["name", "first_name", "last_name"];
+/** These stand at the top of the page. */
+const elsewhere = ["name", "first_name", "last_name", "description"];
 /** These stand there while they are empty too, so that somebody sees what is missing. */
 const always: Record<RecordKind, string[]> = {
-  contact: ["companies", "emails", "phones", "status", "owner"],
+  contact: ["companies", "emails", "phones", "owner"],
   company: ["status", "owner", "domains", "industry", "employees"],
 };
 
@@ -31,22 +31,27 @@ export function Details({ kind, id, fields }: { kind: RecordKind; id: string; fi
   const [kept, setKept] = useState<string[]>([]);
   const filled = own.filter((one) => isFilled(one) && !kept.includes(one.field));
   if (filled.length) setKept([...kept, ...filled.map(({ field }) => field)]);
-  const empty = own.filter(({ field }) => !always[kind].includes(field) && !kept.includes(field));
+  /** It shows by itself once there is one. */
+  const isStatus = (field: string) => kind === "contact" && field === "status";
+  const empty = own.filter(
+    ({ field }) => !always[kind].includes(field) && !kept.includes(field) && !isStatus(field),
+  );
   const shown = all ? own : own.filter((one) => !empty.includes(one));
   return (
     <section aria-label="Details" className="flex min-w-0 flex-col gap-1">
-      <h3 className="flex h-6 items-center font-semibold max-md:sr-only">Details</h3>
+      <h3 className="flex h-6 items-center font-semibold">Details</h3>
       <dl className="-mr-2 flex flex-col gap-px">
+        {kind === "contact" && <TitleLine {...{ kind, id }} field="companies" />}
         {shown.map(({ field }) => {
           const at = { kind, id, column: field };
-          return kind === "contact" && field === "status" ? (
+          return isStatus(field) ? (
             <StatusLine key={field} at={at} />
           ) : (
             <FieldLine key={field} at={at} />
           );
         })}
       </dl>
-      {empty.length > 0 && (
+      {(empty.length > 0 || all) && (
         <button
           type="button"
           aria-expanded={all}

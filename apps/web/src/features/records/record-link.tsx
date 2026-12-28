@@ -3,6 +3,7 @@ import type { MouseEvent } from "react";
 import { changesPlace, recordPlace, type RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import { useOf } from "@/sync/records/use-records";
+import { RecordMark } from "./record-mark";
 import { useSource, type Opening } from "./source";
 
 /** What another record is called now. */
@@ -25,36 +26,47 @@ export function NameOf({
   return <span className={className}>{name}</span>;
 }
 
-/** What makes a link lead to the page of a record or of a change. With ⌘ or Ctrl that opens in a tab of its own. */
+/** What makes a link open a record, or lead to the page of a change. With ⌘ or Ctrl that opens in a tab of its own. */
 export function useRecordLink(kind: RecordKind | "changes", id: string, how: Opening = {}) {
   const { open } = useSource();
   return {
     href: `?page=${kind === "changes" ? changesPlace(id) : recordPlace(kind, id)}`,
     onClick(event: MouseEvent) {
       event.preventDefault();
+      event.stopPropagation();
       open(kind, id, { ...how, separate: event.metaKey || event.ctrlKey });
     },
   };
 }
-/** Another record by its name, which leads to its page. */
+/** Another record by its name, which opens it. */
 export function RecordLink({
   kind,
   id,
+  mark = false,
   className,
+  tabIndex,
 }: {
   kind: RecordKind;
   id: string;
+  /** Its sign stands before the name. */
+  mark?: boolean;
   className?: string;
+  tabIndex?: number;
 }) {
+  const { records } = useSource();
+  const name = useOf(records, id, () => records.called(id));
   return (
     <a
       {...useRecordLink(kind, id)}
+      {...(tabIndex !== undefined && { tabIndex })}
       className={cn(
-        "rounded-sm underline decoration-hair-3 underline-offset-[3px] hover:decoration-foreground",
+        "rounded-sm hover:underline hover:decoration-foreground/40 hover:underline-offset-[3px]",
+        mark && "inline-flex max-w-full min-w-0 items-center gap-1.5",
         className,
       )}
     >
-      <NameOf id={id} />
+      {mark && <RecordMark {...{ kind, name }} className="size-4 text-[9px]" />}
+      <NameOf id={id} {...(mark && { className: "truncate" })} />
     </a>
   );
 }

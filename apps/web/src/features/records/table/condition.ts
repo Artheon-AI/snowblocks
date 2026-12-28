@@ -1,12 +1,24 @@
+import type { Day } from "@/lib/days";
 import { valueFrom } from "@/sync/records/columns";
-import type { Field, FieldType, Query } from "@/sync/records/types";
+import type { Column, Field, Query } from "@/sync/records/types";
 
 export type Condition = NonNullable<Query["where"]>[number];
 export type Operator = Condition["is"];
+/** One condition of a table as somebody builds it. Without a value it asks for nothing yet. */
+export type Filter = {
+  id: string;
+  /** What the list is asked about, see `Column.asks`. */
+  field: string;
+  is: Operator;
+  /** Texts, numbers as they are typed, days, periods, or the IDs of those that are chosen. */
+  value: string | number | string[];
+  /** Those that say nothing there fit too. */
+  orEmpty?: boolean;
+};
 /** The most conditions that one list can have. */
 export const MOST = 20;
-const MOST_DAYS = 36_500;
-const LONGEST = 200;
+/** The longest text that a list can be asked for. */
+export const LONGEST = 200;
 
 /** How a list can be asked about a field. The whole name of a contact is no field of its own. */
 export function operatorsOf(fields: Field[], asks: string): Operator[] {
@@ -14,57 +26,93 @@ export function operatorsOf(fields: Field[], asks: string): Operator[] {
   const found = all.find(({ field }) => field === asks);
   return found?.operators ?? (asks === "name" ? ["contains", "empty", "filled"] : []);
 }
-/** The one that people mean most often. */
-export const firstOf = (operators: Operator[]) =>
-  operators.includes("in_last") ? "in_last" : operators[0]!;
 
-/** The same words as in the command line. */
+/** What stands between the field and the value. */
 export const words: Record<Operator, string> = {
-  contains: "contains",
-  is: "is",
-  is_not: "is not",
-  more_than: "more than",
-  less_than: "less than",
-  before: "before",
-  after: "after",
-  in_last: "in the last",
-  more_than_ago: "more than … ago",
-  empty: "is empty",
-  filled: "is filled in",
+  ...{ contains: "contains", is: "is", is_not: "is not" },
+  ...{ more_than: "is more than", less_than: "is less than" },
+  ...{ before: "is before", after: "is after" },
+  ...{ in_last: "is in the last", more_than_ago: "is more than", during: "is" },
+  ...{ empty: "is empty", filled: "is filled in" },
 };
-/** What an operator needs to be asked with. */
-export function needOf(is: Operator): "nothing" | "days" | "value" {
-  if (is === "empty" || is === "filled") return "nothing";
-  return is === "in_last" || is === "more_than_ago" ? "days" : "value";
-}
-/** What stands before the value, and what comes after it. */
-export function around(is: Operator, value: string): [before: string, after: string] {
-  const after = needOf(is) === "days" ? (value === "1" ? "day" : "days") : "";
-  return is === "more_than_ago" ? ["more than", `${after} ago`] : [words[is], after];
+/** Stretches of time that somebody names. */
+export const periods = [
+  ...["today", "this week", "last week", "next week", "this month", "last month", "next month"],
+  ...["this quarter", "last quarter", "next quarter", "this year", "last year"],
+];
+export const isBlank = ({ is, value }: Filter) =>
+  is !== "empty" && is !== "filled" && (typeof value === "number" ? value < 1 : !value.length);
+
+type About = Pick<Column, "is" | "asks" | "made" | "needed">;
+const isDated = ({ is: { type } }: About) => type === "date" || type === "moment";
+/** The ways in which a field can be asked, as somebody chooses one, and what each starts with. */
+export function waysOf(
+  column: About,
+  operators: Operator[],
+  now: Filter,
+  today: Day,
+): { is: Operator; name: string; value: Filter["value"] }[] {
+  if (!isDated(column)) return operators.map((is) => ({ is, name: words[is], value: now.value }));
+  const days = typeof now.value === "number" ? now.value : 30;
+  const day = now.is === "before" || now.is === "after" ? now.value : today;
+  const all: [Operator, string, Filter["value"]][] = [
+    ["more_than_ago", "more than … ago", days],
+    ["in_last", "in the last …", days],
+    ["during", "in a period", "this month"],
+    ["before", "before a day", day],
+    ["after", "after a day", day],
+    ["empty", "is empty", ""],
+    ["filled", "is filled in", ""],
+  ];
+  return all.flatMap(([is, name, value]) => (operators.includes(is) ? [{ is, name, value }] : []));
 }
 
-/** A condition that can be sent. Nothing if there is no value yet, or why it cannot be one. */
-export function conditionOf(
-  field: string,
-  type: FieldType["type"],
-  is: Operator,
-  text: string,
-): { condition: Condition } | { problem: string } | undefined {
-  const [need, typed] = [needOf(is), text.trim()];
-  if (need === "nothing") return { condition: { field, is } };
-  if (!typed) return undefined;
-  if (need === "days") {
-    const days = Number(typed);
-    return Number.isInteger(days) && days >= 1 && days <= MOST_DAYS
-      ? { condition: { field, is, value: days } }
-      : { problem: "Write a number of days from 1 to 36,500." };
-  }
-  if (type === "number") {
-    const value = valueFrom({ type, whole: false }, typed);
-    return typeof value === "number"
-      ? { condition: { field, is, value } }
-      : { problem: "Write a number, such as 50." };
-  }
-  if (typed.length > LONGEST) return { problem: `Write up to ${String(LONGEST)} letters.` };
-  return { condition: { field, is, value: typed } };
+/** A new condition about a field, as people mean it most often. */
+export function newFilter(column: About, operators: Operator[]): Filter {
+  const [id, field] = [crypto.randomUUID(), column.asks];
+  // Whatever Snowblocks notes by itself is in the past, and people look for what is old.
+  if (isDated(column))
+    return column.made
+      ? { id, field, is: "more_than_ago", value: 30 }
+      : { id, field, is: "during", value: "this month" };
+  return { id, field, is: operators[0]!, value: operators[0] === "is" ? [] : "" };
+}
+
+/** Whether nothing at all could be an answer that this condition leaves out. */
+export const takesEmpty = ({ made, needed }: About, { is }: Filter) =>
+  !made && !needed && is !== "is_not" && is !== "empty" && is !== "filled";
+
+/** What the instance is asked. Whatever has no value yet, or none that fits, asks nothing. */
+export function conditionsOf(
+  filters: Filter[],
+  columnOf: (field: string) => About | undefined,
+): Condition[] {
+  return filters.flatMap((filter): Condition[] => {
+    const { field, is, value, orEmpty } = filter;
+    const column = columnOf(field);
+    if (!column || isBlank(filter)) return [];
+    if (is === "empty" || is === "filled") return [{ field, is }];
+    const more = orEmpty && takesEmpty(column, filter) ? { or_empty: true } : {};
+    if (Array.isArray(value))
+      return [{ field, is, value: value.length > 1 ? value : value[0], ...more }];
+    if (typeof value === "number") return [{ field, is, value, ...more }];
+    if (column.is.type !== "number") {
+      const text = value.trim();
+      return text ? [{ field, is, value: text, ...more }] : [];
+    }
+    const number = valueFrom(column.is, value);
+    return typeof number === "number" ? [{ field, is, value: number, ...more }] : [];
+  });
+}
+
+/**
+ * What a new record starts with, so that it stays in the table in which somebody adds it: every
+ * value that a condition names alone.
+ */
+export function valuesOf(filters: Filter[]): Record<string, string> {
+  return Object.fromEntries(
+    filters.flatMap(({ field, is, value }) =>
+      is === "is" && Array.isArray(value) && value.length === 1 ? [[field, value[0]!]] : [],
+    ),
+  );
 }

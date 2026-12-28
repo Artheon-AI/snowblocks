@@ -1,55 +1,70 @@
-import { Tabs } from "@base-ui/react/tabs";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-type Part = { name: string; count?: ReactNode; shows: ReactNode };
+export type Part = { name: string; count?: ReactNode; shows: ReactNode };
 
-/** The parts of a page, one at a time, each behind a tab. */
-export function Parts({
+/** The names of the parts of a record, of which one is open. Arrow keys lead from one to the next. */
+export function PartRow({
+  id,
   label,
   parts,
-  start,
-  opened,
+  open,
+  choose,
   className,
 }: {
+  /** Names the place that shows the open one. */
+  id: string;
   label: string;
   parts: Part[];
-  /** The name of the one that is open at first. */
-  start: string;
-  /** They went to the one with this name. */
-  opened?: (name: string) => void;
+  open: string;
+  choose: (name: string) => void;
   className: string;
 }) {
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    row.current
+      ?.querySelector("[aria-selected=true]")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [open]);
   return (
-    <Tabs.Root defaultValue={start} onValueChange={(name) => opened?.(name as string)}>
-      <Tabs.List
-        aria-label={label}
-        className={cn(
-          "sticky top-0 z-10 flex h-[calc(var(--ctl-lg)+4px)] gap-(--space-4) border-b border-hair bg-panel max-sm:h-11",
-          className,
-        )}
-      >
-        {parts.map(({ name, count }) => (
-          <Tabs.Tab
-            key={name}
-            value={name}
-            className="relative flex min-w-11 items-center justify-center gap-1.5 text-text-2 -outline-offset-2 after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 hover:text-foreground data-active:font-medium data-active:text-foreground data-active:after:bg-foreground"
-          >
-            {name}
-            {count}
-          </Tabs.Tab>
-        ))}
-      </Tabs.List>
-      {parts.map(({ name, shows }) => (
-        <Tabs.Panel
+    <div
+      ref={row}
+      role="tablist"
+      aria-label={label}
+      onKeyDown={(event) => {
+        const by = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+        const next = by && parts[parts.findIndex(({ name }) => name === open) + by];
+        if (!next) return;
+        event.preventDefault();
+        choose(next.name);
+        row.current?.querySelector<HTMLElement>(`[data-part="${next.name}"]`)?.focus();
+      }}
+      className={cn(
+        "no-scrollbar sticky top-0 z-10 flex h-[calc(var(--ctl-lg)+4px)] shrink-0 items-stretch gap-(--space-4) overflow-x-auto border-b border-hair bg-panel max-sm:h-11",
+        className,
+      )}
+    >
+      {parts.map(({ name, count }) => (
+        <button
           key={name}
-          value={name}
-          className={cn("pt-(--space-4) pb-(--space-10)", className)}
+          type="button"
+          role="tab"
+          data-part={name}
+          aria-selected={name === open}
+          aria-controls={id}
+          tabIndex={name === open ? 0 : -1}
+          onClick={() => choose(name)}
+          className={cn(
+            "relative flex shrink-0 items-center gap-1.5 text-text-2 -outline-offset-2 hover:text-foreground",
+            name === open &&
+              "font-medium text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-foreground",
+          )}
         >
-          {shows}
-        </Tabs.Panel>
+          {name}
+          {count}
+        </button>
       ))}
-    </Tabs.Root>
+    </div>
   );
 }

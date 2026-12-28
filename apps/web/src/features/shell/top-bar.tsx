@@ -1,12 +1,5 @@
-import {
-  ArrowLeft,
-  ArrowRight,
-  ChevronRight,
-  GalleryVerticalEnd,
-  Menu,
-  Search,
-} from "lucide-react";
-import type { ReactNode, RefObject } from "react";
+import { ArrowLeft, ArrowRight, GalleryVerticalEnd, Menu, Search } from "lucide-react";
+import type { ReactNode, Ref, RefObject } from "react";
 
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import type { Navigation } from "@/features/tabs/use-navigation";
@@ -16,8 +9,8 @@ import { continueHere } from "@/lib/focus";
 import { useNarrow } from "@/lib/narrow";
 import { changesIn, recordIn } from "@/lib/place";
 import { cn } from "@/lib/utils";
-import { placeLook } from "./place-look";
-import { sectionOf } from "./places";
+import { CrmIcon, placeLook } from "./place-look";
+import { crm, sectionOf } from "./places";
 
 function Tool({
   label,
@@ -55,6 +48,7 @@ export function TopBar({
   openMenu,
   openTabs,
   search,
+  end,
 }: {
   nav: Navigation;
   blocks: WorkspaceBlocks["blocks"];
@@ -65,6 +59,8 @@ export function TopBar({
   openMenu: () => void;
   openTabs: () => void;
   search: () => void;
+  /** Where the page puts what belongs to all of it. */
+  end: Ref<HTMLDivElement>;
 }) {
   const narrow = useNarrow();
   const desktop = useDesktop();
@@ -103,20 +99,34 @@ export function TopBar({
           </Tool>
         </>
       )}
-      {isOne && !narrow && <Above {...section} go={nav.go} />}
+      {section?.section === crm && (
+        <span className="ml-(--space-2) flex shrink-0 items-center text-icon">
+          <CrmIcon />
+        </span>
+      )}
+      {section?.section === crm && !narrow && (
+        <>
+          <span className="shrink-0 pl-(--space-2) text-text-2">{crm.title}</span>
+          <Slash />
+          {isOne && <Above {...section} go={nav.go} />}
+        </>
+      )}
       <h1
         ref={continueHere}
         tabIndex={-1}
         aria-label={title === undefined ? switcher.current.name : undefined}
         className={cn(
           "min-w-0 outline-none",
-          title !== undefined && "truncate px-(--space-2) text-base font-semibold",
+          title !== undefined && "truncate px-(--space-2) font-semibold max-sm:text-base",
+          title !== undefined && section?.section !== crm && "text-base",
+          section?.section === crm && !narrow && "pl-0",
         )}
       >
         {title ?? <WorkspaceSwitcher {...switcher} />}
       </h1>
+      <div ref={end} className="ml-auto flex min-w-0 shrink-0 items-center pr-1 max-sm:pr-0" />
       {narrow && (
-        <div className="ml-auto flex shrink-0">
+        <div className="flex shrink-0">
           {nav.tabs.length > 1 && (
             <Tool label="Open tabs" onClick={openTabs}>
               <GalleryVerticalEnd />
@@ -131,27 +141,27 @@ export function TopBar({
   );
 }
 
+const Slash = () => (
+  <span aria-hidden className="shrink-0 px-(--space-2) text-hair-3">
+    /
+  </span>
+);
 /** The page that the open one belongs to, which leads back there. */
 function Above({
   title,
   page,
   go,
 }: NonNullable<ReturnType<typeof sectionOf>> & { go: Navigation["go"] }) {
-  const look = "shrink-0 rounded-md px-(--space-2) py-1 text-base text-text-2";
   return (
     <>
-      {page ? (
-        <button
-          type="button"
-          onClick={(event) => go(page, event.metaKey || event.ctrlKey)}
-          className={cn(look, "hover:bg-(--wash-on) hover:text-foreground")}
-        >
-          {title}
-        </button>
-      ) : (
-        <span className={look}>{title}</span>
-      )}
-      <ChevronRight aria-hidden className="size-3.5 shrink-0 text-icon" />
+      <button
+        type="button"
+        onClick={(event) => page && go(page, event.metaKey || event.ctrlKey)}
+        className="shrink-0 rounded-sm text-text-2 hover:text-foreground"
+      >
+        {title}
+      </button>
+      <Slash />
     </>
   );
 }

@@ -2,22 +2,19 @@ import { Menu } from "@base-ui/react/menu";
 import { Copy, MoreHorizontal, Plus, Star, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 
-import { useCopy } from "@/components/copy";
 import { MenuItem, menuSurface } from "@/components/menu";
+import { cn } from "@/lib/utils";
 import { cellOf, textsOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { FieldType } from "@/sync/records/types";
 import { useCell, useOpen, useSeen } from "@/sync/records/use-records";
+import { oneOf } from "./changes";
 import { partOfEditor } from "./leaving";
+import { useCopied, useSay } from "./messages";
 import { needsYou } from "./notice";
 import { Place } from "./place";
 import { isTrashed, useSource, wordsOf } from "./source";
-
-/** What one of several is called. */
-export const oneOf: Partial<Record<FieldType["type"], string>> = {
-  ...{ email: "email address", phone: "phone number", domain: "domain", link: "company" },
-};
 
 /** The cells of the values beside the first one, with those that somebody is not done with. */
 export function othersOf(records: RecordsOfPage, at: At): string[] {
@@ -49,21 +46,43 @@ export function othersOf(records: RecordsOfPage, at: At): string[] {
   return [...there, ...others];
 }
 
+/** What an example of a value looks like. */
+const hints: Partial<Record<FieldType["type"], string>> = {
+  ...{ email: "name@company.example", phone: "+44 20 7946 0000", domain: "company.example" },
+};
+
 /** Everything that a field has beside its first value, and a way to add one more. */
-export function Others({ at }: { at: At }) {
+export function Others({
+  at,
+  isAdding = false,
+  setAdding,
+}: {
+  at: At;
+  /** One more is there to be filled in, from a menu beside the first one. */
+  isAdding?: boolean;
+  setAdding?: (isAdding: boolean) => void;
+}) {
   const { records, canEdit } = useSource();
   const { of, is } = records.column(at)!;
   const seen = useSeen(records, at.id);
   useOpen(records, at.id);
   const others = othersOf(records, at);
   const [added, setAdded] = useState<string>();
+  if (isAdding && !added && of) setAdded(cellOf.added(of));
   const own = useRef<HTMLDivElement>(null);
   const add = useRef<HTMLButtonElement>(null);
+  /** The first value of the same line, which is still there once the last other one is gone. */
+  const first = useRef<HTMLElement>(null);
+  const isShown = !!of && !!seen;
+  useLayoutEffect(() => {
+    const line = own.current?.closest("dl > div");
+    first.current = line?.querySelector<HTMLElement>("dd button") ?? null;
+  }, [isShown]);
   if (!of || !seen) return null;
   const what = oneOf[is.type] ?? "value";
   const field = records.fields(at.kind)!.find(({ field }) => field === of)!;
   const all = textsOf(seen, of);
-  const back = () => (add.current ?? own.current)?.focus({ preventScroll: true });
+  const back = () => (add.current ?? own.current ?? first.current)?.focus({ preventScroll: true });
   /** The line that had the keyboard went. Once it is saved, another line has its text. */
   const lost = (text: string) =>
     setTimeout(() => {
@@ -77,16 +96,18 @@ export function Others({ at }: { at: At }) {
       {others
         .filter((column) => column !== added)
         .map((column) => (
-          <One key={column} at={{ ...at, column }} {...{ back, lost }} />
+          <One key={column} at={{ ...at, column }} {...{ what, back, lost }} />
         ))}
       {added && (
         <Place
           key={added}
           at={{ ...at, column: added }}
           label={`Another ${what}`}
+          {...(hints[is.type] && { hint: hints[is.type]! })}
           startsOpen
           left={() => {
             setAdded(undefined);
+            setAdding?.(false);
             setTimeout(back);
           }}
         />
@@ -97,9 +118,9 @@ export function Others({ at }: { at: At }) {
           type="button"
           aria-label={`Add another ${what}`}
           onClick={() => setAdded(cellOf.added(of))}
-          className="flex min-h-(--row-h) items-center gap-1.5 self-start rounded-md px-2 text-text-2 hover:text-foreground max-sm:min-h-11"
+          className="flex min-h-(--row-h) items-center gap-1.5 self-start rounded-md px-2 text-text-3 hover:text-foreground max-sm:min-h-11"
         >
-          <Plus aria-hidden className="size-3.5" />
+          <Plus aria-hidden className="size-3" />
           Add another
         </button>
       )}
@@ -110,10 +131,12 @@ export function Others({ at }: { at: At }) {
 /** One value beside the first one, with what can be done to it. */
 function One({
   at,
+  what,
   back,
   lost,
 }: {
   at: At;
+  what: string;
   back: () => void;
   /** It goes away with the keyboard in it. */
   lost: (text: string) => void;
@@ -128,7 +151,7 @@ function One({
     records,
     isLink ? { ...at, column: cellOf.title(of!, cell.text) } : at,
   ).text;
-  const { said, copy } = useCopy(words);
+  const [say, copied] = [useSay(), useCopied()];
   const isSettled = !cell.state;
   const line = useRef<HTMLDivElement>(null);
   const latest = useRef(() => {});
@@ -142,45 +165,48 @@ function One({
     };
   }, []);
   return (
-    <div ref={line} data-text={cell.text} className="relative min-w-0">
+    <div ref={line} data-text={cell.text} className="group/one relative min-w-0 pr-7">
       <Place at={at} label={words} />
       {isLink && isSettled && (canEdit || title) && (
-        <div className="text-text-2">
-          <Place
-            at={{ ...at, column: cellOf.title(of!, cell.text) }}
-            label={`job title at ${words}`}
-            empty="Add a job title"
-          />
-        </div>
+        <Place
+          at={{ ...at, column: cellOf.title(of!, cell.text) }}
+          label={`job title at ${words}`}
+          empty="Add a job title"
+          className="-mt-1 min-h-6 text-text-2"
+        />
       )}
       <Menu.Root>
         <Menu.Trigger
-          aria-label={`More for ${words}`}
-          className="absolute top-[calc(var(--row-h)/2)] -right-9 grid size-(--ctl-sm) -translate-y-1/2 place-items-center rounded-md text-icon hover:bg-(--wash-on) hover:text-foreground max-sm:top-5.5 max-sm:-right-10 max-sm:size-11"
+          aria-label={`More about ${words}`}
+          title="More"
+          className="absolute top-[calc(var(--row-h)/2)] right-0.5 grid size-(--ctl-xs) -translate-y-1/2 place-items-center rounded-md bg-panel text-icon opacity-0 group-hover/one:opacity-100 hover:text-foreground focus-visible:opacity-100 aria-expanded:opacity-100 max-sm:top-5.5 max-sm:size-9 pointer-coarse:opacity-70"
         >
-          <MoreHorizontal aria-hidden className="size-4" />
+          <MoreHorizontal aria-hidden className="size-3.5" />
         </Menu.Trigger>
         <Menu.Portal>
           <Menu.Positioner align="end" sideOffset={4} collisionPadding={8} className="z-50">
-            <Menu.Popup {...partOfEditor} className={menuSurface}>
+            <Menu.Popup {...partOfEditor} className={cn(menuSurface, "w-52 outline-none")}>
               {canEdit && main && isSettled && (
                 <MenuItem
                   onClick={() => {
                     records.set({ ...at, column: cellOf.chosen(main) }, cell.text);
+                    say(`${words} is the main ${what}`, true);
                     setTimeout(back);
                   }}
                 >
                   <Star aria-hidden /> Make it the main one
                 </MenuItem>
               )}
-              <MenuItem onClick={copy}>
+              <MenuItem onClick={() => copied(words, `${words} is copied`)}>
                 <Copy aria-hidden /> Copy
               </MenuItem>
               {canEdit && (
                 <MenuItem
                   onClick={() => {
-                    if (isSettled) records.set(at, "");
-                    else records.useSaved(at);
+                    if (isSettled) {
+                      records.set(at, "");
+                      say(`${words} is removed`, true);
+                    } else records.useSaved(at);
                     setTimeout(back);
                   }}
                 >
@@ -191,9 +217,6 @@ function One({
           </Menu.Positioner>
         </Menu.Portal>
       </Menu.Root>
-      <span role="status" className="block px-2 text-xs text-text-2 empty:hidden">
-        {said}
-      </span>
     </div>
   );
 }

@@ -85,7 +85,7 @@ function page(count = 3) {
     put(`id-${String(i)}`, { first_name, last_name, main_email, emails: [main_email] } as Contact);
   }
   /** The list in the database: a search in the name, conditions with `is`, and an order. */
-  const order = ({ sort, where = [], search = "", trash }: Query) => {
+  const order = ({ sort: [sort] = [], where = [], search = "", trash }: Query) => {
     const says = (record: RecordData, field: string) =>
       (record as unknown as Record<string, string | undefined>)[field] ?? "";
     const [by, up] = [sort?.field ?? "name", sort?.descending ? -1 : 1];
@@ -182,6 +182,14 @@ function page(count = 3) {
       const next = from + 10_000 < all.length ? String(from + 10_000) : null;
       const ids = all.slice(from, from + 10_000);
       return answer({ revision, mark: mark(), ids, next, depends_on: needs(query) });
+    },
+    // Two rows at a time, where the name says it, and the address as well.
+    hits: (query, cursor) => {
+      const [from, all] = [Number(cursor ?? 0), order(query)];
+      const next = from + 2 < all.length ? String(from + 2) : null;
+      const hits = all.slice(from, from + 2).map((id) => ({ id, fields: [0, 1] }));
+      const count = all.length * 2;
+      return answer({ revision, mark: mark(), count, hits, next, depends_on: needs(query) });
     },
     read: (ids) => {
       asked.read.push(ids);
@@ -395,6 +403,27 @@ test("a conflict shows while somebody types, says who it was, and stays until th
   expect(p.saved("id-0")!.emails).toEqual(["ada@new.example"]);
 });
 
+test("a search has its first cells, all of them once somebody goes on, and hears of changes", async () => {
+  const p = page();
+  await p.open();
+  const hits = p.records.hits({ kind: "contact", search: "n" });
+  const at = () => hits.get().hits.map(({ id, at }) => `${id} ${String(at)}`);
+  hits.show();
+  await wait(0);
+  // Ada King and Bea Long.
+  expect([hits.get().count, at()]).toEqual([4, ["id-0 0", "id-0 1", "id-1 0", "id-1 1"]]);
+  p.other("id-2", "name", "Cy Nunn");
+  await p.news();
+  await wait(2000);
+  expect([hits.get().count, at().length]).toEqual([6, 4]);
+  await hits.all();
+  expect(at().slice(4)).toEqual(["id-2 0", "id-2 1"]);
+  p.other("id-0", "name", "Ada Moss");
+  await p.news();
+  await wait(2000);
+  expect([hits.get().count, at()]).toEqual([4, ["id-1 0", "id-1 1", "id-2 0", "id-2 1"]]);
+});
+
 test("a company that changes is read again while one of its contacts is in sight", async () => {
   const mark = "one";
   let revision = 1;
@@ -410,6 +439,7 @@ test("a company that changes is read again while one of its contacts is in sight
     {
       ...{
         ids: unused,
+        hits: unused,
         save: unused,
         history: unused,
         list: unused,
@@ -772,7 +802,7 @@ const kind = "contact";
 test("lists with different queries live beside each other, and the same one is there once", async () => {
   const p = page();
   await p.open();
-  const last = p.records.list({ kind, sort: { field: "name", descending: true } });
+  const last = p.records.list({ kind, sort: [{ field: "name", descending: true }] });
   const ada = p.records.list({ kind, where: [{ field: "first_name", is: "is", value: "Ada" }] });
   const long = p.records.list({ kind, search: " long " });
   const none = p.records.list({ kind, search: "nobody" });
@@ -783,12 +813,12 @@ test("lists with different queries live beside each other, and the same one is t
   expect(ids).toEqual([["id-0", "id-1", "id-2"], ["id-2", "id-1", "id-0"], ["id-0"], ["id-1"], []]);
   expect(none.get()).toMatchObject({ count: 0, isReading: false, failed: false });
   // An empty filter, an empty search and the order that it has anyway say nothing.
-  const same = { sort: { field: "name" }, where: [], search: " " };
+  const same = { sort: [{ field: "name" }], where: [], search: " " };
   expect(p.records.list({ kind, ...same })).toBe(p.list);
   expect(p.records.list({ kind, search: "long" })).toBe(long);
   expect(p.queries.slice(0, 2)).toEqual([
     { kind },
-    { kind, sort: { field: "name", descending: true } },
+    { kind, sort: [{ field: "name", descending: true }] },
   ]);
 });
 
@@ -1254,7 +1284,14 @@ test("a company that was erased can be replaced, although its contact is no newe
   const records = createRecords(
     [contacts],
     {
-      ...{ ids: nothing, save: nothing, history: nothing, list: nothing, fields: nothing },
+      ...{
+        ids: nothing,
+        hits: nothing,
+        save: nothing,
+        history: nothing,
+        list: nothing,
+        fields: nothing,
+      },
       ...{ similar: nothing, add: nothing, move: nothing, undo: nothing, erase: nothing },
       read(ids) {
         const ada = { ...contact, ...(!isErased && { companies: [{ id: "berg" }] }) };

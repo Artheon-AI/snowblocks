@@ -1,23 +1,22 @@
-import { Maximize2 } from "lucide-react";
+import { PanelRight } from "lucide-react";
 import { memo, useEffect, useRef } from "react";
 
 import { Editor } from "@/features/records/editor";
 import { isLeft, type Leaving } from "@/features/records/leaving";
 import { Mark } from "@/features/records/mark";
 import { needsYou, Notice } from "@/features/records/notice";
-import { RecordLink, useRecordLink } from "@/features/records/record-link";
-import { NewMark } from "@/features/records/new-mark";
+import { RecordLink } from "@/features/records/record-link";
 import { RecordMark } from "@/features/records/record-mark";
 import { Others, othersOf } from "@/features/records/several";
-import { useShown, useSource } from "@/features/records/source";
+import { useShown, useSource, wordsOf } from "@/features/records/source";
 import { Value } from "@/features/records/value";
 import { goneFrom, useLinked, wayOf } from "@/features/records/way";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
 import type { RecordsOfPage } from "@/sync/records/records";
-import type { Query } from "@/sync/records/types";
 import { useCell, useOf } from "@/sync/records/use-records";
+import { saysSo } from "./look";
 
 /** What can be pressed in a question or a note below a cell. The keyboard gets there with Tab. */
 export const inNote = "[data-note] :is(a, button)";
@@ -28,37 +27,44 @@ export const TableCell = memo(function TableCell({
   id,
   column,
   label,
-  query,
   place,
   isFirst,
-  isNew,
   isSelected,
+  isActive,
   isEdited,
   typed,
+  look,
+  isFound,
+  press,
   select,
   edit,
   leave,
 }: At & {
   label: string;
-  /** The list that the table shows. */
-  query: Query;
   /** Its column in the table, from 1. */
   place: number;
   /** It is the name, which stays in sight. */
   isFirst: boolean;
-  /** They just added the record. */
-  isNew: boolean;
   isSelected: boolean;
+  /** It is selected, and the keyboard is in the table. */
+  isActive: boolean;
   /** It is open. If it cannot be changed here, it says why. */
   isEdited: boolean;
   /** The letters that opened its list. */
   typed?: string | undefined;
+  /** What somebody looks for in the table. The cells that say it have a colour. */
+  look: string;
+  /** The search stands at this one. */
+  isFound: boolean;
+  /** Opens the record, in a tab of its own with ⌘ or Ctrl, or beside the table. */
+  press: (id: string, how: { separate?: boolean; isBeside?: boolean }) => void;
   select: (id: string, column: string) => void;
   edit: () => void;
   leave: (to: Leaving) => void;
 }) {
   const at = { kind, id, column };
-  const { records, canEdit } = useSource();
+  const source = useSource();
+  const { records, canEdit } = source;
   const own = useCell(records, at);
   const linked = useLinked(records, at);
   const borrows = records.borrows(at);
@@ -92,13 +98,16 @@ export const TableCell = memo(function TableCell({
   const below = useRef<HTMLDivElement>(null);
   const isOpen = isEdited && way === "free";
   const asks = !isBorrowed && needsYou(own);
-  const isTold = asks && isSelected;
+  const isTold = asks && isActive;
   const isElsewhere = isEdited && way === "elsewhere";
   const hasOthers = isOpen && several && (others > 0 || !!own.saved);
   const isBelow = isTold || hasOthers || isElsewhere;
   useEffect(() => {
     if (isBelow) below.current?.scrollIntoView({ block: "nearest" });
   }, [isBelow, others]);
+  const isHit = !!look && saysSo(is, shown, wordsOf(source, is, shown), look);
+  /** Whether it was selected before they pressed it, so that this opens it. */
+  const isAgain = useRef(false);
   return (
     <div
       role={isFirst ? "rowheader" : "gridcell"}
@@ -106,13 +115,15 @@ export const TableCell = memo(function TableCell({
       aria-selected={isSelected}
       aria-readonly={way !== "free"}
       id={`cell-${id}-${column}`}
-      onPointerDown={({ pointerType }) => {
+      onPointerDown={({ pointerType, button }) => {
+        isAgain.current = isSelected && button === 0;
         // A finger can also be about to scroll.
         if (pointerType !== "touch") select(id, column);
       }}
-      onClick={({ nativeEvent, defaultPrevented }) => {
-        if ((nativeEvent as PointerEvent).pointerType !== "touch" || defaultPrevented) return;
-        if (!isSelected) select(id, column);
+      onClick={({ target, defaultPrevented }) => {
+        const isOwn = (target as Element).closest("a, button, input, textarea, [data-note]");
+        if (defaultPrevented || isOwn) return;
+        if (!isAgain.current) select(id, column);
         else if (!isOpen) edit();
       }}
       onDoubleClick={isOpen ? undefined : edit}
@@ -128,47 +139,49 @@ export const TableCell = memo(function TableCell({
         } else if (event.key === "Escape") leave("here");
       }}
       className={cn(
-        "relative flex min-w-0 items-center border-r border-hair",
+        "relative flex min-w-0 cursor-default items-center",
         // It stays in place while the others scroll below it, so it is solid.
         isFirst &&
-          "left-(--lead) z-10 bg-panel font-medium group-hover/row:bg-[linear-gradient(var(--wash-hover),var(--wash-hover))] group-aria-selected/row:bg-[linear-gradient(var(--wash-on),var(--wash-on))] sm:sticky",
-        isSelected && "outline-2 -outline-offset-1 outline-ring",
+          "sticky left-(--lead) z-10 border-r border-hair bg-panel font-medium group-hover/row:bg-[linear-gradient(var(--wash-hover),var(--wash-hover))] group-data-on/row:bg-[linear-gradient(var(--wash-on),var(--wash-on))]",
+        isHit &&
+          "bg-[linear-gradient(color-mix(in_oklab,var(--mk-amber)_22%,transparent),color-mix(in_oklab,var(--mk-amber)_22%,transparent))]!",
+        isFound && "rounded-(--r-sm) outline-2 -outline-offset-2 outline-mark-amber outline-solid",
         isSelected &&
-          !isOpen &&
-          "bg-[linear-gradient(var(--wash-on),var(--wash-on))] group-hover/row:bg-[linear-gradient(var(--wash-on),var(--wash-on))]",
+          (isOpen
+            ? "rounded-(--r-sm) outline-2 -outline-offset-2 outline-ring outline-solid"
+            : "rounded-(--r-sm) group-focus/grid:outline-2 group-focus/grid:-outline-offset-2 group-focus/grid:outline-ring group-focus/grid:outline-solid"),
       )}
     >
       {isOpen ? (
         <Editor {...{ at, label, typed, leave }} controlRef={control} place="cell" />
       ) : !isRead && !own.state ? (
-        <span
-          aria-label="Loading…"
-          className="mx-(--space-3) h-3 w-3/5 rounded-xs bg-(--wash-on)"
-        />
+        <span aria-label="Loading…" className="mx-2 h-3 w-3/5 rounded-xs bg-(--wash-on)" />
       ) : (
         <span
           className={cn(
-            "flex min-w-0 flex-1 items-center gap-1.5 px-(--space-3)",
+            "flex min-w-0 flex-1 items-center gap-1.5 px-2",
+            isFirst && "gap-2 in-[[data-reads]]:pl-(--space-4)",
+            is.type === "number" && "justify-end",
             isGone && "opacity-55",
           )}
         >
           {column === "name" ? (
-            <Name {...{ kind, id, records, isNew }} name={shown} />
+            <Name {...{ kind, id, records, press }} name={shown} />
           ) : (
-            <Value is={is} text={shown} />
+            <Value is={is} text={shown} opens="press" />
           )}
-          {others > 0 && <span className="shrink-0 font-normal text-text-2">+{others}</span>}
+          {others > 0 && <span className="shrink-0 font-normal text-text-3">+{others}</span>}
         </span>
       )}
       {(asksBeside || asks || (!isBorrowed && own.state === "slow")) && (
-        <Mark
-          cell={asksBeside && !asks ? { ...own, state: "refused" } : own}
-          className="mr-(--space-3)"
-        />
+        <Mark cell={asksBeside && !asks ? { ...own, state: "refused" } : own} className="mr-2" />
       )}
-      {isFirst && !isOpen && <Open {...{ kind, id }} from={query} />}
       {isBelow && (
-        <div ref={below} data-note="" className="absolute top-full left-0 z-20 pt-1 pb-3">
+        <div
+          ref={below}
+          data-note=""
+          className="absolute top-full left-0 z-20 scroll-my-(--th-h) pt-1 pb-3"
+        >
           <div className="flex max-h-72 w-80 max-w-[calc(100vw-2rem)] cursor-default flex-col overflow-y-auto rounded-xl border border-hair-2 bg-popover font-normal whitespace-normal shadow-(--sh-toast)">
             {isTold && (
               <div className="p-3">
@@ -204,18 +217,18 @@ export const TableCell = memo(function TableCell({
   );
 });
 
-/** What people call the record. Some contacts have only an address. */
+/** What people call the record, which opens it. Some contacts have only an address. */
 function Name({
   kind,
   id,
   name,
-  isNew,
+  press,
   records,
 }: {
   kind: string;
   id: string;
   name: string;
-  isNew: boolean;
+  press: (id: string, how: { separate?: boolean; isBeside?: boolean }) => void;
   records: RecordsOfPage;
 }) {
   const called = useOf(records, id, () => records.called(id));
@@ -223,28 +236,32 @@ function Name({
   if (gone === "erased") return <span className="font-normal text-text-2">Erased</span>;
   return (
     <>
-      <RecordMark {...{ kind }} name={name || called} className="size-5 text-[0.625rem]" />
-      <span className={cn("truncate", !name && "font-normal text-text-2")}>{name || called}</span>
-      {isNew && !gone && <NewMark />}
+      <RecordMark {...{ kind }} name={name || called} />
+      <button
+        type="button"
+        // The table has one stop for the keyboard, and keeps it.
+        tabIndex={-1}
+        data-no-focus
+        onClick={(event) => press(id, { separate: event.metaKey || event.ctrlKey })}
+        className={cn(
+          "min-w-0 cursor-pointer truncate rounded-sm text-left hover:underline hover:decoration-foreground/40 hover:underline-offset-[3px]",
+          !name && "font-normal text-text-2",
+        )}
+      >
+        {name || called}
+      </button>
       {gone && <span className="shrink-0 font-normal text-text-2">In the trash</span>}
+      <button
+        type="button"
+        tabIndex={-1}
+        data-no-focus
+        aria-label={`Open ${name || (called ?? "")} beside the table`}
+        title="Open beside the table  Space"
+        onClick={() => press(id, { isBeside: true })}
+        className="ml-auto grid size-(--ctl-xs) shrink-0 cursor-pointer place-items-center rounded-md text-icon opacity-0 group-hover/row:opacity-100 hover:bg-(--wash-on) hover:text-foreground pointer-coarse:opacity-100"
+      >
+        <PanelRight aria-hidden className="size-3.5" />
+      </button>
     </>
-  );
-}
-
-/** Leads from a row to the page of its record. */
-function Open({ kind, id, from }: { kind: string; id: string; from: Query }) {
-  const link = useRecordLink(kind as RecordKind, id, { from });
-  return (
-    <a
-      {...link}
-      aria-label="Open"
-      title="Open"
-      // The table has one stop for the keyboard.
-      tabIndex={-1}
-      onDoubleClick={(event) => event.stopPropagation()}
-      className="mr-(--space-2) grid size-(--ctl-sm) shrink-0 place-items-center rounded-md text-icon opacity-0 group-hover/row:opacity-100 hover:bg-(--wash-press) hover:text-foreground in-[[role=rowheader][aria-selected=true]]:opacity-100 pointer-coarse:opacity-100"
-    >
-      <Maximize2 aria-hidden className="size-3.5" />
-    </a>
   );
 }

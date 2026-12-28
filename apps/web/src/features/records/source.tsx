@@ -7,18 +7,28 @@ import type { RecordKind } from "@/lib/place";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { FieldType, Query } from "@/sync/records/types";
 import { useOf } from "@/sync/records/use-records";
+import type { OpenIn } from "./table/layout";
 
-/** How a record is opened: in a tab of its own, or from a list that they can go on through. */
-export type Opening = { separate?: boolean; from?: Query };
+/**
+ * How a record is opened: in a tab of its own, or from a list that they can go on through. Without
+ * `as` it opens the way they chose for the page that they are on.
+ */
+export type Opening = {
+  separate?: boolean | undefined;
+  from?: Query | undefined;
+  as?: OpenIn | undefined;
+};
 type Source = {
   records: RecordsOfPage;
   /** Without it nothing on the screen offers to change something. */
   canEdit: boolean;
   /** Whether they may erase something from the trash for good. */
   canErase: boolean;
+  /** The account of whoever looks. */
+  me: string;
   /** The members by their account. Nothing until they are known. */
   members: Map<string, Member> | undefined;
-  /** Go to the page of a record, or of a change or a run. The page with all changes has no ID. */
+  /** Open a record, or go to the page of a change or a run. The page with all changes has no ID. */
   open: (kind: RecordKind | "changes", id: string, how?: Opening) => void;
 };
 const RecordsSource = createContext<Source | null>(null);
@@ -31,16 +41,22 @@ export function RecordsProvider({
   people,
   open,
   children,
-}: Pick<Source, "records" | "canEdit" | "open"> &
-  Partial<Pick<Source, "canErase">> & { people: TeamProps; children: ReactNode }) {
+}: Pick<Source, "canEdit" | "open"> &
+  Partial<Pick<Source, "canErase">> & {
+    /** Missing until this membership has its records. Then nothing in here may show any. */
+    records: RecordsOfPage | undefined;
+    people: TeamProps;
+    children: ReactNode;
+  }) {
   const all = useTeam(people).data;
   const members = useMemo(
     () => (all ? new Map(all.map((member) => [member.account_id, member])) : undefined),
     [all],
   );
+  const me = people.actor.account_id;
   const source = useMemo(
-    () => ({ records, canEdit, canErase, members, open }),
-    [records, canEdit, canErase, members, open],
+    () => (records ? { records, canEdit, canErase, me, members, open } : null),
+    [records, canEdit, canErase, me, members, open],
   );
   return <RecordsSource value={source}>{children}</RecordsSource>;
 }
@@ -65,6 +81,15 @@ export function personIn(
   if (member) return { person: member, left: false };
   const named = records.person(account);
   return named && { person: named satisfies Person, left: named.left };
+}
+
+/** What a member is called where there is little room: the first name, unless two have the same. */
+export function shortName({ members }: Pick<Source, "members">, person: Person) {
+  const first = (name: string) => name.trim().split(/\s+/)[0]!;
+  const same = [...(members?.values() ?? [])].filter(
+    ({ name }) => first(name).toLowerCase() === first(person.name).toLowerCase(),
+  );
+  return same.length > 1 ? person.name : first(person.name);
 }
 
 /** Whether a value leads to a record in the trash, or to one that was erased. Nobody shows it. */

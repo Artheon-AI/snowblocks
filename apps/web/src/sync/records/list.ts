@@ -16,13 +16,17 @@ export type Listed = {
   isWaiting: boolean;
 };
 /** The same list has the same text, however somebody asks for it. */
-export function plainQuery({ kind, sort, where, search, trash }: Query): Query {
-  const [text, isByName] = [search?.trim(), sort?.field === "name" && !sort.descending];
+export function plainQuery({ kind, sort, where, search, shown, trash }: Query): Query {
+  const text = search?.trim();
+  const by = (sort ?? []).map(({ field, descending }) => ({ field, descending: !!descending }));
+  // Whatever stands behind the name never counts, and by name is how it is without an order.
+  const isByName = by[0]?.field === "name" && !by[0].descending;
   return {
     kind,
-    ...(sort && !isByName && { sort: { field: sort.field, descending: !!sort.descending } }),
+    ...(by.length && !isByName && { sort: by }),
     ...(where?.length && { where }),
     ...(text && { search: text }),
+    ...(text && shown && { shown }),
     ...(trash && { trash }),
   };
 }
@@ -58,6 +62,8 @@ export function createList(
   let far = 0;
   /** Rows that this person took out, by the one that stood before each. */
   const out = new Map<string, string | undefined>();
+  /** Records that this person added, until they are in it. */
+  const added = new Set<string>();
   /** Whoever asked for the order of now, until it runs, and then until it is here. */
   const asking: (() => void)[] = [];
   const answering: (() => void)[] = [];
@@ -67,7 +73,29 @@ export function createList(
     now.isReading = now.count === undefined && !now.failed;
     told();
   }
+  /**
+   * Those that this person added stand behind the row that they follow in the new order, also while
+   * the others stay where they are.
+   */
+  function letIn(found: Found) {
+    if (!added.size) return;
+    const known = new Set(now.ids);
+    const behind = new Map<string | undefined, string[]>();
+    let last: string | undefined;
+    for (const id of found.ids) {
+      if (known.has(id)) last = id;
+      else if (added.has(id)) behind.set(last, [...(behind.get(last) ?? []), id]);
+      if (added.delete(id) && !added.size) break;
+    }
+    if (!behind.size) return;
+    const ids = [undefined, ...now.ids].flatMap((id) => [
+      ...(id === undefined ? [] : [id]),
+      ...(behind.get(id) ?? []),
+    ]);
+    set({ ids, count: now.count! + ids.length - now.ids.length });
+  }
   function apply(found: Found, isAsked = !holding) {
+    if (!isAsked && now.count !== undefined) letIn(found);
     // Of two that are the same as far as both are known, the longer one says more.
     const [known, isLonger] = [now.ids, found.ids.length > now.ids.length];
     const isSame =
@@ -197,8 +225,15 @@ export function createList(
     change(ids);
   }
 
+  /** This person added these. Whether they belong in it is for the next answer to say. */
+  function admit(ids: string[]) {
+    ids.forEach((id) => added.add(id));
+    if (waiting) apply(waiting);
+  }
+
   return {
     query,
+    admit,
     takeOut,
     putBack,
     get: () => now,
@@ -241,6 +276,7 @@ export function createList(
     restart() {
       [next, waiting, needs, far] = [undefined, undefined, undefined, 0];
       out.clear();
+      added.clear();
       now = nothing;
       told();
       runner.restart();

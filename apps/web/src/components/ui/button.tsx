@@ -16,12 +16,19 @@ export const buttonVariants = cva(
         default: "bg-primary text-primary-foreground hover:bg-primary/90",
         outline: "border border-hair bg-card shadow-(--sh-card) hover:bg-(--card-hover)",
         ghost: "text-muted-foreground hover:bg-muted hover:text-foreground",
+        /** Quieter than a button with a border: tools beside each other over a table. */
+        tool: "font-normal text-foreground hover:bg-(--wash-on) aria-expanded:bg-(--wash-on) [&_svg]:text-icon hover:[&_svg]:text-foreground",
+        secondary: "bg-(--wash-on) hover:bg-(--wash-press)",
         destructive: "bg-destructive/10 text-destructive hover:bg-destructive/16",
       },
       size: {
         default: "h-(--ctl) px-3",
-        sm: "h-(--ctl-sm) px-2.5 text-xs",
+        sm: "h-(--ctl-sm) gap-1 px-2.5 has-[>svg:first-child]:pl-2",
+        xs: "h-(--ctl-xs) gap-1 rounded-md px-2 text-xs max-sm:h-9",
         lg: "h-(--ctl-lg) px-4",
+        // Only an icon, in a toolbar or a row. A finger needs more room.
+        "icon-xs": "size-(--ctl-xs) rounded-md px-0 max-sm:size-9",
+        "icon-sm": "size-(--ctl-sm) px-0 [&_svg]:size-4 max-sm:size-11",
       },
     },
     defaultVariants: {

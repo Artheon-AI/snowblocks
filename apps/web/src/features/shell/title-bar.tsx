@@ -6,7 +6,7 @@ import type { useAddresses } from "@/features/address/queries";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import { cn } from "@/lib/utils";
-import { placeLook } from "./place-look";
+import { tabLook } from "./place-look";
 import { help, sectionOf } from "./places";
 
 const tool =
@@ -76,7 +76,7 @@ export function TitleBar({
       >
         {nav.tabs.map((tab, index) => {
           const selected = tab.id === nav.active;
-          const { icon, title } = placeLook(tab.place, blocks, nav.names);
+          const { icon, title } = tabLook(tab.place, blocks, nav.names);
           return (
             <div
               key={tab.id}

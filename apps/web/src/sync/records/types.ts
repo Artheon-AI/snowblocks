@@ -68,6 +68,8 @@ export type Kind = {
    * Whoever works at a company has its status, which is changed there.
    */
   borrows?: Record<string, { through: string; kind: string }>;
+  /** The cell that stands beside the name where people choose one, so that two can be told apart. */
+  beside?: string;
   /** The fields with links to other records, such as the companies of a contact. */
   links?: string[];
   /** The kinds of records whose changes are in the history of this one too. */
@@ -109,6 +111,8 @@ export type Records = RecordPoint & {
 export type Requests = {
   list: (query: Query, cursor?: string) => Promise<Schemas["RecordList"] | undefined>;
   ids: (query: Query, cursor?: string) => Promise<Schemas["RecordIds"] | undefined>;
+  /** In which of the cells that a table shows the search stands. */
+  hits: (query: Query, cursor?: string) => Promise<Schemas["RecordHits"] | undefined>;
   /** Up to 100 at a time. */
   read: (ids: string[]) => Promise<Records | undefined>;
   save: (
@@ -144,10 +148,16 @@ export type About = { kind?: string; id?: string; fields?: string[] };
 /** Which list it is: every record of a kind that fits, in an order. By name if it says none. */
 export type Query = {
   kind: string;
-  sort?: Schemas["Sort"];
+  /** By the first one, and rows that are the same there by the next one. */
+  sort?: Schemas["Sort"][];
   /** All of them have to hold. `operators` of a field says which ones it has. */
   where?: Schemas["FilterCondition"][];
   search?: string;
+  /**
+   * The fields that a table shows. The search then also finds what people read there, such as the
+   * name of an owner.
+   */
+  shown?: string[];
   /** Those in the trash and no others, the last one first. */
   trash?: boolean;
 };

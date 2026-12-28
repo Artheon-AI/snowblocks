@@ -1,7 +1,11 @@
 import { cellOf, textOf, titleOf } from "@/sync/records/columns";
 import type { Did } from "@/sync/records/steps";
-import type { Change, Field } from "@/sync/records/types";
-import { oneOf } from "./several";
+import type { Change, Field, FieldType } from "@/sync/records/types";
+
+/** What one of several is called. */
+export const oneOf: Partial<Record<FieldType["type"], string>> = {
+  ...{ email: "email address", phone: "phone number", domain: "domain", link: "company" },
+};
 
 type Edited = Extract<Change, { entry: "change" }>;
 type Replaced = Edited["fields"][number];

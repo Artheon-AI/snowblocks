@@ -44,6 +44,13 @@ export function requestsOf(
           body: { workspace, ...query, ...from(cursor) },
         }),
       ),
+    hits: ({ search = "", ...query }, cursor) =>
+      reading(
+        client.POST("/api/workspaces/{workspace_id}/records/hits", {
+          ...options(10_000),
+          body: { workspace, ...query, search, ...from(cursor) },
+        }),
+      ),
     read: (ids) =>
       reading(
         client.POST("/api/workspaces/{workspace_id}/records/read", {

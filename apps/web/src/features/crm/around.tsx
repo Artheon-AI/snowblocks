@@ -1,0 +1,150 @@
+import { Dialog } from "@base-ui/react/dialog";
+import { Toast } from "@base-ui/react/toast";
+import {
+  createContext,
+  use,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+
+import { Scrim } from "@/components/window";
+import { Messages } from "@/features/records/messages";
+import { RecordsProvider, type Opening } from "@/features/records/source";
+import type { Navigation } from "@/features/tabs/use-navigation";
+import type { TeamProps } from "@/features/team/types";
+import { changesPlace, isUnderRecords, recordPlace, type RecordKind } from "@/lib/place";
+import { editsRecords, managesTeam } from "@/lib/roles";
+import type { RecordsOfPage } from "@/sync/records/records";
+import type { Query } from "@/sync/records/types";
+import { AddRecord } from "./add-record";
+import type { Draft } from "./draft";
+import { recordKinds } from "./kinds";
+
+/** The list that somebody goes through in a tab, by the tab and the kind. Only this page knows it. */
+const trailKey = (tab: string, kind: RecordKind) => `${tab} ${kind}`;
+
+type Crm = {
+  /** Opens the window for a new one, which knows this already. Missing for whoever only reads. */
+  add: ((kind: RecordKind, known?: Partial<Draft>) => void) | undefined;
+  /** The list from which somebody opened a record of this kind, in the tab that is open. */
+  trail: (kind: RecordKind) => Query | undefined;
+  /** Whether the window for a new one is open. */
+  isAdding: boolean;
+};
+const InCrm = createContext<Crm | null>(null);
+export function useCrm() {
+  const crm = use(InCrm);
+  if (!crm) throw new Error("This is only inside of CrmAround");
+  return crm;
+}
+
+/**
+ * What the CRM needs around the whole workspace: its records, the window for a new one, and what
+ * it says once something is done. So every page and window can open, add and restore records.
+ */
+export function CrmAround({
+  records,
+  people,
+  nav,
+  children,
+}: {
+  /** Missing until this membership has its records. */
+  records: RecordsOfPage | undefined;
+  people: TeamProps;
+  nav: Navigation;
+  children: ReactNode;
+}) {
+  const [trails] = useState(() => new Map<string, Query>());
+  const latest = useRef(nav);
+  useLayoutEffect(() => void (latest.current = nav));
+  // It stays the same, or every cell would be drawn again with the page.
+  const open = useCallback(
+    (kind: RecordKind | "changes", id: string, { separate, from, as }: Opening = {}) => {
+      const { go, open: opens, tab } = latest.current;
+      if (kind === "changes") return void go(changesPlace(id), separate);
+      // From anywhere else it opens over the page with all of its kind.
+      const over = isUnderRecords(tab.place) ? tab.place : recordKinds[kind].page;
+      const shown = opens(recordPlace(kind, id), {
+        over,
+        ...(as && { as }),
+        ...(separate && { separate }),
+      });
+      if (from) trails.set(trailKey(shown, kind), from);
+    },
+    [trails],
+  );
+  const canEdit = !!records && editsRecords(people.workspace.role);
+
+  const [about, setAbout] = useState<{ kind: RecordKind; known?: Partial<Draft> | undefined }>({
+    kind: "company",
+  });
+  const [isAdding, setAdding] = useState(false);
+  /** Each time it is a new window. One that still fades out is saving, and would stay locked. */
+  const [opened, setOpened] = useState(0);
+  /** What had the keyboard. The window takes it before anything else could note that. */
+  const opener = useRef<Element>(null);
+  const wasAdded = useRef(false);
+  const add = useCallback((kind: RecordKind, known?: Partial<Draft>) => {
+    wasAdded.current = false;
+    opener.current = document.activeElement;
+    setAbout({ kind, known });
+    setOpened((times) => times + 1);
+    setAdding(true);
+  }, []);
+  const { active } = nav;
+  const crm = useMemo<Crm>(
+    () => ({
+      add: canEdit ? add : undefined,
+      trail: (kind) => trails.get(trailKey(active, kind)),
+      isAdding: isAdding && canEdit,
+    }),
+    [canEdit, add, trails, active, isAdding],
+  );
+  return (
+    <RecordsProvider
+      {...{ people, records, open, canEdit }}
+      canErase={managesTeam(people.workspace.role)}
+    >
+      <Toast.Provider>
+        <InCrm value={crm}>
+          {children}
+          {records && (
+            <>
+              <Messages />
+              <Dialog.Root
+                open={crm.isAdding}
+                // A stray click must not throw away what someone typed.
+                disablePointerDismissal
+                onOpenChange={(open) => !open && setAdding(false)}
+              >
+                <Dialog.Portal>
+                  <Scrim />
+                  <AddRecord
+                    key={opened}
+                    {...about}
+                    close={() => setAdding(false)}
+                    // The table selects the new one, and has the keyboard then.
+                    finalFocus={() => {
+                      const from = opener.current;
+                      if (wasAdded.current) return false;
+                      return from instanceof HTMLElement && from.isConnected ? from : true;
+                    }}
+                    added={(id) => {
+                      setAdding(false);
+                      wasAdded.current = true;
+                      open(about.kind, id);
+                    }}
+                  />
+                </Dialog.Portal>
+              </Dialog.Root>
+            </>
+          )}
+        </InCrm>
+      </Toast.Provider>
+    </RecordsProvider>
+  );
+}

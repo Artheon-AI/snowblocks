@@ -14,7 +14,10 @@ export type Act =
   | { do: "page"; by: 1 | -1 }
   /** To the cell beside it, on into the next row. */
   | { do: "next"; by: 1 | -1 }
-  | { do: "edit" | "clear" | "deselect" | "open" | "tick" | "all" | "menu" | "nothing" }
+  /** With "enter" the name opens its record, and "beside" opens it beside the table. */
+  | { do: "enter" | "edit" | "clear" | "deselect" | "beside" | "all" | "menu" }
+  /** With a stretch every row since the last one that they ticked. */
+  | { do: "tick"; isStretch: boolean }
   | { do: "write"; text: string }
   /** The key goes on in the cell that opens, because more of the letter comes. */
   | { do: "begin" };
@@ -49,23 +52,21 @@ export function actOf(pressed: Pressed, spot: Spot): Act | undefined {
     if (spot === "value") {
       // An accent, or a letter of another writing, takes several keys.
       if (key === "Dead" || keyCode === 229) return { do: "begin" };
-      return key === " " ? { do: "nothing" } : { do: "write", text: key };
+      return key === " " ? { do: "beside" } : { do: "write", text: key };
     }
     if (altKey) return undefined;
-    if (key === " ") return isNowhere ? undefined : { do: "nothing" };
+    if (key === " ") return isNowhere ? undefined : { do: "beside" };
     const letter = key.toLowerCase();
     if (letter === "j") return { do: "move", rows: 1, columns: 0 };
     if (letter === "k") return { do: "move", rows: -1, columns: 0 };
-    if (letter === "x" && !isNowhere) return { do: "tick" };
+    if (letter === "x" && !isNowhere) return { do: "tick", isStretch: shiftKey };
     return undefined;
   }
   if (isNowhere || altKey) return undefined;
-  if (isCommand) return key === "Enter" ? { do: "open" } : undefined;
+  if (key === "Home") return { do: "end", rows: isCommand ? -1 : 0, columns: -1 };
+  if (key === "End") return { do: "end", rows: isCommand ? 1 : 0, columns: 1 };
+  if (isCommand) return undefined;
   switch (key) {
-    case "Home":
-      return { do: "end", rows: 0, columns: -1 };
-    case "End":
-      return { do: "end", rows: 0, columns: 1 };
     case "PageDown":
       return { do: "page", by: 1 };
     case "PageUp":
@@ -73,6 +74,7 @@ export function actOf(pressed: Pressed, spot: Spot): Act | undefined {
     case "Tab":
       return { do: "next", by: shiftKey ? -1 : 1 };
     case "Enter":
+      return { do: "enter" };
     case "F2":
       return { do: "edit" };
     case "Backspace":

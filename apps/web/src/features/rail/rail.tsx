@@ -65,7 +65,7 @@ export function Rail({
         aria-current={
           nav.tab.place.startsWith("crm-") || recordIn(nav.tab.place) ? "page" : undefined
         }
-        onClick={(event) => pick("crm-contacts", event.metaKey || event.ctrlKey)}
+        onClick={(event) => pick("crm-companies", event.metaKey || event.ctrlKey)}
         className={cn(tile, currentTile)}
       >
         <Mark src={crm} />

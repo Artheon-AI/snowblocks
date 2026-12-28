@@ -1,5 +1,5 @@
 import { Input } from "@base-ui/react/input";
-import { useRef, useState, type RefObject } from "react";
+import { useState, type RefObject } from "react";
 
 import { field } from "@/components/form-window";
 import {
@@ -59,59 +59,52 @@ function Question({
 }: Omit<Parameters<typeof EraseQuestion>[0], "isOpen" | "opener">) {
   const { records } = useSource();
   const name = useOf(records, id, () => records.called(id)) ?? "";
-  const input = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState("");
-  const [isWrong, setWrong] = useState(false);
+  const isRight = !!name && plain(typed) === plain(name);
   return (
     <form
       noValidate
       className="contents"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!name || plain(typed) !== plain(name)) {
-          setWrong(true);
-          return input.current?.focus();
-        }
+        if (!isRight) return;
         close();
-        records.erase({ kind, id });
+        records.erase({ kind, id }, name);
         erased?.();
       }}
     >
-      <AlertDialogTitle>Erase {name} for good?</AlertDialogTitle>
+      <AlertDialogTitle>Erase {name} now?</AlertDialogTitle>
       <AlertDialogDescription>
-        Everything about this {kind} goes, also from its history. {stays && `${stays} `}Nobody can
-        bring it back.
+        {kind === "contact"
+          ? "They go from everywhere, with their history."
+          : "It goes from everywhere, with its history."}{" "}
+        {stays && `${stays} `}This cannot be undone.
       </AlertDialogDescription>
       <label className="mt-1 flex flex-col gap-(--space-1-5) font-medium">
         <span className="wrap-anywhere">Type {name} to confirm</span>
         <Input
-          ref={input}
           value={typed}
-          onValueChange={(next) => {
-            setTyped(next);
-            setWrong(false);
-          }}
+          onValueChange={setTyped}
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
-          aria-invalid={isWrong || undefined}
-          aria-describedby={isWrong ? "erase-problem" : undefined}
           className={field}
         />
       </label>
-      {isWrong && (
-        <p id="erase-problem" role="alert" className="text-pretty text-destructive">
-          That is not what the {kind} is called.
-        </p>
-      )}
       <div className="mt-2 flex justify-end gap-2">
         <AlertDialogCancel
           render={<Button variant="outline" className="max-sm:h-11 max-sm:flex-1" />}
         >
           Cancel
         </AlertDialogCancel>
-        <Button type="submit" variant="destructive" className="max-sm:h-11 max-sm:flex-1">
-          Erase
+        <Button
+          type="submit"
+          variant="destructive"
+          className="max-sm:h-11 max-sm:flex-1"
+          disabled={!isRight}
+          focusableWhenDisabled
+        >
+          Erase now
         </Button>
       </div>
     </form>

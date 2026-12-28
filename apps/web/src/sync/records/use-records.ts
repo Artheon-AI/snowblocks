@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "reac
 
 import { workKey, type Work } from "@/sync/work";
 import type { At } from "./edits";
+import type { Found } from "./hits";
 import { createRecords, type RecordsOfPage } from "./records";
 import { requestsOf } from "./requests";
 import type { About, Kind, Query } from "./types";
@@ -65,6 +66,17 @@ export function useChangingList(records: RecordsOfPage, query: Query) {
   if (last.list !== now.list && (isOther || !now.isReading)) setLast({ records, list: now.list });
   if (isOther || !now.isReading) return now;
   return { list: last.list, ...before, isReading: true };
+}
+const nowhere: Found = { hits: [], failed: false };
+/** The cells of a table in which its search stands. Without a query nobody looks for anything. */
+export function useHits(records: RecordsOfPage, query: Query | undefined) {
+  const hits = query && records.hits(query);
+  useEffect(() => hits?.show(), [hits]);
+  const found = useSyncExternalStore(
+    (changed) => hits?.watch(changed) ?? (() => {}),
+    () => hits?.get() ?? nowhere,
+  );
+  return { ...found, readAll: () => hits?.all() ?? Promise.resolve() };
 }
 /** What happened, up to date for as long as this is on screen. */
 export function useTimeline(records: RecordsOfPage, about: About) {

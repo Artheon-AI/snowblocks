@@ -65,6 +65,7 @@ async function open(undone: Partial<Undone> = {}, taken: object[] = []) {
       ...{
         list: nothing,
         ids: nothing,
+        hits: nothing,
         similar: nothing,
         add: nothing,
         history: nothing,
@@ -116,7 +117,6 @@ it("says who went to the trash, and Undo brings them back", async () => {
   await says("Ada Holm is in the trash");
   await page.getByRole("button", { name: "Undo" }).click();
   await says("Ada Holm is back");
-  await expect.element(page.getByRole("button", { name: "Open" })).toBeVisible();
 });
 
 it("lets the message about something go once it was taken back, wherever that was", async () => {
@@ -138,7 +138,7 @@ it("lets the message about something go once it was taken back, wherever that wa
   records.set({ ...ada!, column: "location" }, "Oslo");
   await expect.poll(() => records.open("ada")).toHaveLength(0);
   await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
-  await says("Took back the location of Ada Holm");
+  await says("Undone: changed the location of Ada Holm");
   await expect.element(page.getByText("Ada Holm is back")).toBeVisible();
 });
 
@@ -151,9 +151,9 @@ it("takes back the last thing with the keyboard, but not while somebody types", 
   expect(records.acts()).toHaveLength(0);
   (document.activeElement as HTMLElement).blur();
   await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
-  await says("Took back the location of Ada Holm");
+  await says("Undone: changed the location of Ada Holm");
   await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
-  await says("Nothing to undo here");
+  await says("Nothing to undo");
 });
 
 it("hears the keys however many messages there are", async () => {

@@ -4,27 +4,39 @@ import type { Navigation } from "@/features/tabs/use-navigation";
 import { places, sectionOf, type Section } from "./places";
 
 const row =
-  "flex h-11 w-full items-center gap-2 rounded-lg px-(--space-2) text-left text-text-2 hover:bg-(--wash-hover) aria-[current=page]:bg-(--wash-on) aria-[current=page]:font-medium aria-[current=page]:text-foreground sm:h-(--row-h) [&>svg]:size-4 [&>svg]:shrink-0";
+  "flex h-11 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-text-2 hover:bg-(--wash-hover) hover:text-foreground aria-[current=page]:bg-(--wash-on) aria-[current=page]:font-medium aria-[current=page]:text-foreground sm:h-(--row-h) [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-icon hover:[&>svg]:text-foreground aria-[current=page]:[&>svg]:text-foreground";
 
 /** The pages of one section, beside the page that is open. */
 export function PageList({
   nav,
   pick,
   section: { title, pages, below = [] },
+  head,
+  countOf,
   children,
 }: {
   nav: Navigation;
   pick: Navigation["go"];
   section: Section;
+  /** Stands at the top instead of the title, such as a menu about all of it. */
+  head?: ReactNode;
+  /** How much is on a page, at the end of its line. */
+  countOf?: (place: Section["pages"][number]) => ReactNode;
   /** What else belongs at the end of the list. */
   children?: ReactNode;
 }) {
   return (
     <nav aria-label={title + " pages"} className="min-w-0 flex-1 overflow-y-auto bg-panel">
-      <h2 className="flex h-(--head-h) items-center border-b border-hair px-(--space-4) text-base font-semibold">
-        {title}
-      </h2>
-      <div className="flex flex-col gap-0.5 p-(--space-2)">
+      {head ? (
+        <div className="flex h-(--head-h) items-center justify-between gap-1 border-b border-hair px-2">
+          {head}
+        </div>
+      ) : (
+        <h2 className="flex h-(--head-h) items-center border-b border-hair px-(--space-4) text-base font-semibold">
+          {title}
+        </h2>
+      )}
+      <div className="flex flex-col gap-px px-2 pt-(--space-2) pb-3">
         {[...pages, ...below].map((place) => {
           const { title, icon: Icon } = places[place];
           return (
@@ -38,6 +50,7 @@ export function PageList({
               >
                 <Icon aria-hidden />
                 <span className="truncate">{title}</span>
+                {countOf?.(place)}
               </button>
             </Fragment>
           );

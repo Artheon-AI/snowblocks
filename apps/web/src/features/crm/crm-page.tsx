@@ -1,177 +1,174 @@
-import { Dialog } from "@base-ui/react/dialog";
-import { Toast } from "@base-ui/react/toast";
-import { useCallback, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
-import { Scrim } from "@/components/window";
 import { ChangesPage } from "@/features/records/changes-page";
-import { Messages, useUndoLast } from "@/features/records/messages";
-import { RecordsProvider, useSource, type Opening } from "@/features/records/source";
+import { useUndoLast } from "@/features/records/messages";
+import { PeekFrame, ViewSettings, type ViewDefault } from "@/features/records/peek";
+import { useSource } from "@/features/records/source";
 import { useAsked, type Views } from "@/features/records/table/views";
 import type { Navigation } from "@/features/tabs/use-navigation";
-import type { TeamProps } from "@/features/team/types";
-import { changesIn, changesPlace, recordIn, recordPlace, type RecordKind } from "@/lib/place";
-import { editsRecords, managesTeam } from "@/lib/roles";
+import { useNarrow } from "@/lib/narrow";
+import { changesIn, recordIn, viewOf, type Peek } from "@/lib/place";
 import type { RecordsOfPage } from "@/sync/records/records";
-import type { Query } from "@/sync/records/types";
-import { AddRecord } from "./add-record";
+import { useOf } from "@/sync/records/use-records";
+import { useCrm } from "./around";
 import { recordKinds } from "./kinds";
 import { RecordPage } from "./record-page";
 import { RecordsPage } from "./records-page";
-import { TrashPage } from "./trash-page";
+import { Stepper } from "./stepper";
 import { useUndoKey } from "./use-keys";
 
-/** The list that somebody goes through in a tab, by the ID of the tab. Only this page knows it. */
-export type Trails = Map<string, Query>;
+type Props = {
+  nav: Navigation;
+  views: Views;
+  /** The end of the header, and the place beside the page. Missing until they are drawn. */
+  headEnd: HTMLElement | null;
+  side: HTMLElement | null;
+  /** A window lies over all of it. */
+  covered: boolean;
+  /** Opens the window with what was deleted. */
+  trash: () => void;
+};
 
-/** Every page of the CRM. */
+/** Every page of the CRM, with the record that is open over it. */
 export function CrmPage({
   records,
-  people,
-  nav,
-  trails,
-  views,
-}: {
+  ...props
+}: Props & {
   /** Missing until this membership has its records. */
   records: RecordsOfPage | undefined;
-  people: TeamProps;
-  nav: Navigation;
-  trails: Trails;
-  views: Views;
 }) {
-  const latest = useRef(nav);
-  useLayoutEffect(() => void (latest.current = nav));
-  // It stays the same, or every cell would be drawn again with the page.
-  const open = useCallback(
-    (kind: RecordKind | "changes", id: string, { separate, from }: Opening = {}) => {
-      const tab = latest.current.go(
-        kind === "changes" ? changesPlace(id) : recordPlace(kind, id),
-        separate,
-      );
-      if (from) trails.set(tab, from);
-    },
-    [trails],
-  );
-  if (!records) return null;
-  const record = recordIn(nav.tab.place);
-  const kind = nav.tab.place === recordKinds.company.page ? "company" : "contact";
+  return records ? <Pages {...props} /> : null;
+}
+
+function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
+  const { canEdit } = useSource();
+  const { trail, isAdding } = useCrm();
+  const isNarrow = useNarrow();
+  const undoLast = useUndoLast();
+  useUndoKey(canEdit ? undoLast : undefined);
+  const { active: tab, tables, arrange } = nav;
+  const { place, peek } = nav.tab;
+  const record = recordIn(place);
+  const view = viewOf(place);
+  /** The kind of the table, where there is one. */
+  const shown = view === "company" ? "company" : "contact";
+  const asked = useAsked(views, tab, shown);
+  /** The part of a record that they look at, which stays while they go from one to the next. */
+  const [part, setPart] = useState<string>();
+  const page = useRef<HTMLDivElement>(null);
+  const settings: ViewDefault = {
+    opens: tables[view]?.opens ?? "side",
+    setOpens: (opens) => arrange(view, { opens }),
+  };
+  const isAway = covered || isAdding;
+  const changes = changesIn(place);
+  const open = peek && recordIn(peek.place);
   return (
-    <RecordsProvider
-      {...{ people, records, open }}
-      canEdit={editsRecords(people.workspace.role)}
-      canErase={managesTeam(people.workspace.role)}
-    >
-      {/* What one workspace says is nothing for the next one. */}
-      <Toast.Provider key={people.workspace.workspace_id}>
-        <Pages {...{ record, kind, nav, views }} trail={trails.get(nav.active)} />
-        <Messages />
-      </Toast.Provider>
-    </RecordsProvider>
+    <>
+      <div ref={page} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+        {changes || place === "crm-changes" ? (
+          <ChangesPage key={place} id={changes} />
+        ) : record ? (
+          <RecordPage
+            {...{ ...record, part, setPart }}
+            under="page"
+            isCovered={!!peek}
+            leave={() => nav.go(recordKinds[record.kind].page)}
+          />
+        ) : (
+          <RecordsPage
+            // Each tab looks for something else.
+            key={`${tab} ${shown}`}
+            kind={shown}
+            layout={tables[shown]}
+            arrange={(change) => arrange(shown, change)}
+            asked={asked}
+            ask={(change) => views.ask(tab, shown, change)}
+            start={views.spot(tab, shown)}
+            leave={(spot) => views.leave(tab, shown, spot)}
+            opened={open?.kind === shown ? open.id : undefined}
+            closePeek={peek && nav.closePeek}
+            trash={trash}
+          />
+        )}
+      </div>
+      {headEnd &&
+        createPortal(
+          record ? (
+            <Stepper
+              {...record}
+              trail={trail(record.kind)}
+              as="page"
+              // The keys are for the record in front.
+              isSilent={!!peek}
+            />
+          ) : (
+            !isNarrow && <ViewSettings {...settings} />
+          ),
+          headEnd,
+        )}
+      {side &&
+        open &&
+        createPortal(
+          <Over
+            {...{ nav, peek, isAway, open }}
+            view={settings}
+            under={() =>
+              page.current?.querySelector<HTMLElement>(`[role=grid], [id="line-${open.id}"]`) ??
+              page.current
+            }
+            stepper={<Stepper {...open} trail={trail(open.kind)} as={peek.as} isInPeek />}
+          >
+            <RecordPage
+              {...{ ...open, part, setPart }}
+              under="peek"
+              isCovered={false}
+              leave={nav.closePeek}
+            />
+          </Over>,
+          side,
+        )}
+    </>
   );
 }
 
-/** What the window for adding is about. */
-type Adding = {
-  kind: RecordKind;
-  company?: string;
-  /** Whoever opened it hears the new ID. */
-  added?: (id: string) => void;
-};
-
-/** The page of this tab, and the window for adding over it. */
-function Pages({
-  record,
+/** The record that is open over the page. */
+function Over({
   nav,
-  views,
-  kind: shown,
-  trail,
+  peek,
+  open,
+  children,
+  isAway,
+  ...frame
 }: {
-  record: ReturnType<typeof recordIn>;
   nav: Navigation;
-  views: Views;
-  /** The kind of the table, where no record is open. */
-  kind: RecordKind;
-  trail: ComponentProps<typeof RecordPage>["trail"];
+  peek: Peek;
+  open: NonNullable<ReturnType<typeof recordIn>>;
+  isAway: boolean;
+  view: ViewDefault;
+  under: () => HTMLElement | null;
+  stepper: ReactNode;
+  children: ReactNode;
 }) {
-  const { canEdit } = useSource();
-  const [about, setAbout] = useState<Adding>({ kind: "contact" });
-  const [isAdding, setAdding] = useState(false);
-  /** Each time it is a new window. One that still fades out is saving, and would stay locked. */
-  const [opened, setOpened] = useState(0);
-  const undoLast = useUndoLast();
-  useUndoKey(canEdit ? undoLast : undefined);
-  const tab = nav.active;
-  const asked = useAsked(views, tab, shown);
-  const wasAdded = useRef(false);
-  /** What had the keyboard. The window takes it before anything else could note that. */
-  const opener = useRef<Element>(null);
-  const add = (next: Adding) => {
-    wasAdded.current = false;
-    opener.current = document.activeElement;
-    setAbout(next);
-    setOpened((times) => times + 1);
-    setAdding(true);
-  };
-  const close = () => setAdding(false);
-  const { place } = nav.tab;
-  /** The kind that they looked at in the trash last. */
-  const [trashed, setTrashed] = useState<RecordKind>("contact");
-  const changes = changesIn(place);
+  const { records } = useSource();
+  const { one } = recordKinds[open.kind];
+  const label = useOf(records, open.id, () => records.called(open.id)) || one;
   return (
-    <>
-      {changes || place === "crm-changes" ? (
-        <ChangesPage key={place} id={changes} />
-      ) : place === "crm-trash" ? (
-        <TrashPage key={tab} start={trashed} opened={setTrashed} />
-      ) : record ? (
-        <RecordPage
-          {...{ ...record, trail }}
-          erased={() => {
-            setTrashed(record.kind);
-            nav.go("crm-trash");
-          }}
-          add={canEdit ? (company, added) => add({ kind: "contact", company, added }) : undefined}
-        />
-      ) : (
-        <RecordsPage
-          // Each tab looks for something else.
-          key={`${tab} ${shown}`}
-          kind={shown}
-          layout={nav.tables[shown]}
-          arrange={(change) => nav.arrange(shown, change)}
-          asked={asked}
-          ask={(change) => views.ask(tab, shown, change)}
-          start={views.spot(tab, shown)}
-          leave={(spot) => views.leave(tab, shown, spot)}
-          add={canEdit ? (added) => add({ kind: shown, added }) : undefined}
-        />
-      )}
-      <Dialog.Root
-        open={isAdding && canEdit}
-        // A stray click must not throw away what someone typed.
-        disablePointerDismissal
-        onOpenChange={(open) => !open && close()}
-      >
-        <Dialog.Portal>
-          <Scrim />
-          <AddRecord
-            key={opened}
-            kind={about.kind}
-            company={about.company}
-            close={close}
-            // The table selects the new one, and has the keyboard then.
-            finalFocus={() => {
-              if (!record && wasAdded.current) return false;
-              const from = opener.current;
-              return from instanceof HTMLElement && from.isConnected ? from : true;
-            }}
-            added={(id) => {
-              close();
-              wasAdded.current = true;
-              about.added?.(id);
-            }}
-          />
-        </Dialog.Portal>
-      </Dialog.Root>
-    </>
+    <PeekFrame
+      {...{ ...frame, label }}
+      as={peek.as}
+      away={isAway}
+      back={nav.peekBack}
+      forward={nav.peekForward}
+      close={nav.closePeek}
+      change={(mode) =>
+        mode === "tab"
+          ? nav.open(peek.place, { separate: true })
+          : nav.open(peek.place, { as: mode })
+      }
+    >
+      {children}
+    </PeekFrame>
   );
 }

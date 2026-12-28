@@ -22,6 +22,8 @@ export function ComboboxList({
   status,
   footer,
   align,
+  isShort = false,
+  className,
   onKeyDown,
   ...props
 }: {
@@ -33,6 +35,9 @@ export function ComboboxList({
   /** What else can be done, at the end. */
   footer?: ReactNode;
   align: "start" | "end";
+  /** So few that nobody needs the search, which has the keyboard all the same. */
+  isShort?: boolean;
+  className?: string | undefined;
   /** A key in the search. */
   onKeyDown?: (event: KeyboardEvent) => void;
 } & Omit<ComponentProps<typeof BaseCombobox.Popup>, "className" | "onKeyDown">) {
@@ -40,14 +45,21 @@ export function ComboboxList({
     <BaseCombobox.Portal>
       <BaseCombobox.Positioner align={align} sideOffset={4} collisionPadding={8} className="z-50">
         <BaseCombobox.Popup
-          className="surface-pop flex max-h-[min(22rem,var(--available-height))] w-[max(18rem,var(--anchor-width))] max-w-(--available-width) flex-col rounded-xl outline-none data-open:pop-in"
+          className={cn(
+            "surface-pop flex max-h-[min(22rem,var(--available-height))] w-[max(18rem,var(--anchor-width))] max-w-(--available-width) flex-col rounded-xl outline-none data-open:pop-in",
+            className,
+          )}
           {...props}
         >
           <BaseCombobox.Input
             aria-label={search}
             placeholder={search}
             {...(onKeyDown && { onKeyDown })}
-            className="h-11 shrink-0 border-b border-hair bg-transparent px-3 text-base outline-none placeholder:text-text-2 sm:h-(--ctl) sm:text-[length:inherit]"
+            className={
+              isShort
+                ? "sr-only"
+                : "h-11 shrink-0 border-b border-hair bg-transparent px-3 text-base outline-none placeholder:text-text-2 sm:h-(--ctl) sm:text-[length:inherit]"
+            }
           />
           <BaseCombobox.Empty className="p-3 text-text-2 empty:hidden">{empty}</BaseCombobox.Empty>
           <BaseCombobox.List className="min-h-0 scroll-py-1 overflow-y-auto overscroll-contain p-1 data-empty:hidden">
@@ -59,7 +71,9 @@ export function ComboboxList({
               >
                 {item.mark}
                 <span className="min-w-0 wrap-anywhere">{item.label}</span>
-                {item.note && <span className="min-w-0 truncate text-text-2">{item.note}</span>}
+                {item.note && (
+                  <span className="min-w-0 flex-1 truncate text-text-3">{item.note}</span>
+                )}
                 <BaseCombobox.ItemIndicator
                   render={<Check aria-hidden className="ml-auto size-4 shrink-0" />}
                 />

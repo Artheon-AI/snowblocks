@@ -33,6 +33,7 @@ export const contacts: Kind = {
   name: "contact",
   columns: { name },
   labels: { main_email: "Email", main_phone: "Phone", main_company: "Company" },
+  beside: "main_company",
   links: ["companies"],
   borrows: { status: { through: "main_company", kind: "company" } },
 };

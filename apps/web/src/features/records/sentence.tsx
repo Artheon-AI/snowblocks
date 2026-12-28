@@ -66,10 +66,13 @@ const doing: Record<Part["did"], string> = {
 /** One thing that a change did, such as "changed the status from Prospect to Customer". */
 export function Did({
   part,
+  of,
   undone = false,
   whole = false,
 }: {
   part: Part;
+  /** Whose it is, where that is not clear. */
+  of?: ReactNode;
   /** It was taken back. */
   undone?: boolean;
   /** Nothing of a long value is left out. */
@@ -84,17 +87,20 @@ export function Did({
       <>
         {verb} the {what} {said(after || before)}
         {as}
+        {of && <> for {of}</>}
       </>
     );
   if (did === "made")
     return (
       <>
         {verb} {said(after)} the {what}
+        {of && <> of {of}</>}
       </>
     );
   return (
     <>
       {verb} the {what}
+      {of && <> of {of}</>}
       {at && (
         <>
           {" "}
@@ -116,7 +122,7 @@ export function Did({
 const verbs: Record<string, [string, string]> = {
   added: ["added", ""],
   deleted: ["moved", " to the trash"],
-  restored: ["brought", " back from the trash"],
+  restored: ["restored", " from the trash"],
   erased: ["erased", " for good"],
 };
 /** What happened to records as a whole, such as "moved Ida Falk to the trash". */

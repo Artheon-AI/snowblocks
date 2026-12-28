@@ -1,49 +1,74 @@
+import { ExternalLink } from "lucide-react";
+
 import { OutsideLink } from "@/components/outside";
-import { PersonName, PersonPicture } from "@/components/person";
+import { called, PersonPicture } from "@/components/person";
+import { dayFor, dayLabel, isDay, wholeDay } from "@/lib/days";
 import { cn } from "@/lib/utils";
 import type { RecordKind } from "@/lib/place";
 import type { FieldType, Option } from "@/sync/records/types";
 import { NameOf, RecordLink } from "./record-link";
-import { personIn, useSource, wordsOf } from "./source";
+import { RecordMark } from "./record-mark";
+import { personIn, shortName, useSource, wordsOf } from "./source";
 
 export const Dot = ({ option }: { option: Option }) => (
   <span
     aria-hidden
     data-c={option.colour}
-    className="size-2 shrink-0 rounded-full bg-[oklch(from_var(--c)_clamp(var(--mark-lo),l,var(--mark-hi))_c_h)]"
+    className="size-1.5 shrink-0 rounded-full bg-[oklch(from_var(--c)_clamp(var(--mark-lo),l,var(--mark-hi))_c_h)]"
   />
 );
 
-/** The page that a text leads to, if it is one. */
-function pageOf({ type }: FieldType, text: string) {
+/**
+ * Whether a choice says how things stand, such as a status. Snowblocks knows what an option of it
+ * means, and each has a colour.
+ */
+export const isStatus = (is: FieldType) =>
+  is.type === "choice" && is.options.some(({ means }) => means);
+
+/** A website as people write it, without what every address begins with. */
+const bareAddress = (text: string) => text.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
+
+/** The page, the address or the number that a text leads to, if it is one. */
+function targetOf({ type }: FieldType, text: string) {
+  if (type === "email") return `mailto:${text}`;
+  if (type === "phone") return `tel:${text.replace(/[^\d+]/g, "")}`;
   if (type !== "website" && type !== "domain" && type !== "profile") return undefined;
   const page = /^https?:\/\//i.test(text) ? text : `https://${text}`;
   return URL.canParse(page) ? page : undefined;
 }
+const link =
+  "rounded-sm underline decoration-foreground/25 underline-offset-[3px] hover:decoration-foreground";
 
 /** What a cell says, in one line. */
 export function Value({
   is,
   text,
   links = false,
+  opens = links,
   whole = false,
+  isBare = false,
 }: {
   is: FieldType;
   text: string;
-  /** A web address can be followed, and so can another record. */
+  /** An address can be followed. */
   links?: boolean;
+  /** Another record can be opened. The keyboard does not stop at it in a table. */
+  opens?: boolean | "press";
   /** Nothing is cut off. */
   whole?: boolean;
+  /** Another record has only its name, without its mark. */
+  isBare?: boolean;
 }) {
   const source = useSource();
+  const { records } = source;
   const line = whole ? "min-w-0 wrap-anywhere whitespace-pre-line" : "truncate";
   if (!text) return null;
   if (is.type === "choice") {
     const option = is.options.find(({ id }) => id === text);
     return (
       option && (
-        <span className="flex min-w-0 items-center gap-2">
-          <Dot option={option} />
+        <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+          {isStatus(is) && <Dot option={option} />}
           <span className={line}>{option.name}</span>
         </span>
       )
@@ -53,36 +78,66 @@ export function Value({
     const found = personIn(source, text);
     return (
       found && (
-        <span className="flex min-w-0 items-center gap-2">
+        <span
+          title={called(found.person)}
+          className="inline-flex max-w-full min-w-0 items-center gap-1.5"
+        >
           <PersonPicture person={found.person} className="size-5 text-[0.625rem]" />
-          <PersonName person={found.person} />
+          <bdi className="truncate">{shortName(source, found.person)}</bdi>
           {found.left && <span className="shrink-0 text-text-2">left</span>}
         </span>
       )
     );
   }
   if (is.type === "link")
-    return links ? (
-      <RecordLink kind={is.kind as RecordKind} id={text} className={line} />
+    return opens ? (
+      <RecordLink
+        mark
+        kind={is.kind as RecordKind}
+        id={text}
+        {...(opens === "press" && { tabIndex: -1 })}
+      />
     ) : (
-      <NameOf id={text} className={line} />
+      <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+        {!isBare && (
+          <RecordMark kind={is.kind} name={records.called(text)} className="size-4 text-[9px]" />
+        )}
+        <NameOf id={text} className={line} />
+      </span>
     );
-  const page = links ? pageOf(is, text) : undefined;
-  if (page)
+  if (is.type === "moment" || (is.type === "date" && isDay(text))) {
+    const day = is.type === "date" ? text : dayFor(new Date(text));
     return (
-      <span className={line}>
-        <OutsideLink
-          key={page}
-          href={page}
-          className="underline decoration-hair-3 underline-offset-[3px] hover:decoration-foreground"
-        >
-          {text}
-        </OutsideLink>
+      <span title={wholeDay(day)} className={cn(line, "tabular-nums")}>
+        {dayLabel(day)}
+      </span>
+    );
+  }
+  const target = links ? targetOf(is, text) : undefined;
+  const isPage = target?.startsWith("http");
+  if (target)
+    return (
+      <span className="inline-flex max-w-full min-w-0 items-center gap-1">
+        {isPage ? (
+          <>
+            <OutsideLink key={target} href={target} className={cn(link, line)}>
+              {bareAddress(text)}
+            </OutsideLink>
+            <ExternalLink aria-hidden className="size-3 shrink-0 text-icon" />
+          </>
+        ) : (
+          // A program for mail or calls opens, and no page.
+          <OutsideLink key={target} href={target} target="_self" className={cn(link, line)}>
+            {text}
+          </OutsideLink>
+        )}
       </span>
     );
   return (
-    <span className={cn(line, (is.type === "number" || is.type === "date") && "tabular-nums")}>
-      {wordsOf(source, is, text)}
+    <span className={cn(line, is.type === "number" && "tabular-nums")}>
+      {is.type === "website" || is.type === "profile"
+        ? bareAddress(text)
+        : wordsOf(source, is, text)}
     </span>
   );
 }

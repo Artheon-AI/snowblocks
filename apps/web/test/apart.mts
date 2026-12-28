@@ -5,7 +5,15 @@ import type { Browser, Page } from "playwright";
 
 import { edit, remove } from "./block-edits.mts";
 import { add, added, sales, visit, type Block, type Place } from "./blocks.mts";
-import { asTable, contactsOf, driver, saveContacts, table, type Contacts } from "./contacts.mts";
+import {
+  asTable,
+  contactsOf,
+  driver,
+  openTrash,
+  saveContacts,
+  table,
+  type Contacts,
+} from "./contacts.mts";
 import { expectedRail, look, readAll as read } from "./converge.mts";
 import { deviceOf } from "./device.mts";
 import { rename as renameWorkspace } from "./workspace-name.mts";
@@ -202,22 +210,29 @@ export async function apart(
     const erased = new Set<string>();
     /** Recent changes and the trash say what happened in this business, and in no other. */
     async function seesChanges(c: Client, host: string) {
-      const sheet = c.page.locator("#sheet");
-      const shows = erased.has(host) ? "No contacts in the trash" : `Gone ${host}`;
-      for (const [page, one] of [
-        ["Recent changes", host],
-        ["Trash", shows],
-      ] as const) {
-        await c.button(page).first().press("Enter");
-        await sheet.getByText(one).first().waitFor();
-        const text = await sheet.innerText();
+      const reads = (text: string, where: string) => {
         for (const secret of c.never)
-          assert(!text.includes(secret), `${c.who} reads ${secret} in ${page}`);
-        if (erased.has(host)) assert(!text.includes("Gone"), `${c.who} reads of Gone in ${page}`);
-        // Each business began with these. One of another business can name nobody that is known here.
-        if (step === "start" && page === "Recent changes")
-          assert.equal(await sheet.getByRole("listitem").count(), 3, `${c.who} has more changes`);
+          assert(!text.includes(secret), `${c.who} reads ${secret} in ${where}`);
+        if (erased.has(host)) assert(!text.includes("Gone"), `${c.who} reads of Gone in ${where}`);
+      };
+      // Bea can only read there, and has no menu with the trash.
+      if (c.username !== "bea") {
+        const trash = await openTrash(c.page);
+        await trash
+          .getByText(erased.has(host) ? "Nothing is in the trash." : `Gone ${host}`)
+          .first()
+          .waitFor();
+        reads(await trash.innerText(), "Trash");
+        await trash.getByRole("button", { name: "Done" }).press("Enter");
+        await trash.waitFor({ state: "detached" });
       }
+      const sheet = c.page.locator("#sheet");
+      await c.button("Recent changes").first().press("Enter");
+      await sheet.getByText(host).first().waitFor();
+      reads(await sheet.innerText(), "Recent changes");
+      // Each business began with these. One of another business can name nobody that is known here.
+      if (step === "start")
+        assert.equal(await sheet.getByRole("listitem").count(), 3, `${c.who} has more changes`);
     }
 
     /** Every view of the workspace this client has open agrees with a fresh read by its person. */
@@ -253,14 +268,14 @@ export async function apart(
       if (open) assert.equal(open.name, block?.name, `${c.who} has another page open`);
       for (const tab of tabs)
         assert(
-          ["Home", "Contacts", "Trash", ...names, ...called].includes(tab),
+          ["Home", "Companies", "Contacts", ...names, ...called].includes(tab),
           `${c.who} has a tab ${tab}`,
         );
       await c.drawer();
       await c.contacts.open();
       const contacts = await contactsOf(place);
       const people = JSON.stringify(asTable(contacts, contacts.count, c.phone));
-      const column = c.page.getByRole("columnheader", { name: "Added by" });
+      const column = c.page.getByRole("columnheader", { name: "Owner" });
       for (let waited = 0; ; waited += 25) {
         const now = JSON.stringify(await c.page.evaluate(table));
         const isShown = (await column.count()) === 1;
@@ -277,7 +292,12 @@ export async function apart(
       const own = contacts.records.find(({ id }) => id === ida)!.name;
       // The menu of a phone gives the keyboard back when it closes. A click waits for that.
       await c.contacts.link(ida).click();
-      await c.page.locator("#sheet h2").getByText(own, { exact: true }).waitFor();
+      await c.page.locator("[data-peek] h2").getByText(own, { exact: true }).waitFor();
+      // On a phone it lies over everything else.
+      if (c.phone) {
+        await c.button("Close").press("Enter");
+        await c.page.locator("[data-peek]").waitFor({ state: "detached" });
+      }
       if (!c.phone) await seesChanges(c, own.split(" ").at(-1)!);
       if (block) await c.open(block.block_id);
       if (c.phone) return;
@@ -290,7 +310,7 @@ export async function apart(
         assert(cards.length > 0, `${c.who} has no recent places`);
         for (const card of cards)
           assert(
-            ["Contacts", "Recent changes", "Trash", own, ...names].some((name) =>
+            ["Companies", "Contacts", "Recent changes", own, ...names].some((name) =>
               card.includes(name),
             ),
             `${c.who} visited ${card}`,
@@ -513,10 +533,7 @@ export async function apart(
     for (const c of [bea, away]) c.never.push("Mine", "Theirs");
     // Each has their own columns in each business.
     for (const c of [desk, cam]) {
-      await c.page
-        .getByRole("columnheader", { name: "Added by" })
-        .getByRole("button")
-        .press("Enter");
+      await c.page.getByRole("columnheader", { name: "Owner" }).getByRole("button").press("Enter");
       await c.page.getByRole("menuitem", { name: "Hide" }).press("Enter");
       c.hides = c.business;
     }
@@ -525,8 +542,11 @@ export async function apart(
     for (const c of theirPages) {
       await c.contacts.open();
       await c.contacts.link(ida).press("Enter");
+      await c.page.getByRole("tab", { name: "Activity" }).press("Enter");
       const activity = c.page.getByRole("list", { name: "Activity" });
       const isHere = c === desk || c === cam;
+      // They were changed twice on the day that they were added, which is one line.
+      if (isHere) await activity.getByRole("button", { name: /made 3 changes/ }).press("Enter");
       await activity
         .getByText(isHere ? "Mine" : "added this contact")
         .first()
@@ -547,9 +567,11 @@ export async function apart(
     await desk.button("Erase now").press("Enter");
     await desk.page.getByRole("alertdialog").getByRole("textbox").fill(name.toUpperCase());
     await desk.page.keyboard.press("Enter");
-    // That page is gone for Alex too, so the trash says it.
-    await desk.page.getByText("The contact is erased").waitFor();
-    await desk.page.getByText("No contacts in the trash").waitFor();
+    // That page is gone for Alex too. A message says it once more, until it is dismissed.
+    await desk.page.getByRole("grid", { name: "Contacts" }).waitFor();
+    // Its button is there for whoever points at it.
+    await desk.page.getByText(`${name} is erased`).first().hover();
+    await desk.button("Dismiss").press("Enter");
     erased.add(host);
     await cam.page.getByRole("heading", { name: "Page unavailable" }).waitFor();
     for (const c of [desk, cam]) {

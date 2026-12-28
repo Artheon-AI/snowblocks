@@ -39,6 +39,21 @@ it("keeps a record as a place, and leaves out one of a kind that it does not kno
   });
 });
 
+it("keeps the record that is open over a table, and none over another page", () => {
+  const place = "record-contact-0b9d7c1e-1111-4222-8333-444455556666";
+  const read = (over: string, peek: unknown) => {
+    sessionStorage.setItem(
+      key,
+      JSON.stringify({ tabs: [{ ...tab("a", over), peek }], active: "a" }),
+    );
+    return start(key, undefined, undefined).tabs[0]!.peek;
+  };
+  expect(read("crm-contacts", { place, as: "center" })).toEqual({ place, as: "center" });
+  expect(read("crm-contacts", { place, as: "above" })).toEqual({ place, as: "side" });
+  expect(read("home", { place, as: "side" })).toBeUndefined();
+  expect(read("crm-contacts", { place: "home", as: "side" })).toBeUndefined();
+});
+
 it("leaves out a step back to a place that it does not know", () => {
   const steps = [
     { step: "1", place: "home" },
@@ -57,7 +72,10 @@ it("keeps what somebody made of a table, as far as it can be read", () => {
     { name: "name", width: 240.4 },
     { name: "status", width: 5 },
   ];
-  const sort = { field: "main_company", descending: true };
+  const sort = [
+    { field: "main_company", descending: true },
+    { field: "name", descending: false },
+  ];
   expect(read({ contact: { columns, sort } })).toEqual({
     contact: {
       columns: [
@@ -71,6 +89,12 @@ it("keeps what somebody made of a table, as far as it can be read", () => {
   expect(read({ contact: { columns: broken, sort: "name" }, company: null })).toEqual({
     contact: { columns: [{ name: "name", width: 240 }] },
     company: {},
+  });
+  // Once a table had one order, and in no special order it stays.
+  expect(read({ contact: { sort: sort[0] } })).toEqual({ contact: { sort: [sort[0]] } });
+  expect(read({ contact: { sort: [] } })).toEqual({ contact: { sort: [] } });
+  expect(read({ contact: { opens: "page" }, company: { opens: "above" } })).toEqual({
+    ...{ contact: { opens: "page" }, company: {} },
   });
   for (const nothing of [undefined, null, [], "tables"]) expect(read(nothing)).toEqual({});
 });

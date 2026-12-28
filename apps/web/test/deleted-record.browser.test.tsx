@@ -1,16 +1,13 @@
-import { createClientWith } from "@snowblocks/api-client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ComponentProps } from "react";
 import { expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
 import { kinds } from "@/features/crm/kinds";
 import { RecordPage } from "@/features/crm/record-page";
-import { RecordsProvider } from "@/features/records/source";
 import { createRecords } from "@/sync/records/records";
 import type { Field, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
+import { InCrm } from "./in-crm";
 
 const about = { needed: false, made: false, operators: [] };
 const line = { type: "text", longest: 200, lines: false } as const;
@@ -48,6 +45,7 @@ async function open({ canEdit = true } = {}) {
       ...{
         list: nothing,
         ids: nothing,
+        hits: nothing,
         similar: nothing,
         add: nothing,
         undo: nothing,
@@ -67,22 +65,16 @@ async function open({ canEdit = true } = {}) {
     { restored: () => {}, unsaved: () => {} },
   );
   records.show(["ada"]);
-  const people = {
-    client: createClientWith("https://north.example.test", () =>
-      Promise.resolve(Response.json([])),
-    ),
-    ...{ actor: { instance_id: "one", account_id: "nora" }, workspace: {} },
-    ...{ signedOut: () => {}, recheck: () => {} },
-  } as unknown as ComponentProps<typeof RecordsProvider>["people"];
   await page.viewport(1200, 700);
   await render(
-    <QueryClientProvider client={new QueryClient()}>
-      <RecordsProvider {...{ people, records, canEdit }} open={() => {}}>
-        <div className="flex h-150 w-250 flex-col">
-          <RecordPage kind="contact" id="ada" trail={undefined} add={undefined} erased={() => {}} />
-        </div>
-      </RecordsProvider>
-    </QueryClientProvider>,
+    <InCrm {...{ records, canEdit }}>
+      <div className="flex h-150 w-250 flex-col">
+        <RecordPage
+          {...{ kind: "contact", id: "ada", part: undefined, under: "page", isCovered: false }}
+          {...{ setPart: () => {}, leave: () => {} }}
+        />
+      </div>
+    </InCrm>,
   );
   return { change, moved };
 }
@@ -90,14 +82,14 @@ const button = (name: string) => page.getByRole("button", { name, exact: true })
 
 it("deletes from the menu, says how long they stay, and brings them back", async () => {
   const p = await open();
-  await button("More for this contact").click();
+  await button("More").click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await expect.element(page.getByText(/^This contact is in the trash/)).toBeVisible();
   await expect.element(page.getByText("30 days left")).toBeVisible();
   // What they are stays, to read.
   await expect.element(page.getByText("Oslo")).toBeVisible();
   expect(button("Change location").query()).toBeNull();
-  await button("More for this contact").click();
+  await button("More").click();
   expect(page.getByRole("menuitem", { name: "Delete" }).query()).toBeNull();
   await userEvent.keyboard("{Escape}");
   await button("Restore").click();
@@ -115,7 +107,7 @@ it("keeps what somebody types in a record that somebody else deletes", async () 
   await button("Change location").click();
   await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}Bergen");
   p.change("ada", { trashed_at: daysAgo(29.5) });
-  await expect.element(page.getByText("Less than a day left")).toBeVisible();
+  await expect.element(page.getByText("1 day left")).toBeVisible();
   await expect.element(page.getByText("Bergen")).toBeVisible();
   await button("Discard").click();
   await expect.element(page.getByText("Oslo")).toBeVisible();
@@ -124,7 +116,7 @@ it("keeps what somebody types in a record that somebody else deletes", async () 
 
 it("offers a Viewer neither", async () => {
   const p = await open({ canEdit: false });
-  await button("More for this contact").click();
+  await button("More").click();
   await expect.element(page.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
   expect(page.getByRole("menuitem", { name: "Delete" }).query()).toBeNull();
   await userEvent.keyboard("{Escape}");

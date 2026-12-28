@@ -1,388 +1,418 @@
-import { Popover } from "@base-ui/react/popover";
 import { ListFilter, X } from "lucide-react";
 import { useRef, useState, type RefObject } from "react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
-import { ComboboxList, ComboboxRoot, ComboboxTrigger, type Item } from "@/components/ui/combobox";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
-import { Choice } from "@/features/records/picker";
-import { useSource } from "@/features/records/source";
-import { Value } from "@/features/records/value";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { PickDay } from "@/features/records/pick-day";
+import { PickMany } from "@/features/records/picker";
+import { personIn, shortName, useSource, wordsOf } from "@/features/records/source";
+import { dayLabel, today } from "@/lib/days";
 import { cn } from "@/lib/utils";
+import type { RecordsOfPage } from "@/sync/records/records";
 import type { Column } from "@/sync/records/types";
 import { useShown } from "@/sync/records/use-records";
 import {
-  around,
-  conditionOf,
-  firstOf,
+  isBlank,
+  LONGEST,
   MOST,
-  needOf,
+  newFilter,
   operatorsOf,
+  periods,
+  takesEmpty,
+  waysOf,
   words,
-  type Condition,
-  type Operator,
+  type Filter,
 } from "./condition";
+import { FieldList } from "./field-list";
 
-/** Everything that a list of this kind can be asked about, by the names of its cells. */
-function useAskable(kind: string) {
-  const { records } = useSource();
-  return records.cellsOf(kind).flatMap((name) => {
-    const column = records.column({ kind, column: name })!;
-    const operators = operatorsOf(records.fields(kind) ?? [], column.asks);
-    return operators.length ? [{ name, column, operators }] : [];
-  });
+/** What a list of this kind is asked about under this name. */
+export const askedOf = (records: RecordsOfPage, kind: string, field: string) =>
+  records
+    .cellsOf(kind)
+    .map((name) => records.column({ kind, column: name })!)
+    .find(({ asks }) => asks === field);
+const operatorsIn = (records: RecordsOfPage, kind: string, { asks }: Column) =>
+  operatorsOf(records.fields(kind) ?? [], asks);
+
+/** A new condition about a cell. Nothing if a list cannot be asked about it. */
+export function filterFor(records: RecordsOfPage, kind: string, name: string) {
+  const column = records.column({ kind, column: name })!;
+  const operators = operatorsIn(records, kind, column);
+  return operators.length ? newFilter(column, operators) : undefined;
 }
 
 /** Lists the fields. Whoever chooses one is asked for the value. */
 export function FilterButton({
   kind,
-  where,
+  count,
   isOpen,
   setOpen,
-  begin,
+  add,
   buttonRef,
 }: {
   kind: string;
-  where: Condition[];
+  /** How many conditions there are already. */
+  count: number;
   isOpen: boolean;
   setOpen: (is: boolean) => void;
-  /** A condition about the field with this name. */
-  begin: (field: string) => void;
+  /** `isFinished` says that it needs nothing more. */
+  add: (filter: Filter, isFinished: boolean) => void;
   buttonRef: RefObject<HTMLButtonElement | null>;
 }) {
-  const items = useAskable(kind).map(({ column }) => ({ value: column.asks, label: column.label }));
+  const { records } = useSource();
   const hasChosen = useRef(false);
-  const isFull = where.length >= MOST;
+  const isFull = count >= MOST;
+  function choose(filter: Filter, isFinished: boolean) {
+    hasChosen.current = !isFinished;
+    setOpen(false);
+    add(filter, isFinished);
+  }
   return (
-    <ComboboxRoot
-      items={items}
-      value={null}
-      autoHighlight
+    <Popover
       open={isOpen && !isFull}
       onOpenChange={(open) => {
         if (open) hasChosen.current = false;
         setOpen(open);
       }}
-      onValueChange={(next: Item | null) => {
-        if (!next) return;
-        hasChosen.current = true;
-        begin(next.value);
-      }}
     >
-      <ComboboxTrigger
+      <PopoverTrigger
         ref={buttonRef}
         aria-label="Filter"
         aria-keyshortcuts="/"
         disabled={isFull}
         title={isFull ? `A list has at most ${String(MOST)} conditions` : "Filter  /"}
         className={cn(
-          buttonVariants({ variant: "ghost", size: "sm" }),
-          "max-sm:size-11 max-sm:px-0",
+          buttonVariants({ variant: "tool", size: "sm" }),
+          "px-2 @max-lg/page:w-(--ctl-sm) @max-lg/page:px-0! max-sm:h-11! max-sm:w-[34px]!",
         )}
       >
-        <ListFilter aria-hidden /> <span className="max-sm:hidden">Filter</span>
-      </ComboboxTrigger>
-      <ComboboxList
-        align="start"
+        <ListFilter aria-hidden /> <span className="@max-lg/page:hidden">Filter</span>
+      </PopoverTrigger>
+      <PopoverContent
         aria-label="Filter"
-        search="Filter by"
+        className="w-64"
         // The keyboard goes on to the value.
         finalFocus={() => !hasChosen.current}
-      />
-    </ComboboxRoot>
+      >
+        <FieldList
+          kind={kind}
+          search="Filter by"
+          only={(name) =>
+            operatorsIn(records, kind, records.column({ kind, column: name })!).length > 0
+          }
+          pick={(name) => choose(filterFor(records, kind, name)!, false)}
+          pickText={(value) =>
+            choose({ id: crypto.randomUUID(), field: "name", is: "contains", value }, true)
+          }
+        />
+      </PopoverContent>
+    </Popover>
   );
 }
 
 /** The conditions of a list, each as a sentence. All of them hold. */
-export function Conditions({
+export function Filters({
   kind,
-  where,
-  begun,
+  filters,
+  fresh,
   change,
-  end,
   leave,
 }: {
   kind: string;
-  where: Condition[];
-  /** The field that a new one is about, while nobody knows its value yet. */
-  begun: string | undefined;
-  change: (where: Condition[]) => void;
-  /** The new one has a value, or nobody wants it any more. */
-  end: () => void;
+  filters: Filter[];
+  /** The ID of the one that was just added, which opens at once. */
+  fresh: string | undefined;
+  change: (filters: Filter[]) => void;
   /** The last one with the keyboard is gone. */
   leave: () => void;
 }) {
   const line = useRef<HTMLUListElement>(null);
-  const askable = useAskable(kind);
-  const about = (field: string) => askable.find(({ column }) => column.asks === field);
+  if (!filters.length) return null;
   function remove(at: number) {
-    change(where.toSpliced(at, 1));
+    change(filters.toSpliced(at, 1));
     setTimeout(() => {
       const left = line.current?.querySelectorAll<HTMLElement>("[data-chip]");
       if (left?.length) left[Math.min(at, left.length - 1)]!.focus();
       else leave();
     });
   }
-  if (!where.length && begun === undefined) return null;
-  const all = [...where, ...(begun === undefined ? [] : [undefined])];
   return (
     <ul
       ref={line}
       aria-label="Filters"
-      className="flex shrink-0 gap-1.5 border-b border-hair px-(--space-4) py-(--space-1-5) max-sm:overflow-x-auto sm:max-h-[30dvh] sm:flex-wrap sm:overflow-y-auto"
+      className="flex max-h-[30dvh] min-h-(--line-h) shrink-0 flex-wrap items-center gap-1 overflow-y-auto border-b border-hair py-1 pr-3 pl-(--space-3)"
     >
-      {all.map((condition, at) => {
-        const field = condition?.field ?? begun!;
-        const found = about(field);
-        return (
-          <li key={at} className="flex max-w-full min-w-0 shrink-0">
-            <Chip
-              // It stays the same one when it gets its value, and keeps the keyboard.
-              key={field}
-              {...{ field, condition }}
-              column={found?.column}
-              operators={found?.operators ?? []}
-              done={(next) => {
-                if (next) change(where.toSpliced(at, 1, next));
-                if (!condition) end();
-              }}
-              remove={() => (condition ? remove(at) : end())}
-              leave={leave}
-            />
-          </li>
-        );
-      })}
+      {filters.map((filter, at) => (
+        <li key={filter.id} className="flex max-w-full min-w-0 items-center gap-1">
+          {at > 0 && <span className="shrink-0 px-1.5 text-text-2">and</span>}
+          <Chip
+            {...{ kind, filter }}
+            isFresh={fresh === filter.id}
+            change={(next) => change(filters.toSpliced(at, 1, next))}
+            remove={() => remove(at)}
+          />
+        </li>
+      ))}
     </ul>
   );
 }
 
 function Chip({
-  field,
-  column,
-  operators,
-  condition,
-  done,
+  kind,
+  filter,
+  isFresh,
+  change,
   remove,
-  leave,
 }: {
-  field: string;
-  /** Missing when the kind has no such field any more. */
-  column: Column | undefined;
-  operators: Operator[];
-  /** Missing while it is new. */
-  condition: Condition | undefined;
-  /** Closed, with another condition if it says something else now. */
-  done: (next?: Condition) => void;
+  kind: string;
+  filter: Filter;
+  isFresh: boolean;
+  change: (filter: Filter) => void;
   remove: () => void;
-  leave: () => void;
 }) {
-  const saved = {
-    is: condition?.is ?? (operators.length ? firstOf(operators) : "filled"),
-    text: condition?.value == null ? "" : String(condition.value as string),
-  };
-  const [isOpen, setOpen] = useState(!condition);
-  const [now, setNow] = useState(saved);
-  const [problem, setProblem] = useState<string>();
-  const label = column?.label ?? field;
-  function close(next?: Condition) {
-    setOpen(false);
-    setProblem(undefined);
-    done(next);
-    if (!condition && !next) setTimeout(leave);
-  }
-  /** Take what stands there. Whoever leaves with something that is no value takes nothing. */
-  function finish({ is, text } = now, isLeaving = false) {
-    const read = conditionOf(field, column!.is.type, is, text);
-    if (read && "problem" in read && !isLeaving) return setProblem(read.problem);
-    close(read && "condition" in read ? read.condition : undefined);
-  }
+  const { records } = useSource();
+  const [isOpen, setOpen] = useState(isFresh);
+  const column = askedOf(records, kind, filter.field);
+  const label = column?.label ?? filter.field;
   return (
-    <Popover.Root
-      open={isOpen}
-      onOpenChange={(open, { reason }) => {
-        if (open) {
-          setNow(saved);
-          return setOpen(!!column);
-        }
-        if (reason === "escape-key") close();
-        else finish(now, true);
-      }}
-    >
-      <span className="flex min-w-0 items-center rounded-lg border border-hair-2 bg-card text-xs shadow-(--sh-card)">
-        <Popover.Trigger
+    <span className="flex h-(--ctl-sm) max-w-full min-w-0 items-stretch overflow-hidden rounded-lg border border-hair-2 bg-card shadow-(--sh-card) max-sm:h-11">
+      <Popover open={isOpen && !!column} onOpenChange={setOpen}>
+        <PopoverTrigger
           data-chip=""
           onKeyDown={(event) => {
             if (event.key !== "Backspace" && event.key !== "Delete") return;
             event.preventDefault();
             remove();
           }}
-          className="flex h-(--ctl-sm) min-w-0 cursor-pointer items-center gap-1 rounded-l-lg pl-2.5 hover:bg-(--card-hover) max-sm:h-11"
+          className="flex min-w-0 items-center gap-1 px-2 -outline-offset-2 hover:bg-(--card-hover)"
         >
-          <Sentence {...{ label, column }} {...(condition ? saved : now)} />
-        </Popover.Trigger>
-        <button
-          type="button"
-          aria-label={`Remove the filter ${label}`}
-          onClick={remove}
-          className="grid h-(--ctl-sm) w-7 shrink-0 cursor-pointer place-items-center rounded-r-lg text-icon hover:bg-(--card-hover) hover:text-foreground max-sm:h-11 max-sm:w-11"
-        >
-          <X aria-hidden className="size-3" />
-        </button>
-      </span>
-      <Popover.Portal>
-        <Popover.Positioner align="start" sideOffset={4} collisionPadding={8} className="z-50">
-          <Popover.Popup
-            aria-label={`Filter by ${label.toLowerCase()}`}
-            className="surface-pop w-72 max-w-(--available-width) rounded-xl p-(--space-3) outline-none data-open:pop-in"
-          >
-            {column && (
-              <form
-                noValidate
-                className="flex flex-col gap-(--space-2)"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  finish();
-                }}
-              >
-                <Select
-                  value={now.is}
-                  onValueChange={(is) => {
-                    if (!is) return;
-                    const isSame = needOf(is) === needOf(now.is);
-                    setProblem(undefined);
-                    setNow({ is, text: isSame ? now.text : "" });
-                  }}
-                >
-                  <SelectTrigger aria-label={`How to filter by ${label.toLowerCase()}`}>
-                    <span className="truncate">
-                      {label} {words[now.is]}
-                    </span>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {operators.map((is) => (
-                      <SelectItem key={is} value={is}>
-                        {words[is]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {needOf(now.is) !== "nothing" && (
-                  <Asked
-                    {...{ column, label, problem }}
-                    {...now}
-                    write={(text) => {
-                      setProblem(undefined);
-                      setNow({ ...now, text });
-                    }}
-                    choose={(text) => finish({ ...now, text })}
-                  />
-                )}
-                {problem && (
-                  <p role="alert" className="text-pretty text-destructive">
-                    {problem}
-                  </p>
-                )}
-                <Button type="submit" size="sm" className="self-end max-sm:h-11">
-                  Done
-                </Button>
-              </form>
-            )}
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+          <Sentence {...{ label, column, filter }} />
+        </PopoverTrigger>
+        <PopoverContent aria-label={`Filter by ${label.toLowerCase()}`} className="w-72 gap-1">
+          {column && (
+            <Asked {...{ column, filter, change }} operators={operatorsIn(records, kind, column)} />
+          )}
+        </PopoverContent>
+      </Popover>
+      <button
+        type="button"
+        aria-label={`Remove the filter ${label}`}
+        onClick={remove}
+        className="grid w-6 shrink-0 place-items-center border-l border-hair text-icon -outline-offset-2 hover:bg-(--card-hover) hover:text-foreground max-sm:w-11"
+      >
+        <X aria-hidden className="size-3" />
+      </button>
+    </span>
   );
 }
 
-/** What a condition says, such as "Created in the last 30 days". */
+const daysOf = (count: number) => `${String(count)} ${count === 1 ? "day" : "days"}`;
+/** Names as somebody lists them, of which the first ones stand for many. */
+function anyOf(names: string[]) {
+  const [last, ...rest] = names.toReversed();
+  if (names.length > 3)
+    return `${names.slice(0, 2).join(", ")} or ${String(names.length - 2)} more`;
+  return rest.length ? `${rest.toReversed().join(", ")} or ${last!}` : (last ?? "");
+}
+const no: string[] = [];
+
+/** What a condition says, such as "Created is in the last 30 days". */
 function Sentence({
   label,
   column,
-  is,
-  text,
+  filter,
 }: {
   label: string;
   column: Column | undefined;
-  is: Operator;
-  text: string;
+  filter: Filter;
 }) {
-  const { records } = useSource();
-  const [before, after] = around(is, text);
-  const [need, isLink] = [needOf(is), column?.is.type === "link"];
-  useShown(records, isLink && text ? [text] : []);
+  const source = useSource();
+  const { is, value, orEmpty } = filter;
+  const chosen = Array.isArray(value) ? value : no;
+  useShown(source.records, column?.is.type === "link" ? chosen : no);
+  function said() {
+    if (is === "empty" || is === "filled") return "";
+    if (!column || isBlank(filter)) return "…";
+    if (Array.isArray(value))
+      return anyOf(
+        value.map((id) => {
+          const person = column.is.type === "person" && personIn(source, id)?.person;
+          return person ? shortName(source, person) : wordsOf(source, column.is, id);
+        }),
+      );
+    if (typeof value === "number") return `${daysOf(value)}${is === "more_than_ago" ? " ago" : ""}`;
+    if (is === "before" || is === "after") return dayLabel(value);
+    return column.is.type === "number" ? wordsOf(source, column.is, value) : value;
+  }
+  const text = said();
   return (
     <>
-      <span className="truncate">{label}</span>{" "}
-      <span className="shrink-0 text-text-2">{before}</span>{" "}
-      {need !== "nothing" && (
-        <span className="flex min-w-0 font-medium">
-          {!text ? (
-            "…"
-          ) : need === "days" || !column ? (
-            text
-          ) : (
-            // A moment is asked about by its day.
-            <Value is={column.is.type === "moment" ? { type: "date" } : column.is} text={text} />
-          )}
-        </span>
-      )}{" "}
-      {after && <span className="shrink-0 text-text-2">{after}</span>}
+      <span className="truncate text-text-2">{label}</span>{" "}
+      <span className="shrink-0 text-text-2">{words[is]}</span>{" "}
+      {text && <span className="truncate font-medium">{text}</span>}{" "}
+      {orEmpty && column && takesEmpty(column, filter) && !isBlank(filter) && (
+        <span className="shrink-0 text-text-2">or empty</span>
+      )}
     </>
   );
 }
 
-/** Asks for the value. */
+/** Asks for the way and the value. The list follows with every change. */
 function Asked({
-  column: { is: type },
-  label,
-  is,
-  text,
-  problem,
-  write,
-  choose,
+  column,
+  operators,
+  filter,
+  change,
 }: {
   column: Column;
-  label: string;
-  is: Operator;
-  text: string;
-  problem: string | undefined;
-  write: (text: string) => void;
-  /** One of a list, which is an answer by itself. */
-  choose: (text: string) => void;
+  operators: Filter["is"][];
+  filter: Filter;
+  change: (filter: Filter) => void;
 }) {
-  const box =
-    "surface-field h-(--ctl) w-full min-w-0 rounded-lg px-2.5 outline-offset-1 focus-visible:outline-2 aria-invalid:border-destructive max-sm:h-11";
-  if (type.type === "choice" || type.type === "person" || type.type === "link")
-    return (
-      <Choice
-        is={type}
-        label={label}
-        now={text}
-        startsOpen={!text}
-        autoFocus
-        choose={choose}
-        className={box}
-      >
-        {text ? undefined : <span className="text-text-2">Choose one</span>}
-      </Choice>
-    );
-  const isDays = needOf(is) === "days";
-  const isDay = !isDays && (type.type === "date" || type.type === "moment");
   return (
-    <span className="flex items-center gap-2">
-      <input
-        key={isDays ? "days" : "value"}
-        autoFocus
-        type={isDay ? "date" : "text"}
-        inputMode={isDays ? "numeric" : type.type === "number" ? "decimal" : undefined}
-        aria-label={isDays ? "How many days" : label}
-        aria-invalid={!!problem}
-        autoComplete="off"
-        value={text}
-        onChange={(event) => write(event.target.value)}
-        className={box}
+    <>
+      <div
+        role="group"
+        aria-label="Condition"
+        className="flex flex-wrap gap-0.5 border-b border-hair p-1 pb-1.5"
+      >
+        {waysOf(column, operators, filter, today()).map(({ is, name, value }) => (
+          <button
+            key={is}
+            type="button"
+            aria-pressed={filter.is === is}
+            onClick={() => change({ ...filter, is, value })}
+            className="h-(--ctl-xs) rounded-md px-1.5 text-xs text-text-2 hover:bg-(--wash-hover) aria-pressed:bg-(--wash-press) aria-pressed:font-medium aria-pressed:text-foreground max-sm:h-9 max-sm:px-2.5"
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      <Wanted
+        key={filter.is}
+        {...{ column, filter }}
+        change={(value) => change({ ...filter, value })}
       />
-      {isDays && <span className="shrink-0 text-text-2">{around(is, text)[1]}</span>}
-    </span>
+      {takesEmpty(column, filter) && (
+        <label className="flex h-(--ctl-sm) shrink-0 cursor-pointer items-center gap-2 px-2 text-text-2 max-sm:h-11">
+          <Checkbox
+            checked={!!filter.orEmpty}
+            onCheckedChange={(orEmpty) => change({ ...filter, orEmpty })}
+          />
+          Or empty
+        </label>
+      )}
+    </>
+  );
+}
+
+const box =
+  "surface-field h-(--ctl) min-w-0 rounded-lg px-2.5 outline-offset-1 focus-visible:outline-2 max-sm:h-11 max-sm:text-base";
+
+/** The value of a condition, in the way that its field and its operator need it. */
+function Wanted({
+  column: { is: type, label },
+  filter: { is, value },
+  change,
+}: {
+  column: Column;
+  filter: Filter;
+  change: (value: Filter["value"]) => void;
+}) {
+  if (is === "empty" || is === "filled") return null;
+  if (is === "is" || is === "is_not")
+    return (
+      <PickMany {...{ label }} is={type} value={Array.isArray(value) ? value : no} pick={change} />
+    );
+  if (is === "during")
+    return (
+      <div role="group" aria-label="Period" className="grid grid-cols-3 gap-1 p-1.5">
+        {periods.map((period) => (
+          <Button
+            key={period}
+            size="xs"
+            variant={value === period ? "default" : "secondary"}
+            aria-pressed={value === period}
+            onClick={() => change(period)}
+          >
+            {period.charAt(0).toUpperCase() + period.slice(1)}
+          </Button>
+        ))}
+      </div>
+    );
+  if (is === "in_last" || is === "more_than_ago")
+    return <Days isAgo={is === "more_than_ago"} count={Number(value)} change={change} />;
+  if (is === "before" || is === "after")
+    return <PickDay {...{ label }} value={String(value)} pick={change} />;
+  const isNumber = type.type === "number";
+  return (
+    <div className="p-1.5">
+      <input
+        autoFocus
+        aria-label={label}
+        inputMode={isNumber ? "decimal" : "text"}
+        autoComplete="off"
+        spellCheck={false}
+        maxLength={LONGEST}
+        value={String(value)}
+        placeholder={isNumber ? "0" : "Text"}
+        onChange={(event) =>
+          change(isNumber ? event.target.value.replace(/[^\d.,-]/g, "") : event.target.value)
+        }
+        className={cn(box, "w-full")}
+      />
+    </div>
+  );
+}
+
+/** A number of days, typed or one of the usual ones. */
+function Days({
+  isAgo,
+  count,
+  change,
+}: {
+  isAgo: boolean;
+  count: number;
+  change: (count: number) => void;
+}) {
+  const [text, setText] = useState(String(count));
+  return (
+    <div className="flex flex-col gap-2 p-1.5">
+      <label className="flex items-center gap-2">
+        <input
+          autoFocus
+          aria-label="Days"
+          inputMode="numeric"
+          autoComplete="off"
+          value={text}
+          onFocus={(event) => event.currentTarget.select()}
+          onChange={(event) => {
+            const next = event.target.value.replace(/\D/g, "").slice(0, 4);
+            setText(next);
+            if (Number(next)) change(Number(next));
+          }}
+          className={cn(box, "w-20 text-right tabular-nums")}
+        />
+        <span className="text-text-2">{isAgo ? "days ago" : "days"}</span>
+      </label>
+      <div className="flex gap-1">
+        {[7, 14, 30, 60, 90].map((usual) => (
+          <Button
+            key={usual}
+            size="xs"
+            variant={count === usual ? "default" : "secondary"}
+            aria-pressed={count === usual}
+            className="flex-1 tabular-nums"
+            onClick={() => {
+              setText(String(usual));
+              change(usual);
+            }}
+          >
+            {usual}
+          </Button>
+        ))}
+      </div>
+    </div>
   );
 }

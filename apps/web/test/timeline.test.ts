@@ -21,7 +21,15 @@ function page(about: About, count: number) {
   let [holds, offline] = [false, false];
   const unused = () => Promise.resolve(undefined);
   const requests: Requests = {
-    ...{ list: unused, ids: unused, save: unused, fields: unused, similar: unused, add: unused },
+    ...{
+      list: unused,
+      ids: unused,
+      hits: unused,
+      save: unused,
+      fields: unused,
+      similar: unused,
+      add: unused,
+    },
     ...{ move: unused, undo: unused, erase: unused },
     read: (ids) => {
       const records = ids.map((id) => ({ kind: "contact", id, version: 1, name: `${id} read` }));

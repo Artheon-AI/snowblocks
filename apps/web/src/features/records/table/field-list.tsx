@@ -1,0 +1,103 @@
+import { Combobox } from "@base-ui/react/combobox";
+import {
+  AlignLeft,
+  AtSign,
+  Building2,
+  CalendarDays,
+  CircleDot,
+  Hash,
+  Link2,
+  Phone,
+  Tag,
+  Type,
+  UserRound,
+  type LucideIcon,
+} from "lucide-react";
+import { useState } from "react";
+
+import { useSource } from "@/features/records/source";
+import { isStatus } from "@/features/records/value";
+import type { FieldType } from "@/sync/records/types";
+
+const icons: Partial<Record<FieldType["type"], LucideIcon>> = {
+  ...{ number: Hash, date: CalendarDays, moment: CalendarDays, choice: Tag, person: UserRound },
+  ...{ link: Building2, email: AtSign, phone: Phone },
+  ...{ website: Link2, domain: Link2, profile: Link2 },
+};
+/** What kind of value a field holds. */
+export function FieldIcon({ is }: { is: FieldType }) {
+  const isLong = is.type === "text" && is.lines;
+  const Icon = isStatus(is) ? CircleDot : isLong ? AlignLeft : (icons[is.type] ?? Type);
+  return <Icon aria-hidden className="size-3.5 shrink-0 text-icon" />;
+}
+
+type Entry = { name: string; label: string; is?: FieldType };
+const row =
+  "flex min-h-(--ctl-sm) cursor-pointer items-center gap-2 rounded-md px-2 py-1 outline-none select-none data-highlighted:bg-(--wash-on) max-sm:min-h-11";
+
+/** The fields of a kind of record to choose from, by the names of their cells. */
+export function FieldList({
+  kind,
+  search = "Find a field",
+  hide = [],
+  only,
+  pick,
+  pickText,
+}: {
+  kind: string;
+  /** What the field for typing says. */
+  search?: string;
+  hide?: string[];
+  /** Whether a list can be asked about this one. */
+  only?: (name: string) => boolean;
+  pick: (name: string) => void;
+  /** What they typed is no field, so it is looked for in the names. */
+  pickText?: (text: string) => void;
+}) {
+  const { records } = useSource();
+  const [text, setText] = useState("");
+  const typed = text.trim();
+  const words = typed.toLowerCase().split(/\s+/);
+  const items: Entry[] = records.cellsOf(kind).flatMap((name) => {
+    const { label, is } = records.column({ kind, column: name })!;
+    const fits = words.every((word) => label.toLowerCase().includes(word));
+    return fits && !hide.includes(name) && (only?.(name) ?? true) ? [{ name, label, is }] : [];
+  });
+  if (typed && pickText) items.push({ name: "", label: `Name contains “${typed}”` });
+  return (
+    <Combobox.Root
+      inline
+      open
+      items={items}
+      filter={null}
+      value={null}
+      autoHighlight={"always" as unknown as boolean}
+      inputValue={text}
+      onInputValueChange={(next, { reason }) => {
+        if (reason === "input-change" || reason === "input-clear") setText(next);
+      }}
+      onValueChange={(next: Entry | null) => {
+        if (next?.name) pick(next.name);
+        else if (next) pickText?.(typed);
+      }}
+    >
+      <Combobox.Input
+        autoFocus
+        aria-label={search}
+        placeholder={search}
+        className="mb-1 h-(--ctl-sm) shrink-0 rounded-md bg-(--wash) px-2 text-base outline-none placeholder:text-text-3 max-sm:h-11 sm:text-[length:inherit]"
+      />
+      <Combobox.Empty className="py-4 text-center text-text-2 empty:hidden">
+        Nothing found
+      </Combobox.Empty>
+      <Combobox.List className="max-h-80 min-h-0 scroll-py-1 overflow-y-auto overscroll-contain data-empty:hidden">
+        {({ name, label, is = { type: "text", longest: 200, lines: false } }: Entry) => (
+          <Combobox.Item key={name} value={{ name, label }} className={row}>
+            <FieldIcon is={is} />
+            <span className="min-w-0 truncate">{label}</span>
+          </Combobox.Item>
+        )}
+      </Combobox.List>
+    </Combobox.Root>
+  );
+}

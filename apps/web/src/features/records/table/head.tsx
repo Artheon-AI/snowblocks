@@ -3,7 +3,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, EyeOff, ListFilter } from "l
 import {
   useRef,
   useState,
-  type CSSProperties,
+  type ComponentProps,
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
@@ -12,7 +12,11 @@ import {
 import { MenuItem, MenuRule, menuSurface } from "@/components/menu";
 import { useSource } from "@/features/records/source";
 import { cn } from "@/lib/utils";
-import { fittingWidth, sortWords, type Shown, type TableLayout } from "./layout";
+import { AddColumn } from "./columns";
+import { fittingWidth, sortWords, type Shown, type Sort } from "./layout";
+
+/** No column gets wider by itself, however long a text in it is. */
+const WIDEST_FIT = 480;
 
 /**
  * The names of the columns. A press opens what can be done with one, dragging moves it, and its
@@ -21,27 +25,24 @@ import { fittingWidth, sortWords, type Shown, type TableLayout } from "./layout"
 export function Headings({
   kind,
   columns,
+  widthOf,
   sort,
   arrange,
   pull,
   opened,
   filter,
   lead,
-  style,
-}: {
-  kind: string;
-  columns: Shown[];
-  sort: TableLayout["sort"];
-  arrange: (change: TableLayout) => void;
+}: ComponentProps<typeof AddColumn> & {
+  /** In the order that they count. */
+  sort: Sort[];
   /** Its edge is on its way. Without a column it was let go. */
   pull: (column?: Shown) => void;
   /** Whether a menu is open. */
   opened: (is: boolean) => void;
-  /** A new condition about this field. */
-  filter: (field: string) => void;
+  /** A new condition about this cell. */
+  filter: (name: string) => void;
   /** Stands before the names. */
   lead?: ReactNode;
-  style: CSSProperties;
 }) {
   const row = useRef<HTMLDivElement>(null);
   /** The one that Tab goes to. The arrows go on to the others. */
@@ -61,18 +62,10 @@ export function Headings({
     const next = columns.toSpliced(from, 1);
     arrange({ columns: next.toSpliced(to, 0, columns[from]!) });
   }
-  const resize = (name: string, width: number) =>
-    arrange({
-      columns: columns.map((one) =>
-        one.name === name ? { name, width: fittingWidth(width) } : one,
-      ),
-    });
   function keydown(event: KeyboardEvent, at: number) {
     const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
     if (!by || event.metaKey || event.ctrlKey || event.altKey) return;
     event.preventDefault();
-    const { name, width } = columns[at]!;
-    if (event.shiftKey) return resize(name, width + by * 16);
     const next = Math.max(0, Math.min(columns.length - 1, at + by));
     setCurrent(next);
     headings()[next]!.querySelector("button")!.focus();
@@ -82,8 +75,7 @@ export function Headings({
       ref={row}
       role="row"
       aria-rowindex={1}
-      style={style}
-      className="sticky top-0 z-20 grid h-(--line-h) grid-cols-(--cols) border-b border-hair bg-panel text-xs font-medium text-text-2"
+      className="sticky top-0 z-20 grid h-(--th-h) shrink-0 grid-cols-(--cols) border-b border-hair bg-panel text-xs text-text-2"
     >
       {lead}
       {columns.map((column, at) => (
@@ -95,10 +87,7 @@ export function Headings({
           count={columns.length}
           line={gap === at ? "before" : gap === columns.length && at === gap - 1 ? "after" : ""}
           isStop={at === Math.min(current, columns.length - 1)}
-          sortBy={(descending, field) =>
-            // By name is how it is without an order.
-            arrange({ sort: field === "name" && !descending ? undefined : { field, descending } })
-          }
+          sortBy={(descending, field) => arrange({ sort: [{ field, descending }] })}
           drag={(x, isOver) => {
             setGap(isOver || x === undefined ? undefined : gapAt(x));
             if (!isOver || x === undefined) return;
@@ -106,7 +95,11 @@ export function Headings({
             move(at, to > at ? to - 1 : to);
           }}
           move={(by) => move(at, at + by)}
-          resize={(width) => resize(column.name, width)}
+          resize={(width) =>
+            arrange({
+              columns: columns.with(at, { name: column.name, width: fittingWidth(width) }),
+            })
+          }
           hide={() => {
             arrange({ columns: columns.toSpliced(at, 1) });
             // The keyboard goes on with the one beside it.
@@ -115,8 +108,34 @@ export function Headings({
           onKeyDown={(event) => keydown(event, at)}
         />
       ))}
+      <AddColumn {...{ kind, columns, widthOf, arrange }} />
     </div>
   );
+}
+
+/** As wide as the widest value in sight. */
+function fitOf(heading: HTMLElement) {
+  const at = heading.getAttribute("aria-colindex")!;
+  const cells = heading
+    .closest("[role=grid]")!
+    .querySelectorAll<HTMLElement>(`[data-row] > [aria-colindex="${at}"]`);
+  const wide = [...cells].map((cell) => {
+    // Of the texts and the marks beside them, because what is around them is as wide as the column.
+    const parts: DOMRect[] = [];
+    const texts = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const range = document.createRange();
+      range.selectNode(texts.currentNode);
+      parts.push(range.getBoundingClientRect());
+    }
+    if (!parts.length) return 0;
+    for (const mark of cell.querySelectorAll("[aria-hidden], img"))
+      if (!mark.closest("button")) parts.push(mark.getBoundingClientRect());
+    const seen = parts.filter(({ width }) => width);
+    return Math.max(...seen.map(({ right }) => right)) - Math.min(...seen.map(({ left }) => left));
+  });
+  const name = heading.querySelector("span")!.scrollWidth + 8;
+  return Math.min(WIDEST_FIT, Math.ceil(Math.max(name, ...wide)) + 18);
 }
 
 function Heading({
@@ -142,7 +161,7 @@ function Heading({
   column: Shown;
   place: number;
   count: number;
-  sort: TableLayout["sort"];
+  sort: Sort[];
   /** At which edge of it another one would land. */
   line: "before" | "after" | "";
   isStop: boolean;
@@ -154,15 +173,15 @@ function Heading({
   hide: () => void;
   pull: (column?: Shown) => void;
   opened: (is: boolean) => void;
-  filter: (field: string) => void;
+  filter: (name: string) => void;
   hasLead: boolean;
   onKeyDown: (event: KeyboardEvent) => void;
 }) {
   const { records } = useSource();
-  const { label, is, by, asks } = records.column({ kind, column: name })!;
+  const { label, is, by } = records.column({ kind, column: name })!;
   const [isOpen, setOpen] = useState(false);
   const isName = place === 0;
-  const isSorted = (sort?.field ?? "name") === by;
+  const sorted = sort.find(({ field }) => field === by);
   const [up, down] = sortWords(is);
   const press = useRef({ x: 0, isMoved: false, wasOpen: false });
   const pulled = useRef({ x: 0, width: 0 });
@@ -174,19 +193,19 @@ function Heading({
   };
   const isHeld = ({ currentTarget, pointerId }: PointerEvent) =>
     currentTarget.hasPointerCapture(pointerId);
-  const Arrow = sort?.descending ? ArrowDown : ArrowUp;
+  const Arrow = sorted?.descending ? ArrowDown : ArrowUp;
   return (
     <div
       role="columnheader"
       data-column=""
       aria-colindex={place + (hasLead ? 2 : 1)}
-      aria-sort={isSorted ? (sort?.descending ? "descending" : "ascending") : undefined}
+      aria-sort={sorted ? (sorted.descending ? "descending" : "ascending") : undefined}
       className={cn(
-        "group/head relative flex min-w-0 border-r border-hair",
-        isName && "left-(--lead) z-10 bg-panel sm:sticky",
+        "group/head relative flex min-w-0",
+        isName && "sticky left-(--lead) z-10 border-r border-hair bg-panel",
         line &&
           "before:absolute before:inset-y-0 before:z-20 before:w-0.5 before:bg-ring before:content-['']",
-        line === "before" && "before:-left-0.5",
+        line === "before" && "before:-left-px",
         line === "after" && "before:right-0",
       )}
     >
@@ -219,15 +238,23 @@ function Heading({
             if (!press.current.isMoved) change(!press.current.wasOpen);
             press.current = { x: 0, isMoved: false, wasOpen: false };
           }}
-          className="flex w-full min-w-0 items-center gap-1 px-(--space-3) text-left -outline-offset-2 hover:bg-(--wash-hover) hover:text-foreground aria-expanded:bg-(--wash-on) aria-expanded:text-foreground"
+          onContextMenu={(event) => {
+            event.preventDefault();
+            change(true);
+          }}
+          className={cn(
+            "flex w-full min-w-0 cursor-pointer items-center gap-1 px-2 text-left -outline-offset-2 hover:bg-(--wash-hover) hover:text-foreground aria-expanded:bg-(--wash-on) aria-expanded:text-foreground",
+            isName && !hasLead && "pl-(--space-4)",
+            is.type === "number" && "justify-end",
+          )}
         >
           <span className="truncate">{label}</span>
-          {isSorted && <Arrow aria-hidden className="size-3 shrink-0" />}
+          {sorted && <Arrow aria-hidden className="size-3 shrink-0" />}
         </Menu.Trigger>
         <Menu.Portal>
           <Menu.Positioner align="start" sideOffset={4} collisionPadding={8} className="z-50">
             <Menu.Popup
-              className={menuSurface}
+              className={cn(menuSurface, "w-52")}
               // The filter asks for its value then.
               finalFocus={() => !isFiltering.current}
             >
@@ -241,13 +268,14 @@ function Heading({
               <MenuItem
                 onClick={() => {
                   isFiltering.current = true;
-                  filter(asks);
+                  filter(name);
                 }}
               >
                 <ListFilter aria-hidden /> Filter
               </MenuItem>
               {!isName && (
                 <>
+                  <MenuRule />
                   <MenuItem disabled={place === 1} onClick={() => move(-1)}>
                     <ArrowLeft aria-hidden /> Move left
                   </MenuItem>
@@ -263,28 +291,42 @@ function Heading({
           </Menu.Positioner>
         </Menu.Portal>
       </Menu.Root>
-      {/* With the keyboard it is Shift and an arrow on the heading. */}
       <span
-        aria-hidden
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={`Width of ${label}`}
+        aria-valuenow={width}
+        tabIndex={isStop ? 0 : -1}
+        title="Drag to resize, double-click to fit"
+        onDoubleClick={(event) => resize(fitOf(event.currentTarget.parentElement!))}
+        onKeyDown={(event) => {
+          const step = { ArrowLeft: -16, ArrowRight: 16 }[event.key];
+          if (!step) return;
+          event.preventDefault();
+          event.stopPropagation();
+          resize(width + step);
+        }}
         onPointerDown={(event) => {
           event.preventDefault();
           event.currentTarget.setPointerCapture(event.pointerId);
-          pulled.current = { x: event.clientX, width };
+          // The name can be wider than it asks for, and is dragged from what it is.
+          pulled.current = {
+            x: event.clientX,
+            width: event.currentTarget.parentElement!.offsetWidth,
+          };
         }}
         onPointerMove={(event) => {
-          if (isHeld(event))
-            pull({
-              name,
-              width: fittingWidth(pulled.current.width + event.clientX - pulled.current.x),
-            });
+          if (!isHeld(event)) return;
+          const by = event.clientX - pulled.current.x;
+          if (by) pull({ name, width: fittingWidth(pulled.current.width + by) });
         }}
         onPointerUp={(event) => {
           pull();
           const by = event.clientX - pulled.current.x;
-          if (by) resize(pulled.current.width + by);
+          if (Math.abs(by) > 1) resize(pulled.current.width + by);
         }}
         onPointerCancel={() => pull()}
-        className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize touch-none after:absolute after:inset-y-1.5 after:left-1/2 after:w-0.5 after:bg-hair-3 after:opacity-0 group-hover/head:after:opacity-100"
+        className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-1.5 after:left-1/2 after:w-px after:bg-hair-3 after:opacity-0 group-hover/head:after:opacity-100 focus-visible:after:w-0.5 focus-visible:after:bg-ring focus-visible:after:opacity-100"
       />
     </div>
   );

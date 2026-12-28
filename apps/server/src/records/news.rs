@@ -14,7 +14,7 @@ const MOST_POINTS: usize = 50;
 #[derive(Deserialize, ToSchema)]
 #[schema(as = SeenRecords)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Seen {
+pub(crate) struct Known {
     pub(crate) revision: i64,
     pub(crate) mark: String,
     /// The later revisions of which it has an answer to a read or a save. A copy of the database
@@ -39,7 +39,7 @@ fn few<'de, D: Deserializer<'de>>(value: D) -> Result<Vec<Point>, D::Error> {
         .ok_or_else(|| D::Error::custom("too many points"))
 }
 
-impl Seen {
+impl Known {
     /// All of these points, for `record_news`. PostgreSQL cannot read every string, and one that
     /// is no mark is in no history.
     pub(crate) fn points(&self) -> Value {

@@ -21,7 +21,7 @@ pub(crate) use self::{
     field::{Description, LONGEST_NAME, LONGEST_TEXT, Start, Type},
     http::routes,
     kind::{Field, Fields, Kind, Kinds, Listed, Loaded, Pending, Row, named, names, said},
-    news::{News, Seen, subject},
+    news::{Known, News, subject},
 };
 
 pub use self::save::{EditField, SaveRecord, SaveRecords};

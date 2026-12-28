@@ -593,7 +593,7 @@ mod tests {
         for wrong in [
             "nora-lind",
             "linkedin.com/in/",
-            "linkedin.com/company/lind",
+            "linkedin.com/school/lind",
             "notlinkedin.com/in/nora-lind",
             "linkedin.com.example/in/nora-lind",
         ] {

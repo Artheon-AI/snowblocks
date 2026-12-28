@@ -169,7 +169,10 @@ function page(count = 3) {
     /** The answer to the request that follows changes, or an earlier one again. */
     async news(many = false, earlier?: News) {
       const point = records.point()!;
-      if (earlier) return void records.hear(point, earlier);
+      if (earlier) {
+        records.hear(point, earlier);
+        return earlier;
+      }
       const changed = [...history].flatMap(([id, entries]) =>
         entries.some((e) => e.revision > point.revision) ? [{ kind: "contact", id }] : [],
       );

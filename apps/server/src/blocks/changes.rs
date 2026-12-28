@@ -131,7 +131,7 @@ pub(crate) struct FollowBlocks {
     pub(crate) people: Option<String>,
     /// The revision of the records that the client has. Without it the answer says nothing of
     /// records, and a change to one does not end the wait.
-    pub(crate) records: Option<records::Seen>,
+    pub(crate) records: Option<records::Known>,
 }
 
 /// Everything this reader may see of the changes after one position, up to and
@@ -217,7 +217,7 @@ pub(crate) async fn changes(
         MOST_CHANGES + 1,
         MOST_POSITIONS,
         records.map(|seen| seen.revision),
-        records.map(records::Seen::points),
+        records.map(records::Known::points),
         &records::names(kinds),
     )
     .fetch_all(db.pool()?)

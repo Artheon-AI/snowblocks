@@ -347,7 +347,7 @@ export async function apart(
         JSON.parse(really),
         `${c.who} sees other members`,
       );
-      // The news name whom the list has, and nobody else.
+      // The news name whom the list has with their company, and nobody else.
       const point = { revision: 0, mark: place.context.workspace_id };
       const news = await place.send("blocks/changes", {
         ...{ workspace: place.context, after: 0, wait: false, records: point },
@@ -359,8 +359,8 @@ export async function apart(
       const list = await contactsOf(place);
       assert.deepEqual(
         [records.revision, records.changed.map(({ id }) => id).toSorted()],
-        [list.revision, list.records.map(({ id }) => id).toSorted()],
-        `${c.who} hears of other contacts`,
+        [list.revision, [...list.records, ...list.linked].map(({ id }) => id).toSorted()],
+        `${c.who} hears of other contacts and companies`,
       );
     }
 

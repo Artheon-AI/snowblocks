@@ -81,6 +81,12 @@ just snowblocks record fields company -w Tidewell --as mia
 The first one replaces two fields, `emails` and `main_email`. The second Ida Storm is added without a company, and `similar` names the first with the reason `name`. Bo Ek is a buyer at Falk.
 
 ```sh
+just snowblocks api findSimilar --draft '{"kind":"contact","add":{"first_name":"Zoe","last_name":"Lindgren","phones":["070 174 06 05"]}}' -w Tidewell --as mia
+```
+
+It says who would be alike before anybody adds them: Zoë Lindgren, because of `name` and `phone`. Mia may ask too, and nothing is saved.
+
+```sh
 just snowblocks record edit "$ID" emails=x@y.example -w Tidewell --as nora
 just snowblocks record edit "$ID" status=Customer -w Tidewell --as nora
 just snowblocks record edit "$ID" owner=mallory -w Tidewell --as nora

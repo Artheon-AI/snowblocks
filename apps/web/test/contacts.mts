@@ -17,7 +17,14 @@ export type Contact = {
   first_name?: string;
   main_email?: string;
 };
-export type Contacts = { revision: number; mark: string; count: number; records: Contact[] };
+export type Contacts = {
+  revision: number;
+  mark: string;
+  count: number;
+  records: Contact[];
+  /** Their companies. */
+  linked: { id: string }[];
+};
 
 /** The first contacts of a workspace, in their order, as the instance has them now. */
 export const contactsOf = async (place: Place) =>

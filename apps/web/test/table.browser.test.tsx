@@ -372,6 +372,16 @@ it("pastes the name of a company only while the cell says what it said", async (
   await paste(2);
   p.searches[1]!();
   await expect.poll(() => p.records.cell(cell).text).toBe("berg");
+  // What a colleague writes about their work there goes with the company, so it counts too.
+  p.records.set(cell, "lind");
+  await expect.poll(() => p.saved.get("id-0")!["main_company"]).toBe("lind");
+  await paste(3);
+  const companies = [{ id: "lind", job_title: "CEO" }];
+  await p.change("id-0", { companies });
+  await expect.poll(() => p.records.get("id-0")).toMatchObject({ companies });
+  p.searches[2]!();
+  await expect.element(page.getByText("This changed meanwhile. Paste again.")).toBeVisible();
+  expect(p.records.cell(cell).text).toBe("lind");
 });
 
 it("copies nothing of a company in the trash, which the cell does not show", async () => {

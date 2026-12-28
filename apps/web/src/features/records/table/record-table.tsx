@@ -373,6 +373,11 @@ export function RecordTable({
     const all = copied(value.is, value.text, wordsOf(source, value.is, value.text));
     for (const [type, text] of Object.entries(all)) event.clipboardData.setData(type, text);
   }
+  /** All that something else in a cell takes away, such as a company with the job title there. */
+  const seenIn = (cell: At) => {
+    const seen = records.seen(cell.id);
+    return JSON.stringify(seen && records.column(cell)!.edit(seen, ""));
+  };
   async function paste(event: ClipboardEvent) {
     if (!at || !event.clipboardData) return;
     const way = wayOf(records, at, canEdit);
@@ -387,10 +392,10 @@ export function RecordTable({
     }));
     let what = pasted({ is, label }, given, people);
     if (what && "find" in what && is.type === "link") {
-      const before = records.cell(at).text;
+      const before = seenIn(at);
       const answer = await records.find(is.kind, what.find);
       // Nobody replaces what they did not see.
-      if (records.cell(at).text !== before || wayOf(records, at, canEdit) !== "free")
+      if (seenIn(at) !== before || wayOf(records, at, canEdit) !== "free")
         return say("This changed meanwhile. Paste again.");
       what = answer
         ? theOne(answer.found, what.find, `No ${is.kind} is called “${what.find}”.`)

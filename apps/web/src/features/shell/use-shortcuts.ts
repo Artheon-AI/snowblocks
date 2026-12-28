@@ -17,7 +17,10 @@ export function useShortcuts({ off, search, settings, step, home }: Shortcuts) {
         off ||
         event.defaultPrevented ||
         event.isComposing ||
-        document.querySelector('[inert], [role="menu"], [role="alertdialog"]') ||
+        // A list that is read again holds still, and the page around it does not.
+        document.querySelector(
+          '[inert]:not(#sheet [inert]), [role="menu"], [role="alertdialog"]',
+        ) ||
         event.target instanceof HTMLInputElement
       )
         return;

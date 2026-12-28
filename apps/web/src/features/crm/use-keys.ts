@@ -1,8 +1,8 @@
 import { useEffect, useEffectEvent } from "react";
 
-/** What takes the keyboard for itself. A message does not, and neither does a tab that just opens. */
+/** What takes the keyboard for itself. A message does not, nor a tab that just opens or a list that is read again. */
 const windows =
-  '[inert]:not([role="tabpanel"]), [role="menu"], [role="dialog"]:not([aria-modal="false"])';
+  '[inert]:not([role="tabpanel"], #sheet [inert]), [role="menu"], [role="dialog"]:not([aria-modal="false"])';
 
 /** Whether a key belongs to what somebody types in, or to a window that is open. */
 const isElsewhere = ({ target }: KeyboardEvent) =>

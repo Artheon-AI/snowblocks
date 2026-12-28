@@ -228,6 +228,37 @@ impl Kind for Contacts {
         })
     }
 
+    fn trash<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        from: Option<(i64, Uuid)>,
+        limit: i64,
+    ) -> Pending<'a, (Vec<(i64, Uuid)>, i64)> {
+        Box::pin(async move {
+            let (at, id) = from.unzip();
+            let found = sqlx::query!(
+                r#"SELECT (SELECT count(*) FROM contacts c WHERE c.workspace_id = $1
+                        AND c.trashed_at IS NOT NULL) AS "count!",
+                    ARRAY(SELECT jsonb_build_array(
+                            (extract(epoch FROM c.trashed_at) * 1000000)::bigint, c.id)
+                        FROM contacts c WHERE c.workspace_id = $1 AND c.trashed_at IS NOT NULL
+                            AND ($2::bigint IS NULL OR (c.trashed_at, c.id)
+                                < ('epoch'::timestamptz + $2 * interval '1 microsecond', $3))
+                        ORDER BY c.trashed_at DESC, c.id DESC
+                        LIMIT $4) AS "rows!: Vec<Json<(i64, Uuid)>>""#,
+                workspace,
+                at,
+                id,
+                limit,
+            )
+            .fetch_one(db)
+            .await?;
+            let rows = found.rows.into_iter().map(|Json(row)| row);
+            Ok((rows.collect(), found.count))
+        })
+    }
+
     fn erase<'a>(
         &'a self,
         db: &'a mut PgConnection,

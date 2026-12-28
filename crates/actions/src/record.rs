@@ -48,15 +48,15 @@ pub const GROUP: Group = Group {
 };
 
 const RECORD: Argument = Argument::text("record", "ID", "Its ID").needed(Need::Required);
-const KIND: Argument = Argument::new("kind", "KIND", Kind::Choice(KINDS), "Which kind of record")
-    .needed(Need::Required);
+const KIND: Argument =
+    Argument::new("kind", "KIND", Kind::Choice(KINDS), "Which records").needed(Need::Required);
 const CURSOR: Argument = Argument::text("cursor", "CURSOR", "From the last answer");
 
 pub const LIST: Action = Action {
     name: "list",
-    about: "Lists the records of one kind by name, 50 at a time.",
-    more: "If there are more, the answer has a cursor.",
-    arguments: &[KIND, CURSOR],
+    about: "Lists the records of one kind by name, 50 at a time, then a cursor.",
+    more: "",
+    arguments: &[KIND, Argument::flag("trash", "The trash instead"), CURSOR],
     in_workspace: true,
     operations: &["listRecords"],
     effect: Effect::Reads,
@@ -202,7 +202,7 @@ pub const ERASE: Action = Action {
 pub const HISTORY: Action = Action {
     name: "history",
     about: "Lists who changed something, when and what was there before.",
-    more: "The newest first, 50 at a time, then a cursor. All that an agent did in one go has one \
+    more: "The newest first, 50 at a time, then a cursor. What an agent did in one go has one \
            run.",
     arguments: &[
         Argument::text("record", "ID", "Of a record or run. Else all changes"),
@@ -218,7 +218,7 @@ pub const HISTORY: Action = Action {
 
 pub const FIELDS: Action = Action {
     name: "fields",
-    about: "Lists what the records of one kind can say, also what your team added.",
+    about: "Lists the fields of one kind, also those that your team added.",
     more: "",
     arguments: &[KIND],
     in_workspace: true,
@@ -232,8 +232,9 @@ pub const FIELDS: Action = Action {
 async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
     let kind = work.text("kind").unwrap_or_default();
+    let trash = work.given("trash") == &json!(true);
     let input = json!({
-        "workspace": place.context, "kind": kind, "cursor": work.text("cursor"),
+        "workspace": place.context, "kind": kind, "cursor": work.text("cursor"), "trash": trash,
     });
     let mut list = work.call("listRecords", input).await?;
     let mut names = Names::new(&place);
@@ -244,6 +245,7 @@ async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
     Ok(json!({
         "workspace": place.shown,
         "kind": kind,
+        "trash": trash,
         "count": list["count"],
         "records": records,
         "cursor": list["next"].take(),

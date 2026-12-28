@@ -21,7 +21,7 @@ pub(crate) const GROUP: Group = Group {
     commands: &[
         Entry::of(
             &shared::LIST,
-            "Example:\n  NAME record list contact",
+            "Examples:\n  NAME record list contact\n  NAME record list contact --trash",
             &["kind"],
             listed,
         ),
@@ -266,21 +266,33 @@ fn listed(answer: &Value, here: &Here) -> Text {
     let kind = text(&answer["kind"]);
     let records = records(answer);
     let count = answer["count"].as_i64().unwrap_or_default();
+    let trash = answer["trash"] == true;
     let title = Text::title(
         &format!(
-            "{} in {}",
+            "{} in {}{}",
             capital(&several(kind)),
+            if trash { "the trash of " } else { "" },
             text(&answer["workspace"]["name"])
         ),
         &count.to_string(),
     );
     let rows: Vec<_> = records
         .iter()
-        .map(|record| Row::new(name(record), text(&record["id"])))
+        .map(|record| {
+            let id = text(&record["id"]);
+            let since = record["trashed_at"].as_str();
+            let since = since.map(|at| format!("{id}, since {}", time(at)));
+            Row::new(name(record), since.as_deref().unwrap_or(id))
+        })
         .collect();
     let list = title.rows(&rows);
     match answer["cursor"].as_str() {
-        Some(cursor) => list.next(&here.command(&format!("record list {kind} --cursor {cursor}"))),
+        Some(cursor) => {
+            let trash = if trash { " --trash" } else { "" };
+            list.next(&here.command(&format!("record list {kind}{trash} --cursor {cursor}")))
+        }
+        None if trash && rows.is_empty() => list,
+        None if trash => list.next(&here.command("record restore ID")),
         None if rows.is_empty() => {
             list.next(&here.command(&format!("record add {kind} name=NAME")))
         }

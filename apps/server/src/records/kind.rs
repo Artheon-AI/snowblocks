@@ -223,6 +223,16 @@ pub(crate) trait Kind: Sync {
         limit: i64,
     ) -> Pending<'a, Listed<Uuid>>;
 
+    /// Those in the trash, the last one first, with how many there are in all. Each has the moment
+    /// when it went there, in microseconds, and `from` is the last one that somebody has.
+    fn trash<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        from: Option<(i64, Uuid)>,
+        limit: i64,
+    ) -> Pending<'a, (Vec<(i64, Uuid)>, i64)>;
+
     /// Those that may be the same as one of `these` because of their name. Of each it gives up to
     /// `limit` others, with the place of that one, and those in the trash come last.
     fn alike<'a>(

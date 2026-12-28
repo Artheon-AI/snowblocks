@@ -299,6 +299,67 @@ async fn look_alikes_outside_the_trash_come_first() {
     clippy::disallowed_methods,
     reason = "a table that nobody knows of yet counts as well"
 )]
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn the_trash_lists_the_last_one_first() {
+    let office = Office::open().await;
+    let Business { owner, .. } = &office.business;
+    let viewer = joins(&office.db, &office.business, "viewer").await;
+    let many: Vec<_> = (0..53)
+        .map(|at| {
+            let name = format!("Person {at}");
+            json!({ "kind": "contact", "add": { "first_name": name, "companies": [] } })
+        })
+        .collect();
+    let saved = office.save(owner, json!(many)).await;
+    let ids = saved["records"].as_array().unwrap().iter();
+    let ids: Vec<_> = ids.map(|one| one["id"].clone()).collect();
+    let (together, alone) = ids[..52].split_at(51);
+    let gone: Vec<_> = together.iter().map(|id| trash("contact", id)).collect();
+    office.save(owner, json!(gone)).await;
+    office
+        .save(owner, json!([trash("contact", &alone[0])]))
+        .await;
+
+    let asked = json!({ "kind": "contact", "trash": true });
+    let first = office.ok(&viewer, "records/list", asked.clone()).await;
+    let rows = first["records"].as_array().unwrap();
+    assert_eq!((&first["count"], rows.len()), (&json!(52), 50));
+    assert_eq!(rows[0]["id"], alone[0]);
+    assert!(rows.iter().all(|one| one["trashed_at"].is_string()));
+    let mut rest = asked.clone();
+    rest["cursor"] = first["next"].clone();
+    let last = office.ok(&viewer, "records/list", rest).await;
+    assert_eq!(last["next"], Value::Null);
+    let last = last["records"].as_array().unwrap();
+    let listed: Vec<_> = rows
+        .iter()
+        .chain(last)
+        .map(|one| one["id"].clone())
+        .collect();
+    let only = office.ok(&viewer, "records/ids", asked.clone()).await;
+    assert_eq!(only["ids"], json!(listed));
+    let mut all = listed.clone();
+    all.sort_by_key(Value::to_string);
+    let mut expected = ids[..52].to_vec();
+    expected.sort_by_key(Value::to_string);
+    assert_eq!(all, expected);
+
+    // Nothing of it is in the other list, and what comes back is in that one again.
+    assert_eq!(self::listed(&office, owner, "contact").await, ids[52..]);
+    office
+        .save(owner, json!([back("contact", &alone[0])]))
+        .await;
+    let now = office.ok(&viewer, "records/list", asked).await;
+    assert_eq!(now["count"], 51);
+    // The place in one list is none in the other.
+    let mut wrong = json!({ "kind": "contact", "cursor": first["next"] });
+    let (status, _) = office.post(&viewer, "records/list", wrong.clone()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    wrong["trash"] = true.into();
+    office.ok(&viewer, "records/list", wrong).await;
+}
+
 async fn places_with(office: &Office, word: &str) -> Vec<String> {
     let pool = office.db.pool().unwrap();
     let tables = sqlx::query_scalar!(

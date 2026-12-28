@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use super::cursor::Cursor;
 use super::field::{Type, find as described, id_in};
-use super::kind::{Field, Fields, Kind, Kinds, Loaded, find};
+use super::kind::{Field, Fields, Kind, Kinds, Listed, Loaded, find};
 use super::save::Replaced;
 use super::shape::Shape;
 use crate::accounts::Named;
@@ -27,6 +27,9 @@ pub(crate) struct ListRecords {
     kind: String,
     /// What `next` was in the answer before. None for the beginning.
     cursor: Option<String>,
+    /// Whether to list the trash, with the last one first, and not what is outside of it.
+    #[serde(default)]
+    trash: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -278,6 +281,32 @@ async fn wanted(
     Err(Failure::InvalidRequest)
 }
 
+/// The next ones in the trash, and how many there are in all.
+async fn trash(
+    reading: &mut Reading,
+    kind: &dyn Kind,
+    from: Option<Cursor>,
+    limit: i64,
+) -> Result<(Listed<Uuid>, i64), Failure> {
+    let from = from.map(|from| match &from.values[..] {
+        [Value::Number(at)] => at.as_i64().map(|at| (at, from.id)),
+        _ => None,
+    });
+    let from = from.map(|from| from.ok_or(Failure::InvalidRequest));
+    let (db, workspace) = (reading.write.db(), reading.workspace);
+    let found = kind.trash(db, workspace, from.transpose()?, limit + 1);
+    let (mut rows, count) = found.await?;
+    let most = usize::try_from(limit).unwrap_or_default();
+    let more = rows.len() > most;
+    rows.truncate(most);
+    let next = rows.last().filter(|_| more).map(|&(at, id)| Cursor {
+        values: vec![at.into()],
+        id,
+    });
+    let rows = rows.into_iter().map(|(_, id)| id).collect();
+    Ok((Listed { rows, next }, count))
+}
+
 pub(super) async fn list(
     db: &Database,
     kinds: Kinds,
@@ -287,8 +316,16 @@ pub(super) async fn list(
     let (kind, from) = wanted(db, kinds, input, token).await?;
     let mut reading = Reading::open(db, &input.workspace, token).await?;
     let workspace = reading.workspace;
-    let listed = kind.list(reading.write.db(), workspace, from.as_ref(), ROWS);
-    let (listed, count) = listed.await?;
+    let (listed, count) = if input.trash {
+        let (ids, count) = trash(&mut reading, kind, from, ROWS).await?;
+        let mut rows = kind.load(reading.write.db(), workspace, &ids.rows).await?;
+        rows.sort_by_key(|one| ids.rows.iter().position(|id| *id == one.id));
+        let next = ids.next;
+        (Listed { rows, next }, count)
+    } else {
+        let listed = kind.list(reading.write.db(), workspace, from.as_ref(), ROWS);
+        listed.await?
+    };
     let records: Vec<_> = listed.rows.into_iter().map(|one| (kind, one)).collect();
     let known = records.iter().map(|(_, record)| record.id).collect();
     Ok(List {
@@ -314,8 +351,12 @@ pub(super) async fn ids(
     let (kind, from) = wanted(db, kinds, input, token).await?;
     let mut reading = Reading::open(db, &input.workspace, token).await?;
     let workspace = reading.workspace;
-    let listed = kind.ids(reading.write.db(), workspace, from.as_ref(), MOST_IDS);
-    let listed = listed.await?;
+    let listed = if input.trash {
+        trash(&mut reading, kind, from, MOST_IDS).await?.0
+    } else {
+        let listed = kind.ids(reading.write.db(), workspace, from.as_ref(), MOST_IDS);
+        listed.await?
+    };
     Ok(OnlyIds {
         ids: listed.rows,
         next: next(listed.next.as_ref())?,

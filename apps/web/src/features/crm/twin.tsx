@@ -61,10 +61,13 @@ export function Preview({
 
 export function TwinPreview({
   twin,
+  isLate,
   open,
   bringBack,
 }: {
   twin: SimilarRecord;
+  /** It is about what they typed before, and stays only so that nothing jumps. */
+  isLate: boolean;
   open: () => void;
   /** Take it out of the trash instead of adding another one. */
   bringBack: () => void;
@@ -82,6 +85,8 @@ export function TwinPreview({
         size="sm"
         className="max-sm:h-11"
         aria-label={`${act} ${name}`}
+        disabled={isLate}
+        focusableWhenDisabled
         onClick={does}
       >
         {act}

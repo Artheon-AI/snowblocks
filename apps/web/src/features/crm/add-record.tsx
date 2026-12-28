@@ -83,8 +83,9 @@ export function AddRecord({
   // While they type the last answer stays, so that nothing below their hands jumps.
   const found = isBlank ? undefined : answer?.found;
   const [twin] = found?.similar[0]?.records ?? [];
-  /** One about an address that they changed since stops nobody. */
-  const isHere = answer?.about === about && !!twin && isSame(twin);
+  /** One about something that they changed since stops nobody, and nobody can use it. */
+  const isLate = answer?.about !== about;
+  const isHere = !isLate && !!twin && isSame(twin);
   /** The part after the @ names the company, unless somebody chose one. */
   const brings = draft.company === undefined ? (found?.links_to ?? undefined) : undefined;
   const isFixed = state !== undefined;
@@ -185,7 +186,7 @@ export function AddRecord({
         />
         {twin ? (
           <TwinPreview
-            twin={twin}
+            {...{ twin, isLate }}
             open={openTwin}
             bringBack={() => {
               close();

@@ -12,12 +12,12 @@ function useKeydown(heard: (event: KeyboardEvent) => void) {
   }, []);
 }
 
-/** ⌘Z, or Ctrl and Z. In a text that somebody types it belongs to the browser. */
+/** ⌘Z, or Ctrl and Z, also in the peek. In a text that somebody types it belongs to the browser. */
 export function useUndoKey(undo: (() => void) | undefined) {
   useKeydown((event) => {
     const { key, metaKey, ctrlKey, altKey, shiftKey, repeat } = event;
     const isUndo = key.toLowerCase() === "z" && metaKey !== ctrlKey && !altKey && !shiftKey;
-    if (!undo || !isUndo || event.defaultPrevented || isElsewhere(event)) return;
+    if (!undo || !isUndo || event.defaultPrevented || isElsewhere(event, true)) return;
     event.preventDefault();
     // Whoever holds it down takes back one thing.
     if (!repeat) undo();

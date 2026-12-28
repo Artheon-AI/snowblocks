@@ -149,6 +149,9 @@ it("keeps the keyboard in a record in the centre, and gives it back to the table
   const window = page.getByRole("dialog", { name: "Bea Holm" });
   await expect.element(window).toBeVisible();
   await expect.poll(() => window.element().contains(document.activeElement)).toBe(true);
+  // The keys of the page are there too.
+  await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
+  await expect.element(page.getByText("Nothing to undo")).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(window).not.toBeInTheDocument();
   await expect.element(grid).toHaveFocus();

@@ -30,6 +30,10 @@ The people and companies a workspace knows. People change them in the table of t
 - **Bringing back** gives a record everything it had. An address that somebody else has now stays with them, and the answer names it under `taken`.
 - **Undoing** takes back one change, or a whole run from the newest change on. A field goes back only if nobody changed it since. The answer names what stayed under `stayed`, with the reason. An undo has an ID and can be undone.
 - **A long run** goes back in parts. The command repeats until `left` is 0, and an agent calls the tool again as `next` says. Whoever stops it goes on with `--undo` and the ID of the undo.
+- **Delete and Restore on a page:** the menu **More for this contact** has **Delete**. A record in the trash says so above its name, with the days that are left and **Restore**, also to whoever had it open. Nothing there can be changed then. What somebody was typing stays, with **Discard**. One that was erased leaves the tabs and Home.
+- **Undo in the app** is in the message after a change, at an entry in Activity and in Recent changes, and behind ⌘Z or Ctrl+Z on the pages of the CRM. The keys take back what this person did last on this page in this workspace, one after another. In a field that is open they belong to the text. Undo in the message of an undo brings the change back, and the keys can take it back again.
+- **What stayed** is named in the message and on the page of the run, with the value that somebody wanted back and the one that is there now. One field can also go back to an earlier value, with **Restore** in its history.
+- **Recent changes** lists everything in the CRM, the newest first. A run is there once, with how many changes it made. **Show all** leads to its page, which has each change with its own **Undo**, and one **Undo** for all that still count. It shows how far it is, and **Stop** finishes the part under way. **Go on** takes back the rest, also after a reload. A Viewer sees all of it without a button.
 - **Erasing** removes a record in the trash for good, with all that the history says about it. Only the Owner and Admins can, and no agent. The server does it by itself after 30 days, once an hour.
 - **Names instead of IDs:** options, people and companies. A name that fits twice or not at all changes nothing, and the answer says which there are.
 - **The status of a contact** is that of its main company, and is changed there.
@@ -37,14 +41,14 @@ The people and companies a workspace knows. People change them in the table of t
 - **A condition** is a field, an operator and a value, such as `owner is not nora`. That one also finds those without an owner. One that cannot be read is refused with what would fit, and nothing is listed.
 - **A record is found** by its ID, the link of its page, its name, an email address, a domain or a number, for `record show`, `record history` and `record edit`. A name that fits several is refused with the ID and the address of each. Deleting, bringing back and erasing take IDs only.
 - **The answer to an agent about one record** has the link of its page.
-- **The history** tells who changed what and when, with the agent and its run if an agent did it. It is about one record, one run or the whole CRM, 25 changes at a time, and says which changes were taken back.
+- **The history** tells who changed what and when, with the agent and its run if an agent did it. It is about one record, one run or the whole CRM, 25 changes at a time, and says which changes were taken back. Among everything a run is there once, with its last change and how many it made.
 - **The settings of the CRM** have one switch, **Create the company of a new contact**. Everyone sees it, and the Owner and Admins change it.
 - **Roles:** every member reads. The Owner, Admins and Editors change.
 - **Following:** a request that waits for changes hears of a changed record by its kind and ID.
 
 ## How to get to it
 
-**CRM** below **Home** in the rail, on a phone behind **Open navigation**, with **Contacts** and **Companies**. The address ends in `?page=crm-contacts` or `?page=crm-companies`. Or in a terminal, or through an agent. **Open** in the cell with a name leads to the page of that contact or company, and the address ends in `?page=record-contact-<ID>` then, or `record-company-<ID>`. The page of a company opens from a contact too, and its contacts open from its tab **Contacts**. The switch is under **Settings**, then **CRM**.
+**CRM** below **Home** in the rail, on a phone behind **Open navigation**, with **Contacts** and **Companies**. The address ends in `?page=crm-contacts` or `?page=crm-companies`. Or in a terminal, or through an agent. **Open** in the cell with a name leads to the page of that contact or company, and the address ends in `?page=record-contact-<ID>` then, or `record-company-<ID>`. **Recent changes** is below Companies in the list of the CRM, at `?page=crm-changes`, and a run is at `?page=crm-changes-<ID of the run>`. The page of a company opens from a contact too, and its contacts open from its tab **Contacts**. The switch is under **Settings**, then **CRM**.
 
 ## Commands and tools
 
@@ -85,6 +89,9 @@ The people and companies a workspace knows. People change them in the table of t
 | Change a value on a page | The button **Change …**, such as **Change status** |
 | Read what happened | The list **Activity** |
 | See who works at a company | The tab **Contacts** on its page, and then the list **Contacts** |
+| Delete or bring back | **More for this contact**, then **Delete**, and **Restore** in the line above the name |
+| Take back what you did last | **Undo** in the message, or ⌘Z or Ctrl+Z |
+| See a run | **Recent changes**, then **Show all …** |
 | See the history of a field | **More about status**, then **History** |
 
 To see much of it, `just snowblocks dev fill` adds the workspace **Large** with 20,000 companies and 100,000 contacts. It belongs to Adam, takes a minute or two and has the same records each time, except for the day on which they were added. Delete the workspace to get rid of it.
@@ -194,7 +201,7 @@ The trash has Ida first and then Jirka. Ida comes back without `ida@storm.exampl
 
 For a run, sign a terminal in as [Command line](command-line.md) says and let an agent change a few records there. `record history` without an ID has the `run`, and `record undo RUN` takes all of it back. Press Ctrl-C in between, and `record history` has the run of the undo for `--undo`.
 
-`just journey agent-tools` runs an agent beside a person. To see an agent in the history, connect one as [Agents](agents.md) shows, or let it use a terminal that is [signed in](command-line.md). Ask for two changes: both entries have its name and the same `run`.
+`just journey run-browser` lets an agent change 1,600 contacts in four saves and takes them back on the screen, with a stop, a reload and a lost answer. `just journey agent-tools` runs an agent beside a person. To see an agent in the history, connect one as [Agents](agents.md) shows, or let it use a terminal that is [signed in](command-line.md). Ask for two changes: both entries have its name and the same `run`.
 
 ## Gotchas
 

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO workspaces (created_by, creation_id, name, first_setup, time_zone)\n        SELECT $1, $2, $3, $4, coalesce((SELECT z.name FROM pg_timezone_names z WHERE z.name = $5),\n            'UTC') WHERE NOT $4 OR NOT EXISTS (SELECT FROM workspaces)\n        ON CONFLICT DO NOTHING RETURNING id",
+  "query": "INSERT INTO workspaces (created_by, creation_id, name, first_setup, time_zone)\n        SELECT $1, $2, $3, $4, coalesce((SELECT z.name FROM pg_timezone_names z\n            WHERE z.name = $5 AND z.name <> 'Factory'), 'UTC') WHERE NOT $4 OR NOT EXISTS (SELECT FROM workspaces)\n        ON CONFLICT DO NOTHING RETURNING id",
   "describe": {
     "columns": [
       {
@@ -28,5 +28,5 @@
       false
     ]
   },
-  "hash": "fec614d3b70d726412cf5c7ebecab103dba4cc7796e2a8fbbdad6f8bfb645a72"
+  "hash": "fcd54ac9cb88c61975bf6bd08585c48de578e283cfde13a35516b3d4df5c2407"
 }

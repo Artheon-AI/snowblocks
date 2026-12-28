@@ -752,6 +752,12 @@ fn edited(all: &[Description], given: &[EditField], wrong: &mut Vec<Problem>) ->
                 saw: None,
                 want,
             }),
+            // Whoever empties what is empty says nothing about which of several values it is.
+            Ok((None, None)) => of.filter(|of| of.most.is_none()).map(|of| Edit {
+                field: place(of),
+                saw: None,
+                want: None,
+            }),
             _ => None,
         };
         // Each field once, or it would not be clear which value it should get.

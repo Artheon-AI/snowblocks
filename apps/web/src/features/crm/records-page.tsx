@@ -1,6 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import { Building2, MoreHorizontal, Plus, RefreshCw, Trash2, Users } from "lucide-react";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Centred } from "@/components/centred";
 import { MenuItem, menuSurface } from "@/components/menu";
@@ -97,7 +97,7 @@ function Known({
   trash,
 }: Props) {
   const { records, canEdit, open } = useSource();
-  const { add } = useCrm();
+  const { add, follow } = useCrm();
   const isNarrow = useNarrow();
   const { one, many } = recordKinds[kind];
   const columnOf = (column: string) => records.column({ kind, column });
@@ -121,6 +121,11 @@ function Known({
     ...(hides && search && { search, shown: columns.map(({ name }) => columnOf(name)!.by) }),
   });
   const query = useMemo(() => JSON.parse(wanted) as Query, [wanted]);
+  const listed = useRef(query);
+  useEffect(() => {
+    if (listed.current !== query) follow(kind, listed.current, query);
+    listed.current = query;
+  }, [follow, kind, query]);
   const rows = useRowsHeld(records, query);
   const { list, count, ids, failed, isReading } = rows;
   const { finds, found } = useFinds(
@@ -128,6 +133,7 @@ function Known({
     query,
     columns.map(({ name }) => name),
     isNarrow ? "" : search.trim(),
+    start?.found?.search === search ? start.found : undefined,
   );
   // From the first letter of another search on, the rows are those of the last one.
   const isLate = isReading || (hides && search !== asked.search);

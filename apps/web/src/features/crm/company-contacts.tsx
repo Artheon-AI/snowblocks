@@ -20,13 +20,17 @@ export const contactsOf = (company: string): Query => ({
   kind: "contact",
   where: [{ field: "companies", is: "is", value: company }],
 });
-/** The company whose contacts a list has, if it is such a list. */
-export const companyIn = (query: Query | undefined) =>
-  query?.where?.find(({ field }) => field === "companies")?.value as string | undefined;
+/** The company whose contacts a list has, all of them and nobody else. */
+export function companyIn(query: Query | undefined) {
+  const [one, ...others] = query?.where ?? [];
+  const isIt = one?.field === "companies" && one.is === "is" && !one.or_empty;
+  if (!isIt || others.length || query?.search || typeof one.value !== "string") return undefined;
+  return one.value;
+}
 
 /** How many there are. Nothing while nobody knows, and for none. */
 export function ContactCount({ company }: { company: string }) {
-  const { count } = useList(useSource().records, contactsOf(company));
+  const { count } = useList(useSource().records, contactsOf(company), true);
   if (!count) return null;
   return (
     <span className="text-xs font-normal text-text-3 tabular-nums">

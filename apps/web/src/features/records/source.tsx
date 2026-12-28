@@ -17,6 +17,8 @@ export type Opening = {
   separate?: boolean | undefined;
   from?: Query | undefined;
   as?: OpenIn | undefined;
+  /** They only pass by with the keys, so the way back does not lead through the one before. */
+  isPassed?: boolean | undefined;
 };
 type Source = {
   records: RecordsOfPage;

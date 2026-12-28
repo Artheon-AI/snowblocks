@@ -160,6 +160,22 @@ it("selects no row of the last search while the next one is read", async () => {
   await expect.element(selected).toHaveTextContent("1 selected");
 });
 
+it("changes nothing in a row that makes way for others", async () => {
+  const p = await open({ layout: columns("name", "location") });
+  await userEvent.keyboard("{ArrowDown}{ArrowUp}{ArrowUp}{ArrowRight}");
+  await expect
+    .element(page.getByRole("grid"))
+    .toHaveAttribute("aria-activedescendant", "cell-id-0-location");
+  await page.getByRole("button", { name: "Search contacts" }).click();
+  await page.getByRole("searchbox").or(page.getByRole("textbox")).fill("Cy");
+  await expect.poll(() => p.now.letGo.length).toBe(1);
+  (page.getByRole("grid").element() as HTMLElement).focus();
+  await userEvent.keyboard("Oslo");
+  expect(p.records.cell({ kind: "contact", id: "id-0", column: "location" }).text).toBe("");
+  await userEvent.keyboard("{ArrowLeft}{Enter}");
+  expect(p.opened).toEqual([]);
+});
+
 it("goes from one cell that says it to the next, and on into the table", async () => {
   await open({ only: false });
   const grid = page.getByRole("grid");

@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from "vitest";
 
-import type { Device } from "@/features/tabs/model";
+import { activeTab, newTab, swap, visit, type Device, type Tabs } from "@/features/tabs/model";
 import { keyFor, readDevice, start } from "@/features/tabs/storage";
 
 const actor = { instance_id: "instance", account_id: "account" };
@@ -97,4 +97,17 @@ it("keeps what somebody made of a table, as far as it can be read", () => {
     ...{ contact: { opens: "page" }, company: {} },
   });
   for (const nothing of [undefined, null, [], "tables"]) expect(read(nothing)).toEqual({});
+});
+
+it("leaves no step for a record that the keys only passed", () => {
+  const over = (id: string) => ({ place: `record-contact-${id}`, as: "side" }) as const;
+  const tab = newTab("crm-contacts");
+  const table: Tabs = { tabs: [tab], active: tab.id };
+  const opened = visit(table, "crm-contacts", over("a"));
+  const passed = ["b", "c", "d"].reduce((now, id) => swap(now, over(id)), opened);
+  expect(activeTab(passed).peek).toEqual(over("d"));
+  // One step back is the table, however many they passed.
+  expect(activeTab(passed).back).toEqual(activeTab(opened).back);
+  expect(activeTab(passed).step).toBe(activeTab(opened).step);
+  expect(activeTab(visit(passed, "crm-contacts", over("e"))).back[0]!.peek).toEqual(over("d"));
 });

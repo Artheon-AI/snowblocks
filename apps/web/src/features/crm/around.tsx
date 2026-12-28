@@ -32,6 +32,8 @@ type Crm = {
   add: ((kind: RecordKind, known?: Partial<Draft>) => void) | undefined;
   /** The list from which somebody opened a record of this kind, in the tab that is open. */
   trail: (kind: RecordKind) => Query | undefined;
+  /** The table shows another list now, so whoever goes through the one of before goes on in it. */
+  follow: (kind: RecordKind, before: Query, now: Query) => void;
   /** Whether the window for a new one is open. */
   isAdding: boolean;
 };
@@ -58,12 +60,12 @@ export function CrmAround({
   nav: Navigation;
   children: ReactNode;
 }) {
-  const [trails] = useState(() => new Map<string, Query>());
+  const [trails, setTrails] = useState<Record<string, Query>>({});
   const latest = useRef(nav);
   useLayoutEffect(() => void (latest.current = nav));
   // It stays the same, or every cell would be drawn again with the page.
   const open = useCallback(
-    (kind: RecordKind | "changes", id: string, { separate, from, as }: Opening = {}) => {
+    (kind: RecordKind | "changes", id: string, { separate, from, as, isPassed }: Opening = {}) => {
       const { go, open: opens, tab } = latest.current;
       if (kind === "changes") return void go(changesPlace(id), separate);
       // From anywhere else it opens over the page with all of its kind.
@@ -72,10 +74,19 @@ export function CrmAround({
         over,
         ...(as && { as }),
         ...(separate && { separate }),
+        ...(isPassed && { isPassed }),
       });
-      if (from) trails.set(trailKey(shown, kind), from);
+      if (from) setTrails((all) => ({ ...all, [trailKey(shown, kind)]: from }));
     },
-    [trails],
+    [],
+  );
+  const { active } = nav;
+  const follow = useCallback(
+    (kind: RecordKind, before: Query, now: Query) => {
+      const key = trailKey(active, kind);
+      setTrails((all) => (all[key] === before ? { ...all, [key]: now } : all));
+    },
+    [active],
   );
   const canEdit = !!records && editsRecords(people.workspace.role);
 
@@ -95,14 +106,14 @@ export function CrmAround({
     setOpened((times) => times + 1);
     setAdding(true);
   }, []);
-  const { active } = nav;
   const crm = useMemo<Crm>(
     () => ({
       add: canEdit ? add : undefined,
-      trail: (kind) => trails.get(trailKey(active, kind)),
+      trail: (kind) => trails[trailKey(active, kind)],
+      follow,
       isAdding: isAdding && canEdit,
     }),
-    [canEdit, add, trails, active, isAdding],
+    [canEdit, add, trails, follow, active, isAdding],
   );
   return (
     <RecordsProvider

@@ -41,7 +41,7 @@ const people = ["Ada Holm", "Bea Holm", "Cy Lind"].map((name, at) => {
 });
 
 /** The page of all contacts, and what opens over it, as in the app. */
-async function open(opens: Peek["as"] = "side") {
+async function open(opens: Peek["as"] = "side", first?: Peek) {
   const point = { revision: 1, mark: "one" };
   const nobody = { linked: [], people: [] };
   const nothing = () => Promise.resolve(undefined);
@@ -70,7 +70,7 @@ async function open(opens: Peek["as"] = "side") {
   await Promise.all(["contact", "company"].map(records.learn));
   const views = createViews();
   function Page() {
-    const [peek, show] = useState<Peek>();
+    const [peek, show] = useState(first);
     const [headEnd, setHeadEnd] = useState<HTMLElement | null>(null);
     const [side, setSide] = useState<HTMLElement | null>(null);
     const nav = {
@@ -119,6 +119,17 @@ it("opens a record beside the table, and it follows the keys there", async () =>
   // Closed, the arrows open nothing.
   await userEvent.keyboard("{ArrowDown}");
   expect(beside("Cy Lind").query()).toBeNull();
+});
+
+it("shows the same record when the keyboard comes to the table", async () => {
+  await open("side", { place: `record-contact-${people[2]!.id}`, as: "side" });
+  await expect.element(beside("Cy Lind")).toBeVisible();
+  await userEvent.keyboard("{Shift}");
+  (grid.element() as HTMLElement).focus();
+  await expect.element(grid).toHaveAttribute("aria-activedescendant", `cell-${people[2]!.id}-name`);
+  await expect.element(beside("Cy Lind")).toBeVisible();
+  await userEvent.keyboard("{ArrowUp}");
+  await expect.element(beside("Bea Holm")).toBeVisible();
 });
 
 it("saves what somebody typed beside the table before it shows another record", async () => {

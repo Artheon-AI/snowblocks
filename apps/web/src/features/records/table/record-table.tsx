@@ -26,6 +26,7 @@ import { Headings } from "./head";
 import { actOf, type Act } from "./keys";
 import type { Shown, Sort, TableLayout } from "./layout";
 import { rowOf } from "./lines";
+import { coveredIn, revealIn } from "./reveal";
 import { Row, type Selected } from "./row";
 import { RowMenu, type MenuAt } from "./row-menu";
 import { SortedBy } from "./sort";
@@ -55,7 +56,7 @@ export function RecordTable({
   look,
   ticks,
   filter,
-  start,
+  start: spot,
   leave,
   opened,
   closePeek,
@@ -114,7 +115,7 @@ export function RecordTable({
 
   const names = columns.map(({ name }) => name);
   const [selected, setSelected] = useState<Selected | undefined>(() => {
-    const cell = start?.cell;
+    const cell = spot?.cell;
     const isThere = cell && ids.includes(cell.id) && names.includes(cell.column);
     return isThere ? { ...cell, isEdited: false } : undefined;
   });
@@ -144,33 +145,18 @@ export function RecordTable({
   useEffect(() => void list.reach(far), [list, far, ids]);
 
   const lead = ticks ? TICK : 0;
-  /** How much of the table the names above and the count below lie over. */
-  const covered = () => ({
-    above: box.current!.querySelector<HTMLElement>("[role=row]")!.offsetHeight,
-    below: foot.current!.offsetHeight,
-  });
-  function reveal(id: string, column: string) {
-    const table = box.current!;
-    const { above, below } = covered();
-    const index = ids.indexOf(id);
-    const top = index * height;
-    const least = top + height + above + below - table.clientHeight;
-    if (index >= 0 && top < table.scrollTop) table.scrollTop = top;
-    else if (index >= 0 && least > table.scrollTop) table.scrollTop = least;
-    // The names lie over the first columns, where there is room for them.
-    const at = names.indexOf(column);
-    const headings = table.querySelectorAll<HTMLElement>("[data-column]");
-    const [name, heading] = [headings[0], headings[at]];
-    if (at <= 0 || !name || !heading) return;
-    const from = heading.offsetLeft - lead - name.offsetWidth;
-    const end = heading.offsetLeft + heading.offsetWidth - table.clientWidth;
-    if (from < table.scrollLeft) table.scrollLeft = from;
-    else if (end > table.scrollLeft) table.scrollLeft = Math.min(end, from);
-  }
+  const reveal = (id: string, column: string) =>
+    revealIn(box.current!, foot.current!, {
+      ...{ row: ids.indexOf(id), column: names.indexOf(column), height, lead },
+    });
   /** Open one, or show it instead of the one that is open beside the table. */
   function openOne(id: string, how: { separate?: boolean; isBeside?: boolean } = {}) {
     if (how.separate) return open(kind, id, { separate: true, from: query });
     open(kind, id, { from: query, ...(how.isBeside && { as: "side" }) });
+  }
+  /** The one that is open beside the table follows the keys. */
+  function follow(id: string) {
+    if (closePeek && id !== opened) open(kind, id, { from: query, as: "side", isPassed: true });
   }
   function go(index: number, column: number) {
     const id = ids[Math.max(0, Math.min(ids.length - 1, index))];
@@ -178,9 +164,10 @@ export function RecordTable({
     if (!id || !name) return;
     setSelected({ id, column: name, isEdited: false });
     reveal(id, name);
-    // The one that is open beside the table follows the keys.
-    if (closePeek && id !== selected?.id && id !== opened) openOne(id, { isBeside: true });
+    if (id !== selected?.id) follow(id);
   }
+  /** Where the keys begin while no cell is selected: at the open record, or at the first one. */
+  const start = () => (opened === undefined ? -1 : ids.indexOf(opened));
   /** Whether there is a cell before or after this one, in its row or in the next. */
   function hasNext(by: 1 | -1) {
     const cell = row * names.length + place + by;
@@ -193,14 +180,14 @@ export function RecordTable({
     go(Math.floor(cell / names.length), cell % names.length);
   }
   /** A cell to show, with the keyboard or without. Each time it is another object. */
-  const [goal, setGoal] = useState<Goal & { isQuiet: boolean }>();
-  function goTo({ id, column }: Goal, isQuiet = false) {
-    setGoal({ id, column, isQuiet });
+  const [goal, setGoal] = useState<Goal & { isQuiet?: boolean; isByKey?: boolean }>();
+  function goTo({ id, column }: Goal, how: { isQuiet?: boolean; isByKey?: boolean } = {}) {
+    setGoal({ id, column, ...how });
     setSelected({ id, column, isEdited: false });
   }
   if (wanted !== undefined && ids.length >= count) {
     want(undefined);
-    if (ids.length) goTo({ id: ids.at(-1)!, column: names[wanted]! });
+    if (ids.length) goTo({ id: ids.at(-1)!, column: names[wanted]! }, { isByKey: true });
   }
   const [answeredFound, setAnsweredFound] = useState<Goal>();
   if (found !== answeredFound) {
@@ -210,41 +197,49 @@ export function RecordTable({
   if (sought && (ids.includes(sought.id) || ids.length >= count)) {
     seek(undefined);
     // The keyboard stays in the search.
-    if (ids.includes(sought.id)) goTo(sought, true);
+    if (ids.includes(sought.id)) goTo(sought, { isQuiet: true });
   }
 
   // When the list gets another order, the row in which somebody works stays where it is, or else
   // the first one in sight.
-  const last = useRef({ list, ids });
+  const before = useRef({ list, ids });
   useLayoutEffect(() => {
-    const [{ list: from, ids: before }, at] = [last.current, box.current!];
-    last.current = { list, ids };
+    const [{ list: from, ids: old }, at] = [before.current, box.current!];
+    before.current = { list, ids };
     // Another list begins at its first row.
     if (from !== list) return void (at.scrollTop = 0);
-    if (before === ids) return;
+    if (old === ids) return;
     const first = Math.floor(at.scrollTop / height);
-    const own = before.indexOf(selected?.id ?? "");
+    const own = old.indexOf(selected?.id ?? "");
     const isInSight = own >= first && own * height < at.scrollTop + at.clientHeight;
     const was = isInSight ? own : first;
-    const now = ids.indexOf(before[was] ?? "");
+    const now = ids.indexOf(old[was] ?? "");
     // At the top they want to see what comes first.
     if (now >= 0 && (isInSight || first)) at.scrollTop += (now - was) * height;
   }, [list, ids, height, selected?.id]);
 
-  // Another list has other rows, and "Update rows" can put this one out of the list. What they
-  // typed is saved by then.
-  const [shownList, setShownList] = useState(list);
-  const isGone = selected !== undefined && row < 0 && !isReading;
-  if (shownList !== list || isGone) {
-    setShownList(list);
-    setSelected(undefined);
+  // Another list has other rows, and they can delete this one or put it out of the list. The cell
+  // stays selected where it is, or else the one that stands in its place now. What they typed is
+  // saved by then.
+  const [last, setLast] = useState({ list, ids, row });
+  if (last.list !== list || last.ids !== ids || (row >= 0 && last.row !== row)) {
+    const isOther = last.list !== list;
+    const isGone = !!selected && row < 0 && !isReading;
+    setLast({ list, ids, row: row < 0 && !isGone ? last.row : Math.max(row, 0) });
+    if (isGone) {
+      const id = last.row < 0 ? undefined : ids[Math.min(last.row, ids.length - 1)];
+      setSelected(id === undefined ? undefined : { id, column: selected.column, isEdited: false });
+    } else if (selected?.isEdited && isOther)
+      setSelected({ id: selected.id, column: selected.column, isEdited: false });
   }
+  // They hid its column.
+  if (selected && place < 0) setSelected({ id: selected.id, column: names[0]!, isEdited: false });
 
-  const now = useRef({ ids, selected, leave });
-  useLayoutEffect(() => void (now.current = { ids, selected, leave }));
+  const now = useRef({ ids, selected, leave, found, look });
+  useLayoutEffect(() => void (now.current = { ids, selected, leave, found, look }));
   // Whoever comes back finds the same rows, and the keyboard where it was.
   const onStart = useEffectEvent(() => {
-    box.current!.scrollTop = rowOf(start, ids) * probe.current!.offsetHeight;
+    box.current!.scrollTop = rowOf(spot, ids) * probe.current!.offsetHeight;
     if (selected) continueHere(box.current);
   });
   useLayoutEffect(() => {
@@ -252,10 +247,11 @@ export function RecordTable({
     onStart();
     return () => {
       const first = Math.round(at.scrollTop / row);
-      const { ids, selected, leave } = now.current;
+      const { ids, selected, leave, found, look } = now.current;
       leave({
         top: ids[first] === undefined ? undefined : { id: ids[first], row: first },
         cell: selected && { id: selected.id, column: selected.column },
+        found: found && { ...found, search: look },
       });
     };
   }, []);
@@ -321,9 +317,10 @@ export function RecordTable({
     setAnswered(asked);
     if (asked) goTo(asked);
   }
-  const onGoal = useEffectEvent(({ id, column, isQuiet }: Goal & { isQuiet: boolean }) => {
+  const onGoal = useEffectEvent(({ id, column, isQuiet, isByKey }: NonNullable<typeof goal>) => {
     reveal(id, column);
     if (!isQuiet) box.current?.focus({ preventScroll: true });
+    if (isByKey) follow(id);
   });
   useEffect(() => {
     if (goal) onGoal(goal);
@@ -337,9 +334,8 @@ export function RecordTable({
     const isDay = at && records.column(at)!.is.type === "date";
     switch (what.do) {
       case "move":
-        return selected
-          ? go(row + what.rows, place + what.columns)
-          : go(shown.length ? first() : 0, 0);
+        if (selected) return go(row + what.rows, place + what.columns);
+        return start() < 0 ? go(shown.length ? first() : 0, 0) : go(start() + what.rows, 0);
       case "end":
         if (what.rows > 0) return want(what.columns ? names.length - 1 : place);
         return go(
@@ -347,7 +343,7 @@ export function RecordTable({
           what.columns ? (what.columns > 0 ? names.length : 0) : place,
         );
       case "page": {
-        const { above, below } = covered();
+        const { above, below } = coveredIn(box.current!, foot.current!);
         const inSight = Math.floor((box.current!.clientHeight - above - below) / height);
         return go(row + what.by * Math.max(1, inSight - 1), place);
       }
@@ -403,6 +399,9 @@ export function RecordTable({
         ? "value"
         : "command";
     const what = actOf(event.nativeEvent, spot);
+    // These rows make way for others, and nothing of them can be used any more. All of them are
+    // those that come.
+    if (isReading && what?.do !== "all") return;
     // The question or the note below the cell comes first.
     const note =
       event.key === "Tab" && !event.shiftKey && box.current!.querySelector<HTMLElement>(inNote);
@@ -420,7 +419,7 @@ export function RecordTable({
   // The arrows, J and K begin in the table while nothing else has the keyboard.
   const onPageKey = useEffectEvent((event: globalThis.KeyboardEvent) => {
     if (document.activeElement !== document.body && document.activeElement?.role !== "main") return;
-    if (closePeek || event.defaultPrevented || isElsewhere(event)) return;
+    if (isReading || event.defaultPrevented || isElsewhere(event)) return;
     const what = actOf(event, at ? "command" : "nowhere");
     if (what?.do !== "move") return;
     event.preventDefault();
@@ -434,7 +433,7 @@ export function RecordTable({
   }, []);
   const isDayAt = (cell: At | undefined) => !!cell && records.column(cell)!.is.type === "date";
 
-  useClipboard(box, at, edit, say);
+  useClipboard(box, isReading ? undefined : at, edit, say);
 
   const toTable = () => box.current?.focus({ preventScroll: true });
   /** The keyboard goes on in the table after a press on a box. */
@@ -473,8 +472,12 @@ export function RecordTable({
         onFocus={({ target, currentTarget }) => {
           setKeyboard(!target.closest("[data-after]"));
           // Whoever comes with the keyboard sees where they are.
-          const isIn = target === currentTarget && !selected && ids.length > 0;
-          if (isIn && currentTarget.matches(":focus-visible")) go(first(), 0);
+          const isIn = target === currentTarget && !selected && ids.length > 0 && !isReading;
+          if (!isIn || !currentTarget.matches(":focus-visible")) return;
+          const id = ids[start() < 0 ? first() : start()] ?? ids[0]!;
+          // No key asked for another record, so the open one stays.
+          setSelected({ id, column: names[0]!, isEdited: false });
+          reveal(id, names[0]!);
         }}
         onBlur={(event) => {
           // An input that goes away takes the keyboard with it, and the table gets it back.

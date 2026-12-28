@@ -83,6 +83,11 @@ export function visit(layout: Tabs, place: Place, peek?: Peek) {
     forward: [],
   });
 }
+/** Show another record over the same page, or the same in another way, as the same stop. */
+export function swap(layout: Tabs, peek: Peek): Tabs {
+  const tab = activeTab(layout);
+  return isSamePeek(tab.peek, peek) ? layout : updateTab(layout, { ...tab, peek });
+}
 /** Move along a tab's own way. */
 export function move(tab: Tab, direction: "back" | "forward", count: number): Tab {
   const { step, place, peek } = tab;

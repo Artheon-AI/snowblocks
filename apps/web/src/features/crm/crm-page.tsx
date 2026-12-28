@@ -151,9 +151,14 @@ function Over({
   stepper: ReactNode;
   children: ReactNode;
 }) {
-  const { records } = useSource();
+  const { records, open: openRecord } = useSource();
+  const { trail } = useCrm();
   const { one } = recordKinds[open.kind];
-  const label = useOf(records, open.id, () => records.called(open.id)) || one;
+  // A link can have the ID of another kind.
+  const name = useOf(records, open.id, () =>
+    records.isGone(open.kind, open.id) ? undefined : records.called(open.id),
+  );
+  const label = name || one;
   return (
     <PeekFrame
       {...{ ...frame, label }}
@@ -162,11 +167,11 @@ function Over({
       back={nav.peekBack}
       forward={nav.peekForward}
       close={nav.closePeek}
-      change={(mode) =>
-        mode === "tab"
-          ? nav.open(peek.place, { separate: true })
-          : nav.open(peek.place, { as: mode })
-      }
+      change={(mode) => {
+        if (mode !== "tab") return void nav.open(peek.place, { as: mode });
+        // The other tab goes on in the same list.
+        openRecord(open.kind, open.id, { separate: true, from: trail(open.kind) });
+      }}
     >
       {children}
     </PeekFrame>

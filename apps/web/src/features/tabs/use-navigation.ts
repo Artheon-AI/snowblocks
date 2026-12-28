@@ -12,7 +12,6 @@ import {
   readPeek,
   recordIn,
   viewOf,
-  type Peek,
   type Place,
 } from "@/lib/place";
 import {
@@ -22,6 +21,7 @@ import {
   newTab,
   positionOf,
   searchFor,
+  swap,
   updateTab,
   visit,
   type Device,
@@ -167,29 +167,38 @@ export function useNavigation(
     if (kept.length < recent.length) save(key, { recent: kept });
   });
 
-  /** The records that they saw in the peek that is open now, before and after this one. */
-  const [seen, setSeen] = useState<{ step: string; back: Place[]; ahead: Place[] }>();
-  const { back: passed, ahead } = seen?.step === tab.step ? seen : { back: [], ahead: [] };
-  function show(over: Place, peek: Peek | undefined, back: Place[] = [], next: Place[] = []) {
-    const to = visit(layout, over, peek);
-    if (to === layout) return layout.active;
-    setSeen({ step: activeTab(to).step, back, ahead: next });
-    commit(to);
+  function show(to: Tabs, replace = false) {
+    if (to !== layout) commit(to, replace);
     return to.active;
   }
   /**
    * Open a record the way they like it in this view: beside the page, in a window in the centre,
-   * or as a page. One that is opened from an open one takes its place. Gives the ID of the tab.
+   * or as a page. One that is opened from an open one takes its place, and `isPassed` leaves
+   * nothing of that one on the way back. Gives the ID of the tab.
    */
   function open(
     to: Place,
-    { as, separate, over = tab.place }: { as?: OpenIn; separate?: boolean; over?: Place } = {},
+    {
+      as,
+      separate,
+      over = tab.place,
+      isPassed = false,
+    }: { as?: OpenIn; separate?: boolean; over?: Place; isPassed?: boolean } = {},
   ) {
     const now = over === tab.place ? tab.peek : undefined;
     const how = as ?? now?.as ?? device.tables[viewOf(over)]?.opens ?? "side";
     if (separate || how === "page" || !isUnderRecords(over)) return go(to, separate);
-    if (now?.place === to) return show(over, { place: to, as: how }, passed, ahead);
-    return show(over, { place: to, as: how }, now ? [...passed, now.place] : []);
+    const peek = { place: to, as: how };
+    if (now && (isPassed || now.place === to)) return show(swap(layout, peek), true);
+    return show(visit(layout, over, peek));
+  }
+  /** To the record that was open over the same page before or after this one, if there is one. */
+  function inPeek(direction: "back" | "forward") {
+    const { peek } = tab;
+    const [next] = tab[direction];
+    if (!peek || !next?.peek || next.place !== tab.place) return undefined;
+    const to = move(tab, direction, 1);
+    return () => commit(updateTab(layout, { ...to, peek: { ...next.peek!, as: peek.as } }));
   }
   /** Gives the ID of the tab that shows it. */
   function go(to: Place, separate = false) {
@@ -216,24 +225,9 @@ export function useNavigation(
     go,
     open,
     /** What was open over the page is gone, and the page stays. */
-    closePeek: () => show(tab.place, undefined),
-    /** Back and forward through the records seen in the peek. */
-    peekBack: passed.length
-      ? () =>
-          show(tab.place, { ...tab.peek!, place: passed.at(-1)! }, passed.slice(0, -1), [
-            tab.peek!.place,
-            ...ahead,
-          ])
-      : undefined,
-    peekForward: ahead.length
-      ? () =>
-          show(
-            tab.place,
-            { ...tab.peek!, place: ahead[0]! },
-            [...passed, tab.peek!.place],
-            ahead.slice(1),
-          )
-      : undefined,
+    closePeek: () => show(visit(layout, tab.place)),
+    peekBack: inPeek("back"),
+    peekForward: inPeek("forward"),
     step: (direction: "back" | "forward") => {
       if (tab[direction].length) commit(updateTab(layout, move(tab, direction, 1)));
     },

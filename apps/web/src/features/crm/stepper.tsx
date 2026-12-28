@@ -73,7 +73,7 @@ function In({
   }, [list, ids, at, isAll]);
   const step = (to: number) => () => {
     const next = ids[at + to];
-    if (at >= 0 && next) open(kind, next, { as });
+    if (at >= 0 && next) open(kind, next, { as, isPassed: isInPeek });
   };
   const isThere = at >= 0 && !isSilent;
   useKeys(isThere ? { j: step(1), k: step(-1) } : {}, isInPeek);

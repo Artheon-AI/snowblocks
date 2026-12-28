@@ -22,9 +22,9 @@ const byLabel = (setting: Setting, values: string[]) =>
   values
     .map((value) => ({ value, label: label[setting](value) }))
     .toSorted((a, b) => a.label.localeCompare(b.label, "en"));
-/** Browsers leave out UTC, which every workspace can have. */
+/** Some browsers leave out UTC, which every workspace can have. */
 const choices = {
-  time_zone: byLabel("time_zone", ["UTC", ...Intl.supportedValuesOf("timeZone")]),
+  time_zone: byLabel("time_zone", [...new Set(["UTC", ...Intl.supportedValuesOf("timeZone")])]),
   currency: byLabel("currency", currencies),
 };
 const texts = {

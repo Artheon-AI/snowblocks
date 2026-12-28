@@ -13,7 +13,7 @@ import { flushSync } from "react-dom";
 import { isLeft, type Leaving } from "@/features/records/leaving";
 import { chooseIn } from "@/features/records/picker";
 import { isTrashed, useSource, wordsOf } from "@/features/records/source";
-import { linkedFrom, wayOf } from "@/features/records/way";
+import { isChosen, linkedFrom, wayOf } from "@/features/records/way";
 import { continueHere } from "@/lib/focus";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
@@ -213,13 +213,22 @@ export function RecordTable({
   const onEnd = useEffectEvent(finish);
   useEffect(() => () => onEnd(), []);
 
+  /** A list that they opened before its record is there. */
+  const isOpening = !!at && !!selected?.isEdited && wayOf(records, at, canEdit) === "unread";
   /** Open the cell, unless nobody can ever change it. */
   function edit(typed?: string) {
-    if (!at || wayOf(records, at, canEdit) === "fixed") return;
-    setSelected({
-      ...{ id: at.id, column: at.column, isEdited: true },
-      ...(typed !== undefined && { typed }),
-    });
+    const way = at && wayOf(records, at, canEdit);
+    if (!at || way === "fixed") return;
+    const cell = { id: at.id, column: at.column, isEdited: true };
+    if (isChosen(records.column(at)!.is)) {
+      // A list opens once its record is there, with every letter until then.
+      const before = isOpening ? selected?.typed : undefined;
+      return setSelected({ ...cell, typed: `${before ?? ""}${typed ?? ""}` });
+    }
+    // It takes the place of what is there. From here on the engine has it, whatever becomes of
+    // the cell.
+    if (typed !== undefined && way === "free") records.type(at, typed);
+    setSelected(cell);
   }
   // The cells keep the same functions, or each of them would be drawn again with the table.
   const acts = {
@@ -314,6 +323,7 @@ export function RecordTable({
       case "deselect":
         return setSelected(undefined);
       case "nothing":
+        if (isOpening) edit(" ");
     }
   }
   const first = () => Math.ceil(box.current!.scrollTop / height);

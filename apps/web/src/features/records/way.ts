@@ -1,5 +1,6 @@
 import type { At } from "@/sync/records/edits";
 import type { RecordsOfPage } from "@/sync/records/records";
+import type { FieldType } from "@/sync/records/types";
 import { useOf } from "@/sync/records/use-records";
 import { isTrashed } from "./source";
 
@@ -32,13 +33,19 @@ export function useLinked(records: RecordsOfPage, at: At) {
   return useOf(records, id, () => linkedFrom(records, at));
 }
 
+/** Whether somebody chooses the value from a list, and does not type it. */
+export const isChosen = ({ type }: FieldType) =>
+  type === "choice" || type === "person" || type === "link";
+
 /**
  * How a cell can be changed: where it stands, not at all, or not here. Then it says why not, and
- * where. Until its record is read nobody knows, and what somebody types there would be lost.
+ * where. Until its record is read, a list has nothing to offer. A text can be typed already, and
+ * the engine keeps it.
  */
 export function wayOf(records: RecordsOfPage, at: At, canEdit: boolean) {
   if (!canEdit || records.column(at)!.made || goneFrom(records, at.id)) return "fixed";
-  if (!records.get(at.id)) return "unread";
+  if (!records.get(at.id))
+    return isChosen(records.column(at)!.is) || records.borrows(at) ? "unread" : "free";
   const linked = linkedFrom(records, at);
   if (linked === undefined) return "free";
   return records.borrows(at) ? (linked ? "elsewhere" : "free") : linked ? "free" : "elsewhere";

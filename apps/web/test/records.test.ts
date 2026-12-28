@@ -14,6 +14,7 @@ import type {
   Problem,
   Query,
   RecordData,
+  RecordName,
   Requests,
   Undone,
 } from "../src/sync/records/types";
@@ -39,6 +40,11 @@ const fields: Field[] = [
   { ...about("last_name", "Last name"), ...line },
   { ...about("emails", "Email addresses"), type: "email", most: 20 },
   { ...about("main_email", "Main email address"), type: "main", of: "emails" },
+  {
+    ...{ ...about("companies", "Companies"), type: "link", kind: "company", most: 20 },
+    parts: ["job_title"],
+  } as unknown as Field,
+  { ...about("main_company", "Main company"), type: "main", of: "companies" },
 ];
 const columnNamed = (name: string) => columnOf(contacts, fields, name)!;
 
@@ -100,6 +106,8 @@ function page(count = 3) {
   const done = new Map<string, { version: number; revision: number; mark: string }>();
   let offline = false;
   let deaf = false;
+  /** What each save is answered. */
+  let refusal: { problem: Problem; has?: RecordName } | undefined;
   /** While it is set, answers to reads wait here. They say what was so when they were asked. */
   let held: (() => void)[] | undefined;
   const answer = async <T>(value: T): Promise<T | undefined> => {
@@ -151,7 +159,8 @@ function page(count = 3) {
     revision++;
     saved.delete(id);
     const entry = { entry: "change", revision, fields: [] } as unknown as Change;
-    history.set(id, [entry, ...(history.get(id) ?? [])]);
+    const before = (history.get(id) ?? []).map((one) => ({ ...one, fields: [] }) as Change);
+    history.set(id, [entry, ...before]);
   }
   /** Whom the server finds by a name that is not in the first rows of the list. */
   const alike: SimilarRecord[] = [];
@@ -183,9 +192,10 @@ function page(count = 3) {
       asked.save.push(operation);
       if (offline) return Promise.resolve(undefined);
       let outcome: ReturnType<typeof change> | undefined = done.get(operation);
-      outcome ??= change(id, edit, { person: "Nora" });
+      if (!refusal) outcome ??= change(id, edit, { person: "Nora" });
       if (typeof outcome === "object") done.set(operation, outcome);
       if (deaf) return Promise.resolve(undefined);
+      if (refusal) return Promise.resolve(refusal);
       return Promise.resolve(
         typeof outcome === "object" ? outcome : { problem: outcome as Problem },
       );
@@ -278,7 +288,24 @@ function page(count = 3) {
     offline: (is: boolean) => void (offline = is),
     /** Saves are done, and nobody hears of it. */
     deaf: (is: boolean) => void (deaf = is),
+    refuse: (answer: typeof refusal) => void (refusal = answer),
+    /** This one works at a company from now on. */
+    link(id: string, company: { id: string; job_title: string }) {
+      revision++;
+      put(id, { companies: [company], main_company: company.id } as Contact);
+      const entry = { entry: "change", revision, fields: [] } as unknown as Change;
+      history.set(id, [entry, ...(history.get(id) ?? [])]);
+    },
     hold: () => void (held = []),
+    /** Take the held answers aside, to let them arrive after others. */
+    later() {
+      const all = held!;
+      held = [];
+      return async () => {
+        all.forEach((go) => go());
+        await settled();
+      };
+    },
     /** Let the held answers arrive, the last one first. */
     async release() {
       const all = held!.reverse();
@@ -1089,6 +1116,35 @@ test("what changed out of sight is not there until somebody looks at it", async 
   p.records.show(["id-0"]);
   await settled();
   expect(p.records.isMissing("id-0")).toBe(true);
+});
+
+test("what is typed before a record is read is kept whole, wherever they go meanwhile", async () => {
+  const p = page(4);
+  await p.open();
+  const leave = p.records.show(["id-0"]);
+  for (const id of ["id-1", "id-2", "id-3"]) p.other(id, "main_email", `${id}@new.example`);
+  await p.news();
+  p.hold();
+  expect(p.records.get("id-1")).toBeUndefined();
+  // Over what is there, and after it.
+  for (const text of ["B", "Be", "Bex"]) p.records.type(p.at("id-1"), text);
+  for (const text of [" ", " J", " Jr"]) p.records.type(p.at("id-2"), text, true);
+  p.records.type(p.at("id-3"), "Never read");
+  expect(p.records.cell(p.at("id-1"))).toMatchObject({ text: "Bex", state: "typing" });
+  p.records.finish("id-1");
+  p.records.finish("id-2");
+  p.records.finish("id-3");
+  leave();
+  expect(p.heard.unsaved).toBe(3);
+  p.remove("id-3");
+  await p.release();
+  await p.news();
+  await wait(1000);
+  expect([p.saved("id-1")!.name, p.saved("id-2")!.name]).toEqual(["Bex", "Cy Moss Jr"]);
+  expect(p.records.cell(p.at("id-3"))).toMatchObject({
+    ...{ text: "Never read", state: "refused", problem: "missing" },
+  });
+  expect(p.records.needing()).toEqual([p.at("id-3")]);
 });
 
 test("an undo says nothing of whoever was erased since", async () => {

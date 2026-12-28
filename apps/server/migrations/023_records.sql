@@ -24,12 +24,14 @@ CREATE FUNCTION fold(text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE
     RETURN CASE WHEN octet_length($1) = length($1) THEN lower($1 COLLATE "C")
         ELSE public.without_accents($1) END;
 
--- What two names have in common that only differ in accents, capital letters, punctuation or the
--- legal form at the end. Empty for a name of nothing else.
+-- What two names have in common that only differ in accents, capital letters or punctuation. Empty
+-- for a name of nothing else.
+CREATE FUNCTION plain(name text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    RETURN btrim(regexp_replace(public.fold(name) COLLATE public.neutral, '[^[:alnum:]]+', ' ', 'g'));
+
+-- The same for companies, whose names can also differ in the legal form at the end.
 CREATE FUNCTION alike(name text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE
-    RETURN btrim(regexp_replace(regexp_replace(
-        ' ' || public.fold(name) COLLATE public.neutral || ' ',
-        '[^[:alnum:]]+', ' ', 'g'),
+    RETURN btrim(regexp_replace(' ' || public.plain(name) || ' ',
         '( (ltd|limited|inc|incorporated|llc|corp|corporation|co|plc|gmbh|ag|kg|ug|bv|nv|sa|sas|sarl'
         '|srl|spa|ab|as|oy|aps|sro|s r o|a s|spol|s a|b v|s l|sl|sp z o o|k s))+ $', ''));
 
@@ -273,7 +275,7 @@ CREATE TABLE contacts (
     name text COLLATE neutral
         GENERATED ALWAYS AS (nullif(btrim(first_name || ' ' || last_name), '')) STORED,
     alike text COLLATE "C" NOT NULL
-        GENERATED ALWAYS AS (alike(first_name || ' ' || last_name)) STORED,
+        GENERATED ALWAYS AS (plain(first_name || ' ' || last_name)) STORED,
     linkedin text,
     -- Their own, which counts while they have no company. Otherwise that of the main one does.
     status uuid NOT NULL,

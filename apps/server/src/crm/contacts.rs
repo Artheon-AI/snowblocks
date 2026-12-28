@@ -381,14 +381,15 @@ impl Kind for Contacts {
                 r#"SELECT g.at AS "at!", found.id AS "id!"
                 FROM jsonb_to_recordset($2) AS g (at int, id uuid, name text, links uuid[])
                 CROSS JOIN LATERAL (SELECT c.id FROM contacts c
-                    WHERE c.workspace_id = $1 AND c.alike = alike(g.name) AND c.alike <> ''
+                    WHERE c.workspace_id = $1 AND c.alike = plain(g.name) AND c.alike <> ''
                         AND c.id <> g.id AND (g.links = '{}'
                             OR NOT EXISTS (SELECT FROM contact_companies l
                                 WHERE l.workspace_id = c.workspace_id AND l.contact_id = c.id)
                             OR EXISTS (SELECT FROM contact_companies l
                                 WHERE l.workspace_id = c.workspace_id AND l.contact_id = c.id
                                     AND l.company_id = ANY(g.links)))
-                    ORDER BY c.trashed_at IS NOT NULL, c.id LIMIT $3) found"#,
+                    ORDER BY c.trashed_at IS NOT NULL, lower(c.name) <> lower(g.name), c.id
+                    LIMIT $3) found"#,
                 workspace,
                 named(self, these, COMPANIES),
                 limit,

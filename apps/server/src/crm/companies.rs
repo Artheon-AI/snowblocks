@@ -268,7 +268,8 @@ impl Kind for Companies {
                 CROSS JOIN LATERAL (SELECT c.id FROM companies c
                     WHERE c.workspace_id = $1 AND c.alike = alike(g.name) AND c.alike <> ''
                         AND c.id <> g.id
-                    ORDER BY c.trashed_at IS NOT NULL, c.id LIMIT $3) found"#,
+                    ORDER BY c.trashed_at IS NOT NULL, lower(c.name) <> lower(g.name), c.id
+                    LIMIT $3) found"#,
                 workspace,
                 named(self, these, ""),
                 limit,

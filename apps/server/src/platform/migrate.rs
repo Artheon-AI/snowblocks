@@ -211,7 +211,7 @@ pub(super) async fn reorder(db: &mut PgConnection) -> Result<(), Problem> {
             END LOOP;
             -- What two names have in common depends on ICU as well.
             UPDATE public.contacts SET first_name = first_name
-            WHERE alike <> public.alike(first_name || ' ' || last_name);
+            WHERE alike <> public.plain(first_name || ' ' || last_name);
             UPDATE public.companies SET name = name WHERE alike <> public.alike(name);
             ALTER COLLATION public.neutral REFRESH VERSION;
         END $$"

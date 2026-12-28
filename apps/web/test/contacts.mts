@@ -1,0 +1,325 @@
+import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
+
+import type { Browser, Page } from "playwright";
+
+import { connected } from "./agent-program.mts";
+import { visit, type Place } from "./blocks.mts";
+import { promptly } from "./live.mts";
+import { setVisible, webOrigin } from "./support.mts";
+import { expect, seedTeam, signIn } from "./team.mts";
+import type { Postgres } from "../../../scripts/postgres.ts";
+
+export type Contact = {
+  id: string;
+  version: number;
+  name: string;
+  first_name?: string;
+  main_email?: string;
+};
+export type Contacts = { revision: number; mark: string; count: number; records: Contact[] };
+
+/** The first contacts of a workspace, in their order, as the instance has them now. */
+export const contactsOf = async (place: Place) =>
+  JSON.parse(
+    await expect(
+      await place.send("records/list", { workspace: place.context, kind: "contact" }),
+      200,
+    ),
+  ) as Contacts;
+type Edit = { field: string; saw: string | null; want: string | null };
+type Saving = { id: string; add: object } | { id: string; edit: Edit[] };
+/** Save contacts like another program does, all of them or none. */
+export const saveContacts = (place: Place, records: Saving[]) =>
+  place.send("records/save", {
+    ...{ workspace: place.context, operation_id: crypto.randomUUID() },
+    records: records.map((record) => ({ kind: "contact", ...record })),
+  });
+/** Give a contact another first name, whatever it has now. */
+export async function renameContact(place: Place, id: string, want: string) {
+  const saw = (await contactsOf(place)).records.find((c) => c.id === id)?.first_name ?? null;
+  return saveContacts(place, [{ id, edit: [{ field: "first_name", saw, want }] }]);
+}
+
+/** What the table of contacts shows. Runs in the page. */
+export function table() {
+  const rows = Array.from(document.querySelectorAll('[role="grid"] [role="rowgroup"] > *'));
+  const place = (row: Element) => Number(row.getAttribute("aria-rowindex"));
+  /** What a cell says, or what somebody types in it. */
+  const says = (cell: Element) =>
+    cell.querySelector("input")?.value ?? cell.querySelector(".truncate")!.textContent;
+  const count = Array.from(document.querySelectorAll('#sheet p[role="status"]'), (p) =>
+    /^([\d,]+) contacts?$/.exec(p.textContent),
+  ).find((found) => found);
+  return {
+    count: count ? Number(count[1]!.replaceAll(",", "")) : undefined,
+    rows: rows
+      .toSorted((a, b) => place(a) - place(b))
+      .map((row) => {
+        const [name, email] = Array.from(row.children);
+        return {
+          id: /^cell-(.*)-name$/.exec(name!.id)![1]!,
+          name: says(name!),
+          email: says(email!),
+        };
+      }),
+  };
+}
+/** The same of what the instance answered. */
+export const asTable = ({ count, records }: Contacts, rows: number) => ({
+  count,
+  rows: records
+    .slice(0, rows)
+    .map(({ id, name, main_email = "" }) => ({ id, name, email: main_email })),
+});
+
+/** Copies of the records of a workspace, to go back to one of them later. */
+export function recordCopies(workspace: string, table: string) {
+  const all = {
+    contacts: "workspace_id, id, version, first_name, last_name, main_email",
+    identities: "workspace_id, type, key, written, kind, record_id",
+    record_revisions: "*",
+    record_changes: "*",
+    changed_records: "*",
+  };
+  const of = `WHERE workspace_id='${workspace}'`;
+  const each = (sql: (name: string, columns: string) => string) =>
+    Object.entries(all)
+      .map(([name, columns]) => sql(name, columns))
+      .join("");
+  return {
+    copy: (at: string) =>
+      each((name, columns) => `CREATE TABLE ${table}_${at}_${name} AS SELECT ${columns} FROM ${name} ${of};`),
+    /** In a session without triggers. */
+    restore: (at: string) =>
+      each((name) => `DELETE FROM ${name} ${of};`) +
+      each(
+        (name, columns) =>
+          `INSERT INTO ${name} ${columns === "*" ? "" : `(${columns})`} SELECT * FROM ${table}_${at}_${name};`,
+      ),
+  };
+}
+
+/** Drives the table of one page, by the ID of a contact. */
+export function driver(page: Page) {
+  const button = (name: string | RegExp) =>
+    page.getByRole("button", { name, exact: typeof name === "string" });
+  const cell = (id: string, column = "name") => page.locator(`[id="cell-${id}-${column}"]`);
+  return {
+    cell,
+    input: page.locator('[role="grid"] input'),
+    async open() {
+      await button("CRM").first().press("Enter");
+      await page.getByRole("grid", { name: "Contacts" }).waitFor();
+    },
+    /** Begin to change a cell and type, without leaving it. */
+    async type(id: string, text: string, column = "name") {
+      await cell(id, column).dblclick();
+      await cell(id, column).locator("input").fill(text);
+    },
+    async edit(id: string, text: string, column = "name") {
+      await this.type(id, text, column);
+      await page.keyboard.press("Enter");
+    },
+    async shows(id: string, text: string, column = "name") {
+      const at = cell(id, column);
+      const input = at.locator("input");
+      for (let waited = 0; ; waited += 10) {
+        const now = (await input.count()) ? await input.inputValue() : await at.innerText();
+        if (now.split("\n")[0] === text) return;
+        assert(waited < 7000, `It shows ${now} and not ${text}`);
+        await delay(10);
+      }
+    },
+    answer: (what: string) => button(what).press("Enter"),
+  };
+}
+
+/**
+ * Three people and the agent of one of them work in the same contacts. Everyone sees the others,
+ * and whatever is not saved stays with the person who typed it.
+ */
+export async function browserContacts(database: Postgres, browser: Browser) {
+  const { running, instance_id } = await seedTeam(database, "contacts");
+  const { url } = running;
+  const origin = await webOrigin("127.0.0.1", url);
+  const wide = { width: 1200, height: 768 };
+  const alex = await signIn(url, instance_id, "alex");
+  const north = await alex.enter("North");
+  const { workspace_id } = north.context;
+  const address = `${origin}/instances/${instance_id}/workspaces/${workspace_id}`;
+  const [dev, cam] = await Promise.all(
+    ["dev", "cam"].map(async (username) => {
+      const visitor = await visit(browser, address, "North", username, wide);
+      return { ...visitor, ...driver(visitor.page) };
+    }),
+  );
+  assert(dev && cam);
+  await dev.button("CRM").press("Enter");
+  await dev.says("No contacts yet");
+
+  // The first one appears by itself.
+  const [ida, wen, bea] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+  const adding = (id: string, first_name: string, email: string) => ({
+    ...{ id, add: { first_name, emails: [email], main_email: email } },
+  });
+  await expect(await saveContacts(north, [adding(ida, "Ida", "ida@falk.example")]), 200);
+  await dev.shows(ida, "Ida");
+  await dev.says("1 contact");
+  const others = [adding(wen, "Wen", "wen@li.example"), adding(bea, "Bea", "bea@long.example")];
+  await expect(await saveContacts(north, others), 200);
+  await dev.says("3 contacts");
+  await cam.open();
+  assert.deepEqual(await cam.page.evaluate(table), asTable(await contactsOf(north), 3));
+
+  // Everyone sees the others soon.
+  const soon = 1500;
+  const program = await connected(url, alex, "Helper");
+  const agent = await program.connect();
+  const record = async (name: string, given: object) => {
+    const { isError, structuredContent } = await agent.callTool({
+      name,
+      arguments: { ...given },
+    });
+    assert(!isError, JSON.stringify(structuredContent));
+  };
+  const changing = (id: string, name: string) =>
+    record("record_edit", { record: id, name, workspace: "North" });
+  await dev.edit(ida, "Ida Storm");
+  await promptly(cam.shows(ida, "Ida Storm"), "Dev’s change", soon);
+  await cam.edit(wen, "li@wen.example", "email");
+  await promptly(dev.shows(wen, "li@wen.example", "email"), "Cam’s change", soon);
+  await changing(bea, "Bea Holm");
+  await promptly(
+    Promise.all([dev, cam].map((c) => c.shows(bea, "Bea Holm"))),
+    "The change of the agent",
+    soon,
+  );
+
+  // Somebody else changes what Dev types in. Both values are there, and Dev goes on typing.
+  await dev.type(ida, "Ida Lund");
+  await cam.edit(ida, "Ida Berg");
+  await dev.says("cam changed this to Ida Berg");
+  await dev.page.keyboard.type("gren");
+  await dev.shows(ida, "Ida Lundgren");
+  // It stays when they leave the cell and the page, until they choose.
+  await dev.page.keyboard.press("Enter");
+  await dev.button("Home").press("Enter");
+  await dev.open();
+  await cam.shows(ida, "Ida Berg");
+  await dev.button("Ida Berg, contact").press("Enter");
+  await dev.says("cam changed this to Ida Berg");
+  await dev.answer("Keep mine");
+  await cam.shows(ida, "Ida Lundgren");
+  // An agent is named with its person.
+  await cam.type(bea, "Bea Lind");
+  await changing(bea, "Bea Moss");
+  await cam.says("Helper for alex changed this to Bea Moss");
+  await cam.answer("Use saved");
+  await cam.shows(bea, "Bea Moss");
+  assert.equal(await cam.button("Use saved").count(), 0, "The question stayed");
+  await agent.close();
+  await program.close();
+
+  // What cannot be saved says why, with the contact that has the address.
+  await cam.edit(bea, "li@wen.example", "email");
+  await cam.button("Bea Moss, email").press("Enter");
+  await cam.says("Wen has this already.");
+  await cam.answer("Discard");
+  await cam.shows(bea, "bea@long.example", "email");
+
+  // Without a connection the text stays, and it is saved once there is one again.
+  await cam.context.setOffline(true);
+  await cam.edit(wen, "Wen Offline");
+  await dev.edit(bea, "Bea Meanwhile");
+  await cam.button("Wen, contact").waitFor();
+  await cam.context.setOffline(false);
+  await dev.shows(wen, "Wen Offline");
+  await cam.shows(bea, "Bea Meanwhile");
+  await cam.button("Wen Offline, contact").waitFor({ state: "detached" });
+
+  // Nobody hears that it was saved. It is asked again and happens once.
+  let lost = 0;
+  await cam.page.route("**/records/save", async (route) => {
+    await route.fetch();
+    lost++;
+    await route.abort();
+    await cam.page.unroute("**/records/save");
+  });
+  await cam.edit(wen, "Wen Once");
+  await dev.shows(wen, "Wen Once");
+  const history = await north.send("records/history", { workspace: north.context, id: wen });
+  const { entries } = JSON.parse(await expect(history, 200)) as {
+    entries: { fields: { after: string }[] }[];
+  };
+  const once = entries.filter((e) => e.fields.some(({ after }) => after === "Once"));
+  assert.deepEqual([lost, once.length], [1, 1]);
+
+  // An import of hundreds is one piece of news. A page reads what is in sight and no more.
+  const read: number[] = [];
+  dev.page.on("request", (request) => {
+    if (request.url().endsWith("/records/read"))
+      read.push((request.postDataJSON() as { ids: string[] }).ids.length);
+  });
+  await saveContacts(north, [
+    { id: ida, edit: [{ field: "last_name", saw: "Lundgren", want: "Imported" }] },
+    ...Array.from({ length: 300 }, (_, i) => ({
+      ...{ id: crypto.randomUUID(), add: { first_name: `Z ${String(i).padStart(3, "0")}` } },
+    })),
+  ]).then((response) => expect(response, 200));
+  await dev.shows(ida, "Ida Imported");
+  // The order and the count wait until nobody has a cell under their hands.
+  assert.equal(await dev.page.getByText("3 contacts", { exact: true }).count(), 1);
+  await dev.page.getByRole("grid").press("Escape");
+  await dev.says("303 contacts");
+  await dev.page.getByRole("grid").press("ArrowDown");
+  for (let i = 0; i < 60; i++) await dev.page.keyboard.press("ArrowDown");
+  await dev.page.getByText("Z 058", { exact: true }).waitFor();
+  const inSight = (await dev.page.evaluate(table)).rows.length;
+  assert(inSight < 80, `${String(inSight)} rows are drawn`);
+  assert(Math.max(0, ...read) <= inSight, `It read ${read.join()} contacts at once`);
+
+  // The instance goes back to a copy. The page says so, shows what there is now, and leaves
+  // what Cam had typed with Cam.
+  await dev.page.getByRole("grid").press("Escape");
+  await dev.page.locator('[role="grid"]').evaluate((grid) => (grid.scrollTop = 0));
+  const copies = recordCopies(workspace_id, "contacts_kept");
+  database.sql(copies.copy("then"));
+  await renameContact(north, bea, "Lost");
+  for (const c of [dev, cam]) await c.shows(bea, "Lost Meanwhile");
+  await cam.context.setOffline(true);
+  await cam.edit(ida, "Ida Typed");
+  await cam.button("Ida Imported, contact").waitFor();
+  database.sql(`SET session_replication_role=replica; BEGIN; ${copies.restore("then")} COMMIT`);
+  await renameContact(north, wen, "Anew");
+  await cam.context.setOffline(false);
+  for (const c of [dev, cam]) {
+    await c.page.getByRole("region", { name: "Restored workspace" }).waitFor();
+    await c.shows(bea, "Bea Meanwhile");
+    await c.shows(wen, "Anew Once");
+  }
+  await dev.shows(ida, "Ida Imported");
+  await cam.shows(ida, "Ida Typed");
+  await cam.button("Ida Imported, contact").press("Enter");
+  await cam.says("The workspace was restored. This is Ida Imported again.");
+  await cam.answer("Keep mine");
+  await dev.shows(ida, "Ida Typed");
+
+  // Whoever may only read has no way to begin.
+  database.sql(`UPDATE memberships SET role='viewer' WHERE id IN (SELECT m.id FROM memberships m
+    JOIN accounts a ON a.id=m.account_id WHERE a.username='cam' AND m.workspace_id='${workspace_id}')`);
+  await cam.page.reload();
+  await cam.page.getByRole("grid").waitFor();
+  await cam.cell(wen).dblclick();
+  await cam.page.keyboard.press("Enter");
+  assert.equal(await cam.input.count(), 0, "A Viewer can type");
+
+  // After a sleep the table catches up at once.
+  await setVisible(dev.page, false);
+  await renameContact(north, wen, "Awake");
+  await delay(300);
+  await setVisible(dev.page, true);
+  await dev.shows(wen, "Awake Once");
+  await Promise.all([dev, cam].map((c) => c.context.close()));
+  await running.stop();
+}

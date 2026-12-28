@@ -27,6 +27,7 @@ import { checkAgentCommands } from "./agent-commands.mts";
 import { checkAgentTools } from "./agent-tools.mts";
 import { browserAgents } from "./agents.mts";
 import { browserArrange } from "./arrange.mts";
+import { browserContacts } from "./contacts.mts";
 import { browserConverge } from "./converge.mts";
 import { checkApart } from "./apart.mts";
 import { checkLayout } from "./layout.mts";
@@ -1845,6 +1846,7 @@ const inBrowser: Record<string, Journey | WithTwo> = {
   "restore-browser": async (a, open) => browserRestore(a, await open()),
   "live-browser": async (a, open) => browserLive(a, await open()),
   "reopen-restored": async (a, open) => browserReopenRestored(a, await open()),
+  "contacts-browser": async (a, open) => browserContacts(a, await open()),
   "names-browser": async (a, open) => browserNames(a, await open()),
   "departure-browser": async (a, open) => browserDeparture(a, await open()),
   "sign-in-browser": async (a, open) => {

@@ -330,14 +330,15 @@ if (stopping) {
   process.exit(1);
 }
 if (failed.length) {
-  console.error(`Failed: ${failed.length} of ${parts.size}`);
+  console.error("Failed:");
   for (const { name, log } of failed) console.error(`  ${name}: ${log}\n    ${say(name)}`);
   for (const cause of new Set(skipped.values())) {
     const names = [...skipped].filter(([, other]) => other === cause).map(([name]) => name);
     const what = names.length > 20 ? `${names.length} others` : names.join(", ");
     console.error(`Did not run, because ${cause} failed: ${what}`);
   }
-  console.error(`Tested ${at} in ${seconds}s${edited}`);
+  // Many read only the last line.
+  console.error(`FAILED ${failed.length} of ${parts.size} in ${seconds}s at ${at}${edited}`);
   process.exit(1);
 }
 console.log(`All ${parts.size} passed in ${seconds}s at ${at}${edited}`);

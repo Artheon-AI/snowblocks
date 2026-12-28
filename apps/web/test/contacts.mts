@@ -236,6 +236,9 @@ export async function browserContacts(database: Postgres, browser: Browser) {
   await cam.edit(wen, "Wen Offline");
   await dev.edit(bea, "Bea Meanwhile");
   await cam.button("Wen, contact").waitFor();
+  await cam.button("Settings").press("Enter");
+  await cam.says(/^1 change may not be saved/);
+  await cam.page.keyboard.press("Escape");
   await cam.context.setOffline(false);
   await dev.shows(wen, "Wen Offline");
   await cam.shows(bea, "Bea Meanwhile");

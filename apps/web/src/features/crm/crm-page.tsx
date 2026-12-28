@@ -64,9 +64,12 @@ function Pages({
   const { canEdit } = useSource();
   const [kind, setKind] = useState<RecordKind>("contact");
   const [isAdding, setAdding] = useState(false);
+  /** Each time it is a new window. One that still fades out is saving, and would stay locked. */
+  const [opened, setOpened] = useState(0);
   const said = useAdded();
   const add = (next: RecordKind) => {
     setKind(next);
+    setOpened((times) => times + 1);
     setAdding(true);
   };
   const close = () => setAdding(false);
@@ -86,6 +89,7 @@ function Pages({
         <Dialog.Portal>
           <Scrim />
           <AddRecord
+            key={opened}
             {...{ kind, close }}
             added={(id) => {
               close();

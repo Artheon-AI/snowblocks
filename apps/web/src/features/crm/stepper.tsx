@@ -1,10 +1,12 @@
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { useEffect, type ComponentProps } from "react";
 
+import { NameOf } from "@/features/records/record-link";
 import { useSource } from "@/features/records/source";
 import type { RecordKind } from "@/lib/place";
 import type { Query } from "@/sync/records/types";
 import { useList } from "@/sync/records/use-records";
+import { companyIn } from "./company-contacts";
 import { recordKinds } from "./kinds";
 import { useKeys } from "./use-keys";
 
@@ -13,6 +15,7 @@ export function Stepper({ kind, id, trail }: { kind: RecordKind; id: string; tra
   const { records, open } = useSource();
   const { list, ids, count = 0 } = useList(records, trail);
   const at = ids.indexOf(id);
+  const company = companyIn(trail);
   // They can be far down in it.
   useEffect(() => void list.reach(at < 0 ? ids.length : at), [list, ids, at]);
   const step = (to: number) => {
@@ -24,7 +27,8 @@ export function Stepper({ kind, id, trail }: { kind: RecordKind; id: string; tra
   return (
     <div className="flex min-w-0 items-center text-xs text-text-2">
       <span className="truncate px-1 tabular-nums max-sm:hidden">
-        {(at + 1).toLocaleString("en")} of {count.toLocaleString("en")} in {recordKinds[kind].many}
+        {(at + 1).toLocaleString("en")} of {count.toLocaleString("en")} in{" "}
+        {company ? <NameOf id={company} /> : recordKinds[kind].many}
       </span>
       <Step label="Previous" letter="K" disabled={at === 0} onClick={() => step(-1)}>
         <ChevronUp aria-hidden />

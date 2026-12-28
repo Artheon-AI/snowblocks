@@ -1,4 +1,3 @@
-import { Tabs } from "@base-ui/react/tabs";
 import { useEffect } from "react";
 
 import { Centred } from "@/components/centred";
@@ -9,9 +8,11 @@ import { useOnePart } from "@/lib/narrow";
 import type { RecordKind } from "@/lib/place";
 import type { Query } from "@/sync/records/types";
 import { useFields, useOf } from "@/sync/records/use-records";
+import { companyIn, CompanyContacts, ContactCount } from "./company-contacts";
 import { Details } from "./details";
 import { Head } from "./head";
 import { recordKinds } from "./kinds";
+import { Parts } from "./parts";
 import { Stepper } from "./stepper";
 
 /** The page of a contact or a company. */
@@ -19,11 +20,14 @@ export function RecordPage({
   kind,
   id,
   trail,
+  add,
 }: {
   kind: RecordKind;
   id: string;
   /** The list from which somebody opened it, in this tab. */
   trail: Query | undefined;
+  /** Opens the window for a new contact of a company, and says the ID once it is saved. */
+  add: ((company: string, added: (id: string) => void) => void) | undefined;
 }) {
   const { records } = useSource();
   const isNarrow = useOnePart();
@@ -56,49 +60,61 @@ export function RecordPage({
         Loading…
       </p>
     );
-  const head = <Head {...{ kind, id }} stepper={trail && <Stepper {...{ kind, id, trail }} />} />;
+  const head = (
+    <Head
+      {...{ kind, id }}
+      stepper={trail?.kind === kind && <Stepper {...{ kind, id, trail }} />}
+    />
+  );
   const details = <Details key={id} {...{ kind, id, fields }} />;
   const activity = <Activity key={id} about={{ kind, id }} empty="Nothing happened here yet." />;
+  const contacts = kind === "company" && {
+    name: "Contacts",
+    count: <ContactCount company={id} />,
+    shows: <CompanyContacts company={id} add={add && ((added) => add(id, added))} />,
+  };
+  // Whoever comes back from one of its contacts goes on in the list.
+  const isBack = kind === "company" && companyIn(trail) === id;
+  const tabs = { label: `Parts of this ${what}` };
   if (isNarrow)
     return (
       <div className="page-scroll min-h-0 flex-1 overflow-y-auto">
         <div className="px-(--space-4) pt-(--space-4) pb-(--space-2) sm:px-(--space-6)">{head}</div>
-        {/* What somebody looks up on the way stands first. */}
-        <Tabs.Root key={id} defaultValue="details">
-          <Tabs.List
-            aria-label={`Parts of this ${what}`}
-            className="sticky top-0 z-10 flex h-11 gap-(--space-4) border-b border-hair bg-panel px-(--space-4) sm:px-(--space-6)"
-          >
-            {["Details", "Activity"].map((name) => (
-              <Tabs.Tab
-                key={name}
-                value={name.toLowerCase()}
-                className="relative flex min-w-11 items-center justify-center text-text-2 -outline-offset-2 after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 hover:text-foreground data-active:font-medium data-active:text-foreground data-active:after:bg-foreground"
-              >
-                {name}
-              </Tabs.Tab>
-            ))}
-          </Tabs.List>
-          <Tabs.Panel value="details" className="px-(--space-4) py-(--space-4) sm:px-(--space-6)">
-            {details}
-          </Tabs.Panel>
-          <Tabs.Panel value="activity" className="px-(--space-4) py-(--space-4) sm:px-(--space-6)">
-            {activity}
-          </Tabs.Panel>
-        </Tabs.Root>
+        <Parts
+          key={id}
+          {...tabs}
+          // What somebody looks up on the way stands first.
+          parts={[
+            { name: "Details", shows: details },
+            { name: "Activity", shows: activity },
+            ...(contacts ? [contacts] : []),
+          ]}
+          start={isBack ? "Contacts" : "Details"}
+          className="px-(--space-4) sm:px-(--space-6)"
+        />
       </div>
     );
   return (
     <div className="flex min-h-0 flex-1">
       <div className="page-scroll min-w-0 flex-1 overflow-y-auto">
         <div className="border-b border-hair px-(--space-6) py-(--space-5)">{head}</div>
-        <section
-          aria-label="Activity"
-          className="flex max-w-3xl flex-col gap-(--space-3) px-(--space-6) pt-(--space-4) pb-(--space-10)"
-        >
-          <h3 className="flex h-6 items-center font-semibold">Activity</h3>
-          {activity}
-        </section>
+        {contacts ? (
+          <Parts
+            key={id}
+            {...tabs}
+            parts={[{ name: "Activity", shows: activity }, contacts]}
+            start={isBack ? "Contacts" : "Activity"}
+            className="px-(--space-6) *:max-w-3xl"
+          />
+        ) : (
+          <section
+            aria-label="Activity"
+            className="flex max-w-3xl flex-col gap-(--space-3) px-(--space-6) pt-(--space-4) pb-(--space-10)"
+          >
+            <h3 className="flex h-6 items-center font-semibold">Activity</h3>
+            {activity}
+          </section>
+        )}
       </div>
       <aside className="page-scroll w-80 shrink-0 overflow-y-auto border-l border-hair p-(--space-5) pr-(--space-4) max-lg:w-72 max-lg:px-(--space-4)">
         {details}

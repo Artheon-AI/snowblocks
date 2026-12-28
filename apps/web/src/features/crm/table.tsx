@@ -37,7 +37,7 @@ export function Table({
   const box = useRef<HTMLDivElement>(null);
   const probe = useRef<HTMLSpanElement>(null);
   // Beyond the IDs that are known the table is as long as it will be.
-  const { height, from, to, measure } = useRows(box, probe, Math.max(count, ids.length));
+  const { height, from, to } = useRows(box, probe, Math.max(count, ids.length));
   // The first row in sight stays where it is when the list gets another order.
   const last = useRef(ids);
   useLayoutEffect(() => {
@@ -162,7 +162,6 @@ export function Table({
       aria-rowcount={count + 1}
       aria-colcount={columns.length}
       aria-activedescendant={selected && `cell-${selected.id}-${selected.column}`}
-      onScroll={measure}
       onKeyDown={keydown}
       onBlur={(event) => {
         // An input that goes away takes the keyboard with it, and the table gets it back.

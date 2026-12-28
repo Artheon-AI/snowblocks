@@ -53,6 +53,14 @@ export function CrmPage({
   );
 }
 
+/** What the window for adding is about. */
+type Adding = {
+  kind: RecordKind;
+  company?: string;
+  /** Whoever opened it hears the new ID. */
+  added?: (id: string) => void;
+};
+
 /** The page of this tab, and the window for adding over it. */
 function Pages({
   record,
@@ -62,13 +70,13 @@ function Pages({
   trail: ComponentProps<typeof RecordPage>["trail"];
 }) {
   const { canEdit } = useSource();
-  const [kind, setKind] = useState<RecordKind>("contact");
+  const [about, setAbout] = useState<Adding>({ kind: "contact" });
   const [isAdding, setAdding] = useState(false);
   /** Each time it is a new window. One that still fades out is saving, and would stay locked. */
   const [opened, setOpened] = useState(0);
   const said = useAdded();
-  const add = (next: RecordKind) => {
-    setKind(next);
+  const add = (next: Adding) => {
+    setAbout(next);
     setOpened((times) => times + 1);
     setAdding(true);
   };
@@ -76,9 +84,12 @@ function Pages({
   return (
     <>
       {record ? (
-        <RecordPage {...record} trail={trail} />
+        <RecordPage
+          {...{ ...record, trail }}
+          add={canEdit ? (company, added) => add({ kind: "contact", company, added }) : undefined}
+        />
       ) : (
-        <ContactsPage add={canEdit ? add : undefined} />
+        <ContactsPage add={canEdit ? (kind) => add({ kind }) : undefined} />
       )}
       <Dialog.Root
         open={isAdding && canEdit}
@@ -90,10 +101,13 @@ function Pages({
           <Scrim />
           <AddRecord
             key={opened}
-            {...{ kind, close }}
+            kind={about.kind}
+            company={about.company}
+            close={close}
             added={(id) => {
               close();
-              said({ kind, id });
+              about.added?.(id);
+              said({ kind: about.kind, id });
             }}
           />
         </Dialog.Portal>

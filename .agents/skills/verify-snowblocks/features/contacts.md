@@ -8,9 +8,10 @@ The people and companies a workspace knows. People change them in the table of t
 - **The page of a contact or a company** has every detail, each changed where it stands. A new name shows at once in every tab and on Home. The status of a contact with a company is only shown there, with a link to the company.
 - **Activity** on that page has everything that happened, the newest first and 25 at a time, with **Show older** up to the first entry. A company has the entries of the contacts that are linked to it now too, each with the name of the contact. Three or more fields of one save are one line, which **Show all of it** opens. An undo says what it took back, and what does not count any more is struck through.
 - **The history of one field** is in the menu **More about …** of its line.
-- **A narrow window** has the tabs **Details** and **Activity**, and begins with the details.
+- **Contacts** is the second tab of a company, with their number. It has everybody who works there, also those with another main company, by name and with the job title they have there, or else their address. **New contact** or N opens the window with the company filled in. The new one stands first with the mark **New** until the person leaves the tab.
+- **A narrow window** has the tabs **Details** and **Activity**, for a company **Contacts** too, and begins with the details.
 - **A record is a place:** a tab, a recent place, a link for a colleague. A link into another workspace, of the wrong kind or with an ID that never was says **Page unavailable**. `record show` takes the link too.
-- **Previous and next** go through the list from which somebody opened the page, as `2 of 5 in Contacts`. After a reload or from a link they are not there.
+- **Previous and next** go through the list from which somebody opened the page, as `2 of 5 in Contacts`, or `2 of 4 in Nordlys` from the contacts of that company. Back leads to the tab they came from. After a reload or from a link they are not there.
 - **Several addresses:** an open address cell has all of them below it. Each is changed by a press on it. **Add another** adds one, and the menu **More for** an address has **Make it the main one**, **Copy** and **Remove**. One that is refused stays there with the reason and **Discard**.
 - **A conflict in a cell** shows what the person typed, what is saved now and who changed it, also while they still type. It stays until they press **Use saved** or **Keep mine**.
 - **Not saved** stands above the table with a button for each cell that waits for its person. It opens the cell.
@@ -38,7 +39,7 @@ The people and companies a workspace knows. People change them in the table of t
 
 ## How to get to it
 
-**CRM** below **Home** in the rail, on a phone behind **Open navigation**. The address ends in `?page=crm-contacts`. Or in a terminal, or through an agent. **Open** in the cell with a name leads to the page of that contact, and the address ends in `?page=record-contact-<ID>` then, or `record-company-<ID>`. The page of a company opens from a contact. The switch is under **Settings**, then **CRM**.
+**CRM** below **Home** in the rail, on a phone behind **Open navigation**. The address ends in `?page=crm-contacts`. Or in a terminal, or through an agent. **Open** in the cell with a name leads to the page of that contact, and the address ends in `?page=record-contact-<ID>` then, or `record-company-<ID>`. The page of a company opens from a contact, and its contacts open from its tab **Contacts**. The switch is under **Settings**, then **CRM**.
 
 ## Commands and tools
 
@@ -74,6 +75,7 @@ The people and companies a workspace knows. People change them in the table of t
 | Add somebody | **New contact**, **New company**, or N while no cell is selected |
 | Change a value on a page | The button **Change …**, such as **Change status** |
 | Read what happened | The list **Activity** |
+| See who works at a company | The tab **Contacts** on its page, and then the list **Contacts** |
 | See the history of a field | **More about status**, then **History** |
 
 To see both warnings, press **New contact** in Tidewell as Nora. `zoe lindgren` might be the same, `zoe@nordlys.example` is here already, and `ada@nordlys.example` will be linked to Nordlys.

@@ -349,7 +349,43 @@ async function addingAContact(
   await who.fill("aaron@fjord.example");
   await dev.says("In the trash");
   await dev.button("Add anyway").press("Enter");
-  await dev.page.getByText("aaron@fjord.example is added").waitFor();
+  // The message about the first one can still be there. The window goes once it is saved.
+  await who.waitFor({ state: "detached" });
+
+  // Whoever is on the page of a company adds to its contacts, also while a message is there.
+  const company = abel.companies[0]!.id;
+  await dev.page.goto(`${dev.page.url().split("?")[0]}?page=record-company-${company}`);
+  const tab = dev.page.getByRole("tab", { name: /^Contacts/ });
+  await tab.getByText("2", { exact: true }).waitFor();
+  await tab.press("Enter");
+  const contacts = dev.page.getByRole("list", { name: "Contacts" });
+  for (const name of ["Zed Fjord", "Yan Fjord"]) {
+    await dev.button("New contact").waitFor();
+    await dev.page.keyboard.press("n");
+    await who.fill(name);
+    await line("Job title").fill("Skipper");
+    await line("Job title").press("Enter");
+    await contacts.getByRole("listitem").first().getByText(name).waitFor();
+    await who.waitFor({ state: "detached" });
+  }
+  const names = async () =>
+    (await contacts.getByRole("listitem").allInnerTexts()).map((it) => it.split("\n").slice(1));
+  assert.deepEqual(await names(), [
+    ["Yan Fjord", "New", "Skipper"],
+    ["Zed Fjord", "New", "Skipper"],
+    ["Abel Lund", "abel@fjord.example"],
+    ["aaron@fjord.example", "aaron@fjord.example"],
+  ]);
+  await contacts.getByRole("link", { name: "Abel Lund" }).press("Enter");
+  await dev.says("1 of 4 in Fjord");
+  await dev.page.keyboard.press("j");
+  await dev.says("2 of 4 in Fjord");
+  await dev.page.goBack();
+  await dev.says("1 of 4 in Fjord");
+  await dev.page.goBack();
+  await contacts.getByText("Abel Lund").waitFor();
+  assert.equal(await contacts.getByText("New", { exact: true }).count(), 0);
+  await dev.open();
 }
 
 /**

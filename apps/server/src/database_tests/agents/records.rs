@@ -401,13 +401,13 @@ async fn many_new_contacts_come_back_as_ids_and_names() {
     assert!(!failed, "{added}");
     let records = added["records"].as_array().unwrap();
     assert_eq!(records.len(), 500);
+    let last = records[499].as_object().unwrap();
+    assert_eq!(last.len(), 3, "{last:?}");
+    // The next change of it asks for the version.
     assert_eq!(
-        records[499].as_object().unwrap().len(),
-        2,
-        "{}",
-        records[499]
+        (&last["name"], &last["version"]),
+        (&"Person 499".into(), &1.into())
     );
-    assert_eq!(records[499]["name"], "Person 499");
     let [company] = &added["also"].as_array().unwrap()[..] else {
         panic!("All of them have the same company: {}", added["also"]);
     };

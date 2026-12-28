@@ -84,7 +84,10 @@ fn short(value: Value) -> Value {
             // A workspace is named by its own ID. A membership is the ID of a member.
             let workspace = fields.contains_key("workspace_id");
             // `record_edit` takes the version of a record, which an answer and the history give.
-            let gives_back = fields.contains_key("kind") || fields.contains_key("entry");
+            // Of many records an answer has only their ID beside it.
+            let gives_back = ["kind", "entry", "id"]
+                .iter()
+                .any(|key| fields.contains_key(*key));
             // Of anything else only a program that sends a change back needs the count of changes.
             // A version of Snowblocks, such as 0.2.0, is something else.
             let counts = |value: &Value| {

@@ -44,10 +44,27 @@ pub(super) struct Condition {
     pub(super) or_empty: bool,
 }
 
-/// The names in `Prospect or Customer`, if it has several.
+/// The names in `Prospect or Customer`, if it has several. An `or` in quotes belongs to its name.
 pub(super) fn several(value: &Value) -> Option<Vec<Value>> {
-    let parts = value.as_str()?.split(" or ").map(|one| plain(one.trim()));
-    let parts: Vec<Value> = parts.map(Into::into).collect();
+    const OR: &str = " or ";
+    let mut rest = Some(value.as_str()?);
+    let mut parts: Vec<Value> = Vec::new();
+    while let Some(text) = rest.map(str::trim_start) {
+        let quote = text.chars().next().filter(|one| ['"', '\''].contains(one));
+        let end = match quote {
+            Some(quote) if text.contains(&format!("{quote}{OR}")) => {
+                text.find(&format!("{quote}{OR}")).map(|at| at + 1)
+            }
+            Some(quote) if text.len() > 1 && text.ends_with(quote) => None,
+            _ => text.find(OR),
+        };
+        let (one, more) = match end {
+            Some(end) => (&text[..end], text[end..].strip_prefix(OR)),
+            None => (text, None),
+        };
+        parts.push(plain(one.trim()).into());
+        rest = more;
+    }
     (parts.len() > 1).then_some(parts)
 }
 
@@ -453,8 +470,19 @@ mod tests {
         assert!(or_empty);
         assert_eq!(several(&value), Some(vec![json!("Customer"), json!("Old")]));
         assert_eq!(several(&json!("Customer")), None);
-        let (value, _) = read("status is \"In talks\" or \"Old\"");
-        assert_eq!(several(&value), Some(vec![json!("In talks"), json!("Old")]));
+        for (given, all) in [
+            ("\"In talks\" or \"Old\"", ["In talks", "Old"]),
+            ("\"Yes or no\" or Old", ["Yes or no", "Old"]),
+            ("Old or 'Yes or no'", ["Old", "Yes or no"]),
+        ] {
+            let given = format!("status is {given}");
+            let value = Condition::read("contact", &fields(), &given).unwrap().value;
+            assert_eq!(
+                several(&value),
+                Some(all.map(Value::from).to_vec()),
+                "{given}"
+            );
+        }
     }
 
     #[test]

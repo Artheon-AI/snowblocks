@@ -4,30 +4,33 @@ The people and companies a workspace knows. People change them in the table of t
 
 ## Sub-features
 
-- **The table of contacts and the table of companies** have a row for each. `+1` in a cell counts the other addresses or companies. A cell is changed in place, and everyone else sees it within 1.5 seconds. A cell that is changed elsewhere, such as the status of a contact with a company, says where and leads there.
+- **The table of contacts and the table of companies** have a row for each. `+1` in a cell counts the other addresses or companies. A cell is changed in place, and everyone else sees it within 1.5 seconds. A press on a name opens the record. A cell that is changed elsewhere, such as the status of a contact with a company, says where and leads there.
 - **The keyboard** does everything a spreadsheet does with one cell: move, jump, page, type, empty, copy and paste. On the name and for a Viewer a letter is a command, such as N and J.
-- **Columns** are sorted, moved, hidden and made wider at their heading, and added with **Columns**. Each membership has its own on each machine, and a restart keeps them.
-- **Filter** has up to 20 conditions, and all of them hold. Each stands above the table as a sentence, such as `Status is Customer`, with its form behind it. A heading has **Filter** in its menu too.
-- **Search contacts** or **Search companies** finds what the search of `record list` finds, while somebody types. Filter, search and order work together.
+- **Columns** are sorted, moved, hidden and made wider at their heading. The plus at the end of the headings adds one, and **Columns** in the row above has all of them, to drag, hide and add. Each membership has its own on each machine, and a restart keeps them.
+- **Sort** can have several fields. The first one counts most, and the others decide where it says the same.
+- **Filter** has up to 20 conditions, and all of them hold. Each is a chip below the row of buttons, such as `Status is Prospect or Customer`, and a press on it changes it. One can have several values, take those with nothing in the field too, and name a period, such as `Created is this month`. A heading has **Filter** in its menu too.
+- **⌘F** looks for a text in the cells that the table shows. Each cell that has it is marked, and the table goes to the first one while somebody types. Enter and Shift with Enter go to the next and the one before, and the field says `2 of 14`. **Show only these rows** leaves out the others. Filter, search and order work together.
 - **What a tab looks for** stays in that tab, also after another page, and each tab has its own. It is gone with the tab and after a reload, because no name stays on a device.
 - **Search everywhere** (Cmd+K or Ctrl+K) has no contacts in it. When nothing else fits it offers **Search contacts for “…”**, which opens the table of contacts with that search, and with ⌘ or Ctrl in a tab of its own. It takes the place of the filters there, and no device keeps it.
-- **An empty table** says why, with the way out: **Clear the search**, **Remove the filters**, or **New contact** when there are none at all. A Viewer finds no button that changes something.
-- **Selected rows** are counted in the line below the table, with **Delete** and **Clear**. **Delete** takes up to 500 as one change. With more it does nothing and says so. A row that somebody deletes is not selected any more. **Select all** takes every row of the list, also those that nobody scrolled to. Another filter clears them, and so does the first letter of another search. Another order does not.
-- **The menu of a row** has **Open**, **Open in new tab**, **Copy name**, **Copy link** and **Delete**.
-- **On a phone** the table is a list. Each line has the name, the job title and company, and the status or what the list is sorted by. It leads to the page of the record, where it is changed. **Sort** stands beside **Filter** and the search. **Not saved** leads to that page too, or shows the text itself where the page has no line for it.
-- **The page of a contact or a company** has every detail, each changed where it stands. A new name shows at once in every tab and on Home. The status of a contact with a company is only shown there, with a link to the company.
-- **Activity** on that page has everything that happened, the newest first and 25 at a time, with **Show older** up to the first entry. A company has the entries of the contacts that are linked to it now too, each with the name of the contact. Three or more fields of one save are one line, which **Show all of it** opens. An undo says what it took back, and what does not count any more is struck through.
+- **An empty table** says why, with the way out: **Clear the search**, **Remove the filters**, or **New contact** and **New company** when there are none at all. A Viewer finds no button that changes something.
+- **Selected rows** are counted in a bar at the foot of the table, with **Delete** and **Clear the selection**. **Delete** takes up to 500 as one change. With more it does nothing and says so. A row that somebody deletes is not selected any more. The box in the heading takes every row of the list, also those that nobody scrolled to. Another filter clears them, and so does the first letter of another search. Another order does not. A Viewer has no boxes.
+- **The menu of a row** opens with a right-click, and has **Open**, **Open in new tab**, **Open beside**, **Copy link** and **Delete**.
+- **On a phone** the table is a list. Each line has the name, the job title and company, and the status or what the list is sorted by. A press opens the record as a sheet from below, with the tabs **Details** and **Activity**, where it is changed. **Not saved** opens it too, or shows the text itself where the record has no line for it.
+- **A record opens beside its table**, and the table goes on as it is. The arrow keys in the table take the open record along. The buttons above the record open it as a page, switch between **Side peek**, **Center peek**, **Full page** and **New tab**, and close it. Arrows go back and forward through the records that were open there, and links inside stay inside. **Edit view default** in that menu, and the gear above the table, say how a table opens its records from then on. Each membership has that for contacts and for companies, on each machine. The address keeps the open record, so a reload and a link show it too.
+- **A contact or a company** has every detail, each changed where it stands. A new name shows at once in every tab and on Home. The status of a contact with a company is only shown there, with a link to the company. Text that somebody types there is saved before another record takes its place.
+- **Activity** has everything that happened, the newest first and 25 at a time, with **Show older** up to the first entry. A company has the entries of the contacts that are linked to it now too, each with the name of the contact. Three or more changes by one person on one day are one line, such as `Nora made 4 changes`, which opens with a press. An undo says what it took back, and what does not count any more is struck through.
 - **The history of one field** is in the menu **More about …** of its line.
-- **Contacts** is the second tab of a company, with their number. It has everybody who works there, also those with another main company, by name and with the job title they have there, or else their address. **New contact** or N opens the window with the company filled in. The new one stands first with the mark **New** until the person leaves the tab.
-- **A narrow window** has the tabs **Details** and **Activity**, for a company **Contacts** too, and begins with the details.
+- **Contacts** is a tab of a company, with their number. It has everybody who works there, also those with another main company, by name and with the job title they have there, or else their address. **New contact** opens the window with the company filled in, and so does N on a page. The new one stands first with the mark **New** until the person leaves the tab.
+- **Wide enough**, as on a page of its own, the details stand at the right of the tabs. With less room they are the first tab, **Details**.
 - **A record is a place:** a tab, a recent place, a link for a colleague. A link into another workspace, of the wrong kind or with an ID that never was says **Page unavailable**. `record show` takes the link too.
-- **Previous and next** go through the list from which somebody opened the page, as `2 of 5 in Contacts`, or `2 of 4 in Nordlys` from the contacts of that company. Back leads to the tab they came from. They stay after a change of the name, also when the record moves far down in the list. After a reload or from a link they are not there.
-- **Several addresses:** an open address cell has all of them below it. Each is changed by a press on it. **Add another** adds one, and the menu **More for** an address has **Make it the main one**, **Copy** and **Remove**. One that is refused stays there with the reason and **Discard**.
+- **Previous and next** go through the list from which somebody opened the record, as `2 of 5 in Contacts`, or `2 of 4 in Nordlys` from the contacts of that company. They stay after a change of the name, also when the record moves far down in the list. After a reload or from a link the list is all of that kind by name, up to the first 10,000.
+- **Several addresses:** in the table an open address cell has all of them below it, and beside a record each is a line. Each is changed by a press on it, and **Add another** adds one. The menu **More about** one has **Make it the main one**, **Copy** and **Remove**. One that is refused stays there with the reason and **Discard**.
 - **Typing before a row is read** works, such as after a jump to the end on a slow connection. Every letter is kept, also when the person leaves the cell, and it is saved once the row is there. Whoever went on with F2 and left before they saw the value is asked with both, if there is one. A list opens then, with all the letters as its search. Just after a long list opened, a part far down can be empty. A click there selects nothing, and nothing is typed.
 - **A conflict in a cell** shows what the person typed, what is saved now and who changed it, also while they still type. It stays until they press **Use saved** or **Keep mine**.
 - **Not saved** stands above the table with a button for each cell that waits for its person. It opens the cell. Where the table has no such row or column, the text and its choices stand there themselves. The browser asks before a reload while something may not be saved, also from another page, which does not show what it is about.
 - **Holding still:** order and count wait while a cell is selected, and after somebody changed a cell or added a record. A new record stands first with **New**. Values change all the same. **Update rows** puts all in place, and so does another order or page. A record that a colleague deleted stays with **In the trash** until then. What the person deletes in the table goes at once, and an undo puts it back in the same place.
-- **The window for adding** takes a name or an address, or for a company a name or a website. While somebody types it says **Already here**, which cannot be added, or **Might be the same**, with the reason. Somebody who **Is in the trash** has **Bring back**. It says which company will be linked or created, with **No company**. A lost answer is asked for again, and nobody is added twice. The browser asks before a reload once something is typed there. Without an answer about who is there already it says so and adds nobody.
+- **The window for adding** takes a name or an address, or for a company a name or a website, and further fields. While somebody types it says **Already here**, which cannot be added, or **Might be the same**, with the reason. Somebody who **Is in the trash** has **Bring back**. It says which company will be linked or created, with **No company**. A lost answer is asked for again, and nobody is added twice. The browser asks before a reload once something is typed there. Without an answer about who is there already it says so and adds nobody.
+- **The line below the last row** adds one by its name, right in the table.
 - **Adding in a terminal:** a contact or a company with any of its fields, up to 500 at once from JSON. A contact has a name or an email address. The first address, phone or company is the main one.
 - **The company of a new contact** is the one with the domain of their address, or a new one. The answer names it under `also`. Free mail, `companies=` and the switch prevent it.
 - **What says who somebody is belongs to one record:** an email address, a LinkedIn profile, a domain. A second one with it is refused, with the ID and the name of the one that has it.
@@ -39,26 +42,26 @@ The people and companies a workspace knows. People change them in the table of t
 - **Bringing back** gives a record everything it had. An address that somebody else has now stays with them, and the answer names it under `taken`.
 - **Undoing** takes back one change, or a whole run from the newest change on. A field goes back only if nobody changed it since. The answer names what stayed under `stayed`, with the reason. An undo has an ID and can be undone.
 - **A long run** goes back in parts. The command repeats until `left` is 0, and an agent calls the tool again as `next` says. Whoever stops it goes on with `--undo` and the ID of the undo.
-- **Delete and Restore on a page:** the menu **More for this contact** has **Delete**. A record in the trash says so above its name, with the days that are left and **Restore**, also to whoever had it open. Nothing there can be changed then. What somebody was typing stays, with **Discard**.
-- **Trash** in the CRM has a tab for contacts and one for companies, the last deleted first, with the days that are left. Owner, Admins and Editors have **Restore**. **Erase now** is there for the Owner and Admins, also above the page of a deleted record, and wants the name typed. Whoever pressed it on that page comes to the trash. An erased record is gone from every page, tab and message, from Home and from the device, also for colleagues. A Viewer sees the list and no button.
+- **Delete and Restore on a record:** its menu **More** has **Copy link**, **Copy record ID** and **Delete**. A record in the trash says so above its name, with the days that are left and **Restore**, also to whoever had it open. Nothing there can be changed then. What somebody was typing stays, with **Discard**.
+- **Trash** is a window. The menu at the end of the row above a table opens it, the menu of **CRM** in the rail, and **Settings → CRM**. It has contacts and companies together, the last deleted first, with the days that are left. Owner, Admins and Editors have **Restore**. **Erase now** is there for the Owner and Admins, also above a deleted record, and wants the name typed. An erased record is gone from every page, tab and message, from Home and from the device, also for colleagues. A Viewer has no trash in the app, and reads it in a terminal.
 - **Undo in the app** is in the message after a change, at an entry in Activity and in Recent changes, and behind ⌘Z or Ctrl+Z on the pages of the CRM. The keys take back what this person did last on this page in this workspace, one after another. A message goes once it is not true any more, such as **is in the trash** after ⌘Z. One that somebody has to read is there again after another page, until they dismiss it. In a field that is open they belong to the text. Undo in the message of an undo brings the change back, and the keys can take it back again.
 - **What stayed** is named in the message and on the page of the run, with the value that somebody wanted back and the one that is there now. One field can also go back to an earlier value, with **Restore** in its history.
 - **Recent changes** lists everything in the CRM, the newest first. A run is there once, with how many changes it made. **Show all** leads to its page, which has each change with its own **Undo**, and one **Undo** for all that still count. It shows how far it is, and **Stop** finishes the part under way. **Go on** takes back the rest, also after a reload. A Viewer sees all of it without a button.
 - **Erasing** removes a record in the trash for good, with all that the history says about it. Only the Owner and Admins can, and no agent. The server does it by itself after 30 days, once an hour.
 - **Names instead of IDs:** options, people and companies. A name that fits twice or not at all changes nothing, and the answer says which there are.
 - **The status of a contact** is that of its main company, and is changed there.
-- **The list** in a terminal and for an agent is by name, 50 at a time, with the number of all. It can have another order, up to 20 conditions that all have to fit, and a search. The search finds names, addresses, phones, websites and the company, with and without accents. Empty values come last in both directions.
-- **A condition** is a field, an operator and a value, such as `owner is not nora`. That one also finds those without an owner. Nobody can name somebody who left the workspace. One that cannot be read is refused with what would fit, and nothing is listed.
+- **The list** in a terminal and for an agent is by name, 50 at a time, with the number of all. It can have another order by up to ten fields, up to 20 conditions that all have to fit, and a search. The search finds names, addresses, phones, websites and the company, with and without accents. Empty values come last in both directions.
+- **A condition** is a field, an operator and a value, such as `owner is not nora`. That one also finds those without an owner. Others take several values, `status is Prospect or Customer`, a period, `created_at is this month`, and `or empty` at the end. Nobody can name somebody who left the workspace. One that cannot be read is refused with what would fit, and nothing is listed.
 - **A record is found** by its ID, the link of its page, its name, an email address, a domain or a number, for `record show`, `record history` and `record edit`. A name that fits several is refused with the ID and the address of each. Deleting, bringing back and erasing take IDs only.
 - **The answer to an agent about one record** has the link of its page.
 - **The history** tells who changed what and when, with the agent and its run if an agent did it. It is about one record, one run or the whole CRM, 25 changes at a time, and says which changes were taken back. Among everything a run is there once, with its last change and how many it made.
-- **The settings of the CRM** have one switch, **Create the company of a new contact**. Everyone sees it, and the Owner and Admins change it.
+- **The settings of the CRM** have the currency of the workspace, the switch **Create the company of a new contact** and the trash. Everyone sees them, and the Owner and Admins change them.
 - **Roles:** every member reads. The Owner, Admins and Editors change.
 - **Following:** a request that waits for changes hears of a changed record by its kind and ID.
 
 ## How to get to it
 
-**CRM** below **Home** in the rail, on a phone behind **Open navigation**, with **Contacts** and **Companies**. The address ends in `?page=crm-contacts` or `?page=crm-companies`. Or in a terminal, or through an agent. **Open** in the cell with a name leads to the page of that contact or company, and the address ends in `?page=record-contact-<ID>` then, or `record-company-<ID>`. **Recent changes** is below Companies in the list of the CRM, at `?page=crm-changes`, and a run is at `?page=crm-changes-<ID of the run>`. The page of a company opens from a contact too, and its contacts open from its tab **Contacts**. The switch is under **Settings**, then **CRM**.
+**CRM** below **Home** in the rail, on a phone behind **Open navigation**, with **Companies**, **Contacts** and **Recent changes**. The address ends in `?page=crm-companies`, `?page=crm-contacts` or `?page=crm-changes`, and for a run in `?page=crm-changes-<ID of the run>`. A press on a name opens the record beside the table, and the address then has `&peek=record-contact-<ID>` or `&peek=record-company-<ID>`, with `&as=center` in the middle of the window. As a page it is `?page=record-contact-<ID>`. The company of a contact opens from it too, and the contacts of a company from its tab **Contacts**. Or in a terminal, or through an agent. The settings are under **Settings**, then **CRM**.
 
 ## Commands and tools
 
@@ -84,28 +87,29 @@ The people and companies a workspace knows. People change them in the table of t
 | Do | With |
 | --- | --- |
 | Find a cell | `[id="cell-<ID of the record>-<column>"]`, such as `-name`, `-main_email` or `-companies#` for the job title. The table has the role `grid` and the name **Contacts** or **Companies** |
-| Move | The arrow keys, Tab, Home, End, Page Up and Page Down, once a cell is selected. ⌘ or Ctrl with an arrow goes to the end. After Esc, Tab goes to the headings and then out of the table |
-| Change a cell | Double-click, Enter or F2 to go on with what is there. Typing replaces it, but not in the name |
+| Move | The arrow keys, J and K, Tab, Home, End, Page Up and Page Down, once a cell is selected. ⌘ or Ctrl with an arrow goes to the end. After Esc, Tab goes to the headings and then out of the table |
+| Change a cell | Press a selected cell once more, Enter or F2 to go on with what is there. Typing replaces it, but not in the name |
 | Empty a cell | Backspace or Delete |
 | Sort, move or hide a column | Press its heading for the menu, or drag it |
 | Make a column wider | Drag its edge, or Shift with the left and right arrow on its heading |
 | See the order of now | **Update rows**, which is there only when something would move |
-| Filter | **Filter** or `/`, then the field, and then the value. Backspace on a condition removes it |
-| Search | **Search contacts** or ⌘F. Enter goes to the first row. Esc clears the search, and once more closes it |
+| Filter | **Filter** or `/`, then the field, and then the value. **Remove the filter …** at the end of a chip takes it away |
+| Search | **Search contacts** or ⌘F. Enter goes to the next cell with it. Esc clears and closes it |
 | Select rows | X on the name, the box at the beginning of a row, or ⌘A for all. Esc clears them |
-| Open the menu of a row | Shift with F10, or a right-click |
+| Open the menu of a row | A right-click, or Shift with F10 |
 | Change a cell on a tablet | Tap it, and then tap it again |
 | Save | Enter and then the cell below, Tab and then the next one, or a click elsewhere |
 | Go to the other addresses | Arrow down in an open address cell |
 | Take it back | Esc |
-| Open the page | The link **Open** in the cell with the name, with ⌘ or Ctrl in another tab |
-| Go through the list on a page | J and K, or **Next** and **Previous** |
+| Open a record | A press on its name, or Enter on it. Space opens it beside the table whatever the default is. With ⌘ or Ctrl it opens in another tab. The record is `[data-peek]` |
+| Close it | Esc, or **Close** |
+| Go through the list from a record | J and K, or **Next** and **Previous** |
 | Add somebody | **New contact** or **New company** above their table, or N while no cell is selected or the name is |
-| Change a value on a page | The button **Change …**, such as **Change status** |
+| Change a value of a record | The button **Change …**, such as **Change status** |
 | Read what happened | The list **Activity** |
-| See who works at a company | The tab **Contacts** on its page, and then the list **Contacts** |
-| Delete or bring back | **More for this contact**, the menu of a row or the selected rows, then **Delete**. **Restore** is in the line above the name and in **Trash** |
-| Erase for good | **Erase now** above the name, or in the menu **More for** a name in **Trash** |
+| See who works at a company | The tab **Contacts** of it, and then the list **Contacts** |
+| Delete or bring back | **More** at the head of a record, the menu of a row or the selected rows, then **Delete**. **Restore** is in the line above the name and in **Trash** |
+| Erase for good | **Erase now** above the name, or in the window **Trash** |
 | Take back what you did last | **Undo** in the message, or ⌘Z or Ctrl+Z |
 | See a run | **Recent changes**, then **Show all …** |
 | See the history of a field | **More about status**, then **History** |
@@ -114,7 +118,7 @@ To see much of it, `just snowblocks dev fill` adds the workspace **Large** with 
 
 To see both warnings, press **New contact** in Tidewell as Nora. `zoe lindgren` might be the same, `zoe@nordlys.example` is here already, and `ada@nordlys.example` will be linked to Nordlys.
 
-To see Activity live, open the page of Zoë Lindgren as Nora and that of Nordlys as Félix, and change the location as Nora. Both lists have it at the top within 1.5 seconds, and that of Nordlys ends in `for Zoë Lindgren`. While a page changes often, its list follows at most every two seconds.
+To see Activity live, open Zoë Lindgren as Nora and Nordlys as Félix, and change the location as Nora. Both lists have it at the top within 1.5 seconds, and that of Nordlys ends in `for Zoë Lindgren`. While a page changes often, its list follows at most every two seconds.
 
 To see a conflict, open the same cell as Nora and as Félix, type in both and press Enter as Félix. Under Nora's cell stands `Félix Moreau changed this to …`, and the text of Nora is still there. Change it with an agent instead, and it is named with its person. Do the same with Nora offline: their text stays in the cell with an amber dot, and is saved or asked about once Nora is back. Mia is a Viewer and can select a cell but not type in it.
 
@@ -222,9 +226,9 @@ For a run, sign a terminal in as [Command line](command-line.md) says and let an
 ## Gotchas
 
 - While a cell is selected, or after a change of your own, a new contact of somebody else or another order does not show. Press **Update rows**.
-- A page narrower than 640 pixels has no grid. Its lines are links with `[id="line-<ID of the record>"]`.
+- A page narrower than 640 pixels has no grid. Its lines are `[id="line-<ID of the record>"]`.
 - The boxes that select rows have hidden inputs. The one in which somebody types is `[role="grid"] input:not([type="checkbox"])`.
-- X types an x in a cell that can be changed. It selects the row on the name.
+- X types an x in a cell that can be changed. It selects the row on the name. J and K move only there too.
 - After **Keep mine** in a cell that is still open the person goes on typing. It is saved once they leave the cell.
 - A name is typed as one and saved as two, divided at the first space. A part that was not touched stays as it was.
 - With `--as` the entry says `browser` and names no agent, also when an agent types it. Only a terminal that a person signed in says which agent is at work.

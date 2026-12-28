@@ -16,11 +16,15 @@ We measured on a server with two processors and 100,000 contacts in 20,000 compa
 
 **A save keeps how many records of each kind there are**, in the transaction that takes the next revision. So a list without a filter or a search knows its count at once, and only the others count.
 
+**An order can have several fields**, up to ten. The next one decides between records that are the same by the one before, and the ID comes last.
+
+**A search in a table names the cells that have the text**, and leaves the rows where they are. The answer has their exact number and up to 10,000 records in the order of the list, each with the fields that say it. A page knows only the rows it has read, so it could neither count them nor go to the next one by itself. The same search can also leave out all other rows, as it does for an agent and in a terminal.
+
 **The first rows come first, and the IDs follow**, up to 10,000 of them. With the IDs a page knows how long the list is and can scroll to any place. It loads the rows it is about to show.
 
 **A page holds each record once.** A row names the records it is linked to by ID, such as the company of a contact, and the answer brings these along. A company that gets another name has it everywhere at once.
 
-**A filter is a list of conditions**, each with a field, an operator and a value. The same form is in the API and later in saved views. An agent and the command line write a condition as a text, such as `status is customer`. It becomes the same form before it is sent, and a text that cannot be read is refused with what would fit.
+**A filter is a list of conditions**, each with a field, an operator and a value. All of them have to fit. One can have several values, of which one has to fit, and can let in the records that say nothing there. A period such as `this month` is worked out by the server, in the time zone of the workspace. The same form is in the API and later in saved views. An agent and the command line write a condition as a text, such as `status is customer`. It becomes the same form before it is sent, and a text that cannot be read is refused with what would fit.
 
 **Names sort and are found the same way in every language.** `Čapek` stands beside `Capek`, and searching for either finds both. The order is the neutral one of ICU. Text for the search is kept without accents and capital letters, with an index of its trigrams. PostgreSQL brings all three, also in our own packages. The server builds these indexes again when it starts with another version of ICU.
 

@@ -178,8 +178,10 @@ The engine saves, lists, tells and remembers every kind the same way, and names 
 6. Its place in the app. The name of the kind goes into `RecordKind` in [place.ts](../apps/web/src/lib/place.ts), and its list becomes a page there and in [places.ts](../apps/web/src/features/shell/places.ts). `just typecheck` then leads to the words, the first columns and the lines that a page always shows. By hand come:
    - in `place.ts`, what `isPlace` and `recordIn` accept, or its tabs are lost on a reload
    - in [crm-page.tsx](../apps/web/src/features/crm/crm-page.tsx), which list belongs to which page
-   - the window for adding, with [draft.ts](../apps/web/src/features/crm/draft.ts), the head of a page, and the tab in the trash
+   - the window for adding, with [draft.ts](../apps/web/src/features/crm/draft.ts), and the head of a page
    - on the page of another kind, a list of the new one, as a company has its contacts
+
+   Opening one beside its table, in the middle of the window or on a phone as a sheet needs nothing. [peek.tsx](../apps/web/src/features/records/peek.tsx) knows no kind, and the address says what is open.
 7. Its writers in [race/records.rs](../apps/server/src/database_tests/race/records.rs), and what it does while a workspace is deleted in [overlap.rs](../apps/server/src/database_tests/overlap.rs).
 
 Never write `record_revisions`, `record_changes` or `changed_records` yourself. `just check-sql` lets only [save.rs](../apps/server/src/records/save.rs) do that, and [erase.rs](../apps/server/src/records/save/erase.rs) empty them, and refuses an engine that names a kind. `just lint` does the same for the page, where the engine imports no block and no block imports another. The history has the ID of another record and never its name. A new table with something about a record has to lose it when the record is erased. `nothing_is_left_of_what_was_erased` looks through every column of every table for what it saved, so save one of the new kind there.

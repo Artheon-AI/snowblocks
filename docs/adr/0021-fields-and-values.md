@@ -23,7 +23,7 @@ Date: 2026-12-27. Status: accepted.
 - **A date is a day** without a time, such as `2026-12-27`, and the same everywhere.
 - **A moment is kept in UTC** and shown in the time zone of whoever looks.
 - **Money is an exact decimal with its currency.** It travels as a text, because a number in JavaScript loses digits. No field has money before deals come.
-- **A workspace has a time zone and a currency**, under **Settings → Workspace**. Everyone's filter "added since 1 December" then finds the same records. A new workspace takes the time zone of the browser and the euro.
+- **A workspace has a time zone and a currency.** The time zone is under **Settings → Workspace**, and the currency under **Settings → CRM**, whose amounts it is for. Everyone's filter "added since 1 December" then finds the same records. A new workspace takes the time zone of the browser and the euro.
 - **A contact has a first and a last name**, shown and typed as one. The first space divides them, and a person can correct it. The last name can be empty.
 
 | Alternative | Why not |

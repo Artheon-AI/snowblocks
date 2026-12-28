@@ -540,3 +540,116 @@ async fn a_record_starts_with_its_owner_and_a_status() {
         .find(|one| one["left"] == true);
     assert_eq!(left.unwrap()["account_id"], json!(admin.account));
 }
+
+/// Nobody can add a field yet, so the test does. From then on it is like one of ours.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_field_of_a_team_is_like_ours() {
+    let office = Office::open().await;
+    let Business { owner, admin, .. } = &office.business;
+    let there = Business::start(&office.db).await.owner;
+    let gold = sqlx::query_scalar!(
+        r#"WITH fields AS (INSERT INTO record_fields (workspace_id, kind, key, name, type, place)
+            SELECT $1, 'contact', 'own.' || type, name, type, place FROM (VALUES
+                ('choice', 'Plan', 1), ('number', 'Seats', 2), ('date', 'Renews', 3),
+                ('person', 'Trainer', 4), ('text', 'Shoe size', 5)) own (type, name, place))
+        INSERT INTO record_options (workspace_id, list, name, colour, place)
+        VALUES ($1, 'contact.own.choice', 'Gold', 'amber', 1) RETURNING id::text AS "id!""#,
+        office.business.workspace,
+    )
+    .fetch_one(office.db.pool().unwrap())
+    .await
+    .unwrap();
+    let nora = json!({ "first_name": "Nora", "own.choice": gold, "own.number": 2.0,
+        "own.date": "2027-01-31", "own.person": admin.account, "own.text": " 38 " });
+    let id = &office.add(owner, nora).await;
+    let read = office
+        .ok(owner, "records/read", json!({ "ids": [id] }))
+        .await;
+    let now = &read["records"][0];
+    let says = ["choice", "number", "date", "person", "text"].map(|of| &now[format!("own.{of}")]);
+    let expected = json!([gold, 2, "2027-01-31", admin.account, "38"]);
+    assert_eq!(json!(says), expected);
+    assert_eq!(
+        read["people"].as_array().unwrap().len(),
+        2,
+        "The trainer is one of them"
+    );
+
+    // Two people change different ones, one of them wants what is no longer so, and undo works.
+    let change = |field: &str, saw: Value, want: Value| {
+        edits(
+            "contact",
+            &json!(id),
+            json!([{ "field": field, "saw": saw, "want": want }]),
+        )
+    };
+    let (seats, _) = tokio::join!(
+        office.save(owner, change("own.number", json!(2), json!(3.5))),
+        office.save(admin, change("own.text", json!("38"), json!("39"))),
+    );
+    let late = change("own.number", json!(2), json!(4));
+    let problems = office.refused(admin, late).await;
+    assert_eq!(
+        (&problems[0]["reason"], &problems[0]["saved"]),
+        (&"changed".into(), &json!(3.5))
+    );
+    office.save(owner, undo("contact", &seats)).await;
+    let now = office.read(owner, id).await;
+    assert_eq!(
+        [&now["own.number"], &now["own.text"]],
+        [&json!(2), &json!("39")]
+    );
+    let told = &office.history(owner, id).await[0]["fields"];
+    assert_eq!(
+        told,
+        &json!([{ "field": "own.number", "before": 3.5, "after": 2 }])
+    );
+    let then = office
+        .ok(owner, "records/read", json!({ "ids": [id], "version": 1 }))
+        .await;
+    assert_eq!(then["records"][0]["own.text"], "38");
+
+    for (field, saw, want, reason) in [
+        ("own.choice", json!(gold), json!("Gold"), "invalid"),
+        ("own.number", json!(2), json!("three"), "invalid"),
+        (
+            "own.date",
+            json!("2027-01-31"),
+            json!("2027-02-30"),
+            "invalid",
+        ),
+        (
+            "own.person",
+            json!(admin.account),
+            json!(there.account),
+            "missing",
+        ),
+        ("own.unknown", Value::Null, json!("x"), "invalid"),
+    ] {
+        let problems = office.refused(owner, change(field, saw, want)).await;
+        assert_eq!(problems[0]["reason"], reason, "{field}");
+        assert_eq!(problems[0]["field"], field);
+    }
+    // Other businesses have none of them.
+    let theirs = json!([contact(json!({ "own.text": "38" }))]);
+    assert_eq!(office.refused(&there, theirs).await[0]["reason"], "invalid");
+
+    let asked = json!({ "kind": "contact" });
+    let fields = office.ok(owner, "records/fields", asked.clone()).await;
+    let fields = fields["fields"].as_array().unwrap();
+    let plan = fields
+        .iter()
+        .find(|one| one["field"] == "own.choice")
+        .unwrap();
+    assert_eq!(
+        (&plan["name"], &plan["type"]),
+        (&"Plan".into(), &"choice".into())
+    );
+    assert_eq!(plan["options"][0]["name"], "Gold");
+    let status = fields.iter().find(|one| one["field"] == "status").unwrap();
+    assert_eq!(status["options"].as_array().unwrap().len(), 4);
+    assert_eq!(status["needed"], true);
+    let ours = office.ok(&there, "records/fields", asked).await;
+    assert_eq!(fields.len(), ours["fields"].as_array().unwrap().len() + 5);
+}

@@ -127,15 +127,16 @@ impl Kind for Companies {
                 "WITH given AS (SELECT * FROM jsonb_to_recordset($2)
                         AS g (id uuid, version bigint, name text, website text, linkedin text,
                             status uuid, industry uuid, source uuid, owner uuid, description text,
-                            location text, employees bigint, added_by uuid, added_with text)),
+                            location text, employees bigint, own jsonb, added_by uuid, added_with text)),
                     changed AS (UPDATE companies c SET version = g.version, name = g.name,
                         website = g.website, linkedin = g.linkedin, status = g.status,
                         industry = g.industry, source = g.source, owner = g.owner,
                         description = g.description, location = g.location,
-                        employees = g.employees
+                        employees = g.employees, own = g.own
                     FROM given g WHERE c.workspace_id = $1 AND c.id = g.id AND g.version > 1)
                 INSERT INTO companies (workspace_id, id, version, name, website, linkedin, status,
-                    industry, source, owner, description, location, employees, added_by, added_with)
+                    industry, source, owner, description, location, employees, own, added_by,
+                    added_with)
                 SELECT $1, g.* FROM given g WHERE g.version = 1 ORDER BY g.id",
                 workspace,
                 rows,

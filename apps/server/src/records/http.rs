@@ -10,6 +10,7 @@ use super::history::{self, History, ReadHistory};
 use super::kind::Kinds;
 use super::list::{self, Found, List, ListRecords, OnlyIds, ReadRecords};
 use super::save::{self, SaveRecords, Saved, Unsaved};
+use super::shape::{self, DescribeFields, Described};
 use crate::platform::{Database, Failure, readable, request, session_token};
 
 /// Whoever adds these gives them the kinds in an `Extension`.
@@ -23,6 +24,7 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
         .routes(routes!(list_record_ids))
         .routes(routes!(read_records))
         .routes(routes!(record_history))
+        .routes(routes!(describe_fields))
 }
 
 /// Adds and changes up to 500 records at once. All of them are saved, or none.
@@ -197,6 +199,42 @@ async fn record_history(
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         input.workspace = input.workspace.at(&workspace_id)?;
         let found = history::history(&database, kinds, &input, token).await?;
+        readable(&headers)?;
+        Ok::<_, Failure>(Json(found))
+    }
+    .await;
+    ([(header::CACHE_CONTROL, "no-store")], result)
+}
+
+/// Describes the fields that the records of one kind have, ours and those of the team.
+#[utoipa::path(
+    post,
+    path = "/api/workspaces/{workspace_id}/records/fields",
+    params(("workspace_id" = String, Path)),
+    operation_id = "describeFields",
+    tag = "records",
+    request_body = DescribeFields,
+    responses(
+        (status = 200, description = "In the order in which people read them.", body = Described),
+        (status = 400, body = Failure),
+        (status = 401, body = Failure),
+        (status = 403, body = Failure),
+        (status = 409, description = "The page is from an earlier version of the server. Load it again.", body = Failure),
+        (status = 503, body = Failure)
+    )
+)]
+async fn describe_fields(
+    axum::extract::Path(workspace_id): axum::extract::Path<String>,
+    State(database): State<Database>,
+    Extension(kinds): Extension<Kinds>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    let result = async {
+        let (instance, mut input) = request::<DescribeFields>(database.id(), &headers, &body)?;
+        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
+        input.workspace = input.workspace.at(&workspace_id)?;
+        let found = shape::describe(&database, kinds, &input, token).await?;
         readable(&headers)?;
         Ok::<_, Failure>(Json(found))
     }

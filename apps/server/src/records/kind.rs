@@ -42,6 +42,9 @@ impl Field {
     }
 }
 
+/// How the key of a field begins that a team added.
+const OWN: &str = "own.";
+
 /// Everything that a record says. What it does not say is not in it.
 pub(crate) type Fields = BTreeMap<Field, Value>;
 
@@ -117,12 +120,17 @@ impl Row {
 }
 
 impl Loaded {
-    /// The columns of its table, for `jsonb_to_recordset`. What it has several of is not in it.
+    /// The columns of its table, for `jsonb_to_recordset`. What it has several of is not in it, and
+    /// what the fields of a team say is together in `own`.
     pub(crate) fn columns(&self, fields: &[Description]) -> Value {
-        let mut row = Map::new();
+        let (mut row, mut own) = (Map::new(), Map::new());
         row.insert("id".to_owned(), self.id.to_string().into());
         row.insert("version".to_owned(), self.version.into());
         for (field, value) in self.fields.iter().filter(|(field, _)| !field.repeats()) {
+            if let Some(key) = field.name.strip_prefix(OWN) {
+                own.insert(key.to_owned(), value.clone());
+                continue;
+            }
             let of = described(fields, &field.name);
             let main = of.and_then(|of| of.key_of_main(fields, value));
             row.insert(
@@ -130,6 +138,7 @@ impl Loaded {
                 main.map_or_else(|| value.clone(), Into::into),
             );
         }
+        row.insert("own".to_owned(), own.into());
         row.into()
     }
 }

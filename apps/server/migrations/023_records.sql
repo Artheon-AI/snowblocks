@@ -63,12 +63,26 @@ CREATE INDEX changed_records_by_kind ON changed_records (workspace_id, kind, rev
 -- An ID is never used again. It also says of which kind a record is.
 CREATE UNIQUE INDEX record_ids ON changed_records (workspace_id, record_id) WHERE what = 'added';
 
+-- The fields that a team added. The values are in the column `own` of the record, under the key
+-- without `own.`.
+CREATE TABLE record_fields (
+    workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
+    kind text NOT NULL,
+    -- Such as `own.plan`. It never changes, whatever people call the field.
+    key text COLLATE "C" NOT NULL CHECK (key ~ '^own[.][a-z][a-z0-9_]*$'),
+    name text NOT NULL,
+    type text NOT NULL CHECK (type IN ('text', 'number', 'date', 'choice', 'person')),
+    place integer NOT NULL,
+    PRIMARY KEY (workspace_id, kind, key)
+);
+
 -- What a field with a choice can say. Each workspace has its own, and a record has the ID. Only
 -- the save checks that, because the option of a field of a team is inside `own`.
 CREATE TABLE record_options (
     workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
     id uuid NOT NULL DEFAULT gen_random_uuid(),
-    -- Contacts and companies share `status` and `source`.
+    -- Contacts and companies share `status` and `source`. The list of a field of a team has the kind
+    -- before its key, as in `contact.own.plan`.
     list text NOT NULL,
     name text NOT NULL,
     colour text NOT NULL CHECK (colour IN
@@ -139,6 +153,8 @@ CREATE TABLE companies (
     description text,
     location text,
     employees bigint,
+    -- What the fields of the team say, see `record_fields`.
+    own jsonb NOT NULL DEFAULT '{}',
     created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     -- Who added it, and what their agent called itself if it was one.
     added_by uuid NOT NULL REFERENCES accounts,
@@ -161,6 +177,8 @@ CREATE TABLE contacts (
     source uuid,
     owner uuid REFERENCES accounts,
     location text,
+    -- What the fields of the team say, see `record_fields`.
+    own jsonb NOT NULL DEFAULT '{}',
     created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     -- Who added it, and what their agent called itself if it was one.
     added_by uuid NOT NULL REFERENCES accounts,
@@ -296,9 +314,13 @@ CREATE FUNCTION phones_row(workspace uuid, record uuid) RETURNS jsonb LANGUAGE s
     WHERE p.workspace_id = workspace AND p.record_id = record
 $$;
 
+CREATE FUNCTION own_row(own jsonb) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
+    SELECT coalesce(jsonb_object_agg('own.' || key, value), '{}') FROM jsonb_each(own)
+$$;
+
 CREATE FUNCTION contact_row(c contacts) RETURNS jsonb LANGUAGE sql STABLE AS $$
     SELECT jsonb_strip_nulls(jsonb_build_object('id', c.id, 'version', c.version,
-        'fields', jsonb_build_object(
+        'fields', own_row(c.own) || jsonb_build_object(
             'first_name', nullif(c.first_name, ''), 'last_name', nullif(c.last_name, ''),
             'emails', identities_row(own.identities, 'email'), 'main_email', c.main_email,
             'phones', phones_row(c.workspace_id, c.id), 'main_phone', c.main_phone,
@@ -316,7 +338,7 @@ $$;
 
 CREATE FUNCTION company_row(c companies) RETURNS jsonb LANGUAGE sql STABLE AS $$
     SELECT jsonb_strip_nulls(jsonb_build_object('id', c.id, 'version', c.version,
-        'fields', jsonb_build_object('name', c.name, 'website', c.website,
+        'fields', own_row(c.own) || jsonb_build_object('name', c.name, 'website', c.website,
             'domains', identities_row(own.identities, 'domain'),
             'emails', identities_row(own.identities, 'email'),
             'phones', phones_row(c.workspace_id, c.id), 'linkedin', c.linkedin,

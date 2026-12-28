@@ -116,21 +116,22 @@ impl Kind for Contacts {
                 "WITH given AS (SELECT * FROM jsonb_to_recordset($2)
                         AS g (id uuid, version bigint, first_name text, last_name text,
                             linkedin text, status uuid, source uuid, owner uuid, location text,
-                            main_email text, main_phone text, main_company uuid, added_by uuid,
+                            main_email text, main_phone text, main_company uuid, own jsonb, added_by uuid,
                             added_with text)),
                     changed AS (UPDATE contacts c SET version = g.version,
                         first_name = coalesce(g.first_name, ''),
                         last_name = coalesce(g.last_name, ''),
                         linkedin = g.linkedin, status = g.status, source = g.source,
                         owner = g.owner, location = g.location, main_email = g.main_email,
-                        main_phone = g.main_phone, main_company = g.main_company
+                        main_phone = g.main_phone, main_company = g.main_company,
+                        own = g.own
                     FROM given g WHERE c.workspace_id = $1 AND c.id = g.id AND g.version > 1)
                 INSERT INTO contacts (workspace_id, id, version, first_name, last_name, linkedin,
-                    status, source, owner, location, main_email, main_phone, main_company, added_by,
+                    status, source, owner, location, main_email, main_phone, main_company, own, added_by,
                     added_with)
                 SELECT $1, g.id, g.version, coalesce(g.first_name, ''), coalesce(g.last_name, ''),
                     g.linkedin, g.status, g.source, g.owner, g.location, g.main_email, g.main_phone,
-                    g.main_company, g.added_by, g.added_with
+                    g.main_company, g.own, g.added_by, g.added_with
                 FROM given g WHERE g.version = 1 ORDER BY g.id",
                 workspace,
                 rows,

@@ -17,6 +17,8 @@ use crate::platform::id;
 pub(crate) const LONGEST_NAME: usize = 200;
 pub(crate) const LONGEST_TEXT: usize = 1000;
 const MOST_OF_A_COUNT: u64 = 1_000_000_000;
+/// Up to here every whole number is exact in the page as well.
+const MOST_OF_A_NUMBER: f64 = 9_007_199_254_740_991.0;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Description {
@@ -67,6 +69,10 @@ pub(crate) enum Type {
     },
     /// A whole number from 0.
     Count,
+    /// Any number.
+    Number,
+    /// A day such as `2026-12-27`, the same everywhere.
+    Date,
     /// A moment in UTC.
     Moment,
     /// The ID of one of these options, which `Shape` reads from this list.
@@ -237,6 +243,47 @@ fn id_or_nothing(value: &Value) -> Result<Option<Uuid>, Invalid> {
     typed.map(|typed| id(typed).ok_or(Invalid)).transpose()
 }
 
+/// A number in the one spelling that the database gives back, so 2.0 is 2.
+fn number(value: &Value) -> Result<Option<Value>, Invalid> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    let number = value.as_f64().ok_or(Invalid)?;
+    if number.abs() > MOST_OF_A_NUMBER {
+        return Err(Invalid);
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "it is whole and smaller than that"
+    )]
+    let whole = (number.fract() == 0.0).then_some(number as i64);
+    Ok(Some(whole.map_or_else(|| json!(number), Into::into)))
+}
+
+fn is_day(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    if bytes.len() != 10 || !text.is_ascii() || bytes[4] != b'-' || bytes[7] != b'-' {
+        return false;
+    }
+    let digits = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
+    let part = |from: usize, to: usize| {
+        let part = &text[from..to];
+        digits(part).then(|| part.parse::<u32>().ok())?
+    };
+    let (Some(year), Some(month), Some(day)) = (part(0, 4), part(5, 7), part(8, 10)) else {
+        return false;
+    };
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    year > 0 && (1..=days).contains(&day)
+}
+
 /// The value of a field that a record has once.
 fn once(value: Option<impl Into<Value>>) -> Option<Read> {
     value.map(|value| Read {
@@ -350,6 +397,14 @@ impl Type {
                     Ok(once(Some(count.ok_or(Invalid)?)))
                 }
             },
+            Self::Number => Ok(once(number(value)?)),
+            Self::Date => {
+                let day = text(value, LONGEST_NAME)?;
+                if day.is_some_and(|day| !is_day(day)) {
+                    return Err(Invalid);
+                }
+                Ok(once(day))
+            }
             // Nobody types it.
             Self::Moment => Err(Invalid),
             Self::Choice { options, .. } => {
@@ -590,6 +645,29 @@ mod tests {
         }
         for wrong in [json!(-1), json!(1.5), json!("12"), json!(1_000_000_001)] {
             assert!(Type::Count.read(&[], &wrong).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_number_and_a_day_have_one_spelling() {
+        let read = |is: &Type, value: Value| Ok(is.read(&[], &value)?.map(|read| read.value));
+        for (number, saved) in [(json!(2.0), json!(2)), (json!(-0.5), json!(-0.5))] {
+            assert_eq!(read(&Type::Number, number), Ok(Some(saved)));
+        }
+        for wrong in [json!("2"), json!(1e16)] {
+            assert_eq!(read(&Type::Number, wrong), Err(Invalid));
+        }
+        for day in ["2024-02-29", "2026-12-31"] {
+            assert_eq!(read(&Type::Date, day.into()), Ok(Some(day.into())));
+        }
+        for wrong in [
+            "2026-02-29",
+            "2026-13-01",
+            "26-1-1",
+            "2026-12-27T10:00:00Z",
+            "+026-01-01",
+        ] {
+            assert_eq!(read(&Type::Date, wrong.into()), Err(Invalid), "{wrong}");
         }
     }
 

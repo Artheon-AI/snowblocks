@@ -60,6 +60,24 @@ export function requestsOf(
       );
       return history?.entries;
     },
+    async fields(kind) {
+      const described = await reading(
+        client.POST("/api/workspaces/{workspace_id}/records/fields", {
+          ...options(10_000),
+          body: { workspace, kind },
+        }),
+      );
+      return described?.fields;
+    },
+    async called(kind, name) {
+      const found = await reading(
+        client.POST("/api/workspaces/{workspace_id}/records/similar", {
+          ...options(10_000),
+          body: { workspace, draft: { kind, add: { name } } },
+        }),
+      );
+      return found?.similar.flatMap(({ records }) => records.map(({ id }) => id));
+    },
     async save(operation_id, kind, id, edit) {
       try {
         const answer = await client.POST("/api/workspaces/{workspace_id}/records/save", {

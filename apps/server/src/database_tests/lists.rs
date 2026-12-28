@@ -827,8 +827,12 @@ async fn a_table_finds_what_people_read_in_a_cell() {
         panic!("{saved}")
     };
     let company = json!({ "name": "Tools", "employees": 1200, "domains": ["nářadí.example"] });
-    let saved = office.save(owner, json!([new("company", &company)])).await;
-    let tools = &ids(&saved)[0];
+    let site = json!({ "name": "Site", "website": "http://workshop.example" });
+    let companies = json!([new("company", &company), new("company", &site)]);
+    let saved = office.save(owner, companies).await;
+    let [tools, site] = &ids(&saved)[..] else {
+        panic!("{saved}")
+    };
     let db = office.db.pool().unwrap();
     for (id, ago) in [(eva, 40), (ada, 400)] {
         sqlx::query!(
@@ -854,7 +858,7 @@ async fn a_table_finds_what_people_read_in_a_cell() {
     let hits = async |kind: &str, search: &str, zone: Value| {
         let shown = match kind {
             "contact" => json!(["name", "main_email", "linkedin", "created_at"]),
-            _ => json!(["employees", "domains"]),
+            _ => json!(["employees", "domains", "website"]),
         };
         let asked = json!({ "kind": kind, "search": search, "shown": shown, "time_zone": zone });
         let found = office.ok(owner, "records/hits", asked).await;
@@ -893,6 +897,9 @@ async fn a_table_finds_what_people_read_in_a_cell() {
         ("1,200", one(tools, json!([0]))),
         (",", vec![]),
         ("naradi", one(tools, json!([1]))),
+        ("http:", vec![]),
+        ("tp:", vec![]),
+        ("workshop", one(site, json!([1, 2]))),
     ] {
         assert_eq!(
             hits("company", search, Value::Null).await,

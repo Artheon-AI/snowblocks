@@ -297,6 +297,7 @@ fn can_be_day(text: &str) -> bool {
 fn is_in_start(text: &str) -> bool {
     text.contains('/')
         || "https://www.".contains(text)
+        || "http://www.".contains(text)
         || text.trim_start_matches('w').starts_with('.')
 }
 

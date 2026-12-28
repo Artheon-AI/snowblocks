@@ -111,7 +111,9 @@ export const TableCell = memo(function TableCell({
     is.type === "person"
       ? (personIn(source, shown)?.person.name ?? "")
       : wordsOf(source, is, shown);
-  const isHit = !!look && saysSo(is, read, name(), look);
+  // Nobody finds the words that stand for no name at all.
+  const isNamed = column !== "name" || !!shown || !!records.get(id)?.main_email;
+  const isHit = !!look && isNamed && saysSo(is, read, name(), look);
   /** Whether it was selected before they pressed it, so that this opens it. */
   const isAgain = useRef(false);
   return (

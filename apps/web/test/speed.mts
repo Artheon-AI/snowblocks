@@ -54,18 +54,26 @@ function watching() {
           else if (hasBegun) return (await painted()) - from;
         }
       },
-      /** From the last key until the search says how many cells have this. */
+      /** From the last key until the first cell that says this is on the screen, with its mark. */
       async found(search: string) {
         from = NaN;
         let hasBegun = false;
         const isLost = waiting(20_000);
+        const isSeen = () => {
+          const cell = body()?.querySelector(
+            ".outline-mark-amber:not(:has([aria-label='Loading…']))",
+          );
+          const place = cell?.getBoundingClientRect();
+          const table = document.querySelector('[role="grid"]')!.getBoundingClientRect();
+          return !!place && place.top >= table.top && place.bottom <= table.bottom;
+        };
         for (;;) {
           await frame();
           if (isLost()) return Infinity;
           const box = document.querySelector('[role="search"]');
           if (Number.isNaN(from) || box?.querySelector("input")?.value !== search) continue;
           if (!box.querySelector('[role="status"]')?.textContent) hasBegun = true;
-          else if (hasBegun) return (await painted()) - from;
+          else if (hasBegun && isSeen()) return (await painted()) - from;
         }
       },
       /** From the last key until this cell says this, and in which frame that was. */
@@ -151,7 +159,7 @@ async function work(
   const grid = page.getByRole("grid", { name: "Contacts" });
   let asked = 0;
   page.on("request", (request) => void (asked += Number(request.url().endsWith("/records/list"))));
-  /** How long the last step of this takes until the rows are there, or where the search stands. */
+  /** How long the last step of this takes until the rows are there, or the cell that was found. */
   async function list(what: string, last: () => Promise<unknown>, search?: string) {
     // The page listens before the key comes, or it would wait for another one.
     const shown = await page.evaluateHandle(
@@ -192,7 +200,7 @@ async function work(
     await isShown();
     await delay(700);
     add("By company", await sort("Company", "A to Z"));
-    add("Last created first", await sort("Created", "Newest first"));
+    add("Last created first", await sort("Created", "Latest first"));
     add("By name", await sort("Contact", "A to Z"));
 
     await grid.getByRole("columnheader", { name: "Status" }).getByRole("button").first().click();

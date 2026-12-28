@@ -309,7 +309,10 @@ const search = (text: string): List => ({
   asks: { kind: "contact", search: text },
 });
 /** What a table shows at the beginning. */
-const shown = ["name", "main_company", "main_email", "phones", "status", "owner", "created_at"];
+const shown = [
+  ...["name", "companies.job_title", "main_company", "status", "main_email", "main_phone"],
+  ...["owner", "added_by"],
+];
 /** By several fields, or in one of several, or with nothing said there. */
 const more = (called: string, asks: object): List => ({
   called,

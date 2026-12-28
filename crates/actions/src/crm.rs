@@ -47,12 +47,12 @@ pub const EDIT: Action = Action {
 async fn show(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
     let saved = work.find("getCrmSettings", &place).await?;
-    let word = if saved["creates_companies"] == true {
+    let shown = if saved["creates_companies"] == true {
         "on"
     } else {
         "off"
     };
-    Ok(json!({ "workspace": place.shown, "crm": { "create_companies": word } }))
+    Ok(json!({ "workspace": place.shown, "crm": { "create_companies": shown } }))
 }
 
 async fn edit(work: &mut Work<'_>) -> Result<Value, Outcome> {

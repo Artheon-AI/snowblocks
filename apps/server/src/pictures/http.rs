@@ -179,8 +179,8 @@ async fn remove_workspace_picture(
 
 /// Loads a picture that the person may see.
 ///
-/// That is their own photo, the picture of a workspace they belong to, and as Owner or Admin the
-/// photos of its members.
+/// That is their own photo, the picture of a workspace they belong to, and the photos of its
+/// members.
 #[utoipa::path(
     post,
     path = "/api/pictures/{picture_id}",

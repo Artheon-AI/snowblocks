@@ -3,7 +3,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { called } from "@/components/person";
 import { RowButton } from "@/components/row-button";
 import { AlertDialog, AlertDialogContent } from "@/components/ui/alert-dialog";
-import { managesTeam, roleNames, withArticle } from "@/lib/roles";
+import { roleNames, withArticle } from "@/lib/roles";
 import { Depart } from "./depart";
 import { Over, type Departing, type OwnershipProps } from "./ownership-parts";
 import { useTeam } from "./queries";
@@ -25,7 +25,7 @@ export function Ownership(props: OwnershipProps) {
   const [handed, setHanded] = useState<{ to: Member; at: number }>();
   /** What asked the question. It can be gone when the question is. */
   const opener = useRef<Element>(null);
-  const team = useTeam(props, managesTeam(workspace.role));
+  const team = useTeam(props);
   const others = team.data?.filter((member) => !member.current);
   // Once the list says otherwise, the message is out of date.
   const stands =

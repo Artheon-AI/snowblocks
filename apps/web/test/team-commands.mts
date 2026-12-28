@@ -147,7 +147,6 @@ export async function checkTeamCommands(database: Postgres) {
 
   // Everyone is refused what they may not do, and reads who may.
   const refusals: [string, string[], RegExp][] = [
-    ["cam", ["member", "list"], /Only the Owner and Admins[^]*You are an Editor in Annex/],
     ["guest", ["invite", "create", "viewer"], /Admins[^]*You are a Viewer in Annex/],
     ["guest", ["invite", "list"], /Only the Owner and Admins[^]*You are a Viewer/],
     ["dev", ["invite", "create", "admin"], /only the Owner[^]*You are an Admin/i],
@@ -168,6 +167,8 @@ export async function checkTeamCommands(database: Postgres) {
   ];
   const before = await team("operator");
   assert.deepEqual(before, { operator: "owner", dev: "admin", cam: "editor", guest: "viewer" });
+  // Everyone sees who else is there.
+  for (const username of ["cam", "guest"]) assert.deepEqual(await team(username), before);
   for (const [username, args, text] of refusals) {
     const { message, next } = await fails(1, "forbidden", as(username, ...args, "-w", "Annex"));
     assert.match(`${message}\n${next}`, text);
@@ -309,8 +310,12 @@ export async function checkTeamCommands(database: Postgres) {
   // The same commands answer a person with text.
   const north = (username: string, ...args: string[]) => as(username, ...args, "-w", "North");
   const screens: [0 | 1 | 2, string[], RegExp][] = [
-    [0, as("cam", "workspace", "list"), /North +Editor\n +South +Editor\n/],
-    [0, north("alex", "member", "list"), /alex +Owner, you\n +dev +Admin\n +cam +Editor\n/],
+    [0, as("cam", "workspace", "list"), /North +Editor, UTC, EUR\n +South +Editor, UTC, EUR\n/],
+    [
+      0,
+      north("alex", "member", "list"),
+      /alex +alex@\S+, Owner, you\n +dev +dev@\S+, Admin\n +cam +cam@\S+, Editor\n/,
+    ],
     [0, north("alex", "member", "role", "cam", "viewer"), /✓ cam is a Viewer in North now/],
     [0, north("alex", "invite", "list"), /North {2}no invitations/],
     [0, north("alex", "workspace", "rename", "North"), /✓ Renamed North/],
@@ -347,8 +352,12 @@ export async function checkTeamCommands(database: Postgres) {
       ["cam", "Sam Reed, viewer"],
     ],
   );
+  // Whoever may change nobody is offered no command for it.
+  const read = await inTerminal(north("cam", "member", "list"));
+  assert.match(read.text, /dev +Sam Reed, dev@\S+, Admin\n/);
+  assert(!read.text.includes("Next:"), read.text);
   const both = await inTerminal(north("alex", "member", "list"));
-  assert.match(both.text, /dev +Sam Reed, Admin\n +cam +Sam Reed, Viewer\n/);
+  assert.match(both.text, /dev +Sam Reed, dev@\S+, Admin\n +cam +Sam Reed, cam@\S+, Viewer\n/);
   const asks = await fails(2, "not_confirmed", north("alex", "member", "remove", "cam"));
   assert.match(asks.next, /Sam Reed \(cam\) loses access to North/);
   const promoted = await inTerminal(north("alex", "member", "role", "CAM", "editor"));

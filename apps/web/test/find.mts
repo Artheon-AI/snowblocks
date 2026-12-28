@@ -323,9 +323,12 @@ export async function browserFind(database: Postgres, browser: Browser) {
       // The role ends while the command is on screen.
       await dev.searchFor("team");
       await dev.option("Team settings").waitFor();
+      const inviting = dev.preview.getByText("Members, their roles and invitations");
+      await inviting.waitFor();
       role("dev", "editor");
       await dev.recheck();
-      await dev.option("Team settings").waitFor({ state: "detached" });
+      await inviting.waitFor({ state: "detached" });
+      await dev.preview.getByText("Members and their roles").waitFor();
       // Everyone can add one, if only for themselves.
       await dev.input.fill("add");
       await dev.option("Add to your rail").waitFor();
@@ -334,8 +337,7 @@ export async function browserFind(database: Postgres, browser: Browser) {
       const cam = await start("cam");
       await cam.searchFor("");
       await cam.option("Wiki").waitFor();
-      for (const name of ["Team settings", "New workspace"])
-        assert.equal(await cam.option(name).count(), 0, `An Editor was offered ${name}`);
+      assert.equal(await cam.option("New workspace").count(), 0, "An Editor was offered one");
       return cam;
     },
 

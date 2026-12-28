@@ -133,8 +133,14 @@ export async function checkSnowblocks(database: Postgres) {
   ]);
   await fails(
     1,
-    { outcome: "refused", error: "forbidden", status: 403, command: "api listMembers", as: "bea" },
-    ["listMembers", ...bea!("South", true)],
+    {
+      outcome: "refused",
+      error: "forbidden",
+      status: 403,
+      command: "api listInvitations",
+      as: "bea",
+    },
+    ["listInvitations", ...bea!("South", true)],
   );
   const wrong = ["signIn", "--instance-id", instance_id, "--username", "alex", "--password", "-"];
   const outcome = { outcome: "refused", error: "invalid_credentials", as: null } as const;

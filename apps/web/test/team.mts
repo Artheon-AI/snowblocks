@@ -21,6 +21,9 @@ import type { Postgres } from "../../../scripts/postgres.ts";
 type Workspace = { workspace_id: string; membership_id: string; name: string; role: string };
 type Member = {
   membership_id: string;
+  account_id: string;
+  email: string | null;
+  password_reset: unknown;
   username: string;
   name: string;
   role: string;
@@ -128,8 +131,10 @@ async function members(place: Awaited<ReturnType<Person["enter"]>>) {
   const list = (await response.json()) as Member[];
   for (const member of list) {
     assert.deepEqual(Object.keys(member).sort(), [
+      "account_id",
       "assignable_roles",
       "current",
+      "email",
       "membership_id",
       "name",
       "password_reset",
@@ -196,9 +201,19 @@ export async function checkTeam(database: Postgres) {
   const inSouth = await members(south);
   assert.deepEqual(roles(inSouth), { alex: "owner", cam: "editor", bea: "viewer" });
 
-  // Editors, Viewers, other businesses and instance administrators learn nothing.
-  for (const place of [camNorth, camSouth, beaSouth])
-    await expect(await place.list(), 403, forbidden);
+  // Editors and Viewers see the same people of their own business, and may change nobody.
+  for (const [place, username, whole] of [
+    [camNorth, "cam", seen],
+    [camSouth, "cam", inSouth],
+    [beaSouth, "bea", inSouth],
+  ] as const) {
+    const plain = Object.entries(whole).map(([name, member]) => [
+      name,
+      { ...member, current: name === username, assignable_roles: [], password_reset: null },
+    ]);
+    assert.deepEqual(await members(place), Object.fromEntries(plain));
+  }
+  // Other businesses and instance administrators learn nothing.
   const operator = await person("operator");
   for (const membership_id of [north.context.membership_id, crypto.randomUUID()]) {
     const context = { ...north.context, actor: operator.actor, membership_id };
@@ -227,7 +242,7 @@ export async function checkTeam(database: Postgres) {
     WHERE w.name='South' AND a.username='operator'`);
   const operatorSouth = await operator.enter("South");
   assert.equal((await operator.directory()).can_create, true);
-  await expect(await operatorSouth.list(), 403, forbidden);
+  assert.deepEqual(Object.keys(await members(operatorSouth)), ["alex", "cam", "bea", "operator"]);
   await expect(await operatorSouth.remove(inSouth.bea!), 403, forbidden);
 
   // A mismatched destination, account, instance, member or role never lands elsewhere.
@@ -302,7 +317,8 @@ export async function checkTeam(database: Postgres) {
     ),
     403,
   );
-  await expect(await camSouth.list(), 403, forbidden);
+  for (const { assignable_roles } of Object.values(await members(camSouth)))
+    assert.deepEqual(assignable_roles, []);
   assert.equal(
     ((await (await camSouth.open()).json()) as Workspace).role,
     "editor",
@@ -315,7 +331,8 @@ export async function checkTeam(database: Postgres) {
   assert.equal(promoted.membership_id, seen.cam!.membership_id);
   await expect(await devNorth.remove(promoted), 403, forbidden);
   for (let i = 0; i < 2; i++) await expect(await north.change(promoted, "viewer"), 204, null);
-  await expect(await camNorth.list(), 403, forbidden);
+  for (const { assignable_roles } of Object.values(await members(camNorth)))
+    assert.deepEqual(assignable_roles, []);
   await expect(await camNorth.change(seen.dev!, "viewer"), 403, forbidden);
   assert.deepEqual(await (await camNorth.open()).json(), {
     ...camNorth.workspace,
@@ -520,7 +537,12 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   await alex.says("cam is now a Viewer.");
   await cam.settings();
   await cam.page.getByText("viewer", { exact: true }).waitFor();
-  await cam.says("Only the Owner and Admins see who is here.");
+  // A Viewer sees who is here, and has nothing to change.
+  for (const name of ["alex", "dev"]) await cam.row(name).waitFor();
+  const control = /^(Role of|Remove|Invite)/;
+  assert.equal(await cam.page.getByRole("combobox").count(), 0);
+  assert.equal(await cam.page.getByRole("button", { name: control }).count(), 0);
+  assert.equal(await cam.page.getByRole("heading", { name: "Invitations" }).count(), 0);
   await cam.page.keyboard.press("Escape");
 
   // The reply is lost after the change is saved, then a request never arrives.
@@ -599,16 +621,19 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   assert.equal(cam.page.url(), address(south.context.workspace_id));
   await cam.page.goto(address(north.context.workspace_id));
   await cam.page.getByRole("heading", { name: "North", exact: true }).waitFor();
-  // Nothing the instance ever sent Cam named another member.
+  // The instance named the members of North to Cam, and nobody who is only in South.
   const camReceived = await cam.received();
-  assert(camReceived.includes('"username":"cam"'));
-  for (const name of ["alex", "dev", "bea"]) assert(!camReceived.includes(`"${name}"`));
+  assert(camReceived.includes('"username":"dev"'));
+  assert(!camReceived.includes('"username":"bea"'));
 
-  // Dev loses the Admin role with Team settings open. The names disappear.
+  // Dev loses the Admin role with Team settings open. The names stay, and the controls disappear.
   await choose(alex, "dev", "Editor");
   await alex.says("dev is now an Editor.");
-  await dev.page.getByText("Only the Owner and Admins see who is here.").waitFor({ timeout: 2000 });
-  assert(!(await dev.page.innerText("body")).includes("alex"));
+  const invitations = dev.page.getByRole("heading", { name: "Invitations" });
+  await invitations.waitFor({ state: "detached", timeout: 2000 });
+  await dev.row("alex").waitFor();
+  assert.equal(await dev.page.getByRole("combobox").count(), 0);
+  assert.equal(await dev.page.getByRole("button", { name: control }).count(), 0);
   for (const person of [alex, cam, dev]) await person.context.close();
   await running.stop();
 }

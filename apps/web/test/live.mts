@@ -344,8 +344,8 @@ export async function checkLive(database: Postgres) {
         assert(!bytes.includes(secret), `${name}: the reader still got ${secret}`);
     database.sql(`DELETE FROM memberships WHERE ${inNorth}; ${join}`);
   }
-  // Another role reads the same blocks. Cam hears of it at once, wherever they wait,
-  // and no Editor or Viewer does. Managers do, see `checkLivePeople`.
+  // Another role reads the same blocks. Cam hears of it at once, wherever they wait. An Editor
+  // beside them, who sees the people too, hears only that something changed.
   const devIs = (role: string) =>
     database.sql(`UPDATE memberships m SET role = '${role}' FROM accounts a, workspaces w
       WHERE a.id = m.account_id AND w.id = m.workspace_id
@@ -357,12 +357,14 @@ export async function checkLive(database: Postgres) {
   const demoted = batch(ask(viewer, since));
   const others = tap(url, await person("dev"), teammate, since);
   await delay(100);
-  const quiet = others.bytes();
   database.sql(`UPDATE memberships SET role='viewer' WHERE ${inNorth}`);
   await promptly(demoted, "Another role");
   assert.deepEqual(await demoted, { after: since, position: since, role: "viewer", changes: [] });
-  await stillWaiting(others.ended, 300);
-  assert.equal(others.bytes(), quiet, "A teammate was told that something happened to Cam");
+  await promptly(others.ended, "Another role of a teammate");
+  assert.deepEqual(unmarked(others.bytes().split("\r\n\r\n")[1]!), {
+    ...{ after: since, position: since, role: "editor", changes: [] },
+  });
+  assert(!others.bytes().includes("viewer"), "The answer says what happened to Cam");
   // It can change between two questions, so each says which role the page shows.
   const late = batch(ask(viewer, since, true, "editor"));
   await promptly(late, "A role that changed before the question");
@@ -372,7 +374,6 @@ export async function checkLive(database: Postgres) {
   await stillWaiting(seenBy, 200);
   const seen = await rename("Seen by a Viewer");
   assert.deepEqual((await seenBy).changes, [seen]);
-  await others.ended;
   devIs("admin");
 
   // Many people wait without keeping anyone else from the database.

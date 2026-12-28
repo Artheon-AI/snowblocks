@@ -129,12 +129,15 @@ fn schema(action: &Action) -> Arc<JsonObject> {
     let needed = |argument: &&Argument| argument.need == Need::Required;
     let needed = action.arguments.iter().filter(needed);
     let needed: Vec<_> = needed.map(|argument| argument.name).collect();
-    Arc::new(object(json!({
+    let mut schema = json!({
         "type": "object",
         "properties": properties,
-        "required": needed,
         "additionalProperties": false,
-    })))
+    });
+    if !needed.is_empty() {
+        schema["required"] = needed.into();
+    }
+    Arc::new(object(schema))
 }
 
 fn property(action: &Action, argument: &Argument) -> Value {

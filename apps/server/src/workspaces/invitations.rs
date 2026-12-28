@@ -500,7 +500,7 @@ pub(crate) async fn preview(
                 AS "expires_at!",
             actor.id IS NOT NULL AS "signed_in!", w.id::text AS "workspace!", w.name AS "name!",
             m.id::text AS "membership?", m.role AS "role?: Role", p.id::text AS "picture?",
-            w.time_zone, w.currency
+            w.time_zone AS "time_zone!", w.currency AS "currency!"
         FROM invitations i
         JOIN workspaces w ON w.id = i.workspace_id
         LEFT JOIN pictures p ON p.workspace_id = w.id
@@ -601,7 +601,7 @@ async fn held(write: &mut Write, secret: &[u8], person: Option<Uuid>) -> Result<
         r#"SELECT i.id AS "id!", i.role AS "role!: Role", invitation_state(i) AS "state!: State",
             i.membership_id AS "began?", w.id AS "workspace!", w.name AS "name!",
             m.id AS "membership?", m.role AS "has?: Role", p.id::text AS "picture?",
-            w.time_zone, w.currency
+            w.time_zone AS "time_zone!", w.currency AS "currency!"
         FROM invitations i JOIN workspaces w ON w.id = i.workspace_id
         LEFT JOIN pictures p ON p.workspace_id = w.id
         LEFT JOIN memberships m ON m.workspace_id = w.id AND m.account_id = $2

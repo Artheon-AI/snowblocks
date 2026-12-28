@@ -432,7 +432,10 @@ export async function checkInvitations(database: Postgres) {
   await running.stop();
 }
 
-/** Whoever may see the people hears of a change at once, and nobody else hears anything. */
+/**
+ * Every member hears of the people and the settings of their workspace at once. Only the Owner
+ * and Admins hear of invitations, and nobody hears of another workspace.
+ */
 export async function checkLivePeople(database: Postgres) {
   const { running, instance_id } = await seedTeam(database, "people");
   const person = (username: string) => signIn(running.url, instance_id, username);
@@ -461,27 +464,30 @@ export async function checkLivePeople(database: Postgres) {
   }
   const [managing, administering] = [await watch(alex, "North"), await watch(dev, "North")];
   const [editing, elsewhere] = [await watch(cam, "North"), await watch(cam, "South")];
-  const quiet = [editing.next(), elsewhere.next()];
-  async function told(act: () => Promise<unknown>, what: string) {
+  const south = await elsewhere.now();
+  /** What the Owner and Admins hear of at once, and with `everyone` also an Editor. */
+  async function told(act: () => Promise<unknown>, what: string, everyone = false) {
+    const before = await editing.now();
     const heard = [managing.next(), administering.next()];
+    if (everyone) heard.push(editing.next());
     await delay(150);
     const acted = act();
     await promptly(Promise.all(heard), what);
     await acted;
+    assert.equal((await editing.now()) !== before, everyone, `${what}, for an Editor`);
   }
   await told(() => owner.link(), "A new invitation");
   const { secret, invitation } = await owner.link("viewer");
   await managing.next();
   await administering.next();
   const guest = await person("guest");
-  await told(() => accept(secret, guest), "Someone who joins");
-  // Another role shows in the lists of every manager, and in what its owner's links are
-  // worth. Whoever may not see the team hears nothing of it.
+  await told(() => accept(secret, guest), "Someone who joins", true);
+  // Another role shows in the lists of all members, and in what its owner's links are worth.
   const members = JSON.parse(await expect(await north.list(), 200)) as Parameters<
     Place["change"]
   >[0][];
   const joiner = members.find((m) => m.username === "guest")!;
-  await told(() => north.change(joiner, "editor"), "Another role");
+  await told(() => north.change(joiner, "editor"), "Another role", true);
   const spare = await owner.link();
   await managing.next();
   await administering.next();
@@ -490,10 +496,20 @@ export async function checkLivePeople(database: Postgres) {
   const other = await watch(alex, "South");
   const own = other.next();
   const named = { actor: alex.actor, from: "alex", name: "Nora Berg" };
-  await told(() => post(running.url, "account/name", named, alex.cookie), "A new name");
+  await told(() => post(running.url, "account/name", named, alex.cookie), "A new name", true);
   await promptly(own, "A new name on another page");
-  await stillWaiting(Promise.race(quiet), 300);
   assert.equal(invitation.role, "viewer");
+  // Cam is also in South, and hears of Nora there.
+  assert.notEqual(await elsewhere.now(), south);
+  // The settings that everyone sees, too. The list of workspaces has the currency of each, and a
+  // page elsewhere hears of nothing else.
+  const units = { time_zone: "UTC", currency: "EUR" };
+  const settings = { workspace: north.context, from: units, to: { ...units, currency: "CZK" } };
+  await told(() => north.send("settings", settings), "Another currency", true);
+  const heardInSouth = await elsewhere.now();
+  const switched = { workspace: north.context, creates_companies: false };
+  await told(() => north.send("crm/settings/change", switched), "A setting of the CRM", true);
+  assert.equal(await elsewhere.now(), heardInSouth);
 
   // The person who joins hears of it on every page they have open elsewhere.
   const invited = await inviter(await alex.enter("South")).link();
@@ -502,7 +518,6 @@ export async function checkLivePeople(database: Postgres) {
   await delay(150);
   await expect(await accept(invited.secret, guest), 200);
   await promptly(heard, "A workspace someone joined");
-  await Promise.all(quiet);
 
   // Their agents concern only the person they work for.
   await Promise.all([managing.next(), administering.next()]);

@@ -542,8 +542,8 @@ export interface paths {
         put?: never;
         /**
          * Loads a picture that the person may see.
-         * @description That is their own photo, the picture of a workspace they belong to, and as Owner or Admin the
-         *     photos of its members.
+         * @description That is their own photo, the picture of a workspace they belong to, and the photos of its
+         *     members.
          */
         post: operations["loadPicture"];
         delete?: never;

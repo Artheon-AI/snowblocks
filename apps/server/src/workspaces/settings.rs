@@ -9,6 +9,7 @@ use crate::platform::{Database, Failure, Role, Turn, WorkspaceContext};
 
 /// The web client offers the same ones.
 static CURRENCIES: LazyLock<Vec<&str>> = LazyLock::new(|| {
+    #[expect(clippy::expect_used, reason = "it is part of the program")]
     serde_json::from_str(include_str!("../../../../catalog/currencies.json"))
         .expect("the list is valid")
 });
@@ -33,7 +34,7 @@ pub(crate) struct ChangeSettings {
 }
 
 /// One of them after a change, or nothing if somebody else changed it to something else.
-fn after(saved: String, from: String, to: String) -> Option<String> {
+fn after(saved: String, from: &str, to: String) -> Option<String> {
     if to == from {
         Some(saved)
     } else {
@@ -70,8 +71,8 @@ pub(crate) async fn change(
     )
     .fetch_one(turn.db())
     .await?;
-    let time_zone = after(saved.time_zone, from.time_zone, to.time_zone);
-    let currency = after(saved.currency, from.currency, to.currency);
+    let time_zone = after(saved.time_zone, &from.time_zone, to.time_zone);
+    let currency = after(saved.currency, &from.currency, to.currency);
     let (time_zone, currency) = time_zone.zip(currency).ok_or(Failure::SettingsChanged)?;
     sqlx::query!(
         "UPDATE workspaces SET time_zone = $2, currency = $3 WHERE id = $1",
@@ -103,9 +104,8 @@ mod tests {
 
     #[test]
     fn only_what_the_person_saw_is_replaced() {
-        let after = |saved: &str, from: &str, to: &str| {
-            after(saved.to_owned(), from.to_owned(), to.to_owned())
-        };
+        let after =
+            |saved: &str, from: &str, to: &str| after(saved.to_owned(), from, to.to_owned());
         assert_eq!(after("EUR", "EUR", "CZK").as_deref(), Some("CZK"));
         // Again after a lost reply, and two who want the same.
         assert_eq!(after("CZK", "EUR", "CZK").as_deref(), Some("CZK"));

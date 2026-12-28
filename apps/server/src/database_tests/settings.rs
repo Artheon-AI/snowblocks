@@ -153,12 +153,13 @@ async fn a_changed_setting_tells_everyone_in_the_workspace_and_nobody_else() {
 async fn a_new_workspace_is_where_its_owner_is() {
     let db = connect().await;
     let guest = Guest::arrive(&db).await;
-    let admin = "UPDATE accounts SET instance_admin = true WHERE id = $1";
-    sqlx::query(admin)
-        .bind(guest.account)
-        .execute(db.pool().unwrap())
-        .await
-        .unwrap();
+    sqlx::query!(
+        "UPDATE accounts SET instance_admin = true WHERE id = $1",
+        guest.account
+    )
+    .execute(db.pool().unwrap())
+    .await
+    .unwrap();
     for (told, zone) in [
         (json!("Europe/Prague"), "Europe/Prague"),
         (Value::Null, "UTC"),

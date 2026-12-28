@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT i.id AS \"id!\", i.role AS \"role!: Role\", invitation_state(i) AS \"state!: State\",\n            i.membership_id AS \"began?\", w.id AS \"workspace!\", w.name AS \"name!\",\n            m.id AS \"membership?\", m.role AS \"has?: Role\", p.id::text AS \"picture?\",\n            w.time_zone, w.currency\n        FROM invitations i JOIN workspaces w ON w.id = i.workspace_id\n        LEFT JOIN pictures p ON p.workspace_id = w.id\n        LEFT JOIN memberships m ON m.workspace_id = w.id AND m.account_id = $2\n        WHERE i.secret_hash = $1 FOR UPDATE OF i",
+  "query": "SELECT i.id AS \"id!\", i.role AS \"role!: Role\", invitation_state(i) AS \"state!: State\",\n            i.membership_id AS \"began?\", w.id AS \"workspace!\", w.name AS \"name!\",\n            m.id AS \"membership?\", m.role AS \"has?: Role\", p.id::text AS \"picture?\",\n            w.time_zone AS \"time_zone!\", w.currency AS \"currency!\"\n        FROM invitations i JOIN workspaces w ON w.id = i.workspace_id\n        LEFT JOIN pictures p ON p.workspace_id = w.id\n        LEFT JOIN memberships m ON m.workspace_id = w.id AND m.account_id = $2\n        WHERE i.secret_hash = $1 FOR UPDATE OF i",
   "describe": {
     "columns": [
       {
@@ -94,7 +94,7 @@
       },
       {
         "ordinal": 9,
-        "name": "time_zone",
+        "name": "time_zone!",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -105,7 +105,7 @@
       },
       {
         "ordinal": 10,
-        "name": "currency",
+        "name": "currency!",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -135,5 +135,5 @@
       false
     ]
   },
-  "hash": "e2c0f2395dd0d1bfc5c4fa6fa0b937ff8c0bf0ab343fc41acdc20de6643b06df"
+  "hash": "f3b7fafc00fcaa39413a01c8da33fb179d516de6c958c1901ed1829246ba817e"
 }

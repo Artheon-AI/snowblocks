@@ -23,6 +23,7 @@ import { EditBlock } from "@/features/blocks/edit-block";
 import { UnsavedEdits } from "@/features/blocks/unsaved-edits";
 import { useBlocks } from "@/features/blocks/use-blocks";
 import { ContactsPage } from "@/features/crm/contacts-page";
+import { CrmSettings } from "@/features/crm/crm-settings";
 import { kinds } from "@/features/crm/kinds";
 import type { Arrange } from "@/features/rail/arrange";
 import { FolderSettings } from "@/features/rail/folder-settings";
@@ -464,6 +465,7 @@ export default function Station({
               finalFocus={asking ? false : finalFocus}
               agents={<AgentSettings {...{ client, actor, signedOut }} />}
               team={team(current)}
+              crm={<CrmSettings {...people} />}
               details={
                 <WorkspaceDetails
                   {...{ client, actor, signedOut, list, renaming }}

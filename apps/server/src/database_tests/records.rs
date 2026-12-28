@@ -713,3 +713,30 @@ async fn a_workspace_with_many_contacts_is_deleted_in_time() {
     .unwrap();
     assert_eq!(left, 0);
 }
+
+/// Colleagues still see who did what, and nothing else of somebody who is not there any more.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn the_history_names_somebody_who_left() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let editor = joins(&office.db, &office.business, "editor").await;
+    let id = office.add(&editor, json!({ "first_name": "Nora" })).await;
+    let there = office.history(owner, &id).await;
+    sqlx::query!("DELETE FROM memberships WHERE id = $1", editor.membership)
+        .execute(office.db.pool().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(office.history(owner, &id).await, there);
+    let account = sqlx::query!(
+        "SELECT username, name FROM accounts WHERE id = $1",
+        editor.account
+    )
+    .fetch_one(office.db.pool().unwrap())
+    .await
+    .unwrap();
+    assert_eq!(
+        there[0]["person"],
+        json!({ "username": account.username, "name": account.name })
+    );
+}

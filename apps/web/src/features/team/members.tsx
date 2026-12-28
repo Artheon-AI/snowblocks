@@ -295,6 +295,7 @@ function MemberRow({
           <PersonName person={member} className="font-medium" />
           {current && <span className="shrink-0 text-text-2">You</span>}
         </p>
+        <p className="text-xs wrap-anywhere text-text-2">{member.email}</p>
         {reset && (
           <p className="text-xs text-pretty wrap-anywhere text-text-2">
             {reset.by

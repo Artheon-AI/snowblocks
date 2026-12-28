@@ -2202,7 +2202,7 @@
           "pictures"
         ],
         "summary": "Loads a picture that the person may see.",
-        "description": "That is their own photo, the picture of a workspace they belong to, and as Owner or Admin the\nphotos of its members.",
+        "description": "That is their own photo, the picture of a workspace they belong to, and the photos of its\nmembers.",
         "operationId": "loadPicture",
         "parameters": [
           {

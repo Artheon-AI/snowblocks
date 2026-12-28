@@ -344,6 +344,7 @@ async function every(who: Context) {
     after: "2026-01-01",
     in_last: 30,
     more_than_ago: 30,
+    during: "this month",
   };
   for (const kind of ["contact", "company"]) {
     const { fields } = await ask<{ fields: Field[] }>(who, "fields", { kind });

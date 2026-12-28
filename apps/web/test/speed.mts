@@ -45,13 +45,18 @@ function watching() {
       async list() {
         from = NaN;
         let hasBegun = false;
+        // One that the page has already is there at once, such as all of them by name.
+        const heading = () =>
+          document.querySelector("[aria-sort]")?.textContent +
+          document.querySelector('[role="grid"]')!.getAttribute("aria-rowcount")!;
+        const before = heading();
         const isLost = waiting(20_000);
         for (;;) {
           await frame();
           if (isLost()) return Infinity;
           if (Number.isNaN(from)) continue;
           if (!isShown()) hasBegun = true;
-          else if (hasBegun) return (await painted()) - from;
+          else if (hasBegun || heading() !== before) return (await painted()) - from;
         }
       },
       /** From the last key until the first cell that says this is on the screen, with its mark. */
@@ -231,6 +236,8 @@ async function work(
     await cell.scrollIntoViewIfNeeded();
     const id = (await cell.getAttribute("id"))!;
     const text = `Harbour ${String(at)}`;
+    // The cell below the last one is selected already, and another click would go on in its text.
+    await page.keyboard.press("Escape");
     await cell.click();
     await page.keyboard.type(text);
     const saved = await page.evaluateHandle(

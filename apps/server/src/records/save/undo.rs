@@ -158,7 +158,8 @@ async fn known(
 }
 
 /// The changes that this undo did not take back yet, from the newest, each with its number of
-/// records. What an agent does in the same run after the undo began does not belong to it.
+/// records. One that somebody put in force again since is over for this undo, or a request that
+/// comes late would do it twice. What an agent does in the same run after the undo began does not belong to it.
 async fn left(
     reading: &mut Reading,
     wanted: Uuid,
@@ -171,7 +172,8 @@ async fn left(
         WHERE c.workspace_id = $1 AND (c.mark = $2 OR c.run = $2)
             AND c.revision < coalesce((SELECT min(u.revision) FROM record_changes u
                 WHERE u.workspace_id = $1 AND u.run = $3), $4)
-            AND in_force($1, c.revision)
+            AND in_force($1, c.revision) AND NOT EXISTS (SELECT FROM record_changes u
+                WHERE u.workspace_id = $1 AND u.run = $3 AND u.undoes = c.revision)
         ORDER BY c.revision DESC"#,
         reading.workspace,
         wanted,
@@ -215,9 +217,11 @@ async fn take_back(
     let found = Found::hold(&mut write, actor.workspace, kinds, &read).await?;
     // Whoever takes back the same change holds its records first.
     let in_force = sqlx::query_scalar!(
-        r#"SELECT in_force($1, $2) AS "in_force!""#,
+        r#"SELECT in_force($1, $2) AND NOT EXISTS (SELECT FROM record_changes
+            WHERE workspace_id = $1 AND operation_id = $3) AS "in_force!""#,
         actor.workspace,
         undoes.revision,
+        operation,
     )
     .fetch_one(write.db())
     .await?;

@@ -128,6 +128,12 @@ async fn only_what_still_has_its_value_goes_back() {
     let counts: Vec<_> = history.iter().map(|one| &one["in_force"]).collect();
     assert_eq!(counts, [true, false, true, true, true]);
 
+    // A request that comes late does not do it again.
+    let late = office.ok(admin, "records/undo", asked.clone()).await;
+    assert_eq!((&late["changes"], &late["left"]), (&1.into(), &0.into()));
+    let same = office.read(owner, id.as_str().unwrap()).await;
+    assert_eq!(same["version"], now["version"]);
+
     // One ID stands for one undo, and an unknown one for nothing.
     for (mut wrong, status) in [
         (asked, StatusCode::CONFLICT),

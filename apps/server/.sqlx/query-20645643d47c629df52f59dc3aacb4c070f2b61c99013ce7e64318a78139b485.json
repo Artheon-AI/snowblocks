@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT CASE WHEN $3 THEN run ELSE mark END AS \"id!\" FROM record_changes\n        WHERE workspace_id = $1 AND (run IS NOT NULL OR NOT $3)\n        ORDER BY revision DESC OFFSET $2 LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "20645643d47c629df52f59dc3aacb4c070f2b61c99013ce7e64318a78139b485"
+}

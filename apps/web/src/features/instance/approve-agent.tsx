@@ -88,7 +88,8 @@ export function ApproveAgent({
           <p className="text-pretty text-text-2">
             <bdi>{name}</bdi> is what it calls itself, and nobody checked that. Allow it only if you
             just started this. It can then do everything you can, except change your password, sign
-            in anyone else, or hand over or delete a workspace. You can disconnect it in Settings.
+            in anyone else, hand over or delete a workspace, or erase a contact for good. You can
+            disconnect it in Settings.
           </p>
         </>
       )}

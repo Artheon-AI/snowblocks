@@ -112,9 +112,9 @@ pub const SHOW: Action = Action {
 pub const ADD: Action = Action {
     name: "add",
     about: "Adds up to 500 records of one kind.",
-    more: "{record fields} says what they can have. Options, people and companies go by name. A \
-           contact is linked to the company of its email address, and creates it if it is new. \
-           similar names records that may be the same.",
+    more: "{record fields} says what they can have. Options, people and companies go by name \
+           and have to be there. Only the company of a contact's email address is added by itself, \
+           and stands in also. similar names records that may be the same.",
     arguments: &[
         KIND,
         Argument::new(
@@ -172,7 +172,7 @@ pub const EDIT: Action = Action {
 pub const REMOVE: Action = Action {
     name: "remove",
     about: "Moves up to 500 records to the trash.",
-    more: "",
+    more: "They stay there for 30 days. A person can erase them before, in the app under Trash.",
     arguments: &[Argument::new("records", "ID", Kind::Texts, "Their IDs").needed(Need::Required)],
     in_workspace: true,
     operations: &["saveRecords"],
@@ -198,11 +198,12 @@ pub const RESTORE: Action = Action {
 pub const UNDO: Action = Action {
     name: "undo",
     about: "Takes back a change or a run.",
-    more: "{record history} has the IDs. stayed is what others changed since. An undo can be \
-           undone.",
+    more: "Each answer to a change has its ID as change, and {record history} has them all. stayed \
+           is what others changed since. An undo can be undone.",
     arguments: &[
-        Argument::text("id", "ID", "Of a change or run").needed(Need::Required),
-        Argument::text("undo", "UNDO", "To go on with one"),
+        Argument::text("id", "ID", "Of a change, or of a run with all its changes")
+            .needed(Need::Required),
+        Argument::text("undo", "UNDO", "From the last answer, while left is not 0"),
     ],
     in_workspace: true,
     operations: &["undoRecords"],
@@ -233,13 +234,14 @@ pub const ERASE: Action = Action {
 pub const HISTORY: Action = Action {
     name: "history",
     about: "Lists who changed something, when and what was there before.",
-    more: "The newest first, 25 at a time, then a cursor. What an agent did in one go has one \
-           run. A company has what happened to its contacts as well.",
+    more: "The newest first, 25 at a time, then a cursor. All that an agent did without a \
+           break of ten minutes is one run. The list of everything has only its newest change, and \
+           the run has each. A company has what happened to its contacts as well.",
     arguments: &[
         Argument::text(
             "record",
             "ID",
-            "Of a record or run, or its name. Else all changes",
+            "Of a record, change or run, or its name. Else everything",
         ),
         CURSOR,
     ],
@@ -427,7 +429,7 @@ async fn fields(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let mut fields: Vec<_> = names
         .fields(kind)
         .iter()
-        .map(|one| told(work, one))
+        .map(|one| told(work, kind, one))
         .collect();
     if names.splits(kind) {
         let about = "The first word is the first name, and the rest is the last name";
@@ -446,13 +448,17 @@ async fn fields(work: &mut Work<'_>) -> Result<Value, Outcome> {
 const NAME_OPERATORS: &[&str] = &["contains", "empty", "filled"];
 
 /// A field with what somebody has to know who writes it.
-fn told(work: &Work<'_>, field: &Value) -> Value {
+fn told(work: &Work<'_>, kind: &str, field: &Value) -> Value {
     let mut said = field.clone();
     let about = match text(&field["type"]) {
         "choice" => {
             let options = all(&field["options"]).iter().map(|one| one["name"].clone());
             said["options"] = options.collect();
-            ""
+            if kind == "contact" && field["field"] == "status" {
+                "That of the main company. Only a contact without one has its own"
+            } else {
+                ""
+            }
         }
         _ if field["made"] == true => "",
         "date" => "Such as 2026-12-27",

@@ -41,8 +41,8 @@ const VERSIONS: &[ProtocolVersion] = &[
     ProtocolVersion::V_2026_07_28,
 ];
 
-/// A call says little. Each step inside takes at most 8 KB again.
-const LONGEST: usize = 64 * 1024;
+/// As much as one save of 500 records. Each step inside has its own limit again.
+const LONGEST: usize = 1024 * 1024;
 
 #[derive(Clone)]
 struct Door {

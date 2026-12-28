@@ -502,9 +502,15 @@ async fn a_person_and_an_agent_take_back_what_was_done() {
     let added = tool("record_add", json!({ "kind": "contact", "records": new })).await;
     let id = added["records"][0]["id"].as_str().unwrap();
     let change = json!([{ "id": id, "version": 1, "set": { "name": "Nora Berg" } }]);
-    tool("record_edit", json!({ "records": change })).await;
+    let edited = tool("record_edit", json!({ "records": change })).await;
     let told = tool("record_history", json!({ "record": id })).await;
     let run = told["entries"][0]["run"].as_str().unwrap();
+    // Each answer names its change, so that nobody has to look for it.
+    let changes = [&edited["change"], &added["change"]];
+    assert_eq!(
+        changes,
+        [&told["entries"][0]["id"], &told["entries"][1]["id"]]
+    );
     assert_eq!(told["entries"][1]["run"], run);
     // The company says whose entry it is, and in the words of a contact.
     let companies = tool("record_list", json!({ "kind": "company" })).await;
@@ -583,7 +589,9 @@ async fn an_agent_takes_back_a_long_run_in_short_answers() {
     let door = Door::open().await;
     let business = Business::start(&door.db).await;
     let theirs = agent(&door, &business.owner).await;
-    let new = |at: usize| json!({ "name": format!("Person {at}"), "companies": [] });
+    // A call may be as long as a save.
+    let far = "A long way from here. ".repeat(10);
+    let new = |at: usize| json!({ "name": format!("Person {at}"), "location": far });
     let mut ids = Vec::new();
     let mut run = Value::Null;
     for _ in 0..3 {
@@ -604,7 +612,7 @@ async fn an_agent_takes_back_a_long_run_in_short_answers() {
     // Forty of them were changed by somebody else, so they stay.
     let changes: Vec<_> = ids[..40]
         .iter()
-        .map(|id| json!({ "kind": "contact", "id": id, "edit": [{ "field": "location", "want": "Oslo" }] }))
+        .map(|id| json!({ "kind": "contact", "id": id, "edit": [{ "field": "location", "saw": far, "want": "Oslo" }] }))
         .collect();
     let request = business
         .admin

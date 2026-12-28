@@ -79,11 +79,13 @@ pub(super) async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
             similar.insert(text(&one["id"]).to_owned(), records);
         }
     }
-    let added = ids.iter().map(|id| {
+    let added = all(&saved["records"]).iter().map(|one| {
+        let id = &one["id"];
         let mut added = match names.record_of(id) {
             Some(record) if given.len() <= WHOLE => without_made(&names, record),
             _ => names.name_of(id),
         };
+        added["version"] = one["version"].clone();
         if let Some(similar) = similar.remove(text(id)) {
             added["similar"] = similar;
         }
@@ -97,7 +99,8 @@ pub(super) async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
     });
     let also: Vec<_> = also.collect();
     Ok(json!({
-        "workspace": place.shown, "kind": kind, "records": added, "also": also,
+        "workspace": place.shown, "kind": kind, "change": saved["mark"], "records": added,
+        "also": also,
         "labels": names.labels(kind),
     }))
 }
@@ -198,6 +201,7 @@ pub(super) async fn edit(work: &mut Work<'_>) -> Result<Value, Outcome> {
             before.insert(text(&one["id"]).to_owned(), one.clone());
         }
     }
+    let change = &saved["mark"];
     let saved = all(&saved["records"]).iter().map(|one| {
         let (id, kind) = (&one["id"], text(&one["kind"]));
         let before = before.get(text(id)).unwrap_or(&Value::Null);
@@ -214,7 +218,9 @@ pub(super) async fn edit(work: &mut Work<'_>) -> Result<Value, Outcome> {
         labels.as_array().cloned().unwrap_or_default()
     });
     let labels: Vec<_> = labels.collect();
-    Ok(json!({ "workspace": place.shown, "records": saved, "labels": labels }))
+    Ok(json!({
+        "workspace": place.shown, "change": change, "records": saved, "labels": labels,
+    }))
 }
 
 /// The same with the ID of each record that somebody gave by its name, its address or its link.
@@ -297,7 +303,7 @@ pub(super) async fn moved(work: &mut Work<'_>, trash: bool) -> Result<Value, Out
         said
     });
     let moved: Vec<_> = moved.collect();
-    Ok(json!({ "workspace": place.shown, "records": moved }))
+    Ok(json!({ "workspace": place.shown, "change": saved["mark"], "records": moved }))
 }
 
 /// Each record as it was when somebody decided to change it.

@@ -9,12 +9,13 @@ A workspace for solo founders, small teams and go-to-market engineers. It puts t
 ## What works today
 
 - **Blocks.** Each app your team uses is a block that everyone finds in the same place. Add ready-made ones or your own, for the team or only for yourself.
+- **Contacts and companies.** Every workspace has a CRM: fast tables that a team edits at once, a page for each record, and a history that says who changed what and takes it back.
 - **Teams.** Workspaces, invitations and four roles: Owner, Admin, Editor and Viewer.
 - **Live changes.** What one person changes appears for the others, usually within a second.
 - **Command line and agents.** `snowblocks` does in a terminal what people do in the app. Agents such as Claude Code and Codex connect through MCP and act as you.
 - **Your own server.** Everything runs on a machine you choose, with your data in PostgreSQL.
 
-Built-in blocks, automation and AI are planned.
+More built-in blocks, automation and AI are planned.
 
 ## Try it
 

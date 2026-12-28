@@ -10,7 +10,7 @@ Contacts and companies are saved, listed and remembered as it says here. Every o
 
 ## Decision
 
-**Every block uses the same sync engine.** Changes show at once and reach everyone who has them open. The engine learns to hold lists of any size with the first screens of the CRM, and later keeps contacts, companies and deals on the device. [ADR 18](0018-how-records-are-saved.md) says how a record is saved, and [ADR 19](0019-lists-of-any-size.md) how a page keeps up with many.
+**Every block uses the same sync engine.** Changes show at once and reach everyone who has them open. The engine holds lists of any size, and later keeps contacts, companies and deals on the device. [ADR 18](0018-how-records-are-saved.md) says how a record is saved, and [ADR 19](0019-lists-of-any-size.md) how a page keeps up with many.
 
 **A lead and its contact are two linked records.** Leads keeps what was found, with its source. The CRM keeps the contact. When a lead becomes a contact, the CRM finds or creates the contact, and the lead points to it from then on and shows its current details. Nothing is copied back and forth.
 

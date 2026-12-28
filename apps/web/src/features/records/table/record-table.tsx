@@ -12,7 +12,7 @@ import { flushSync } from "react-dom";
 
 import { isLeft, type Leaving } from "@/features/records/leaving";
 import { chooseIn } from "@/features/records/picker";
-import { useSource, wordsOf } from "@/features/records/source";
+import { isTrashed, useSource, wordsOf } from "@/features/records/source";
 import { linkedFrom, wayOf } from "@/features/records/way";
 import { continueHere } from "@/lib/focus";
 import type { RecordKind } from "@/lib/place";
@@ -353,7 +353,8 @@ export function RecordTable({
     const [borrows, linked] = [records.borrows(cell), linkedFrom(records, cell)];
     if (linked === "" && !borrows) return undefined;
     const from = borrows && linked ? { ...cell, kind: borrows.kind, id: linked } : cell;
-    return { is: records.column(from)!.is, text: records.cell(from).text };
+    const [{ is }, { text }] = [records.column(from)!, records.cell(from)];
+    return isTrashed(records, is, text) ? undefined : { is, text };
   }
   function copy(event: ClipboardEvent) {
     const value = at && valueAt(at);

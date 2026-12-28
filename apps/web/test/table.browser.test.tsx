@@ -356,6 +356,19 @@ it("pastes the name of a company only while the cell says what it said", async (
   await expect.poll(() => p.records.cell(cell).text).toBe("berg");
 });
 
+it("copies nothing of a company in the trash, which the cell does not show", async () => {
+  const p = await open({
+    ...{ rows: 2, columns: ["name", "main_company"] },
+    first: { companies: [{ id: "lind" }], main_company: "lind" },
+    lind: { trashed_at: "2026-01-06T10:00:00Z" },
+  });
+  await userEvent.keyboard("{ArrowDown}{ArrowRight}");
+  expect(p.cell(0, "main_company").textContent).toBe("");
+  const event = new ClipboardEvent("copy", { clipboardData: new DataTransfer() });
+  document.dispatchEvent(event);
+  expect([...event.clipboardData!.types]).toEqual([]);
+});
+
 it("names a text as not saved once its cell closed under it", async () => {
   const p = await open({ rows: 2 });
   await userEvent.keyboard("{ArrowDown}{End}{Enter}, Finland");

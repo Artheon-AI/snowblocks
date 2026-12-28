@@ -27,16 +27,27 @@ type Offer = {
   status?: string | undefined;
 };
 
+/** Whether a name has every word that somebody typed, however they write its letters. */
+function fits(name: string, text: string) {
+  const plain = (it: string) => it.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+  return plain(text)
+    .split(/\s+/)
+    .every((word) => plain(name).includes(word));
+}
+
 /** Everything that this field can say, as far as it is known here. */
 function useOffer(is: FieldType, text: string, taken: string[], isOpen: boolean): Offer {
   const { records, members } = useSource();
   const kind = is.type === "link" ? is.kind : undefined;
-  const [answer, setAnswer] = useState<Awaited<ReturnType<typeof records.find>> | "asked">("asked");
+  const [answer, setAnswer] = useState<{
+    text: string;
+    found: Awaited<ReturnType<typeof records.find>>;
+  }>();
   useEffect(() => {
     if (!kind || !isOpen) return;
     let isLate = false;
     const timer = setTimeout(
-      () => void records.find(kind, text).then((found) => isLate || setAnswer(found)),
+      () => void records.find(kind, text).then((found) => isLate || setAnswer({ text, found })),
       text ? PAUSE : 0,
     );
     return () => {
@@ -59,16 +70,18 @@ function useOffer(is: FieldType, text: string, taken: string[], isOpen: boolean)
       }));
       return { items: items.toSorted((a, b) => a.label.localeCompare(b.label, "en")) };
     }
-    if (answer === "asked") return { items: [], status: "Searching…" };
-    if (!answer) return { items: [], status: "Could not search. Check your connection." };
-    const items = answer.found
-      .filter(({ id }) => !taken.includes(id))
+    if (!answer) return { items: [], status: "Searching…" };
+    const { found } = answer;
+    if (!found) return { items: [], status: "Could not search. Check your connection." };
+    // The last answer stays until the next one is here. Enter must not choose a record from it
+    // that is not what they typed.
+    const isLast = answer.text !== text;
+    const items = found.found
+      .filter(({ id, name }) => !taken.includes(id) && (!isLast || fits(name, text)))
       .map(({ id, name }) => ({ value: id, label: name || "No name" }));
-    return {
-      items,
-      status: answer.isAll ? undefined : "Type the whole name to find another one.",
-    };
-  }, [is, members, answer, taken]);
+    if (isLast && !items.length) return { items, status: "Searching…" };
+    return { items, status: found.isAll ? undefined : "Type to find another one." };
+  }, [is, members, answer, taken, text]);
 }
 
 const none: string[] = [];

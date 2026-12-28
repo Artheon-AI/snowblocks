@@ -1,9 +1,10 @@
 # Invitations and members
 
-The Owner and Admins invite people with a link, give them roles and remove them. The link is the only way to get an account after the first setup.
+Everyone in a workspace sees who else is in it. The Owner and Admins invite people with a link, give them roles and remove them. The link is the only way to get an account after the first setup.
 
 ## Sub-features
 
+- **The list of members** for every role: name, photo, username, email address and role. It changes on open pages without a reload.
 - **Invite** with a role. The link works once, for 7 days.
 - **Join** with a new account or the one a person has.
 - **New link** and **Revoke** for an open invitation.
@@ -14,7 +15,7 @@ The Owner and Admins invite people with a link, give them roles and remove them.
 
 - Invite: **Settings**, then **Workspace**, then **Invite a teammate**. Or the same button in **Get started**.
 - Join: open the link. Or paste it at `/join`, which is **Join a workspace** in the workspace menu and in search. In [the desktop app](desktop-connection.md) also on the first screen.
-- Roles and removal: the list under **Team** in the same settings. Editors and Viewers do not see it.
+- Roles and removal: the list under **Team** in the same settings. Editors and Viewers see the same list without controls, and no **Invitations**.
 
 ## Commands and tools
 
@@ -51,7 +52,7 @@ just snowblocks member remove oscar -w Tidewell --confirm oscar --as nora
 just snowblocks block list -w Tidewell --as oscar
 ```
 
-The list has `username` and `name` of each member. Nobody can change the Owner. Without `--confirm` the removal changes nothing. Oscar is refused after it.
+The list has `username`, `name`, `email`, `photo` and `role` of each member, and `account_id` for the owner of a record. With `--as mia`, a Viewer, it is the same list. `invite list --as mia` is refused with `forbidden`. Nobody can change the Owner. Without `--confirm` the removal changes nothing. Oscar is refused after it.
 
 ```sh
 FIRST=$(just snowblocks invite create viewer -w Tidewell --as nora)

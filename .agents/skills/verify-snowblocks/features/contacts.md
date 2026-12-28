@@ -13,12 +13,13 @@ The people a workspace knows, which people change in the table of the CRM and in
 - **Editing** says what it replaced. Different fields merge. The same field, changed since the version that somebody read, is refused with both values, and nothing of that edit is saved.
 - **The list** is by name, 50 at a time, with the number of all.
 - **The history** tells who changed what and when, with the agent and its run if an agent did it.
+- **The settings of the CRM** have one switch, **Create the company of a new contact**. Everyone sees it, and the Owner and Admins change it.
 - **Roles:** every member reads. The Owner, Admins and Editors change.
 - **Following:** a request that waits for changes hears of a changed record by its kind and ID.
 
 ## How to get to it
 
-**CRM** below **Home** in the rail, on a phone behind **Open navigation**. The address ends in `?page=crm-contacts`. Or in a terminal, or through an agent. Contacts are added only there.
+**CRM** below **Home** in the rail, on a phone behind **Open navigation**. The address ends in `?page=crm-contacts`. Or in a terminal, or through an agent. Contacts are added only there. The switch is under **Settings**, then **CRM**.
 
 ## Commands and tools
 
@@ -29,6 +30,8 @@ The people a workspace knows, which people change in the table of the CRM and in
 | `record add` | `record_add` |
 | `record edit` | `record_edit` |
 | `record history` | `record_history` |
+| `crm show` | `crm_show` |
+| `crm edit` | `crm_edit` |
 
 ## Driving the table
 
@@ -76,6 +79,15 @@ just snowblocks api followBlocks --wait true --records '{"mark":"00000000-0000-4
 ```
 
 The first answer comes at once, with the ID of Ida under `records.changed` and nothing of what she is called. The second has a mark that this workspace never had, and says `"known": false`.
+
+```sh
+just snowblocks crm show -w Tidewell --as mia
+just snowblocks crm edit --create-companies off -w Tidewell --as mia
+just snowblocks crm edit --create-companies off -w Tidewell --as nora
+just snowblocks crm edit --create-companies on -w Tidewell --as nora
+```
+
+Mia sees `on` and is refused with `forbidden`. After each of Nora's commands an open **Settings → CRM** of Mia says **Off** or **On** without a reload.
 
 `just journey agent-tools` runs an agent beside a person. To see an agent in the history, connect one as [Agents](agents.md) shows, or let it use a terminal that is [signed in](command-line.md). Ask for two changes: both entries have its name and the same `run`.
 

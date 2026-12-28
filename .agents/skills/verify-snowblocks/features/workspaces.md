@@ -9,13 +9,14 @@ People work in one or more separate workspaces. An instance administrator create
 - **Create**, only for an instance administrator.
 - **Rename**, for the Owner and Admins. Everyone sees it at once.
 - **Picture**, for the Owner and Admins to set. Without one there is the first letter of the name.
+- **Time zone** and **currency**, which everyone sees and the Owner and Admins change.
 - **Transfer ownership**, **leave** and **delete**.
 
 ## How to get to it
 
 - Switch: **Tidewell, Switch workspace** in the heading, or **Switch workspace** in the account menu, or search.
 - Create: **New workspace** in the same menu, in search, or in **Settings** under **Snowblocks instance**. Signed out, **Join or create a workspace**.
-- Everything else: **Settings**, then **Workspace**. **Rename** and **Picture** are at the top, the rest at the end.
+- Everything else: **Settings**, then **Workspace**. **Rename**, **Picture**, **Time zone** and **Currency** are at the top, the rest at the end.
 
 ## Commands and tools
 
@@ -25,6 +26,7 @@ People work in one or more separate workspaces. An instance administrator create
 | `workspace use` | None. It is a setting of the command line. An agent names the workspace in each call. |
 | `workspace create` | `workspace_create` |
 | `workspace rename` | `workspace_rename` |
+| `workspace edit` | `workspace_edit` |
 | `workspace picture` | None. It takes a file, and a tool only takes text. |
 | `workspace transfer` | None. What an agent reads can mislead it, and its person could not take this back alone. |
 | `workspace leave` | `workspace_leave` |
@@ -76,10 +78,21 @@ just snowblocks workspace list --as mia
 
 Tidewell starts with a picture and the bakery without one. Mia is refused with `forbidden`. After each of Nora's commands an open page of Mia shows the letter or the picture in **Switch workspace**, without a reload.
 
+```sh
+just snowblocks workspace edit --time-zone Europe/Prague --currency CZK -w Tidewell --as nora
+just snowblocks workspace list --as mia
+just snowblocks workspace edit --currency USD -w Tidewell --as mia
+just snowblocks workspace edit --time-zone Mars -w Tidewell --as nora
+just snowblocks workspace edit --time-zone UTC --currency EUR -w Tidewell --as nora
+```
+
+An open **Settings → Workspace** of Mia shows both new values without a reload. Mia is refused with `forbidden`, and the zone that nobody knows with `invalid_time_zone`. In a browser as `nora`, **Time zone** and **Currency** open a list with a search. As `mia` they are plain text.
+
 In browsers, sign in as `mia`, and as `adam` in another session. As Adam choose **Rename**, fill **Workspace name** and **Save**. Mia's heading changes without a reload. As Mia, **Settings** then **Workspace** has no **Rename**, and **Leave…** at the end. As Adam it has **Transfer…** and **Delete…**, which asks for the name of the workspace. Rename it back.
 
 ## Gotchas
 
+- A workspace that is created in a browser has its time zone. One from a terminal has UTC.
 - Someone whose chosen workspace is deleted, or who leaves it, gets `chosen_workspace_gone` until they choose again.
 - After a rename, `-w` takes only the new name. Other sessions that still use the old one get exit code 2.
 - After a transfer, a notice tells each of the two on every device about it until they confirm. It can cover what you look for.

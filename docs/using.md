@@ -14,12 +14,23 @@ If the address begins with `http://127.0.0.1`, Snowblocks runs only for that mac
 
 | Role | What it adds |
 | --- | --- |
-| Viewer | Open the blocks of the workspace, see its contacts, arrange their own rail, and add personal blocks |
+| Viewer | Open the blocks of the workspace, see its contacts, its settings and who else is in it, arrange their own rail, and add personal blocks |
 | Editor | Add and change contacts |
-| Admin | Add, edit and remove blocks for everyone, rename the workspace, and invite, change and remove Editors and Viewers |
+| Admin | Add, edit and remove blocks for everyone, rename the workspace, change its settings, and invite, change and remove Editors and Viewers |
 | Owner | Everything, also with Admins. Hands over or deletes the workspace. There is always exactly one |
 
 An administrator of the instance looks after accounts. That opens no workspace to them.
+
+Everyone in a workspace sees the others under **Settings → Workspace**: name, photo, username, email address and role. Only the Owner and Admins see the invitations.
+
+## Settings of a workspace
+
+Everyone sees them, and the Owner and Admins change them. A change applies to everyone at once.
+
+- **Time zone** and **Currency**, under **Settings → Workspace**. A workspace that is created in the app starts with the time zone of the browser, and one from a terminal or an agent with UTC. The currency is the euro until somebody changes it.
+- **Create the company of a new contact**, under **Settings → CRM**. It is on until somebody turns it off.
+
+In a terminal, `snowblocks workspace edit` and `snowblocks crm edit` change them. `snowblocks workspace list` and `snowblocks crm show` say what they are.
 
 ## Blocks
 

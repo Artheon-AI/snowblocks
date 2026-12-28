@@ -11,6 +11,7 @@ import { kinds } from "@/features/crm/kinds";
 import { RecordsPage } from "@/features/crm/records-page";
 import { RecordsProvider } from "@/features/records/source";
 import type { TableLayout } from "@/features/records/table/layout";
+import { AskBeforeLeaving } from "@/sync/losing";
 import { createRecords } from "@/sync/records/records";
 import type { Added, Field, SimilarTo } from "@/sync/records/types";
 import "@/styles/globals.css";
@@ -114,6 +115,7 @@ async function open({ layout = only("name", "main_email"), isAdding = false } = 
   const cache = new QueryClient();
   const drawn = (canEdit: boolean) => (
     <QueryClientProvider client={cache}>
+      <AskBeforeLeaving />
       <Page canEdit={canEdit} />
     </QueryClientProvider>
   );
@@ -248,10 +250,15 @@ it("adds nobody before it could ask who is there already", async () => {
   expect(p.sent).toEqual([]);
   p.now.similar = { similar: [], links_to: null };
   await page.getByLabelText("Job title").fill("");
+  const isAsked = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  expect(isAsked()).toBe(true);
   // Both names together are longer than one can be.
   const name = { id: "x", kind: "contact", field: "name", reason: "invalid" };
   p.now.added = { problem: "invalid", problems: [name] } as unknown as Added;
   await userEvent.keyboard("{Enter}");
   await expect.element(page.getByText("This name is too long.")).toBeVisible();
   await expect.element(page.getByLabelText("Name or email address")).toHaveFocus();
+  // An empty window is nothing to lose.
+  await page.getByLabelText("Name or email address").fill("");
+  expect(isAsked()).toBe(false);
 });

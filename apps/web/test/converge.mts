@@ -1385,8 +1385,6 @@ export async function converging(database: Postgres, browser: Browser) {
           "Contacts",
           "Unavailable block",
           ...fresh.blocks.map((b) => b.name),
-          // Whoever changed one on a phone has their page open.
-          ...(c.who === "phone" ? (await contactsOf(place)).records.map((one) => one.name) : []),
         ]);
         const at = seen.page && fresh.blocks.find((b) => b.name === seen.page!.name);
         return (
@@ -1502,6 +1500,8 @@ export async function converging(database: Postgres, browser: Browser) {
     await Promise.all(
       left.map(async (c) => {
         await until(`${c.who} waits for an answer`, 10000, () => answered(c));
+        // The tab of a phone can have the name of a contact that still waits for an answer.
+        if (c.who === "phone") await settleContacts(c);
         await compare(c);
         await settleContacts(c);
       }),

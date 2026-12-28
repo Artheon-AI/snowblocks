@@ -6,7 +6,7 @@ Date: 2026-12-27. Status: accepted.
 
 A page holds all [blocks of a workspace](../shared-data.md) and hears of each change. That does not work for 100,000 contacts. People still expect that a list opens at once, scrolls to any place, sorts by any field, and shows what a colleague just changed.
 
-We measured on a server with two processors and 100,000 contacts in 20,000 companies. None of it is built yet.
+We measured on a server with two processors and 100,000 contacts in 20,000 companies. Filters, the search and other orders than the one by name are not built yet.
 
 ## Decision
 

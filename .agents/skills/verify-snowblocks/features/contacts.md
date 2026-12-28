@@ -1,9 +1,13 @@
 # Contacts
 
-The people a workspace knows, which a person keeps from a terminal and an agent keeps with its tools, both at the same time. There is no screen for them yet.
+The people a workspace knows, which people change in the table of the CRM and in a terminal, and agents with their tools, all at the same time.
 
 ## Sub-features
 
+- **The table** has a row for each contact with the name and the main address. A cell is changed in place, and everyone else sees it within 1.5 seconds.
+- **A conflict in a cell** shows what the person typed, what is saved now and who changed it, also while they still type. It stays until they press **Use saved** or **Keep mine**.
+- **Not saved** stands above the table with a button for each cell that waits for its person. It opens the cell.
+- **Holding still:** order and count wait while a cell is selected. Values change all the same.
 - **Adding** a contact with a name, several email addresses, or both. The first address is the main one.
 - **An address belongs to one contact.** A second one with it is refused, with the ID and the name of the one that has it.
 - **Editing** says what it replaced. Different fields merge. The same field, changed since the version that somebody read, is refused with both values, and nothing of that edit is saved.
@@ -14,7 +18,7 @@ The people a workspace knows, which a person keeps from a terminal and an agent 
 
 ## How to get to it
 
-In a terminal, or through an agent. The app shows none of it yet.
+**CRM** below **Home** in the rail, on a phone behind **Open navigation**. The address ends in `?page=crm-contacts`. Or in a terminal, or through an agent. Contacts are added only there.
 
 ## Commands and tools
 
@@ -26,7 +30,23 @@ In a terminal, or through an agent. The app shows none of it yet.
 | `record edit` | `record_edit` |
 | `record history` | `record_history` |
 
-## Driving it
+## Driving the table
+
+`just fresh` seeds no contacts, so add some first as below.
+
+| Do | With |
+| --- | --- |
+| Find a cell | `[id="cell-<ID of the contact>-name"]` or `-email`. The table has the role `grid` and the name **Contacts** |
+| Move | The arrow keys, once a cell is selected. Tab leaves the table |
+| Change a cell | Double-click, Enter or F2 to go on with what is there. Typing replaces it |
+| Save | Enter and then the cell below, Tab and then the next one, or a click elsewhere |
+| Take it back | Esc |
+
+To see a conflict, open the same cell as Nora and as Félix, type in both and press Enter as Félix. Under Nora's cell stands `Félix Moreau changed this to …`, and the text of Nora is still there. Change it with an agent instead, and it is named with its person. Do the same with Nora offline: their text stays in the cell with an amber dot, and is saved or asked about once Nora is back. Mia is a Viewer and can select a cell but not type in it.
+
+Only the rows in sight and a few around them are in the page. For another one, scroll the grid.
+
+## Driving it from a terminal
 
 ```sh
 ID=$(just snowblocks record add contact --name "Ida Falk" --email ida@falk.example -w Tidewell --as felix | jq -r .record.id)
@@ -61,6 +81,9 @@ The first answer comes at once, with the ID of Ida under `records.changed` and n
 
 ## Gotchas
 
+- While a cell is selected, a new contact or another order does not show. Press Esc in the table first.
+- After **Keep mine** in a cell that is still open the person goes on typing. It is saved once they leave the cell.
+- A name is typed as one and saved as two, divided at the first space. A part that was not touched stays as it was.
 - With `--as` the entry says `browser` and names no agent, also when an agent types it. Only a terminal that a person signed in says which agent is at work.
 - Without `--version` an edit is compared with what the command read a moment before. It then replaces what somebody else saved since the person looked.
 - An edit that changes nothing succeeds, has nothing under `replaced` and leaves no entry.

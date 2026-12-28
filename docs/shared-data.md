@@ -1,6 +1,6 @@
 # Shared data
 
-What a block has to do so that everyone sees the same and no business sees another one. It describes what blocks, personal rails and the name of the workspace do today. The checks at the end prove it, so extend those with a new block.
+What a block has to do so that everyone sees the same and no business sees another one. It describes what blocks, personal rails, the name of the workspace and contacts do today. The checks at the end prove it, so extend those with a new block.
 
 ## The rules
 
@@ -122,7 +122,7 @@ The photo of a person goes where their name goes, as an ID in `photo`, and the p
 
 ## Recover
 
-A page needs no code of its own for any of these. It has to use the two files above and keep nothing beside them.
+A page needs no code of its own for any of these. It has to use the two files above, or [the engine of records](#when-there-is-a-lot-of-it), and keep nothing beside them.
 
 | What happened | What the page does |
 | --- | --- |
@@ -130,6 +130,7 @@ A page needs no code of its own for any of these. It has to use the two files ab
 | A change is missing in between, or more than 200 concern this reader | Reads the list again |
 | The answer to an edit was lost | Shows it as unconfirmed and repeats the same operation. It is done once |
 | The database went back to a copy | Drops what is gone, says so, and leaves every change that the copy lacks to the person, also one that was saved just before. It repeats none by itself |
+| The same, for the records of the CRM | Drops all that it has of them and reads what is on screen again. What was not saved stays in its cell, and its person decides. A change that was saved and is not in the copy is gone, and the notice says that some are |
 | Access ended | Forgets the workspace, on the device too, with its tabs, recent places and open folders. Whoever comes back is a new member and starts at Home |
 | The password changed on another device, or was reset | The session is over. The page goes back to signing in and forgets the account's workspaces, with changes that were not saved. Whoever changes it is told before |
 | Another installation answers at the address | Sends nothing private and asks the person, but only once no form is open. What the device keeps stays until they decide |
@@ -137,29 +138,33 @@ A page needs no code of its own for any of these. It has to use the two files ab
 
 ## When there is a lot of it
 
-The sync engine is for the records of every block, as [ADR 3](adr/0003-synchronize-working-data.md) says. Today it only knows lists that a page holds whole, with one position for all changes in a workspace. 100 blocks are about 15 KB. Contacts, leads and messages do not fit that yet, for three reasons: changes in a workspace are written one at a time, each one wakes everyone who has it open, and a page that is more than 200 changes behind reads everything again.
+The sync engine is for the records of every block, as [ADR 3](adr/0003-synchronize-working-data.md) says. What is described above is for lists that a page holds whole, with one position for all changes in a workspace. 100 blocks are about 15 KB. Contacts, leads and messages do not fit that, for three reasons: changes in a workspace are written one at a time, each one wakes everyone who has it open, and a page that is more than 200 changes behind reads everything again.
 
-So the engine grows with the CRM, in two steps. The server has the saves, the history, the list by name and the news of a change. The page has none of it yet.
+So the engine has a second part for them, in [records](../apps/web/src/sync/records/records.ts) on the page and [records](../apps/server/src/records.rs) on the server.
 
-**First, lists of any size.** This comes with the first screens of the CRM.
-
-- PostgreSQL searches, sorts, filters and counts. The page holds each record once, whichever lists show it, and has those that are open or about to be. [ADR 19](adr/0019-lists-of-any-size.md) says how it hears of changes.
+- PostgreSQL makes the list, sorts and counts it. The page holds each record once, whichever lists show it, and has those that are open or about to be. [ADR 19](adr/0019-lists-of-any-size.md) says how it hears of changes.
 - An edit shows at once and follows the same rules as today. It names its operation, and for each field the value that it replaces.
 - Every kind of record has [one way to be saved](adr/0018-how-records-are-saved.md), for people, agents, imports and automations. It takes a revision and no position, and does not hold up anyone who changes something else.
 - An open list follows the changes of others, and holds still while someone selects or edits in it.
+- An answer comes in at one place, `take` in [store.ts](../apps/web/src/sync/records/store.ts). Of two versions of a record the higher one counts, and an answer without the record counts only if its revision is not older.
+- The page asks for news once it has its first record. The news name records, and the page reads those that somebody looks at. After an import it hears only which kinds changed, and reads no more than that either.
+- All of it belongs to one membership and is in its [work](../apps/web/src/sync/work.ts), so it goes when the access ends. A device keeps none of it.
+
+Filters, the search and other orders follow.
 
 **Later, a copy on the device** of what stays small enough, such as contacts, companies and deals. Lists then open at once, also on a bad connection. Leads, messages and timelines stay with the server, except for what was opened. Measure with the real CRM before building it.
 
 ### Add a kind of record to the CRM
 
-[records](../apps/server/src/records.rs) is the engine. It saves, lists, tells and remembers every kind the same way, and names none. [contacts.rs](../apps/server/src/crm/contacts.rs) is the example to copy for what a kind brings along:
+The engine saves, lists, tells and remembers every kind the same way, and names none. [contacts.rs](../apps/server/src/crm/contacts.rs) is the example to copy for what a kind brings along:
 
 1. Its table, with `version`, and its `Kind`: the names of its fields and what they accept, which of them identify somebody, and the SQL that locks, reads, writes and lists it. Lock with `FOR NO KEY UPDATE`, in the order of the IDs.
 2. Its place in [crm.rs](../apps/server/src/crm.rs), which gives the engine all kinds. Their order there is the order of the locks.
 3. The kind in `record.rs` of [crates/actions](../crates/actions/src/record.rs), which is one group of commands and tools for all of them.
-4. Its writers in [race/records.rs](../apps/server/src/database_tests/race/records.rs), and what it does while a workspace is deleted in [overlap.rs](../apps/server/src/database_tests/overlap.rs).
+4. Its columns for the page, beside [contacts.ts](../apps/web/src/features/crm/contacts.ts): what each one shows, on which fields it can conflict, and what an edit sends. Its place in [kinds.ts](../apps/web/src/features/crm/kinds.ts). The table, the conflicts and the news need nothing more.
+5. Its writers in [race/records.rs](../apps/server/src/database_tests/race/records.rs), and what it does while a workspace is deleted in [overlap.rs](../apps/server/src/database_tests/overlap.rs).
 
-Never write `record_revisions`, `record_changes` or `changed_records` yourself. `just check-sql` lets only [save.rs](../apps/server/src/records/save.rs) do that, and refuses an engine that names a kind. The history has the ID of another record and never its name.
+Never write `record_revisions`, `record_changes` or `changed_records` yourself. `just check-sql` lets only [save.rs](../apps/server/src/records/save.rs) do that, and refuses an engine that names a kind. `just lint` does the same for the page, where the engine imports no block and no block imports another. The history has the ID of another record and never its name.
 
 ## Prove it
 
@@ -175,9 +180,9 @@ just test-all apart converge
 
 It runs two journeys through the real page against two instances with the same workspace names:
 
-- [apart.mts](../apps/web/test/apart.mts) follows four clients through edits, switches, a removal, a sign-out and an instance that stops. After each step it checks the rail, Home, search, tabs, the open page, direct requests, every answer and what the browser kept.
-- [converge.mts](../apps/web/test/converge.mts) lets several clients edit at random while requests are lost, late or repeated, and something larger goes wrong in the middle. In the end each client has to equal a fresh read, and every edit has to be saved, or refused where its author can see it.
+- [apart.mts](../apps/web/test/apart.mts) follows four clients through edits, switches, a removal, a sign-out and an instance that stops. After each step it checks the rail, the contacts, Home, search, tabs, the open page, direct requests, every answer and what the browser kept.
+- [converge.mts](../apps/web/test/converge.mts) lets several clients and an agent edit blocks and contacts at random while requests are lost, late or repeated, and something larger goes wrong in the middle. In the end each client has to equal a fresh read, and every edit has to be saved, or refused where its author can see it.
 
 Both also break the instance on purpose, and pass only if they notice. `SNOWBLOCKS_SEEDS=100-200 just journey converge-browser` runs other sequences, each from its own seed. A run with a restore judges what was seen before it and after it separately, so nothing is excused because the database went back. A failure prints its seed. Chance also lies in how fast the browsers are, so repeat a seed a few times before you call it fixed.
 
-For a new block, add its records to what `converge.mts` edits and compares, to `follow` in [blocks.mts](../apps/web/test/blocks.mts), and to the places where `apart.mts` looks. Then break its rule for conflicts and its check of access once, and see both fail. `just test-desktop` covers what happens at one instance while another is on screen.
+For a new block, add its records to what `converge.mts` edits and compares, to `follow` in [blocks.mts](../apps/web/test/blocks.mts), and to the places where `apart.mts` looks. For a new kind of record, add its fields to what [contacts.mts](../apps/web/test/contacts.mts) changes and reads. Then break its rule for conflicts and its check of access once, and see both fail. `just test-desktop` covers what happens at one instance while another is on screen.

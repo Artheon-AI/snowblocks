@@ -8,6 +8,7 @@ use snowblocks_actions::person::called;
 use snowblocks_actions::record as shared;
 use snowblocks_actions::words::time;
 
+use crate::app::quoted;
 use crate::ask::{INPUT, input, text};
 use crate::operations::Values;
 use crate::outcome::Problem;
@@ -21,11 +22,24 @@ pub(crate) const GROUP: Group = Group {
     commands: &[
         Entry::of(
             &shared::LIST,
-            "Examples:\n  NAME record list contact\n  NAME record list contact --trash",
+            "Give --where once for each condition: a field, an operator and a value. Options,\n\
+             people and companies go by name. is not also finds those that say nothing.\n\n\
+             Examples:\n  \
+             NAME record list contact --search berg --sort \"created_at desc\"\n  \
+             NAME record list contact --where \"status is Customer\"\n  \
+             NAME record list contact --where \"owner is not felix\"\n  \
+             NAME record list company --where \"employees more than 50\"\n  \
+             NAME record list contact --trash",
             &["kind"],
             listed,
+        )
+        .with(one_condition_each),
+        Entry::of(
+            &shared::SHOW,
+            "Examples:\n  NAME record show \"Nora Lind\"\n  NAME record show lind.example",
+            &["record"],
+            shown,
         ),
-        Entry::of(&shared::SHOW, "", &["record"], shown),
         Entry::of(
             &shared::ADD,
             "Write a field again for each of its values. With - instead of them it reads a\n\
@@ -78,7 +92,7 @@ pub(crate) const GROUP: Group = Group {
         ),
         Entry::of(
             &shared::HISTORY,
-            "Examples:\n  NAME record history\n  NAME record history ID",
+            "Examples:\n  NAME record history\n  NAME record history nora@lind.example",
             &["record"],
             history,
         ),
@@ -95,11 +109,20 @@ pub(crate) const GROUP: Group = Group {
 const RECORD: &str = "record";
 const VERSION: &str = "version";
 
+/// The kind can stand behind a condition, so an option takes only one.
+fn one_condition_each(options: Vec<Arg>) -> Vec<Arg> {
+    let options = options.into_iter().map(|option| match option.get_id() {
+        conditions if conditions == "where" => option.num_args(1),
+        _ => option,
+    });
+    options.collect()
+}
+
 /// A terminal edits one record, so its ID stands before its fields.
 fn one_or_many(options: Vec<Arg>) -> Vec<Arg> {
     let record = Arg::new(RECORD)
         .value_name("ID")
-        .help("Its ID, or - for JSON");
+        .help("Its ID, name or address, or - for JSON");
     let version = Arg::new(VERSION)
         .long(VERSION)
         .value_name("NUMBER")
@@ -262,6 +285,19 @@ fn records(answer: &Value) -> &[Value] {
     answer["records"].as_array().map_or(&[], Vec::as_slice)
 }
 
+/// What somebody asked a list for, as they have to write it again to go on.
+fn asked(answer: &Value) -> String {
+    let conditions = answer["conditions"].as_array().into_iter().flatten();
+    let conditions = conditions.map(|one| ("where", one));
+    let all = [("search", &answer["search"]), ("sort", &answer["sort"])];
+    let all = all.into_iter().chain(conditions);
+    let written = all.filter_map(|(name, value)| {
+        let value = quoted(value.as_str()?);
+        Some(format!(" --{name} {value}"))
+    });
+    written.collect()
+}
+
 fn listed(answer: &Value, here: &Here) -> Text {
     let kind = text(&answer["kind"]);
     let records = records(answer);
@@ -286,10 +322,16 @@ fn listed(answer: &Value, here: &Here) -> Text {
         })
         .collect();
     let list = title.rows(&rows);
+    let asked = asked(answer);
     match answer["cursor"].as_str() {
         Some(cursor) => {
             let trash = if trash { " --trash" } else { "" };
-            list.next(&here.command(&format!("record list {kind}{trash} --cursor {cursor}")))
+            let command = format!("record list {kind}{trash}{asked} --cursor {cursor}");
+            list.next(&here.command(&command))
+        }
+        // Nothing fits, which does not mean that somebody is missing.
+        None if rows.is_empty() && !asked.is_empty() => {
+            list.next(&here.command(&format!("record list {kind}")))
         }
         None if trash && rows.is_empty() => list,
         None if trash => list.next(&here.command("record restore ID")),
@@ -694,6 +736,31 @@ mod tests {
 
     fn rendered(text: fn(&Value, &Here) -> Text, answer: &Value) -> String {
         text(answer, &Here::named("snowblocks")).render(false)
+    }
+
+    #[test]
+    fn a_list_goes_on_with_the_same_question() {
+        let mut answer = json!({
+            "workspace": { "name": "North" }, "kind": "contact", "trash": false, "count": 60,
+            "search": "berg", "sort": "created_at desc", "conditions": ["owner is not o'hara"],
+            "records": [{ "id": "c1", "name": "Nora Berg" }], "cursor": "abc",
+        });
+        let next = |answer: &Value| {
+            let text = rendered(listed, answer);
+            let (_, next) = text.split_once("Next: ").unwrap();
+            // A long command goes on in the next line.
+            next.replace(" \\\n", " ")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        assert_eq!(
+            next(&answer),
+            r"snowblocks record list contact --search berg --sort 'created_at desc' --where 'owner is not o'\''hara' --cursor abc"
+        );
+        answer["records"] = json!([]);
+        answer["cursor"] = Value::Null;
+        assert_eq!(next(&answer), "snowblocks record list contact");
     }
 
     #[test]

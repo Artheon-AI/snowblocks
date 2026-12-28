@@ -60,7 +60,8 @@ pub const WITHOUT: &[(&str, &str)] = &[
     ),
     (
         "findSimilar",
-        "`record add` asks it about what it added, so nobody has to think of it.",
+        "`record add` asks it about what it added, and `record show` and others find a record by its \
+         name with it, so nobody has to think of it.",
     ),
     (
         "loadPicture",

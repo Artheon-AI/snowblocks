@@ -8,7 +8,7 @@ use crate::database_tests::{Business, Person};
 use crate::platform::Database;
 
 /// Whoever types signed in from there.
-async fn in_a_terminal(db: &Database, who: &Person) {
+pub(super) async fn in_a_terminal(db: &Database, who: &Person) {
     sqlx::query!(
         "UPDATE sessions SET kind = 'terminal' WHERE account_id = $1 AND kind = 'browser'",
         who.account

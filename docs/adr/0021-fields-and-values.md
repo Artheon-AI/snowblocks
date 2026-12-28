@@ -4,7 +4,7 @@ Date: 2026-12-27. Status: accepted.
 
 ## Context
 
-[ADR 14](0014-groundwork-of-native-blocks.md) keeps our fields in columns and the fields that a team adds in one JSON column. Tables, filters, forms, imports, the history and agents all have to know what a field is, whichever of the two it is. Filters, other orders and forms are not built yet.
+[ADR 14](0014-groundwork-of-native-blocks.md) keeps our fields in columns and the fields that a team adds in one JSON column. Tables, filters, forms, imports, the history and agents all have to know what a field is, whichever of the two it is. Forms are not built yet.
 
 ## Decision
 

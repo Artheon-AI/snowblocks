@@ -155,7 +155,14 @@ So the engine has a second part for them, in [records](../apps/web/src/sync/reco
 - The page asks for news once it has its first record. The news name records, and the page reads those that somebody looks at. After an import it hears only which kinds changed, and reads no more than that either.
 - All of it belongs to one membership and is in its [work](../apps/web/src/sync/work.ts), so it goes when the access ends. A device keeps none of it.
 
-Filters, the search and other orders follow.
+- A list can have an order, conditions and a search, on the page, in a terminal and through an agent. [query.rs](../apps/server/src/records/query.rs) builds the statement from the descriptions of the fields, so a field of a team needs nothing of its own. [condition.rs](../crates/actions/src/record/condition.rs) reads a condition that somebody wrote.
+- An answer says under `depends_on` which kinds of records decide what is in the list, and the page runs it again only after one of those changed.
+
+What it does not do yet:
+
+- Another name of a person does not run a list again that is sorted by them. Neither does midnight, for a condition such as "in the last 30 days". The next change or a reload does.
+- `contains` reads the whole text of every record in a field that the search does not look in. With 20,000 descriptions of 220 characters that took 17 to 29 ms. With 5,000 characters each we expect more than a second, and a statement ends after four.
+- `contains` with accents in the domain of an email address compares the domain as somebody typed it.
 
 **Later, a copy on the device** of what stays small enough, such as contacts, companies and deals. Lists then open at once, also on a bad connection. Leads, messages and timelines stay with the server, except for what was opened. Measure with the real CRM before building it.
 

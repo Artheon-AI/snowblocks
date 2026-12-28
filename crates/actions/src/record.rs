@@ -4,6 +4,8 @@
 //! The API saves a field only if it still says what someone saw. So a change reads the record
 //! first, and `version` lets it be decided from what was read before.
 mod changes;
+mod condition;
+mod find;
 mod names;
 mod page;
 mod trash;
@@ -13,6 +15,7 @@ use std::collections::BTreeSet;
 use serde_json::{Value, json};
 
 use self::changes::{replaced, without_made};
+use self::condition::Condition;
 use self::names::{Names, all};
 use crate::action::{Action, Argument, Effect, Group, Kind, Need, Refusal, Run};
 use crate::outcome::{Outcome, Problem};
@@ -57,8 +60,29 @@ const CURSOR: Argument = Argument::text("cursor", "CURSOR", "From the last answe
 pub const LIST: Action = Action {
     name: "list",
     about: "Lists the records of one kind by name, 50 at a time, then a cursor.",
-    more: "",
-    arguments: &[KIND, Argument::flag("trash", "The trash instead"), CURSOR],
+    more: "{record fields} has the operators for where.",
+    arguments: &[
+        KIND,
+        Argument::text(
+            "search",
+            "WORDS",
+            "In names, addresses, phones, websites and the company",
+        ),
+        Argument::new(
+            "where",
+            "CONDITION",
+            Kind::Texts,
+            "All have to fit. FIELD OPERATOR VALUE, such as owner is not nora (also those with \
+             none), location contains oslo, phones is empty, created_at in the last 30 days",
+        ),
+        Argument::text("sort", "FIELD", "Such as created_at desc"),
+        Argument::flag("trash", "The trash instead"),
+        Argument::text(
+            "cursor",
+            "CURSOR",
+            "From the last answer, with the same question",
+        ),
+    ],
     in_workspace: true,
     operations: &["listRecords"],
     effect: Effect::Reads,
@@ -71,9 +95,12 @@ pub const SHOW: Action = Action {
     name: "show",
     about: "Shows one record with its version.",
     more: "",
-    arguments: &[
-        Argument::text("record", "ID", "Its ID, or the link of its page").needed(Need::Required),
-    ],
+    arguments: &[Argument::text(
+        "record",
+        "ID",
+        "Its ID, link, name, email address, domain or number",
+    )
+    .needed(Need::Required)],
     in_workspace: true,
     operations: &["readRecords"],
     effect: Effect::Reads,
@@ -115,7 +142,7 @@ pub const EDIT: Action = Action {
         "records",
         "FIELD=VALUE",
         Kind::Records(&[
-            Argument::text("id", "ID", "Its ID").needed(Need::Required),
+            Argument::text("id", "ID", "Its ID, name or address").needed(Need::Required),
             Argument::new("version", "NUMBER", Kind::Number, "The one you read"),
             Argument::new(
                 "set",
@@ -209,7 +236,11 @@ pub const HISTORY: Action = Action {
     more: "The newest first, 25 at a time, then a cursor. What an agent did in one go has one \
            run. A company has what happened to its contacts as well.",
     arguments: &[
-        Argument::text("record", "ID", "Of a record or run. Else all changes"),
+        Argument::text(
+            "record",
+            "ID",
+            "Of a record or run, or its name. Else all changes",
+        ),
         CURSOR,
     ],
     in_workspace: true,
@@ -237,32 +268,70 @@ async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
     let kind = work.text("kind").unwrap_or_default();
     let trash = work.given("trash") == &json!(true);
-    let input = json!({
-        "workspace": place.context, "kind": kind, "cursor": work.text("cursor"), "trash": trash,
-    });
-    let mut list = work.call("listRecords", input).await?;
     let mut names = Names::new(&place);
-    names.learn(&list);
     names.describe(work, kind).await?;
+    let mut input = asked(work, &mut names, kind).await?;
+    input["workspace"] = place.context.clone();
+    input["trash"] = trash.into();
+    let mut list = work.call("listRecords", input).await?;
+    names.learn(&list);
     let records = all(&list["records"]).iter();
     let records: Vec<_> = records.map(|one| without_made(&names, one)).collect();
     Ok(json!({
         "workspace": place.shown,
         "kind": kind,
         "trash": trash,
+        "search": work.text("search"),
+        "conditions": work.texts("where"),
+        "sort": work.text("sort"),
         "count": list["count"],
         "records": records,
         "cursor": list["next"].take(),
     }))
 }
 
+/// Which records somebody asked for, as the API takes it. Nothing is sent if a part of it cannot be
+/// read, so that nobody takes a longer list for the answer.
+async fn asked(work: &mut Work<'_>, names: &mut Names<'_>, kind: &str) -> Result<Value, Outcome> {
+    let search = work.text("search");
+    let conditions = work.texts("where");
+    let too_many = |what: &str, most: usize| {
+        let message = format!("These are too many {what}.");
+        Problem::new("usage", message, format!("Give up to {most}."))
+    };
+    if conditions.len() > condition::MOST {
+        return Err(too_many("conditions", condition::MOST).into());
+    }
+    if search.is_some_and(|search| search.chars().count() > condition::LONGEST) {
+        return Err(too_many("letters to search for", condition::LONGEST).into());
+    }
+    let fields = names.listed(kind);
+    let mut read = Vec::new();
+    for given in conditions {
+        let Condition { field, is, value } = Condition::read(kind, &fields, given)?;
+        let value = names.value(work, &field, &value).await;
+        let mut value = value.map_err(|outcome| outcome.with("condition", given.into()))?;
+        // A link is another record with what somebody is there.
+        if value.is_object() {
+            value = value["id"].take();
+        }
+        read.push(json!({ "field": field["field"], "is": is, "value": value }));
+    }
+    let sort = work.text("sort");
+    let sort = sort.map(|given| condition::sort(kind, &fields, given));
+    Ok(json!({
+        "kind": kind, "cursor": work.text("cursor"), "search": search, "where": read,
+        "sort": sort.transpose()?,
+    }))
+}
+
 async fn show(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
     let given = work.text("record").unwrap_or_default();
-    let (id, kind) = page::meant(work, &place, given)?;
+    let (id, kind) = find::found(work, &place, given).await?;
     let found = read(work, &place, &[&id.into()], None).await?;
     let record = all(&found["records"]).first();
-    let record = record.filter(|one| kind.is_none_or(|kind| one["kind"] == kind));
+    let record = record.filter(|one| kind.is_none_or(|kind| one["kind"] == *kind));
     let record = record.ok_or_else(|| nowhere(work))?;
     let mut names = Names::new(&place);
     names.learn(&found);
@@ -293,7 +362,10 @@ fn nowhere(work: &Work<'_>) -> Problem {
 
 async fn history(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let place = work.workspace().await?;
-    let id = work.given("record");
+    let id = match work.text("record") {
+        Some(given) => find::found(work, &place, given).await?.0.into(),
+        None => Value::Null,
+    };
     let input = json!({
         "workspace": place.context, "id": id, "cursor": work.text("cursor"),
     });
@@ -312,12 +384,15 @@ async fn history(work: &mut Work<'_>) -> Result<Value, Outcome> {
     for kind in &kinds {
         names.describe(work, kind).await?;
     }
+    let mut own_kind = Value::Null;
     for entry in entries.as_array_mut().into_iter().flatten() {
         if entry["entry"] == "change" {
             entry["fields"] = replaced(&names, text(&entry["kind"]), &entry["fields"]);
             // Most entries are about the record that was asked for.
             let (kind, about) = (entry["kind"].take(), entry["record_id"].take());
-            if about != *id {
+            if about == id {
+                own_kind = kind;
+            } else {
                 entry["record"] = names.name_of(&about);
                 entry["record"]["kind"] = kind;
             }
@@ -336,7 +411,7 @@ async fn history(work: &mut Work<'_>) -> Result<Value, Outcome> {
     }
     Ok(json!({
         "workspace": place.shown,
-        "record": { "id": id },
+        "record": { "id": id, "kind": own_kind },
         "entries": entries,
         "cursor": told["next"].take(),
         "labels": kinds.iter().flat_map(|kind| all(&names.labels(kind)).to_vec()).collect::<Vec<_>>(),
@@ -357,11 +432,17 @@ async fn fields(work: &mut Work<'_>) -> Result<Value, Outcome> {
         let about = "The first word is the first name, and the rest is the last name";
         fields.insert(
             0,
-            json!({ "field": "name", "name": "Name", "type": "text", "about": about }),
+            json!({
+                "field": "name", "name": "Name", "type": "text", "about": about,
+                "operators": NAME_OPERATORS,
+            }),
         );
     }
     Ok(json!({ "workspace": place.shown, "kind": kind, "fields": fields }))
 }
+
+/// What the first and the last name together can be asked.
+const NAME_OPERATORS: &[&str] = &["contains", "empty", "filled"];
 
 /// A field with what somebody has to know who writes it.
 fn told(work: &Work<'_>, field: &Value) -> Value {

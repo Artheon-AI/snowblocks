@@ -69,6 +69,7 @@ async function open(opens: Peek["as"] = "side", first?: Peek) {
   );
   await Promise.all(["contact", "company"].map(records.learn));
   const views = createViews();
+  const passed: Place[] = [];
   function Page() {
     const [peek, show] = useState(first);
     const [headEnd, setHeadEnd] = useState<HTMLElement | null>(null);
@@ -76,7 +77,8 @@ async function open(opens: Peek["as"] = "side", first?: Peek) {
     const nav = {
       ...{ active: "tab", tables: {}, arrange: () => {} },
       tab: { id: "tab", step: "one", place: "crm-contacts", peek, back: [], forward: [] },
-      open(place: Place, { as }: { as?: Peek["as"] } = {}) {
+      open(place: Place, { as, isPassed }: { as?: Peek["as"]; isPassed?: boolean } = {}) {
+        if (isPassed) passed.push(place);
         show({ place, as: as ?? peek?.as ?? opens });
         return "tab";
       },
@@ -98,7 +100,7 @@ async function open(opens: Peek["as"] = "side", first?: Peek) {
   await page.viewport(1200, 700);
   await render(<Page />);
   await expect.element(page.getByText("Ada Holm")).toBeVisible();
-  return { saved, records };
+  return { saved, records, passed };
 }
 const grid = page.getByRole("grid");
 const beside = (name: string) => page.getByRole("complementary", { name });
@@ -119,6 +121,21 @@ it("opens a record beside the table, and it follows the keys there", async () =>
   // Closed, the arrows open nothing.
   await userEvent.keyboard("{ArrowDown}");
   expect(beside("Cy Lind").query()).toBeNull();
+});
+
+it("keeps the way back for each J, and passes the others while it is held down", async () => {
+  const { passed } = await open();
+  await page.getByText("Ada Holm").click();
+  await expect.element(page.getByText("1 of 3 in Contacts")).toBeVisible();
+  // The keyboard is in the record. In the table the keys only pass.
+  const next = page.getByRole("button", { name: "Next" }).element() as HTMLElement;
+  next.focus();
+  await userEvent.keyboard("j");
+  await expect.element(beside("Bea Holm")).toBeVisible();
+  expect(passed).toEqual([]);
+  next.dispatchEvent(new KeyboardEvent("keydown", { key: "j", repeat: true, bubbles: true }));
+  await expect.element(beside("Cy Lind")).toBeVisible();
+  expect(passed).toEqual([`record-contact-${people[2]!.id}`]);
 });
 
 it("shows the same record when the keyboard comes to the table", async () => {

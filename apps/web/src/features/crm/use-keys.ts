@@ -26,7 +26,7 @@ export function useUndoKey(undo: (() => void) | undefined) {
 
 /** Letters that do something on a page of the CRM, while nobody types and no window is open. */
 export function useKeys(
-  acts: Record<string, (() => void) | undefined>,
+  acts: Record<string, ((isHeld: boolean) => void) | undefined>,
   /** They are about the record in the peek, which can be a window itself. */
   isInPeek = false,
 ) {
@@ -36,7 +36,7 @@ export function useKeys(
       event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing;
     if (!act || isTaken || isElsewhere(event, isInPeek)) return;
     event.preventDefault();
-    act();
+    act(event.repeat);
   });
 }
 

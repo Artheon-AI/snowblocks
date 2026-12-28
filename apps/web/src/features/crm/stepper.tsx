@@ -71,12 +71,16 @@ function In({
   useEffect(() => {
     if (at >= 0 || !isAll) void list.reach(at < 0 ? ids.length : at);
   }, [list, ids, at, isAll]);
-  const step = (to: number) => () => {
+  /** Whoever holds the key down only passes the ones on the way. */
+  function step(to: number, isHeld = false) {
     const next = ids[at + to];
-    if (at >= 0 && next) open(kind, next, { as, isPassed: isInPeek });
-  };
+    if (at >= 0 && next) open(kind, next, { as, isPassed: isHeld });
+  }
   const isThere = at >= 0 && !isSilent;
-  useKeys(isThere ? { j: step(1), k: step(-1) } : {}, isInPeek);
+  useKeys(
+    isThere ? { j: (isHeld) => step(1, isHeld), k: (isHeld) => step(-1, isHeld) } : {},
+    isInPeek,
+  );
   if (at < 0) return isAll ? otherwise : null;
   if (count === undefined || count < 2) return null;
   return (
@@ -85,10 +89,10 @@ function In({
         {(at + 1).toLocaleString("en")} of {count.toLocaleString("en")} in{" "}
         {company ? <NameOf id={company} /> : recordKinds[kind].many}
       </span>
-      <Step label="Previous" letter="K" disabled={at === 0} onClick={step(-1)}>
+      <Step label="Previous" letter="K" disabled={at === 0} onClick={() => step(-1)}>
         <ChevronUp aria-hidden />
       </Step>
-      <Step label="Next" letter="J" disabled={at >= ids.length - 1} onClick={step(1)}>
+      <Step label="Next" letter="J" disabled={at >= ids.length - 1} onClick={() => step(1)}>
         <ChevronDown aria-hidden />
       </Step>
     </div>

@@ -2548,6 +2548,11 @@ export interface components {
             /** @description Whether they are no member any more. */
             left: boolean;
         };
+        RecordPoint: {
+            mark: string;
+            /** Format: int64 */
+            revision: number;
+        };
         RecordProblem: {
             /** @description The place of the record in the save, from 0. */
             at: number;
@@ -2718,11 +2723,16 @@ export interface components {
              */
             revision?: number | null;
         };
-        /** @description The revision of what a client has. */
+        /** @description Up to which revision a client heard of every change. */
         SeenRecords: {
             mark: string;
             /** Format: int64 */
             revision: number;
+            /**
+             * @description The later revisions of which it has an answer to a read or a save. A copy of the database
+             *     can be from in between.
+             */
+            seen?: components["schemas"]["RecordPoint"][];
         };
         Session: {
             created_at: string;

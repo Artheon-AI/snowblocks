@@ -10,6 +10,8 @@ export type News = Schemas["RecordNews"];
 export type Change = Schemas["HistoryEntry"];
 /** A revision, and the mark that it has in its history. Another history has another mark there. */
 export type RecordPoint = { revision: number; mark: string };
+/** Up to where the page heard of every change, and the later points that answers were from. */
+export type Relied = RecordPoint & { seen: RecordPoint[] };
 
 /** What a cell shows of a record, and what an edit there changes. */
 export type Column = {
@@ -36,7 +38,10 @@ export type Problem =
   /** The database went back to a copy before it was saved. */
   | "restored";
 
-type Saved = { version: number } | { problem: Problem; has?: RecordName | undefined };
+/** Without a point if nothing changed. */
+type Saved =
+  | ({ version: number } & Partial<RecordPoint>)
+  | { problem: Problem; has?: RecordName | undefined };
 /** `linked` are the records that those link to. */
 export type Records = RecordPoint & { records: RecordData[]; linked: RecordData[] };
 /** What the engine asks the server for. Nothing comes back when it did not answer. */

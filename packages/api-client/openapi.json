@@ -10069,6 +10069,23 @@
         ],
         "description": "Somebody whom a record names by the ID of their account."
       },
+      "RecordPoint": {
+        "type": "object",
+        "required": [
+          "revision",
+          "mark"
+        ],
+        "properties": {
+          "mark": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
       "RecordProblem": {
         "type": "object",
         "required": [
@@ -10604,7 +10621,7 @@
       },
       "SeenRecords": {
         "type": "object",
-        "description": "The revision of what a client has.",
+        "description": "Up to which revision a client heard of every change.",
         "required": [
           "revision",
           "mark"
@@ -10616,6 +10633,14 @@
           "revision": {
             "type": "integer",
             "format": "int64"
+          },
+          "seen": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordPoint"
+            },
+            "description": "The later revisions of which it has an answer to a read or a save. A copy of the database\ncan be from in between.",
+            "maxItems": 50
           }
         },
         "additionalProperties": false

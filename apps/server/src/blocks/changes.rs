@@ -217,7 +217,7 @@ pub(crate) async fn changes(
         MOST_CHANGES + 1,
         MOST_POSITIONS,
         records.map(|seen| seen.revision),
-        records.map(|seen| seen.mark.as_str()),
+        records.map(records::Seen::points),
         &records::names(kinds),
     )
     .fetch_all(db.pool()?)

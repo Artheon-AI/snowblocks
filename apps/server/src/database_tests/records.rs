@@ -586,7 +586,16 @@ async fn whoever_waits_hears_which_records_changed() {
         assert_eq!(back["records"]["known"], false, "{revision}");
         assert_eq!(back["records"]["changed"], json!([]));
         assert_eq!(at(&back["records"]), at(news));
+        // The same if only something that came since is from another history.
+        let mut point = at(&empty);
+        point["seen"] = json!([at(news), { "revision": revision, "mark": mark }]);
+        assert_eq!(follow(point, true).await["records"]["known"], false);
     }
+    let mut point = at(&empty);
+    point["seen"] = json!([at(news)]);
+    let known = follow(point, true).await;
+    assert_eq!(known["records"]["known"], true);
+    assert_eq!(known["records"]["changed"], news["changed"]);
 
     let two_hundred = |more: usize| {
         let add = json!({ "kind": "contact", "add": { "first_name": "Mo" } });

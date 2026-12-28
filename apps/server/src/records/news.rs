@@ -1,16 +1,56 @@
 //! What the request that waits for changes says about records. It names them and never says what is
 //! in them. `record_news` in the migration makes the answer.
-use serde::{Deserialize, Serialize};
+use serde::de::Error;
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Value, json};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-/// The revision of what a client has.
+use crate::platform::valid_operation;
+
+const MOST_POINTS: usize = 50;
+
+/// Up to which revision a client heard of every change.
 #[derive(Deserialize, ToSchema)]
 #[schema(as = SeenRecords)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Seen {
     pub(crate) revision: i64,
     pub(crate) mark: String,
+    /// The later revisions of which it has an answer to a read or a save. A copy of the database
+    /// can be from in between.
+    #[serde(default, deserialize_with = "few")]
+    #[schema(max_items = 50)]
+    seen: Vec<Point>,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[schema(as = RecordPoint)]
+#[serde(deny_unknown_fields)]
+struct Point {
+    revision: i64,
+    mark: String,
+}
+
+fn few<'de, D: Deserializer<'de>>(value: D) -> Result<Vec<Point>, D::Error> {
+    let seen = Vec::deserialize(value)?;
+    let fits = seen.len() <= MOST_POINTS;
+    fits.then_some(seen)
+        .ok_or_else(|| D::Error::custom("too many points"))
+}
+
+impl Seen {
+    /// All of these points, for `record_news`. PostgreSQL cannot read every string, and one that
+    /// is no mark is in no history.
+    pub(crate) fn points(&self) -> Value {
+        let first = (self.revision, &self.mark);
+        let others = self.seen.iter().map(|point| (point.revision, &point.mark));
+        let all = [first].into_iter().chain(others).map(|(revision, mark)| {
+            let mark = valid_operation(mark).then_some(mark);
+            json!({ "revision": revision, "mark": mark })
+        });
+        all.collect()
+    }
 }
 
 /// What changed since that revision.

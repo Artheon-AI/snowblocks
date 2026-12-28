@@ -2,7 +2,7 @@ import { createEdits, type At } from "./edits";
 import { createList, type List } from "./list";
 import { createStore } from "./store";
 import { createTold } from "./told";
-import type { Kind, News, Query, RecordPoint, Requests } from "./types";
+import type { Kind, News, Query, Relied, Requests } from "./types";
 
 /**
  * The records of one membership, as far as this page has them, with what its person did to them.
@@ -87,9 +87,8 @@ export function createRecords(
     /** What the page says that it knows when it asks for news. */
     point: store.point,
     /** The server answered this membership, with what changed since `asked` if that was said. */
-    hear(asked: RecordPoint | undefined, news: News | undefined) {
-      if (asked && news && asked === store.point()) {
-        store.hear(asked, news);
+    hear(asked: Relied | undefined, news: News | undefined) {
+      if (asked && news && store.hear(asked, news)) {
         const kinds = [...news.changed.map((r) => r.kind), ...news.many];
         if (news.known) lists.forEach((list) => list.hear(kinds));
         else {

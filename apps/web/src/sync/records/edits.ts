@@ -142,6 +142,8 @@ export function createEdits({
       if (!edits.some((e) => e.id === id)) return undefined;
       if (!answer) return "unknown";
       if ("version" in answer) {
+        const { revision, mark } = answer;
+        if (revision && mark) store.rely({ revision, mark });
         const isRead = (store.get(at.id)?.version ?? 0) >= answer.version;
         if (!isRead) answered = [...answered, { at, fields: fields!, version: answer.version }];
         update((all) => all.filter((e) => e.id !== id));

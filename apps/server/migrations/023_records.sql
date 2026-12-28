@@ -306,8 +306,8 @@ RETURNS TABLE (workspace_id uuid, revision bigint, mark text) LANGUAGE sql STABL
 $$;
 
 -- What changed since a revision. It names up to 200 records, or the kinds of which there are many.
--- An unknown mark means that the database went back to a copy.
-CREATE FUNCTION record_news(workspace uuid, since bigint, known_by text, kinds text[])
+-- Every point in `seen` has to be in this history, or the database went back to a copy.
+CREATE FUNCTION record_news(workspace uuid, since bigint, seen jsonb, kinds text[])
 RETURNS TABLE (revision bigint, mark text, known boolean, changed jsonb, many text[])
 LANGUAGE sql STABLE AS $$
     SELECT now.revision, record_mark(workspace, now.revision), past.known,
@@ -318,8 +318,8 @@ LANGUAGE sql STABLE AS $$
         ) ELSE '{}' END
     FROM (SELECT coalesce((SELECT r.revision FROM record_revisions r
         WHERE r.workspace_id = workspace), 0) AS revision) now
-    CROSS JOIN LATERAL (SELECT coalesce(record_mark(workspace, since) = known_by, false)
-        AS known) past
+    CROSS JOIN LATERAL (SELECT bool_and(coalesce(record_mark(workspace, s.revision) = s.mark, false))
+        AS known FROM jsonb_to_recordset(seen) AS s (revision bigint, mark text)) past
     CROSS JOIN LATERAL (SELECT count(*) AS count, coalesce(jsonb_agg(DISTINCT
             jsonb_build_object('kind', c.kind, 'id', c.record_id)), '[]') AS records
         FROM (SELECT kind, record_id FROM changed_records WHERE workspace_id = workspace

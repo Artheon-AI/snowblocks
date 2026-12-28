@@ -1,4 +1,4 @@
-import type { News, RecordData, RecordPoint, Records } from "./types";
+import type { News, RecordData, RecordPoint, Records, Relied } from "./types";
 
 type Held = {
   /** Missing once a read left it out. */
@@ -11,6 +11,8 @@ type Held = {
 const BATCH = 100;
 /** So many requests for records wait at a time. Whoever scrolls on needs the later ones more. */
 const LANES = 2;
+/** The server takes so many points at once. */
+const POINTS = 50;
 /** The next attempt after one that did not help, by how many there were. */
 export const retryAfter = (failures: number) => Math.min(10_000, 500 * 2 ** (failures - 1));
 
@@ -40,6 +42,11 @@ export function createStore({
   let again = new Set<string>();
   /** Up to where the page heard of every change. */
   let point: RecordPoint | undefined;
+  /**
+   * What answers were from that came since. A copy of the database can be from after `point` and
+   * from before one of these, and then something that the page shows was never there.
+   */
+  let seen: RecordPoint[] = [];
   /** Counts the histories. A database that goes back to a copy starts another. */
   let history = 0;
 
@@ -58,16 +65,22 @@ export function createStore({
     return known.at < news;
   }
 
+  /** The page has something from this revision, so it has to hear when that is gone. */
+  function rely({ revision, mark }: RecordPoint) {
+    if (!point) {
+      point = { revision, mark };
+      first();
+    } else if (![point, ...seen].some((known) => known.mark === mark))
+      seen = [...seen, { revision, mark }].slice(-POINTS);
+  }
+
   /**
    * The only place where a record comes in. Answers can arrive in another order than they were
    * made in. Of two versions the higher one counts. Without a record there is no version, so
    * the later revision counts.
    */
   function take({ revision, mark, records, linked }: Records, asked: string[] = []) {
-    if (!point) {
-      point = { revision, mark };
-      first();
-    }
+    rely({ revision, mark });
     const found = new Map([...linked, ...records].map((record) => [record.id, record]));
     for (const id of new Set([...asked, ...found.keys()])) {
       const [now, before] = [found.get(id), held.get(id)];
@@ -128,6 +141,7 @@ export function createStore({
     /** Whether what is known of it is all that the server told of. */
     isCurrent: (id: string) => !isOld(id) && !loading.has(id),
     take,
+    rely,
     load,
     /** Read it once more, because it was just saved. */
     reread(id: string) {
@@ -142,19 +156,23 @@ export function createStore({
     },
     history: () => history,
     /** What the page tells the server that it knows. Nothing before the first record. */
-    point: () => point,
+    point: (): Relied | undefined => point && { ...point, seen },
     /**
      * Take in what changed since `asked`. Only records in sight are read again. The others wait
-     * until somebody looks at them.
+     * until somebody looks at them. Gives false if the page moved on since it asked.
      */
-    hear(asked: RecordPoint, news: News) {
-      // The page moved to another history since it asked.
-      if (asked !== point) return;
+    hear(asked: Relied, news: News) {
+      if (asked.mark !== point?.mark) return false;
       point = { revision: news.revision, mark: news.mark };
+      // Something in between can repeat an older answer, which knows nothing of the later ones.
+      const checked = asked.seen.filter(({ revision }) => revision <= news.revision);
+      const known = [point, ...checked].map(({ mark }) => mark);
+      seen = news.known ? seen.filter(({ mark }) => !known.includes(mark)) : [];
       if (news.known) {
         for (const { id } of news.changed) heard.set(id, news.revision);
         for (const kind of news.many) many.set(kind, news.revision);
-        return load();
+        load();
+        return true;
       }
       // Versions of another history say nothing about those here.
       history++;
@@ -163,6 +181,7 @@ export function createStore({
       [again, loading] = [new Set(), new Set()];
       ids.forEach(changed);
       load();
+      return true;
     },
   };
 }

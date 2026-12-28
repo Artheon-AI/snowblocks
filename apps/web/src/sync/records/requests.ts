@@ -66,7 +66,10 @@ export function requestsOf(
           ...options(15_000),
           body: { workspace, operation_id, records: [{ kind, id, edit }] },
         });
-        if (answer.data) return { version: answer.data.records[0]!.version };
+        if (answer.data) {
+          const { records, revision, mark } = answer.data;
+          return { version: records[0]!.version, ...(revision && mark && { revision, mark }) };
+        }
         const problem = knownRefusal(answer);
         if (!problem) return undefined;
         const first =

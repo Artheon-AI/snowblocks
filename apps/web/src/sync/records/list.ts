@@ -95,9 +95,11 @@ export function createList(
   }
   async function rest(known: { ids: string[]; count: number; next: string | undefined }) {
     if (!known.next) return known;
+    const began = store.history();
     const more = await requests.ids(query, known.next);
     // A record that moved meanwhile can be in both.
-    if (!more) return undefined;
+    if (!more || began !== store.history()) return undefined;
+    store.rely(more);
     const ids = [...new Set([...known.ids, ...more.ids])];
     const next = more.next ?? undefined;
     // The count is from another moment. Once every ID is here they say it themselves.

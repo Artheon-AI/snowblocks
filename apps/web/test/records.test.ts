@@ -37,7 +37,9 @@ const wait = async (ms: number) => {
 function page(count = 3) {
   let revision = 1;
   let life = "first";
-  const mark = (at = revision) => `${life} ${String(at)}`;
+  /** The last revision that the copy has too. */
+  let shared = 0;
+  const mark = (at = revision) => `${at > shared ? life : "first"} ${String(at)}`;
   let saved = new Map<string, RecordData & Contact>();
   let history = new Map<string, Change[]>();
   const named = (record: Contact) => `${record.first_name ?? ""} ${record.last_name ?? ""}`.trim();
@@ -61,7 +63,7 @@ function page(count = 3) {
   const asked: { list: number; ids: number; read: string[][]; save: string[]; history: number } = {
     ...{ list: 0, ids: 0, read: [], save: [], history: 0 },
   };
-  const done = new Map<string, { version: number }>();
+  const done = new Map<string, { version: number; revision: number; mark: string }>();
   let offline = false;
   let deaf = false;
   /** While it is set, answers to reads wait here. They say what was so when they were asked. */
@@ -99,7 +101,7 @@ function page(count = 3) {
       ...{ person: { name: who.person, username: who.person }, agent: who.agent, fields: edit },
     } as Change;
     history.set(id, [entry, ...(history.get(id) ?? [])]);
-    return { version };
+    return { version, revision, mark: mark() };
   }
   const requests: Requests = {
     list: (_, cursor) => {
@@ -164,24 +166,26 @@ function page(count = 3) {
       history.set(id, [entry, ...(history.get(id) ?? [])]);
     },
     saved: (id: string) => saved.get(id),
-    /** The answer to the request that follows changes. */
-    async news(many = false) {
+    /** The answer to the request that follows changes, or an earlier one again. */
+    async news(many = false, earlier?: News) {
       const point = records.point()!;
+      if (earlier) return void records.hear(point, earlier);
       const changed = [...history].flatMap(([id, entries]) =>
         entries.some((e) => e.revision > point.revision) ? [{ kind: "contact", id }] : [],
       );
-      const known = point.mark === mark(point.revision);
+      const known = [point, ...point.seen].every((one) => one.mark === mark(one.revision));
       const news: News = {
         ...{ revision, mark: mark(), known },
         ...{ changed: many ? [] : changed, many: many ? ["contact"] : [] },
       };
       records.hear(point, news);
       await settled();
+      return news;
     },
     copy: () => ({ revision, saved: new Map(saved), history: new Map(history), life }),
     restore(copy: { revision: number; saved: typeof saved; history: typeof history }) {
       ({ revision, saved, history } = copy);
-      revision++;
+      shared = revision++;
       life = "second";
       done.clear();
     },
@@ -482,6 +486,31 @@ test("a restored database starts anew, and unsaved text stays with its person", 
   await settled();
   expect(p.saved("id-1")!.main_email).toBe("bea@new.example");
 });
+
+test.each(["read", "saved"])(
+  "a copy from after the last news shows, whatever the page %s since",
+  async (did) => {
+    const p = page();
+    await p.open();
+    p.records.show(["id-0"]);
+    const earlier = await p.news();
+    p.other("id-1", "name", "Bea Berg");
+    const copy = p.copy();
+    // Then only the save itself is answered, and not the read after it.
+    if (did === "saved") p.hold();
+    await p.edit("id-0", "name", "Ada Gone");
+    expect(p.records.cell(p.at("id-0")).text).toBe("Ada Gone");
+    await p.news(false, earlier);
+    p.restore(copy);
+    // The other history gets as far as the first one was.
+    p.other("id-0", "name", "Ada Berg");
+    await p.news();
+    if (did === "saved") await p.release();
+    await wait(0);
+    expect(p.heard.restored).toBe(1);
+    expect(p.records.cell(p.at("id-0")).text).toBe("Ada Berg");
+  },
+);
 
 test("an answer from before a restore changes nothing after it", async () => {
   const p = page();

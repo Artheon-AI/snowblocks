@@ -20,6 +20,7 @@ use crate::ours::Ours;
 
 mod agents;
 mod blocks;
+pub(crate) mod large;
 pub(crate) mod people;
 mod records;
 
@@ -52,12 +53,7 @@ pub(crate) async fn run(app: &App<'_>, ours: &Ours) -> Result<Outcome, Problem> 
         Found::Unusable(Outcome::Wrong(problem)) => return Err(problem),
         Found::Unusable(outcome) => return Ok(outcome),
     };
-    let mut seed = Seed {
-        app,
-        ours,
-        instance_id,
-        places: BTreeMap::new(),
-    };
+    let mut seed = Seed::new(app, ours, instance_id);
     Ok(match seed.fill().await {
         Ok(()) => match ours.checkout.remember_seed(&seed.instance_id) {
             Ok(()) => {
@@ -84,7 +80,16 @@ struct Seed<'a> {
     places: BTreeMap<(&'static str, &'static str), Workspace>,
 }
 
-impl Seed<'_> {
+impl<'a> Seed<'a> {
+    const fn new(app: &'a App<'a>, ours: &'a Ours, instance_id: String) -> Self {
+        Self {
+            app,
+            ours,
+            instance_id,
+            places: BTreeMap::new(),
+        }
+    }
+
     /// The parts, in the order they need each other.
     async fn fill(&mut self) -> Result<(), Outcome> {
         people::fill(self).await?;

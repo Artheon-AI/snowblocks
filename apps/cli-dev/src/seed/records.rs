@@ -89,7 +89,7 @@ pub(super) async fn fill(seed: &Seed<'_>, agent: &Agent) -> Result<(), Outcome> 
     save(seed, "oscar", OATFIELD, known).await
 }
 
-fn record(kind: &str, id: Option<&str>, fields: &Value) -> SaveRecord {
+pub(super) fn record(kind: &str, id: Option<&str>, fields: &Value) -> SaveRecord {
     SaveRecord {
         kind: kind.to_owned(),
         id: id.map(str::to_owned),

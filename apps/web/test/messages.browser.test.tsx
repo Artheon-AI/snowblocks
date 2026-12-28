@@ -10,6 +10,7 @@ import { kinds } from "@/features/crm/kinds";
 import { useUndoKey } from "@/features/crm/use-keys";
 import { Messages, useUndoLast } from "@/features/records/messages";
 import { RecordsProvider } from "@/features/records/source";
+import { useShortcuts } from "@/features/shell/use-shortcuts";
 import { createRecords } from "@/sync/records/records";
 import type { Field, Undone } from "@/sync/records/types";
 import "@/styles/globals.css";
@@ -24,8 +25,14 @@ const [ada, other] = [
   { kind: "contact", id: "other", version: 1, name: "Other Ida" },
 ];
 const point = { revision: 1, mark: "one" };
+let searches = 0;
+const nothing = () => {};
+const search = () => {
+  searches++;
+};
 const Keys = () => {
   useUndoKey(useUndoLast());
+  useShortcuts({ off: false, search, settings: nothing, step: nothing, home: nothing });
   return <input aria-label="A field" />;
 };
 
@@ -101,6 +108,16 @@ it("takes back the last thing with the keyboard, but not while somebody types", 
   await says("Took back the location of Ada Holm");
   await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
   await says("Nothing to undo here");
+});
+
+it("hears the keys however many messages there are", async () => {
+  const records = await open();
+  for (let i = 0; i < 5; i++) records.delete(ada!);
+  await expect.poll(() => document.querySelector("[role=dialog][inert]")).not.toBeNull();
+  await userEvent.keyboard("{Control>}k{/Control}");
+  expect(searches).toBe(1);
+  await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
+  await says("Ada Holm is back");
 });
 
 it("never says that something went back while its values stayed", async () => {

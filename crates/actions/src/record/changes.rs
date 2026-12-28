@@ -15,6 +15,8 @@ const MOST: usize = 500;
 const PART: usize = 100;
 /// So many new records come back whole. Of more there is only what tells them apart.
 const WHOLE: usize = 20;
+/// So many of those that go are named before somebody confirms it.
+pub(super) const MOST_NAMED: usize = 5;
 
 /// Say which record a problem is about, where there are several.
 fn about(outcome: Outcome, at: usize, given: &[Value]) -> Outcome {
@@ -65,7 +67,14 @@ pub(super) async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
         let input = json!({ "workspace": place.context, "ids": ids });
         let found = work.call("findSimilar", input).await.unwrap_or_default();
         for one in all(&found["similar"]) {
-            let who = |one: &Value| json!({ "id": one["id"], "name": one["name"], "because": one["because"] });
+            let who = |one: &Value| {
+                let mut who =
+                    json!({ "id": one["id"], "name": one["name"], "because": one["because"] });
+                if let since @ Value::String(_) = &one["trashed_at"] {
+                    who["trashed_at"] = since.clone();
+                }
+                who
+            };
             let records = all(&one["records"]).iter().map(who).collect();
             similar.insert(text(&one["id"]).to_owned(), records);
         }
@@ -216,38 +225,65 @@ pub(super) async fn edit(work: &mut Work<'_>) -> Result<Value, Outcome> {
     Ok(json!({ "workspace": place.shown, "records": saved, "labels": labels }))
 }
 
-pub(super) async fn remove(work: &mut Work<'_>) -> Result<Value, Outcome> {
+/// The IDs that were given, each once.
+pub(super) fn given_ids<'a>(work: &Work<'a>) -> Result<Vec<&'a Value>, Problem> {
     let mut seen = HashSet::new();
     let ids = records(work)?.iter();
-    let ids: Vec<_> = ids.filter(|id| seen.insert(text(id))).collect();
+    Ok(ids.filter(|id| seen.insert(text(id))).collect())
+}
+
+impl Names<'_> {
+    /// The kind and the name of each of these, which all have to be there.
+    pub(super) async fn read(
+        &mut self,
+        work: &mut Work<'_>,
+        ids: &[&Value],
+    ) -> Result<Vec<Value>, Outcome> {
+        for ids in ids.chunks(PART) {
+            self.learn(&read(work, self.place, ids, None).await?);
+        }
+        let mut named = Vec::new();
+        for id in ids {
+            let record = self.record_of(id).ok_or_else(|| {
+                let problem = nowhere(work);
+                if ids.len() < 2 {
+                    problem
+                } else {
+                    problem.with("id", (*id).clone())
+                }
+            })?;
+            named.push(
+                json!({ "kind": record["kind"], "id": record["id"], "name": record["name"] }),
+            );
+        }
+        Ok(named)
+    }
+}
+
+/// Move records to the trash, or back.
+pub(super) async fn moved(work: &mut Work<'_>, trash: bool) -> Result<Value, Outcome> {
+    let ids = given_ids(work)?;
     let place = work.workspace().await?;
     let mut names = Names::new(&place);
-    for ids in ids.chunks(PART) {
-        names.learn(&read(work, &place, ids, None).await?);
-    }
-    let mut changes = Vec::new();
-    for id in &ids {
-        let record = names.record_of(id).ok_or_else(|| {
-            let problem = nowhere(work);
-            if ids.len() < 2 {
-                problem
-            } else {
-                problem.with("id", (*id).clone())
-            }
-        })?;
-        changes.push(json!({ "kind": record["kind"], "id": record["id"], "trash": true }));
-    }
+    let these = names.read(work, &ids).await?;
+    let changes = these
+        .iter()
+        .map(|one| json!({ "kind": one["kind"], "id": one["id"], "trash": trash }));
+    let changes = changes.collect();
     if let [one] = ids[..] {
         work.looks(format!("record show {}", text(one)));
     }
     let saved = save(work, &place, &mut names, changes).await?;
-    let deleted = all(&saved["records"]).iter().map(|one| {
+    let moved = all(&saved["records"]).iter().map(|one| {
         let mut said = names.name_of(&one["id"]);
         said["kind"] = one["kind"].clone();
+        if !all(&one["taken"]).is_empty() {
+            said["taken"] = one["taken"].clone();
+        }
         said
     });
-    let deleted: Vec<_> = deleted.collect();
-    Ok(json!({ "workspace": place.shown, "records": deleted }))
+    let moved: Vec<_> = moved.collect();
+    Ok(json!({ "workspace": place.shown, "records": moved }))
 }
 
 /// Each record as it was when somebody decided to change it.
@@ -483,7 +519,18 @@ async fn save(
     records: Vec<Value>,
 ) -> Result<Value, Outcome> {
     let input = json!({ "workspace": place.context, "records": records });
-    match work.call("saveRecords", input).await {
+    save_with(work, place, names, "saveRecords", input).await
+}
+
+/// Run this operation, and say what is in the way if it is refused.
+pub(super) async fn save_with(
+    work: &mut Work<'_>,
+    place: &Place,
+    names: &mut Names<'_>,
+    operation: &str,
+    input: Value,
+) -> Result<Value, Outcome> {
+    match work.call(operation, input).await {
         Ok(saved) => Ok(saved),
         Err(Outcome::Refused {
             reason,
@@ -556,7 +603,11 @@ fn said_about(names: &Names<'_>, problem: &Value) -> Option<(&'static str, &'sta
         ),
         ("trashed", _) => (
             "This record is in the trash, so nothing was saved.",
-            "{record list} shows those that are not.",
+            "Bring it back first with {record restore}.",
+        ),
+        ("not_trashed", _) => (
+            "Only what is in the trash can be erased, so nothing was erased.",
+            "Put it there first with {record remove}.",
         ),
         ("invalid", "domain") => (
             "This domain cannot be saved, so nothing was saved.",

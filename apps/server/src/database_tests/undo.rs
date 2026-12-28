@@ -166,7 +166,8 @@ async fn whoever_was_added_goes_unless_somebody_needs_them() {
 
     let undone = undo(&office, owner, &added["mark"]).await;
     let mut told: Vec<_> = undone["stayed"].as_array().unwrap().iter().collect();
-    told.sort_by_key(|one| one["because"].as_str().unwrap().to_owned());
+    let place = |one: &Value| [nora, north, lind].iter().position(|id| **id == one["id"]);
+    told.sort_by_key(|one| place(one));
     let told: Vec<_> = told
         .iter()
         .map(|one| (&one["id"], &one["because"], &one["field"]))

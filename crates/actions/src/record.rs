@@ -5,6 +5,7 @@
 //! first, and `version` lets it be decided from what was read before.
 mod changes;
 mod names;
+mod trash;
 
 use serde_json::{Value, json};
 
@@ -16,19 +17,27 @@ use crate::text;
 use crate::work::{MEMBERS, Place, Work};
 
 const EDITORS: &str = "Only the Owner, Admins and Editors of a workspace can change its records.";
+const ERASERS: &str = "Only the Owner and Admins of a workspace can erase records for good.";
 
 /// Every kind of record that the API has.
 const KINDS: &[&str] = &["contact", "company"];
 
 pub const GROUP: Group = Group {
     name: "record",
-    about: "Lists, adds, changes and deletes the records of a workspace: contacts and companies.",
-    actions: &[LIST, SHOW, ADD, EDIT, REMOVE, HISTORY, FIELDS],
+    about: "Lists, adds, changes, deletes and brings back the records of a workspace: contacts and companies.",
+    actions: &[
+        LIST, SHOW, ADD, EDIT, REMOVE, RESTORE, UNDO, ERASE, HISTORY, FIELDS,
+    ],
     refusals: &[
         Refusal {
             reason: "records_refused",
             message: "This does not fit what is saved, so nothing was saved.",
             next: "The answer says what is in the way. Look at it, then decide.",
+        },
+        Refusal {
+            reason: "change_unknown",
+            message: "This workspace has no change and no run with this ID.",
+            next: "{record history} has the id and the run of each change.",
         },
         Refusal {
             reason: "operation_reused",
@@ -41,11 +50,7 @@ pub const GROUP: Group = Group {
 const RECORD: Argument = Argument::text("record", "ID", "Its ID").needed(Need::Required);
 const KIND: Argument = Argument::new("kind", "KIND", Kind::Choice(KINDS), "Which kind of record")
     .needed(Need::Required);
-const CURSOR: Argument = Argument::text(
-    "cursor",
-    "CURSOR",
-    "Where to go on, as the answer before said it",
-);
+const CURSOR: Argument = Argument::text("cursor", "CURSOR", "From the last answer");
 
 pub const LIST: Action = Action {
     name: "list",
@@ -63,7 +68,7 @@ pub const LIST: Action = Action {
 pub const SHOW: Action = Action {
     name: "show",
     about: "Shows one record with its version.",
-    more: "One with trashed_at is in the trash.",
+    more: "",
     arguments: &[RECORD],
     in_workspace: true,
     operations: &["readRecords"],
@@ -136,22 +141,73 @@ pub const EDIT: Action = Action {
 pub const REMOVE: Action = Action {
     name: "remove",
     about: "Moves up to 500 records to the trash.",
-    more: "They keep all they say, and others can have their addresses.",
+    more: "",
     arguments: &[Argument::new("records", "ID", Kind::Texts, "Their IDs").needed(Need::Required)],
     in_workspace: true,
     operations: &["saveRecords"],
     effect: Effect::Removes,
     who: EDITORS,
     look: None,
-    run: Run::Everywhere(|work| Box::pin(changes::remove(work))),
+    run: Run::Everywhere(|work| Box::pin(changes::moved(work, true))),
+};
+
+pub const RESTORE: Action = Action {
+    name: "restore",
+    about: "Brings up to 500 records back from the trash.",
+    more: "",
+    arguments: &[Argument::new("records", "ID", Kind::Texts, "Their IDs").needed(Need::Required)],
+    in_workspace: true,
+    operations: &["saveRecords"],
+    effect: Effect::Changes,
+    who: EDITORS,
+    look: None,
+    run: Run::Everywhere(|work| Box::pin(trash::restore(work))),
+};
+
+pub const UNDO: Action = Action {
+    name: "undo",
+    about: "Takes back a change or a run.",
+    more: "{record history} has the IDs. stayed is what others changed since. An undo can be \
+           undone.",
+    arguments: &[
+        Argument::text("id", "ID", "Of a change or run").needed(Need::Required),
+        Argument::text("undo", "UNDO", "To go on with one"),
+    ],
+    in_workspace: true,
+    operations: &["undoRecords"],
+    effect: Effect::Changes,
+    who: EDITORS,
+    look: None,
+    run: Run::Everywhere(|work| Box::pin(trash::undo(work))),
+};
+
+pub const ERASE: Action = Action {
+    name: "erase",
+    about: "Erases up to 500 records in the trash for good.",
+    more: "Everything that the history says about them goes as well. The server does this by itself \
+           after 30 days.",
+    arguments: &[Argument::new("records", "ID", Kind::Texts, "Their IDs").needed(Need::Required)],
+    in_workspace: true,
+    operations: &["eraseRecords"],
+    effect: Effect::CannotBeUndone,
+    who: ERASERS,
+    look: None,
+    run: Run::ByAPerson(
+        |work| Box::pin(trash::erase(work)),
+        "What an agent reads can mislead it, and nobody could take this back. What is in the trash \
+         goes by itself after 30 days.",
+    ),
 };
 
 pub const HISTORY: Action = Action {
     name: "history",
-    about: "Lists who changed a record, when and what was there before.",
-    more: "The newest come first, 50 at a time. If there are more, the answer has a cursor. What \
-           an agent did in one go has the same run.",
-    arguments: &[RECORD, CURSOR],
+    about: "Lists who changed something, when and what was there before.",
+    more: "The newest first, 50 at a time, then a cursor. All that an agent did in one go has one \
+           run.",
+    arguments: &[
+        Argument::text("record", "ID", "Of a record or run. Else all changes"),
+        CURSOR,
+    ],
     in_workspace: true,
     operations: &["recordHistory"],
     effect: Effect::Reads,
@@ -233,7 +289,7 @@ async fn history(work: &mut Work<'_>) -> Result<Value, Outcome> {
         "workspace": place.context, "id": id, "cursor": work.text("cursor"),
     });
     let mut told = work.call("recordHistory", input).await?;
-    if all(&told["entries"]).is_empty() && work.text("cursor").is_none() {
+    if all(&told["entries"]).is_empty() && !id.is_null() && work.text("cursor").is_none() {
         return Err(nowhere(work).into());
     }
     let mut names = Names::new(&place);
@@ -244,7 +300,19 @@ async fn history(work: &mut Work<'_>) -> Result<Value, Outcome> {
     }
     let mut entries = told["entries"].take();
     for entry in entries.as_array_mut().into_iter().flatten() {
-        entry["fields"] = replaced(&names, &kind, &entry["fields"]);
+        if entry["entry"] == "change" {
+            entry["fields"] = replaced(&names, &kind, &entry["fields"]);
+        }
+        for one in entry["records"].as_array_mut().into_iter().flatten() {
+            one["name"] = names.name_of(&one["id"])["name"].take();
+        }
+        // Only the few that were taken back say so.
+        let Some(entry) = entry.as_object_mut() else {
+            continue;
+        };
+        if entry.remove("in_force") == Some(false.into()) {
+            entry.insert("taken_back".to_owned(), true.into());
+        }
     }
     Ok(json!({
         "workspace": place.shown,

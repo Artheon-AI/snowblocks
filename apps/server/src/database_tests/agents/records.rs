@@ -436,3 +436,155 @@ async fn a_person_and_an_agent_delete_records() {
     let (told, _) = tool("record_history", json!({ "record": id })).await;
     assert_eq!(told["entries"][0]["what"], "deleted");
 }
+
+/// Taking back, bringing back and erasing, by a person in a terminal and by an agent beside them.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_person_and_an_agent_take_back_what_was_done() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let Business { owner, admin, .. } = &business;
+    let theirs = agent(&door, admin).await;
+    let server = Server::start(&door.db).await;
+    in_a_terminal(&door.db, owner).await;
+    let typed = async |line: &[&str]| server.typed(&owner.token, line).await;
+    let tool = async |tool: &str, given: Value| {
+        let (answer, failed) = call(&door, &theirs, tool, given).await;
+        assert!(!failed, "{tool}: {answer}");
+        answer
+    };
+
+    // The agent adds somebody and changes them, all in one run.
+    let new = json!([{ "name": "Nora Lind", "emails": ["nora@lind.example"] }]);
+    let added = tool("record_add", json!({ "kind": "contact", "records": new })).await;
+    let id = added["records"][0]["id"].as_str().unwrap();
+    let change = json!([{ "id": id, "version": 1, "set": { "name": "Nora Berg" } }]);
+    tool("record_edit", json!({ "records": change })).await;
+    let told = tool("record_history", json!({ "record": id })).await;
+    let run = told["entries"][0]["run"].as_str().unwrap();
+    assert_eq!(told["entries"][1]["run"], run);
+
+    // It takes back its own run. The company stays in the trash with the contact.
+    let undone = tool("record_undo", json!({ "id": run })).await;
+    assert_eq!([&undone["changes"], &undone["left"]], [2, 0], "{undone}");
+    assert_eq!(undone["stayed"], json!([]));
+    assert_eq!(typed(&["record", "list", "contact"]).await["count"], 0);
+    let told = typed(&["record", "history", run]).await;
+    let entries = told["entries"].as_array().unwrap();
+    assert!(entries.len() == 2 && entries.iter().all(|one| one["taken_back"] == true));
+    assert_eq!(entries[1]["records"][0]["name"], "Nora Lind", "{told}");
+
+    // Their person takes that back, and changes of others are named.
+    let undo = undone["undo"].as_str().unwrap();
+    let back = typed(&["record", "undo", undo]).await;
+    assert_eq!(back["changes"], 2, "{back}");
+    let shown = typed(&["record", "show", id]).await;
+    assert_eq!(shown["record"]["name"], "Nora Berg");
+    typed(&["record", "edit", id, "name=Nora Holm"]).await;
+    let edited = told["entries"][0]["id"].as_str().unwrap();
+    let undone = tool("record_undo", json!({ "id": edited })).await;
+    let stayed = &undone["stayed"][0];
+    assert_eq!(
+        [
+            &stayed["name"],
+            &stayed["field"],
+            &stayed["want"],
+            &stayed["now"],
+            &stayed["because"]
+        ],
+        ["Nora Holm", "last_name", "Lind", "Holm", "changed"]
+    );
+    let wrong = json!({ "id": id });
+    let (refused, failed) = call(&door, &theirs, "record_undo", wrong).await;
+    assert!(failed && refused["error"] == "change_unknown", "{refused}");
+
+    // Somebody new has the address by the time it comes back.
+    typed(&["record", "remove", id]).await;
+    let omar = json!([{ "name": "Omar", "emails": ["nora@lind.example"] }]);
+    let added = tool("record_add", json!({ "kind": "contact", "records": omar })).await;
+    let similar = json!([{ "id": id, "name": "Nora Holm", "because": ["email"],
+        "trashed_at": added["records"][0]["similar"][0]["trashed_at"] }]);
+    assert_eq!(added["records"][0]["similar"], similar);
+    assert!(similar[0]["trashed_at"].is_string(), "{added}");
+    let back = tool("record_restore", json!({ "records": [id] })).await;
+    let taken = &back["records"][0]["taken"][0];
+    assert_eq!(
+        [&taken["value"], &taken["has"]["name"]],
+        ["nora@lind.example", "Omar"]
+    );
+
+    // Only a person erases, and only what is in the trash.
+    let (refused, failed) = call(&door, &theirs, "record_erase", json!({ "records": [id] })).await;
+    assert!(failed && refused["error"] == "only_the_person", "{refused}");
+    let erase = ["record", "erase", id, "--confirm", "Nora Holm"];
+    assert_eq!(typed(&erase).await["problems"][0]["reason"], "not_trashed");
+    typed(&["record", "remove", id]).await;
+    let asked = typed(&["record", "erase", id]).await;
+    assert_eq!(asked["error"], "not_confirmed", "{asked}");
+    let erased = typed(&erase).await;
+    assert_eq!(erased["records"][0]["name"], "Nora Holm", "{erased}");
+    assert_eq!(typed(&["record", "show", id]).await["error"], "no_record");
+}
+
+/// The size of an answer does not grow with what it did.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_agent_takes_back_a_long_run_in_short_answers() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let theirs = agent(&door, &business.owner).await;
+    let new = |at: usize| json!({ "name": format!("Person {at}"), "companies": [] });
+    let mut ids = Vec::new();
+    let mut run = Value::Null;
+    for _ in 0..3 {
+        let many: Vec<_> = (0..500).map(new).collect();
+        let given = json!({ "kind": "contact", "records": many });
+        let (added, _) = call(&door, &theirs, "record_add", given).await;
+        let first = added["records"][0]["id"].clone();
+        let (told, _) = call(&door, &theirs, "record_history", json!({ "record": first })).await;
+        run = told["entries"][0]["run"].clone();
+        ids.extend(
+            added["records"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|one| one["id"].clone()),
+        );
+    }
+    // Forty of them were changed by somebody else, so they stay.
+    let changes: Vec<_> = ids[..40]
+        .iter()
+        .map(|id| json!({ "kind": "contact", "id": id, "edit": [{ "field": "location", "want": "Oslo" }] }))
+        .collect();
+    let request = business
+        .admin
+        .asks(json!({ "operation_id": "late", "records": changes }));
+    let admin = &business.admin;
+    crate::records::save(
+        &door.db,
+        crate::crm::KINDS,
+        request,
+        &admin.token,
+        &admin.context.workspace_id,
+    )
+    .await
+    .unwrap();
+    let mut given = json!({ "id": run });
+    let mut calls = 0;
+    let last = loop {
+        let (undone, failed) = call(&door, &theirs, "record_undo", given.clone()).await;
+        assert!(!failed && undone.to_string().len() < 8000, "{undone}");
+        calls += 1;
+        if undone["left"] == 0 {
+            break undone;
+        }
+        assert!(undone["next"].is_string());
+        given["undo"] = undone["undo"].clone();
+    };
+    assert_eq!(calls, 3);
+    assert_eq!(
+        [&last["changes"], &last["records"], &last["stayed_count"]],
+        [3, 1460, 40]
+    );
+    assert_eq!(last["stayed"].as_array().unwrap().len(), 20);
+}

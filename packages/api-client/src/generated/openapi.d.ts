@@ -1173,10 +1173,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Removes up to 500 records from the trash for good, with everything that the history says about
-         *     them. Only for the Owner and Admins.
-         */
+        /** Erases up to 500 records in the trash for good, also from the history. */
         post: operations["eraseRecords"];
         delete?: never;
         options?: never;
@@ -1312,10 +1309,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Takes back a change or a run, up to about 500 records of it at once. Whatever does not fit any
-         *     more stays as it is.
-         */
+        /** Takes back a change or a run, about 500 records at a time. What others changed since stays. */
         post: operations["undoRecords"];
         delete?: never;
         options?: never;

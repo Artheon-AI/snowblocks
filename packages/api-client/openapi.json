@@ -5154,7 +5154,7 @@
         "tags": [
           "records"
         ],
-        "summary": "Removes up to 500 records from the trash for good, with everything that the history says about\nthem. Only for the Owner and Admins.",
+        "summary": "Erases up to 500 records in the trash for good, also from the history.",
         "operationId": "eraseRecords",
         "parameters": [
           {
@@ -5852,7 +5852,7 @@
         "tags": [
           "records"
         ],
-        "summary": "Takes back a change or a run, up to about 500 records of it at once. Whatever does not fit any\nmore stays as it is.",
+        "summary": "Takes back a change or a run, about 500 records at a time. What others changed since stays.",
         "operationId": "undoRecords",
         "parameters": [
           {

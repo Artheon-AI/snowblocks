@@ -72,8 +72,7 @@ async fn save_records(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
-/// Takes back a change or a run, up to about 500 records of it at once. Whatever does not fit any
-/// more stays as it is.
+/// Takes back a change or a run, about 500 records at a time. What others changed since stays.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/records/undo",
@@ -109,8 +108,7 @@ async fn undo_records(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
-/// Removes up to 500 records from the trash for good, with everything that the history says about
-/// them. Only for the Owner and Admins.
+/// Erases up to 500 records in the trash for good, also from the history.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/records/erase",

@@ -56,7 +56,32 @@ pub(crate) const GROUP: Group = Group {
             &["records"],
             removed,
         ),
-        Entry::of(&shared::HISTORY, "", &["record"], history),
+        Entry::of(
+            &shared::RESTORE,
+            "Example:\n  NAME record restore ID",
+            &["records"],
+            restored,
+        ),
+        Entry::of(
+            &shared::UNDO,
+            "A long run takes a while. Whoever stops it can go on with --undo, and record history\n\
+             has the ID of that as well.\n\n\
+             Example:\n  NAME record undo ID",
+            &["id"],
+            undone,
+        ),
+        Entry::of(
+            &shared::ERASE,
+            "Example:\n  NAME record erase ID",
+            &["records"],
+            erased,
+        ),
+        Entry::of(
+            &shared::HISTORY,
+            "Examples:\n  NAME record history\n  NAME record history ID",
+            &["record"],
+            history,
+        ),
         Entry::of(
             &shared::FIELDS,
             "Example:\n  NAME record fields company",
@@ -342,7 +367,12 @@ fn added(answer: &Value, here: &Here) -> Text {
     for record in records {
         let similar = record["similar"].as_array().into_iter().flatten();
         let similar = similar.map(|one| {
-            let says = format!("{}, {}", because(&one["because"]), text(&one["id"]));
+            let trash = if one["trashed_at"].is_null() {
+                ""
+            } else {
+                ", in the trash"
+            };
+            let says = format!("{}{trash}, {}", because(&one["because"]), text(&one["id"]));
             Row::new(name(one), &says)
         });
         let similar: Vec<_> = similar.collect();
@@ -396,10 +426,97 @@ fn edited(answer: &Value, here: &Here) -> Text {
 fn removed(answer: &Value, here: &Here) -> Text {
     match records(answer) {
         [record] => Text::done(&format!("Moved {} to the trash", name(record)))
-            .next(&here.command(&format!("record show {}", text(&record["id"])))),
+            .next(&here.command(&format!("record restore {}", text(&record["id"])))),
         all => Text::done(&format!("Moved {} records to the trash", all.len()))
-            .next(&here.command("record show ID")),
+            .next(&here.command("record restore ID")),
     }
+}
+
+fn restored(answer: &Value, here: &Here) -> Text {
+    let records = records(answer);
+    let (what, next) = match records {
+        [record] => (name(record).to_owned(), text(&record["id"])),
+        all => (format!("{} records", all.len()), "ID"),
+    };
+    let mut done = Text::done(&format!("Brought {what} back"));
+    for record in records {
+        let taken = record["taken"].as_array().into_iter().flatten();
+        let taken: Vec<_> = taken
+            .map(|one| Row::new(&said(&one["value"]), &whose(&one["has"])))
+            .collect();
+        if !taken.is_empty() {
+            let line = format!("{} comes back without what others have now:", name(record));
+            done = done.line(&line).rows(&taken);
+        }
+    }
+    done.next(&here.command(&format!("record show {next}")))
+}
+
+/// Who has an address now.
+fn whose(has: &Value) -> String {
+    if has.is_null() {
+        return "nobody has it now".to_owned();
+    }
+    format!("belongs to {}, {}", name(has), text(&has["id"]))
+}
+
+fn erased(answer: &Value, here: &Here) -> Text {
+    let what = match records(answer) {
+        [record] => name(record).to_owned(),
+        all => format!("{} records", all.len()),
+    };
+    Text::done(&format!("Erased {what} for good")).next(&here.command("record history"))
+}
+
+/// How many of something, such as `1 change`.
+fn count(of: &Value, what: &str) -> String {
+    let of = of.as_i64().unwrap_or_default();
+    let more = if of == 1 { "" } else { "s" };
+    format!("{of} {what}{more}")
+}
+
+fn undone(answer: &Value, here: &Here) -> Text {
+    let stayed = answer["stayed"].as_array().map_or(&[][..], Vec::as_slice);
+    let mut done = Text::done(&format!(
+        "Took back {}",
+        count(&answer["changes"], "change")
+    ));
+    if !stayed.is_empty() {
+        let rows: Vec<_> = stayed.iter().map(stays).collect();
+        done = done.line("This stays as it is:").rows(&rows);
+    }
+    let all = answer["stayed_count"].as_u64().unwrap_or_default();
+    let more = all.saturating_sub(u64::try_from(stayed.len()).unwrap_or(all));
+    if more > 0 {
+        done = done.line(&format!("And {more} more"));
+    }
+    done.next(&here.command(&format!("record undo {}", text(&answer["undo"]))))
+}
+
+/// What an undo left as it is, and why.
+fn stays(one: &Value) -> Row {
+    let or_nothing = |value: &Value| match said(value) {
+        value if value.is_empty() => "nothing".to_owned(),
+        value => value,
+    };
+    let want = or_nothing(&one["want"]);
+    let whole = one["field"].is_null();
+    let says = match text(&one["because"]) {
+        "changed" if whole => "changed since".to_owned(),
+        "changed" => format!("says {} now, and said {want}", or_nothing(&one["now"])),
+        "taken" => format!("{want} {}", whose(&one["has"])),
+        "missing" => format!("{want} is not here any more"),
+        "trashed" => "is in the trash".to_owned(),
+        "erased" => "was erased".to_owned(),
+        "linked" => "others are linked to it since".to_owned(),
+        _ => format!("cannot be {want} any more"),
+    };
+    let who = which(one);
+    let label = match text(&one["label"]) {
+        "" => who.to_owned(),
+        label => format!("{who}, {label}"),
+    };
+    Row::new(&label, &says)
 }
 
 fn fields(answer: &Value, here: &Here) -> Text {
@@ -426,32 +543,83 @@ fn fields(answer: &Value, here: &Here) -> Text {
     list.next(&here.command(&format!("record list {kind}")))
 }
 
+/// What a change did to a record.
+fn did(what: &str) -> &str {
+    match what {
+        "added" => "added",
+        "deleted" => "deleted",
+        "restored" => "brought back",
+        "erased" => "erased",
+        _ => "changed",
+    }
+}
+
 fn history(answer: &Value, here: &Here) -> Text {
     let entries = answer["entries"].as_array().map_or(&[][..], Vec::as_slice);
-    let id = text(&answer["record"]["id"]);
     let mut history = Text::title("History", "the newest first");
-    for one in entries.iter().filter(|one| one["entry"] == "change") {
+    for one in entries {
+        let what = match text(&one["entry"]) {
+            "change" => format!("{} it, version {}", did(text(&one["what"])), one["version"]),
+            "save" => saved(one),
+            _ => continue,
+        };
         let agent = one["agent"].as_str();
         let agent = agent.map_or_default(|agent| format!(" with {agent}"));
-        let did = match text(&one["what"]) {
-            "added" => "added it",
-            "deleted" => "moved it to the trash",
-            _ => "changed it",
+        let who = if one["person"].is_null() {
+            "Snowblocks".to_owned()
+        } else {
+            called(&one["person"])
         };
-        let who = called(&one["person"]);
+        let undo = if one["undoes"].is_null() {
+            ""
+        } else {
+            ", to undo a change"
+        };
+        let since = if one["taken_back"] == true {
+            ", undone since"
+        } else {
+            ""
+        };
+        let at = time(text(&one["at"]));
+        let mut rows = changes(answer, &one["fields"]);
+        rows.push(Row::new("ID", text(&one["id"])));
+        rows.extend(one["run"].as_str().map(|run| Row::new("Run", run)));
         history = history
-            .line(&format!(
-                "{}: {who}{agent} {did}, version {}",
-                time(text(&one["at"])),
-                one["version"]
-            ))
-            .rows(&changes(answer, &one["fields"]));
+            .line(&format!("{at}: {who}{agent} {what}{undo}{since}"))
+            .rows(&rows);
     }
+    let about = match text(&answer["record"]["id"]) {
+        "" => String::new(),
+        id => format!(" {id}"),
+    };
     match answer["cursor"].as_str() {
         Some(cursor) => {
-            history.next(&here.command(&format!("record history {id} --cursor {cursor}")))
+            history.next(&here.command(&format!("record history{about} --cursor {cursor}")))
         }
-        None => history.next(&here.command(&format!("record show {id}"))),
+        None => history.next(&here.command("record undo ID")),
+    }
+}
+
+/// A change with all of its records.
+fn saved(one: &Value) -> String {
+    let first = records(one);
+    match first {
+        [] => "found nothing to put back".to_owned(),
+        [only] if one["count"] == 1 => format!("{} {}", did(text(&only["what"])), which(only)),
+        all => {
+            let names: Vec<_> = all.iter().map(which).collect();
+            let all = count(&one["count"], "record");
+            format!("changed {all}, such as {}", names.join(", "))
+        }
+    }
+}
+
+/// What a record is called. One that was erased has only its ID.
+fn which(record: &Value) -> &str {
+    if record["name"].is_null() {
+        text(&record["id"])
+    } else {
+        name(record)
     }
 }
 
@@ -538,7 +706,8 @@ mod tests {
     fn a_history_names_the_person_and_their_agent() {
         let change = |agent: Value, what: &str, version: i64, fields: Value| {
             json!({
-                "entry": "change", "at": "2030-01-31T09:30:00.000Z", "agent": agent, "what": what,
+                "entry": "change", "id": format!("m{version}"), "at": "2030-01-31T09:30:00.000Z",
+                "agent": agent, "what": what,
                 "person": { "username": "nora", "name": "Nora Berg" }, "version": version,
                 "fields": fields,
             })
@@ -562,10 +731,91 @@ mod tests {
   2030-01-31 09:30 UTC: Nora Berg (nora) with Helper changed it, version 2
 
   First name  Eva → Ewa
+  ID          m2
 
   2030-01-31 09:30 UTC: Nora Berg (nora) added it, version 1
 
-  Next: snowblocks record show c1
+  ID  m1
+
+  Next: snowblocks record undo ID
+
+"
+        );
+    }
+
+    #[test]
+    fn a_history_of_everything_says_what_was_taken_back() {
+        let save = |id: &str, more: Value| {
+            let mut one = json!({ "entry": "save", "id": id, "at": "2030-01-31T09:30:00.000Z",
+                "person": { "username": "nora", "name": "Nora Berg" } });
+            let all = more.as_object().cloned().unwrap_or_default();
+            one.as_object_mut().unwrap().extend(all);
+            one
+        };
+        let answer = json!({ "cursor": "next", "entries": [
+            save("m4", json!({ "person": null, "count": 1,
+                "records": [{ "id": "c9", "name": null, "what": "erased" }] })),
+            save("m3", json!({ "count": 0, "records": [], "undoes": "m1", "run": "r1" })),
+            save("m2", json!({ "count": 40, "taken_back": true, "records": [
+                { "id": "c1", "name": "Ina", "what": "added" },
+                { "id": "c2", "name": "", "main_email": "o@x.example", "what": "added" } ] })),
+        ] });
+        assert_eq!(
+            rendered(history, &answer),
+            "
+  History  the newest first
+
+  2030-01-31 09:30 UTC: Snowblocks erased c9
+
+  ID  m4
+
+  2030-01-31 09:30 UTC: Nora Berg (nora) found nothing to put back, to undo a
+  change
+
+  ID   m3
+  Run  r1
+
+  2030-01-31 09:30 UTC: Nora Berg (nora) changed 40 records, such as Ina,
+  o@x.example, undone since
+
+  ID  m2
+
+  Next: snowblocks record history --cursor next
+
+"
+        );
+    }
+
+    #[test]
+    fn an_undo_says_what_stayed_and_why() {
+        let one = |because: &str, more: Value| {
+            let mut one = json!({ "id": "c1", "name": "Ina", "because": because });
+            let all = more.as_object().cloned().unwrap_or_default();
+            one.as_object_mut().unwrap().extend(all);
+            one
+        };
+        let answer = json!({ "undo": "u1", "changes": 1200, "stayed_count": 9, "stayed": [
+            one("changed", json!({ "field": "last_name", "label": "Last name", "want": "Lind", "now": "Holm" })),
+            one("taken", json!({ "field": "emails", "label": "Email addresses", "want": "i@x.example",
+                "has": { "id": "c2", "name": "Omar" } })),
+            one("linked", json!({})),
+            one("erased", json!({ "name": null })),
+        ] });
+        assert_eq!(
+            rendered(undone, &answer),
+            "
+  ✓ Took back 1200 changes
+
+  This stays as it is:
+
+  Ina, Last name        says Holm now, and said Lind
+  Ina, Email addresses  i@x.example belongs to Omar, c2
+  Ina                   others are linked to it since
+  c1                    was erased
+
+  And 5 more
+
+  Next: snowblocks record undo u1
 
 "
         );

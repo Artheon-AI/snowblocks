@@ -2,6 +2,8 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { chromium, type Browser, type Page } from "playwright";
 
+import { openContacts } from "./contacts.mts";
+
 // What a person sees of the lists in docs/adr/0019-lists-of-any-size.md: Adam works in the table
 // of 100,000 contacts in a browser on this computer, while scripts/speed.ts makes the load. It
 // presses what a person presses, and the page itself says when the rows are painted.
@@ -39,18 +41,30 @@ function watching() {
   Object.assign(globalThis, {
     speed: {
       isShown,
-      /** From the last key or press until another list is painted. `search` is what it is for. */
-      async list(search?: string) {
+      /** From the last key or press until another list is painted. */
+      async list() {
         from = NaN;
         let hasBegun = false;
         const isLost = waiting(20_000);
         for (;;) {
           await frame();
           if (isLost()) return Infinity;
-          const field = document.querySelector<HTMLInputElement>('[role="searchbox"]');
-          const isAsked = search === undefined || field?.value === search;
-          if (Number.isNaN(from) || !isAsked) continue;
+          if (Number.isNaN(from)) continue;
           if (!isShown()) hasBegun = true;
+          else if (hasBegun) return (await painted()) - from;
+        }
+      },
+      /** From the last key until the search says how many cells have this. */
+      async found(search: string) {
+        from = NaN;
+        let hasBegun = false;
+        const isLost = waiting(20_000);
+        for (;;) {
+          await frame();
+          if (isLost()) return Infinity;
+          const box = document.querySelector('[role="search"]');
+          if (Number.isNaN(from) || box?.querySelector("input")?.value !== search) continue;
+          if (!box.querySelector('[role="status"]')?.textContent) hasBegun = true;
           else if (hasBegun) return (await painted()) - from;
         }
       },
@@ -100,7 +114,8 @@ function watching() {
 }
 type InPage = {
   isShown: () => boolean;
-  list: (search?: string) => Promise<number>;
+  list: () => Promise<number>;
+  found: (search: string) => Promise<number>;
   cell: (id: string, text: string) => Promise<{ ms: number; frames: number }>;
   end: () => Promise<number>;
   frames: () => () => number[];
@@ -118,17 +133,14 @@ async function open(browser: Browser, address: string, password: string) {
   await page.getByRole("textbox", { name: /username/i }).fill("adam");
   await page.locator('input[type="password"]').fill(password);
   await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: "CRM", exact: true }).click();
+  await openContacts(page);
   const grid = page.getByRole("grid", { name: "Contacts" });
-  await grid.waitFor();
   // These two are not there at the beginning.
-  await page
-    .getByRole("button", { name: "Columns" })
-    .or(page.getByRole("combobox", { name: "Columns" }))
-    .click();
-  for (const name of ["Created", "Location"])
+  for (const name of ["Created", "Location"]) {
+    await grid.getByRole("button", { name: "Add a column" }).click();
     await page.getByRole("option", { name, exact: true }).click();
-  await page.keyboard.press("Escape");
+    await grid.getByRole("columnheader", { name }).waitFor();
+  }
   return page;
 }
 
@@ -139,11 +151,11 @@ async function work(
   const grid = page.getByRole("grid", { name: "Contacts" });
   let asked = 0;
   page.on("request", (request) => void (asked += Number(request.url().endsWith("/records/list"))));
-  /** How long the last step of this takes until the rows are there. */
+  /** How long the last step of this takes until the rows are there, or where the search stands. */
   async function list(what: string, last: () => Promise<unknown>, search?: string) {
     // The page listens before the key comes, or it would wait for another one.
     const shown = await page.evaluateHandle(
-      (search) => ({ ms: globalThis.speed.list(search) }),
+      (search) => ({ ms: search ? globalThis.speed.found(search) : globalThis.speed.list() }),
       search,
     );
     await last();

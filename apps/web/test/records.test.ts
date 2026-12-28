@@ -845,6 +845,16 @@ test("a list runs again after a change of the kinds that its answer names, and n
   expect(found.get().ids).toEqual([]);
 });
 
+test("a list runs again once the days of the workspace begin at another hour", async () => {
+  const p = page();
+  await p.open();
+  await wait(5000);
+  expect(p.asked.list).toBe(1);
+  p.records.otherDays();
+  await wait(5000);
+  expect(p.asked.list).toBe(2);
+});
+
 test("a change during the first run of a list makes it run again", async () => {
   const p = page();
   await p.open();

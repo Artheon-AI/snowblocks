@@ -4,6 +4,7 @@ import {
   createContext,
   use,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -64,6 +65,13 @@ export function CrmAround({
   const [trails, setTrails] = useState<Record<string, Query>>({});
   const latest = useRef(nav);
   useLayoutEffect(() => void (latest.current = nav));
+  const zone = people.workspace.time_zone;
+  const knownZone = useRef(zone);
+  useEffect(() => {
+    if (knownZone.current === zone) return;
+    knownZone.current = zone;
+    records?.otherDays();
+  }, [records, zone]);
   // It stays the same, or every cell would be drawn again with the page.
   const open = useCallback(
     (kind: RecordKind | "changes", id: string, { separate, from, as, isPassed }: Opening = {}) => {

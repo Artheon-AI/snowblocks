@@ -324,6 +324,9 @@ export function createRecords(
 
     /** What the page says that it knows when it asks for news. */
     point: store.point,
+    /** The days of the workspace begin at another hour now, so a list by days can have others. */
+    otherDays: () =>
+      [lists, hits].forEach((all) => all.forEach((one) => one.hear([...fields.keys()]))),
     /** The server answered this membership, with what changed since `asked` if that was said. */
     hear(asked: Relied | undefined, news: News | undefined) {
       if (asked && news && store.hear(asked, news)) {

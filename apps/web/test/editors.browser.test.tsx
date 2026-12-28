@@ -15,7 +15,10 @@ import { createRecords } from "@/sync/records/records";
 import type { EditField, Field, Problem, Query, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
 
-const about = (field: string, name = field) => ({ field, name, needed: false, made: false });
+const about = (field: string, name = field) => ({
+  ...{ field, name, needed: false, made: false },
+  operators: [],
+});
 const option = (id: string, name: string) => ({ id, name, colour: "blue" as const });
 const fields: Field[] = [
   {
@@ -68,6 +71,7 @@ async function open({
   const point = () => ({
     revision,
     mark: "one",
+    depends_on: [],
     linked: [...companies, old],
     people: [
       { ...people[0]!, account_id: "gone", name: "Otto Vale", username: "otto", left: true },

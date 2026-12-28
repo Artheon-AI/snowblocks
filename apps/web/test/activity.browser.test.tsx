@@ -13,7 +13,10 @@ import { createRecords } from "@/sync/records/records";
 import type { About, Change, Field, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
 
-const about = (field: string, name: string) => ({ field, name, needed: false, made: false });
+const about = (field: string, name: string) => ({
+  ...{ field, name, needed: false, made: false },
+  operators: [],
+});
 const line = { type: "text", longest: 200, lines: false } as const;
 const option = (id: string, name: string) => ({ id, name, colour: "blue" as const });
 const fields: Field[] = [

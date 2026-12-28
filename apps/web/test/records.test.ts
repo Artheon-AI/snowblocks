@@ -24,7 +24,10 @@ type Contact = {
 beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] }));
 afterEach(() => void vi.useRealTimers());
 
-const about = (field: string, name: string) => ({ field, name, needed: false, made: false });
+const about = (field: string, name: string) => ({
+  ...{ field, name, needed: false, made: false },
+  operators: [],
+});
 const line = { type: "text", longest: 200, lines: false } as const;
 /** Some of the fields of a contact, as the server describes them. */
 const fields: Field[] = [

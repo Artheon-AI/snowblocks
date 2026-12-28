@@ -4,7 +4,10 @@ import { contacts } from "../src/features/crm/contacts";
 import { cellOf, columnOf, edited, isClash } from "../src/sync/records/columns";
 import type { Field, RecordData } from "../src/sync/records/types";
 
-const about = (field: string) => ({ field, name: field, needed: false, made: false });
+const about = (field: string) => ({
+  ...{ field, name: field, needed: false, made: false },
+  operators: [],
+});
 const fields: Field[] = [
   { ...about("companies"), type: "link", kind: "company", most: 20 },
   { ...about("main_company"), type: "main", of: "companies" },

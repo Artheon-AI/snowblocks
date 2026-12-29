@@ -29,7 +29,7 @@ Results ask how many deals were won, where they get lost and how long they stay 
 
 **Every way to lose a deal needs a reason, and the server asks for it,** in the app, the command line and for agents. Without one the statistic about lost deals says nothing. Only an import may bring deals without one.
 
-**A won deal makes its company a customer in the same save,** whoever wins it and wherever. A workspace can turn that off. The undo leaves the status alone if somebody changed it since, or if another deal of the company was won since.
+**A won deal makes its company a customer in the same save,** whoever wins it and wherever. So does a deal that is won already and gets a company, or another one, because somebody corrects it. A workspace can turn that off. The undo leaves the status alone if somebody changed it since, or if another deal of the company was won since.
 
 **The day on which a deal closed can be corrected, but not to one that lies ahead.** A deal won on Friday and entered on Monday would otherwise count in the wrong month for good. The correction changes no stay and no rate, and stands in the history like any other.
 

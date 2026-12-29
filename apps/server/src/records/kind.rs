@@ -207,6 +207,8 @@ pub(crate) struct Around<'a> {
     /// Whether this puts back what was there. Then nothing follows from it anew, and what does not go
     /// together any more is left out.
     pub(super) undoes: bool,
+    /// Whether the save says itself what stands in this field, also if that is what it said before.
+    pub(super) names_field: &'a (dyn Fn(&Field) -> bool + Sync),
 }
 
 impl<'a> Around<'a> {
@@ -217,6 +219,7 @@ impl<'a> Around<'a> {
             names: None,
             today: "",
             undoes: false,
+            names_field: &|_| false,
         }
     }
 
@@ -226,6 +229,10 @@ impl<'a> Around<'a> {
 
     pub(crate) const fn undoes(&self) -> bool {
         self.undoes
+    }
+
+    pub(crate) fn names_field(&self, field: &Field) -> bool {
+        (self.names_field)(field)
     }
 
     /// The options of this field, in their order, also those that the team removed.
@@ -266,6 +273,13 @@ impl<'a> Change<'a> {
             record.version == 1 || replaced.iter().any(|one| one.field == field.name)
         });
         all.filter_map(|(record, _)| Some((record.id, record.fields.get(field)?)))
+    }
+
+    /// Those that say anything in this field, whether that is new or not.
+    pub(crate) fn with(&self, field: &'a Field) -> impl Iterator<Item = Uuid> {
+        let all = self.records.iter();
+        all.filter(|(record, _)| record.fields.contains_key(field))
+            .map(|(record, _)| record.id)
     }
 
     /// Those that were there before, with what this field said and says.

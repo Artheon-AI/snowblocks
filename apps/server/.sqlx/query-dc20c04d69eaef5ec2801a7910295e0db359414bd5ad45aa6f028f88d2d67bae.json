@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO deals (workspace_id, id, version, name, stage, closed, once, currency, search,\n            added_by, added_with)\n        SELECT workspace_id, gen_random_uuid(), 1, name, stage, closed, once, currency, search,\n            added_by, added_with\n        FROM deals CROSS JOIN generate_series(1, 2100) WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dc20c04d69eaef5ec2801a7910295e0db359414bd5ad45aa6f028f88d2d67bae"
+}

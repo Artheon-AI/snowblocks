@@ -225,6 +225,7 @@ fn decide(
             names: Some(&names),
             today: &found.today,
             undoes: one.read.asked.yields == Yields::Everything,
+            names_field: &|field| one.read.names(field),
         };
         let own = kind.settle(&around, &one.before, &mut one.after);
         let own = own.into_iter();

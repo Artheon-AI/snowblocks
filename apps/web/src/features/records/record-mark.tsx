@@ -11,6 +11,8 @@ export type KindLook = {
   shape: string;
   /** Its icon stands in the mark, and not the first letter of a name. */
   isSign?: boolean;
+  /** Why a value of one had to stay while something else in the block still depends on it. */
+  holds?: string;
 };
 /** By the kind. */
 export const KindLooks = createContext<Record<string, KindLook>>({});

@@ -294,7 +294,7 @@ fn is_ahead(text: &str) -> bool {
     is_period(text) && ["tomorrow", "next"].contains(&&*first)
 }
 
-fn is_day(text: &str) -> bool {
+pub(super) fn is_day(text: &str) -> bool {
     let shape = text.len() == 10
         && text.bytes().enumerate().all(|(at, byte)| match at {
             4 | 7 => byte == b'-',

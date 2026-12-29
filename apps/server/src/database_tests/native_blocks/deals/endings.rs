@@ -232,6 +232,63 @@ async fn a_win_leaves_whom_it_should_not_change() {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
+async fn a_company_that_a_won_deal_gets_later_is_a_customer_too() {
+    let sales = Sales::open().await;
+    let (office, owner) = (&sales.office, &sales.office.business.owner);
+    let nora = office.add(owner, json!({ "first_name": "Nora" })).await;
+    let id = &add(office, json!({ "contacts": [{ "id": nora }] })).await;
+    sales.wins(id).await;
+    let (berg, lind) = tokio::join!(company(office, "Berg"), company(office, "Lind"));
+    let named = json!({ "company": { "id": berg } });
+    let named = sales.sets("deal", id, named).await;
+    assert_eq!(named["also"][0]["id"], berg);
+    assert_eq!(sales.status(&berg).await, "Customer");
+    // It was the wrong one.
+    let other = json!({ "company": { "id": lind } });
+    let corrected = sales.sets("deal", id, other).await;
+    assert_eq!(sales.status(&lind).await, "Customer");
+    undo(office, &corrected["mark"]).await;
+    assert_eq!(sales.status(&lind).await, "Prospect");
+    // Whoever changes something else about a won deal wins nothing.
+    let partner = json!({ "status": sales.statuses.id("Partner") });
+    sales.sets("company", &berg, partner).await;
+    let won = sales.stages.id("Won");
+    let again = json!([
+        { "field": "stage", "saw": won, "want": won },
+        { "field": "name", "saw": sales.read(id).await["name"], "want": "Pilot" },
+    ]);
+    office.save(owner, edit("deal", id, again)).await;
+    assert_eq!(sales.status(&berg).await, "Partner");
+    // An open one makes nobody a customer.
+    let open = &sales.sells(&lind, "New").await;
+    let solund = company(office, "Solund").await;
+    let moves = json!({ "company": { "id": solund } });
+    sales.sets("deal", open, moves).await;
+    assert_eq!(sales.status(&solund).await, "Prospect");
+}
+
+/// Somebody corrects how a deal of last month ended.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn whoever_says_how_a_deal_ended_after_all_can_keep_its_day() {
+    let sales = Sales::open().await;
+    let owner = &sales.office.business.owner;
+    let berg = company(&sales.office, "Berg").await;
+    let id = &sales.sells(&berg, "Won").await;
+    let (day, today) = tokio::join!(sales.day(-40), sales.day(0));
+    sales.sets("deal", id, json!({ "closed": day })).await;
+    let lost = json!({ "stage": sales.stages.id("Lost"), "lost_because": sales.reasons.id("Price"),
+        "closed": day });
+    let edits = sales.edits(id, &lost).await;
+    sales.office.save(owner, edit("deal", id, edits)).await;
+    assert_eq!(sales.read(id).await["closed"], day);
+    // Whoever names no day means today.
+    sales.wins(id).await;
+    assert_eq!(sales.read(id).await["closed"], today);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
 async fn nobody_loses_a_deal_without_a_reason() {
     let sales = Sales::open().await;
     let office = &sales.office;
@@ -267,6 +324,18 @@ async fn nobody_loses_a_deal_without_a_reason() {
     let timing = json!({ "lost_because": sales.reasons.id("Timing"), "lost_note": null,
         "try_again_on": null });
     sales.sets("deal", &id, timing).await;
+    // An import can bring one without a reason. Whoever opens that again can take it back.
+    sqlx::query!(
+        "UPDATE deals SET lost_because = NULL WHERE id = $1",
+        id.parse::<Uuid>().unwrap(),
+    )
+    .execute(office.db.pool().unwrap())
+    .await
+    .unwrap();
+    let opened = sales.moves(&id, "Meeting").await;
+    let undone = undo(office, &opened["mark"]).await;
+    assert_eq!(undone["stayed"], json!([]));
+    assert_eq!(&sales.read(&id).await["stage"], lost);
     // One that was won needs a reason as well.
     let id = sales.sells(&berg, "Won").await;
     assert_eq!(
@@ -612,7 +681,8 @@ async fn a_company_that_goes_while_its_deal_is_won_is_in_nobodys_way() {
             assert_eq!(sales.read(id).await["company"], Value::Null);
             continue;
         }
-        // Whoever was the company at the moment of the win is a customer, and nobody else.
+        // Whoever was the company at the moment of the win is a customer, and so is the one that
+        // takes its place.
         let of_deal = office.history(owner, id).await;
         let revision = |field: &str| {
             let mut all = of_deal.iter().rev();
@@ -623,8 +693,7 @@ async fn a_company_that_goes_while_its_deal_is_won_is_in_nobodys_way() {
         assert_eq!(sales.status(berg).await, expected, "{round}");
         let now = sales.read(id).await["company"]["id"].clone();
         if let Some(lind) = now.as_str() {
-            let expected = if had { "Prospect" } else { "Customer" };
-            assert_eq!(sales.status(lind).await, expected, "{round}");
+            assert_eq!(sales.status(lind).await, "Customer", "{round}");
         }
     }
 }

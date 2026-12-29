@@ -3969,6 +3969,16 @@
               }
             }
           },
+          "409": {
+            "description": "The page is from an earlier version of the server. Load it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -4037,6 +4047,16 @@
             }
           },
           "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The page is from an earlier version of the server. Load it again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10764,15 +10784,9 @@
       "PipelineEnded": {
         "type": "object",
         "required": [
-          "month",
-          "ever"
+          "month"
         ],
         "properties": {
-          "ever": {
-            "type": "integer",
-            "format": "int64",
-            "description": "How many there are altogether, whenever they closed."
-          },
           "month": {
             "$ref": "#/components/schemas/PipelineMonth",
             "description": "Those that closed this month."
@@ -11581,8 +11595,7 @@
           "mark",
           "known",
           "changed",
-          "many",
-          "arranged"
+          "many"
         ],
         "properties": {
           "arranged": {

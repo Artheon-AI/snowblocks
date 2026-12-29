@@ -2715,11 +2715,6 @@ export interface components {
             worth: components["schemas"]["BTreeMap"];
         };
         PipelineEnded: {
-            /**
-             * Format: int64
-             * @description How many there are altogether, whenever they closed.
-             */
-            ever: number;
             /** @description Those that closed this month. */
             month: components["schemas"]["PipelineMonth"];
         };
@@ -2995,7 +2990,7 @@ export interface components {
              * @description The columns of a board in which somebody put cards in order, as the IDs of their options. No
              *     record changed for it.
              */
-            arranged: string[];
+            arranged?: string[];
             /** @description Up to 200 records that changed. Read again what is on screen. */
             changed: components["schemas"]["ChangedRecord"][];
             /**
@@ -6930,6 +6925,15 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
+            /** @description The page is from an earlier version of the server. Load it again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6980,6 +6984,15 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description The page is from an earlier version of the server. Load it again. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

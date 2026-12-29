@@ -13,7 +13,7 @@ The first records set the pattern for all blocks, so we tried this against Postg
 **`Save` stands beside `Turn`, and everything that changes a record goes through it.** One save holds up to 500 records of any kinds, and all of them are saved or none. A contact with its email addresses and its companies is one record, and so is a deal with its contacts.
 
 1. It locks the row of the workspace only against deletion, then the session and the membership, and checks the role. A turn and a save do not wait for each other.
-2. It locks the records by their kind and ID, companies before contacts and contacts before deals, then the [identities](0020-who-somebody-is.md) by their text, and then the records that a new link leads to, those only against erasing. The order is always the same.
+2. It locks the records by their kind and ID, companies before contacts and contacts before deals, then the [identities](0020-who-somebody-is.md) by their text, and then the records that a new link leads to, those only against erasing. A card that gets a place on a board, or a record that is erased, then needs the [orders of its columns](0024-the-order-on-the-board.md), by the ID of the column. The order is always the same.
 3. The kind of record applies its rules, as plain functions without a database.
 4. The last statements take the next revision of the workspace, and write the change and its history.
 

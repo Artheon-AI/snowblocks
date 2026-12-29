@@ -12,7 +12,7 @@ use super::cursor::Cursor;
 use super::field::{Choice, Type, find as described};
 use super::kind::{Board, Kind, Kinds, Loaded, find};
 use super::list::MOST_IDS;
-use super::query::{Asked, Condition, Each, OnBoard, Operator, Query, Share, Sort, each};
+use super::query::{Asked, Condition, Cut, Each, OnBoard, Operator, Query, Share, Sort, each};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, WorkspaceContext};
 
@@ -27,7 +27,7 @@ pub(crate) struct Cards<'a> {
 }
 
 impl<'a> Cards<'a> {
-    const fn asked(self, board: &Board, split: Option<&'static str>) -> Asked<'a> {
+    const fn asked(self, board: &Board, cuts: &'a [Cut]) -> Asked<'a> {
         Asked {
             search: self.search,
             shown: &[],
@@ -38,7 +38,7 @@ impl<'a> Cards<'a> {
             board: OnBoard {
                 also: self.also,
                 order: board.order,
-                split,
+                cuts,
             },
         }
     }
@@ -103,20 +103,20 @@ impl ReadBoard {
         }
     }
 
-    /// How many cards say each of these in this field, and what they are worth together.
+    /// How many cards each of these parts has, and what they are worth together, for each way to
+    /// split them.
     pub(crate) async fn parts(
         &mut self,
         cards: Cards<'_>,
-        field: &'static str,
-        of: Vec<Uuid>,
-    ) -> Result<HashMap<Uuid, Share>, Failure> {
+        by: Vec<(Cut, Vec<Uuid>)>,
+    ) -> Result<Vec<HashMap<Uuid, Share>>, Failure> {
         let (db, workspace) = (self.reading.write.db(), self.reading.workspace);
         let fields = self.shape.of(self.kind);
-        let asked = cards.asked(&self.board, Some(field));
+        let (cuts, of): (Vec<_>, Vec<_>) = by.into_iter().unzip();
+        let asked = cards.asked(&self.board, &cuts);
         let query = Query::read(db, workspace, (self.kind, fields), asked).await?;
         self.depends_on.extend(query.depends_on());
-        let parts = query.parts(db, workspace, of).await?.into_iter();
-        Ok(parts.map(|part| (part.id, part)).collect())
+        query.parts(db, workspace, of).await
     }
 
     /// The first cards of each of these columns that has any.
@@ -128,7 +128,11 @@ impl ReadBoard {
     ) -> Result<HashMap<Uuid, Head>, Failure> {
         let (db, workspace) = (self.reading.write.db(), self.reading.workspace);
         let fields = self.shape.of(self.kind);
-        let asked = cards.asked(&self.board, Some(self.board.field));
+        let columns = [Cut {
+            field: self.board.field,
+            when: None,
+        }];
+        let asked = cards.asked(&self.board, &columns);
         let query = Query::read(db, workspace, (self.kind, fields), asked).await?;
         self.depends_on.extend(query.depends_on());
         let mut columns: HashMap<Uuid, (Vec<Loaded>, Vec<Keyed>)> = HashMap::new();
@@ -156,7 +160,7 @@ impl ReadBoard {
     ) -> Result<Rest, Failure> {
         let (db, workspace) = (self.reading.write.db(), self.reading.workspace);
         let fields = self.shape.of(self.kind);
-        let asked = cards.asked(&self.board, None);
+        let asked = cards.asked(&self.board, &[]);
         let query = Query::read(db, workspace, (self.kind, fields), asked).await?;
         self.depends_on.extend(query.depends_on());
         let limit = usize::try_from(MOST_IDS).unwrap_or_default();
@@ -229,7 +233,7 @@ pub(crate) async fn column(
         conditions: &[],
         also: &[Condition::new(board.field, Operator::Is, of.to_string())],
     };
-    let asked = cards.asked(&board, None);
+    let asked = cards.asked(&board, &[]);
     let query = Query::read(db, workspace, (kind, &fields), asked).await?;
     let cards = query.keyed(db, workspace, None, i64::MAX).await?;
     Ok(cards.into_iter().map(|(id, _)| id).collect())

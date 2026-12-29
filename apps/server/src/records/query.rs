@@ -69,8 +69,8 @@ pub(super) struct Query<'a> {
     words: Vec<Word>,
     seen: Option<Seen<'a>>,
     trash: bool,
-    /// The field by which a board splits the list into its columns.
-    split: Option<&'a Description>,
+    /// The ways in which a board splits the list, each by a field and only where that fits.
+    cuts: Vec<(&'a Description, Option<Fits<'a>>)>,
 }
 
 /// A record with the places of the fields that say what somebody looks for.
@@ -131,6 +131,14 @@ pub(super) struct Asked<'a> {
     pub(super) board: OnBoard<'a>,
 }
 
+/// One way to split a list into parts, by what a field says.
+pub(crate) struct Cut {
+    pub(crate) field: &'static str,
+    /// Which records are in the parts at all. It is for a condition of our own code, and looks for
+    /// no text.
+    pub(crate) when: Option<Condition>,
+}
+
 /// What a board adds to what its person asks for.
 #[derive(Clone, Copy, Default)]
 pub(super) struct OnBoard<'a> {
@@ -138,7 +146,7 @@ pub(super) struct OnBoard<'a> {
     pub(super) also: &'a [Condition],
     /// What it is sorted by if nobody says anything, in place of the name.
     pub(super) order: &'static [Description],
-    pub(super) split: Option<&'static str>,
+    pub(super) cuts: &'a [Cut],
 }
 
 /// What `found` has of each row beside its ID and its part.
@@ -198,14 +206,13 @@ impl<'a> Query<'a> {
             })
         });
         let shown = shown.collect::<Result<Vec<_>, Failure>>()?;
-        let mut conditions = Vec::new();
-        for Condition {
-            field: key,
-            is,
-            value,
-            or_empty,
-        } in asked.conditions.iter().chain(asked.board.also)
-        {
+        let fits = |one: &Condition| {
+            let Condition {
+                field: key,
+                is,
+                value,
+                or_empty,
+            } = one;
             let field = field(key)?;
             let kept = kept(all, field);
             let test = Some(()).filter(|()| operators(all, field).contains(is));
@@ -214,13 +221,20 @@ impl<'a> Query<'a> {
             if *or_empty && matches!(test, Test::Empty | Test::Filled) {
                 return Err(Failure::InvalidRequest);
             }
-            conditions.push(Fits {
+            Ok(Fits {
                 field,
                 is: kept,
                 test,
                 or_empty: *or_empty,
-            });
-        }
+            })
+        };
+        let conditions = asked.conditions.iter().chain(asked.board.also).map(fits);
+        let mut conditions = conditions.collect::<Result<Vec<_>, Failure>>()?;
+        let cuts = asked.board.cuts.iter().map(|cut| {
+            let when = cut.when.as_ref().map(fits).transpose()?;
+            Ok((field(cut.field)?, when))
+        });
+        let cuts = cuts.collect::<Result<Vec<_>, Failure>>()?;
         let search = asked.search.unwrap_or_default();
         if search.chars().count() > LONGEST_NAME {
             return Err(Failure::InvalidRequest);
@@ -256,7 +270,7 @@ impl<'a> Query<'a> {
             words: words.into_iter().map(Word::new).collect(),
             seen,
             trash: asked.trash,
-            split: asked.board.split.map(field).transpose()?,
+            cuts,
         })
     }
 
@@ -317,8 +331,13 @@ impl<'a> Query<'a> {
             by.key(&mut all, at)?;
             all.sql(" AS k").at(at);
         }
-        if let Some(split) = self.split {
-            all.sql(", ").value(split)?.sql(" AS part");
+        for (at, (field, when)) in self.cuts.iter().enumerate() {
+            all.sql(", CASE WHEN ");
+            match when {
+                Some(when) => when.write(&mut all)?,
+                None => drop(all.sql("true")),
+            }
+            all.sql(" THEN ").value(field)?.sql(" END AS part").at(at);
         }
         if let With::Worth(worth) = with {
             all.sql(", ").sql(worth.one).sql(" AS one, ");
@@ -337,7 +356,11 @@ impl<'a> Query<'a> {
         }
         all.sql(" FROM ").sql(table.name).sql(" r");
         let mut joined: Vec<&str> = Vec::new();
+        let cuts = self.cuts.iter();
+        let cuts =
+            cuts.flat_map(|(field, when)| [Some(*field), when.as_ref().map(|one| one.field)]);
         let fields = self.conditions.iter().map(|one| one.field);
+        let fields = fields.chain(cuts.flatten());
         let fields = fields.chain(order.iter().map(|by| by.field));
         let joins = fields.flat_map(|field| match field.stored {
             Stored::Elsewhere(at) => at.joins,
@@ -537,7 +560,7 @@ impl<'a> Query<'a> {
         Ok(all.build_query_as().persistent(false).fetch_all(db).await?)
     }
 
-    /// The first rows of each of these parts of a list that is split, in their order, with their keys.
+    /// The first rows of each of these parts of a list that is split once, in their order, with their keys.
     pub(super) async fn heads(
         &self,
         db: &mut PgConnection,
@@ -547,12 +570,12 @@ impl<'a> Query<'a> {
     ) -> Result<Vec<Head>, Failure> {
         let table = self.kind.table();
         let mut all = self.found(workspace)?;
-        all.sql("SELECT p.part, ");
+        all.sql("SELECT p.part0 AS part, ");
         self.keys(&mut all, "p");
         all.sql(" AS keys, ").sql(table.row).sql("(z) AS row");
         // Finding the first ones of a part takes less than sorting all of it.
         all.sql(" FROM unnest(").bind(parts);
-        all.sql(") g (id) CROSS JOIN LATERAL (SELECT * FROM found f WHERE f.part = g.id");
+        all.sql(") g (id) CROSS JOIN LATERAL (SELECT * FROM found f WHERE f.part0 = g.id");
         self.in_order(&mut all, "f");
         all.sql(" LIMIT ").bind(limit);
         // These are few rows of many. PostgreSQL does not know that, and would read the whole table.

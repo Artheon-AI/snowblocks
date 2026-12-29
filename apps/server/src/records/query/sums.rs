@@ -1,6 +1,6 @@
 //! What the records of a list are worth together. A kind says in SQL what one of them is worth, and
 //! which of them count is what the list has, so no two places can disagree about a sum.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::Serialize;
 use sqlx::PgConnection;
@@ -37,12 +37,20 @@ pub(crate) struct Sums {
 }
 
 /// How many records a part of a list has, and what they are worth together.
-#[derive(Debug, sqlx::FromRow)]
+#[derive(Debug)]
 pub(crate) struct Share {
-    pub(crate) id: Uuid,
     pub(crate) count: i64,
-    #[sqlx(flatten)]
     pub(crate) sums: Sums,
+}
+
+#[derive(sqlx::FromRow)]
+struct Counted {
+    /// The place of the way to split the list.
+    cut: i32,
+    id: Uuid,
+    count: i64,
+    #[sqlx(flatten)]
+    sums: Sums,
 }
 
 /// What each record is worth in the currency of the workspace, by its ID.
@@ -66,20 +74,44 @@ impl Query<'_> {
         ))
     }
 
-    /// The same for each of these parts of a list that is split, also one without a record.
+    /// The same for each of these parts of a list, also one without a record. It has the parts of each
+    /// way to split it, in their order.
     pub(in crate::records) async fn parts(
         &self,
         db: &mut PgConnection,
         workspace: Uuid,
-        parts: Vec<Uuid>,
-    ) -> Result<Vec<Share>, Failure> {
+        parts: Vec<Vec<Uuid>>,
+    ) -> Result<Vec<HashMap<Uuid, Share>>, Failure> {
         let worth = self.kind.worth().ok_or(Failure::InvalidRequest)?;
+        // The records are found once, and PostgreSQL plans it once.
         let mut all = self.found_with(workspace, With::Worth(&worth))?;
-        all.sql("SELECT g.id, count(s.part) AS count, ");
-        add_up(&mut all);
-        all.sql(" RIGHT JOIN unnest(").bind(parts);
-        all.sql(") g (id) ON g.id = s.part GROUP BY g.id");
-        Ok(all.build_query_as().persistent(false).fetch_all(db).await?)
+        let mut found: Vec<_> = parts.iter().map(|_| HashMap::new()).collect();
+        for (at, of) in parts.into_iter().enumerate() {
+            all.sql(if at == 0 {
+                "SELECT "
+            } else {
+                " UNION ALL SELECT "
+            });
+            all.at(at).sql(" AS cut, g.id, count(s.part").at(at);
+            all.sql(") AS count, ");
+            add_up(&mut all);
+            all.sql(" RIGHT JOIN unnest(").bind(of);
+            all.sql(") g (id) ON g.id = s.part").at(at);
+            all.sql(" GROUP BY g.id");
+        }
+        let rows: Vec<Counted> = all.build_query_as().persistent(false).fetch_all(db).await?;
+        for Counted {
+            cut,
+            id,
+            count,
+            sums,
+        } in rows
+        {
+            let found = usize::try_from(cut).ok().and_then(|at| found.get_mut(at));
+            let found = found.ok_or(Failure::Unavailable)?;
+            found.insert(id, Share { count, sums });
+        }
+        Ok(found)
     }
 }
 

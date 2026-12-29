@@ -9,7 +9,8 @@ use uuid::Uuid;
 use super::order::BOARD;
 use crate::platform::{Database, Failure, WorkspaceContext};
 use crate::records::{
-    Cards, Choice, Condition, Each, Kinds, Operator, ReadBoard, Record, Share, Somebody, Sort, Sums,
+    Cards, Choice, Condition, Cut, Each, Kinds, Operator, ReadBoard, Record, Share, Somebody, Sort,
+    Sums,
 };
 
 /// The first cards of a column fill a tall screen.
@@ -176,9 +177,9 @@ fn open(conditions: &[Condition], sort: &[Sort], stages: &[Uuid]) -> Of {
     }
 }
 
-/// Those that ended in one of these ways, and `when`. A view of what is still open leaves out Won and
+/// Those that ended in one of these ways in the last three months. A view of what is still open leaves out Won and
 /// Lost, and these two columns are there to show them. So that condition does not count here.
-fn ended(conditions: &[Condition], sort: &[Sort], stages: &[Uuid], when: Condition) -> Of {
+fn ended(conditions: &[Condition], sort: &[Sort], stages: &[Uuid]) -> Of {
     let conditions = conditions.iter();
     let conditions = conditions.filter(|one| !one.leaves_out(BOARD.field));
     let mut by = vec![Sort::new("closed", true)];
@@ -186,15 +187,16 @@ fn ended(conditions: &[Condition], sort: &[Sort], stages: &[Uuid], when: Conditi
         by.push(Sort::new("name", false));
     }
     by.extend(sort.iter().take(MOST_SORTS).cloned());
+    let recent = Condition::new("closed", Operator::InLast, RECENT);
     Of {
         conditions: conditions.cloned().collect(),
         sort: by,
-        also: vec![is(BOARD.field, stages), when],
+        also: vec![is(BOARD.field, stages), recent],
     }
 }
 
-fn recent() -> Condition {
-    Condition::new("closed", Operator::InLast, RECENT)
+const fn cut(field: &'static str, when: Option<Condition>) -> Cut {
+    Cut { field, when }
 }
 
 pub(super) async fn read(
@@ -210,36 +212,38 @@ pub(super) async fn read(
     let (over, going): (Vec<_>, Vec<_>) = stages.iter().partition(|one| one.means.is_some());
     let (over, going) = (ids(over), ids(going));
 
-    let of = open(conditions, sort, &going);
-    let mut parts = board
-        .parts(of.cards(search), BOARD.field, going.clone())
-        .await?;
-    let mut heads = board.heads(of.cards(search), going, FIRST).await?;
-    let of = ended(conditions, sort, &over, recent());
-    parts.extend(
-        board
-            .parts(of.cards(search), BOARD.field, over.clone())
-            .await?,
-    );
-    heads.extend(board.heads(of.cards(search), over.clone(), FIRST).await?);
-    let month = Condition::new("closed", Operator::During, "this month");
-    let of = ended(conditions, sort, &over, month);
-    let mut months = board.parts(of.cards(search), BOARD.field, over).await?;
     let lost = stages
         .iter()
         .find(|one| one.means.as_deref() == Some("lost"));
     let lost = lost.ok_or(Failure::Unavailable)?.id;
     let reasons = board.options(LOST_BECAUSE);
-    let of = ended(conditions, sort, &[lost], recent());
-    let why = board
-        .parts(of.cards(search), LOST_BECAUSE, ids(&reasons))
-        .await?;
+
+    let of = open(conditions, sort, &going);
+    let by = vec![(cut(BOARD.field, None), going.clone())];
+    let mut parts = HashMap::new();
+    for part in board.parts(of.cards(search), by).await? {
+        parts.extend(part);
+    }
+    let mut heads = board.heads(of.cards(search), going, FIRST).await?;
+    let of = ended(conditions, sort, &over);
+    // This month always lies within the last 91 days.
+    let month = Condition::new("closed", Operator::During, "this month");
+    let is_lost = is(BOARD.field, &[lost]);
+    let by = vec![
+        (cut(BOARD.field, None), over.clone()),
+        (cut(BOARD.field, Some(month)), over.clone()),
+        (cut(LOST_BECAUSE, Some(is_lost)), ids(&reasons)),
+    ];
+    let by = board.parts(of.cards(search), by).await?;
+    let [closed, mut months, why] = by.try_into().map_err(|_| Failure::Unavailable)?;
+    parts.extend(closed);
+    heads.extend(board.heads(of.cards(search), over, FIRST).await?);
     let lost = parts.get(&lost).map_or(0, |part| part.count);
 
     let mut cards = Vec::new();
     let mut shown = Vec::new();
     for stage in &stages {
-        let Share { count, sums, .. } = parts.remove(&stage.id).ok_or(Failure::Unavailable)?;
+        let Share { count, sums } = parts.remove(&stage.id).ok_or(Failure::Unavailable)?;
         if stage.removed && count == 0 {
             continue;
         }
@@ -303,7 +307,7 @@ pub(super) async fn stage(
     let stage = stage.ok_or(Failure::InvalidRequest)?;
     let (conditions, sort) = (&input.conditions[..], &input.sort[..]);
     let of = if stage.means.is_some() {
-        ended(conditions, sort, &[stage.id], recent())
+        ended(conditions, sort, &[stage.id])
     } else {
         open(conditions, sort, &[stage.id])
     };

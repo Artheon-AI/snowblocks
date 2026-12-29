@@ -33,7 +33,7 @@ pub(crate) use self::{
         Loaded, Pending, Row, Table, Undoing, Wish, named, names, said,
     },
     news::{Known, News, subject},
-    query::{Condition, Each, Operator, Share, Sort, Sums, Worth},
+    query::{Condition, Cut, Each, Operator, Share, Sort, Sums, Worth},
 };
 
 pub use self::kind::Place;

@@ -16,7 +16,8 @@ export const Dot = ({ option }: { option: Option }) => (
   <span
     aria-hidden
     data-c={option.colour}
-    className="size-1.5 shrink-0 rounded-full bg-[oklch(from_var(--c)_clamp(var(--mark-lo),l,var(--mark-hi))_c_h)]"
+    // Without a colour of its own it is as quiet as a grey word.
+    className="size-1.5 shrink-0 rounded-full bg-[oklch(from_var(--c)_clamp(var(--mark-lo),l,var(--mark-hi))_c_h)] data-[c=slate]:bg-text-3/60"
   />
 );
 

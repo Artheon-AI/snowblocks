@@ -215,7 +215,7 @@ export function Chip({
           aria-label={`Field: ${label}`}
           className={cn(part, "max-w-44 shrink-0 gap-1.5 pr-1 pl-2 text-text-2")}
         >
-          {column && <FieldIcon is={column.is} />}
+          {column && <FieldIcon is={column.is} of={column.of} />}
           <span className="truncate">{label}</span>
         </PopoverTrigger>
         <PopoverContent

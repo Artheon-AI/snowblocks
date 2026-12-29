@@ -71,7 +71,7 @@ export const recordKinds: Record<AddedKind, AboutAdded> & Record<RecordKind, Abo
   },
   contact: {
     ...{ cells: contacts, one: "Contact", many: "Contacts", page: recordPages.contact },
-    ...{ icon: UserRound, shape: "rounded-full" },
+    ...{ icon: UserRound, several: Users, shape: "rounded-full" },
     pageIcon: Users,
     description: "Everyone your team knows.",
     nothing: "Contacts are the people you talk to, with or without a company.",

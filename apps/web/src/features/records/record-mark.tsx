@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 export type KindLook = {
   /** Stands for the kind, also beside a field that leads to one. */
   icon: LucideIcon;
+  /** The same beside a field that can lead to several. */
+  several?: LucideIcon;
   /** The shape of the mark of one. */
   shape: string;
   /** Its icon stands in the mark, and not the first letter of a name. */

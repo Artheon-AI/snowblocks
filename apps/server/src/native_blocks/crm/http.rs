@@ -6,7 +6,7 @@ use http::{HeaderMap, StatusCode, header};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use super::rates::ask_if_due;
+use super::rates::go_round;
 use super::settings::{self, ChangeCrmSettings, CrmSettings};
 use crate::bank::Bank;
 use crate::platform::{Database, Failure, WorkspaceContext, request, session_token};
@@ -82,7 +82,7 @@ async fn change_crm_settings(
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         settings::change(&database, input, token, &workspace_id).await?;
         // It may be the first second currency. Whoever added it does not wait for the bank.
-        tokio::spawn(async move { ask_if_due(&database, &bank).await });
+        tokio::spawn(async move { go_round(&database, &bank).await });
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
     .await;

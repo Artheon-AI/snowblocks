@@ -185,6 +185,15 @@ async fn another_deal_of_the_company_was_won_since() {
     let undone = undo(&sales.office, &win["mark"]).await;
     assert_eq!(stayed(&undone), [[""; 3]; 0]);
     assert_eq!(sales.status(&lind).await, "Prospect");
+    // One that was won before is no reason either. The company was something else then all the same.
+    let earlier = sales.sells(&lind, "Won").await;
+    let partner = json!({ "status": sales.statuses.id("Partner") });
+    sales.sets("company", &lind, partner).await;
+    let last = sales.sells(&lind, "New").await;
+    let win = sales.wins(&last).await;
+    undo(&sales.office, &win["mark"]).await;
+    assert_eq!(sales.status(&lind).await, "Partner");
+    assert_eq!(sales.stage(&earlier).await, "Won");
     // Nor is one of somebody else.
     assert_eq!(sales.stage(&id).await, "New");
     assert_eq!(sales.stage(&other).await, "Won");

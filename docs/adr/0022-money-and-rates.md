@@ -33,9 +33,9 @@ Date: 2026-12-29. Status: accepted.
 **A deal that is won or lost keeps the rate that counted at that moment,** the newest that the bank had published. On a Saturday that is the one of Friday, so closing a deal does not change what it is worth. The day of the rate is saved with it, the currency it leads to, and whether somebody typed it.
 
 - A deal in the currency of the workspace itself keeps the rate 1, which neither the bank nor a person gave. Without it, it would look like one that closed without a rate, and take a new one once the workspace has another currency.
-- A later correction of the amount uses the same rate.
+- A later correction of the amount uses the same rate, also if the amount was empty or in another currency in between.
 - Another currency on a closed deal takes the rate of today, and keeps that.
-- A deal that closed without a rate takes the first one that arrives, once.
+- A deal that closed without a rate takes the first one that arrives, once. Very many of them, as after an import, get it in parts within ten minutes, because everybody else waits while one save writes.
 - A deal that is opened again follows the rates of the day.
 
 **Another currency for the workspace changes no deal.** Each keeps its amount and its currency. Without a rate between the old currency and the new one it asks for one first, unless nothing in the workspace has a value yet.

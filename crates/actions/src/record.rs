@@ -542,7 +542,7 @@ fn told(work: &Work<'_>, kind: &str, field: &Value) -> Value {
                 }
                 ("deal", "stage") => {
                     "Won and Lost close the deal, and any other one opens it again. Null opens a \
-                     closed one where it was"
+                     lost one where it was, and a won one in the last open stage"
                 }
                 ("deal", "lost_because") => "Only for a lost deal, which needs one",
                 _ => "",

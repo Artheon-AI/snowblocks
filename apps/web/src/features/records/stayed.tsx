@@ -4,6 +4,7 @@ import { saidIn, textOf } from "@/sync/records/columns";
 import type { FieldPart, Stayed, Undone } from "@/sync/records/types";
 import { useFields } from "@/sync/records/use-records";
 import { betweenOf, oneOf, small } from "./changes";
+import { useLook } from "./record-mark";
 import { Named, Said } from "./sentence";
 import { useSource } from "./source";
 
@@ -12,6 +13,7 @@ export function StayedValue({ one }: { one: Stayed }) {
   const { records } = useSource();
   const { kind, id, field, want, now, because, has } = one;
   const { fields } = useFields(records, kind);
+  const { holds } = useLook(kind) ?? {};
   const it = <Named {...{ kind, id }} />;
   if (!field) return <WholeRecord {...{ one }} />;
   const found = fields?.find((is) => is.field === field);
@@ -56,7 +58,7 @@ export function StayedValue({ one }: { one: Stayed }) {
       )}
       {because === "changed" && !isGone && "It changed since."}
       {because === "invalid" && "The field does not take this any more."}
-      {because === "holds" && "Another deal of theirs is won."}
+      {because === "holds" && (holds ?? "Something else still depends on it.")}
       {because === "missing" && "It is not there any more."}
       {because === "trashed" && "That is in the trash."}
       {because === "erased" && "That was erased."}

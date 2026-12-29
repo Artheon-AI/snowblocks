@@ -4,6 +4,7 @@ use std::collections::{BTreeSet, HashSet};
 use serde_json::{Value, json};
 
 use super::changes::PART;
+use super::condition::is_day;
 use super::names::{Names, all, offered};
 use super::read;
 use crate::outcome::Outcome;
@@ -115,7 +116,7 @@ fn about_the_end(problem: &Value) -> Option<(&'static str, &'static str)> {
         return None;
     }
     // Something that is no day at all is another problem.
-    let day = problem["want"].is_null() || text(&problem["want"]).len() == "2026-12-31".len();
+    let day = problem["want"].is_null() || is_day(text(&problem["want"]));
     Some(match text(&problem["field"]) {
         "stage" if problem["want"].is_null() => (
             "An open deal always has a stage, so nothing was saved.",

@@ -1,6 +1,6 @@
-import type { Block, Place } from "../blocks.mts";
-import type { Layout } from "../layout.mts";
-import { expect } from "../team.mts";
+import type { Block, Place } from "./blocks.mts";
+import type { Layout } from "./layout.mts";
+import { expect } from "./team.mts";
 
 export const readAll = async (place: Place) =>
   JSON.parse(

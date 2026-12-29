@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT g.at AS \"at!\", found.id AS \"id!\"\n                FROM jsonb_to_recordset($2) AS g (at int, id uuid, name text, company uuid)\n                CROSS JOIN LATERAL (SELECT d.id FROM deals d\n                    WHERE d.workspace_id = $1 AND d.alike = plain(g.name) AND d.alike <> ''\n                        AND d.id <> g.id\n                        AND (g.company IS NULL OR d.company IS NULL OR d.company = g.company)\n                    ORDER BY d.trashed_at IS NOT NULL, lower(d.name) <> lower(g.name), d.id\n                    LIMIT $3) found",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "at!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      false
+    ]
+  },
+  "hash": "dfcb1a9d248011960bdfa439359fec46e171288144b192a32bc27e3f992f65d3"
+}

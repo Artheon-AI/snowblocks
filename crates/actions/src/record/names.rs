@@ -401,7 +401,7 @@ impl<'p> Names<'p> {
             .record_of(company)
             .filter(|_| !self.is_trashed(company));
         if let Some(company) = company {
-            // Both kinds have the same options for it.
+            // A contact and a company have the same options for it.
             let status = self.said(kind, "status", &company["status"]);
             said.insert("status".to_owned(), status);
         }

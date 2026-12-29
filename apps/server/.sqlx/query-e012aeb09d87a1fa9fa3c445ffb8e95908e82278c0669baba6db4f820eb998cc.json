@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE deals d SET company = NULL FROM deals before\n        WHERE d.workspace_id = $1 AND d.id = ANY($2) AND d.company = ANY($3)\n            AND before.workspace_id = $1 AND before.id = d.id\n        RETURNING d.id, before.company AS \"was!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "was!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "company"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "e012aeb09d87a1fa9fa3c445ffb8e95908e82278c0669baba6db4f820eb998cc"
+}

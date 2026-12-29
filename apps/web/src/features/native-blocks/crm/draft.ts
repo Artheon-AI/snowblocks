@@ -1,4 +1,4 @@
-import type { RecordKind } from "@/lib/place";
+import type { ListedKind } from "@/lib/place";
 import { leadsTo } from "@/sync/records/newcomers";
 import type { Adding, RecordData, SimilarTo } from "@/sync/records/types";
 import { companies } from "./companies";
@@ -46,7 +46,7 @@ const filled = (all: Record<string, string | undefined>) =>
     Object.entries(all).flatMap(([key, one]) => (one?.trim() ? [[key, one.trim()]] : [])),
   );
 
-const making: Record<RecordKind, Making> = {
+const making: Record<ListedKind, Making> = {
   company: {
     start(values) {
       const { status, industry, location, website, domains: _, ...also } = values;
@@ -106,16 +106,16 @@ const linkTo = (id: string, { title }: Draft) => ({
  * values that a filter names alone, by their field.
  */
 export function draftFor(
-  kind: RecordKind,
+  kind: ListedKind,
   { owner, ...values }: Record<string, string>,
 ): Partial<Draft> {
   return { ...(owner !== undefined && { owner }), ...making[kind].start(values) };
 }
 /** What the first line says, or else the field with the address. */
-export const readDraft = (kind: RecordKind, draft: Draft) => making[kind].read(draft);
+export const readDraft = (kind: ListedKind, draft: Draft) => making[kind].read(draft);
 
 /** The fields of the new record, as far as somebody said them. */
-export function asked(kind: RecordKind, draft: Draft): Record<string, unknown> {
+export function asked(kind: ListedKind, draft: Draft): Record<string, unknown> {
   return {
     ...draft.also,
     ...(draft.owner !== undefined && { owner: draft.owner || null }),
@@ -124,7 +124,7 @@ export function asked(kind: RecordKind, draft: Draft): Record<string, unknown> {
 }
 /** What to save, with a company that is not there yet under `companyId`. */
 export function saving(
-  kind: RecordKind,
+  kind: ListedKind,
   draft: Draft,
   known: Known | undefined,
   id: string,

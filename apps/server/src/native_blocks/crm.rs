@@ -2,6 +2,7 @@
 //! records.
 mod companies;
 mod contacts;
+mod deals;
 mod http;
 mod settings;
 
@@ -11,9 +12,9 @@ pub(crate) use self::settings::{change as change_settings, read as settings};
 use crate::records::{Description, Kinds, LONGEST_TEXT, Start, Type};
 
 /// Their order is the one in which a save locks them.
-pub(crate) const KINDS: Kinds = &[&companies::Companies, &contacts::Contacts];
+pub(crate) const KINDS: Kinds = &[&companies::Companies, &contacts::Contacts, &deals::Deals];
 
-// The fields that contacts and companies have in common. A contact shows the status of its main
+// The fields that several kinds have in common. A contact shows the status of its main
 // company, so both have the same options.
 const STATUS: Description = Description::choice("status", "Status")
     .needed()

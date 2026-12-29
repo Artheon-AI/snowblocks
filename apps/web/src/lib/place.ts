@@ -1,11 +1,14 @@
 import { uuid } from "@snowblocks/api-client";
 
-/** The page with all records of a kind, for every kind. */
+/** The page with all records of a kind, for every kind that has one. */
 export const recordPages = { company: "crm-companies", contact: "crm-contacts" } as const;
-/** The kinds of records that have a page. */
-export type RecordKind = keyof typeof recordPages;
-export type RecordsPlace = (typeof recordPages)[RecordKind];
-const pages = Object.entries(recordPages) as [RecordKind, RecordsPlace][];
+/** The kinds that have such a page. Only there somebody lists and adds records. */
+export type ListedKind = keyof typeof recordPages;
+export type RecordsPlace = (typeof recordPages)[ListedKind];
+const pages = Object.entries(recordPages) as [ListedKind, RecordsPlace][];
+/** Every kind of record. Each record has a page of its own. */
+export type RecordKind = ListedKind | "deal";
+const kinds: RecordKind[] = [...pages.map(([kind]) => kind), "deal"];
 
 export type Place =
   | "home"
@@ -37,16 +40,17 @@ export const blockPlace = (id: string): Place => `block-${id}`;
 export const blockIn = (place: Place) => (place.startsWith("block-") ? place.slice(6) : undefined);
 /** A record keeps its place too, whatever it is called. */
 export const recordPlace = (kind: RecordKind, id: string): Place => `record-${kind}-${id}`;
-const record = new RegExp(`^record-(${Object.keys(recordPages).join("|")})-(.*)$`, "s");
+const record = new RegExp(`^record-(${kinds.join("|")})-(.*)$`, "s");
 export function recordIn(place: string): { kind: RecordKind; id: string } | undefined {
   const [, kind, id = ""] = record.exec(place) ?? [];
   return kind && uuid.test(id) ? { kind: kind as RecordKind, id } : undefined;
 }
 /** Only the pages that show records can have one over them. */
 export const isUnderRecords = (place: Place) => /^(crm|record)-/.test(place);
+/** The kind of which a page has all records. */
+export const listedOn = (place: Place) => pages.find(([, page]) => page === place)?.[0];
 /** The name under which a device keeps how a page shows its records. */
-export const viewOf = (place: Place) =>
-  recordIn(place)?.kind ?? pages.find(([, page]) => page === place)?.[0] ?? "changes";
+export const viewOf = (place: Place) => recordIn(place)?.kind ?? listedOn(place) ?? "changes";
 /** The record that is open beside a page, as far as what an address or a device says can be read. */
 export const readPeek = (over: Place, place: unknown): Place | undefined =>
   isUnderRecords(over) && isPlace(place) && recordIn(place) ? place : undefined;

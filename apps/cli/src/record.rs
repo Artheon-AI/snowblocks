@@ -49,6 +49,7 @@ pub(crate) const GROUP: Group = Group {
              NAME record add contact name=\"Nora Lind\" emails=nora@lind.example\n  \
              NAME record add contact name=\"Omar Berg\" new_company=Berg\n  \
              NAME record add company name=Lind domains=lind.example status=Customer\n  \
+             NAME record add deal name=Pilot company=Lind new_contact=\"Nora Lind\"\n  \
              echo '[{\"name\":\"Nora\",\"companies\":[\"Lind\",\"Berg\"]}]' |\n    \
              NAME record add contact -",
             &["kind", "records"],
@@ -62,7 +63,8 @@ pub(crate) const GROUP: Group = Group {
              as JSON from standard input, each with id, version, set, add and remove.\n\n\
              Examples:\n  \
              NAME record edit ID --version 3 name=\"Nora Berg\" owner=felix\n  \
-             NAME record edit ID --version 4 emails+=nora@berg.example phones-=\"777 123 456\"",
+             NAME record edit ID --version 4 emails+=nora@berg.example phones-=\"777 123 456\"\n  \
+             NAME record edit ID --version 2 stage=Proposal expected_close=2030-05-31",
             &["records"],
             edited,
         )
@@ -281,7 +283,13 @@ fn listed(answer: &Value, here: &Here) -> Text {
         None if trash && rows.is_empty() => list,
         None if trash => list.next(&here.command("record restore ID")),
         None if rows.is_empty() => {
-            list.next(&here.command(&format!("record add {kind} name=NAME")))
+            // A deal is about somebody.
+            let about = if kind == "deal" {
+                "new_company"
+            } else {
+                "name"
+            };
+            list.next(&here.command(&format!("record add {kind} {about}=NAME")))
         }
         None => list.next(&here.command("record show ID")),
     }
@@ -502,6 +510,14 @@ fn fields(answer: &Value, here: &Here) -> Text {
     list.next(&here.command(&format!("record list {kind}")))
 }
 
+/// Who changed something meanwhile, if somebody knows that.
+fn by(changed: &Value) -> Option<String> {
+    let person = Some(&changed["person"]).filter(|person| person.is_object());
+    let agent = changed["agent"].as_str();
+    let agent = agent.map_or_default(|agent| format!(" with {agent}"));
+    person.map(|person| format!("{}{agent}", called(person)))
+}
+
 /// What is in the way of a change that was refused. `answer` has the labels of the fields.
 pub(crate) fn problems(all: &[Value], answer: &Value) -> Vec<Row> {
     let several = all.iter().any(|one| one["at"] != 0);
@@ -513,11 +529,13 @@ pub(crate) fn problems(all: &[Value], answer: &Value) -> Vec<Row> {
             want => said_as(want, reads),
         };
         let says = match text(&one["reason"]) {
-            "changed" => format!(
-                "you want {}, and it says {} now",
-                or_nothing(&one["want"]),
-                or_nothing(&one["saved"])
-            ),
+            "changed" => {
+                let [want, saved] = ["want", "saved"].map(|part| or_nothing(&one[part]));
+                match by(&one["changed"]) {
+                    Some(who) => format!("you want {want}, and {who} changed it to {saved}"),
+                    None => format!("you want {want}, and it says {saved} now"),
+                }
+            }
             "taken" => {
                 let has = &one["has"];
                 format!("{want} belongs to {}, {}", name(has), text(&has["id"]))
@@ -610,6 +628,8 @@ mod tests {
         let rows = problems(
             &[
                 json!({ "at": 0, "reason": "changed", "field": "last_name", "saw": "Lind", "want": "Holm", "saved": "Berg" }),
+                json!({ "at": 0, "reason": "changed", "field": "stage", "want": "Meeting", "saved": "Proposal",
+                    "changed": { "person": { "username": "mia", "name": "Mia Lee" }, "agent": "Helper" } }),
                 json!({ "at": 0, "reason": "taken", "field": "emails", "want": "n@x.example", "has": { "id": "c2", "name": "Omar" } }),
                 json!({ "at": 0, "reason": "missing" }),
             ],
@@ -619,6 +639,8 @@ mod tests {
             Text::default().rows(&rows).render(false),
             "
   Last name  you want Holm, and it says Berg now
+  Stage      you want Meeting, and Mia Lee (mia) with Helper changed it to
+             Proposal
   Emails     n@x.example belongs to Omar, c2
 
 "

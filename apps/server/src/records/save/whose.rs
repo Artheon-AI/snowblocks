@@ -1,15 +1,19 @@
 //! Who has an address that somebody else wanted, with their name for the answer.
 use std::collections::HashMap;
 
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::Identity;
 use super::found::holding;
 use super::read::identity_of;
 use super::request::{
-    Holder, Problem, Refused, RefusedBecause, Replaced, SavedRecord, Taken, Unsaved,
+    Changed, Holder, Problem, Reason, Refused, RefusedBecause, Replaced, SavedRecord, Taken,
+    Unsaved,
 };
+use crate::accounts::Named;
 use crate::platform::{Failure, Write};
+use crate::records::field::find as described;
 use crate::records::kind::{Kind, Kinds, find};
 
 /// The addresses that a record came back without. Who has them is asked each time, so the history
@@ -72,13 +76,64 @@ pub(super) async fn who_has(
     Ok(all.into_iter().collect())
 }
 
-/// Say the names of the records that are in the way.
+/// Say who changed what somebody else saw differently.
+async fn by_whom(
+    write: &mut Write,
+    workspace: Uuid,
+    kinds: Kinds,
+    problems: &mut [Problem],
+) -> Result<(), Failure> {
+    let asked = problems.iter().enumerate().filter_map(|(at, one)| {
+        let field = one
+            .field
+            .as_ref()
+            .filter(|_| one.reason == Reason::Changed)?;
+        let of = described(find(kinds, &one.kind)?.fields(), field);
+        // Of several values nobody can tell which one went.
+        let known = one.saved.is_some() || of.is_none_or(|of| of.most.is_none());
+        let said = json!([{ "field": field, "after": one.saved }]);
+        known.then(|| json!({ "at": at, "record": one.id, "said": said }))
+    });
+    let asked: Vec<_> = asked.collect();
+    if asked.is_empty() {
+        return Ok(());
+    }
+    let rows = sqlx::query!(
+        r#"SELECT g.at AS "place!", a.username AS "username?", a.name AS "name?", c.agent,
+            moment(c.at) AS "at!"
+        FROM jsonb_to_recordset($2) AS g (at integer, record uuid, said jsonb)
+        CROSS JOIN LATERAL (SELECT r.revision FROM changed_records r
+            WHERE r.workspace_id = $1 AND r.record_id = g.record AND r.fields @> g.said
+            ORDER BY r.revision DESC LIMIT 1) last
+        JOIN record_changes c ON c.workspace_id = $1 AND c.revision = last.revision
+        LEFT JOIN accounts a ON a.id = c.account_id"#,
+        workspace,
+        Value::Array(asked),
+    )
+    .fetch_all(write.db())
+    .await?;
+    for row in rows {
+        let problem = usize::try_from(row.place).ok();
+        if let Some(problem) = problem.and_then(|at| problems.get_mut(at)) {
+            let person = row.username.zip(row.name);
+            problem.changed = Some(Changed {
+                person: person.map(|(username, name)| Named { username, name }),
+                agent: row.agent,
+                at: row.at,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Say the names of the records that are in the way, and who changed something meanwhile.
 pub(super) async fn refused(
     write: &mut Write,
     workspace: Uuid,
     kinds: Kinds,
     mut problems: Vec<Problem>,
 ) -> Result<Unsaved, Failure> {
+    by_whom(write, workspace, kinds, &mut problems).await?;
     let has = problems.iter_mut().filter_map(|one| one.has.as_mut());
     name(write, workspace, kinds, has).await?;
     Ok(Unsaved::Refused(Refused {

@@ -1,7 +1,7 @@
 //! What one kind of record brings along: its fields, the rules between them and the SQL of its own
 //! tables. `src/native_blocks/crm/contacts.rs` is the example to copy.
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::pin::Pin;
 
 use serde::Deserialize;
@@ -9,7 +9,8 @@ use serde_json::{Map, Value, json};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::field::{Description, Says, Type, find as described};
+use super::field::{Description, Says, Type, find as described, id_in};
+use super::save::Replaced;
 use crate::platform::Failure;
 
 /// How a kind gives the names of `these` to `alike`, for `jsonb_to_recordset`.
@@ -192,6 +193,62 @@ pub(crate) struct Beside {
     pub(crate) search: &'static str,
 }
 
+/// What a kind can ask about while it settles a record.
+#[derive(Clone, Copy)]
+pub(crate) struct Around<'a> {
+    /// Its fields, with the options of the workspace.
+    pub(super) fields: &'a [Description],
+    /// What the records are called to which this save links, and those that it adds. None if there
+    /// is no save yet.
+    pub(super) names: Option<&'a HashMap<Uuid, String>>,
+}
+
+impl<'a> Around<'a> {
+    /// For a record of which nobody asks where it leads.
+    pub(crate) const fn alone(fields: &'a [Description]) -> Self {
+        let names = None;
+        Self { fields, names }
+    }
+
+    /// What Snowblocks knows the option by that this field says.
+    pub(crate) fn meaning(&self, fields: &Fields, field: &Field) -> Option<&'a str> {
+        let Type::Choice { options, .. } = &described(self.fields, &field.name)?.is else {
+            return None;
+        };
+        let chosen = id_in(fields.get(field)?)?;
+        options
+            .iter()
+            .find(|one| one.id == chosen)?
+            .means
+            .as_deref()
+    }
+
+    /// What the record is called that this value leads to. None for one that this save only keeps.
+    pub(crate) fn called(&self, link: &Value) -> Option<&'a str> {
+        let name = self.names?.get(&id_in(link)?)?;
+        Some(&**name).filter(|name| !name.is_empty())
+    }
+}
+
+/// A change that the history has, as a kind follows it.
+pub(crate) struct Change<'a> {
+    pub(crate) revision: i64,
+    /// The change that it takes back.
+    pub(crate) undoes: Option<i64>,
+    /// Those of the kind that it changed, with what it replaced.
+    pub(super) records: Vec<(&'a Loaded, &'a [Replaced])>,
+}
+
+impl<'a> Change<'a> {
+    /// The new records and those of which this field says something else since, with what it says.
+    pub(crate) fn says(&self, field: &'a Field) -> impl Iterator<Item = (Uuid, &'a Value)> {
+        let all = self.records.iter().filter(|(record, replaced)| {
+            record.version == 1 || replaced.iter().any(|one| one.field == field.name)
+        });
+        all.filter_map(|(record, _)| Some((record.id, record.fields.get(field)?)))
+    }
+}
+
 pub(crate) trait Kind: Sync {
     /// Such as `contact`.
     fn name(&self) -> &'static str;
@@ -204,7 +261,8 @@ pub(crate) trait Kind: Sync {
 
     /// Apply the rules that only this kind has, after a change and before those of `field.rs`.
     /// `before` is empty for a new record. Names the fields that do not fit.
-    fn settle(&self, before: &Fields, after: &mut Fields) -> Vec<&'static str>;
+    fn settle(&self, around: &Around<'_>, before: &Fields, after: &mut Fields)
+    -> Vec<&'static str>;
 
     /// What a record is called.
     fn title(&self, fields: &Fields) -> String;
@@ -234,6 +292,18 @@ pub(crate) trait Kind: Sync {
         workspace: Uuid,
         records: &'a [&'a Loaded],
     ) -> Pending<'a, ()>;
+
+    /// Write what this kind remembers of a change beside its records, such as since when one says
+    /// something. The history has the change by now, and every other save of the workspace waits,
+    /// so it has to be quick.
+    fn follow<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _change: &'a Change<'a>,
+    ) -> Pending<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
 
     /// Other records whose entries are in the timeline of this one as well, such as the contacts of
     /// a company.

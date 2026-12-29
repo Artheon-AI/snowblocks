@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO deal_stays (workspace_id, deal_id, number, stage, entered_at, revision)\n        SELECT $1, m.deal, coalesce(last.number, 0) + 1, m.stage,\n            greatest(c.at, last.entered_at), c.revision\n        FROM unnest($2::uuid[], $3::uuid[]) AS m (deal, stage)\n        JOIN record_changes c ON c.workspace_id = $1 AND c.revision = $4\n        CROSS JOIN LATERAL (SELECT max(s.number) AS number, max(s.entered_at) AS entered_at\n            FROM deal_stays s WHERE s.workspace_id = $1 AND s.deal_id = m.deal) last\n        WHERE m.stage IS DISTINCT FROM (SELECT s.stage FROM deal_stays s\n            WHERE s.workspace_id = $1 AND s.deal_id = m.deal AND s.counts\n            ORDER BY s.number DESC LIMIT 1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "UuidArray",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cdf1ef871ec762f9a88bc432d0c18c6b1ecdb56e5e54fb8b8844b6eb79597e4c"
+}

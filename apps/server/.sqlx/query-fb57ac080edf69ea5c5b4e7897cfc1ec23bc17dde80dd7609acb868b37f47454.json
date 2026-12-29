@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH given AS (SELECT * FROM jsonb_to_recordset($3)\n                AS g (deal uuid, contact uuid, role uuid, place integer)),\n            gone AS (DELETE FROM deal_contacts l\n                WHERE l.workspace_id = $1 AND l.deal_id = ANY($2) AND NOT EXISTS\n                    (SELECT FROM given g WHERE g.deal = l.deal_id AND g.contact = l.contact_id))\n        INSERT INTO deal_contacts AS l (workspace_id, deal_id, contact_id, role, place)\n        SELECT $1, g.* FROM given g ORDER BY g.deal, g.contact\n        ON CONFLICT (workspace_id, deal_id, contact_id) DO UPDATE\n            SET role = excluded.role, place = excluded.place\n            WHERE (l.role, l.place) IS DISTINCT FROM (excluded.role, excluded.place)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fb57ac080edf69ea5c5b4e7897cfc1ec23bc17dde80dd7609acb868b37f47454"
+}

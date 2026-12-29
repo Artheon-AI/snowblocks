@@ -35,13 +35,14 @@ use uuid::Uuid;
 
 use self::decide::fit;
 use self::enter::By;
+use self::found::There;
 use self::newcomers::newcomers;
 use self::read::{asked, read};
 use self::repeated::{earlier, requested};
 use self::store::store;
 use self::whose::{lost, refused, whose};
 use super::field::{Description, find as described};
-use super::kind::{Field, Fields, Kind, Kinds, Loaded};
+use super::kind::{Change, Field, Fields, Kind, Kinds, Loaded};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, Role, Write, valid_operation};
 
@@ -218,7 +219,19 @@ async fn record(
     )
     .fetch_one(write.db())
     .await?;
-    // That was the last statement, so it also proves that the transaction still works.
+    let kinds: BTreeMap<_, _> = done.iter().map(|one| (one.kind.name(), one.kind)).collect();
+    for (name, kind) in kinds {
+        let changed = done.iter().filter(|one| one.changes());
+        let changed =
+            changed.filter(|one| one.kind.name() == name && one.happens != Happens::Erased);
+        let change = Change {
+            revision,
+            undoes: undoes.map(|one| one.revision),
+            records: changed.map(|one| (&one.record, &*one.replaced)).collect(),
+        };
+        kind.follow(write.db(), actor.workspace, &change).await?;
+    }
+    // Every statement succeeded, so the transaction still works.
     write.finish().await?;
     Ok((revision, mark))
 }
@@ -387,6 +400,23 @@ impl Read<'_> {
         }
     }
 
+    fn loses_its_name(&self) -> bool {
+        let empties = |edit: &Edit| edit.field.name == "name" && edit.want.is_none();
+        matches!(&self.what, What::Change(edits, _) if edits.iter().any(empties))
+    }
+
+    /// What it was asked to say in a field that it has once.
+    fn wants(&self, field: &str) -> Option<&Value> {
+        let is_it = |one: &Field| one.name == field && !one.repeats();
+        match &self.what {
+            What::Add(fields) => fields
+                .iter()
+                .find(|(one, _)| is_it(one))
+                .map(|(_, want)| want),
+            What::Change(edits, _) => edits.iter().find(|one| is_it(&one.field))?.want.as_ref(),
+        }
+    }
+
     /// Everything that it adds or takes away and that identifies somebody. A record that goes to
     /// the trash gives up all that it has, and one that comes back wants all of it again.
     fn identities(&self, records: &HashMap<Uuid, Loaded>) -> Vec<Identity> {
@@ -413,9 +443,8 @@ struct Found {
     holders: HashMap<Identity, Option<(String, Uuid)>>,
     /// The IDs of new records that were used before.
     used: HashSet<Uuid>,
-    /// Those of the records that the save links to and that are there, and whether they are in the
-    /// trash.
-    linked: HashMap<Uuid, bool>,
+    /// Those of the records that the save links to and that are there.
+    linked: HashMap<Uuid, There>,
     /// Those of the people that the save names and that are members.
     members: HashSet<Uuid>,
     /// The kinds that a new record may bring along here.

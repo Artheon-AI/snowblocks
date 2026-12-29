@@ -63,10 +63,7 @@ impl Link {
         self
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "no kind has links in an order yet")
-    )]
+    /// They stay in the order in which they were added.
     pub(crate) const fn in_order(mut self) -> Self {
         self.ordered = true;
         self

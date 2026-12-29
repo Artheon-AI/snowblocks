@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.id FROM deals d WHERE d.workspace_id = $1 AND NOT EXISTS (SELECT\n            FROM deal_stays s WHERE s.workspace_id = $1 AND s.deal_id = d.id\n            HAVING (array_agg(s.stage ORDER BY s.number DESC))[1] = d.stage\n                AND count(*) = d.version)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deals",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "585d0bfe18b96dd1c0949631d0b6cdc1a08a7c80a8224fb225fdbc6c75f943e8"
+}

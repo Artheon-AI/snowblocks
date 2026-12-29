@@ -111,6 +111,8 @@ pub(crate) struct Says {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Start {
     Empty,
+    /// The option that stands first in its list.
+    First,
     /// The option that has this meaning.
     Means(&'static str),
     /// Whoever adds it, also through their agent.
@@ -197,7 +199,16 @@ impl Description {
 
     /// One of our options.
     pub(crate) const fn choice(key: &'static str, name: &'static str) -> Self {
-        let list = Cow::Borrowed(key);
+        Self::choice_of(key, key, name)
+    }
+
+    /// The same with the options of a list that is not called like it.
+    pub(crate) const fn choice_of(
+        list: &'static str,
+        key: &'static str,
+        name: &'static str,
+    ) -> Self {
+        let list = Cow::Borrowed(list);
         let options = Vec::new();
         Self::new(key, name, Type::Choice { list, options })
     }

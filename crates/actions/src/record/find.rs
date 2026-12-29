@@ -65,12 +65,28 @@ pub(super) async fn found(
 /// With what tells two of the same name apart.
 fn offered(records: &[Value]) -> Value {
     let one = |one: &Value| {
-        let about = [&one["kind"], &one["main_email"], &one["domains"][0]];
+        let at = &one["company"]["name"];
+        let about = [&one["kind"], &one["main_email"], &one["domains"][0], at];
         let about: Vec<_> = about.into_iter().filter_map(Value::as_str).collect();
         json!({ "id": one["id"], "name": one["name"], "about": about.join(", ") })
     };
     let records: Vec<_> = records.iter().map(one).collect();
     choices(&records.iter().collect::<Vec<_>>(), "id", "name")
+}
+
+/// The records of an answer. One with one company says its name there, because two deals can have the
+/// same one.
+fn with_companies(answer: &Value) -> Vec<Value> {
+    let named = |one: &Value| {
+        let mut one = one.clone();
+        let mut linked = all(&answer["linked"]).iter();
+        let company = linked.find(|other| other["id"] == one["company"]["id"]);
+        if let Some(company) = company.filter(|_| one["company"].is_object()) {
+            one["company"]["name"] = company["name"].clone();
+        }
+        one
+    };
+    all(&answer["records"]).iter().map(named).collect()
 }
 
 /// The digits of a number without what stands before it at home or abroad.
@@ -79,7 +95,7 @@ fn digits(number: &str) -> String {
     digits.trim_start_matches('0').to_owned()
 }
 
-/// Those of both kinds that have exactly this. What a draft of a new one would be alike to is what
+/// Those of all kinds that have exactly this. What a draft of a new one would be alike to is what
 /// the instance finds by its indexes, and it leaves out what a text cannot be, such as an address.
 async fn exactly(work: &mut Work<'_>, place: &Place, wanted: &str) -> Result<Vec<Value>, Outcome> {
     let (first, last) = split(wanted);
@@ -126,7 +142,7 @@ async fn exactly(work: &mut Work<'_>, place: &Place, wanted: &str) -> Result<Vec
             || because(one, &["email", "profile", "domain"])
             || (because(one, &["phone"]) && has_number(one))
     };
-    let records = all(&read["records"]);
+    let records = &with_companies(&read)[..];
     let exact: Vec<_> = records.iter().filter(exact).cloned().collect();
     if !exact.is_empty() {
         return Ok(exact);
@@ -142,9 +158,8 @@ async fn close(work: &mut Work<'_>, place: &Place, wanted: &str) -> Result<Vec<V
     let search: String = wanted.chars().take(super::condition::LONGEST).collect();
     for kind in KINDS {
         let input = json!({ "workspace": place.context, "kind": kind, "search": search });
-        let mut list = work.look("listRecords", input).await?;
-        let records = list["records"].as_array_mut().map(std::mem::take);
-        close.extend(records.unwrap_or_default().into_iter().take(FEW));
+        let list = work.look("listRecords", input).await?;
+        close.extend(with_companies(&list).into_iter().take(FEW));
     }
     Ok(close)
 }

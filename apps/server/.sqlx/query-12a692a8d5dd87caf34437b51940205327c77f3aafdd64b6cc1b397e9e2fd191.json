@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE undone AS (SELECT $3::bigint AS revision UNION ALL\n                SELECT c.undoes FROM undone JOIN record_changes c\n                    ON c.workspace_id = $1 AND c.revision = undone.revision\n                    WHERE c.undoes IS NOT NULL)\n            UPDATE deal_stays s SET counts = in_force($1, s.revision) FROM undone u\n            WHERE s.workspace_id = $1 AND s.deal_id = ANY($2) AND s.revision = u.revision",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "12a692a8d5dd87caf34437b51940205327c77f3aafdd64b6cc1b397e9e2fd191"
+}

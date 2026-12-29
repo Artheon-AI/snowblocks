@@ -16,7 +16,7 @@ use super::request::{Problem, SaveRecord};
 use super::{Actor, Asked, identities};
 use crate::platform::{Failure, Write, id as known_id};
 use crate::records::field::{Description, Link, Type, find as described, id_in};
-use crate::records::kind::{Fields, Kind, Kinds, Loaded, find};
+use crate::records::kind::{Around, Fields, Kind, Kinds, Loaded, find};
 use crate::records::shape::Shape;
 
 /// What stands in the place of `id`.
@@ -302,7 +302,8 @@ async fn known(
     let mut known = vec![None; wishes.len()];
     let drafts = wishes.iter().map(|(.., add)| {
         let mut fields = added(shape.of(kind), add, &mut Vec::new());
-        kind.settle(&Fields::new(), &mut fields);
+        let around = Around::alone(shape.of(kind));
+        kind.settle(&around, &Fields::new(), &mut fields);
         Loaded {
             id: Uuid::nil(),
             version: 0,

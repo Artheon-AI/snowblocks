@@ -7,6 +7,7 @@ use serde_json::{Map, Value};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::accounts::Named;
 use crate::platform::{Failure, WorkspaceContext};
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -139,8 +140,21 @@ pub(crate) struct Problem {
     pub(crate) want: Option<Value>,
     /// What the field says now, if somebody changed it.
     pub(crate) saved: Option<Value>,
+    /// Who made it say that. None if the history does not tell.
+    pub(crate) changed: Option<Changed>,
     /// The record that has this value.
     pub(crate) has: Option<Holder>,
+}
+
+/// The change that somebody did not see yet.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = ChangedMeanwhile)]
+pub(crate) struct Changed {
+    /// None if the server did it itself.
+    pub(super) person: Option<Named>,
+    /// What the agent called itself that did it for this person.
+    pub(super) agent: Option<String>,
+    pub(super) at: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, ToSchema)]

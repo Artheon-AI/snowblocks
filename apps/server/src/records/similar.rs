@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::answer::Reading;
 use super::field::{Type, find as described};
-use super::kind::{Fields, Kind, Kinds, Loaded, find};
+use super::kind::{Around, Fields, Kind, Kinds, Loaded, find};
 use super::save::{
     Holder, Identity, Whom, added, identified, join_domain, nowhere_yet, whom, whom_it_brings,
 };
@@ -185,7 +185,8 @@ pub(super) async fn similar(
             let mut fields = added(shape.of(kind), &draft.add, &mut Vec::new());
             // A company with only a website gets its name from that.
             join_domain(shape.of(kind), &Fields::new(), &mut fields);
-            kind.settle(&Fields::new(), &mut fields);
+            let around = Around::alone(shape.of(kind));
+            kind.settle(&around, &Fields::new(), &mut fields);
             let mut record = Loaded {
                 id: Uuid::nil(),
                 version: 0,

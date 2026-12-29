@@ -8,11 +8,11 @@ import { useSource } from "@/features/records/source";
 import { useAsked, type Views } from "@/features/records/table/views";
 import { useScene } from "@/features/records/use-scene";
 import type { Navigation } from "@/features/tabs/use-navigation";
-import { changesIn, recordIn, viewOf, type RecordKind } from "@/lib/place";
+import { changesIn, listedOn, recordIn, type ListedKind } from "@/lib/place";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { useOf } from "@/sync/records/use-records";
 import { useCrm } from "./around";
-import { recordKinds } from "./kinds";
+import { allOf, recordKinds } from "./kinds";
 import { RecordPage } from "./record-page";
 import { RecordsPage } from "./records-page";
 import { Stepper } from "./stepper";
@@ -49,7 +49,7 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
   const { active: tab } = nav;
   const { place, peek, step } = nav.tab;
   const record = recordIn(place);
-  const shown = viewOf(place);
+  const listed = listedOn(place);
   const { way } = views;
   /** The part of a record that they look at, which stays while they go from one to the next. */
   const [partOfPage, setPartOfPage] = useState(way.kept.scenes[step]?.part);
@@ -65,8 +65,8 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
   const isAway = covered || isAdding;
   const changes = changesIn(place);
   const open = peek && recordIn(peek);
-  const toAll = record && (() => void nav.go(recordKinds[record.kind].page));
-  const leave = record && (() => nav.leave(recordKinds[record.kind].page));
+  const toAll = record && (() => void nav.go(allOf(record.kind).page));
+  const leave = record && (() => nav.leave(allOf(record.kind).page));
   useLeaveKey(peek || isAway ? undefined : leave);
   return (
     <>
@@ -76,9 +76,7 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
         data-holds=""
         className="flex min-h-0 flex-1 flex-col outline-none"
       >
-        {shown === "changes" ? (
-          <ChangesPage key={place} id={changes} />
-        ) : record ? (
+        {record ? (
           <RecordPage
             {...record}
             part={partOfPage}
@@ -88,9 +86,11 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
             leave={leave!}
             toAll={toAll!}
           />
-        ) : (
+        ) : listed ? (
           // Each tab looks for something else.
-          <Table key={`${tab} ${shown}`} kind={shown} {...{ nav, views, trash }} />
+          <Table key={`${tab} ${listed}`} kind={listed} {...{ nav, views, trash }} />
+        ) : (
+          <ChangesPage key={place} id={changes} />
         )}
       </div>
       {headEnd &&
@@ -137,7 +137,7 @@ function Table({
   nav,
   views,
   trash,
-}: Pick<Props, "nav" | "views" | "trash"> & { kind: RecordKind }) {
+}: Pick<Props, "nav" | "views" | "trash"> & { kind: ListedKind }) {
   const { active: tab, tables, arrange } = nav;
   const { peek } = nav.tab;
   const open = peek && recordIn(peek);

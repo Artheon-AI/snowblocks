@@ -1744,6 +1744,13 @@ export interface components {
             to: components["schemas"]["Settings"];
             workspace: components["schemas"]["WorkspaceContext"];
         };
+        /** @description The change that somebody did not see yet. */
+        ChangedMeanwhile: {
+            /** @description What the agent called itself that did it for this person. */
+            agent?: string | null;
+            at: string;
+            person?: components["schemas"]["Person"] | null;
+        };
         ChangedRecord: {
             id: string;
             kind: string;
@@ -2794,6 +2801,7 @@ export interface components {
         RecordProblem: {
             /** @description The place of the record in the save, from 0. */
             at: number;
+            changed?: components["schemas"]["ChangedMeanwhile"] | null;
             /** @description None if it is about the whole record. */
             field?: string | null;
             has?: components["schemas"]["RecordName"] | null;

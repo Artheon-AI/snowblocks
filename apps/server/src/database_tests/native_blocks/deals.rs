@@ -1,0 +1,557 @@
+//! What a deal keeps to, as a program sends it to the routes.
+use axum::http::StatusCode;
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use super::super::accounts::until_waiting;
+use super::super::actions::joins;
+use super::super::records::{Office, saving};
+use super::super::{Business, Person};
+
+/// The options that a new workspace has in a list, by their name.
+struct Options(Value);
+
+impl Options {
+    /// Those of a field, or of a part of one, such as `contacts.role`.
+    async fn of(office: &Office, field: &str) -> Self {
+        let asked = json!({ "kind": "deal" });
+        let fields = office.ok(&office.business.owner, "records/fields", asked);
+        let fields = fields.await["fields"].take();
+        let mut fields = fields.as_array().unwrap().iter().flat_map(|one| {
+            let parts = one["parts"].as_array().into_iter().flatten();
+            parts.chain([one])
+        });
+        Self(fields.find(|one| one["field"] == field).unwrap()["options"].clone())
+    }
+
+    fn id(&self, name: &str) -> &Value {
+        let mut all = self.0.as_array().unwrap().iter();
+        &all.find(|one| one["name"] == name).unwrap()["id"]
+    }
+
+    fn name(&self, id: &str) -> String {
+        let mut all = self.0.as_array().unwrap().iter();
+        let one = all.find(|one| one["id"] == id).unwrap();
+        one["name"].as_str().unwrap().to_owned()
+    }
+}
+
+fn deal(fields: impl Into<Value>) -> Value {
+    json!({ "kind": "deal", "add": fields.into() })
+}
+
+fn edit(kind: &str, id: &str, edits: impl Into<Value>) -> Value {
+    json!([{ "kind": kind, "id": id, "edit": edits.into() }])
+}
+
+async fn add(office: &Office, fields: impl Into<Value>) -> String {
+    let saved = office.save(&office.business.owner, json!([deal(fields)]));
+    saved.await["records"][0]["id"].as_str().unwrap().to_owned()
+}
+
+async fn company(office: &Office, name: &str) -> String {
+    let one = json!([{ "kind": "company", "add": { "name": name } }]);
+    let saved = office.save(&office.business.owner, one).await;
+    saved["records"][0]["id"].as_str().unwrap().to_owned()
+}
+
+async fn trash(office: &Office, kind: &str, id: &str, trash: bool) {
+    let one = json!([{ "kind": kind, "id": id, "trash": trash }]);
+    office.save(&office.business.owner, one).await;
+}
+
+async fn erase(office: &Office, id: &str) {
+    let these = json!({ "operation_id": Uuid::new_v4(), "ids": [id] });
+    let owner = &office.business.owner;
+    office.ok(owner, "records/erase", these).await;
+}
+
+async fn undo(office: &Office, id: &Value) -> Value {
+    let asked = json!({ "operation_id": Uuid::new_v4(), "id": id });
+    let owner = &office.business.owner;
+    office.ok(owner, "records/undo", asked).await
+}
+
+/// The names of the deals that a search finds.
+async fn found(office: &Office, search: &str) -> Vec<Value> {
+    let asked = json!({ "kind": "deal", "search": search });
+    let list = office.ok(&office.business.owner, "records/list", asked);
+    let list = list.await["records"].take();
+    let list = list.as_array().unwrap().iter();
+    list.map(|one| one["name"].clone()).collect()
+}
+
+/// Every stay of this deal: its stage, and whether it counts. They are in the order in which they
+/// began.
+async fn stays(office: &Office, stages: &Options, id: &str) -> Vec<(String, bool)> {
+    let id = id.parse::<Uuid>().unwrap();
+    let rows = sqlx::query!(
+        r#"SELECT s.stage::text AS "stage!", s.counts, c.at IS NOT DISTINCT FROM s.entered_at
+            AND s.entered_at >= coalesce(max(s.entered_at) OVER earlier, s.entered_at)
+            AND s.number = row_number() OVER (ORDER BY s.number) AS "fits!"
+        FROM deal_stays s
+        JOIN record_changes c ON c.workspace_id = s.workspace_id AND c.revision = s.revision
+        WHERE s.workspace_id = $1 AND s.deal_id = $2
+        WINDOW earlier AS (ORDER BY s.number ROWS UNBOUNDED PRECEDING EXCLUDE CURRENT ROW)
+        ORDER BY s.number"#,
+        office.business.workspace,
+        id,
+    )
+    .fetch_all(office.db.pool().unwrap())
+    .await
+    .unwrap();
+    assert!(rows.iter().all(|one| one.fits));
+    // The stage of the deal is the last one that counts.
+    let now = office.read(&office.business.owner, &id.to_string()).await;
+    let last = rows.iter().rev().find(|one| one.counts).unwrap();
+    assert_eq!(now["stage"], last.stage);
+    let rows = rows.iter();
+    rows.map(|one| (stages.name(&one.stage), one.counts))
+        .collect()
+}
+
+/// Put it into this stage, and give what the save answered.
+async fn moves(office: &Office, who: &Person, stages: &Options, id: &str, to: &str) -> Value {
+    let now = office.read(who, id).await;
+    let to = json!([{ "field": "stage", "saw": now["stage"], "want": stages.id(to) }]);
+    office.save(who, edit("deal", id, to)).await
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_deal_brings_whom_it_is_about_and_is_found_by_them() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let (stages, roles) = tokio::join!(
+        Options::of(&office, "stage"),
+        Options::of(&office, "contacts.role"),
+    );
+    let pilot = json!([deal(json!({
+        "name": "Pilot", "company": { "new": "Northwind" },
+        "contacts": [{ "new": "Nora Lind", "role": roles.id("Decides") }],
+        "expected_close": "2031-05-20",
+    }))]);
+    let saved = office.save(owner, pilot).await;
+    let id = saved["records"][0]["id"].as_str().unwrap();
+    let new = |kind: &str| {
+        let mut also = saved["also"].as_array().unwrap().iter();
+        also.find(|one| one["kind"] == kind).unwrap()["id"].clone()
+    };
+    let (northwind, nora) = (new("company"), new("contact"));
+    let now = office.read(owner, id).await;
+    let expected = json!({
+        "kind": "deal", "id": id, "version": 1, "name": "Pilot", "stage": stages.id("New"),
+        "company": { "id": northwind },
+        "contacts": [{ "id": nora, "role": roles.id("Decides"), "place": now["contacts"][0]["place"] }],
+        "expected_close": "2031-05-20", "owner": owner.account, "added_by": owner.account,
+        "created_at": now["created_at"],
+    });
+    assert_eq!(now, expected);
+
+    for word in ["pilot", "northw", "nora li"] {
+        assert_eq!(found(&office, word).await, ["Pilot"], "{word}");
+    }
+    assert_eq!(found(&office, "omar").await, [""; 0]);
+    // Whoever is in the trash is nobody that anybody finds something by.
+    let nora = nora.as_str().unwrap();
+    trash(&office, "contact", nora, true).await;
+    assert_eq!(found(&office, "nora").await, [""; 0]);
+    trash(&office, "contact", nora, false).await;
+    assert_eq!(found(&office, "nora").await, ["Pilot"]);
+    assert_eq!(office.read(owner, id).await, now);
+    trash(&office, "deal", id, true).await;
+    assert_eq!(found(&office, "pilot").await, [""; 0]);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_deal_without_a_name_is_called_like_whom_it_is_about() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let berg = company(&office, "Berg").await;
+    let nora = office.add(owner, json!({ "first_name": "Nora" })).await;
+    let mail = json!({ "emails": ["omar@gmail.com"] });
+    let omar = office.add(owner, mail).await;
+    for (about, name) in [
+        (json!({ "company": { "id": berg } }), "Berg"),
+        (
+            json!({ "contacts": [{ "id": nora }, { "id": omar }] }),
+            "Nora",
+        ),
+        (json!({ "contacts": [{ "id": omar }] }), "omar@gmail.com"),
+        (
+            json!({ "contacts": [{ "id": nora }], "company": { "new": "Lind" } }),
+            "Lind",
+        ),
+    ] {
+        let id = add(&office, about.clone()).await;
+        assert_eq!(office.read(owner, &id).await["name"], name, "{about}");
+    }
+    // Whoever empties the name gets that again, and the history says so.
+    let id = add(
+        &office,
+        json!({ "name": "Pilot", "company": { "id": berg } }),
+    )
+    .await;
+    let empty = json!([{ "field": "name", "saw": "Pilot", "want": null }]);
+    office.save(owner, edit("deal", &id, empty)).await;
+    assert_eq!(office.read(owner, &id).await["name"], "Berg");
+    let said = json!([{ "field": "name", "before": "Pilot", "after": "Berg" }]);
+    assert_eq!(office.history(owner, &id).await[0]["fields"], said);
+    // It is a name of its own from then on.
+    let other = json!([{ "field": "name", "saw": "Berg", "want": "Bergen" }]);
+    office.save(owner, edit("company", &berg, other)).await;
+    assert_eq!(office.read(owner, &id).await["name"], "Berg");
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_deal_is_about_somebody_until_they_are_erased() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let stages = Options::of(&office, "stage").await;
+    let nobody = office
+        .refused(owner, json!([deal(json!({ "name": "Pilot" }))]))
+        .await;
+    let why = |all: &[Value]| all[0]["reason"].clone();
+    assert_eq!(
+        (why(&nobody), &nobody[0]["field"]),
+        ("invalid".into(), &"company".into())
+    );
+
+    let berg = company(&office, "Berg").await;
+    let nora = office.add(owner, json!({ "first_name": "Nora" })).await;
+    let link = |id: &str| json!({ "id": id });
+    let id = add(
+        &office,
+        json!({ "company": link(&berg), "contacts": [link(&nora)] }),
+    )
+    .await;
+    let contact = office.read(owner, &id).await["contacts"][0].clone();
+    let alone = json!([{ "field": "company", "saw": link(&berg), "want": null }]);
+    office.save(owner, edit("deal", &id, alone)).await;
+    let last = json!([{ "field": "contacts", "saw": contact, "want": null }]);
+    let refused = office.refused(owner, edit("deal", &id, last.clone())).await;
+    assert_eq!(
+        (why(&refused), &refused[0]["field"]),
+        ("invalid".into(), &"contacts".into())
+    );
+    // Another one in the same change is as good.
+    let other = json!([last[0], { "field": "company", "want": link(&berg) }]);
+    office.save(owner, edit("deal", &id, other)).await;
+
+    trash(&office, "company", &berg, true).await;
+    erase(&office, &berg).await;
+    let now = office.read(owner, &id).await;
+    assert_eq!(
+        (&now["company"], &now["name"]),
+        (&Value::Null, &"Berg".into())
+    );
+    let gone = json!([{ "field": "company", "before": link(&berg), "after": null }]);
+    assert_eq!(office.history(owner, &id).await[0]["fields"], gone);
+    // It is about nobody now, and can still be changed.
+    moves(&office, owner, &stages, &id, "Meeting").await;
+    let name = json!([{ "field": "name", "saw": "Berg", "want": "Pilot" }]);
+    office.save(owner, edit("deal", &id, name)).await;
+    assert_eq!(office.read(owner, &id).await["name"], "Pilot");
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn each_stage_begins_a_stay_and_an_undo_takes_it_out() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let stages = &Options::of(&office, "stage").await;
+    let id = &add(&office, json!({ "company": { "new": "Berg" } })).await;
+    let stayed = async |expected: &[(&str, bool)]| {
+        let stays = stays(&office, stages, id).await;
+        let stays: Vec<_> = stays
+            .iter()
+            .map(|(stage, counts)| (&**stage, *counts))
+            .collect();
+        assert_eq!(stays, expected);
+    };
+    stayed(&[("New", true)]).await;
+    let first = moves(&office, owner, stages, id, "Proposal").await["mark"].clone();
+    stayed(&[("New", true), ("Proposal", true)]).await;
+    // Something else about it, and the trash, are no stay.
+    let name = json!([{ "field": "name", "saw": "Berg", "want": "Pilot" }]);
+    office.save(owner, edit("deal", id, name)).await;
+    trash(&office, "deal", id, true).await;
+    trash(&office, "deal", id, false).await;
+    stayed(&[("New", true), ("Proposal", true)]).await;
+
+    let back = undo(&office, &first).await["undo"].clone();
+    stayed(&[("New", true), ("Proposal", false)]).await;
+    let again = undo(&office, &back).await["undo"].clone();
+    stayed(&[("New", true), ("Proposal", true)]).await;
+    undo(&office, &again).await;
+    stayed(&[("New", true), ("Proposal", false)]).await;
+    moves(&office, owner, stages, id, "Meeting").await;
+    let proposal = moves(&office, owner, stages, id, "Proposal").await["mark"].clone();
+    let all = [
+        ("New", true),
+        ("Proposal", false),
+        ("Meeting", true),
+        ("Proposal", true),
+    ];
+    stayed(&all).await;
+
+    // Whoever moved it since keeps that, and it was in the stage before for as long as it was.
+    moves(&office, owner, stages, id, "Negotiation").await;
+    let undone = undo(&office, &proposal).await;
+    assert_eq!(undone["stayed"][0]["because"], "changed", "{undone}");
+    stayed(&[&all[..], &[("Negotiation", true)]].concat()).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn whoever_moves_a_deal_second_hears_who_moved_it_where() {
+    let office = Office::open().await;
+    let Business { owner, admin, .. } = &office.business;
+    let stages = &Options::of(&office, "stage").await;
+    let id = &add(&office, json!({ "company": { "new": "Berg" } })).await;
+    let to = |from: &str, to: &str| json!([{ "field": "stage", "saw": stages.id(from), "want": stages.id(to) }]);
+    office
+        .save(admin, edit("deal", id, to("New", "Meeting")))
+        .await;
+    let [problem] = &office
+        .refused(owner, edit("deal", id, to("New", "Proposal")))
+        .await[..]
+    else {
+        panic!("One of the two came first");
+    };
+    assert_eq!(problem["reason"], "changed");
+    assert_eq!(&problem["saved"], stages.id("Meeting"));
+    let entry = &office.history(owner, id).await[0];
+    assert_eq!(problem["changed"]["person"], entry["person"]);
+    assert_eq!(problem["changed"]["at"], entry["at"]);
+    assert_eq!(problem["changed"]["agent"], Value::Null);
+    assert_eq!(stays(&office, stages, id).await.len(), 2);
+    // Whoever wants what it says already has it.
+    let same = office
+        .save(owner, edit("deal", id, to("New", "Meeting")))
+        .await;
+    assert_eq!(same["revision"], Value::Null);
+
+    // An agent works in a terminal and has a name of its own.
+    sqlx::query!(
+        "UPDATE sessions SET kind = 'terminal' WHERE account_id = $1",
+        admin.account,
+    )
+    .execute(office.db.pool().unwrap())
+    .await
+    .unwrap();
+    let mut asked = saving(edit("deal", id, to("Meeting", "Negotiation")));
+    asked["agent"] = "Helper".into();
+    office.ok(admin, "records/save", asked).await;
+    let problems = office
+        .refused(owner, edit("deal", id, to("Meeting", "New")))
+        .await;
+    assert_eq!(problems[0]["changed"]["agent"], "Helper");
+    assert_eq!(problems[0]["changed"]["person"], entry["person"]);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn nobody_wins_or_loses_a_deal_yet() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let stages = &Options::of(&office, "stage").await;
+    let berg = company(&office, "Berg").await;
+    let id = &add(&office, json!({ "company": { "id": berg } })).await;
+    for end in ["Won", "Lost"] {
+        let new = deal(json!({ "company": { "id": berg }, "stage": stages.id(end) }));
+        let there = json!([{ "field": "stage", "saw": stages.id("New"), "want": stages.id(end) }]);
+        for asked in [json!([new]), edit("deal", id, there)] {
+            let problems = office.refused(owner, asked).await;
+            assert_eq!(problems.len(), 1);
+            assert_eq!(problems[0]["reason"], "invalid");
+            assert_eq!(problems[0]["field"], "stage");
+            assert_eq!(&problems[0]["want"], stages.id(end));
+        }
+    }
+    // An undo leaves it where it is, too. Only an option that means something else since leads there.
+    let moved = moves(&office, owner, stages, id, "Meeting").await["mark"].clone();
+    for (name, means) in [("Won", None), ("New", Some("won"))] {
+        sqlx::query!(
+            "UPDATE record_options SET most_days = NULL, means = $3
+            WHERE workspace_id = $1 AND list = 'stage' AND name = $2",
+            office.business.workspace,
+            name,
+            means,
+        )
+        .execute(office.db.pool().unwrap())
+        .await
+        .unwrap();
+    }
+    let undone = undo(&office, &moved).await;
+    assert_eq!(undone["stayed"][0]["because"], "invalid", "{undone}");
+    assert_eq!(&office.read(owner, id).await["stage"], stages.id("Meeting"));
+    assert_eq!(stays(&office, stages, id).await.len(), 2);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_role_is_a_value_with_a_history() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let roles = Options::of(&office, "contacts.role").await;
+    let nora = office.add(owner, json!({ "first_name": "Nora" })).await;
+    let omar = office.add(owner, json!({ "first_name": "Omar" })).await;
+    let both = json!({ "contacts": [{ "id": nora }, { "id": omar }] });
+    let id = add(&office, both).await;
+    let before = office.read(owner, &id).await["contacts"].clone();
+    let mut signs = before[0].clone();
+    signs["role"] = roles.id("Signs").clone();
+    let role = json!([{ "field": "contacts", "saw": before[0], "want": signs }]);
+    let saved = office.save(owner, edit("deal", &id, role)).await;
+    let now = json!([signs, before[1]]);
+    assert_eq!(
+        office.read(owner, &id).await["contacts"],
+        now,
+        "In the same order"
+    );
+    let entry = office.history(owner, &id).await[0]["fields"].clone();
+    assert_eq!(entry[0]["after"]["role"], *roles.id("Signs"));
+    undo(&office, &saved["mark"]).await;
+    assert_eq!(office.read(owner, &id).await["contacts"], before);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn whoever_only_reads_changes_no_deal() {
+    let office = Office::open().await;
+    let viewer = &joins(&office.db, &office.business, "viewer").await;
+    let id = &add(&office, json!({ "company": { "new": "Berg" } })).await;
+    let now = office.read(viewer, id).await;
+    assert_eq!(now["name"], "Berg");
+    let name = json!([{ "field": "name", "saw": "Berg", "want": "Pilot" }]);
+    for asked in [
+        json!([deal(json!({ "company": now["company"] }))]),
+        edit("deal", id, name),
+        json!([{ "kind": "deal", "id": id, "trash": true }]),
+    ] {
+        let (status, _) = office.post(viewer, "records/save", saving(asked)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+    assert_eq!(office.read(viewer, id).await, now);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn two_deals_with_one_name_are_alike_only_at_one_company() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let [berg, lind] = [
+        company(&office, "Berg").await,
+        company(&office, "Lind").await,
+    ];
+    let pilot = |at: &str| json!({ "name": "Pilot", "company": { "id": at } });
+    let id = add(&office, pilot(&berg)).await;
+    for (at, expected) in [(&berg, true), (&lind, false)] {
+        let draft = json!({ "draft": deal(pilot(at)) });
+        let said = office.ok(owner, "records/similar", draft).await;
+        assert_eq!(said.to_string().contains(&id), expected, "{said}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_erased_deal_leaves_its_place_in_the_order() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let stages = Options::of(&office, "stage").await;
+    let mut ids = Vec::new();
+    for name in ["One", "Two", "Three"] {
+        ids.push(
+            add(
+                &office,
+                json!({ "name": name, "company": { "new": "Berg" } }),
+            )
+            .await,
+        );
+    }
+    let pool = office.db.pool().unwrap();
+    let order: Vec<Uuid> = ids.iter().rev().map(|id| id.parse().unwrap()).collect();
+    let stage: Uuid = stages.id("New").as_str().unwrap().parse().unwrap();
+    sqlx::query!(
+        "INSERT INTO deal_orders (workspace_id, stage, deals) VALUES ($1, $2, $3)",
+        office.business.workspace,
+        stage,
+        &order,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    trash(&office, "deal", &ids[1], true).await;
+    erase(&office, &ids[1]).await;
+    let left = sqlx::query_scalar!(
+        "SELECT deals FROM deal_orders WHERE workspace_id = $1",
+        office.business.workspace,
+    );
+    let left = left.fetch_one(pool).await.unwrap();
+    assert_eq!(left, [order[0], order[2]]);
+    let what = office.history(owner, &ids[1]).await;
+    let what: Vec<_> = what.iter().map(|one| &one["what"]).collect();
+    assert_eq!(what, ["erased", "deleted", "added"]);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_undo_leaves_whom_a_deal_still_needs() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let add_one = async |kind: &str, fields: Value| {
+        let one = json!([{ "kind": kind, "add": fields }]);
+        let saved = office.save(owner, one).await;
+        (saved["records"][0]["id"].clone(), saved["mark"].clone())
+    };
+    let berg = add_one("company", json!({ "name": "Berg" })).await;
+    let nora = add_one("contact", json!({ "first_name": "Nora" })).await;
+    let about = json!({ "company": { "id": berg.0 }, "contacts": [{ "id": nora.0 }] });
+    let (deal, added) = add_one("deal", about).await;
+    for (id, mark) in [&berg, &nora] {
+        let undone = undo(&office, mark).await;
+        assert_eq!(undone["stayed"][0]["because"], "linked", "{undone}");
+        let there = office.read(owner, id.as_str().unwrap()).await;
+        assert_eq!(there["trashed_at"], Value::Null);
+    }
+    // Once the deal is gone, nobody needs them.
+    undo(&office, &added).await;
+    assert!(office.read(owner, deal.as_str().unwrap()).await["trashed_at"].is_string());
+}
+
+/// Another server can save a deal with somebody while they are erased.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn whoever_erases_somebody_waits_for_a_deal_that_gets_them() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let berg = company(&office, "Berg").await;
+    let nora = office.add(owner, json!({ "first_name": "Nora" })).await;
+    let id = add(&office, json!({ "company": { "new": "Lind" } })).await;
+    let deal: Uuid = id.parse().unwrap();
+    for (kind, who) in [("company", &berg), ("contact", &nora)] {
+        trash(&office, kind, who, true).await;
+        let mut held = office.db.pool().unwrap().begin().await.unwrap();
+        let to: Uuid = who.parse().unwrap();
+        let link = if kind == "company" {
+            sqlx::query!("UPDATE deals SET company = $2 WHERE id = $1", deal, to)
+        } else {
+            sqlx::query!(
+                "INSERT INTO deal_contacts (workspace_id, deal_id, contact_id, place)
+                SELECT workspace_id, id, $2, 1 FROM deals WHERE id = $1",
+                deal,
+                to,
+            )
+        };
+        link.execute(&mut *held).await.unwrap();
+        tokio::join!(erase(&office, who), async {
+            until_waiting(&mut held, 1).await;
+            held.commit().await.unwrap();
+        });
+        let entry = &office.history(owner, &id).await[0]["fields"][0];
+        assert_eq!(entry["before"]["id"], **who, "{kind}");
+    }
+}

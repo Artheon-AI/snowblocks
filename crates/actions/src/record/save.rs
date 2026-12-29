@@ -98,6 +98,9 @@ fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, &'static st
             "The answer says which field. Name another one there.",
         ));
     }
+    let wants = |option: &&Value| option["id"] == problem["want"];
+    let options = field.map_or(&[][..], |field| all(&field["options"]));
+    let ends = options.iter().find(wants).map(|one| text(&one["means"]));
     let (message, next) = match (text(&problem["reason"]), is) {
         ("changed", _) => (
             "Someone changed this meanwhile, so nothing was saved.",
@@ -132,6 +135,14 @@ fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, &'static st
         ("invalid", "") if problem["kind"] == "contact" && problem["field"] == "name" => (
             "This contact cannot be saved, so nothing was saved.",
             "It needs a name or an email address, and a name has up to 200 characters.",
+        ),
+        ("invalid", "link") if problem["kind"] == "deal" && problem["want"].is_null() => (
+            "A deal is about somebody, so nothing was saved.",
+            "Choose a company or a contact. It has up to 50 contacts.",
+        ),
+        ("invalid", "choice") if matches!(ends, Some("won" | "lost")) => (
+            "Winning and losing a deal comes later, so nothing was saved.",
+            "Choose another stage.",
         ),
         ("invalid", _) => (
             "One of these values cannot be saved, so nothing was saved.",

@@ -39,7 +39,7 @@ A copied data directory only starts with the same major version of PostgreSQL th
    - who was an instance administrator then. Whoever was removed since is one again, and whoever became one since is not
    - ownership that was transferred since. The former Owner is the Owner again, with every right that goes with it, and the member who took over has their earlier role
    - workspaces that were deleted since, with their blocks, rails and members. Nobody is told that one is back
-   - contacts and companies that were erased since. [Erase them again](#erase-again-who-was-erased-since)
+   - contacts, companies and deals that were erased since. [Erase them again](#erase-again-who-was-erased-since)
    - the domain of the instance. If you open the copy at an IP address, new links lead to that domain, so look at it under **Settings → Snowblocks instance**. Otherwise it does not count
    - the first setup, if the copy is older than the claim. Then whoever has a new setup code can claim the instance, so keep it private until you have.
 
@@ -80,7 +80,7 @@ WHERE r.what = 'erased' AND c.at > 'TIME_OF_THE_COPY'
 ORDER BY w.name, r.kind;
 ```
 
-It also lists what the server erased by itself after 30 days in the trash. The Owner or an Admin of the workspace then does it again, once Snowblocks runs. For one or two, open the link of the record, `?page=record-contact-ID` or `?page=record-company-ID`, choose **Delete** in its menu and then **Erase now**. For more, use a terminal:
+It also lists what the server erased by itself after 30 days in the trash. The Owner or an Admin of the workspace then does it again, once Snowblocks runs. For one or two, open the link of the record, `?page=record-contact-ID`, `?page=record-company-ID` or `?page=record-deal-ID`, choose **Delete** in its menu and then **Erase now**. For more, use a terminal:
 
 ```sh
 snowblocks record remove ID -w WORKSPACE

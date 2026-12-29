@@ -19,7 +19,8 @@ enum Key {
 /// Everything of a small office, to work a list out in the simplest way.
 struct Known {
     records: Vec<Value>,
-    companies: HashMap<String, Value>,
+    /// Those that a record can link to.
+    linked: HashMap<String, Value>,
     people: HashMap<String, String>,
     /// The day today and before so many days, or after it if there is a minus.
     days: HashMap<i64, String>,
@@ -29,13 +30,21 @@ struct Known {
 
 impl Known {
     fn main<'a>(&'a self, one: &Value) -> Option<&'a Value> {
-        self.companies.get(one["main_company"].as_str()?)
+        self.linked.get(one["main_company"].as_str()?)
+    }
+
+    /// The contacts of a deal, in their order.
+    fn with<'a>(&'a self, one: &'a Value) -> impl Iterator<Item = &'a Value> {
+        let mut all: Vec<_> = one["contacts"].as_array().into_iter().flatten().collect();
+        all.sort_by_key(|at| at["place"].as_u64());
+        let there = |at: &&Value| self.linked.contains_key(text(&at["id"]));
+        all.into_iter().filter(there)
     }
 
     /// All that a record says here.
     fn says(&self, one: &Value, field: &str) -> Vec<Value> {
         let links = one["companies"].as_array().into_iter().flatten();
-        let mut links = links.filter(|at| self.companies.contains_key(at["id"].as_str().unwrap()));
+        let mut links = links.filter(|at| self.linked.contains_key(at["id"].as_str().unwrap()));
         let all = match field {
             "companies" => links.map(|at| at["id"].clone()).collect(),
             "companies.job_title" => links.map(|at| at["job_title"].clone()).collect(),
@@ -44,6 +53,15 @@ impl Known {
                 main.map(|at| at["id"].clone()).into_iter().collect()
             }
             "status" => vec![self.main(one).unwrap_or(one)["status"].clone()],
+            "company" => {
+                let there = self.linked.contains_key(text(&one["company"]["id"]));
+                there
+                    .then(|| one["company"]["id"].clone())
+                    .into_iter()
+                    .collect()
+            }
+            "contacts" => self.with(one).map(|at| at["id"].clone()).collect(),
+            "contacts.role" => self.with(one).map(|at| at["role"].clone()).collect(),
             _ => match &one[field] {
                 Value::Array(all) => all.clone(),
                 one => vec![one.clone()],
@@ -80,6 +98,18 @@ impl Known {
                 let mut links = one["companies"].as_array()?.iter();
                 of(&links.find(|at| at["id"] == main)?["job_title"])
             }
+            "company" => {
+                let company = self.linked.get(text(&one["company"]["id"]))?;
+                Some(Key::Text(text(&company["name"]).to_lowercase()))
+            }
+            "contacts" => {
+                let first = self.linked.get(text(&self.with(one).next()?["id"]))?;
+                // Whoever has no name is called by their address.
+                let name = [text(&first["name"]), text(&first["main_email"])];
+                let name = name.into_iter().find(|name| !name.is_empty())?;
+                Some(Key::Text(name.to_lowercase()))
+            }
+            "contacts.role" => of(&self.with(one).next()?["role"]),
             "emails" if one["kind"] == "contact" => of(&one["main_email"]),
             "phones" | "main_phone" if one["kind"] == "contact" => {
                 one["main_phone"].as_str()?;
@@ -191,6 +221,10 @@ impl Known {
     }
 }
 
+fn text(value: &Value) -> &str {
+    value.as_str().unwrap_or_default()
+}
+
 fn is_among(one: &Value, all: &Value) -> bool {
     all.as_array().is_some_and(|all| all.contains(one))
 }
@@ -200,16 +234,37 @@ fn digits(value: &Value) -> String {
     text.filter(char::is_ascii_digit).collect()
 }
 
+/// Each field behind what its links say.
+fn with_parts(fields: Vec<Value>) -> Vec<Value> {
+    let all = fields.into_iter().flat_map(|mut field| {
+        let mut all = match field["parts"].take() {
+            Value::Array(parts) => parts,
+            _ => Vec::new(),
+        };
+        for part in &mut all {
+            let is = if part["options"].is_array() {
+                "choice"
+            } else {
+                "text"
+            };
+            part["type"] = is.into();
+        }
+        all.push(field);
+        all
+    });
+    all.collect()
+}
+
 /// Give this workspace one field of each type for each kind. Nobody can add one yet.
 async fn add_fields(office: &Office) {
     sqlx::query!(
         "WITH fields AS (INSERT INTO record_fields (workspace_id, kind, key, name, type, place)
             SELECT $1, kind, 'own.' || type, type, type, place
-            FROM unnest(ARRAY['contact', 'company']) kind, unnest(ARRAY['choice', 'number', 'date',
+            FROM unnest(ARRAY['contact', 'company', 'deal']) kind, unnest(ARRAY['choice', 'number', 'date',
                 'person', 'text']) WITH ORDINALITY own (type, place))
         INSERT INTO record_options (workspace_id, list, name, colour, place)
         SELECT $1, kind || '.own.choice', name, 'amber', place
-        FROM unnest(ARRAY['contact', 'company']) kind,
+        FROM unnest(ARRAY['contact', 'company', 'deal']) kind,
             unnest(ARRAY['Silver', 'Gold']) WITH ORDINALITY own (name, place)",
         office.business.workspace,
     )
@@ -224,9 +279,12 @@ async fn spread(office: &Office) {
         "WITH moments AS (SELECT id, date_trunc('day', now()) + interval '1 hour'
                 - (get_byte(uuid_send(id), 15) % 60) * interval '1 day' AS moment
             FROM (SELECT id FROM contacts WHERE workspace_id = $1
-                UNION ALL SELECT id FROM companies WHERE workspace_id = $1) every),
+                UNION ALL SELECT id FROM companies WHERE workspace_id = $1
+                UNION ALL SELECT id FROM deals WHERE workspace_id = $1) every),
         done AS (UPDATE contacts c SET created_at = m.moment FROM moments m
-            WHERE c.workspace_id = $1 AND c.id = m.id)
+            WHERE c.workspace_id = $1 AND c.id = m.id),
+        sold AS (UPDATE deals d SET created_at = m.moment FROM moments m
+            WHERE d.workspace_id = $1 AND d.id = m.id)
         UPDATE companies c SET created_at = m.moment FROM moments m
         WHERE c.workspace_id = $1 AND c.id = m.id",
         office.business.workspace,
@@ -243,13 +301,13 @@ async fn read(office: &Office, ids: &[Value]) -> Vec<Value> {
     read["records"].as_array().unwrap().clone()
 }
 
-/// Two kinds, a company in the trash, values that are equal and records that say little.
+/// Every kind, a company in the trash, values that are equal and records that say little.
 async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
     let Business { owner, admin, .. } = &office.business;
     add_fields(office).await;
     let mut options = HashMap::new();
-    for kind in ["contact", "company"] {
-        for field in fields(office, kind).await {
+    for kind in ["contact", "company", "deal"] {
+        for field in with_parts(fields(office, kind).await) {
             let ids = field["options"].as_array().into_iter().flatten();
             let ids: Vec<_> = ids.map(|one| one["id"].clone()).collect();
             options.insert(format!("{kind}.{}", field["field"].as_str().unwrap()), ids);
@@ -325,17 +383,36 @@ async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
         new("contact", &both(own, team("contact", at)))
     });
     let contacts = ids(&office.save(owner, contacts.collect()).await);
+    let deals = (0..30).map(|at| {
+        let with = |at: usize| json!({ "id": contacts[at % 13], "role": choose("deal.contacts.role", at, 3) });
+        let own = json!({
+            "name": format!("{} {}", words[(at / 2) % 6], at % 5),
+            "stage": choose("deal.stage", at % 4, 99),
+            "expected_close": every(at, 3, json!(days[at % days.len()])),
+            "paused_until": every(at, 4, json!(days[(at + 3) % days.len()])),
+            "type": choose("deal.type", at, 4),
+            // It is about somebody.
+            "company": every(if at % 4 == 0 { 0 } else { at }, 3, json!({ "id": companies[at % 14] })),
+            "contacts": if at % 4 == 0 { json!([]) } else { json!([with(at + 6), with(at)]) },
+        });
+        let mut team = team("deal", at);
+        team.as_object_mut().unwrap().remove("location");
+        new("deal", &both(own, team))
+    });
+    let deals = ids(&office.save(owner, deals.collect()).await);
     // One that several work at goes to the trash, and whoever is new came on different days.
     let mut gone = vec![
         trash("company", &companies[2]),
         trash("contact", &contacts[7]),
     ];
     gone.push(trash("contact", &contacts[8]));
+    gone.push(trash("deal", &deals[3]));
     office.save(owner, json!(gone)).await;
     spread(office).await;
     let mut all = HashMap::from([
         ("contact", read(office, &contacts).await),
         ("company", read(office, &companies).await),
+        ("deal", read(office, &deals).await),
     ]);
     for records in all.values_mut() {
         records.retain(|one| one["trashed_at"].is_null());
@@ -345,7 +422,7 @@ async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
-async fn every_field_sorts_and_filters_both_kinds() {
+async fn every_field_sorts_and_filters_every_kind() {
     let office = Office::open().await;
     let owner = &office.business.owner;
     let all = fill(&office).await;
@@ -375,7 +452,7 @@ async fn every_field_sorts_and_filters_both_kinds() {
         .map(|one| (one.called, (one.first, one.last)))
         .collect();
     let people: HashMap<_, _> = people.map(|one| (one.id, one.name)).collect();
-    let live = all["company"].iter();
+    let live = all["company"].iter().chain(&all["contact"]);
     let live: HashMap<_, _> = live
         .map(|one| (one["id"].as_str().unwrap().to_owned(), one.clone()))
         .collect();
@@ -383,26 +460,15 @@ async fn every_field_sorts_and_filters_both_kinds() {
     for (kind, records) in all {
         let known = Known {
             records,
-            companies: live.clone(),
+            linked: live.clone(),
             people: people.clone(),
             days: days.clone(),
             periods: periods.clone(),
         };
         let mut all = vec![json!({ "field": "name", "type": "text",
             "operators": ["contains", "empty", "filled"] })];
-        for mut field in fields(&office, kind).await {
-            let parts = field.as_object_mut().unwrap().remove("parts");
-            for mut part in parts
-                .into_iter()
-                .flat_map(|all| all.as_array().unwrap().clone())
-            {
-                part["type"] = "text".into();
-                all.push(part);
-            }
-            if field["field"] != "name" {
-                all.push(field);
-            }
-        }
+        let own = with_parts(fields(&office, kind).await).into_iter();
+        all.extend(own.filter(|field| field["field"] != "name"));
         for field in &all {
             for descending in [false, true] {
                 let sort = json!({ "field": field["field"], "descending": descending });

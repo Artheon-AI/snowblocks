@@ -3,7 +3,7 @@ import type { FC } from "react";
 import { RecordMark } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
 import { bareAddress } from "@/lib/links";
-import type { RecordKind } from "@/lib/place";
+import type { ListedKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import { newName } from "@/sync/records/newcomers";
 import type { FieldType } from "@/sync/records/types";
@@ -103,7 +103,7 @@ function ContactFields({ draft, read, brings, line, typeOf }: Parameters<Form["F
 }
 
 /** What the window for a new record asks about each kind. */
-export const forms: Record<RecordKind, Form> = {
+export const forms: Record<ListedKind, Form> = {
   company: {
     Fields: CompanyFields,
     says: ({ website }, read) => bareAddress(website.trim() || read?.website || ""),

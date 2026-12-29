@@ -5,13 +5,14 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use uuid::Uuid;
 
 use super::brings::{join_domain, link};
+use super::found::There;
 use super::read::{identified, identity_of};
 use super::request::{Holder, Problem, Reason, Replaced};
 use super::{
     Actor, Done, Draft, Edit, Found, Happens, Identity, Kept, Move, NOW, Read, Stays, What, Yields,
 };
 use crate::records::field::{Type, find as described, id_in, settle};
-use crate::records::kind::{Fields, Loaded};
+use crate::records::kind::{Around, Fields, Loaded};
 
 /// Decide until everything fits that is not refused, and leave out what gives way.
 pub(super) fn fit(
@@ -157,6 +158,7 @@ fn decide(
     let mut holders = taken(found, &drafts, &mut problems);
     let also = link(read.len(), found, actor, &mut drafts, &mut holders);
     missing(found, &drafts, &mut problems);
+    let names = names(found, &drafts);
     let mut all = Vec::new();
     for mut one in drafts {
         let kind = one.read.asked.kind;
@@ -167,13 +169,15 @@ fn decide(
             all.push(one.done(Vec::new()));
             continue;
         }
-        let own = kind
-            .settle(&one.before, &mut one.after)
-            .into_iter()
-            .map(str::to_owned);
-        let mut wrong: Vec<_> = own.collect();
+        let around = Around {
+            fields: one.read.fields,
+            names: Some(&names),
+        };
+        let own = kind.settle(&around, &one.before, &mut one.after);
+        let mut wrong: Vec<_> = own.into_iter().map(str::to_owned).collect();
         wrong.extend(settle(kind.fields(), &one.before, &mut one.after));
         problems.extend(wrong.into_iter().map(|field| Problem {
+            want: one.read.wants(&field).cloned(),
             field: Some(field),
             ..one.read.asked.problem(Reason::Invalid)
         }));
@@ -263,6 +267,17 @@ fn drafts<'a>(read: &'a [Read<'a>], found: &Found, problems: &mut Vec<Problem>) 
     drafts
 }
 
+/// What each record is called that another one can take its name from.
+fn names(found: &Found, drafts: &[Draft<'_>]) -> HashMap<Uuid, String> {
+    let there = found.linked.iter().map(|(id, one)| (*id, one.name.clone()));
+    let new = drafts.iter().filter(|one| one.happens == Happens::Added);
+    let new = new.map(|one| {
+        let there = There::new(one.read.asked.kind, &one.after, false);
+        (one.id, there.name)
+    });
+    there.chain(new).collect()
+}
+
 /// Whatever a record names for the first time has to be there.
 fn missing(found: &Found, drafts: &[Draft<'_>], problems: &mut Vec<Problem>) {
     let new = drafts.iter().filter(|one| one.read.asked.is_new());
@@ -282,8 +297,9 @@ fn missing(found: &Found, drafts: &[Draft<'_>], problems: &mut Vec<Problem>) {
             let there = match (of, id_in(value)) {
                 (Some(Type::Link(link)), Some(id)) => match found.linked.get(&id) {
                     // An undo puts back also what nobody is shown until the other one comes back.
-                    Some(trashed) => {
-                        asked.yields == Yields::Everything || (!trashed && !gone.contains(&id))
+                    Some(there) => {
+                        let gone = there.trashed || gone.contains(&id);
+                        asked.yields == Yields::Everything || !gone
                     }
                     None => new.contains(&(link.kind, id)),
                 },

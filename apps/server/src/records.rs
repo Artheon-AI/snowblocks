@@ -24,7 +24,10 @@ pub(crate) use self::{
         All, Description, Elsewhere, LONGEST_NAME, LONGEST_TEXT, Link, Part, Says, Start, Type,
     },
     http::{person_routes, routes},
-    kind::{Beside, Field, Fields, Kind, Kinds, Loaded, Pending, Row, Table, named, names, said},
+    kind::{
+        Around, Beside, Change, Field, Fields, Kind, Kinds, Loaded, Pending, Row, Table, named,
+        names, said,
+    },
     news::{Known, News, subject},
 };
 

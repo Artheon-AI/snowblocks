@@ -7,8 +7,8 @@ use uuid::Uuid;
 
 use super::{ADDED_BY, ADDED_WITH, CREATED, LOCATION, OWNER, SOURCE, STATUS, place};
 use crate::records::{
-    All, Beside, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Link, Loaded, Part,
-    Pending, Row, Says, Table, Type, named, said,
+    All, Around, Beside, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Link, Loaded,
+    Part, Pending, Row, Says, Table, Type, named, said,
 };
 
 const FIRST_NAME: Field = Field::once("first_name");
@@ -202,7 +202,12 @@ impl Kind for Contacts {
 
     /// Both names together are as long as one can be. A new one has a name or an address, or nobody
     /// would know who it is.
-    fn settle(&self, before: &Fields, after: &mut Fields) -> Vec<&'static str> {
+    fn settle(
+        &self,
+        _around: &Around<'_>,
+        before: &Fields,
+        after: &mut Fields,
+    ) -> Vec<&'static str> {
         let name = self.title(after);
         let known = !before.is_empty()
             || !name.is_empty()
@@ -524,7 +529,8 @@ mod tests {
                 (LAST_NAME, "l".repeat(last).into()),
             ])
         };
-        let wrong = |mut fields| Contacts.settle(&Fields::new(), &mut fields);
+        let around = Around::alone(FIELDS);
+        let wrong = |mut fields| Contacts.settle(&around, &Fields::new(), &mut fields);
         assert_eq!(wrong(named(99, 100)), [""; 0]);
         assert_eq!(wrong(named(100, 100)), ["name"]);
     }

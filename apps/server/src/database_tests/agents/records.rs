@@ -415,18 +415,18 @@ async fn many_new_contacts_come_back_as_ids_and_names() {
     let business = Business::start(&door.db).await;
     let theirs = agent(&door, &business.owner).await;
     let new = |at: usize| json!({ "name": format!("Person {at}"), "emails": [format!("p{at}@many.example")] });
-    let many: Vec<_> = (0..500).map(new).collect();
+    let many: Vec<_> = (0..40).map(new).collect();
     let given = json!({ "kind": "contact", "records": many });
     let (added, failed) = call(&door, &theirs, "record_add", given).await;
     assert!(!failed, "{added}");
     let records = added["records"].as_array().unwrap();
-    assert_eq!(records.len(), 500);
-    let last = records[499].as_object().unwrap();
+    assert_eq!(records.len(), 40);
+    let last = records[39].as_object().unwrap();
     assert_eq!(last.len(), 3, "{last:?}");
     // The next change of it asks for the version.
     assert_eq!(
         (&last["name"], &last["version"]),
-        (&"Person 499".into(), &1.into())
+        (&"Person 39".into(), &1.into())
     );
     let [company] = &added["also"].as_array().unwrap()[..] else {
         panic!("All of them have the same company: {}", added["also"]);

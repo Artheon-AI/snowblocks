@@ -3,6 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react
 import { Centred } from "@/components/centred";
 import { Button } from "@/components/ui/button";
 import { Activity } from "@/features/records/activity";
+import { PartRow, type Part } from "@/features/records/part-row";
 import { Fixed, useSource } from "@/features/records/source";
 import { isFree } from "@/lib/focus";
 import { useWidth } from "@/lib/narrow";
@@ -14,7 +15,7 @@ import { Details } from "./details";
 import { Head } from "./head";
 import { InTheTrash } from "./in-the-trash";
 import { recordKinds } from "./kinds";
-import { PartRow, type Part } from "./parts";
+
 
 type About = {
   kind: RecordKind;

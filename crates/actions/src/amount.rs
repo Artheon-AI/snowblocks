@@ -120,6 +120,7 @@ fn sign(currency: &str) -> String {
         "USD" => "$".to_owned(),
         "GBP" => "£".to_owned(),
         "CZK" => "Kč ".to_owned(),
+        "" => String::new(),
         code => format!("{code} "),
     }
 }

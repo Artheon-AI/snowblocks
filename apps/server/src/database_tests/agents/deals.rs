@@ -201,6 +201,12 @@ async fn whoever_has_no_name_goes_by_their_address_and_nobody_in_the_trash_is_sh
         message,
         "This takes the ID of a record, and \"Pilot\" is none."
     );
+    let refused = typed(&["record", "undo", "Pilot"]).await;
+    let message = refused["message"].as_str().unwrap();
+    assert_eq!(
+        message,
+        "This takes the ID of a change, and \"Pilot\" is none."
+    );
 
     let many: Vec<_> = (0..51).map(|at| format!("p{at}@gmail.com")).collect();
     let new = json!({ "kind": "deal", "records": [{ "name": "Big", "new_contact": many }] });

@@ -90,8 +90,22 @@ function useFresh({ kind, id, column }: At) {
   return until > now ? last!.agent! : undefined;
 }
 
-/** One field in the details of a record: its name, and all its values, each changed where it is. */
+/**
+ * One field in the details of a record: its name, and all its values, each changed where it is. What
+ * people choose together stands on one line, such as "Ines Castell +1".
+ */
 export function FieldLine({ at }: { at: At }) {
+  const { records } = useSource();
+  const all = records.changedIn(at);
+  if (all.column === at.column) return <EachLine at={at} />;
+  const label = records.column(at)!.label;
+  return (
+    <Line label={label} about={all}>
+      <Place at={all} label={label.toLowerCase()} className="pr-7" />
+    </Line>
+  );
+}
+function EachLine({ at }: { at: At }) {
   const { records, canEdit } = useSource();
   const { label, is, of } = records.column(at)!;
   const text = useShown(is, useCell(records, at).text);

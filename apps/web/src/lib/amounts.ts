@@ -182,6 +182,10 @@ export function readAmount(typed: string): string | undefined {
 export const totalOf = ({ once = "0", monthly = "0", months = 0 }: Money) =>
   textOf(rounded(exactOf(once) + exactOf(monthly) * BigInt(months)));
 
+/** So many percent of an amount, rounded to cents. */
+export const shareOf = (amount: string, percent: number) =>
+  textOf(rounded((exactOf(amount) * BigInt(percent)) / 100n));
+
 const signOf = (currency = "") =>
   Object.keys(signs).find((sign) => signs[sign] === currency) ??
   (currency === "CZK" ? "Kč " : currency && `${currency} `);

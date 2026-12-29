@@ -1,45 +1,63 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { FieldLine, PartLine } from "@/features/records/field-line";
 import { useSource } from "@/features/records/source";
+import { goOnHere } from "@/lib/focus";
 import type { RecordKind } from "@/lib/place";
 import type { Field } from "@/sync/records/types";
 import { useOpen, useSeen } from "@/sync/records/use-records";
 import { BorrowedLine } from "./borrowed-line";
 import { recordKinds } from "./kinds";
 
-/** These stand at the top of the page. */
-const elsewhere = ["name", "first_name", "last_name", "description"];
-
 /** Everything that a record says, each changed where it stands. */
 export function Details({ kind, id, fields }: { kind: RecordKind; id: string; fields: Field[] }) {
   const { records } = useSource();
-  const { shows, leads = [] } = recordKinds[kind];
+  const { shows, above = [], told = [], leads = [] } = recordKinds[kind];
   const seen = useSeen(records, id)!;
   const open = useOpen(records, id);
   const [all, setAll] = useState(false);
-  // The main one of several is the first of them.
-  const listed = fields.filter(({ field, type }) => type !== "main" && !elsewhere.includes(field));
+  const section = useRef<HTMLElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  const last = useRef<Element>(null);
+  // The name and the main one of several stand elsewhere: at the top, and as the first of them.
+  const listed = fields.filter(
+    ({ field, type }) => type !== "main" && field !== "name" && !above.includes(field),
+  );
   // What it has from another record, such as the status of a company, stands behind the owner.
   const isBorrowed = ({ field }: Field) => !!records.borrows({ kind, column: field });
   const own = listed.filter((one) => !isBorrowed(one));
   const owner = own.findIndex(({ field }) => field === "owner");
   own.splice(owner < 0 ? own.length : owner + 1, 0, ...listed.filter(isBorrowed));
   const columnOf = (column: string) => records.column({ kind, column })!;
-  const isFilled = ({ field }: Field) =>
-    columnOf(field).read(seen) !== "" ||
+  const isFilled = ({ field }: Field) => columnOf(field).read(seen) !== "";
+  /** Something in it is not saved, so it stays where somebody can see it. */
+  const isOpen = ({ field }: Field) =>
     open.some(({ column }) => column === field || columnOf(column).of === field);
-  /** A line stays when its value goes, so that nothing jumps under their hands. */
-  const [kept, setKept] = useState<string[]>([]);
-  const filled = own.filter((one) => isFilled(one) && !kept.includes(one.field));
-  if (filled.length) setKept([...kept, ...filled.map(({ field }) => field)]);
+  /** Nobody can fill it in now, so it is no empty field: only a lost deal says why it was lost. */
+  const isNone = (one: Field) =>
+    !!records.barred({ kind, id, column: one.field }) ||
+    (!isFilled(one) && (one.made || told.includes(one.field)));
+  const known = own.filter((one) => isOpen(one) || !isNone(one));
   // A borrowed one shows by itself once there is one.
-  const empty = own.filter(
-    (one) => !shows.includes(one.field) && !kept.includes(one.field) && !isBorrowed(one),
+  const empty = known.filter(
+    (one) => !shows.includes(one.field) && !isFilled(one) && !isOpen(one) && !isBorrowed(one),
   );
-  const shown = all ? own : own.filter((one) => !empty.includes(one));
+  const shown = all ? known : known.filter((one) => !empty.includes(one));
+  const lines = shown.map(({ field }) => field).join(" ");
+  // A field that was just emptied folds, with the button in it that had the keyboard.
+  useLayoutEffect(() => {
+    if (last.current?.isConnected !== false) return;
+    last.current = null;
+    goOnHere(more.current ?? section.current);
+  }, [lines]);
   return (
-    <section aria-label="Details" className="flex min-w-0 flex-col gap-1">
+    <section
+      ref={section}
+      tabIndex={-1}
+      aria-label="Details"
+      onFocus={({ target }) => (last.current = target)}
+      className="flex min-w-0 flex-col gap-1 outline-none"
+    >
       <h3 className="flex h-6 items-center font-semibold">Details</h3>
       <dl className="-mr-2 flex flex-col gap-px">
         {leads.map((column) => (
@@ -52,6 +70,7 @@ export function Details({ kind, id, fields }: { kind: RecordKind; id: string; fi
       </dl>
       {(empty.length > 0 || all) && (
         <button
+          ref={more}
           type="button"
           aria-expanded={all}
           onClick={() => setAll(!all)}

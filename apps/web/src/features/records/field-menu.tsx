@@ -10,7 +10,8 @@ import { useCell, useFields, useSeen, useShown, useTimeline } from "@/sync/recor
 import { earlierIn, namedIn, partsOf, type Earlier, type Part } from "./changes";
 import { partOfEditor } from "./leaving";
 import { useCopied, useSay } from "./messages";
-import { personIn, useShown as useShownText, useSource, wordsOf } from "./source";
+import { emptyIn } from "./picker";
+import { personIn, useShown as useShownText, useShownLines, useSource, wordsOf } from "./source";
 import { Face, whoIs } from "./who";
 
 type Edited = Extract<Change, { entry: "change" }>;
@@ -20,6 +21,8 @@ type Another = { name: string; add: () => void };
 const workedOut: Record<string, string> = {
   created_at: "The day it was added",
   added_by: "Whoever added it",
+  lost_in: "The stage it stood in before",
+  runs_until: "The day it was won and the months it runs for",
 };
 
 /**
@@ -92,15 +95,21 @@ function Inside({
   const [say, copied] = [useSay(), useCopied()];
   const column = records.column(at)!;
   const { is, of, needed, made, part, fields: own } = column;
-  const text = useShownText(is, useCell(records, at).text);
+  const cell = useCell(records, at);
+  const lines = useShownLines(is, column.isAll ? cell.text : "");
+  const one = useShownText(is, cell.text);
+  const text = column.isAll ? (lines[0] ?? "") : one;
   const seen = useSeen(records, at.id);
-  const words = wordsOf(from, is, text);
+  const words = (column.isAll ? lines : [text]).map((one) => wordsOf(from, is, one)).join(", ");
   const isOpen = canEdit && !made && !source;
   const worked = source ?? (made ? (workedOut[at.column] ?? "Filled in by Snowblocks") : undefined);
-  const set = (cell: string, next: string, said: string) => {
-    records.set({ ...at, column: cell }, next);
+  const done = (said: string) => {
     say(said, { isChange: true });
     close();
+  };
+  const set = (cell: string, next: string, said: string) => {
+    records.set({ ...at, column: cell }, next);
+    done(said);
   };
   return (
     <>
@@ -139,16 +148,13 @@ function Inside({
           {isOpen && !needed && (
             <Row
               icon={<Eraser aria-hidden />}
-              onClick={() =>
-                set(
-                  at.column,
-                  "",
-                  // Another one takes the place of the main one.
-                  of && !part && seen && textsOf(seen, of).length > 1
-                    ? `${words} is removed`
-                    : `${label} is empty`,
-                )
-              }
+              onClick={() => {
+                emptyIn(records, at);
+                // Another one takes the place of the main one.
+                const hasMore =
+                  of && !part && !column.isAll && seen && textsOf(seen, of).length > 1;
+                done(hasMore ? `${words} is removed` : `${label} is empty`);
+              }}
             >
               Empty
             </Row>

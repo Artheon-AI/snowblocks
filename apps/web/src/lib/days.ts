@@ -41,9 +41,11 @@ export const todayIn = (timeZone: string): Day => dayIn(new Date(), timeZone);
 /** The day that it was there at this moment. */
 export const dayIn = (at: Date, timeZone: string): Day =>
   new Intl.DateTimeFormat("en-CA", { timeZone, dateStyle: "short" }).format(at);
+/** How many days lie between two days. */
+export const daysBetween = (first: Day, last: Day) => (timeOf(last) - timeOf(first)) / LONG;
 /** How many days ago this moment was there. They change at midnight. */
 export const daysSince = (moment: string, timeZone: string) =>
-  Math.max(0, (timeOf(todayIn(timeZone)) - timeOf(dayIn(new Date(moment), timeZone))) / LONG);
+  Math.max(0, daysBetween(dayIn(new Date(moment), timeZone), todayIn(timeZone)));
 export const isDay = (text: string) => {
   const time = /^\d{4}-\d\d-\d\d$/.test(text) ? timeOf(text) : NaN;
   return !isNaN(time) && dayAt(time) === text;

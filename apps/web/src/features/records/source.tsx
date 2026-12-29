@@ -1,4 +1,11 @@
-import { createContext, use, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import {
+  createContext,
+  use,
+  useCallback,
+  useMemo,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
 import { calledAmong, type People, type Person, type Pictured } from "@/components/person";
 import { useTeam } from "@/features/team/queries";
@@ -6,6 +13,7 @@ import type { Member, TeamProps } from "@/features/team/types";
 import { readMoney, sayMoney } from "@/lib/amounts";
 import { daysSince } from "@/lib/days";
 import type { RecordKind } from "@/lib/place";
+import { linesOf } from "@/sync/records/columns";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { FieldType, Query } from "@/sync/records/types";
 import { useOf } from "@/sync/records/use-records";
@@ -137,6 +145,20 @@ export const isTrashed = (records: RecordsOfPage, { type }: FieldType, text: str
 export function useShown(is: FieldType, text: string) {
   const { records } = useSource();
   return useOf(records, text, () => isTrashed(records, is, text)) ? "" : text;
+}
+
+/** The lines of a cell with all values, without those that lead to a record in the trash. */
+export function useShownLines(is: FieldType, text: string): string[] {
+  const { records } = useSource();
+  const watch = useCallback(
+    (changed: () => void) => {
+      const stops = linesOf(text).map((id) => records.watch(id, changed));
+      return () => stops.forEach((stop) => stop());
+    },
+    [records, text],
+  );
+  const read = () => linesOf(text).filter((one) => !isTrashed(records, is, one));
+  return linesOf(useSyncExternalStore(watch, () => read().join("\n")));
 }
 
 const number = new Intl.NumberFormat("en", { maximumFractionDigits: 20 });

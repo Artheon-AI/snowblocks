@@ -82,7 +82,7 @@ export const Card = memo(function Card(props: Props) {
       onFocus={() => acts.focus(id)}
       onClick={(event) => acts.press(event, id)}
       onKeyDown={(event) => event.target === event.currentTarget && acts.key(event, id)}
-      className="group/card relative flex cursor-pointer flex-col rounded-lg border border-hair bg-card p-(--space-2-5) text-sm shadow-(--sh-card) select-none hover:border-hair-3 has-aria-expanded:border-hair-3 data-on:border-hair-3 data-on:bg-(--card-hover) data-popup-open:border-hair-3 data-ticked:border-hair-3 data-ticked:bg-(--card-hover)"
+      className="group/card relative flex cursor-pointer flex-col rounded-lg border border-hair bg-card -outline-offset-1 p-(--space-2-5) text-sm shadow-(--sh-card) select-none hover:border-hair-3 has-aria-expanded:border-hair-3 data-on:border-hair-3 data-on:bg-(--card-hover) data-popup-open:border-hair-3 data-ticked:border-hair-3 data-ticked:bg-(--card-hover)"
     />
   );
   return (

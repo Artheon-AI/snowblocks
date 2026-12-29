@@ -155,6 +155,7 @@ The undo puts Trial end back into Proposal. Marlund stays a customer, with `beca
 
 - **A closed deal keeps its rate.** Win one in pounds, type another rate, and `sums` stay the same. An open deal follows. One that closed without a rate takes the first that somebody types or the bank gives.
 - **A pause** ends by itself on its day, in the time zone of the workspace, and nothing is written for it.
+- **A deal that was lost and is open again** has `lost_before`, the day, and `lost_before_because`. An undo of the opening empties both.
 - **An amount each month** gives a won deal `runs_until`, that many months after `closed`.
 
 ### The pipeline in one answer
@@ -266,7 +267,21 @@ To see somebody else at work, leave the board open and run `record edit "Tarn Ou
 
 ### A card
 
-Nothing here yet.
+A card says the company with the rest of the deal's name below it, the value, the contacts, the owner, the expected close and the days in the stage.
+
+- **The names:** "Halden Robotics, pilot" is Halden Robotics with Pilot below it. If the deal's name does not begin with the company's, all of it stands below. Without a company, or with one in the trash, the deal's name is the title.
+- **Paused** cards are paler and say until when. **Lost before** stands on one that was opened again, with the reason if it has one. Both show whatever somebody chose.
+- **Late** is a red expected close, also while it is paused. **Too long in its stage** is an amber clock, and its hint has the target.
+- **Won and Lost** cards say when it was won, by the present name of the stage, or why it was lost, with the day to try again or else the day it closed.
+- **What a card shows** above the board lists the fields to tick. An added one stands on every card with its name, also where it is empty. The device keeps the choice for each tab, and **Reset the fields** takes it back. A phone does not have it.
+- **The menu** is behind the three dots and a right press: **Open**, **Open in new tab** and **Open beside**. A phone has no **Open beside**. Esc gives the keyboard back to the card.
+
+```sh
+just snowblocks record edit "Kestrel Payments, team plan" --version 2 paused_until=2040-01-11 expected_close=2026-01-05 -w Tidewell --as felix
+just snowblocks option edit stage Proposal --name Offer --days 40 -w Tidewell --as nora
+```
+
+On an open board the first card turns paler, with "Paused until 11 Jan 2040" and a red close. The hint of the clock on the cards in Proposal says Offer, and only what is there for more than 40 days is amber.
 
 ### Changing deals in a table
 

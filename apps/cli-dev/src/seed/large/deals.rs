@@ -19,10 +19,8 @@ const OPEN: u64 = 5_000;
 /// Every deal began less than so many days ago.
 pub(super) const DAYS: i32 = 730;
 
-/// Closed deals ended at most so many days ago, and began in the time that is left.
-const LAST_END: u64 = 630;
-/// Somebody went through the deals every third day.
-const APART: u64 = 3;
+/// Closed deals ended at most so many weeks ago, and began in the time that is left.
+const LAST_END: u64 = 85;
 
 /// The stages in their order, and how many of the open deals are in the first, the second and so on.
 const STAGES: [u64; 4] = [2_000, 1_400, 1_000, 600];
@@ -85,7 +83,7 @@ async fn settings(seed: &Seed<'_>, mut change: Value) -> Result<(), Outcome> {
 /// the same day, so that each day can be saved at once.
 fn stays(at: u64) -> Vec<(u64, usize)> {
     let mut stages = Vec::new();
-    let mut ago;
+    let (mut ago, apart, most);
     if at <= OPEN {
         let mut before = 0;
         let now = STAGES.iter().take_while(|most| {
@@ -95,42 +93,46 @@ fn stays(at: u64) -> Vec<(u64, usize)> {
         let now = now.count();
         // Some were further than New when somebody added them.
         stages.extend(if at.is_multiple_of(3) { now } else { 0 }..=now);
-        ago = chance(at, 30) % (45 / APART) * APART;
+        (ago, apart, most) = (chance(at, 30) % 45, 1, 16);
         // Some were lost before, and somebody opened them again.
         if at.is_multiple_of(25) {
             stages.splice(..0, [0, LOST]);
         }
     } else {
-        ago = chance(at, 30) % (LAST_END / APART) * APART;
+        // Once a week somebody went through them. So there are fewer saves, which take the time.
+        (ago, apart, most) = (chance(at, 30) % LAST_END * 7, 7, 3);
         // One in four is won, and the others are lost somewhere on the way. Few went through every
-        // stage.
-        stages.extend_from_slice(if at.is_multiple_of(4) {
-            pick(
-                &[
-                    &[0, 1, WON][..],
-                    &[0, 2, WON],
-                    &[1, WON],
-                    &[0, 1, 2, 3, WON],
-                ],
-                chance(at, 31),
-            )
+        // stage, and some were over when somebody added them.
+        let ways: &[&[usize]] = if at.is_multiple_of(4) {
+            &[
+                &[WON],
+                &[WON],
+                &[2, WON],
+                &[0, 1, WON],
+                &[0, 2, WON],
+                &[0, 1, 2, 3, WON],
+            ]
         } else {
-            pick(
-                &[&[0][..], &[0], &[1], &[0, 1], &[0, 2], &[1, 2, 3]],
-                chance(at, 31),
-            )
-        });
-        if !at.is_multiple_of(4) {
-            stages.push(LOST);
-        }
-        if at.is_multiple_of(50) {
+            &[
+                &[LOST],
+                &[LOST],
+                &[0, LOST],
+                &[0, LOST],
+                &[1, LOST],
+                &[0, 1, LOST],
+                &[0, 2, LOST],
+                &[1, 2, 3, LOST],
+            ]
+        };
+        stages.extend_from_slice(pick(ways, chance(at, 31)));
+        if at.is_multiple_of(50) && stages[0] < WON {
             stages.splice(..0, [0, LOST]);
         }
     }
     let mut stays = Vec::new();
     for (stay, stage) in (32..).zip(stages.into_iter().rev()) {
         stays.push((ago, stage));
-        ago += (1 + chance(at, stay) % 5) * APART;
+        ago += (1 + chance(at, stay) % most) * apart;
     }
     stays.reverse();
     stays
@@ -233,7 +235,11 @@ mod tests {
         for at in 1..=DEALS {
             let stays = stays(at);
             now[stays.last().unwrap().1] += 1;
-            assert!(stays.is_sorted_by(|one, next| one.0 > next.0), "{stays:?}");
+            // It never goes from one end to another, which would be no move of a person.
+            assert!(
+                stays.is_sorted_by(|one, next| one.0 > next.0 && one.1.min(next.1) < WON),
+                "{stays:?}"
+            );
             assert!(i32::try_from(stays[0].0).unwrap() < DAYS, "{stays:?}");
         }
         assert_eq!(now[..4], STAGES);

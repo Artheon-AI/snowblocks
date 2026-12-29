@@ -230,6 +230,8 @@ mod tests {
                 "/api/workspaces/{workspace_id}/delete",
                 "/api/workspaces/{workspace_id}/picture",
                 "/api/workspaces/{workspace_id}/records/erase",
+                "/api/workspaces/{workspace_id}/records/options/change",
+                "/api/workspaces/{workspace_id}/records/undo",
             ]
         );
         assert_eq!(patience(None), 12);

@@ -25,7 +25,7 @@ The first records set the pattern for all blocks, so we tried this against Postg
 
 **Who acts is given to a save.** It is a person with a session, or the server itself when it empties the trash. An import, a mailbox or an automation becomes one more case. Nothing in a save may assume that there is a session.
 
-**A workspace counts the revisions of its records in a row of their own.** It is one number for all kinds, without holes, and each has a random mark like a position has. The row is taken last, so whoever saves a lot holds it for a moment only.
+**A workspace counts the revisions of its records in a row of their own.** It is one number for all kinds, without holes, and each has a random mark like a position has. The row is taken last. Only the history comes behind it, and what a kind keeps with the number of the change, such as [the stays of deals](0023-stages-stays-and-endings.md#stays). Moving 500 deals, the most in one request, held the row for about 40 ms, half of it for the stays.
 
 **A client may choose the ID of a new record.** Repeating a lost request then creates nothing twice. An ID is never used again, also not after the record was erased.
 

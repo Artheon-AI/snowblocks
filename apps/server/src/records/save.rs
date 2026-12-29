@@ -143,7 +143,8 @@ async fn record(
     done: &[Done],
     undoes: Option<&Undoes>,
 ) -> Result<(i64, Uuid), Failure> {
-    // Every other save of this workspace waits from here on, so nothing slow may follow.
+    // Every other save of this workspace waits from here on. So only the history comes behind it,
+    // and what a kind keeps with the number of the change.
     let revision = sqlx::query_scalar!(
         "INSERT INTO record_revisions AS r (workspace_id, revision) VALUES ($1, 1)
         ON CONFLICT (workspace_id) DO UPDATE SET revision = r.revision + 1 RETURNING revision",

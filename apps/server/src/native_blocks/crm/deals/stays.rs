@@ -30,10 +30,10 @@ pub(super) async fn follow(
                 SELECT c.undoes FROM undone JOIN record_changes c
                     ON c.workspace_id = $1 AND c.revision = undone.revision
                     WHERE c.undoes IS NOT NULL),
-                known AS (SELECT s.deal_id, s.number, s.counts, u.revision IS NOT NULL AS undone,
-                        CASE WHEN u.revision IS NULL THEN s.counts
-                            ELSE in_force($1, s.revision) END AS holds
-                    FROM deal_stays s LEFT JOIN undone u ON u.revision = s.revision
+                now AS MATERIALIZED (SELECT revision, in_force($1, revision) AS holds FROM undone),
+                known AS (SELECT s.deal_id, s.number, s.counts, n.revision IS NOT NULL AS undone,
+                        coalesce(n.holds, s.counts) AS holds
+                    FROM deal_stays s LEFT JOIN now n ON n.revision = s.revision
                     WHERE s.workspace_id = $1 AND s.deal_id = ANY($2)),
                 later AS (SELECT *, coalesce(bool_or(holds) OVER (PARTITION BY deal_id
                         ORDER BY number DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),

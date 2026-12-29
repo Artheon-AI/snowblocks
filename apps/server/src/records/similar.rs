@@ -45,6 +45,23 @@ pub(crate) struct Called {
     name: String,
 }
 
+impl Called {
+    /// What a save would add for it.
+    fn draft(&self, kinds: Kinds) -> Result<(&'static dyn Kind, Draft), Failure> {
+        let kind = find(kinds, &self.kind).ok_or(Failure::InvalidRequest)?;
+        let add = kind.called(self.name.trim(), &Fields::new());
+        let add = add.ok_or(Failure::InvalidRequest)?;
+        let kind_name = self.kind.clone();
+        Ok((
+            kind,
+            Draft {
+                kind: kind_name,
+                add,
+            },
+        ))
+    }
+}
+
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Draft {
@@ -152,19 +169,13 @@ pub(super) async fn similar(
     let mut reading = Reading::open(db, &input.workspace, token).await?;
     let mut links_to = None;
     let mut closest = Vec::new();
-    let named = match (&input.draft, &input.ids, input.called) {
-        (None, None, Some(Called { kind, name })) => {
-            let of = find(kinds, &kind).ok_or(Failure::InvalidRequest)?;
-            let add = of.called(name.trim(), &Fields::new());
-            let add = add.ok_or(Failure::InvalidRequest)?;
-            Some((of, name, Draft { kind, add }))
+    let (only_name, draft) = match (input.called, input.draft, &input.ids) {
+        (Some(called), None, None) => {
+            let (kind, draft) = called.draft(kinds)?;
+            (Some((kind, called.name)), Some(draft))
         }
-        (.., None) => None,
+        (None, draft, _) => (None, draft),
         _ => return Err(Failure::InvalidRequest),
-    };
-    let (named, draft) = match named {
-        Some((kind, name, draft)) => (Some((kind, name)), Some(draft)),
-        None => (None, input.draft),
     };
     let mut asked = match (draft, input.ids) {
         (Some(mut draft), None) => {
@@ -213,6 +224,26 @@ pub(super) async fn similar(
         by_name(&mut reading, *kind, &mut asked).await?;
     }
 
+    let similar = with_names(&mut reading, kinds, asked).await?;
+    let mut found = similar.iter().flat_map(|one| &one.records);
+    if let Some((kind, name)) = only_name
+        && found.all(|one| one.trashed_at.is_some())
+    {
+        closest = closest_to(&mut reading, kind, name.trim()).await?;
+    }
+    Ok(Found {
+        similar,
+        links_to,
+        closest,
+    })
+}
+
+/// Who is alike, with their names. Those in the trash stand last.
+async fn with_names(
+    reading: &mut Reading,
+    kinds: Kinds,
+    mut asked: Vec<Asked>,
+) -> Result<Vec<Similar>, Failure> {
     let names = asked
         .iter()
         .flat_map(|one| one.alike.iter().map(|(id, ..)| *id));
@@ -246,25 +277,26 @@ pub(super) async fn similar(
             records,
         });
     }
-    let mut there = similar.iter().flat_map(|one| &one.records);
-    if let Some((kind, name)) = named
-        && there.all(|one| one.trashed_at.is_some())
-    {
-        let (db, workspace) = (reading.write.db(), reading.workspace);
-        let ids = kind.close(db, workspace, name.trim(), CLOSEST).await?;
-        let mut loaded = kind.load(reading.write.db(), workspace, &ids).await?;
-        loaded.sort_by_key(|one| ids.iter().position(|id| *id == one.id));
-        closest.extend(loaded.into_iter().map(|one| Holder {
-            kind: kind.name().to_owned(),
-            id: one.id,
-            name: kind.title(&one.fields),
-        }));
-    }
-    Ok(Found {
-        similar,
-        links_to,
-        closest,
-    })
+    Ok(similar)
+}
+
+async fn closest_to(
+    reading: &mut Reading,
+    kind: &'static dyn Kind,
+    name: &str,
+) -> Result<Vec<Holder>, Failure> {
+    let workspace = reading.workspace;
+    let ids = kind
+        .close(reading.write.db(), workspace, name, CLOSEST)
+        .await?;
+    let mut loaded = kind.load(reading.write.db(), workspace, &ids).await?;
+    loaded.sort_by_key(|one| ids.iter().position(|id| *id == one.id));
+    let holders = loaded.into_iter().map(|one| Holder {
+        kind: kind.name().to_owned(),
+        id: one.id,
+        name: kind.title(&one.fields),
+    });
+    Ok(holders.collect())
 }
 
 /// The save decides it with the same function, when it is there.

@@ -3,7 +3,9 @@ import { useId, type ReactNode } from "react";
 
 import { field as fieldLook } from "@/components/form-window";
 import { Choice } from "@/features/records/picker";
+import { NewMark } from "@/features/records/record-mark";
 import { cn } from "@/lib/utils";
+import { newName } from "@/sync/records/newcomers";
 import type { FieldType } from "@/sync/records/types";
 import type { Draft } from "./draft";
 
@@ -85,6 +87,7 @@ export function Chosen({
   children?: ReactNode;
 }) {
   const id = useId();
+  const isNew = is?.type === "link" && newName(value) !== undefined;
   const look =
     "h-(--ctl) rounded-lg border border-hair-2 bg-card pr-2 pl-2.5 shadow-(--sh-card) hover:bg-(--card-hover) max-sm:h-11";
   return (
@@ -98,9 +101,15 @@ export function Chosen({
           aria-invalid={!!wrong}
           className={look}
         >
-          {value
-            ? undefined
-            : children || <span className="truncate text-text-3">{placeholder}</span>}
+          {isNew ? (
+            <span className="flex min-w-0 items-center gap-1.5">
+              <NewMark kind={is.kind} />
+              <span className="truncate">{newName(value)}</span>
+              <span className="shrink-0 text-text-3">New</span>
+            </span>
+          ) : value ? undefined : (
+            children || <span className="truncate text-text-3">{placeholder}</span>
+          )}
         </Choice>
       ) : (
         <div className={look} />

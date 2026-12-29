@@ -452,7 +452,7 @@ fn nobody(
 ) -> Problem {
     let mut message = format!("No {kind} is called \"{wanted}\".");
     let names: Vec<_> = closest.iter().map(|one| text(&one["name"])).collect();
-    // An agent finds what people wrote only in the choices.
+    // A person reads them here, and an agent finds what people wrote only in the choices.
     if !work.is_agent() && !names.is_empty() {
         message = format!("{message} Closest: {}.", names.join(", "));
     }
@@ -468,7 +468,7 @@ fn nobody(
         None => work.said("Check the name. {record list} shows those that there are."),
     };
     let problem = Problem::new("unknown_name", message, next);
-    if closest.is_empty() {
+    if closest.is_empty() || !work.is_agent() {
         return problem;
     }
     let closest: Vec<_> = closest.iter().collect();

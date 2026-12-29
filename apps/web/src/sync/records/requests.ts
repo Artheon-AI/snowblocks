@@ -2,6 +2,7 @@ import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 
 import { privateRequest } from "@/lib/api";
 import { knownRefusal } from "@/lib/refusal";
+import { asSent, knownFrom } from "./newcomers";
 import type { Requests } from "./types";
 
 type Schemas = components["schemas"];
@@ -81,7 +82,12 @@ export function requestsOf(
       reading(
         client.POST("/api/workspaces/{workspace_id}/records/similar", {
           ...options(10_000),
-          body: { workspace, draft: { kind, add } },
+          body: {
+            workspace,
+            ...(typeof add === "string"
+              ? { called: { kind, name: add } }
+              : { draft: { kind, add } }),
+          },
         }),
       ),
     async add(operation_id, records) {
@@ -166,11 +172,13 @@ export function requestsOf(
       try {
         const answer = await client.POST("/api/workspaces/{workspace_id}/records/save", {
           ...options(15_000),
-          body: { workspace, operation_id, records: [{ kind, id, edit }] },
+          body: { workspace, operation_id, records: [{ kind, id, edit: edit.map(asSent) }] },
         });
         if (answer.data) {
           const { records, revision, mark } = answer.data;
-          return { version: records[0]!.version, ...(revision && mark && { revision, mark }) };
+          const [{ version, replaced }] = records as [(typeof records)[number]];
+          const known = knownFrom(edit, replaced ?? []);
+          return { version, known, ...(revision && mark && { revision, mark }) };
         }
         const problem = knownRefusal(answer);
         if (!problem) return undefined;

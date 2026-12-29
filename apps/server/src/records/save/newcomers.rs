@@ -228,8 +228,8 @@ async fn edited(
     let of = wanted.values().flat_map(BTreeMap::values);
     let of: Vec<_> = of.map(|wish| &records[wish.at]).collect();
     for kind in kinds {
-        let these = of.iter().filter(|one| one.kind == kind.name());
-        let ids = these.filter_map(|one| known_id(one.id.as_ref()?));
+        let own = of.iter().filter(|one| one.kind == kind.name());
+        let ids = own.filter_map(|one| known_id(one.id.as_ref()?));
         let ids: Vec<_> = ids.collect();
         if !ids.is_empty() {
             let loaded = kind.load(write.db(), workspace, &ids).await?.into_iter();

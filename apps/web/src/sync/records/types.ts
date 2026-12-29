@@ -5,6 +5,9 @@ type Schemas = components["schemas"];
 /** A record as the server gives it. Which fields it has beside these depends on its kind. */
 export type RecordData = Schemas["Record"];
 export type RecordName = Schemas["RecordName"];
+export type ReplacedField = Schemas["ReplacedField"];
+/** The IDs that new ones got from a save, by their text here, see `newText`. */
+export type Known = Map<string, string>;
 export type EditField = Schemas["EditField"];
 export type News = Schemas["RecordNews"];
 export type Change = Schemas["HistoryEntry"];
@@ -94,14 +97,19 @@ export type Problem =
 
 /** Without a point if nothing changed. */
 type Saved =
-  | ({ version: number } & Partial<RecordPoint>)
+  | ({
+      version: number;
+      /** Whom it added or found by a new name. */ known?: Known;
+    } & Partial<RecordPoint>)
   | { problem: Problem; has?: RecordName | undefined };
 type Moved = ({ taken: TakenValue[] } & Partial<RecordPoint>) | { problem: Problem };
 type Erased = RecordPoint | { problem: Problem };
 /** A new record, with an ID of its own from the start. */
 export type Adding = { kind: string; id: string; add: Record<string, unknown> };
 /** Who is like a draft, and whom a save would link it to. */
-export type SimilarTo = Schemas["SimilarRecords"];
+export type SimilarTo = Pick<Schemas["SimilarRecords"], "similar" | "links_to">;
+/** Nothing more is known of somebody new than what people call them, whatever their fields are. */
+type OnlyName = string;
 export type SimilarRecord = Schemas["SimilarRecord"];
 /** What became of new records. Without an answer nobody knows. */
 export type Added =
@@ -143,7 +151,7 @@ export type Requests = {
   /** New records, all or none. The same operation gets the same answer again. */
   add: (operation: string, records: Adding[]) => Promise<Added | undefined>;
   /** Who is there already that is like a new record with these fields. */
-  similar: (kind: string, add: Adding["add"]) => Promise<SimilarTo | undefined>;
+  similar: (kind: string, add: Adding["add"] | OnlyName) => Promise<SimilarTo | undefined>;
 };
 
 /**

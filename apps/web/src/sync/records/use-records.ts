@@ -142,8 +142,9 @@ export function useTimeline(records: RecordsOfPage, about: About) {
 }
 /** Keep these records up to date for as long as this is on screen. */
 export function useShown(records: RecordsOfPage, ids: string[]) {
-  const all = ids.join(" ");
-  useEffect(() => records.show(all ? all.split(" ") : []), [records, all]);
+  // A name can have a space in it, see `newText`.
+  const all = ids.join("\n");
+  useEffect(() => records.show(all ? all.split("\n") : []), [records, all]);
 }
 /** One cell. Whatever uses it is drawn again only when this very cell says something else. */
 export const useCell = (records: RecordsOfPage, at: At) =>

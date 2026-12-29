@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 
 import { contacts } from "../src/features/native-blocks/crm/contacts";
 import { cellOf, cellsOf, columnOf, edited, isClash } from "../src/sync/records/columns";
+import { asSent, knownFrom, newText, settled } from "../src/sync/records/newcomers";
 import type { Field, FieldPart, Kind, RecordData } from "../src/sync/records/types";
 import { jobTitle } from "./records/job-title";
 
@@ -106,6 +107,31 @@ it("keeps the job title with its company", () => {
   expect(after("main_company", "oat")).toMatchObject({
     companies: [{ id: "oat" }, { id: "lind" }],
     main_company: "oat",
+  });
+});
+
+it("names a company that nobody has yet, and has its ID once it is saved", () => {
+  const berg = newText("New # Berg");
+  const edits = cell("main_company").edit(ada, berg);
+  expect(edits.map(asSent).map(({ field, want }) => [field, want])).toEqual([
+    ["companies", null],
+    ["companies", { new: "New # Berg" }],
+    ["main_company", { new: "New # Berg" }],
+  ]);
+  const now = edited(fields, ada, edits);
+  expect(cell("main_company").read(now)).toBe(berg);
+  // Everything about it can wait for the answer: what somebody saw, their text and the cell.
+  const title = cellOf.part("companies.job_title", berg);
+  const [edit] = cell(title).edit(now, "Adviser");
+  expect(edit).toMatchObject({ saw: { new: "New # Berg" }, want: { job_title: "Adviser" } });
+  const known = knownFrom(edits, [
+    { field: "companies", before: { id: "lind" }, after: null },
+    { field: "companies", before: null, after: { id: "berg" } },
+  ]);
+  expect(settled({ edit, title, now }, known)).toMatchObject({
+    edit: { saw: { id: "berg" }, want: { id: "berg", job_title: "Adviser" } },
+    title: cellOf.part("companies.job_title", "berg"),
+    now: { main_company: "berg" },
   });
 });
 

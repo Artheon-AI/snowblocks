@@ -16,6 +16,16 @@ export type KindLook = {
 export const KindLooks = createContext<Record<string, KindLook>>({});
 export const useLook = (kind: string | undefined) => use(KindLooks)[kind ?? ""];
 
+/** Stands for somebody whom only the next save adds, where that is said beside it. */
+export function NewMark({ kind }: { kind: string }) {
+  const { icon: Icon } = useLook(kind) ?? {};
+  return (
+    <span aria-hidden className="grid size-5 shrink-0 place-items-center text-icon">
+      {Icon && <Icon className="size-3.5" />}
+    </span>
+  );
+}
+
 const letters = new Intl.Segmenter();
 
 /** Stands for a record where its name is beside it. */

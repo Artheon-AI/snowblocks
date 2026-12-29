@@ -5,6 +5,7 @@ import { useSource } from "@/features/records/source";
 import { bareAddress } from "@/lib/links";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
+import { newName } from "@/sync/records/newcomers";
 import type { FieldType } from "@/sync/records/types";
 import type { Draft, Known } from "./draft";
 import { Chosen, Line, type LineProps, type Name } from "./fields";
@@ -110,8 +111,11 @@ export const forms: Record<RecordKind, Form> = {
   contact: {
     Fields: ContactFields,
     says({ email, company }, read, brings) {
-      const name = brings && (brings.id ? brings.name : `${brings.name}, a new company`);
-      return [email.trim() || read?.email, !company && name].filter(Boolean).join(", ");
+      const isNew = (name: string) => `${name}, a new company`;
+      const chosen = company && newName(company);
+      const name = brings && (brings.id ? brings.name : isNew(brings.name));
+      const where = company ? chosen && isNew(chosen) : name;
+      return [email.trim() || read?.email, where].filter(Boolean).join(", ");
     },
     lacks: ({ title, company }, hasCompany) =>
       title.trim() && !company && !(company === undefined && hasCompany)

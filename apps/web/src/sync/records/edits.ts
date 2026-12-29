@@ -1,11 +1,13 @@
 import { createQueue, type Queued } from "@/sync/queue";
 import { edited, isClash } from "./columns";
+import { newName, settled } from "./newcomers";
 import type { Store } from "./store";
 import type {
   Change,
   Column,
   EditField,
   Field,
+  Known,
   Problem,
   RecordData,
   RecordName,
@@ -148,6 +150,22 @@ export function createEdits({
     for (const id of new Set([...before, ...edits].map((e) => e.at.id))) changed(id);
   }
 
+  /** What those were called that a save added or found by a new name, until they are read. */
+  const newcomers = new Map<string, string>();
+  /** They have an ID now, so what waits for this record is about that. */
+  function settle(id: string, known: Known) {
+    known.forEach((id, text) => newcomers.set(id, newName(text)!));
+    const its = <T extends { at: At }>(one: T) => (one.at.id === id ? settled(one, known) : one);
+    answered = answered.map(its);
+    for (const [key, draft] of [...drafts]) {
+      if (draft.id !== id) continue;
+      const now = settled(draft, known);
+      drafts.delete(key);
+      drafts.set(keyOf(now), now);
+    }
+    edits = edits.map(its);
+  }
+
   const queue = createQueue<Edit, Problem>({
     all: () => edits,
     update,
@@ -172,6 +190,8 @@ export function createEdits({
         if (revision && mark) store.rely({ revision, mark });
         const isRead = (store.get(at.id)?.version ?? 0) >= answer.version;
         if (!isRead) answered = [...answered, { at, fields: fields!, version: answer.version }];
+        // Before the next one goes, which can be about somebody whom this one added.
+        if (answer.known?.size) settle(at.id, answer.known);
         update((all) => all.filter((e) => e.id !== id), mark);
         if (!isRead) store.reread(at.id);
         return undefined;
@@ -324,6 +344,8 @@ export function createEdits({
   return {
     /** The record with what this person did to it. */
     seen: seenNow,
+    /** What somebody new is called until they are read. */
+    calledNew: (id: string) => newcomers.get(id),
     /** What a cell shows. The same object as before while it says the same. */
     cell: (at: At): Cell => {
       const own = cells.get(at.id) ?? new Map<string, Cell>();

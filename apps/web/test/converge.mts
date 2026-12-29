@@ -206,7 +206,7 @@ export async function converging(database: Postgres, browser: Browser) {
       ]),
       200,
     );
-    /** Nobody renames these. They only go to the trash and come back. */
+    /** Nobody renames these. They go to the trash and come back, and get new companies. */
     const loose = ["D1", "D2"].map((name) => ({ id: crypto.randomUUID(), name }));
     const adding = loose.map(({ id, name }) => ({ id, add: { first_name: name } }));
     await expect(await saveContacts(owner, adding), 200);
@@ -246,6 +246,22 @@ export async function converging(database: Postgres, browser: Browser) {
         },
       );
       if (reply?.ok) count(tally, "contacts moved by an agent");
+    }
+    /** Two programs name the same new company in the same moment, each for another contact. */
+    async function nameTwice() {
+      const want = { new: `Firm ${String(++made)}` };
+      const link = { field: "companies", saw: null, want };
+      const replies = await Promise.all(
+        loose.map(({ id }) =>
+          saveContacts(ofAgent, [{ id, edit: [link] }]).catch(
+            (error: { name: string; actual?: unknown }) => {
+              if (error.name !== "TypeError" && error.actual !== 503) throw error;
+            },
+          ),
+        ),
+      );
+      if (replies.every((reply) => reply?.ok)) count(tally, "companies named twice at once");
+      else if (replies.some((reply) => reply?.ok)) count(tally, "companies named by an agent");
     }
     /** The agent gives the main company of all of them another name. That changes none of them. */
     async function renameCompany() {
@@ -1017,7 +1033,7 @@ export async function converging(database: Postgres, browser: Browser) {
       );
       await Promise.all([
         ...able.map((c) => c.act()),
-        work(agent.pick(open)).then(moveOne).then(renameCompany),
+        work(agent.pick(open)).then(moveOne).then(nameTwice).then(renameCompany),
         ...(what ? [happen[what]().then(() => count(tally, what))] : []),
       ]);
       // In the new history too, where some still have the old one on screen.
@@ -1345,6 +1361,11 @@ export async function converging(database: Postgres, browser: Browser) {
         AND NOT EXISTS (SELECT FROM identities i WHERE i.workspace_id=c.workspace_id
           AND i.record_id=c.record_id AND i.key=f->>'after')`);
     if (gone) problems.push(`${gone} went away with another address`);
+    // Whoever named a new company second found that of the first.
+    const twins = database.sql(`SELECT string_agg(DISTINCT a.name, ', ') FROM companies a
+      JOIN companies b USING (workspace_id, name)
+      WHERE a.workspace_id='${workspace_id}' AND a.id<>b.id`);
+    if (twins) problems.push(`There are two of ${twins}`);
     /** What there was until the restore. Nothing else of it is left. */
     const lost = restored
       ? namesIn(`${kept}_lost`, `${kept}_lost_own`, `${kept}_lost_changed_records`)
@@ -1533,7 +1554,7 @@ export async function browserConverge(databases: Postgres[], browser: Browser, p
       ...["personal blocks added", "personal names saved", "blocks shared", "shared blocks told"],
       ...["contacts changed", "contacts changed by an agent"],
       ...["addresses changed", "addresses added by an agent"],
-      "companies renamed by an agent",
+      ...["companies renamed by an agent", "companies named twice at once"],
       ...["contacts deleted", "contacts brought back", "moves taken back"],
       ...["contacts deleted in the table", "moves taken back with the keys"],
     ])

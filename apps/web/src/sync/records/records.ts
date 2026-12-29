@@ -4,6 +4,7 @@ import { createEdits, type At } from "./edits";
 import { createHits, type Hits } from "./hits";
 import { createLines } from "./lines";
 import { createList, plainQuery, type List } from "./list";
+import { newName } from "./newcomers";
 import { createStore } from "./store";
 import { createTimeline, type Timeline } from "./timeline";
 import { createTold } from "./told";
@@ -186,7 +187,8 @@ export function createRecords(
     const found = list.records;
     const isAll = list.count <= found.length;
     // Whoever is called exactly like this can be further down.
-    const similar = isAll || !text ? { similar: [] } : await requests.similar(kind, { name: text });
+    const similar =
+      isAll || !text ? { similar: [] } : await requests.similar(kind, text.slice(0, LONGEST));
     if (!similar) return undefined;
     // Nobody chooses one in the trash.
     const called = similar.similar.flatMap(({ records }) =>
@@ -228,7 +230,10 @@ export function createRecords(
       );
     },
     /** Keep these records up to date while somebody looks at them. */
-    show: (ids: string[]) => store.show(() => ids),
+    show(ids: string[]) {
+      const there = ids.filter((id) => newName(id) === undefined);
+      return store.show(() => there);
+    },
     get: store.get,
     /** Whether the server said that no record of this kind has this ID. */
     isGone(kind: string, id: string) {
@@ -240,7 +245,8 @@ export function createRecords(
     /** What people call a record. Some have only an address. Nothing until it is read. */
     called(id: string) {
       const record: (RecordData & { main_email?: string }) | undefined = store.get(id);
-      return record && (record.name || record.main_email || "No name");
+      if (!record) return newName(id) ?? edits.calledNew(id);
+      return record.name || record.main_email || "No name";
     },
     person: store.person,
     find,

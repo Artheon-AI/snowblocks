@@ -2,6 +2,7 @@
 //! an action, who speaks of them by name. What a field is comes from the instance, so a field that
 //! a team added is one like every other.
 use std::collections::HashMap;
+use std::iter;
 
 use serde_json::{Map, Value, json};
 
@@ -209,6 +210,7 @@ impl<'p> Names<'p> {
         given: &Value,
     ) -> Result<Value, Outcome> {
         let kind = text(&field["kind"]).to_owned();
+        carries(field, given)?;
         let mut link = json!({ "id": self.other(work, &kind, given).await? });
         for part in all(&field["parts"]) {
             let key = text(&part["called"]);
@@ -355,6 +357,30 @@ impl<'p> Names<'p> {
     }
 }
 
+/// Refuse what this link cannot say. Left out, it would empty what the link says now.
+fn carries(field: &Value, given: &Value) -> Result<(), Problem> {
+    let (kind, parts) = (text(&field["kind"]), all(&field["parts"]));
+    let known = |key: &str| {
+        // An answer gives them like this, and it can be sent back.
+        ["id", "name", "place", kind].contains(&key)
+            || parts.iter().any(|part| part["called"] == key)
+    };
+    let mut keys = given.as_object().into_iter().flat_map(Map::keys);
+    let Some(key) = keys.find(|key| !known(key)) else {
+        return Ok(());
+    };
+    let to = json!({ "name": kind, "about": "A name or an ID" });
+    let parts = parts.iter();
+    let parts = parts.map(|part| json!({ "name": part["called"], "about": part["name"] }));
+    Err(Problem::new(
+        "no_field",
+        format!("A link to a {kind} does not say {key}."),
+        "Take one of these.",
+    )
+    .with("field", field["field"].clone())
+    .with("choices", iter::once(to).chain(parts).collect()))
+}
+
 /// The ID of the option that somebody named.
 fn chosen(field: &Value, given: &Value) -> Result<Value, Problem> {
     let wanted = given.as_str().unwrap_or_default().trim();
@@ -408,6 +434,14 @@ mod tests {
         assert_eq!(visit("p1")["host"], nora);
         // Nobody is shown one in the trash.
         assert_eq!(visit("p2")["host"], Value::Null);
+        let guests = &names.fields("visit")[0];
+        assert!(
+            carries(guests, &speaker).is_ok(),
+            "An answer can be sent back"
+        );
+        let wrong = json!({ "person": "Nora", "rule": "Speaker" });
+        let wrong = carries(guests, &wrong).unwrap_err();
+        assert_eq!(wrong.error, "no_field");
         assert_eq!(
             chosen(&names.fields("visit")[0]["parts"][0], &"speaker".into()).ok(),
             Some("r1".into())

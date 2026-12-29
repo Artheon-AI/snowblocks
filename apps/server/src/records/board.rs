@@ -119,6 +119,20 @@ impl ReadBoard {
         query.parts(db, workspace, of).await
     }
 
+    /// How many cards each column has. One without any is left out.
+    pub(crate) async fn counts(&mut self, cards: Cards<'_>) -> Result<HashMap<Uuid, i64>, Failure> {
+        let (db, workspace) = (self.reading.write.db(), self.reading.workspace);
+        let fields = self.shape.of(self.kind);
+        let columns = [Cut {
+            field: self.board.field,
+            when: None,
+        }];
+        let asked = cards.asked(&self.board, &columns);
+        let query = Query::read(db, workspace, (self.kind, fields), asked).await?;
+        self.depends_on.extend(query.depends_on());
+        query.counts(db, workspace).await
+    }
+
     /// The first cards of each of these columns that has any.
     pub(crate) async fn heads(
         &mut self,

@@ -2712,6 +2712,11 @@ export interface components {
             worth: components["schemas"]["BTreeMap"];
         };
         PipelineEnded: {
+            /**
+             * Format: int64
+             * @description All that fit, however long ago they closed.
+             */
+            all: number;
             /** @description Those that closed this month. */
             month: components["schemas"]["PipelineMonth"];
         };

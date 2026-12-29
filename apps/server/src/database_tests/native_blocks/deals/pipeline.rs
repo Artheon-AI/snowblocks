@@ -424,6 +424,11 @@ async fn won_and_lost_begin_with_what_closed_last_and_show_three_months() {
     );
     assert_eq!(won["ended"]["month"]["count"], 1);
     assert_eq!(won["ended"]["month"]["sums"]["total"], "100");
+    let ever = |all: &Value, name: &str| board.stage(all, name)["ended"]["all"].clone();
+    assert_eq!(
+        (ever(&all, "Won"), ever(&all, "Lost")),
+        (3.into(), 2.into())
+    );
     assert_eq!(board.stage(&all, "New")["ended"], Value::Null);
     let because = |all: &Value, name: &str| {
         let mut reasons_now = all["lost_because"].as_array().unwrap().iter();
@@ -439,11 +444,16 @@ async fn won_and_lost_begin_with_what_closed_last_and_show_three_months() {
     let without = json!([{ "field": "stage", "is": "is_not", "value": ended }]);
     let open = board.ask(json!({ "where": without })).await;
     assert_eq!(board.names(&open, "Won"), ["Now", "Then"]);
+    assert_eq!(ever(&open, "Won"), 3);
     let named = json!([{ "field": "name", "is": "contains", "value": "off" }]);
     let named = board.ask(json!({ "where": named })).await;
     assert_eq!(board.stage(&named, "Won")["count"], 0);
     assert_eq!(because(&named, "Timing"), 1);
     assert_eq!(because(&named, "Price"), 0);
+    assert_eq!(
+        (ever(&named, "Won"), ever(&named, "Lost")),
+        (0.into(), 1.into())
+    );
 
     // They have no order by hand, so a place changes nothing there.
     let same = office.save(owner, drop(&ids[0], below(&ids[1]))).await;

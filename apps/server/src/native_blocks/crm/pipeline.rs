@@ -108,6 +108,8 @@ struct Column {
 #[derive(Serialize, ToSchema)]
 #[schema(as = PipelineEnded)]
 struct Ended {
+    /// All that fit, however long ago they closed.
+    all: i64,
     /// Those that closed this month.
     month: Month,
 }
@@ -177,8 +179,9 @@ fn open(conditions: &[Condition], sort: &[Sort], stages: &[Uuid]) -> Of {
     }
 }
 
-/// Those that ended in one of these ways in the last three months. A view of what is still open leaves out Won and
-/// Lost, and these two columns are there to show them. So that condition does not count here.
+/// Those that ended in one of these ways in the last three months. A view of what is still open
+/// leaves out Won and Lost, and these two columns are there to show them. So that condition does not
+/// count here.
 fn ended(conditions: &[Condition], sort: &[Sort], stages: &[Uuid]) -> Of {
     let conditions = conditions.iter();
     let conditions = conditions.filter(|one| !one.leaves_out(BOARD.field));
@@ -235,6 +238,11 @@ pub(super) async fn read(
         (cut(LOST_BECAUSE, Some(is_lost)), ids(&reasons)),
     ];
     let by = board.parts(of.cards(search), by).await?;
+    let ever = Cards {
+        also: &[is(BOARD.field, &over)],
+        ..of.cards(search)
+    };
+    let ever = board.counts(ever).await?;
     let [closed, mut months, why] = by.try_into().map_err(|_| Failure::Unavailable)?;
     parts.extend(closed);
     heads.extend(board.heads(of.cards(search), over, FIRST).await?);
@@ -248,6 +256,7 @@ pub(super) async fn read(
             continue;
         }
         let ended = months.remove(&stage.id).map(|month| Ended {
+            all: ever.get(&stage.id).copied().unwrap_or(0),
             month: Month {
                 count: month.count,
                 sums: month.sums,

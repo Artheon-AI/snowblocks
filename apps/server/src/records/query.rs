@@ -175,6 +175,8 @@ pub(super) struct OnBoard<'a> {
 /// What `found` has of each row beside its ID and its part.
 #[derive(Clone, Copy)]
 enum With<'a> {
+    /// Nothing, for whoever only counts.
+    Parts,
     /// What it is worth, as `one`, `chance` and `valued`, for whoever adds up. That needs no order,
     /// which can take longer than all the rest.
     Worth(&'a Worth),
@@ -314,13 +316,15 @@ impl<'a> Query<'a> {
         let table = self.kind.table();
         let hits = matches!(with, With::Hits);
         let order = match with {
-            With::Worth(_) => &[],
+            With::Parts | With::Worth(_) => &[],
             With::Keys | With::Hits => &self.order[..],
         };
         let mut all = Statement::new(workspace);
         // Without a condition the count and the first rows each take the shortest way, which is
-        // often an index alone. With one it is worked out once for both.
+        // often an index alone. With one it is worked out once for both. Whoever only counts reads
+        // it once anyway.
         let is_whole = self.conditions.is_empty() && self.words.is_empty();
+        let is_whole = is_whole || matches!(with, With::Parts);
         all.sql(", found AS ")
             .sql(if is_whole { "NOT " } else { "" });
         all.sql("MATERIALIZED (");

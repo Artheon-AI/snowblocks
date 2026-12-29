@@ -94,6 +94,7 @@ fn stage(names: &Names<'_>, board: &Value, one: &Value) -> Value {
         said["count"] = one["count"].clone();
         said["sums"] = one["sums"].clone();
     } else {
+        said["count"] = ended["all"].clone();
         said["this_month"] = ended["month"].clone();
         said["last_91_days"] = json!({ "count": one["count"], "sums": one["sums"] });
         if means(names, &one["stage"]) == "lost" {

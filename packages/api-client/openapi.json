@@ -10784,9 +10784,15 @@
       "PipelineEnded": {
         "type": "object",
         "required": [
+          "all",
           "month"
         ],
         "properties": {
+          "all": {
+            "type": "integer",
+            "format": "int64",
+            "description": "All that fit, however long ago they closed."
+          },
           "month": {
             "$ref": "#/components/schemas/PipelineMonth",
             "description": "Those that closed this month."

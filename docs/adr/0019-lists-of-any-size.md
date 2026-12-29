@@ -36,7 +36,7 @@ We measured on a server with two processors and 100,000 contacts in 20,000 compa
 
 **One request brings the whole board:** for each stage the number, the total, the expected total and the first cards. The rest of a column comes while somebody scrolls, and no column has an end that hides cards. A page goes on behind the last card that it has, also when somebody put others above it. The numbers count every deal that fits the filter and the search, and not only those on the screen. They come from [the one place that makes sums](0022-money-and-rates.md#what-a-deal-is-worth).
 
-**Won and Lost show what closed in the last 91 days**, the newest first, with the number and the sum of this month beside it. A condition that leaves out these stages does not count for the two columns, because they are what somebody wants to see beside the open ones.
+**Won and Lost show what closed in the last 91 days**, the newest first, with the number and the sum of this month beside it. The number of all that ever closed is there too. A condition that leaves out these stages does not count for the two columns, because they are what somebody wants to see beside the open ones.
 
 **The order of a column by hand [is kept beside the deals](0024-the-order-on-the-board.md).** Changing it takes a revision and tells pages that this column has another order. The answer to a waiting page lists the IDs of such columns as `arranged`. It names no record and leaves nothing in the history.
 
@@ -80,8 +80,8 @@ The board has the limit of the first rows, and moving a card that of an edit, wi
 
 | Request | Limit | Took |
 | --- | --- | --- |
-| The board, in its own order or another one | 100 ms | 78 to 91 ms |
-| The board with a search | 150 ms | 110 to 115 ms |
+| The board, in its own order or another one | 100 ms | 86 to 94 ms |
+| The board with a search | 150 ms | 116 ms |
 | The 2,000 IDs of a column | 250 ms | 11 ms |
 | Move a card, with a place or without | 50 ms | 7 to 21 ms |
 

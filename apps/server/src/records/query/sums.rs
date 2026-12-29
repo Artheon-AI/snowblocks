@@ -113,6 +113,18 @@ impl Query<'_> {
         }
         Ok(found)
     }
+
+    /// How many records each part of a list has that is split once. A part without any is left out.
+    pub(in crate::records) async fn counts(
+        &self,
+        db: &mut PgConnection,
+        workspace: Uuid,
+    ) -> Result<HashMap<Uuid, i64>, Failure> {
+        let mut all = self.found_with(workspace, With::Parts)?;
+        all.sql("SELECT part0, count(*) FROM found WHERE part0 IS NOT NULL GROUP BY part0");
+        let rows: Vec<_> = all.build_query_as().persistent(false).fetch_all(db).await?;
+        Ok(rows.into_iter().collect())
+    }
 }
 
 /// Everything of `Sums`, of the records in `found` as `s`.

@@ -71,6 +71,7 @@ async fn the_pipeline_says_in_one_answer_what_lists_say_of_each_stage() {
         }
     }
     let (shown, _) = call(&door, &reads, "pipeline_show", json!({})).await;
+    assert_eq!(stage(&shown, "Lost")["count"], 1, "{shown}");
     let lost = &stage(&shown, "Lost")["last_91_days"];
     let because = json!([{ "reason": "Timing", "count": 1 }]);
     assert_eq!(lost["lost_because"], because, "{shown}");

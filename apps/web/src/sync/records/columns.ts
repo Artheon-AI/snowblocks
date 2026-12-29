@@ -34,7 +34,7 @@ export const textOf = (value: unknown): string => {
 /** The same for each of several values. */
 export const textsOf = (record: RecordData, field: string) => listOf(record, field).map(textOf);
 
-/** By what one of several values is found, however it is written. `field.rs` decides it. */
+/** By what one of several values is found, however it is written. `field/value.rs` decides it. */
 function keyOf({ type }: FieldType, text: string) {
   if (type === "phone") return text.replace(/\D/g, "").replace(/^00/, "");
   const small = text.trim().toLowerCase();

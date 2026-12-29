@@ -7,7 +7,7 @@ const digitsIn = (text: string) => text.replace(/\D/g, "").replace(/^00/, "");
 
 /**
  * Whether a cell says what somebody looks for in the table. The server counts these cells in the
- * same way, see `says` in `query.rs`, and here they get their colour.
+ * same way, see `says` in `query/search.rs`, and here they get their colour.
  */
 export function saysSo(
   is: FieldType,

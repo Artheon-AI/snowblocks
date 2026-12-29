@@ -61,7 +61,8 @@ async function open() {
     const [asked, ask] = useState<Asked>({ filters: [], search: "", only: false });
     return (
       <InCrm {...{ records, opened }}>
-        <div className="flex h-150 w-250 flex-col">
+        {/* As in the app, whose keys go on while the rows are read again. */}
+        <div id="sheet" className="flex h-150 w-250 flex-col">
           <RecordsPage
             {...{ kind: "contact", asked, start: undefined, opened: undefined }}
             layout={{ columns: [{ name: "name", width: 200 }] }}
@@ -92,8 +93,7 @@ const chips = (...said: string[]) =>
     .toEqual(said);
 /** Opens the fields, chooses this one, and waits until it asks for the value. */
 async function filterBy(field: string) {
-  // A key of the page does nothing while a window closes, and without the sheet of the app around
-  // the table also while its rows hold still.
+  // A key of the page does nothing while a window closes.
   await expect.poll(() => hasWindow()).toBe(false);
   await userEvent.keyboard("/");
   await expect.element(page.getByRole("combobox", { name: "Filter by" })).toHaveFocus();

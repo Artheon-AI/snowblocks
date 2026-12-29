@@ -1,5 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
-import { Building2, ChevronDown, Plus, UserRound } from "lucide-react";
+import { Building2, ChevronDown, MoreHorizontal, Plus, Trash2, UserRound } from "lucide-react";
 
 import { MenuItem, MenuLabel, menuSurface } from "@/components/menu";
 import { buttonVariants } from "@/components/ui/button";
@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { useList } from "@/sync/records/use-records";
 import { useCrm } from "./around";
+import { useTrashCount } from "./trash-window";
 
 const positioner = { sideOffset: 4, collisionPadding: 8, className: "z-50" };
 
@@ -72,6 +73,36 @@ export function NewInCrm({ picked }: { picked: () => void }) {
                 <UserRound aria-hidden className="text-icon" /> Contact
               </MenuItem>
             </Menu.Group>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}
+
+/** What can be done with the page itself. */
+export function More({ trash, label }: { trash: () => void; label: string }) {
+  const count = useTrashCount();
+  return (
+    <Menu.Root>
+      <Menu.Trigger
+        aria-label={label}
+        title={label}
+        className={cn(buttonVariants({ variant: "tool", size: "icon-sm" }), "max-sm:size-11!")}
+      >
+        <MoreHorizontal aria-hidden />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner align="end" sideOffset={4} collisionPadding={8} className="z-50">
+          <Menu.Popup className={cn(menuSurface, "w-52 outline-none")}>
+            <MenuItem onClick={trash}>
+              <Trash2 aria-hidden /> Trash
+              {!!count && (
+                <span className="ml-auto text-xs text-text-3 tabular-nums">
+                  {count.toLocaleString("en")}
+                </span>
+              )}
+            </MenuItem>
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>

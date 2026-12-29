@@ -1,10 +1,7 @@
-import { Menu } from "@base-ui/react/menu";
-import { Building2, MoreHorizontal, Plus, RefreshCw, Trash2, Users } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Plus, RefreshCw } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-import { Centred } from "@/components/centred";
-import { MenuItem, menuSurface } from "@/components/menu";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { useSay } from "@/features/records/messages";
 import { useSource } from "@/features/records/source";
 import { ColumnsButton } from "@/features/records/table/columns";
@@ -42,20 +39,13 @@ import { AddLine } from "./add-line";
 import { useCrm } from "./around";
 import { draftFor } from "./draft";
 import { kinds, recordKinds } from "./kinds";
+import { Failed, Loading, Nothing } from "./list-states";
 import { NotSaved } from "./not-saved";
+import { More } from "./page-menus";
 import { byName, startColumns, widthOf } from "./tables";
-import { useTrashCount } from "./trash-window";
 import { useAllFields } from "./use-all-fields";
 import { useFind, useKeys } from "./use-keys";
 
-/** What stands there while there are none. */
-const nothing: Record<RecordKind, { icon: ReactNode; text: string }> = {
-  contact: {
-    icon: <Users aria-hidden />,
-    text: "Contacts are the people you talk to, with or without a company.",
-  },
-  company: { icon: <Building2 aria-hidden />, text: "Add one by its name or its website." },
-};
 /** The kinds whose fields the table of a kind needs. */
 const needs = (kind: RecordKind) => [
   kind,
@@ -361,94 +351,4 @@ function useConditions(
     const all = JSON.parse(said) as Condition[];
     return all.length ? all : noConditions;
   }, [said]);
-}
-
-/** What can be done with the page itself. */
-function More({ trash, label }: { trash: () => void; label: string }) {
-  const count = useTrashCount();
-  return (
-    <Menu.Root>
-      <Menu.Trigger
-        aria-label={label}
-        title={label}
-        className={cn(buttonVariants({ variant: "tool", size: "icon-sm" }), "max-sm:size-11!")}
-      >
-        <MoreHorizontal aria-hidden />
-      </Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Positioner align="end" sideOffset={4} collisionPadding={8} className="z-50">
-          <Menu.Popup className={cn(menuSurface, "w-52 outline-none")}>
-            <MenuItem onClick={trash}>
-              <Trash2 aria-hidden /> Trash
-              {!!count && (
-                <span className="ml-auto text-xs text-text-3 tabular-nums">
-                  {count.toLocaleString("en")}
-                </span>
-              )}
-            </MenuItem>
-          </Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
-    </Menu.Root>
-  );
-}
-
-/** A page with nothing on it yet: what belongs here, and the way to start. */
-function Nothing({ kind, add }: { kind: RecordKind; add: (() => void) | undefined }) {
-  const { one, many } = recordKinds[kind];
-  const { icon, text } = nothing[kind];
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center text-balance">
-      <div className="flex max-w-sm flex-col items-center gap-2">
-        <span className="mb-2 grid size-8 place-items-center rounded-lg border border-hair-2 text-foreground [&_svg]:size-4">
-          {icon}
-        </span>
-        <h2 className="text-sm font-semibold">
-          {add ? `No ${many.toLowerCase()} yet` : "Nobody here yet"}
-        </h2>
-        <p className="text-sm/relaxed text-text-2">
-          {add ? text : "Companies and contacts appear here once your team adds them."}
-        </p>
-      </div>
-      {add && (
-        <Button className="max-sm:h-11" onClick={add}>
-          <Plus aria-hidden /> New {one.toLowerCase()}
-        </Button>
-      )}
-    </div>
-  );
-}
-
-function Failed({ many, retry }: { many: string; retry: () => void }) {
-  return (
-    <Centred role="alert">
-      <h2 className="type-title text-lg">Could not load the {many.toLowerCase()}</h2>
-      <Button variant="outline" className="max-sm:h-11" onClick={retry}>
-        Retry
-      </Button>
-    </Centred>
-  );
-}
-
-/** Grey bars, but only for an answer that takes a while. */
-function Loading({ many }: { many: string }) {
-  return (
-    <div
-      role="status"
-      className="min-h-0 flex-1 animate-in overflow-hidden duration-0 fade-in fill-mode-backwards delay-150"
-    >
-      <span className="sr-only">Loading {many.toLowerCase()}…</span>
-      {Array.from({ length: 12 }, (_, at) => (
-        <span
-          key={at}
-          aria-hidden
-          className="flex h-(--line-h) items-center gap-8 border-b border-hair px-(--space-4) max-sm:h-16"
-        >
-          <span className="skeleton h-3 w-40 rounded-xs" />
-          <span className="skeleton h-3 w-24 rounded-xs" />
-          <span className="skeleton h-3 w-32 rounded-xs max-sm:hidden" />
-        </span>
-      ))}
-    </div>
-  );
 }

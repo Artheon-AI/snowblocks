@@ -43,11 +43,11 @@ export function createHeights() {
   });
   return {
     get: () => now,
-    watch(tell: () => void) {
+    watch: (tell: () => void) => {
       changed = tell;
       return () => void (changed = () => {});
     },
-    observe(card: HTMLElement) {
+    observe: (card: HTMLElement) => {
       watch.observe(card);
       return () => watch.unobserve(card);
     },

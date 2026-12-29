@@ -159,12 +159,12 @@ export function useView({ kind, view: name, layout = {}, arrange, asked, ask }: 
     isChanged: !isEqual(filters, ofView),
     unfinished: unfinished?.kind === kind ? unfinished : undefined,
     setUnfinished: (next: Unfinished | undefined) => setUnfinished(next && { kind, ...next }),
-    clearSearch() {
+    clearSearch: () => {
       ask({ search: "", only: false });
       openSearch();
     },
     /** Those of the view stay, or it would show what does not belong in it. */
-    removeFilters() {
+    removeFilters: () => {
       ask({ filters: undefined, isAny: false });
       setTimeout(() => filterButton.current?.focus());
     },

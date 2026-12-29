@@ -43,7 +43,7 @@ function boardOf(columns: Record<string, string[]>) {
   return {
     ...{ board, asked },
     ids: () => board.get().stages?.map(({ ids }) => ids),
-    change(next: Record<string, string[]>) {
+    change: (next: Record<string, string[]>) => {
       revision++;
       Object.assign(columns, next);
     },

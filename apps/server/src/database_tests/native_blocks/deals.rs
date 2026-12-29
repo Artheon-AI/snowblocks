@@ -49,6 +49,10 @@ async fn add(office: &Office, fields: impl Into<Value>) -> String {
     saved.await["records"][0]["id"].as_str().unwrap().to_owned()
 }
 
+async fn add_about(office: &Office, contact: &str) -> String {
+    add(office, json!({ "contacts": [{ "id": contact }] })).await
+}
+
 async fn company(office: &Office, name: &str) -> String {
     let one = json!([{ "kind": "company", "add": { "name": name } }]);
     let saved = office.save(&office.business.owner, one).await;
@@ -206,6 +210,88 @@ async fn a_deal_without_a_name_is_called_like_whom_it_is_about() {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
+async fn a_name_is_a_problem_only_where_somebody_can_give_one() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let wrong = async |about: Value| {
+        let all = office.refused(owner, json!([deal(about)])).await;
+        let all = all.iter().map(|one| {
+            [&one["field"], &one["reason"]].map(|text| text.as_str().unwrap().to_owned())
+        });
+        all.collect::<Vec<_>>()
+    };
+    for (company, why) in [
+        (json!({ "id": Uuid::new_v4() }), "missing"),
+        (json!({ "new": "x".repeat(1000) }), "invalid"),
+    ] {
+        assert_eq!(
+            wrong(json!({ "company": company })).await,
+            [["company", why]]
+        );
+    }
+    assert_eq!(wrong(json!({})).await, [["company", "invalid"]]);
+    // Nobody can call a deal like somebody of whom only the number is known.
+    let add = json!({ "emails": ["omar@gmail.com"], "phones": ["+420 601 000 001"] });
+    let omar = office.add(owner, add).await;
+    let gone = json!([{ "field": "emails", "saw": "omar@gmail.com", "want": null }]);
+    office.save(owner, edit("contact", &omar, gone)).await;
+    let about = json!({ "contacts": [{ "id": omar }] });
+    assert_eq!(wrong(about).await, [["name", "invalid"]]);
+}
+
+/// Whoever has no name goes by one address everywhere, also where they stand in the way.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn whoever_has_no_name_goes_by_their_main_address() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let emails = ["a@one.example", "omar@two.example"];
+    let add = json!({ "emails": emails, "main_email": emails[1] });
+    let omar = office.add(owner, add).await;
+    let id = add_about(&office, &omar).await;
+    assert_eq!(office.read(owner, &id).await["name"], emails[1]);
+    let twin = json!([{ "kind": "contact", "add": { "emails": [emails[0]] } }]);
+    let refused = office.refused(owner, twin).await;
+    assert_eq!(refused[0]["has"]["name"], emails[1]);
+    let draft = json!({ "draft": { "kind": "contact", "add": { "emails": [emails[0]] } } });
+    let similar = office.ok(owner, "records/similar", draft).await;
+    assert_eq!(similar["similar"][0]["records"][0]["name"], emails[1]);
+}
+
+/// Nobody is shown who is in the trash, so their name comes from there neither.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_deal_takes_no_name_from_the_trash() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let berg = company(&office, "Berg").await;
+    let nora = office.add(owner, json!({ "first_name": "Nora" })).await;
+    let about = json!({ "name": "Pilot", "company": { "id": berg }, "contacts": [{ "id": nora }] });
+    let id = add(&office, about).await;
+    let emptied = async |now: &str| {
+        let empty = json!([{ "field": "name", "saw": now, "want": null }]);
+        office.save(owner, edit("deal", &id, empty)).await;
+        office.read(owner, &id).await["name"].clone()
+    };
+    trash(&office, "company", &berg, true).await;
+    assert_eq!(emptied("Pilot").await, "Nora");
+    // Nobody is left who can give it one.
+    trash(&office, "contact", &nora, true).await;
+    assert_eq!(emptied("Nora").await, "Nora");
+    trash(&office, "company", &berg, false).await;
+    assert_eq!(emptied("Nora").await, "Berg");
+    // Whoever goes there in the same change is not there either.
+    trash(&office, "contact", &nora, false).await;
+    let both = json!([
+        edit("deal", &id, json!([{ "field": "name", "saw": "Berg", "want": null }]))[0],
+        { "kind": "company", "id": berg, "trash": true },
+    ]);
+    office.save(owner, both).await;
+    assert_eq!(office.read(owner, &id).await["name"], "Nora");
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
 async fn a_deal_is_about_somebody_until_they_are_erased() {
     let office = Office::open().await;
     let owner = &office.business.owner;
@@ -304,6 +390,37 @@ async fn each_stage_begins_a_stay_and_an_undo_takes_it_out() {
     stayed(&[&all[..], &[("Negotiation", true)]].concat()).await;
 }
 
+/// It would count again until the next one began, also for the time that the deal was elsewhere.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn an_old_stay_comes_back_only_as_the_last_one() {
+    let office = Office::open().await;
+    let owner = &office.business.owner;
+    let stages = &Options::of(&office, "stage").await;
+    let id = &add(&office, json!({ "company": { "new": "Berg" } })).await;
+    let proposal = moves(&office, owner, stages, id, "Proposal").await["mark"].clone();
+    let back = undo(&office, &proposal).await["undo"].clone();
+    moves(&office, owner, stages, id, "Negotiation").await;
+    moves(&office, owner, stages, id, "New").await;
+    let counted = async || {
+        let all = stays(&office, stages, id).await.into_iter();
+        all.filter(|(_, counts)| *counts)
+            .map(|(stage, _)| stage)
+            .collect::<Vec<_>>()
+    };
+    let before = ["New", "Negotiation", "New"];
+    assert_eq!(counted().await, before);
+    let again = undo(&office, &back).await["undo"].clone();
+    let after = ["New", "Negotiation", "New", "Proposal"];
+    assert_eq!(counted().await, after);
+    // Only the new one goes and comes from here on.
+    let away = undo(&office, &again).await["undo"].clone();
+    assert_eq!(counted().await, before);
+    undo(&office, &away).await;
+    assert_eq!(counted().await, after);
+    assert_eq!(stays(&office, stages, id).await.len(), 5);
+}
+
 /// Two servers can have different clocks.
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
@@ -385,6 +502,23 @@ async fn a_kept_rate_is_whole_and_says_who_gave_it() {
         (Some("EUR"), None, Some("EUR"), day, None, false),
         (None, Some("0.9"), Some("EUR"), day, Some("bank"), false),
         (None, Some("1"), Some("EUR"), day, None, false),
+        // No amount can be worked out with these.
+        (
+            Some("USD"),
+            Some("NaN"),
+            Some("EUR"),
+            day,
+            Some("bank"),
+            false,
+        ),
+        (
+            Some("USD"),
+            Some("Infinity"),
+            Some("EUR"),
+            day,
+            Some("bank"),
+            false,
+        ),
     ] {
         let now = sqlx::query!(
             "UPDATE deals SET closed = '2026-12-01', once = CASE WHEN $2::text IS NOT NULL THEN 5 END,
@@ -412,6 +546,48 @@ async fn a_kept_rate_is_whole_and_says_who_gave_it() {
                 "{table} {currency:?} {rate:?} {to:?} {of:?} {by:?}"
             );
             assert!(fits || refused.unwrap().is_check_violation(), "{done:?}");
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn every_rate_is_a_number_above_nothing() {
+    let office = Office::open().await;
+    let workspace = office.business.workspace;
+    for (rate, fits) in [
+        ("0.000001", true),
+        ("0", false),
+        ("-1", false),
+        ("Infinity", false),
+        ("NaN", false),
+    ] {
+        let typed = sqlx::query!(
+            "INSERT INTO workspace_currencies (workspace_id, currency, rate)
+            VALUES ($1, 'USD', $2::text::numeric)",
+            workspace,
+            rate,
+        );
+        let factor = sqlx::query!(
+            "INSERT INTO currency_factors (workspace_id, currency, factor)
+            VALUES ($1, 'USD', $2::text::numeric)",
+            workspace,
+            rate,
+        );
+        let bank = sqlx::query!(
+            "INSERT INTO bank_rates (currency, day, rate)
+            VALUES ('USD', '2026-12-01', $1::text::numeric)",
+            rate,
+        );
+        for (table, query) in [("typed", typed), ("factor", factor), ("bank", bank)] {
+            let done = query.execute(office.db.pool().unwrap()).await;
+            assert_eq!(done.is_ok(), fits, "{table} {rate}");
+            let refused = done.err();
+            let refused = refused.as_ref().and_then(|error| error.as_database_error());
+            assert!(
+                fits || refused.unwrap().is_check_violation(),
+                "{table} {rate}"
+            );
         }
     }
 }

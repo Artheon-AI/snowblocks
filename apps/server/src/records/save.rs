@@ -41,7 +41,7 @@ use self::read::{asked, read};
 use self::repeated::{earlier, requested};
 use self::store::store;
 use self::whose::{lost, refused, whose};
-use super::field::{Description, find as described};
+use super::field::{Description, Type, find as described};
 use super::kind::{Change, Field, Fields, Kind, Kinds, Loaded};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, Role, Write, valid_operation};
@@ -400,8 +400,10 @@ impl Read<'_> {
         }
     }
 
-    fn loses_its_name(&self) -> bool {
-        let empties = |edit: &Edit| edit.field.name == "name" && edit.want.is_none();
+    /// Whether it empties the field that its kind fills from a record that it links to.
+    fn borrows(&self) -> bool {
+        let borrows = self.asked.kind.borrows();
+        let empties = |edit: &Edit| edit.want.is_none() && Some(&edit.field) == borrows.as_ref();
         matches!(&self.what, What::Change(edits, _) if edits.iter().any(empties))
     }
 
@@ -536,6 +538,27 @@ fn identities<'a>(
         let identity = described(all, &field.name)?.identity(field, value)?;
         Some((identity, field, value))
     })
+}
+
+/// What people call a record. Whoever has no name goes by their main address, or else by the first
+/// thing that identifies them.
+pub(super) fn called(kind: &'static dyn Kind, fields: &Fields) -> String {
+    let name = kind.title(fields);
+    if !name.is_empty() {
+        return name;
+    }
+    let mains = kind.fields().iter().filter_map(|one| {
+        let Type::MainOf(of) = one.is else {
+            return None;
+        };
+        let main = one.field(String::new());
+        let value = fields.get(&main)?;
+        described(kind.fields(), of)?.identity(&main, value)?;
+        Some(value)
+    });
+    let known = identities(kind, fields).map(|(.., written)| written);
+    let written = mains.chain(known).find_map(Value::as_str);
+    written.unwrap_or_default().to_owned()
 }
 
 /// The part of it that nobody else can have. That is nothing for a record in the trash.

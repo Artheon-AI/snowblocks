@@ -8,7 +8,8 @@ use crate::platform::Failure;
 use crate::records::Change;
 
 /// Begin a stay for each deal that this change put into another stage. One that takes back a move
-/// takes its stay out of the count, or puts it back with its first start.
+/// takes its stay out of the count, or puts it back with its first start. An old one stays out if a
+/// later one counts: the deal was elsewhere since, so it begins a new stay.
 pub(super) async fn follow(
     db: &mut PgConnection,
     workspace: Uuid,
@@ -28,9 +29,19 @@ pub(super) async fn follow(
             "WITH RECURSIVE undone AS (SELECT $3::bigint AS revision UNION ALL
                 SELECT c.undoes FROM undone JOIN record_changes c
                     ON c.workspace_id = $1 AND c.revision = undone.revision
-                    WHERE c.undoes IS NOT NULL)
-            UPDATE deal_stays s SET counts = in_force($1, s.revision) FROM undone u
-            WHERE s.workspace_id = $1 AND s.deal_id = ANY($2) AND s.revision = u.revision",
+                    WHERE c.undoes IS NOT NULL),
+                known AS (SELECT s.deal_id, s.number, s.counts, u.revision IS NOT NULL AS undone,
+                        CASE WHEN u.revision IS NULL THEN s.counts
+                            ELSE in_force($1, s.revision) END AS holds
+                    FROM deal_stays s LEFT JOIN undone u ON u.revision = s.revision
+                    WHERE s.workspace_id = $1 AND s.deal_id = ANY($2)),
+                later AS (SELECT *, coalesce(bool_or(holds) OVER (PARTITION BY deal_id
+                        ORDER BY number DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),
+                        false) AS was_left
+                    FROM known)
+            UPDATE deal_stays s SET counts = t.holds AND (t.counts OR NOT t.was_left) FROM later t
+            WHERE s.workspace_id = $1 AND s.deal_id = t.deal_id AND s.number = t.number
+                AND t.undone",
             workspace,
             &deals,
             undone,

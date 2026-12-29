@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use uuid::Uuid;
 
-use super::{Found, Identity, Read, identities};
+use super::{Found, Identity, Read, called};
 use crate::platform::{Failure, Write};
 use crate::records::field::{Description, Type, find as described, id_in};
 use crate::records::kind::{Fields, Kind, Kinds, Loaded, find};
@@ -17,16 +17,8 @@ pub(super) struct There {
 
 impl There {
     pub(super) fn new(kind: &'static dyn Kind, fields: &Fields, trashed: bool) -> Self {
-        let name = kind.title(fields);
         Self {
-            name: if name.is_empty() {
-                // Whoever has no name is called by what identifies them.
-                let mut known = identities(kind, fields);
-                let written = known.find_map(|(.., written)| written.as_str());
-                written.unwrap_or_default().to_owned()
-            } else {
-                name
-            },
+            name: called(kind, fields),
             trashed,
         }
     }
@@ -87,7 +79,7 @@ impl Found {
     }
 }
 
-/// Which of the records that the save links to are there. One that loses its name can get that of
+/// Which of the records that the save links to are there. One that borrows its name can get that of
 /// a record that it links to already.
 async fn linked(
     write: &mut Write,
@@ -98,7 +90,7 @@ async fn linked(
 ) -> Result<HashMap<Uuid, There>, Failure> {
     let mut wanted: HashMap<&'static str, HashSet<Uuid>> = HashMap::new();
     for one in read {
-        let own = one.asked.id.filter(|_| one.loses_its_name());
+        let own = one.asked.id.filter(|_| one.borrows());
         let own = own.and_then(|id| records.get(&id)).into_iter();
         for (field, value) in one.values().chain(own.flat_map(|one| &one.fields)) {
             let link = described(one.fields, &field.name).and_then(Description::link);

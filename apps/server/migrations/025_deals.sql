@@ -112,7 +112,8 @@ CREATE TABLE deals (
     try_again_on date,
     -- The rate that counted then, to which currency it leads, and of which day it is. Empty for a
     -- deal that closed without one. In the currency of the workspace it is 1, and nobody gave it.
-    rate numeric CHECK (rate > 0),
+    -- PostgreSQL holds what is no number for larger than infinity, so this refuses both.
+    rate numeric CHECK (rate > 0 AND rate < 'Infinity'),
     rate_to text,
     rate_of date,
     rate_by text CHECK (rate_by IN ('bank', 'person')),
@@ -198,7 +199,7 @@ CREATE TABLE deal_endings (
     monthly numeric(18, 6),
     months smallint,
     currency text,
-    rate numeric CHECK (rate > 0),
+    rate numeric CHECK (rate > 0 AND rate < 'Infinity'),
     rate_to text,
     rate_of date,
     rate_by text CHECK (rate_by IN ('bank', 'person')),
@@ -238,7 +239,7 @@ CREATE TABLE workspace_currencies (
     currency text NOT NULL,
     -- What somebody typed, for one of it in the currency of the workspace. Empty for the rate of
     -- the day.
-    rate numeric CHECK (rate > 0),
+    rate numeric CHECK (rate > 0 AND rate < 'Infinity'),
     PRIMARY KEY (workspace_id, currency)
 );
 -- From each currency that the workspace had before to the present one. So the rates that closed
@@ -246,14 +247,14 @@ CREATE TABLE workspace_currencies (
 CREATE TABLE currency_factors (
     workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
     currency text NOT NULL,
-    factor numeric NOT NULL CHECK (factor > 0),
+    factor numeric NOT NULL CHECK (factor > 0 AND factor < 'Infinity'),
     PRIMARY KEY (workspace_id, currency)
 );
 -- What the bank published: so many of a currency for one euro. All of it is kept.
 CREATE TABLE bank_rates (
     currency text NOT NULL,
     day date NOT NULL,
-    rate numeric NOT NULL CHECK (rate > 0),
+    rate numeric NOT NULL CHECK (rate > 0 AND rate < 'Infinity'),
     PRIMARY KEY (currency, day)
 );
 

@@ -268,7 +268,8 @@ fn says<'a>(
     (all, now)
 }
 
-/// Link a new record to those that both can link to, such as a new contact of a deal to its company.
+/// Link a new record to those that both can link to, such as a new contact to the company
+/// that is named beside them.
 fn join(own: &[Description], add: &mut Map<String, Value>, all: &[Description], by: &Fields) {
     for of in own {
         let Some(link) = of.link().filter(|_| !add.contains_key(&*of.key)) else {

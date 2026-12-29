@@ -4,13 +4,13 @@ use std::collections::HashMap;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::Identity;
 use super::found::holding;
 use super::read::identity_of;
 use super::request::{
     Changed, Holder, Problem, Reason, Refused, RefusedBecause, Replaced, SavedRecord, Taken,
     Unsaved,
 };
+use super::{Identity, called};
 use crate::accounts::Named;
 use crate::platform::{Failure, Write};
 use crate::records::field::find as described;
@@ -160,7 +160,7 @@ async fn name<'a>(
         let loaded = kind.load(write.db(), workspace, &ids).await?;
         let names: HashMap<_, _> = loaded
             .iter()
-            .map(|record| (record.id, kind.title(&record.fields)))
+            .map(|record| (record.id, called(*kind, &record.fields)))
             .collect();
         for has in &mut these {
             has.name = names.get(&has.id).cloned().unwrap_or_default();

@@ -270,7 +270,7 @@ impl Description {
         }
     }
 
-    fn field(&self, key: String) -> Field {
+    pub(super) fn field(&self, key: String) -> Field {
         Field {
             name: self.key.clone(),
             key: if self.most.is_some() {

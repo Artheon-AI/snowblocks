@@ -198,8 +198,8 @@ pub(crate) struct Beside {
 pub(crate) struct Around<'a> {
     /// Its fields, with the options of the workspace.
     pub(super) fields: &'a [Description],
-    /// What the records are called to which this save links, and those that it adds. None if there
-    /// is no save yet.
+    /// What the records are called to which this save links, and its own, but none in the trash.
+    /// None if there is no save yet.
     pub(super) names: Option<&'a HashMap<Uuid, String>>,
 }
 
@@ -223,10 +223,10 @@ impl<'a> Around<'a> {
             .as_deref()
     }
 
-    /// What the record is called that this value leads to. None for one that this save only keeps.
+    /// What the record is called that this value leads to, which is empty for one without a name.
+    /// None for one that is in the trash or refused, or that this save only keeps.
     pub(crate) fn called(&self, link: &Value) -> Option<&'a str> {
-        let name = self.names?.get(&id_in(link)?)?;
-        Some(&**name).filter(|name| !name.is_empty())
+        Some(self.names?.get(&id_in(link)?)?)
     }
 }
 
@@ -266,6 +266,11 @@ pub(crate) trait Kind: Sync {
 
     /// What a record is called.
     fn title(&self, fields: &Fields) -> String;
+
+    /// The field that `settle` fills with what a linked record is called, when somebody empties it.
+    fn borrows(&self) -> Option<Field> {
+        None
+    }
 
     /// Hold these records until the save ends, in the order of their IDs, with
     /// `FOR NO KEY UPDATE`. Anything stronger blocks whoever links to one of them.

@@ -21,7 +21,7 @@ Results ask how many deals were won, where they get lost and how long they stay 
 **Each time a deal enters a stage is a row, a stay, and only its start is saved.** It ends where the next one begins. So two stays never overlap and none is negative.
 
 - The time is that of the server at the save, and never before the start of the last stay. A move that was made without a connection counts from when it arrives.
-- An undone move takes its stay out of the count, and the one before goes on as if nothing had happened. Undoing the undo puts it back with its first start.
+- An undone move takes its stay out of the count, and the one before goes on as if nothing had happened. Undoing the undo puts it back with its first start, if no later one counts. Otherwise the deal was elsewhere since, and only a new stay begins.
 - Won and Lost are stays too.
 - A pause does not stop the days. It ends by itself on its day.
 

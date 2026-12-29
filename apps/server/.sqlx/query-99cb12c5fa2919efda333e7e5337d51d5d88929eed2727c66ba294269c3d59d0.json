@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO bank_rates (currency, day, rate)\n            VALUES ('USD', '2026-12-01', $1::text::numeric)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "99cb12c5fa2919efda333e7e5337d51d5d88929eed2727c66ba294269c3d59d0"
+}

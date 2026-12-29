@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO currency_factors (workspace_id, currency, factor)\n            VALUES ($1, 'USD', $2::text::numeric)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "afab185e68953784e87b3af471124ef531440bd8ea618c65f6fa848a05e30be0"
+}

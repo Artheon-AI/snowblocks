@@ -22,9 +22,8 @@ const LONGEST: usize = 400;
 const MOST: usize = 50;
 
 const FIELDS: &[Description] = &[
-    Description::new("name", "Name", Type::line(LONGEST))
-        .needed()
-        .searched(),
+    // It always has one, see `settle`.
+    Description::new("name", "Name", Type::line(LONGEST)).searched(),
     Description::choice("stage", "Stage")
         .needed()
         .starts(Start::First),
@@ -103,7 +102,8 @@ impl Kind for Deals {
     }
 
     /// A deal is about somebody. It loses them only when they are erased, and then it can still be
-    /// changed. Without a name of its own it is called like its company or its first contact.
+    /// changed. Without a name of its own it is called like its company or its first contact, and
+    /// if nobody is there to give it one, it keeps the name that it has.
     fn settle(
         &self,
         around: &Around<'_>,
@@ -120,9 +120,16 @@ impl Kind for Deals {
             }
         }
         if !after.contains_key(&NAME) {
-            let mut links = after.get(&COMPANY).into_iter().chain(contacts(after));
-            if let Some(name) = links.find_map(|link| around.called(link)) {
-                after.insert(NAME, name.into());
+            let links = after.get(&COMPANY).into_iter().chain(contacts(after));
+            let names: Vec<_> = links.map(|link| around.called(link)).collect();
+            let mut given = names.iter().flatten().filter(|name| !name.is_empty());
+            if let Some(name) = given.next() {
+                after.insert(NAME, (*name).into());
+            } else if let Some(name) = before.get(&NAME) {
+                after.insert(NAME, name.clone());
+            } else if !names.is_empty() && names.iter().all(Option::is_some) {
+                // They are all there and have no name. Otherwise whoever is not is the problem.
+                wrong.push("name");
             }
         }
         // Winning and losing need a day and a reason, which nobody can give yet.
@@ -135,6 +142,10 @@ impl Kind for Deals {
 
     fn title(&self, fields: &Fields) -> String {
         said(fields, &NAME).to_owned()
+    }
+
+    fn borrows(&self) -> Option<Field> {
+        Some(NAME)
     }
 
     fn lock<'a>(

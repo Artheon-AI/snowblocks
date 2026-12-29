@@ -5,11 +5,11 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use uuid::Uuid;
 
 use super::brings::{join_domain, link};
-use super::found::There;
 use super::read::{identified, identity_of};
 use super::request::{Holder, Problem, Reason, Replaced};
 use super::{
     Actor, Done, Draft, Edit, Found, Happens, Identity, Kept, Move, NOW, Read, Stays, What, Yields,
+    called,
 };
 use crate::records::field::{Type, find as described, id_in, settle};
 use crate::records::kind::{Around, Fields, Loaded};
@@ -158,7 +158,7 @@ fn decide(
     let mut holders = taken(found, &drafts, &mut problems);
     let also = link(read.len(), found, actor, &mut drafts, &mut holders);
     missing(found, &drafts, &mut problems);
-    let names = names(found, &drafts);
+    let names = names(found, &drafts, &problems);
     let mut all = Vec::new();
     for mut one in drafts {
         let kind = one.read.asked.kind;
@@ -267,15 +267,21 @@ fn drafts<'a>(read: &'a [Read<'a>], found: &Found, problems: &mut Vec<Problem>) 
     drafts
 }
 
-/// What each record is called that another one can take its name from.
-fn names(found: &Found, drafts: &[Draft<'_>]) -> HashMap<Uuid, String> {
-    let there = found.linked.iter().map(|(id, one)| (*id, one.name.clone()));
-    let new = drafts.iter().filter(|one| one.happens == Happens::Added);
-    let new = new.map(|one| {
-        let there = There::new(one.read.asked.kind, &one.after, false);
-        (one.id, there.name)
-    });
-    there.chain(new).collect()
+/// What each record is called that another one can take its name from. Nobody is shown who is in the
+/// trash after this save, so nobody is called like them.
+fn names(found: &Found, drafts: &[Draft<'_>], problems: &[Problem]) -> HashMap<Uuid, String> {
+    let there = found.linked.iter().filter(|(_, one)| !one.trashed);
+    let mut names: HashMap<_, _> = there.map(|(id, one)| (*id, one.name.clone())).collect();
+    for one in drafts {
+        let asked = one.read.asked;
+        // Of one that is refused itself nobody knows what it would be called.
+        if one.trashed_at.is_some() || problems.iter().any(|problem| problem.at == asked.at) {
+            names.remove(&one.id);
+        } else {
+            names.insert(one.id, called(asked.kind, &one.after));
+        }
+    }
+    names
 }
 
 /// Whatever a record names for the first time has to be there.
@@ -382,7 +388,7 @@ fn taken(
             if *id == one.id {
                 continue;
             }
-            let title = |one: &&Draft<'_>| one.read.asked.kind.title(&one.after);
+            let title = |one: &&Draft<'_>| called(one.read.asked.kind, &one.after);
             problems.push(Problem {
                 field: Some(field.name.to_string()),
                 want: Some(written.clone()),

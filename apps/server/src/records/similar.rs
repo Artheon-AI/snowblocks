@@ -11,7 +11,8 @@ use super::answer::Reading;
 use super::field::{Type, find as described};
 use super::kind::{Around, Fields, Kind, Kinds, Loaded, find};
 use super::save::{
-    Holder, Identity, Whom, added, identified, join_domain, nowhere_yet, whom, whom_it_brings,
+    Holder, Identity, Whom, added, called, identified, join_domain, nowhere_yet, whom,
+    whom_it_brings,
 };
 use super::shape::Shape;
 use crate::platform::{Database, Failure, WorkspaceContext, id};
@@ -260,7 +261,7 @@ async fn with_names(
             because.dedup();
             let name = names.get(&id);
             let trashed_at = name.and_then(|(_, record)| record.trashed_at.clone());
-            let name = name.map_or_default(|(kind, record)| kind.title(&record.fields));
+            let name = name.map_or_default(|(kind, record)| called(*kind, &record.fields));
             Alike {
                 record: Holder { kind, id, name },
                 trashed_at,
@@ -295,7 +296,7 @@ async fn closest_to(
     let holders = loaded.into_iter().map(|one| Holder {
         kind: kind.name().to_owned(),
         id: one.id,
-        name: kind.title(&one.fields),
+        name: called(kind, &one.fields),
     });
     Ok(holders.collect())
 }
@@ -331,7 +332,7 @@ async fn would_link(
     Ok(Some(LinksTo {
         kind: kind.name(),
         id,
-        name: kind.title(&fields),
+        name: called(kind, &fields),
         domain: written.to_owned(),
     }))
 }

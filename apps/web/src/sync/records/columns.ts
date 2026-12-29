@@ -1,6 +1,6 @@
 import { readMoney, typeMoney, type Money } from "@/lib/amounts";
 import { leadsTo, newText } from "./newcomers";
-import type { Column, EditField, Field, FieldPart, FieldType, Kind, RecordData } from "./types";
+import type { Column, EditField, Field, FieldPart, FieldType, Kind, Option, RecordData } from "./types";
 
 /**
  * What each cell of a record shows, and what an edit there changes. It follows from the
@@ -67,6 +67,15 @@ function keyOf({ type }: FieldType, text: string) {
     .replace(/[/?#].*$/, "");
 }
 const isSame = (is: FieldType, one: string, other: string) => keyOf(is, one) === keyOf(is, other);
+
+/**
+ * The options that somebody can choose: none that the team removed, and neither Won nor Lost, which
+ * people choose in a terminal and through an agent until this page can ask for the reason.
+ */
+export const offered = (options: Option[], now?: string) =>
+  options.filter(
+    ({ id, removed, means }) => id === now || (!removed && means !== "won" && means !== "lost"),
+  );
 
 /** What a link says in this part, or nothing. */
 export const saidIn = ({ called }: FieldPart, value: unknown) =>

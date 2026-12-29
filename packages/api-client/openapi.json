@@ -7086,6 +7086,13 @@
               }
             ]
           },
+          "won_makes_customer": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Missing if it stays as it is."
+          },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
           }
@@ -7743,6 +7750,7 @@
         "type": "object",
         "required": [
           "creates_companies",
+          "won_makes_customer",
           "currency",
           "currencies",
           "asks_bank"
@@ -7766,6 +7774,10 @@
           "currency": {
             "type": "string",
             "description": "The currency of the workspace, by its ISO code."
+          },
+          "won_makes_customer": {
+            "type": "boolean",
+            "description": "Whether the company of a deal becomes a customer when that is won."
           }
         }
       },
@@ -9131,6 +9143,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "removed": {
+            "type": "boolean",
+            "description": "Whether the team removed it. Then nobody is offered it, and what has it already still says it."
           }
         }
       },
@@ -12217,7 +12233,8 @@
           "invalid",
           "trashed",
           "erased",
-          "linked"
+          "linked",
+          "holds"
         ]
       },
       "TakenValue": {

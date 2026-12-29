@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/combobox";
 import { onlyCloses } from "@/lib/press-outside";
 import { cn } from "@/lib/utils";
-import { cellOf, textsOf } from "@/sync/records/columns";
+import { cellOf, offered, textsOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
 import { newName, newText } from "@/sync/records/newcomers";
 import type { RecordsOfPage } from "@/sync/records/records";
@@ -95,7 +95,8 @@ function useOffer(
   return useMemo(() => {
     if (is.type === "choice")
       return {
-        items: is.options.map((option) => ({
+        // Somebody who only asks can name every option.
+        items: (now === undefined ? is.options : offered(is.options, now)).map((option) => ({
           ...{ value: option.id, label: option.name },
           mark: isStatus(is) && (
             <span className="mx-1 flex">

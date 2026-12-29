@@ -137,7 +137,7 @@ export class Instance {
         return reply(list);
       }
       if (path === `${at}/rename`) return this.renamed();
-      if (path === `${at}/crm/settings`) return reply({ creates_companies: true });
+      if (path === `${at}/crm/settings`) return reply({ creates_companies: true, won_makes_customer: true });
       if (path === `${at}/members`)
         return reply(this.members.map((member) => ({ assignable_roles: [], ...member })));
       if (path === `${at}/invitations`)

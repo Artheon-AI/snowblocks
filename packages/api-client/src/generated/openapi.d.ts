@@ -1681,6 +1681,8 @@ export interface components {
             /** @description Missing if it stays as it is. */
             creates_companies?: boolean | null;
             currency?: components["schemas"]["ChangeCurrency"] | null;
+            /** @description Missing if it stays as it is. */
+            won_makes_customer?: boolean | null;
             workspace: components["schemas"]["WorkspaceContext"];
         };
         /**
@@ -1887,6 +1889,8 @@ export interface components {
             currencies: components["schemas"]["OtherCurrency"][];
             /** @description The currency of the workspace, by its ISO code. */
             currency: string;
+            /** @description Whether the company of a deal becomes a customer when that is won. */
+            won_makes_customer: boolean;
         };
         DescribeFields: {
             /** @description Such as `contact`. */
@@ -2212,6 +2216,8 @@ export interface components {
             /** @description What Snowblocks knows it by, such as `customer`. */
             means?: string | null;
             name: string;
+            /** @description Whether the team removed it. Then nobody is offered it, and what has it already still says it. */
+            removed?: boolean;
         };
         FieldPart: components["schemas"]["FieldType"] & {
             /** @description What to offer while it is empty. */
@@ -3231,7 +3237,7 @@ export interface components {
          * @description Why it stays.
          * @enum {string}
          */
-        StaysBecause: "changed" | "taken" | "missing" | "invalid" | "trashed" | "erased" | "linked";
+        StaysBecause: "changed" | "taken" | "missing" | "invalid" | "trashed" | "erased" | "linked" | "holds";
         /** @description An address that somebody else has now. */
         TakenValue: {
             field: string;

@@ -87,7 +87,7 @@ export function NewRecordWindow({
 
   const open = (ref: string) => {
     closeOverlay();
-    openRecord(ref);
+    openRecord(ref, { beside: true });
   };
   const save = () => {
     if (!read) return setMissing(true);

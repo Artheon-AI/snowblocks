@@ -30,7 +30,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import { PEOPLE } from "../../data";
-import { openRecord } from "../../nav";
+import { inNewTab, openRecord } from "../../nav";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover";
@@ -51,10 +51,10 @@ const LOOK = cn(
   "[&_a[data-ref]]:rounded-(--r-sm) [&_a[data-ref]]:bg-(--wash-on) [&_a[data-ref]]:px-1 [&_a[data-ref]]:py-px [&_a[data-ref]]:font-medium [&_a[data-ref]]:whitespace-nowrap [&_a[data-ref]]:no-underline [&_a[data-ref]:hover]:bg-(--wash-press)",
 );
 
-const openRef = (target: EventTarget): boolean => {
+const openRef = (target: EventTarget, newTab = false): boolean => {
   const ref = target instanceof Element && target.closest<HTMLElement>("[data-ref]")?.dataset.ref;
   if (!ref) return false;
-  if (!ref.startsWith("member:")) openRecord(ref);
+  if (!ref.startsWith("member:")) openRecord(ref, { newTab });
   return true;
 };
 
@@ -68,7 +68,7 @@ export function RichText({ body, className }: { body: string; className?: string
       className={cn(LOOK, className)}
       dangerouslySetInnerHTML={html}
       onClick={(event) => {
-        if (openRef(event.target)) event.stopPropagation();
+        if (openRef(event.target, inNewTab(event))) event.stopPropagation();
       }}
       onKeyDown={(event) => {
         if (event.key === "Enter" && openRef(event.target)) event.stopPropagation();
@@ -582,7 +582,7 @@ export function RichEditor({
           if (!(target instanceof Element)) return;
           const line = target.closest<HTMLElement>("ul[data-todo] > li");
           if (line && event.clientX < line.getBoundingClientRect().left + 20) return tick(line);
-          if (openRef(target)) return;
+          if (openRef(target, inNewTab(event))) return;
           const link = target.closest("a");
           if (link && (event.metaKey || event.ctrlKey))
             window.open(link.href, "_blank", "noreferrer");

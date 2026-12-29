@@ -6,7 +6,8 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 
 import { cn } from "@/lib/utils";
 
-import { openRecord } from "../../nav";
+import { openRecord, toggleBeside } from "../../nav";
+import { store, useHeldState } from "../../state";
 import { Segmented } from "../../pages/settings-parts";
 import { Button } from "../../ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover";
@@ -31,12 +32,12 @@ const GROUPS: [name: string, test: (task: Task) => boolean][] = [
 
 export function Tasks() {
   const data = useCrm();
-  const [whose, setWhose] = useState<"mine" | "all">("mine");
-  const [done, setDone] = useState(false);
-  const [picked, setPicked] = useState<string[]>([]);
+  const [whose, setWhose] = useHeldState<"mine" | "all">("tasks/whose", "mine");
+  const [done, setDone] = useHeldState("tasks/done", false);
+  const [picked, setPicked] = useHeldState<string[]>("tasks/picked", []);
   // On a phone the boxes come with a press, beside a wide line they are always near.
   const [picking, setPicking] = useState(false);
-  const [walking, setWalking] = useState<string[] | null>(null);
+  const [walking, setWalking] = useHeldState<string[] | null>("tasks/walking", null);
   const from = useRef<string | null>(null);
   const page = useRef<HTMLDivElement>(null);
   const tasks = useMemo(
@@ -82,9 +83,15 @@ export function Tasks() {
     const by = key === "j" || key === "arrowdown" ? 1 : key === "k" || key === "arrowup" ? -1 : 0;
     const task = data.tasks[row.dataset.taskRow ?? ""];
     if (!task) return;
-    if (by) rows[rows.indexOf(row) + by]?.focus();
-    else if (key === "x") pick(task.id, event.shiftKey);
-    else if ((key === "enter" || key === " ") && task.about[0]) openRecord(task.about[0]);
+    if (by) {
+      const next = rows[rows.indexOf(row) + by];
+      next?.focus();
+      // An open side view goes along.
+      const about = data.tasks[next?.dataset.taskRow ?? ""]?.about[0];
+      if (about && store.get().peek) openRecord(about, { beside: true, step: true });
+    } else if (key === "x") pick(task.id, event.shiftKey);
+    else if (key === "enter" && task.about[0]) openRecord(task.about[0]);
+    else if (key === " " && task.about[0]) toggleBeside(task.about[0]);
     else return;
     event.preventDefault();
     event.stopPropagation();
@@ -95,6 +102,7 @@ export function Tasks() {
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
         ref={page}
+        data-keep="tasks"
         onKeyDown={onKey}
         className="@container relative min-h-0 flex-1 overflow-y-auto"
       >

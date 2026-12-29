@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { openRecord } from "../../../nav";
+import { inNewTab, openRecord } from "../../../nav";
 import { Button } from "../../../ui/button";
 import {
   ContextMenu,
@@ -142,7 +142,7 @@ export function RelatedLine({
       >
         <button
           type="button"
-          onClick={(event) => openRecord(rec.ref, { newTab: event.metaKey || event.ctrlKey })}
+          onClick={(event) => openRecord(rec.ref, { newTab: inNewTab(event) })}
           className="flex min-h-(--item-h) min-w-0 flex-1 items-center gap-(--space-2-5) py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         >
           <RecordMark rec={rec} size="md" />

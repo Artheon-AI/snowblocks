@@ -294,6 +294,7 @@ A person picks one of two looks in Settings, for the device and for every worksp
 | Rail, and its tiles | `--rail-w`, `--rail-tile` | 72px, 40px | 52px, 32px |
 | A logo or tile in a line, a list and a card | `--mark-sm`, `--mark-md`, `--mark-lg` | 24px, 32px, 44px | 20px, 26px, 36px |
 | Page list, until it is resized | `--list-w` | 240px | 216px |
+| Side view of a record, until it is resized | `--beside-w` | 512px | 464px |
 | Header of a page, a list or a window | `--head-h` | 48px | 36px |
 | Row in a list | `--row-h` | 28px | 24px |
 | Table head, and a cell above and below | `--th-h`, `--cell-y` | 32px, 5px | 28px, 3px |
@@ -375,6 +376,14 @@ A quiet wash with a hairline (`surface-field`). The hairline darkens on hover an
 
 A list row has 5px corners and holds an icon, a name and an optional count on the right. Selected is the selected wash with medium weight and text colour. Tables are ruled with hairlines that run to the sheet's edge. Their headers are small, in second text and not bold. The first column is the name in medium weight, often over a quieter second line.
 
+### Side view
+
+A record beside the page it was opened from. It is part of the sheet, with a hairline at its left and its header in line with the page's. The header holds the arrows, the place in the list, one button for the full page and Close, and nothing else. The content is one column with 20px at its edges. A clear gap stands between two sections, and the first one starts well below the tabs.
+
+Its left edge can be dragged, from 384px to 720px, and the page always keeps 352px. The edge shows a quiet line under the pointer. The width is one for all records and stays on this machine. In a body under 736px the side view lies over the page and casts the shadow of a menu.
+
+Tabs that do not fit stand behind "4 more", and the open one is always in the row.
+
 ### Status, meters and badges
 
 A status is a 6px dot in a mark colour followed by plain words. A meter is a 4px bar with its number beside it. A badge is a 20px label with 3px corners for a kind, such as "Native", and not for a state.
@@ -397,7 +406,7 @@ Nothing is added before the button at the foot is pressed, and that closes the w
 
 Every window stands in the middle of the app. One that is searched or has tabs keeps one height, so nothing in it jumps. A form is as high as it has to be.
 
-**One window at a time.** A form that a list needs takes the place of the list in the same window. A Back arrow before its title returns to the list as it was left, with the focus on what opened the form. Escape and the close button close the window from either. A window opened from Settings, or over a record in the centre, takes its place until it is closed. Menus, popovers and tooltips may float over a window, and so may a question about what is not added yet in it, with the window dimmed behind.
+**One window at a time.** A form that a list needs takes the place of the list in the same window. A Back arrow before its title returns to the list as it was left, with the focus on what opened the form. Escape and the close button close the window from either. A window opened from Settings takes its place until it is closed. Menus, popovers and tooltips may float over a window, and so may a question about what is not added yet in it, with the window dimmed behind.
 
 **Pictures of an app.** The app's logo is the first choice under Icon, then the first letter, then the glyphs. Colour belongs to the letter and the glyphs, so it is not offered with the logo.
 

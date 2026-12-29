@@ -1,16 +1,18 @@
 // PROTOTYPE ONLY. Small pieces every block screen shares: toolbar, table shell, record rows,
 // cross-block links, status marks and owners. Synthetic data only.
 import { ChevronDown, Search } from "lucide-react";
-import type { MouseEvent, ReactNode } from "react";
+import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
 import { findRecord, KIND_LABEL, PEOPLE, type Block, type RecordItem } from "../data";
-import { openRecord } from "../nav";
+import { blocksOf, inNewTab, openRecord, parseAt, toggleBeside } from "../nav";
+import { BesideButton } from "../shared/beside-button";
 import { ActorAvatar } from "../shared/identity";
-import { useProto } from "../state";
+import { store, useProto } from "../state";
 import { Button } from "../ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../ui/empty";
+import { setTrail } from "./crm/trail";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "../ui/table";
 
 // ---------------------------------------------------------------- workspace
@@ -122,7 +124,7 @@ export function Th({ children, className }: { children?: ReactNode; className?: 
 }
 
 /**
- * A row. With a record it opens the record on click and shows as selected while peeked.
+ * A row. With a record a click opens its page, and it shows as selected while the side view has it.
  * Without one it is filler: it looks the same but opens nothing.
  */
 export function Row({
@@ -139,9 +141,9 @@ export function Row({
   return (
     <TableRow
       data-state={ref && peek === ref ? "selected" : undefined}
-      onClick={ref ? () => openRecord(ref) : undefined}
+      onClick={ref ? (event) => openHere(ref, event) : undefined}
       className={cn(
-        "h-(--line-h)",
+        "group/row h-(--line-h) [&>td:has([data-record-name])]:relative @2xl:[&>td:has([data-record-name])]:pr-10",
         ref ? "cursor-pointer" : "[&:hover>td]:bg-transparent",
         className,
       )}
@@ -149,6 +151,52 @@ export function Row({
       {children}
     </TableRow>
   );
+}
+
+const namesHere = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-record-name]")].filter(
+    (name) => name.offsetParent !== null,
+  );
+
+/** Leaves the order of this list, so that the record can say "3 of 14 in All leads". */
+function leaveTrail(): void {
+  const s = store.get();
+  const place = parseAt(s.at);
+  if (place.kind !== "block") return;
+  const sections = blocksOf(s).find((block) => block.id === place.block)?.sections;
+  const section = sections?.find((one) => one.id === place.section) ?? sections?.[0];
+  if (!section) return;
+  const refs = [...new Set(namesHere().map((name) => name.dataset.recordName ?? ""))];
+  setTrail({ name: section.name, at: `b/${place.block}/${section.id}`, refs });
+}
+
+/** Opens a record from its list in this block. */
+export function openHere(ref: string, event: { metaKey: boolean; ctrlKey: boolean }): void {
+  leaveTrail();
+  openRecord(ref, { newTab: inNewTab(event) });
+}
+
+/**
+ * The keys of a name in a list. Space opens it beside the list, and J, K and the arrows go to the
+ * next one, which the side view follows while it is open.
+ */
+export function onNameKey(event: KeyboardEvent<HTMLElement>, ref: string): void {
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  const key = event.key.toLowerCase();
+  const by = key === "j" || key === "arrowdown" ? 1 : key === "k" || key === "arrowup" ? -1 : 0;
+  if (key !== " " && !by) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!by) {
+    leaveTrail();
+    toggleBeside(ref);
+    return;
+  }
+  const names = namesHere();
+  const next = names[names.indexOf(event.currentTarget) + by];
+  next?.focus();
+  const to = next?.dataset.recordName;
+  if (to && store.get().peek) openRecord(to, { beside: true, step: true });
 }
 
 /** The primary cell's label. A keyboard-reachable button for records, plain text for filler. */
@@ -161,22 +209,44 @@ export function Primary({
   children: ReactNode;
   className?: string;
 }) {
+  const open = useProto((s) => s.peek === record?.ref);
   if (!record) return <span className={cn("font-medium", className)}>{children}</span>;
   return (
-    <button
-      type="button"
-      onClick={(event) => {
-        event.stopPropagation();
-        openRecord(record.ref);
-      }}
-      className={cn(
-        "rounded-sm text-left font-medium outline-none hover:underline hover:underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring",
-        className,
-      )}
-    >
-      {children}
-    </button>
+    <span className="flex min-w-0 flex-1 items-center gap-1.5">
+      <button
+        type="button"
+        data-record-name={record.ref}
+        onKeyDown={(event) => onNameKey(event, record.ref)}
+        onClick={(event) => {
+          event.stopPropagation();
+          openHere(record.ref, event);
+        }}
+        className={cn(
+          "min-w-0 truncate rounded-sm text-left font-medium outline-none hover:underline hover:underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+          className,
+        )}
+      >
+        {children}
+      </button>
+      <BesideButton
+        of={record.ref}
+        name={record.title}
+        open={open}
+        onOpen={focusName}
+        className={cn(
+          // At the end of the cell, so that it makes no row taller.
+          "absolute top-1/2 right-2 -translate-y-1/2 max-sm:hidden",
+          !open && "opacity-0 group-hover/row:opacity-100 pointer-coarse:opacity-100",
+        )}
+      />
+    </span>
   );
+}
+
+/** The name beside the icon gets the keyboard, so the arrows go on from it. */
+export function focusName(button: HTMLElement): void {
+  leaveTrail();
+  button.parentElement?.querySelector<HTMLElement>("[data-record-name]")?.focus();
 }
 
 /** Name over a quieter second line. */
@@ -213,7 +283,7 @@ export function XLink({
       type="button"
       onClick={(event: MouseEvent) => {
         event.stopPropagation();
-        openRecord(record.ref);
+        openRecord(record.ref, { newTab: inNewTab(event) });
       }}
       className={cn(
         "max-w-full truncate rounded-sm text-left text-foreground underline decoration-foreground/25 underline-offset-[3px] outline-none hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring",

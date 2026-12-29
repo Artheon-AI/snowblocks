@@ -154,7 +154,7 @@
 @utility fade-out {
   animation: sb-fade-out 80ms linear both;
 }
-/* A side sheet (the record peek) sliding in from the right. */
+/* The side view of a record sliding in from the right. */
 @utility sheet-in {
   animation: sb-sheet-in var(--dur-base) var(--ease-enter) both;
   @media (prefers-reduced-motion: reduce) {
@@ -548,6 +548,8 @@ html.proto-doc [data-look="default"] {
   --head-h: 48px;
   /* The page list, until someone drags its edge. */
   --list-w: 240px;
+  /* The side view of a record, until someone drags its edge. */
+  --beside-w: 512px;
   /* Rows: a page, a menu entry, a table cell's padding, a table's head, a line of facts, a list
      item, the space between the two lines of a cell. */
   --row-h: 28px;
@@ -654,6 +656,7 @@ html.proto-doc [data-look="compact"] {
   --bar-lights-x: 0px;
   --head-h: 36px;
   --list-w: 216px;
+  --beside-w: 464px;
   --row-h: 24px;
   --menu-h: 28px;
   --cell-y: 3px;

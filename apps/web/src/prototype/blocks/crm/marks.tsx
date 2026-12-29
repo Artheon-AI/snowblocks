@@ -6,7 +6,7 @@ import type { MouseEvent, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 import { KNOWN_BLOCKS, PEOPLE } from "../../data";
-import { openRecord } from "../../nav";
+import { inNewTab, openRecord } from "../../nav";
 import { ActorAvatar, BlockIcon } from "../../shared/identity";
 import { recordIn, useCrm, type Option, type Rec, type Tone, type Who } from "./model";
 
@@ -131,7 +131,7 @@ export function RecordMark({ rec, size = "sm" }: { rec: Rec; size?: MarkSize }) 
 
 // ---------------------------------------------------------------- links
 
-/** A record by its name, which opens it the way the person opens records. */
+/** A record by its name, which opens its page. */
 export function RecordLink({
   to,
   mark = true,
@@ -159,7 +159,7 @@ export function RecordLink({
       type="button"
       onClick={(event: MouseEvent) => {
         event.stopPropagation();
-        openRecord(rec.ref, { newTab: event.metaKey || event.ctrlKey });
+        openRecord(rec.ref, { newTab: inNewTab(event) });
       }}
       className={cn(
         "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm text-left outline-none hover:underline hover:decoration-foreground/40 hover:underline-offset-[3px] focus-visible:ring-2 focus-visible:ring-ring",

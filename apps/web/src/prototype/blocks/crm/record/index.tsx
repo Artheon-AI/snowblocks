@@ -1,13 +1,12 @@
-// PROTOTYPE ONLY. The page of a company, a contact or a deal. It is a full page, a panel beside
-// the page, or a window in the centre, and shows the same in each. With room for them the details
-// stand at its right, and in a narrow place they are a tab.
+// PROTOTYPE ONLY. The page of a company, a contact or a deal. It is a full page or the side
+// view beside one, and shows the same in both. With room for them the details stand at its right,
+// and in the side view and other narrow places they are a tab.
 import { Maximize2, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
 import { closePeek, openRecord, useDevice, usePlace } from "../../../nav";
-import { PeekHistory, PeekModeMenu } from "../../../shared/open-mode";
 import { store } from "../../../state";
 import { setTweak, useTweak } from "../../../tweaks";
 import { Button } from "../../../ui/button";
@@ -27,10 +26,10 @@ import { noteFor, RecordNotes, startNote } from "./notes";
 import { Overview } from "./overview";
 import { Related } from "./related";
 import { Stages } from "./stages";
+import { TabRow, type Tab } from "./tab-row";
 import { RecordTasks } from "./tasks";
 
-type Mode = "peek" | "page" | "modal";
-type Tab = { id: string; name: string; count?: number };
+type Mode = "peek" | "page";
 
 /** The tabs of the page. */
 function tabsOf(data: Data, rec: Rec, compact: boolean): Tab[] {
@@ -59,26 +58,24 @@ export default function CrmRecord({ recordRef, mode }: { recordRef: string; mode
   const place = usePlace();
   const rec = recordIn(data, recordRef);
   const phone = useDevice() === "phone";
-  // The page under a panel has the keys already.
+  // The page beside a side view has the keys already.
   useCrmKeys(place.kind === "block" ? (place.section ?? "companies") : "companies");
   if (!rec) return null;
   if (mode === "page") return <Body data={data} rec={rec} mode={mode} />;
   return (
     <div className={cn("flex flex-col bg-panel", phone ? "h-[88dvh] flex-none" : "min-h-0 flex-1")}>
-      <div className="flex h-(--head-h) shrink-0 items-center gap-1 border-b border-hair pr-2 pl-(--space-2)">
-        <PeekHistory />
+      <div className="flex h-(--head-h) shrink-0 items-center gap-1 border-b border-hair px-(--space-3)">
         <Stepper of={rec.ref} />
-        <div className="ml-auto flex shrink-0 items-center">
+        <div className="ml-auto flex shrink-0 items-center gap-0.5">
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Open as a page"
-            title="Open as a page"
-            onClick={() => openRecord(rec.ref, { force: "page" })}
+            aria-label="Open the full page"
+            title="Open the full page"
+            onClick={() => openRecord(rec.ref)}
           >
             <Maximize2 />
           </Button>
-          {!phone && <PeekModeMenu />}
           <Button
             variant="ghost"
             size="icon-sm"
@@ -97,7 +94,7 @@ export default function CrmRecord({ recordRef, mode }: { recordRef: string; mode
 
 function Body({ data, rec, mode }: { data: Data; rec: Rec; mode: Mode }) {
   const box = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(mode === "peek" ? 400 : 1000);
+  const [width, setWidth] = useState(mode === "peek" ? 500 : 1000);
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) return;
@@ -106,7 +103,8 @@ function Body({ data, rec, mode }: { data: Data; rec: Rec; mode: Mode }) {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const compact = width < 700;
+  // However wide somebody drags it, the side view stays one column.
+  const compact = mode === "peek" || width < 700;
   const wanted = useTweak("crmTab");
   const tabs = tabsOf(data, rec, compact);
   const first = tabs[0]?.id ?? "overview";
@@ -143,7 +141,7 @@ function Body({ data, rec, mode }: { data: Data; rec: Rec; mode: Mode }) {
   });
   useEffect(() => {
     const listen = (event: Event) => {
-      // With a panel over the page, the keys are the panel's.
+      // With a side view open, the keys are for what it shows.
       if (mode === "page" && store.get().peek) return;
       latest.current((event as CustomEvent<Do>).detail);
     };
@@ -213,14 +211,18 @@ function Body({ data, rec, mode }: { data: Data; rec: Rec; mode: Mode }) {
 
   if (compact)
     return (
-      <div ref={box} className="@container relative min-h-0 flex-1 overflow-y-auto">
-        <div className="flex flex-col gap-(--space-4) px-(--space-4) pt-(--space-4) pb-(--space-3)">
+      <div
+        ref={box}
+        data-keep={mode === "peek" ? "beside" : "record"}
+        className="@container relative min-h-0 flex-1 overflow-y-auto"
+      >
+        <div className="flex flex-col gap-(--space-5) px-(--space-5) pt-(--space-6) pb-(--space-4)">
           <Head data={data} rec={rec} mode={mode} onDo={act} />
           <RunLine of={rec.ref} />
           {stages}
         </div>
         <TabRow tabs={tabs} tab={tab} onTab={setTab} />
-        <div className="px-(--space-4) pt-(--space-4) pb-(--space-10)">{page()}</div>
+        <div className="px-(--space-5) pt-(--space-6) pb-(--space-10)">{page()}</div>
       </div>
     );
   return (
@@ -232,7 +234,10 @@ function Body({ data, rec, mode }: { data: Data; rec: Rec; mode: Mode }) {
       <div className="flex min-h-0 flex-1">
         <div className="@container flex min-w-0 flex-1 flex-col">
           <TabRow tabs={tabs} tab={tab} onTab={setTab} wide />
-          <div className="relative min-h-0 flex-1 overflow-y-auto px-(--space-6) pt-(--space-5) pb-(--space-10)">
+          <div
+            data-keep="record"
+            className="relative min-h-0 flex-1 overflow-y-auto px-(--space-6) pt-(--space-5) pb-(--space-10)"
+          >
             <div className="mx-auto flex max-w-3xl flex-col gap-(--space-5)">
               <RunLine of={rec.ref} />
               {page()}
@@ -241,6 +246,7 @@ function Body({ data, rec, mode }: { data: Data; rec: Rec; mode: Mode }) {
         </div>
         <aside
           aria-label="Details"
+          data-keep="details"
           className={cn(
             "relative flex shrink-0 flex-col overflow-y-auto border-l border-hair",
             width < 860 ? "w-72 p-(--space-4)" : "w-80 p-(--space-5)",
@@ -249,69 +255,6 @@ function Body({ data, rec, mode }: { data: Data; rec: Rec; mode: Mode }) {
           <Details key={rec.ref} data={data} rec={rec} />
         </aside>
       </div>
-    </div>
-  );
-}
-
-function TabRow({
-  tabs,
-  tab,
-  onTab,
-  wide = false,
-}: {
-  tabs: Tab[];
-  tab: string;
-  onTab: (id: string) => void;
-  wide?: boolean;
-}) {
-  const row = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    row.current
-      ?.querySelector("[aria-selected=true]")
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [tab]);
-  return (
-    <div
-      ref={row}
-      role="tablist"
-      aria-label="Parts of the record"
-      onKeyDown={(event) => {
-        const by = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-        const next = tabs[tabs.findIndex((entry) => entry.id === tab) + by];
-        if (!by || !next) return;
-        event.preventDefault();
-        onTab(next.id);
-        row.current?.querySelector<HTMLElement>(`[data-tab="${next.id}"]`)?.focus();
-      }}
-      className={cn(
-        "no-scrollbar sticky top-0 z-10 flex h-[calc(var(--ctl-lg)+4px)] shrink-0 items-stretch gap-(--space-4) overflow-x-auto border-b border-hair bg-panel",
-        wide ? "px-(--space-6)" : "px-(--space-4)",
-      )}
-    >
-      {tabs.map((entry) => {
-        const on = entry.id === tab;
-        return (
-          <button
-            key={entry.id}
-            type="button"
-            role="tab"
-            data-tab={entry.id}
-            aria-selected={on}
-            tabIndex={on ? 0 : -1}
-            onClick={() => onTab(entry.id)}
-            className={cn(
-              "relative flex shrink-0 items-center gap-1.5 text-text-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-              on &&
-                "font-medium text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-foreground",
-            )}
-          >
-            {entry.name}
-            {entry.count !== undefined && (
-              <span className="text-xs font-normal text-text-3 tabular-nums">{entry.count}</span>
-            )}
-          </button>
-        );
-      })}
     </div>
   );
 }

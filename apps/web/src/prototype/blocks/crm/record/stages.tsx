@@ -36,7 +36,7 @@ export function Stages({ data, rec }: { data: Data; rec: Rec }) {
 
   return (
     <div className="flex flex-col gap-(--space-2)">
-      <div className="flex gap-(--space-2) @max-lg:hidden">
+      <div className="flex gap-(--space-2) @max-[26rem]:hidden">
         <div
           data-fixed
           role="radiogroup"
@@ -67,7 +67,7 @@ export function Stages({ data, rec }: { data: Data; rec: Rec }) {
                 }
                 onClick={() => go(stage)}
                 className={cn(
-                  "relative flex h-12 min-w-0 flex-1 flex-col justify-center overflow-hidden border-r border-hair px-(--space-3) text-left outline-none first:rounded-l-lg last:rounded-r-lg last:border-r-0 hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                  "relative flex h-12 min-w-0 flex-1 flex-col justify-center overflow-hidden border-r border-hair px-(--space-2-5) text-left outline-none @2xl:px-(--space-3) first:rounded-l-lg last:rounded-r-lg last:border-r-0 hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                   on && "bg-(--wash-on) hover:bg-(--wash-on)",
                 )}
               >
@@ -107,12 +107,12 @@ export function Stages({ data, rec }: { data: Data; rec: Rec }) {
           })}
         </div>
         {!now?.end && (
-          <div className="flex shrink-0 gap-(--space-1-5)">
+          <div className="flex shrink-0 gap-(--space-1-5) @max-2xl:hidden">
             <Ends stages={stages} go={go} className="h-12.5 px-(--space-3)" />
           </div>
         )}
       </div>
-      <div data-fixed role="radiogroup" aria-label="Stage" className="flex gap-1 @lg:hidden">
+      <div data-fixed role="radiogroup" aria-label="Stage" className="flex gap-1 @[26rem]:hidden">
         {open.map((stage, index) => (
           <button
             key={stage.id}
@@ -140,7 +140,7 @@ export function Stages({ data, rec }: { data: Data; rec: Rec }) {
       </div>
       <Now data={data} rec={rec} now={now} slow={slow} from={from}>
         {!now?.end && (
-          <span className="ml-auto flex gap-1.5 @lg:hidden">
+          <span className="ml-auto flex gap-1.5 @2xl:hidden">
             <Ends stages={stages} go={go} />
           </span>
         )}
@@ -283,20 +283,20 @@ function Now({
           </>
         ) : (
           <>
-            <span className="flex items-center gap-1.5 @lg:hidden">
+            <span className="flex items-center gap-1.5 @[26rem]:hidden">
               <Dot tone={now?.tone} />
               <span className="font-medium text-foreground">{now?.name}</span>
               <span className={cn("tabular-nums", slow && "text-(--yellow)")}>
                 {daysInStage(rec) === 0 ? "since today" : days(daysInStage(rec))}
               </span>
             </span>
-            <span className="tabular-nums @max-lg:hidden">
+            <span className="tabular-nums @max-[26rem]:hidden">
               {now?.chance ?? 0}% chance
               {total(rec.values.value) > 0 &&
                 `, ${euro((total(rec.values.value) * (now?.chance ?? 0)) / 100, currencyIn(rec.values.value))} expected`}
             </span>
             {slow && (
-              <span className="text-(--yellow) tabular-nums @max-lg:hidden">
+              <span className="text-(--yellow) tabular-nums @max-[26rem]:hidden">
                 {days(daysInStage(rec) - (now?.target ?? 0))} over the target
               </span>
             )}

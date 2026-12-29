@@ -2,7 +2,7 @@
 // as a spreadsheet does: one cell is active, Shift marks a block of them, typing writes into a
 // value, and a block can be copied, pasted, emptied and filled down. On the name the letters are
 // commands instead: J and K move, X ticks, Space opens beside the page.
-import { ChevronRight, PanelRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import {
   memo,
   useCallback,
@@ -19,8 +19,8 @@ import {
 
 import { cn } from "@/lib/utils";
 
-import { closePeek, openRecord, useDevice } from "../../nav";
-import { useProto } from "../../state";
+import { closePeek, inNewTab, openRecord, toggleBeside, useDevice } from "../../nav";
+import { useHeldState, useProto } from "../../state";
 import { Checkbox } from "../../ui/checkbox";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../../ui/context-menu";
 import { CellMark } from "./connect/run-parts";
@@ -31,6 +31,7 @@ import { Editor, Show, type Close } from "./fields";
 import { GroupName, groupRows, type RowGroup } from "./grouping";
 import { RecordMark } from "./marks";
 import type { Calc, Column, Data, Kind, Sort } from "./model";
+import { BesideButton } from "../../shared/beside-button";
 import { fieldAt } from "./schema";
 import { AddColumn, Band, Foot, Head, Sum, type Col, type HeadActs } from "./table-head";
 import { Lines } from "./table-lines";
@@ -111,13 +112,13 @@ function Grid({
   const box = useRef<HTMLDivElement>(null);
   const probe = useRef<HTMLSpanElement>(null);
   const head = useRef<HTMLDivElement>(null);
-  const [active, setActive] = useState<Spot | null>(null);
+  const [active, setActive] = useHeldState<Spot | null>("table/active", null);
   /** The other corner of a marked block. */
-  const [far, setFar] = useState<Spot | null>(null);
+  const [far, setFar] = useHeldState<Spot | null>("table/far", null);
   const [editing, setEditing] = useState<{ typed?: string } | null>(null);
   const [width, setWidth] = useState<{ path: string; width: number } | null>(null);
   const [drop, setDrop] = useState<number | null>(null);
-  const [folded, setFolded] = useState<Set<string>>(new Set());
+  const [folded, setFolded] = useHeldState<Set<string>>("table/folded", () => new Set());
   /** The last row a drag of the little square would fill. */
   const [fill, setFill] = useState<number | null>(null);
   const [pressed, setPressed] = useState<Row[]>([]);
@@ -301,7 +302,7 @@ function Grid({
       move(to);
       const next = rows[held(to).row];
       // A record that is open beside the table follows the keys.
-      if (peek && next && to.row !== at.row) openRecord(next.rec.ref);
+      if (peek && next && to.row !== at.row) openRecord(next.rec.ref, { beside: true, step: true });
       return;
     }
     if (command && event.key === "a" && onTick) {
@@ -343,7 +344,7 @@ function Grid({
       edit(active);
     } else if (event.key === " ") {
       done();
-      openRecord(row.rec.ref, { force: "peek" });
+      toggleBeside(row.rec.ref);
     } else if (event.key === "Backspace" || event.key === "Delete") {
       done();
       const what = marking();
@@ -433,18 +434,64 @@ function Grid({
     window.addEventListener("pointerup", onUp);
   };
 
-  const latest = useRef({ edit, tick, close, reveal, rows, startFill, marking, block, canType });
-  useEffect(() => {
-    latest.current = { edit, tick, close, reveal, rows, startFill, marking, block, canType };
+  const latest = useRef({
+    edit,
+    tick,
+    close,
+    reveal,
+    rows,
+    startFill,
+    marking,
+    block,
+    canType,
+    active,
   });
+  useEffect(() => {
+    latest.current = {
+      edit,
+      tick,
+      close,
+      reveal,
+      rows,
+      startFill,
+      marking,
+      block,
+      canType,
+      active,
+    };
+  });
+  /** The row somebody opens is the one the keys go on from. */
+  const stand = useCallback(
+    (row: number) => {
+      setActive({ row, col: 0 });
+      setFar(null);
+      box.current?.focus({ preventScroll: true });
+    },
+    [setActive, setFar],
+  );
+  // The side view can go on by itself, with its own arrows, and the table goes along.
+  const shown = useRef(active ? peek : null);
+  useEffect(() => {
+    if (peek === shown.current) return;
+    shown.current = peek;
+    const { rows: now, active: at, reveal: show } = latest.current;
+    const row = peek ? now.findIndex((one) => one.rec.ref === peek) : -1;
+    if (row === -1) return;
+    if (at?.row !== row) {
+      setActive({ row, col: at?.col ?? 0 });
+      setFar(null);
+    }
+    show({ row, col: 0 });
+  }, [peek, setActive, setFar]);
   // The same functions for every row, so that a row draws again only when it changes itself.
   const act = useMemo<RowActs>(
     () => ({
       tick: (ref, stretch) => latest.current.tick(ref, stretch),
       close: (to) => latest.current.close(to),
       fill: (event) => latest.current.startFill(event),
+      stand,
     }),
-    [],
+    [stand],
   );
 
   // Copying goes through the browser's own events, so that other programs understand the cells.
@@ -485,7 +532,7 @@ function Grid({
       document.removeEventListener("cut", onCut);
       document.removeEventListener("paste", onPaste);
     };
-  }, [data, cols]);
+  }, [data, cols, setActive, setFar]);
 
   // The search stands on a cell: it is brought into sight, and the keys go on from there.
   const { key: foundKey, path: foundPath } = found?.at ?? {};
@@ -632,6 +679,7 @@ function Grid({
         }}
         className="group/grid min-h-0 flex-1 overflow-auto overscroll-none text-sm outline-none"
         data-crm-grid=""
+        data-keep="table"
         // Letters belong to the cell here, see keys.ts.
         data-typing={typing ? "" : undefined}
       >
@@ -838,6 +886,7 @@ type RowActs = {
   tick: (ref: string, stretch: boolean) => void;
   close: Close;
   fill: (event: PointerEvent) => void;
+  stand: (row: number) => void;
 };
 
 // A cell that stays in place while the rest scrolls has to be solid, with the wash drawn over it.
@@ -950,25 +999,23 @@ const Line = memo(function Line({
                   tabIndex={-1}
                   onClick={(event) => {
                     event.stopPropagation();
-                    openRecord(rec.ref, { newTab: event.metaKey || event.ctrlKey });
+                    act.stand(index);
+                    openRecord(rec.ref, { newTab: inNewTab(event) });
                   }}
                   className="min-w-0 truncate rounded-sm text-left outline-none hover:underline hover:decoration-foreground/40 hover:underline-offset-[3px]"
                 >
                   {rec.name}
                 </button>
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  aria-label={`Open ${rec.name} beside the table`}
-                  title="Open beside the table  Space"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    openRecord(rec.ref, { force: "peek" });
-                  }}
-                  className="ml-auto grid size-(--ctl-xs) shrink-0 place-items-center rounded-md text-icon opacity-0 outline-none group-hover/row:opacity-100 hover:bg-(--wash-on) hover:text-foreground"
-                >
-                  <PanelRight className="size-3.5" />
-                </button>
+                <BesideButton
+                  of={rec.ref}
+                  name={rec.name}
+                  open={open}
+                  onOpen={() => act.stand(index)}
+                  className={cn(
+                    "ml-auto",
+                    !open && "opacity-0 group-hover/row:opacity-100 pointer-coarse:opacity-100",
+                  )}
+                />
               </>
             ) : (
               <span

@@ -267,8 +267,6 @@ export function restartFirstRun(): void {
       ws: FIRST_WS,
       at: "home",
       peek: null,
-      peekBack: [],
-      peekAhead: [],
       settings: null,
       overlay: null,
       tweaks: { ...s.tweaks, scenario: "first", domain: "ip" },

@@ -1,30 +1,42 @@
-// PROTOTYPE ONLY. Everything the shell does NOT own: the page for the current place, the record
-// peek and the settings window. The shell renders <Content /> once and draws only its navigation
+// PROTOTYPE ONLY. Everything the shell does NOT own: the page for the current place, the side view
+// of a record and the settings window. The shell renders <Content /> once and draws only its navigation
 // around it.
-import { ViewDefaultMenu } from "./open-mode";
 import { ArrowLeft, ArrowRight, CircleHelp, Flag, Home, Inbox } from "lucide-react";
-import { Component, createContext, lazy, Suspense, useContext, type ReactNode } from "react";
+import {
+  Component,
+  createContext,
+  lazy,
+  Suspense,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { cn } from "@/lib/utils";
 
 import { Stepper } from "../blocks/crm/header";
+import { recordIn, useCrm } from "../blocks/crm/model";
 import { findRecord, type Block } from "../data";
 import {
   closePeek,
   go,
   historyStep,
+  leaveRecord,
   useBlocks,
   useDevice,
   useHistory,
   usePlace,
   type Place,
 } from "../nav";
-import { useProto } from "../state";
+import { store, useProto } from "../state";
 import { Button } from "../ui/button";
-import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
 import { Sheet, SheetContent, SheetTitle } from "../ui/sheet";
 import { Skeleton } from "../ui/skeleton";
+import { Edge } from "./edge";
 import { BlockIcon } from "./identity";
 import { OwnerNotice, StaleNotice } from "./menus";
 import { WorkspaceTitle } from "./workspace-menu";
@@ -50,7 +62,7 @@ const SlotsContext = createContext<Slots>({});
 
 // ---------------------------------------------------------------- back and forward
 
-/** Back and Forward through everything the person has opened: pages, peeks, workspaces. */
+/** Back and Forward through everything the person has opened: pages, side views, workspaces. */
 export function HistoryButtons({ className }: { className?: string }) {
   const { canBack, canForward } = useHistory();
   return (
@@ -279,10 +291,24 @@ function BlockPage({ place }: { place: Extract<Place, { kind: "block" }> }) {
                 : []
         }
         title={record ? record.title : (section?.name ?? block.name)}
+        // A phone has no title bar, so the way back stands here in place of the menu.
+        leading={
+          phone && place.record ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Back"
+              onClick={leaveRecord}
+              className="text-icon hover:text-foreground"
+            >
+              <ArrowLeft />
+            </Button>
+          ) : undefined
+        }
       >
-        {record ? crm && <Stepper of={record.ref} page /> : !(crm && phone) && <ViewDefaultMenu />}
+        {record && <Stepper of={record.ref} page />}
       </PageHeader>
-      <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+      <div data-keep="page" className="flex min-h-0 flex-1 flex-col overflow-auto">
         <Guard name={`${block.id}-${place.record ?? section?.id ?? ""}`}>
           {place.record ? (
             <RecordView recordRef={place.record} mode="page" />
@@ -328,20 +354,33 @@ function Page() {
   return <BlockPage place={place} />;
 }
 
-// ---------------------------------------------------------------- peek
+// ---------------------------------------------------------------- the side view
 
-function Peek() {
+/** The side view is no narrower than this, and leaves the page at least that much. */
+const BESIDE_MIN = 384;
+const BESIDE_MAX = 720;
+const REST = 352;
+
+/**
+ * One record beside the page. In a body too narrow for both it lies over the page, and on a phone
+ * it comes from below.
+ */
+function SideView() {
   const ref = useProto((s) => s.peek);
   const ws = useProto((s) => s.ws);
-  const recordMode = useProto((s) => s.peekMode);
-  // In a window of its own it makes way for any other, and is there again after it.
-  const away = useProto((s) => s.overlay !== null || s.settings !== null);
   const device = useDevice();
-  if (!ref) return null;
+  // Whoever comes back finds it open, so it does not slide in again.
+  const still = useProto((s) => s.returned);
+  const gone = recordIn(useCrm(), ref ?? undefined)?.deleted !== undefined;
+  useEffect(() => {
+    // It went to the trash, here or on its own page.
+    if (gone) closePeek();
+  }, [gone]);
+  if (!ref || gone) return null;
   const record = findRecord(ws, ref);
-  const view = (mode: "peek" | "modal") => (
+  const view = (
     <Guard name={`peek-${ref}`}>
-      <RecordView recordRef={ref} mode={mode} />
+      <RecordView recordRef={ref} mode="peek" />
     </Guard>
   );
   if (device === "phone") {
@@ -353,33 +392,124 @@ function Peek() {
           className="gap-0 p-0 data-[side=bottom]:h-[88dvh]"
         >
           <SheetTitle className="sr-only">{record?.title ?? "Record"}</SheetTitle>
-          {view("peek")}
+          {view}
         </SheetContent>
       </Sheet>
     );
   }
-  if (recordMode === "modal") {
-    return (
-      <Dialog open onOpenChange={(open) => !open && !away && closePeek()}>
-        <DialogContent
-          showCloseButton={false}
-          away={away}
-          className="flex h-[min(80dvh,46rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl"
-        >
-          <DialogTitle className="sr-only">{record?.title ?? "Record"}</DialogTitle>
-          {view("modal")}
-        </DialogContent>
-      </Dialog>
-    );
-  }
+  return <Beside still={still}>{view}</Beside>;
+}
+
+function Beside({ still, children }: { still: boolean; children: ReactNode }) {
+  const stored = useProto((s) => s.besideWidth);
+  const box = useRef<HTMLElement>(null);
+  const [size, setSize] = useState({ own: BESIDE_MIN, body: 0 });
+  // Only how it came in counts, not what happens while it is open.
+  const [arrives] = useState(!still);
+  useLayoutEffect(() => {
+    const own = box.current;
+    const body = own?.parentElement;
+    if (!own || !body) return;
+    const measure = () => setSize({ own: own.offsetWidth, body: body.clientWidth });
+    const observer = new ResizeObserver(measure);
+    observer.observe(own);
+    observer.observe(body);
+    measure();
+    return () => observer.disconnect();
+  }, []);
+  const over = size.body < BESIDE_MIN + REST;
   return (
     <aside
-      aria-label="Record peek"
-      className="sheet-in flex w-[26rem] max-w-[46%] shrink-0 flex-col border-l border-hair bg-panel @max-[46rem]/body:absolute @max-[46rem]/body:inset-y-0 @max-[46rem]/body:right-0 @max-[46rem]/body:z-20 @max-[46rem]/body:max-w-full @max-[46rem]/body:shadow-(--sh-pop)"
+      ref={box}
+      aria-label="Side view"
+      style={stored === null ? undefined : { width: stored }}
+      className={cn(
+        "flex w-(--beside-w) max-w-[calc(100cqw-22rem)] shrink-0 border-l border-hair bg-panel @max-[46rem]/body:absolute @max-[46rem]/body:inset-y-0 @max-[46rem]/body:right-0 @max-[46rem]/body:z-20 @max-[46rem]/body:max-w-[calc(100cqw-3rem)] @max-[46rem]/body:shadow-(--sh-pop)",
+        arrives && "sheet-in",
+      )}
     >
-      {view("peek")}
+      <Edge
+        label="Resize the side view"
+        of="right"
+        width={size.own}
+        min={Math.min(BESIDE_MIN, size.own)}
+        max={Math.min(BESIDE_MAX, Math.max(size.own, size.body - (over ? 48 : REST)))}
+        onWidth={(next) => store.set({ besideWidth: next })}
+      />
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
     </aside>
   );
+}
+
+// ---------------------------------------------------------------- the same place again
+
+type Left = { scroll: Map<string, [number, number]>; focus: string | null };
+
+/** What of the page had the keyboard, in words that find it again. */
+function focused(): string | null {
+  const now = document.activeElement;
+  if (!now?.closest("main")) return null;
+  const card = now.closest<HTMLElement>("[data-card]")?.dataset.card;
+  if (card) return `[data-card="${CSS.escape(card)}"]`;
+  const task = now.closest<HTMLElement>("[data-task-row]")?.dataset.taskRow;
+  if (task) return `[data-task-row="${CSS.escape(task)}"]`;
+  const name = now.closest<HTMLElement>("[data-record-name]")?.dataset.recordName;
+  if (name) return `[data-record-name="${CSS.escape(name)}"]`;
+  return now.closest("[data-crm-grid]") ? "[data-crm-grid]" : null;
+}
+
+/**
+ * Back, Forward and Escape lead to a page as it was left. Whatever scrolls says who it is with
+ * `data-keep`, and what else a page wants to find again it keeps with `useHeldState`.
+ */
+function useSamePlace() {
+  const entry = useProto((s) => s.histIndex);
+  const returned = useProto((s) => s.returned);
+  useEffect(
+    () =>
+      store.hold("place", (): Left => {
+        const scroll = new Map<string, [number, number]>();
+        for (const each of document.querySelectorAll<HTMLElement>("[data-keep]"))
+          scroll.set(each.dataset.keep ?? "", [each.scrollTop, each.scrollLeft]);
+        return { scroll, focus: focused() };
+      }),
+    [],
+  );
+  useLayoutEffect(() => {
+    const place = returned ? (store.recall("place") as Left | undefined) : undefined;
+    if (!place) return;
+    const waiting = new Map(place.scroll);
+    let { focus } = place;
+    let tries = 0;
+    let frame = 0;
+    const put = () => {
+      for (const [name, [top, left]] of waiting) {
+        const each = document.querySelector<HTMLElement>(`[data-keep="${CSS.escape(name)}"]`);
+        if (!each) continue;
+        each.scrollTop = top;
+        each.scrollLeft = left;
+        if (Math.abs(each.scrollTop - top) < 2 && Math.abs(each.scrollLeft - left) < 2)
+          waiting.delete(name);
+      }
+      const target = focus ? document.querySelector<HTMLElement>(`main ${focus}`) : null;
+      if (target) {
+        target.focus({ preventScroll: true });
+        focus = null;
+      }
+      tries += 1;
+      // A part that is still loading gets a moment, and whoever scrolls first has the say.
+      if ((waiting.size > 0 || focus) && tries < 40) frame = requestAnimationFrame(put);
+    };
+    const stop = () => cancelAnimationFrame(frame);
+    put();
+    for (const what of ["wheel", "pointerdown", "keydown"] as const)
+      window.addEventListener(what, stop, { once: true, passive: true });
+    return () => {
+      stop();
+      for (const what of ["wheel", "pointerdown", "keydown"] as const)
+        window.removeEventListener(what, stop);
+    };
+  }, [entry, returned]);
 }
 
 // ---------------------------------------------------------------- settings as a window
@@ -408,6 +538,7 @@ export function Content({
   trailing?: ReactNode;
   className?: string;
 }) {
+  useSamePlace();
   return (
     <SlotsContext.Provider value={{ leading, trailing }}>
       <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", className)}>
@@ -415,7 +546,7 @@ export function Content({
           <main className="flex min-w-0 flex-1 flex-col">
             <Page />
           </main>
-          <Peek />
+          <SideView />
         </div>
       </div>
       <SettingsWindow />

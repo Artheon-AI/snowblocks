@@ -29,10 +29,8 @@ import {
   LOGO,
   store,
   useProto,
-  viewKey,
   type AddedBlock,
   type BlockDetails,
-  type OpenIn,
   type ProtoState,
   type Tab,
 } from "./state";
@@ -383,8 +381,6 @@ export function activateTab(id: string): void {
       activeTab: { ...s.activeTab, [s.ws]: id },
       at: tab.at,
       peek: null,
-      peekBack: [],
-      peekAhead: [],
       settings: null,
     };
   });
@@ -419,7 +415,13 @@ function defaultAt(s: ProtoState, block: Block): string {
   return section ? `b/${block.id}/${section}` : `b/${block.id}`;
 }
 
-type GoOptions = { newTab?: boolean; peek?: string | null };
+type GoOptions = {
+  newTab?: boolean;
+  peek?: string | null;
+  /** See `set` in state.ts. */
+  opened?: boolean;
+  replace?: boolean;
+};
 
 /** Go to a place in the current workspace. */
 export function go(at: string, options: GoOptions = {}): void {
@@ -432,16 +434,13 @@ export function go(at: string, options: GoOptions = {}): void {
     return {
       at,
       peek: options.peek ?? null,
-      peekMode: "peek",
-      peekBack: [],
-      peekAhead: [],
       settings: null,
       overlay: null,
       lastSection,
       lastAt: { ...s.lastAt, [s.ws]: at },
       ...withTabs(s, at, options.newTab ?? false),
     };
-  });
+  }, options);
 }
 
 /** Hand an external block to the browser (or its phone app). */
@@ -462,86 +461,56 @@ export function openBlock(block: Block, options: GoOptions = {}): void {
   go(defaultAt(store.get(), block), options);
 }
 
-/** The default belongs to the source view. Switching one peek leaves it alone. */
-export function useViewDefault(): OpenIn {
-  return useProto((s) => s.viewDefaults[viewKey(s)] ?? "peek");
-}
-
-export function setViewDefault(mode: OpenIn): void {
-  store.set((s) => ({ viewDefaults: { ...s.viewDefaults, [viewKey(s)]: mode } }));
-}
-
-export function switchPeek(mode: OpenIn | "tab"): void {
-  const { ws, peek } = store.get();
-  const record = peek && findRecord(ws, peek);
-  if (!record) return;
-  if (mode === "page" || mode === "tab") go(recordAt(record), { newTab: mode === "tab" });
-  else store.set({ peekMode: mode });
-}
-
 function recordAt(record: RecordItem): string {
   const base = record.section ? `b/${record.block}/${record.section}` : `b/${record.block}`;
   return `${base}/${record.ref}`;
 }
 
+/** ⌘ click, or Ctrl click, opens a new tab. */
+export const inNewTab = (event: { metaKey: boolean; ctrlKey: boolean }): boolean =>
+  event.metaKey || event.ctrlKey;
+
 /**
- * Open a record the way the person has chosen: side peek, centre peek or full page.
- * A link followed from an open record stays in the same form: a peek shows the linked record
- * and remembers where it came from, a page goes to the linked record's page.
- * `force: "page"` is for explicit "Open as a page" and "Open in CRM" buttons.
- * `newTab` is for a link clicked with `⌘`.
- * `reveal` is for search: a peek opens over the record's own list, not over wherever you were.
+ * Open a record. A name, a card and a link lead to its page, wherever they stand, and Back or
+ * Escape leads to where it was opened from.
+ * `beside` is the side view: its icon on a row or a card, Space, "Open beside", and what the app
+ * opens by itself after something was added. `step` is for the next one of a row, which takes the
+ * place of the one before in the history.
  */
 export function openRecord(
   ref: string,
-  options: { force?: "page" | "peek"; reveal?: boolean; newTab?: boolean } = {},
+  { beside = false, newTab = false, step = false }: OpenOptions = {},
 ): void {
   const s = store.get();
   const record = findRecord(s.ws, ref);
   if (!record) return;
-  const block = blocksOf(s).find((entry) => entry.id === record.block);
-  // A record of a block this workspace lacks can only peek.
-  const peekOnly = !block;
-  const mode = options.force ?? (s.peek ? s.peekMode : (s.viewDefaults[viewKey(s)] ?? "peek"));
-  const asPage = !peekOnly && (mode === "page" || options.newTab);
-  if (asPage) {
-    go(recordAt(record), { newTab: options.newTab ?? false });
+  // A record of a block this workspace lacks has no page here, so it only opens beside one.
+  const paged = blocksOf(s).some((block) => block.id === record.block);
+  if (paged && !beside) {
+    const at = recordAt(record);
+    if (newTab) go(at, { newTab });
+    else go(at, { opened: true });
     return;
   }
-  if (options.reveal && !peekOnly) {
-    go(record.section ? `b/${record.block}/${record.section}` : `b/${record.block}`, { peek: ref });
-    return;
-  }
-  if (s.peek === ref) return;
-  store.set({
-    peek: ref,
-    peekMode: mode === "modal" ? "modal" : "peek",
-    peekBack: s.peek ? [...s.peekBack, s.peek] : [],
-    peekAhead: [],
-  });
+  if (s.peek !== ref) store.set({ peek: ref }, { replace: step && s.peek !== null });
+}
+type OpenOptions = { beside?: boolean; newTab?: boolean; step?: boolean };
+
+/** The icon on a row or a card, and Space: what is shown already is closed by the same press. */
+export function toggleBeside(ref: string): void {
+  if (store.get().peek === ref) closePeek();
+  else openRecord(ref, { beside: true, step: true });
 }
 
 export function closePeek(): void {
-  store.set({ peek: null, peekBack: [], peekAhead: [] });
+  store.set({ peek: null });
 }
 
-/** Step through the records seen in the open peek. */
-export function peekStep(step: -1 | 1): void {
-  store.set((s) => {
-    if (!s.peek) return {};
-    if (step === -1) {
-      const previous = s.peekBack.at(-1);
-      if (!previous) return {};
-      return {
-        peek: previous,
-        peekBack: s.peekBack.slice(0, -1),
-        peekAhead: [s.peek, ...s.peekAhead],
-      };
-    }
-    const next = s.peekAhead[0];
-    if (!next) return {};
-    return { peek: next, peekBack: [...s.peekBack, s.peek], peekAhead: s.peekAhead.slice(1) };
-  });
+/** From the page of a record back to where it was opened, or to the list it belongs to. */
+export function leaveRecord(): void {
+  const back = store.wayBack();
+  if (back > 0) store.step(-back);
+  else go(store.get().at.split("/").slice(0, 3).join("/"));
 }
 
 /** Back and Forward through this tab's history, as a browser does it. */
@@ -572,8 +541,6 @@ export function switchWorkspace(id: string): void {
     ws: id,
     at,
     peek: null,
-    peekBack: [],
-    peekAhead: [],
     settings: null,
     overlay: null,
     lastAt: { ...s.lastAt, [s.ws]: s.at },

@@ -114,7 +114,8 @@ export function AddLine({ kind, values }: { kind: Kind; values: Record<string, V
       {found && (
         <button
           type="button"
-          onClick={() => openRecord(found.rec.ref)}
+          // Beside the list, so that what is typed here stays.
+          onClick={() => openRecord(found.rec.ref, { beside: true })}
           className="flex min-w-0 shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-text-2 outline-none hover:bg-(--wash-on) focus-visible:ring-2 focus-visible:ring-ring"
         >
           <RecordMark rec={found.rec} />

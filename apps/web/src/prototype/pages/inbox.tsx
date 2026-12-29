@@ -421,7 +421,7 @@ function ItemList({ list, selectedId, select, filter, setFilter }: LayoutProps) 
     );
   }
   return (
-    <div data-inbox-nav className="min-h-0 flex-1 overflow-y-auto pb-(--space-3)">
+    <div data-inbox-nav data-keep="inbox" className="min-h-0 flex-1 overflow-y-auto pb-(--space-3)">
       {list.needsYou.length > 0 && (
         <section aria-label="Needs you">
           <SectionTitle count={list.needsYou.length}>
@@ -526,7 +526,11 @@ function SplitLayout({ filters, ...props }: LayoutProps & { filters: ReactNode }
         <div className="flex h-(--strip-h) shrink-0 items-center border-b px-2">{filters}</div>
         <ItemList {...props} selectedId={shownId} />
       </section>
-      <section aria-label="Selected item" className="min-w-0 flex-1 overflow-y-auto">
+      <section
+        aria-label="Selected item"
+        data-keep="item"
+        className="min-w-0 flex-1 overflow-y-auto"
+      >
         {shownId ? (
           <InboxDetail itemId={shownId} />
         ) : (

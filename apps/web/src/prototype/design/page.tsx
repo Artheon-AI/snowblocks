@@ -692,6 +692,7 @@ const SIZES = [
   ["Rail", "--rail-w"],
   ["Block tile", "--rail-tile"],
   ["Page list, until it is resized", "--list-w"],
+  ["Side view of a record, until it is resized", "--beside-w"],
   ["Sheet inset from the window edge", "--inset"],
   ["Row in a list", "--row-h"],
   ["Menu entry", "--menu-h"],

@@ -6,10 +6,10 @@ import { useEffect } from "react";
 import { store } from "../../state";
 import { openWindow, undoLast } from "./actions";
 import { crm, kindOnPage, KIND_NAME } from "./model";
-import { getTrail } from "./trail";
-import { looksOnly, openRecord, parseAt } from "../../nav";
+import { stepRecord } from "./header";
+import { looksOnly, parseAt } from "../../nav";
 
-const typing = (target: EventTarget | null) =>
+export const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable ||
     // In a cell of a table that can be changed, letters are the new value.
@@ -85,27 +85,31 @@ export function useCrmKeys(section: string): void {
       } else if (key === "e" && ref) {
         done();
         tell("email");
-      } else if (
-        !onRecord &&
-        (document.activeElement === document.body
-          ? key === "j" || key === "k" || event.key.startsWith("Arrow")
-          : (key === "j" || key === "k") && !document.activeElement?.closest("main"))
-      ) {
-        // Nothing on the page has the focus yet, so the first row or card gets it.
-        const first = document.querySelector<HTMLElement>(
-          "main [role=grid], main [data-card], main [data-task-row]",
-        );
-        if (!first) return;
-        done();
-        first.focus();
-      } else if ((key === "j" || key === "k") && onRecord && !store.get().peek) {
-        const trail = getTrail();
-        const at = trail && ref ? trail.refs.indexOf(ref) : -1;
-        const next = trail?.refs[at + (key === "j" ? 1 : -1)];
-        if (at !== -1 && next) {
+      } else if (key === "j" || key === "k" || event.key.startsWith("Arrow")) {
+        const { activeElement: now } = document;
+        const letter = !event.key.startsWith("Arrow");
+        // What has the focus on a page has these keys for itself.
+        if (now !== document.body && (!letter || (!onRecord && now?.closest("main")))) return;
+        const { peek } = store.get();
+        const by =
+          key === "j" || key === "arrowdown" ? 1 : key === "k" || key === "arrowup" ? -1 : 0;
+        if (onRecord) {
+          // On a page the arrows scroll. With another record beside it, neither is the next one.
+          if (!letter || peek || !by || !stepRecord(by)) return;
           done();
-          openRecord(next, { force: "page" });
+          return;
         }
+        // Nothing on the page has the focus yet, so what is shown beside it or the first row or
+        // card gets it, and the side view goes on to the next.
+        const target =
+          (peek && document.querySelector<HTMLElement>("main [data-card][data-on]")) ||
+          document.querySelector<HTMLElement>(
+            "main [role=grid], main [data-card], main [data-task-row]",
+          );
+        if (!target) return;
+        done();
+        target.focus({ preventScroll: peek !== null });
+        if (peek && by) stepRecord(by);
       }
     };
     // Before the shell's own keys, so that / searches the page here and everything elsewhere.

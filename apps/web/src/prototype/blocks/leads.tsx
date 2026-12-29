@@ -3,7 +3,7 @@ import { FileUp, Plus, Telescope, X } from "lucide-react";
 import { useState } from "react";
 
 import { recordsIn, type RecordItem } from "../data";
-import { openRecord, useBlocks } from "../nav";
+import { inNewTab, openRecord, useBlocks } from "../nav";
 import { InCrm } from "./crm/connect/lead";
 import { addLeads, contactOf, type Person } from "./crm/connect/leads";
 import { useCrm } from "./crm/model";
@@ -286,7 +286,7 @@ function AllLeads() {
                   aria-label={`Open ${row.name} in the CRM`}
                   onClick={(event) => {
                     event.stopPropagation();
-                    openRecord(row.contact?.ref ?? "");
+                    openRecord(row.contact?.ref ?? "", { newTab: inNewTab(event) });
                   }}
                   className="rounded-sm underline-offset-[3px] outline-none hover:underline hover:decoration-foreground/40 focus-visible:ring-2 focus-visible:ring-ring"
                 >

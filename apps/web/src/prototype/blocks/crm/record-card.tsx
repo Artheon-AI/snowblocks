@@ -2,11 +2,17 @@
 // columns of the view say. Changing the columns changes the card.
 import type { ReactNode } from "react";
 
+import { cn } from "@/lib/utils";
+
+import { useDevice } from "../../nav";
+import { useProto } from "../../state";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../../ui/context-menu";
+import { focusCard } from "./deal-card";
 import { valueOf, type Row } from "./derive";
 import { Show } from "./fields";
 import { RecordMark } from "./marks";
 import { blank, useCrm, type Column, type FieldType } from "./model";
+import { BesideButton } from "../../shared/beside-button";
 import { fieldAt, total } from "./schema";
 
 /** These say what they are without their name. */
@@ -35,7 +41,9 @@ export function RecordCard({
   menu: ReactNode;
 }) {
   const data = useCrm();
+  const phone = useDevice() === "phone";
   const { rec, list } = row;
+  const beside = useProto((s) => s.peek === rec.ref);
   const shown = columns
     .slice(1)
     .flatMap(({ field: path }) => {
@@ -59,6 +67,19 @@ export function RecordCard({
         <div className="flex items-center gap-2">
           <RecordMark rec={rec} />
           <span className="min-w-0 flex-1 truncate font-medium">{rec.name}</span>
+          {!phone && (
+            <BesideButton
+              of={rec.ref}
+              name={rec.name}
+              open={beside}
+              onOpen={focusCard}
+              className={cn(
+                "-my-0.5 -mr-1",
+                !beside &&
+                  "hidden group-focus-within/card:grid group-hover/card:grid pointer-coarse:grid",
+              )}
+            />
+          )}
         </div>
         {shown.length > 0 && (
           <dl className="flex flex-col gap-1 text-text-2">

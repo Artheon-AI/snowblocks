@@ -26,12 +26,14 @@ import {
   closeSettings,
   go,
   historyStep,
+  leaveRecord,
   stepBlock,
   stepPage,
   observeSurface,
   openOverlay,
   openSearch,
   openSettings,
+  parseAt,
   switchWorkspace,
   useDevice,
   useRole,
@@ -76,6 +78,12 @@ function isTyping(target: EventTarget | null): boolean {
       target.closest("input, textarea, select, [role='textbox'], [cmdk-input]") !== null)
   );
 }
+
+/** Something stands over the page: a menu, a picker or a window. */
+const floats = () =>
+  document.querySelector(
+    "[role=menu], [role=listbox], [role=dialog], [role=alertdialog], [data-slot=popover-content]",
+  ) !== null;
 
 /** Keys shared by the app and the prototype chrome. */
 function usePrototypeKeys() {
@@ -130,7 +138,11 @@ function usePrototypeKeys() {
         openSearch();
       } else if (event.key === "Escape") {
         const s = store.get();
-        if (s.overlay === null && s.peek !== null) closePeek();
+        const place = parseAt(s.at);
+        // A menu that is open takes the first Escape for itself.
+        if (event.defaultPrevented || s.overlay !== null || s.settings !== null || floats()) return;
+        if (s.peek !== null) closePeek();
+        else if (place.kind === "block" && place.record) leaveRecord();
       } else if (event.key === "g") pendingG = Date.now();
       else if (Date.now() - pendingG < 900) {
         pendingG = 0;

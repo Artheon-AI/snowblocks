@@ -158,8 +158,8 @@ for (const set of ["blocks/crm", "blocks/outreach", "blocks/knowledge"]) {
 // Whatever opens over Settings takes its place.
 for (const overlay of ["add", "edit-block:linear", "remove-block:booking"])
   cases.push(`set=workspace/blocks&o=${overlay}`);
-cases.push("at=b/crm/companies&peek=company:halden&pm=c&o=add");
-cases.push("at=b/crm/companies&peek=company:halden&pm=c&set=you/preferences");
+cases.push("at=b/crm/companies&peek=company:halden&o=add");
+cases.push("at=b/crm/companies&peek=company:halden&set=you/preferences");
 for (const device of ["desktop", "tablet", "phone"]) {
   cases.push(`at=start&scenario=first&device=${device}`);
   for (const rail of ["both", "twice"]) cases.push(`at=home&rail=${rail}&device=${device}`);
@@ -417,6 +417,15 @@ const linesUp: Step = async (page) => {
     throw new Error(`Home and the two headers stand at ${rows.join(", ")}`);
   if (small.length > 0) throw new Error(`Lower than 24px: ${small.join(", ")}`);
 };
+/** The side view, the rows of a table, and the icon that opens one of them beside the list. */
+const SIDE = '[aria-label="Side view"]';
+const ROWS = '[data-keep="table"]';
+const beside =
+  (name: string): Step =>
+  async (page) => {
+    await page.locator(`main button:text-is("${name}")`).first().hover({ timeout: 4000 });
+    await page.locator(`[aria-label="Open ${name} beside"]`).first().click({ timeout: 4000 });
+  };
 const rightClick =
   (selector: string): Step =>
   (page) =>
@@ -1207,31 +1216,6 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     steps: [expectVisible("[role=alert], [role=status]")],
   },
   {
-    name: "switch one peek, then change the default for Companies alone",
-    query: "at=b/crm/companies",
-    steps: [
-      click("text=Northgate Freight"),
-      click('[aria-label="Switch peek mode"]'),
-      click('[role=menuitemradio]:has-text("Center peek")'),
-      expectUrl("pm=c"),
-      press("Escape"),
-      click("text=Northgate Freight"),
-      expectUrl("pm=s"),
-      press("Escape"),
-      click('[aria-label="View settings"]'),
-      click('[role=menuitemradio]:has-text("Center peek")'),
-      click("text=Northgate Freight"),
-      expectUrl("pm=c"),
-      press("Escape"),
-      click("button:has-text('Contacts')"),
-      click('[aria-label="View settings"]'),
-      async (page) =>
-        page
-          .getByRole("menuitemradio", { name: "Side peek", checked: true })
-          .waitFor({ timeout: 4000 }),
-    ],
-  },
-  {
     name: "switch CRM pages, each with its icon",
     query: "at=b/crm/companies",
     steps: [
@@ -1256,14 +1240,189 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     ],
   },
   {
-    name: "open a record from a table, then close it",
+    name: "a name opens the page, and Escape leads back to the list as it was",
     query: "at=b/crm/companies",
-    steps: [click("text=Northgate Freight"), expectUrl("company"), press("Escape")],
+    steps: [
+      click('[aria-label="Select Lumen & Rye"]'),
+      async (page) => {
+        await page.locator(ROWS).evaluate((each) => each.scrollTo({ top: 600 }));
+        await page.waitForTimeout(200);
+      },
+      click('main button:text-is("Paysail")'),
+      expectUrl("at=b/crm/companies/company:"),
+      expectText("of 60 in All companies"),
+      click('main button[aria-label="Next"]'),
+      click('main button[aria-label="Next"]'),
+      press("Escape"),
+      expectGone('main :text("in All companies")'),
+      expectText("1 selected"),
+      async (page) => {
+        const top = await page.locator(ROWS).evaluate((each) => each.scrollTop);
+        if (Math.abs(top - 600) > 1) throw new Error(`The list came back at ${String(top)}`);
+      },
+      async (page) => {
+        if ((await page.locator(SIDE).count()) > 0) throw new Error("The side view opened");
+      },
+    ],
   },
   {
-    name: "open a record as a page",
-    query: "at=b/crm/companies&record=page",
-    steps: [click("text=Northgate Freight"), expectUrl("at=b/crm/companies/company:")],
+    name: "the icon of a row opens the side view, another row's changes it, and its own closes it",
+    query: "at=b/crm/companies",
+    steps: [
+      beside("Halden Robotics"),
+      expectVisible(`${SIDE} h1:text-is("Halden Robotics"), ${SIDE} :text-is("Halden Robotics")`),
+      expectUrl("at=b/crm/companies&"),
+      beside("Brakel Distributie"),
+      expectVisible(`${SIDE} :text-is("Brakel Distributie")`),
+      press("ArrowDown"),
+      expectVisible(`${SIDE} :text-is("Hollin Bridge Vets")`),
+      press("j"),
+      expectVisible(`${SIDE} :text-is("Meridian Cleaning")`),
+      press("k"),
+      expectVisible(`${SIDE} :text-is("Hollin Bridge Vets")`),
+      click('[aria-label="Close the side view"]'),
+      expectGone(SIDE),
+      press("Space"),
+      expectVisible(`${SIDE} :text-is("Hollin Bridge Vets")`),
+      press("Space"),
+      expectGone(SIDE),
+      press("Enter"),
+      expectUrl("at=b/crm/companies/company:"),
+    ],
+  },
+  {
+    name: "a link in the side view opens a page, and Back finds the side view open",
+    query: "at=b/crm/contacts&peek=person:ines&crmTab=details",
+    steps: [
+      click(`${SIDE} button:has(:text-is("Halden Robotics"))`),
+      expectUrl("at=b/crm/companies/company:halden"),
+      expectGone(SIDE),
+      click('[aria-label="Back"]'),
+      expectUrl("at=b/crm/contacts"),
+      expectVisible(`${SIDE} :text-is("Ines Castell")`),
+      click(`${SIDE} [aria-label="Open the full page"]`),
+      expectUrl("at=b/crm/contacts/person:ines"),
+      press("Escape"),
+      expectVisible(`${SIDE} :text-is("Ines Castell")`),
+      press("Escape"),
+      expectGone(SIDE),
+    ],
+  },
+  {
+    name: "the edge of the side view is dragged, its width stays, and a double click ends it",
+    query: "at=b/crm/deals&peek=deal:halden-pilot",
+    steps: [
+      async (page) => {
+        const wide = async () => Math.round((await page.locator(SIDE).boundingBox())?.width ?? 0);
+        const edge = page.locator('[aria-label="Resize the side view"]');
+        const from = await wide();
+        const box = await edge.boundingBox();
+        if (!box) throw new Error("No edge to drag");
+        const [x, y] = [box.x + box.width / 2, box.y + 200];
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + 40, y, { steps: 5 });
+        await page.mouse.up();
+        const dragged = await wide();
+        await page.reload({ waitUntil: "networkidle" });
+        const later = await wide();
+        await edge.focus();
+        await page.keyboard.press("ArrowLeft");
+        await page.waitForTimeout(100);
+        const wider = await wide();
+        await edge.dblclick();
+        await page.waitForTimeout(100);
+        const again = await wide();
+        if (from - dragged !== 40 || later !== dragged || wider !== later + 10 || again !== from)
+          throw new Error(`Widths were ${[from, dragged, later, wider, again].join(", ")}`);
+      },
+    ],
+  },
+  {
+    name: "a card opens beside the board from its icon, and the page from the rest of it",
+    query: "at=b/crm/deals",
+    steps: [
+      (page) => page.locator('[data-card]:has-text("Stonecroft Homes")').hover(),
+      click('[aria-label^="Open Stonecroft Homes"][aria-label$="beside"]'),
+      expectVisible(`${SIDE} :text("Stonecroft Homes")`),
+      press("ArrowDown"),
+      expectVisible(`${SIDE} :text("Ashgrove Wholesale")`),
+      click('[data-card]:has-text("Meridian Cleaning")'),
+      expectUrl("at=b/crm/deals/deal:"),
+      press("Escape"),
+      expectVisible(`${SIDE} :text("Ashgrove Wholesale")`),
+    ],
+  },
+  {
+    name: "no tab of a deal is out of reach in the side view",
+    query: "at=b/crm/deals&peek=deal:halden-pilot",
+    steps: [
+      click(`${SIDE} [aria-label$="more tabs"]`),
+      click('[role=menuitem]:has-text("Files")'),
+      expectVisible(`${SIDE} [role=tab][aria-selected=true]:has-text("Files")`),
+      expectUrl("crmTab=files"),
+    ],
+  },
+  {
+    name: "a deal that was added opens beside the list",
+    query: "at=b/crm/deals",
+    steps: [
+      press("n"),
+      expectVisible("[role=dialog]"),
+      click('[role=dialog] button:has-text("Find or add")'),
+      type("Paysail"),
+      press("Enter"),
+      click('[role=dialog] button:text-is("Add deal")'),
+      expectGone("[role=dialog]"),
+      expectVisible(SIDE),
+      expectUrl("at=b/crm/deals&"),
+    ],
+  },
+  {
+    name: "an old address with a window in the centre opens the record beside the list",
+    query: "at=b/crm/companies&peek=company:halden&pm=c&record=page",
+    steps: [
+      expectVisible(`${SIDE} :text-is("Halden Robotics")`),
+      press("Escape"),
+      expectGone(SIDE),
+      async (page) => {
+        if (/[?&](pm|record)=/.test(page.url())) throw new Error(`It stays at ${page.url()}`);
+      },
+    ],
+  },
+  {
+    name: "a lead opens as a page or beside the list, and the keys go through the list",
+    query: "at=b/leads/leads",
+    steps: [
+      click('main [data-record-name^="lead:"]'),
+      expectUrl("at=b/leads/leads/lead:"),
+      press("Escape"),
+      expectVisible('main [data-record-name^="lead:"]'),
+      async (page) => {
+        const names = page.locator('main [data-record-name^="lead:"]');
+        await names.first().focus();
+        await page.keyboard.press("Space");
+        await page.locator(SIDE).waitFor({ timeout: 4000 });
+        await page.keyboard.press("j");
+        const second = await names.nth(1).innerText();
+        await page
+          .locator(`${SIDE} h2:text-is("${second}")`)
+          .waitFor({ state: "visible", timeout: 4000 });
+      },
+    ],
+  },
+  {
+    name: "on a phone a name opens the page, and its arrow leads back to the list",
+    query: "at=b/crm/companies",
+    phone: true,
+    steps: [
+      click('main button:has-text("Halden Robotics")'),
+      expectUrl("at=b/crm/companies/company:halden"),
+      expectGone("[role=dialog]"),
+      click('header button[aria-label="Back"], button[aria-label="Back"]'),
+      expectUrl("at=b/crm/companies&"),
+      expectVisible('main button:has-text("Halden Robotics")'),
+    ],
   },
   {
     name: "search for a record and open it",
@@ -1680,11 +1839,11 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     query: "at=b/crm/deals",
     steps: [
       click('[data-card]:has-text("Stonecroft Homes")'),
-      click('aside button:text-is("Lost"):visible'),
+      click('main button:text-is("Lost"):visible'),
       click('[role=dialog] label:has-text("Timing")'),
       click('[role=dialog] button:text-is("Move to Lost")'),
-      click('aside button:text-is("Reopen"):visible'),
-      click('aside button:text-is("Won"):visible'),
+      click('main button:text-is("Reopen"):visible'),
+      click('main button:text-is("Won"):visible'),
       click('button:text-is("Start a project")'),
       click('[data-block="projects"]'),
       expectVisible('main :text("Stonecroft Homes")'),
@@ -1760,7 +1919,6 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
     steps: [
       expectVisible('main li:has-text("Rhona Blake"):has-text("Adviser to the board")'),
       click('main li button:has-text("Rhona Blake")'),
-      click('aside button:text-is("Details"):visible'),
       click('[aria-label="More about Northgate Freight"]:visible'),
       click('[role=menuitem]:has-text("Make it the main one")'),
       expectVisible('[aria-label="Change job title"]:has-text("Adviser to the board"):visible'),
@@ -1801,14 +1959,12 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       click('[role=dialog] button[type=submit]:text-is("Merge")'),
       press("Escape"),
       click('main button:text-is("Lotte Vermeer")'),
-      click('button:text-is("Details"):visible'),
       expectVisible('[aria-label^="More about l.vermeer@"], [aria-label^="More about lotte@"]'),
       click('button:text-is("Activity"):visible'),
       (page) => page.getByText("merged Lotte Vermeer into").first().hover({ timeout: 4000 }),
       click('li:has-text("merged Lotte Vermeer into") button:text-is("Undo")'),
       expectText("is a record of its own again"),
       expectGone('li:has-text("merged Lotte Vermeer into") button:text-is("Undo")'),
-      click('button:text-is("Details"):visible'),
       expectVisible('[aria-label="Change email"]:visible'),
       expectGone('[aria-label^="More about l.vermeer@"], [aria-label^="More about lotte@"]'),
     ],
@@ -1823,7 +1979,6 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       click('[role=dialog] button[type=submit]:text-is("Merge")'),
       press("Escape"),
       click('main button:text-is("Lotte Vermeer")'),
-      click('button:text-is("Details"):visible'),
       click('[aria-label="Change job title"]:visible'),
       press("ControlOrMeta+a"),
       type("Managing director"),
@@ -1942,7 +2097,6 @@ const JOURNEYS: { name: string; query: string; phone?: boolean; steps: Step[] }[
       click('[role=dialog] button:text-is("Import 1 contact")'),
       click('[role=dialog] button:text-is("Show it")'),
       click('button:text-is("Oda Lindqvist")'),
-      click('button:text-is("Details"):visible'),
       expectVisible(':text("linkedin.example/in/oda"):visible'),
     ],
   },

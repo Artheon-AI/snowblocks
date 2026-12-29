@@ -18,6 +18,8 @@ import { useState, type ReactNode, type SyntheticEvent } from "react";
 
 import { cn } from "@/lib/utils";
 
+import { useDevice } from "../../nav";
+import { useProto } from "../../state";
 import { Button } from "../../ui/button";
 import { Checkbox } from "../../ui/checkbox";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../../ui/context-menu";
@@ -61,6 +63,7 @@ import {
 import { memberChoices } from "./pickers";
 import { moneyInWords } from "./money";
 import { OpenItems } from "./open-items";
+import { BesideButton } from "../../shared/beside-button";
 import { currencyIn, euro, fieldAt, fieldsOf, isMoney, price, total } from "./schema";
 import { StepInput } from "./step-input";
 
@@ -230,6 +233,10 @@ function DealMenu({ rec, onStep }: { rec: Rec; onStep: () => void }) {
 
 // ---------------------------------------------------------------- the card
 
+/** The card has the keyboard once its side view was opened, so the arrows go on from it. */
+export const focusCard = (button: HTMLElement) =>
+  button.closest<HTMLElement>("[data-card]")?.focus({ preventScroll: true });
+
 /** Only what the pointer is over shows its tools. A finger has no such thing, so there they stay. */
 const TOOLS =
   "opacity-0 group-focus-within/card:opacity-100 group-hover/card:opacity-100 has-aria-expanded:opacity-100 pointer-coarse:opacity-100 max-sm:opacity-100";
@@ -270,6 +277,8 @@ export function DealCard({
   onTick?: () => void;
 }) {
   const data = useCrm();
+  const phone = useDevice() === "phone";
+  const beside = useProto((s) => s.peek === row.rec.ref);
   const [writing, setWriting] = useState(false);
   const asked = useAsking(row.rec.ref, "card");
   const { rec } = row;
@@ -368,10 +377,13 @@ export function DealCard({
                 )}
                 <span
                   className={cn(
-                    "absolute -right-1.5 bg-card pointer-coarse:static pointer-coarse:-mr-1.5 pointer-coarse:ml-1 pointer-coarse:bg-transparent max-sm:static max-sm:bg-transparent max-sm:-mr-1.5 max-sm:ml-1",
+                    "absolute -right-1.5 flex rounded-md bg-card group-data-on/card:bg-(--card-hover) group-data-ticked/card:bg-(--card-hover) pointer-coarse:static pointer-coarse:-mr-1.5 pointer-coarse:ml-1 pointer-coarse:bg-transparent max-sm:static max-sm:bg-transparent max-sm:-mr-1.5 max-sm:ml-1",
                     TOOLS,
                   )}
                 >
+                  {!phone && (
+                    <BesideButton of={rec.ref} name={rec.name} open={beside} onOpen={focusCard} />
+                  )}
                   <DealMenu rec={rec} onStep={() => setWriting(true)} />
                 </span>
               </span>

@@ -1,5 +1,5 @@
 // PROTOTYPE ONLY. The first lines of every menu of a record: the ways to open it. They stand in the
-// menu of a right press and in one behind three dots alike, with the icons a peek has for the same.
+// menu of a right press and in one behind three dots alike.
 import { Maximize2, PanelRight, PlusSquare } from "lucide-react";
 
 import { openRecord, useDevice } from "../../nav";
@@ -11,14 +11,14 @@ export function OpenItems({
 }: {
   of: string;
   /** Where the record is open already, which is not offered again. */
-  from?: "peek" | "page" | "modal";
+  from?: "peek" | "page";
 }) {
   // A phone has no room for two.
   const phone = useDevice() === "phone";
   return (
     <>
       {from !== "page" && (
-        <ContextMenuItem onClick={() => openRecord(ref, { force: "page" })}>
+        <ContextMenuItem onClick={() => openRecord(ref)}>
           <Maximize2 /> Open
         </ContextMenuItem>
       )}
@@ -26,7 +26,7 @@ export function OpenItems({
         <PlusSquare /> Open in new tab
       </ContextMenuItem>
       {from === undefined && !phone && (
-        <ContextMenuItem onClick={() => openRecord(ref, { force: "peek" })}>
+        <ContextMenuItem onClick={() => openRecord(ref, { beside: true })}>
           <PanelRight /> Open beside
         </ContextMenuItem>
       )}

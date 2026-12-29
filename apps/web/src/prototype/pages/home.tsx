@@ -31,7 +31,7 @@ export default function HomePage() {
   return (
     <>
       <ShellHeader />
-      <div className="@container min-h-0 flex-1 overflow-y-auto">
+      <div data-keep="home" className="@container min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-5 sm:px-8">
           {/* The page hangs a little above the centre: the space under it is the larger one. */}
           <div className="page-in mx-auto my-auto flex w-full max-w-[36rem] flex-col gap-10 pt-10 pb-[max(12vh,2.5rem)]">

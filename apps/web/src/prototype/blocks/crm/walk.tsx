@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 import { useDevice } from "../../nav";
+import { useHeldState } from "../../state";
 import { Button } from "../../ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover";
 import { About } from "./about-picker";
@@ -22,8 +23,8 @@ import { AddTask, DayButton, OwnerButton } from "./task-line";
 export function Walk({ ids, close }: { ids: string[]; close: () => void }) {
   const data = useCrm();
   const phone = useDevice() === "phone";
-  const [index, setIndex] = useState(0);
-  const [moved, setMoved] = useState<Record<string, string>>({});
+  const [index, setIndex] = useHeldState("walk/index", 0);
+  const [moved, setMoved] = useHeldState<Record<string, string>>("walk/moved", {});
   /** A deal that was left without a next step by the task that was just done. */
   const [asking, setAsking] = useState<Ref | null>(null);
   const all = ids.flatMap((id) => data.tasks[id] ?? []);

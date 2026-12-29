@@ -16,7 +16,7 @@ import Outreach from "./outreach";
 import Projects from "./projects";
 
 export default function BlockScreen({ block, section }: { block: Block; section: string }) {
-  // Screens respond to the width they are given, not the window: shells, peeks and docks all
+  // Screens respond to the width they are given, not the window: shells, side views and docks all
   // take space beside them.
   return (
     <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">

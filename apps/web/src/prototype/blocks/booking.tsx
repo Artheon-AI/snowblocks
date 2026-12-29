@@ -5,7 +5,7 @@ import { Copy, Link2, Plus, Video } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 import { findRecord, PEOPLE, type RecordItem } from "../data";
-import { openRecord } from "../nav";
+import { BesideButton } from "../shared/beside-button";
 import { ActorAvatar } from "../shared/identity";
 import { useProto } from "../state";
 import { Button } from "../ui/button";
@@ -26,6 +26,9 @@ import {
   Toolbar,
   useWs,
   XLink,
+  focusName,
+  openHere,
+  onNameKey,
 } from "./kit";
 
 const DAYS = [
@@ -239,7 +242,9 @@ function MeetingBlock({ meeting, record }: { meeting: Meeting; record?: RecordIt
       type="button"
       className={className}
       style={style}
-      onClick={() => openRecord(record.ref)}
+      data-record-name={record.ref}
+      onKeyDown={(event) => onNameKey(event, record.ref)}
+      onClick={(event) => openHere(record.ref, event)}
     >
       {body}
     </button>
@@ -323,9 +328,9 @@ function AgendaItem({ meeting }: { meeting: Meeting }) {
   const peek = useProto((s) => s.peek);
   return (
     <li
-      onClick={record ? () => openRecord(record.ref) : undefined}
+      onClick={record ? (event) => openHere(record.ref, event) : undefined}
       className={cn(
-        "flex gap-3 rounded-lg px-2 py-(--space-2) text-sm",
+        "group/row flex gap-3 rounded-lg px-2 py-(--space-2) text-sm",
         record && "cursor-pointer hover:bg-(--wash-hover)",
         record && peek === record.ref && "bg-(--wash-on)",
       )}
@@ -333,16 +338,31 @@ function AgendaItem({ meeting }: { meeting: Meeting }) {
       <div className="w-11 shrink-0 text-muted-foreground tabular-nums">{clock(meeting.start)}</div>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         {record ? (
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              openRecord(record.ref);
-            }}
-            className="truncate rounded-sm text-left font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {meeting.title}
-          </button>
+          <span className="flex min-w-0 items-center gap-1.5">
+            <button
+              type="button"
+              data-record-name={record.ref}
+              onKeyDown={(event) => onNameKey(event, record.ref)}
+              onClick={(event) => {
+                event.stopPropagation();
+                openHere(record.ref, event);
+              }}
+              className="min-w-0 truncate rounded-sm text-left font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            >
+              {meeting.title}
+            </button>
+            <BesideButton
+              of={record.ref}
+              name={record.title}
+              open={peek === record.ref}
+              onOpen={focusName}
+              className={cn(
+                "-my-1 ml-auto max-sm:hidden",
+                peek !== record.ref &&
+                  "opacity-0 group-hover/row:opacity-100 pointer-coarse:opacity-100",
+              )}
+            />
+          </span>
         ) : (
           <span className="truncate font-medium">{meeting.title}</span>
         )}

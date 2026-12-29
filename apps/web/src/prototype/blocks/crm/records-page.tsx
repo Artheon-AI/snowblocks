@@ -5,7 +5,7 @@ import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "
 import { toast } from "sonner";
 
 import { useDevice } from "../../nav";
-import { useProto } from "../../state";
+import { useHeldState, useProto } from "../../state";
 import { Button } from "../../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../../ui/dropdown-menu";
 import { moveDeals, openWindow, told } from "./actions";
@@ -111,7 +111,7 @@ export function RecordsPage({
   const order = useHeld(data, page, fitting, sign);
   const rows = onBoard ? fitting : order.rows;
   const { finds, found } = useFinds(data, view, rows, onBoard || phone ? "" : search);
-  const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const [ticked, setTicked] = useHeldState<Set<string>>(`${page}/ticked`, () => new Set());
   const [fresh, setFresh] = useState<string | null>(null);
   const names = KIND_NAME[kind];
   const label = list ? list.name : names.many;

@@ -1,13 +1,19 @@
 // PROTOTYPE ONLY. One in-memory store for the whole prototype, mirrored to the URL so every
 // combination of shell, tweaks and place is shareable and survives a reload.
-import { useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 
 import type { Role } from "./data";
 
 export const SHELL_IDS = ["rail"] as const;
 export type ShellId = (typeof SHELL_IDS)[number];
-
-export type OpenIn = "peek" | "modal" | "page";
 
 export type Tab = { id: string; at: string };
 
@@ -78,10 +84,8 @@ export type ProtoState = {
   ws: string;
   /** Current place inside the workspace, see `parseAt` in nav.ts. */
   at: string;
-  /** Record shown over the current place (side peek or centre peek), as "type:id". */
+  /** The record in the side view, beside the current place, as "type:id". */
   peek: string | null;
-  peekMode: "peek" | "modal";
-  viewDefaults: Record<string, OpenIn>;
   /** Open settings page as "scope/page", or null when settings is closed. */
   settings: string | null;
   /** Shell-level overlay, see openOverlay in nav.ts. */
@@ -94,12 +98,11 @@ export type ProtoState = {
   lastAt: Record<string, string>;
   /** Last section visited in each block, keyed "ws:block". */
   lastSection: Record<string, string>;
-  /** Records seen earlier in the open peek, and those Back has stepped away from. */
-  peekBack: string[];
-  peekAhead: string[];
   /** Where the person stands in this tab's history, for the Back and Forward buttons. */
   histIndex: number;
   histLength: number;
+  /** Back or Forward led here, so the page stands as it was left. See `hold`. */
+  returned: boolean;
   /** First-run onboarding, by workspace id ("<id>:first" in the first-visit scenario). */
   start: Record<string, StartState>;
   /** Workspace-wide tabs, by workspace id. */
@@ -131,11 +134,33 @@ export type ProtoState = {
   railOrder: Record<string, RailEntry[]>;
   /** Width of the page list in px, once its edge was dragged. Until then the look decides. */
   listWidth: number | null;
+  /** Width of the side view in px, once its edge was dragged. This machine remembers it. */
+  besideWidth: number | null;
   /** The person's setting: a click on an external block opens the app at once. */
   externalDirect: boolean;
 };
 
-const URL_KEYS = ["shell", "ws", "at", "peek", "pm", "record", "set", "o"] as const;
+const URL_KEYS = ["shell", "ws", "at", "peek", "set", "o"] as const;
+/** Parts an old address may still have. They mean nothing now, and its record opens all the same. */
+const OLD_KEYS = ["pm", "record"];
+
+const BESIDE_WIDTH = "snowblocks-prototype-beside";
+/** The browser may keep nothing, and then the width lasts as long as the page. */
+function rememberedWidth(): number | null {
+  try {
+    return Number(window.localStorage.getItem(BESIDE_WIDTH)) || null;
+  } catch {
+    return null;
+  }
+}
+function rememberWidth(width: number | null): void {
+  try {
+    if (width === null) window.localStorage.removeItem(BESIDE_WIDTH);
+    else window.localStorage.setItem(BESIDE_WIDTH, String(width));
+  } catch {
+    // Nothing is lost but the width.
+  }
+}
 
 function initialState(): ProtoState {
   return {
@@ -143,17 +168,14 @@ function initialState(): ProtoState {
     ws: "labs",
     at: "home",
     peek: null,
-    peekMode: "peek",
-    viewDefaults: {},
     settings: null,
     overlay: null,
     tweaks: {},
     lastAt: { advisory: "b/crm/companies" },
     lastSection: {},
-    peekBack: [],
-    peekAhead: [],
     histIndex: 0,
     histLength: 1,
+    returned: false,
     start: {},
     tabs: {},
     activeTab: {},
@@ -172,24 +194,20 @@ function initialState(): ProtoState {
     panel: false,
     railOrder: {},
     listWidth: null,
+    besideWidth: rememberedWidth(),
     externalDirect: false,
   };
-}
-
-export function viewKey(s: Pick<ProtoState, "ws" | "at">): string {
-  return `${s.ws}:${s.at.split("/").slice(0, 3).join("/")}`;
 }
 
 function readUrl(base: ProtoState): ProtoState {
   const q = new URLSearchParams(window.location.search);
   const tweaks: Record<string, string> = {};
   q.forEach((value, key) => {
-    if (!(URL_KEYS as readonly string[]).includes(key) && key !== "embed") tweaks[key] = value;
+    if (![...URL_KEYS, ...OLD_KEYS, "embed"].includes(key)) tweaks[key] = value;
   });
   const shell = q.get("shell");
   const ws = q.get("ws") ?? base.ws;
   const at = q.get("at") ?? base.at;
-  const record = q.get("record");
   return {
     ...base,
     // A link straight to Get started skips the screen that names the workspace.
@@ -203,11 +221,6 @@ function readUrl(base: ProtoState): ProtoState {
     shell: (SHELL_IDS as readonly string[]).includes(shell ?? "") ? (shell as ShellId) : base.shell,
     ws,
     at,
-    viewDefaults:
-      record === "page" || record === "modal"
-        ? { ...base.viewDefaults, [viewKey({ ws, at })]: record }
-        : base.viewDefaults,
-    peekMode: q.get("pm") === "c" || (!q.has("pm") && record === "modal") ? "modal" : "peek",
     peek: q.get("peek"),
     settings: q.get("set"),
     overlay: q.get("o"),
@@ -220,12 +233,7 @@ function toSearch(s: ProtoState): string {
   q.set("shell", s.shell);
   q.set("ws", s.ws);
   q.set("at", s.at);
-  const mode = s.viewDefaults[viewKey(s)];
-  if (mode && mode !== "peek") q.set("record", mode);
-  if (s.peek) {
-    q.set("peek", s.peek);
-    q.set("pm", s.peekMode === "modal" ? "c" : "s");
-  }
+  if (s.peek) q.set("peek", s.peek);
   if (s.settings) q.set("set", s.settings);
   if (s.overlay && s.overlay !== "palette") q.set("o", s.overlay);
   for (const [key, value] of Object.entries(s.tweaks)) q.set(key, value);
@@ -238,31 +246,62 @@ const showsRecord = (s: Pick<ProtoState, "at" | "peek">): boolean =>
 type Listener = () => void;
 export type ProtoStore = {
   get: () => ProtoState;
-  set: (update: Partial<ProtoState> | ((s: ProtoState) => Partial<ProtoState>)) => void;
+  set: (
+    update: Partial<ProtoState> | ((s: ProtoState) => Partial<ProtoState>),
+    how?: {
+      /** The next one of a row takes the place of this one, so Back still leads to the row. */
+      replace?: boolean;
+      /** The place was opened from the one before it, so Escape leads back there. */
+      opened?: boolean;
+    },
+  ) => void;
   subscribe: (listener: Listener) => () => void;
   /** Move through the history of the window that owns the store. */
   step: (by: number) => void;
+  /** How many steps lead back to the place this one was opened from, or 0. */
+  wayBack: () => number;
+  /** What a page wants to find again after Back is read here as somebody leaves it. */
+  hold: (key: string, read: () => unknown) => () => void;
+  /** What `hold` read when this place was left, once Back or Forward leads to it again. */
+  recall: (key: string) => unknown;
 };
+/** What an entry of the history says besides its address. */
+type Entry = { i: number; tab?: string | undefined; back?: number };
 
 function createStore(): ProtoStore {
   let state = readUrl(initialState());
   const listeners = new Set<Listener>();
   // Each history entry carries its position, so Back and Forward know whether they can move.
-  const positionOf = (value: unknown): number => {
-    const i = (value as { i?: unknown } | null)?.i;
-    return typeof i === "number" ? i : 0;
+  const entryOf = (value: unknown): Entry => {
+    const entry = value as Entry | null;
+    return typeof entry?.i === "number" ? entry : { i: 0 };
   };
-  let index = positionOf(window.history.state);
+  let here = entryOf(window.history.state);
+  let index = here.i;
   let length = index + 1;
   state = { ...state, histIndex: index, histLength: length };
   // The router patches the history instance; go through the prototype so it stays out of this.
-  const push = (url: string) => {
+  const push = (url: string, next: Omit<Entry, "i">) => {
+    leave();
     index += 1;
     length = index + 1;
-    History.prototype.pushState.call(window.history, { i: index }, "", url);
+    for (const at of left.keys()) if (at >= index) left.delete(at);
+    here = { ...next, i: index };
+    History.prototype.pushState.call(window.history, here, "", url);
   };
-  const replace = (url: string) =>
-    History.prototype.replaceState.call(window.history, { i: index }, "", url);
+  const replace = (url: string, next: Partial<Entry> = {}) => {
+    here = { ...here, ...next, i: index };
+    History.prototype.replaceState.call(window.history, here, "", url);
+  };
+
+  // Each entry also has how its page was left: how far it was scrolled, what was ticked.
+  const holders = new Map<string, () => unknown>();
+  const left = new Map<number, Map<string, unknown>>();
+  const leave = () => {
+    const now = new Map<string, unknown>();
+    for (const [key, read] of holders) now.set(key, read());
+    left.set(index, now);
+  };
 
   const notify = () => {
     for (const listener of listeners) {
@@ -275,25 +314,31 @@ function createStore(): ProtoStore {
   };
 
   window.addEventListener("popstate", (event) => {
-    index = positionOf(event.state);
+    leave();
+    here = entryOf(event.state);
+    index = here.i;
     length = Math.max(length, index + 1);
-    state = {
-      ...readUrl(state),
-      histIndex: index,
-      histLength: length,
-      peekBack: [],
-      peekAhead: [],
-    };
+    state = { ...readUrl(state), histIndex: index, histLength: length, returned: true };
+    // The tab it was open in comes to the front, and shows it again.
+    const tabs = state.tabs[state.ws];
+    if (tabs) {
+      const tab = tabs.find(({ id }) => id === here.tab)?.id ?? state.activeTab[state.ws];
+      state.tabs = {
+        ...state.tabs,
+        [state.ws]: tabs.map((one) => (one.id === tab ? { ...one, at: state.at } : one)),
+      };
+      if (tab) state.activeTab = { ...state.activeTab, [state.ws]: tab };
+    }
     notify();
   });
 
   return {
     get: () => state,
-    set: (update) => {
+    set: (update, how = {}) => {
       const patch = typeof update === "function" ? update(state) : update;
       const previous = state;
       state = { ...state, ...patch };
-      if (!state.peek) state.peekMode = "peek";
+      if (state.besideWidth !== previous.besideWidth) rememberWidth(state.besideWidth);
       // The tab of a record stays from one record to the next, and goes once none is open.
       if (state.tweaks.crmTab && showsRecord(previous) && !showsRecord(state)) {
         const { crmTab: _tab, ...tweaks } = state.tweaks;
@@ -305,10 +350,27 @@ function createStore(): ProtoStore {
           previous.ws !== state.ws ||
           previous.at !== state.at ||
           previous.settings !== state.settings ||
-          previous.peek !== state.peek ||
-          previous.peekMode !== state.peekMode;
-        (moved ? push : replace)(`${window.location.pathname}${search}`);
+          previous.peek !== state.peek;
+        const url = `${window.location.pathname}${search}`;
+        const tab = state.activeTab[state.ws];
+        const same = previous.ws === state.ws && previous.at === state.at;
+        if (!moved) replace(url);
+        else if (how.replace) replace(url, { tab });
+        else {
+          // The place somebody leaves is the one that says in which tab it was.
+          const last =
+            previous.activeTab[previous.ws] ??
+            state.tabs[previous.ws]?.find((one) => one.at === previous.at)?.id ??
+            tab;
+          replace(window.location.href, { tab: last });
+          push(url, {
+            tab,
+            // The side view and the settings stand over the place, which keeps its way back.
+            back: how.opened ? 1 : same && last === tab && here.back ? here.back + 1 : 0,
+          });
+        }
         state = { ...state, histIndex: index, histLength: length };
+        if (moved) state.returned = false;
       }
       notify();
     },
@@ -317,6 +379,14 @@ function createStore(): ProtoStore {
       return () => listeners.delete(listener);
     },
     step: (by) => window.history.go(by),
+    wayBack: () => here.back ?? 0,
+    hold: (key, read) => {
+      holders.set(key, read);
+      return () => {
+        if (holders.get(key) === read) holders.delete(key);
+      };
+    },
+    recall: (key) => (state.returned ? left.get(index)?.get(key) : undefined),
   };
 }
 
@@ -338,6 +408,26 @@ export const isEmbedded = (() => {
 export const store: ProtoStore = isEmbedded
   ? (window.parent.__snowblocksProto as ProtoStore)
   : (window.__snowblocksProto ??= createStore());
+
+/** Keeps what `value` is until somebody comes back to this page with Back, Forward or Escape. */
+export function useHeldState<T>(
+  key: string,
+  first: T | (() => T),
+): [T, Dispatch<SetStateAction<T>>] {
+  const [value, setValue] = useState<T>(() => {
+    const held = store.recall(key) as { value: T } | undefined;
+    return held ? held.value : first instanceof Function ? first() : first;
+  });
+  useHold(key, value);
+  return [value, setValue];
+}
+export function useHold(key: string, value: unknown): void {
+  const latest = useRef(value);
+  useLayoutEffect(() => {
+    latest.current = value;
+  });
+  useEffect(() => store.hold(key, () => ({ value: latest.current })), [key]);
+}
 
 /** Read from the store. Select a primitive or a value that is stable between updates. */
 export function useProto<T>(select: (s: ProtoState) => T): T {

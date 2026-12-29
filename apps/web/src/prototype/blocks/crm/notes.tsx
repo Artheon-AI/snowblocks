@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 import { useDevice } from "../../nav";
+import { useHeldState } from "../../state";
 import { Button } from "../../ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover";
 import { PickAny } from "./about-picker";
@@ -45,15 +46,18 @@ function excerpt(note: Note, search: string): string {
 export function Notes() {
   const data = useCrm();
   const phone = useDevice() === "phone";
-  const [search, setSearch] = useState("");
-  const [who, setWho] = useState<string | null>(null);
-  const [about, setAbout] = useState<Ref | null>(null);
+  const [search, setSearch] = useHeldState("notes/search", "");
+  const [who, setWho] = useHeldState<string | null>("notes/who", null);
+  const [about, setAbout] = useHeldState<Ref | null>("notes/about", null);
   const [fresh, setFresh] = useState<string | null>(null);
   const all = useMemo(
     () => Object.values(data.notes).sort((a, b) => b.created.localeCompare(a.created)),
     [data.notes],
   );
-  const [open, setOpen] = useState<string | null>(phone ? null : (all[0]?.id ?? null));
+  const [open, setOpen] = useHeldState<string | null>(
+    "notes/open",
+    phone ? null : (all[0]?.id ?? null),
+  );
   const notes = useMemo(() => {
     const words = fold(search).split(/\s+/).filter(Boolean);
     return all.filter((note) => {
@@ -147,7 +151,7 @@ export function Notes() {
               </span>
             </div>
           </div>
-          <div className="relative min-h-0 flex-1 overflow-y-auto p-(--space-2)">
+          <div data-keep="notes" className="relative min-h-0 flex-1 overflow-y-auto p-(--space-2)">
             {notes.length === 0 && (
               <div className="flex flex-col items-start gap-(--space-2) px-2 py-(--space-4) text-text-2">
                 No note matches.
@@ -225,7 +229,10 @@ export function Notes() {
         </div>
       )}
       {note && (
-        <div className="relative min-w-0 flex-1 overflow-y-auto px-(--space-8) py-(--space-6) max-sm:px-4 max-sm:py-(--space-3)">
+        <div
+          data-keep="note"
+          className="relative min-w-0 flex-1 overflow-y-auto px-(--space-8) py-(--space-6) max-sm:px-4 max-sm:py-(--space-3)"
+        >
           {phone && (
             <Button variant="ghost" className="mb-2 -ml-3" onClick={() => setOpen(null)}>
               <ArrowLeft data-icon="inline-start" />

@@ -84,15 +84,16 @@ const GROUPS: { title: string; rows: Row[] }[] = [
     rows: [["Move it, and more", { keys: ["Shift", "F10"] }]],
   },
   {
-    title: "On the edge of a page list",
-    rows: [["Make the list wider or narrower", { keys: ["←", "→"], between: "or" }]],
+    title: "On the edge of a page list or the side view",
+    rows: [["Make it wider or narrower", { keys: ["←", "→"], between: "or" }]],
   },
   {
     title: "In a list of records",
     rows: [
       ["Move down and up", { keys: ["J", "K"], between: "or" }],
-      ["Open the selected record", { keys: ["↵"] }],
-      ["Open it in a side peek", { keys: ["Space"] }],
+      ["Open the page of the selected record", { keys: ["↵"] }],
+      ["Open or close it beside the list", { keys: ["Space"] }],
+      ["Go back to the list", { keys: ["Esc"] }],
     ],
   },
   {

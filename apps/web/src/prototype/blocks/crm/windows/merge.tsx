@@ -107,7 +107,7 @@ export function MergeWindow({ ask }: { ask: Ask }) {
         );
         const open = store.get().peek === gone.ref;
         leave();
-        if (open) openRecord(kept.ref);
+        if (open) openRecord(kept.ref, { beside: true, step: true });
         told(
           gone.name === kept.name
             ? `Merged into one ${kept.name}`

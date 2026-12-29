@@ -19,7 +19,7 @@ import { useWho, whoMark } from "./who-field";
 const FIELD =
   "h-(--ctl-sm) w-full min-w-0 rounded-md bg-(--wash) px-2 outline-none placeholder:text-text-3 focus:bg-popover focus:outline-2 focus:-outline-offset-1 focus:outline-ring focus:outline-solid max-sm:h-11";
 
-/** "Already open: pilot, Proposal, €18,000". A press opens it. */
+/** "Already open: pilot, Proposal, €18,000". It opens beside, so that what is typed here stays. */
 export function Twins({ data, deals }: { data: Data; deals: Rec[] }) {
   if (deals.length === 0) return null;
   return (
@@ -28,7 +28,7 @@ export function Twins({ data, deals }: { data: Data; deals: Rec[] }) {
         <li key={deal.ref}>
           <button
             type="button"
-            onClick={() => openRecord(deal.ref, { force: "peek" })}
+            onClick={() => openRecord(deal.ref, { beside: true })}
             className="flex w-full flex-col rounded-md border border-hair-2 px-2 py-1.5 text-left outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span className="text-xs text-text-2">Already open</span>

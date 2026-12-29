@@ -15,7 +15,7 @@ import { useState } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { closePeek, go } from "../../../nav";
+import { closePeek, leaveRecord } from "../../../nav";
 import { store } from "../../../state";
 import { Button } from "../../../ui/button";
 import {
@@ -124,7 +124,7 @@ export function Head({
 }: {
   data: Data;
   rec: Rec;
-  mode: "peek" | "page" | "modal";
+  mode: "peek" | "page";
   onDo: (what: Do) => void;
   /** Across the whole page, with the buttons at its end. */
   wide?: boolean;
@@ -161,11 +161,11 @@ export function Head({
     </div>
   );
   return (
-    <div className="flex min-w-0 flex-col gap-(--space-3)">
-      <div className="flex items-start gap-3">
+    <div className={cn("flex min-w-0 flex-col", wide ? "gap-(--space-3)" : "gap-(--space-4)")}>
+      <div className={cn("flex items-start", wide ? "gap-3" : "gap-(--space-3-5)")}>
         <RecordMark rec={rec} size="lg" />
         <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 self-center">
-          <Name rec={rec} size={wide ? "text-xl" : "text-lg"} />
+          <Name rec={rec} size="text-xl" />
           {(company ?? title) && (
             <p className="text-pretty text-text-2">
               {title}
@@ -198,7 +198,7 @@ function More({
 }: {
   data: Data;
   rec: Rec;
-  mode: "peek" | "page" | "modal";
+  mode: "peek" | "page";
   onDo: (what: Do) => void;
   /** There is room for a call beside the menu. */
   wide: boolean;
@@ -260,8 +260,8 @@ function More({
           variant="destructive"
           onClick={() => {
             deleteAll([rec.ref]);
-            if (store.get().peek) closePeek();
-            else go(`b/crm/${kind.page}`);
+            if (mode === "peek") closePeek();
+            else leaveRecord();
           }}
         >
           <Trash2 />

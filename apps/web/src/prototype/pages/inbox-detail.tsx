@@ -79,7 +79,7 @@ function Detail({ item, className }: { item: InboxView; className: string | unde
               variant="outline"
               size="sm"
               className="shrink-0 @max-md:hidden"
-              onClick={() => openRecord(record.ref, { force: "page" })}
+              onClick={() => openRecord(record.ref)}
             >
               Open in {recordBlock.name}
               <ArrowRight data-icon="inline-end" />

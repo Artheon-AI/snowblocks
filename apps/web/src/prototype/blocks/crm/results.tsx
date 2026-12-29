@@ -2,11 +2,12 @@
 // was won month by month, and why and where the rest got lost. It is one fixed page. Every number
 // opens the deals behind it.
 import { ChartColumn, Plus } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { go, openRecord } from "../../nav";
+import { go, inNewTab, openRecord } from "../../nav";
+import { useHeldState } from "../../state";
 import { Pick as Select, Segmented } from "../../pages/settings-parts";
 import { Button } from "../../ui/button";
 import { openWindow } from "./actions";
@@ -451,7 +452,7 @@ function Lines({ data, list, day }: { data: Data; list: Rec[]; day: "close" | "c
           <li key={deal.ref} className="border-b border-hair">
             <button
               type="button"
-              onClick={() => openRecord(deal.ref)}
+              onClick={(event) => openRecord(deal.ref, { newTab: inNewTab(event) })}
               className={cn("flex min-h-(--line-h) w-full items-center gap-2 text-left", FOCUS)}
             >
               <RecordMark rec={company ?? deal} />
@@ -480,8 +481,8 @@ function Lines({ data, list, day }: { data: Data; list: Rec[]; day: "close" | "c
 
 export function Results() {
   const data = useCrm();
-  const [owner, setOwner] = useState("");
-  const [period, setPeriod] = useState("this quarter");
+  const [owner, setOwner] = useHeldState("results/owner", "");
+  const [period, setPeriod] = useHeldState("results/period", "this quarter");
   const all = useMemo(() => resultsOf(data, owner), [data, owner]);
   const any = useMemo(() => resultsOf(data, "").all.length > 0, [data]);
   if (!any)
@@ -521,7 +522,7 @@ export function Results() {
   const ended = all.won.length + all.lost.length;
   const people = memberChoices().filter((one) => recordsHave(resultsOf(data, "").all, one.id));
   return (
-    <div className="@container min-h-0 flex-1 overflow-y-auto">
+    <div data-keep="results" className="@container min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex max-w-6xl flex-col gap-(--space-8) px-(--space-6) pt-(--space-5) pb-(--space-10) @max-2xl:px-(--space-4)">
         <div className="flex flex-col gap-(--space-3)">
           <div className="flex items-center justify-between gap-3">

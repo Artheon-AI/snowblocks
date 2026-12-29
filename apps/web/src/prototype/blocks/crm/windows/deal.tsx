@@ -39,7 +39,7 @@ export function NewDealWindow({ ask }: { ask: Ask }) {
         if (!who) return setMissing(true);
         const { ref, commit } = save();
         closeOverlay();
-        openRecord(ref);
+        openRecord(ref, { beside: true });
         told(`${recordIn(data, draft.company)?.name ?? who} has a new deal`, commit);
       }}
     >

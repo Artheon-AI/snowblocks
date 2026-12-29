@@ -5,13 +5,12 @@
 import { crmRecord, openDealsLine } from "../blocks/crm/bridge";
 import { go, openRecord, openSettings } from "../nav";
 export type Jump =
-  | { to: "place"; at: string; peek?: string }
+  | { to: "place"; at: string }
   | { to: "record"; ref: string }
   | { to: "settings"; path: string }
   | { to: "inbox" };
 
-const place = (at: string, peek?: string): Jump =>
-  peek ? { to: "place", at, peek } : { to: "place", at };
+const place = (at: string): Jump => ({ to: "place", at });
 const record = (ref: string): Jump => ({ to: "record", ref });
 
 // ---------------------------------------------------------------- recently visited
@@ -42,7 +41,7 @@ export const RECENTS: Record<string, Recent[]> = {
       where: "Draft in Outreach",
       note: "Not sent",
       when: "1 hour ago",
-      jump: place("b/outreach/replies", "lead:tomas"),
+      jump: place("b/outreach/replies"),
     },
     {
       block: "crm",
@@ -52,7 +51,7 @@ export const RECENTS: Record<string, Recent[]> = {
         return crmRecord("labs", "deal:halden-pilot")?.subtitle ?? "";
       },
       when: "Yesterday",
-      jump: place("b/crm/companies", "company:halden"),
+      jump: record("company:halden"),
     },
     {
       block: "crm",
@@ -104,7 +103,7 @@ export const RECENTS: Record<string, Recent[]> = {
       where: "Company in CRM",
       note: "Preparing the January review",
       when: "Yesterday",
-      jump: place("b/crm/companies", "company:halden-group"),
+      jump: record("company:halden-group"),
     },
     {
       block: "projects",
@@ -136,7 +135,7 @@ export const RECENTS: Record<string, Recent[]> = {
 /** Go to one of them again, from Home or from search. */
 export function jump(target: Jump): void {
   if (target.to === "place") {
-    go(target.at, target.peek ? { peek: target.peek } : {});
+    go(target.at);
   } else if (target.to === "record") {
     openRecord(target.ref);
   } else if (target.to === "settings") {

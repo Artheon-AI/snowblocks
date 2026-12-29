@@ -16,7 +16,7 @@ import { createPortal } from "react-dom";
 
 import { cn } from "@/lib/utils";
 
-import { openRecord } from "../../nav";
+import { openRecord, toggleBeside } from "../../nav";
 import { useProto } from "../../state";
 import type { Row } from "./derive";
 import { useCardDrag, useGlide } from "./drag";
@@ -178,6 +178,19 @@ export function Board({
     found?.focus({ preventScroll: true });
     found?.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
+  // The side view can go on by itself, with its own arrows, and the board goes along.
+  useEffect(() => {
+    // Whoever is typing a new deal keeps it in sight.
+    if (!peek || document.activeElement?.closest('[aria-label="Already open"]')) return;
+    const card = box.current?.querySelector<HTMLElement>("[data-card][data-on]");
+    card?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [peek, box]);
+  /** The arrows go from card to card, and the side view shows the one they are on. */
+  const walkTo = (to: Row | undefined) => {
+    if (!to) return;
+    focusCard(to.key);
+    if (peek) openRecord(to.rec.ref, { beside: true, step: true });
+  };
   const onKeyDown = (event: KeyboardEvent, row: Row, lane: Lane) => {
     if (event.target !== event.currentTarget || event.metaKey || event.ctrlKey || event.altKey)
       return;
@@ -212,17 +225,18 @@ export function Board({
       for (let next = shown.indexOf(lane) + side; next >= 0 && next < shown.length; next += side) {
         const rows = shown[next]?.rows ?? [];
         const target = rows[Math.min(index, rows.length - 1)];
-        if (target) return focusCard(target.key);
+        if (target) return walkTo(target);
       }
     } else if (down) {
       take();
-      focusCard(lane.rows[index + down]?.key);
+      walkTo(lane.rows[index + down]);
     } else if (key === "x" && onTick) {
       take();
       onTick(row);
     } else if (event.key === "Enter" || event.key === " ") {
       take();
-      openRecord(row.rec.ref, event.key === " " ? { force: "peek" } : {});
+      if (event.key === " ") toggleBeside(row.rec.ref);
+      else openRecord(row.rec.ref);
     }
   };
 
@@ -305,6 +319,7 @@ export function Board({
         </header>
         <ul
           data-cards=""
+          data-keep={`lane/${stage.id}`}
           className="hover-scrollbar relative -mx-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1 pt-px pb-(--space-6)"
         >
           {first && <li className="shrink-0">{first}</li>}
@@ -430,6 +445,7 @@ export function Board({
       <div
         ref={box}
         role="group"
+        data-keep="board"
         aria-label={label}
         className={cn(
           "flex min-h-0 flex-1 items-stretch overflow-x-auto overflow-y-hidden px-(--space-2) max-sm:snap-x max-sm:snap-mandatory",

@@ -248,7 +248,7 @@ export function Overview({
   const open = openDeals(data, rec.ref);
   const shown = (open.length ? open : deals).slice(0, 3);
   return (
-    <div className="flex flex-col gap-(--space-7)">
+    <div className={cn("flex flex-col", beside ? "gap-(--space-7)" : "gap-(--space-8)")}>
       <Figures data={data} rec={rec} beside={beside} onTab={onTab} />
       <Said data={data} rec={rec} onReply={onReply} />
       <Part

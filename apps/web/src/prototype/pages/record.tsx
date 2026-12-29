@@ -1,10 +1,10 @@
 // PROTOTYPE ONLY. One record, drawn by Snowblocks whichever block it lives in.
-// "peek" is the side panel (and the bottom sheet on a phone), "modal" sits in a dialog, "page"
-// fills the content area under the frame's own header.
+// "peek" is the side view (and the bottom sheet on a phone), "page" fills the content area under
+// the frame's own header.
 // The record names its workspace, groups its links by block, and shows when the person's own
 // agent changed it. There is no chat: handing a record to the agent means copying a reference.
 import { Bot, ChevronRight, Copy, FlaskConical, Maximize2, X } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
@@ -12,20 +12,21 @@ import { cn } from "@/lib/utils";
 import { AGENT, KNOWN_BLOCKS, findRecord, type Block, type RecordItem } from "../data";
 import {
   closePeek,
+  inNewTab,
   openRecord,
   simulateAgentEdit,
   useAgentTouched,
   useBlocks,
   useDevice,
-  usePlace,
   useWorkspace,
 } from "../nav";
 import { InCrm } from "../blocks/crm/connect/lead";
+import { Stepper, stepRecord } from "../blocks/crm/header";
+import { typing } from "../blocks/crm/keys";
 import CrmRecord from "../blocks/crm/record";
 import { ActorAvatar, BlockIcon, WorkspaceAvatar } from "../shared/identity";
-import { useProto } from "../state";
+import { store, useProto } from "../state";
 import { Button } from "../ui/button";
-import { PeekHistory, PeekModeMenu } from "../shared/open-mode";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
 import {
   Popover,
@@ -47,7 +48,7 @@ import {
   type RecordEvent,
 } from "./record-data";
 
-type Mode = "peek" | "page" | "modal";
+type Mode = "peek" | "page";
 
 export default function RecordView({ recordRef, mode }: { recordRef: string; mode: Mode }) {
   const ws = useProto((s) => s.ws);
@@ -91,7 +92,6 @@ type LinkGroup = {
 function useRecord(record: RecordItem) {
   const blocks = useBlocks();
   const { workspace } = useWorkspace();
-  const place = usePlace();
   const touched = useAgentTouched(record.ref);
 
   const find = (id: string) => blocks.find((block) => block.id === id);
@@ -127,7 +127,6 @@ function useRecord(record: RecordItem) {
     workspace,
     block,
     shownBlock: block ?? known(record.block),
-    sameBlock: place.kind === "block" && place.block === record.block,
     groups,
     linkCount: groups.reduce((sum, group) => sum + group.records.length, 0),
     change,
@@ -139,22 +138,51 @@ type Context = ReturnType<typeof useRecord>;
 
 // ---------------------------------------------------------------- layouts
 
+/** J and K go to the next and the last of its list, and so do the arrows in the side view. */
+function useStepKeys(mode: Mode) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      const { overlay, settings, peek } = store.get();
+      if (overlay !== null || settings !== null || typing(event.target)) return;
+      // The page beside a side view leaves the keys to it.
+      if (mode === "page" && peek) return;
+      const key = event.key.toLowerCase();
+      const arrows = mode === "peek";
+      const by =
+        key === "j" || (arrows && key === "arrowdown")
+          ? 1
+          : key === "k" || (arrows && key === "arrowup")
+            ? -1
+            : 0;
+      if (by && stepRecord(by)) event.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mode]);
+}
+
 function RecordBody({ record, mode }: { record: RecordItem; mode: Mode }) {
+  useStepKeys(mode);
   const context = useRecord(record);
   const phone = useDevice() === "phone";
   if (mode === "page") return <PageLayout record={record} context={context} />;
 
   const bar = (
-    <div className="flex h-(--head-h) shrink-0 items-center gap-2 border-b pr-2 pl-3">
-      <PeekHistory />
-      {context.shownBlock && <BlockIcon block={context.shownBlock} variant="tile" size="sm" />}
-      <p className="min-w-0 truncate text-sm">
-        <span className="font-medium">{context.shownBlock?.name ?? record.block}</span>
-        <span className="text-muted-foreground"> · {typeLabel(record.type)}</span>
-      </p>
+    <div className="flex h-(--head-h) shrink-0 items-center gap-2 border-b px-(--space-3)">
+      <Stepper of={record.ref} />
       <div className="ml-auto flex shrink-0 items-center gap-1">
-        <OpenButton record={record} context={context} />
-        {!phone && context.block && context.block.kind !== "external" && <PeekModeMenu />}
+        {context.block && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Open the full page"
+            title="Open the full page"
+            onClick={() => openRecord(record.ref)}
+          >
+            <Maximize2 />
+          </Button>
+        )}
         <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={closePeek}>
           <X />
         </Button>
@@ -162,30 +190,14 @@ function RecordBody({ record, mode }: { record: RecordItem; mode: Mode }) {
     </div>
   );
 
-  if (mode === "modal") {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col">
-        {bar}
-        <div className="flex min-h-0 flex-1">
-          <div className="flex min-w-0 flex-1 flex-col gap-(--space-6) overflow-y-auto px-(--space-6) py-(--space-5)">
-            <Heading record={record} context={context} />
-            <Summary record={record} />
-            <Related context={context} />
-            <History context={context} />
-          </div>
-          <aside className="w-80 shrink-0 overflow-y-auto border-l bg-(--wash) px-(--space-5) py-(--space-5)">
-            <Fields record={record} context={context} title="Details" />
-          </aside>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    // On a phone the peek is a bottom sheet that sizes to its content, so it sets its own height.
+    // On a phone this is a bottom sheet that sizes to its content, so it sets its own height.
     <div className={cn("flex flex-col", phone ? "h-[88dvh] flex-none" : "min-h-0 flex-1")}>
       {bar}
-      <div className="flex min-h-0 flex-1 flex-col gap-(--space-6) overflow-y-auto px-(--space-5) py-(--space-5)">
+      <div
+        data-keep="beside"
+        className="flex min-h-0 flex-1 flex-col gap-(--space-8) overflow-y-auto px-(--space-5) py-(--space-6)"
+      >
         <Heading record={record} context={context} />
         <Fields record={record} context={context} title="Details" />
         <Related context={context} />
@@ -302,13 +314,17 @@ function Heading({
         <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
           <WorkspaceAvatar workspace={workspace} size="xs" />
           {workspace.name}
+          {!large && context.block && (
+            <span>
+              · {typeLabel(record.type)} in {context.block.name}
+            </span>
+          )}
           {!context.block && context.shownBlock && (
             <span>· {context.shownBlock.name} is not in this workspace</span>
           )}
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {large && <OpenButton record={record} context={context} page />}
         {record.type === "lead" && (
           <InCrm
             person={{
@@ -323,34 +339,6 @@ function Heading({
         <HandOff record={record} />
       </div>
     </div>
-  );
-}
-
-/** "Open in CRM", or the full page when already in the block. */
-function OpenButton({
-  record,
-  context,
-  page = false,
-}: {
-  record: RecordItem;
-  context: Context;
-  page?: boolean;
-}) {
-  const { block } = context;
-  if (!block) return null;
-  if (page) return null;
-  if (context.sameBlock) {
-    return (
-      <Button variant="outline" size="sm" onClick={() => openRecord(record.ref, { force: "page" })}>
-        <Maximize2 data-icon="inline-start" />
-        Open as a page
-      </Button>
-    );
-  }
-  return (
-    <Button variant="outline" size="sm" onClick={() => openRecord(record.ref, { force: "page" })}>
-      Open in {block.name}
-    </Button>
   );
 }
 
@@ -541,7 +529,7 @@ function RelatedGroup({ group }: { group: LinkGroup }) {
           <li key={linked.ref}>
             <button
               type="button"
-              onClick={() => openRecord(linked.ref)}
+              onClick={(event) => openRecord(linked.ref, { newTab: inNewTab(event) })}
               className="group/link -mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-md py-(--space-1-5) pr-2 pl-8 text-left text-sm outline-none hover:bg-(--wash-hover) focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span className="flex min-w-0 flex-1 flex-col">

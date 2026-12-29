@@ -60,6 +60,7 @@ import {
   takeSearchSeed,
   useAdministrator,
   useBlocks,
+  useDevice,
   useManages,
   usePlace,
   useWorkspace,
@@ -219,7 +220,7 @@ function useEntries(): Entry[] {
           block,
           record,
           more: wordsOf(crm, record.ref),
-          run: () => openRecord(record.ref, { reveal: true }),
+          run: () => openRecord(record.ref),
         });
       } else if (record.type === "company") {
         const other = WORKSPACES.find((candidate) => candidate.id === record.ws);
@@ -234,7 +235,7 @@ function useEntries(): Entry[] {
           record,
           run: () => {
             switchWorkspace(other.id);
-            if (store.get().ws === other.id) openRecord(record.ref, { reveal: true });
+            if (store.get().ws === other.id) openRecord(record.ref);
           },
         });
       }
@@ -639,7 +640,7 @@ function Previewed() {
       const block = blocks.find((candidate) => candidate.id === recent.block);
       if (!block) return [];
       const { jump: to } = recent;
-      const ref = to.to === "record" ? to.ref : to.to === "place" ? to.peek : undefined;
+      const ref = to.to === "record" ? to.ref : undefined;
       const record = ref ? findRecord(workspace.id, ref) : undefined;
       if (seen.some((one) => one.record?.ref === ref && ref)) return [];
       return [
@@ -701,9 +702,14 @@ function Previewed() {
         ]
       : [];
 
+  const phone = useDevice() === "phone";
   const target = acting ? recordIn(crm, acting) : undefined;
   const deeds = target
-    ? deedsFor(crm, target).filter((deed) => deed.title.toLowerCase().includes(term.toLowerCase()))
+    ? deedsFor(crm, target).filter(
+        (deed) =>
+          // A phone has no room for two.
+          !(phone && deed.id === "beside") && deed.title.toLowerCase().includes(term.toLowerCase()),
+      )
     : [];
   const shown = [...recents, ...hits, ...others, ...asked];
   const highlighted = target ? undefined : shown.find((candidate) => candidate.id === active);

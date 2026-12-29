@@ -12,7 +12,7 @@ import {
   Plug,
   Plus,
   Settings2,
-  SquarePen,
+  Maximize2,
   StickyNote,
   Table2,
   Trash2,
@@ -93,7 +93,7 @@ export function crmDrafts(data: Data): Draft[] {
       icon: <CheckSquare />,
       run: () => {
         if (about) {
-          openRecord(about, { reveal: true });
+          openRecord(about);
           setTweak("crmTab", "tasks");
         } else go("b/crm/tasks");
       },
@@ -113,7 +113,7 @@ export function crmDrafts(data: Data): Draft[] {
       icon: <StickyNote />,
       run: () => {
         if (about) {
-          openRecord(about, { reveal: true });
+          openRecord(about);
           setTweak("crmTab", "notes");
         } else go("b/crm/notes");
       },
@@ -137,7 +137,7 @@ export function crmDrafts(data: Data): Draft[] {
         : `Only ${memberName(last.mailbox).split(" ")[0] ?? ""} can read this email.`,
       icon: <Mail />,
       run: () => {
-        openRecord(who, { reveal: true });
+        openRecord(who);
         setTweak("crmTab", "emails");
       },
     });
@@ -258,15 +258,15 @@ export function deedsFor(data: Data, rec: Rec): Deed[] {
     {
       id: "open",
       title: "Open",
-      icon: <PanelRight />,
+      icon: <Maximize2 />,
       keys: ["↵"],
-      run: () => openRecord(ref, { reveal: true }),
+      run: () => openRecord(ref),
     },
     {
-      id: "page",
-      title: "Open as a page",
-      icon: <SquarePen />,
-      run: () => openRecord(ref, { force: "page" }),
+      id: "beside",
+      title: "Open beside",
+      icon: <PanelRight />,
+      run: () => openRecord(ref, { beside: true }),
     },
     {
       id: "task",

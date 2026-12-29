@@ -63,7 +63,12 @@ export function Lines({
     onTick?.(next);
   };
   return (
-    <ul ref={box} aria-label={label} className="relative min-h-0 flex-1 overflow-y-auto pb-20">
+    <ul
+      ref={box}
+      data-keep="lines"
+      aria-label={label}
+      className="relative min-h-0 flex-1 overflow-y-auto pb-20"
+    >
       <span
         ref={probe}
         aria-hidden

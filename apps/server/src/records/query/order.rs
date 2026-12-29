@@ -1,0 +1,198 @@
+//! In which order a list has its records, and where it goes on.
+use serde::Deserialize;
+use serde_json::Value;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use super::Query;
+use super::statement::Statement;
+use crate::platform::Failure;
+use crate::records::cursor::Cursor;
+use crate::records::field::{Choice, Description, Stored, Type};
+
+/// In which order.
+#[derive(Clone, Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Sort {
+    /// `name`, a field of the kind or a part of one. Those that say nothing there come last.
+    pub(super) field: String,
+    #[serde(default)]
+    pub(super) descending: bool,
+}
+
+/// One field that a list sorts by.
+pub(super) struct By<'a> {
+    pub(super) field: &'a Description,
+    pub(super) is: &'a Type,
+    pub(super) descending: bool,
+}
+
+/// A part of a list, with where it goes on.
+pub(in crate::records) struct Listed<T> {
+    pub(in crate::records) rows: Vec<T>,
+    pub(in crate::records) next: Option<Cursor>,
+}
+
+/// What a list sorts by has one of these types. It says how the key comes back from a cursor.
+fn cast(field: &Description, is: &Type) -> &'static str {
+    match is {
+        Type::Text { .. }
+        | Type::Profile { .. }
+        | Type::Website
+        | Type::Person
+        | Type::Link { .. }
+        | Type::MainOf(_) => "::text COLLATE neutral",
+        Type::Email | Type::Phone | Type::Domain | Type::Date => "::text COLLATE \"C\"",
+        Type::Count => "::bigint",
+        Type::Number if matches!(field.stored, Stored::Own) => "::jsonb",
+        Type::Number => "::numeric",
+        Type::Choice { .. } => "::int",
+        Type::Moment => "::timestamptz",
+    }
+}
+
+impl By<'_> {
+    /// What the list sorts by, as the key at this place.
+    pub(super) fn key(&self, all: &mut Statement, at: usize) -> Result<(), Failure> {
+        match (self.is, self.field.stored) {
+            (Type::Choice { options, .. }, stored) => {
+                // By their place, which is the order of this list.
+                let ids = options.iter().map(|Choice { id, .. }| *id);
+                all.sql("array_position(");
+                if matches!(stored, Stored::Own) {
+                    all.bind(ids.map(|id| id.to_string()).collect::<Vec<_>>());
+                } else {
+                    all.bind(ids.collect::<Vec<_>>());
+                }
+                all.sql(", ").value(self.field)?.sql(")");
+            }
+            (Type::Person, _) => {
+                all.sql("p").at(at).sql(".name");
+            }
+            (_, Stored::Elsewhere(at)) => {
+                all.sql(at.order.unwrap_or(at.value));
+            }
+            _ => {
+                all.value(self.field)?;
+            }
+        }
+        // Only a text has an order to choose.
+        if let Some((_, order)) = cast(self.field, self.is).split_once(' ') {
+            all.sql(" ").sql(order);
+        }
+        Ok(())
+    }
+}
+
+impl Query<'_> {
+    /// Which list a cursor belongs to, as far as its keys are of that order.
+    fn name(&self) -> String {
+        let all = self.order.iter().map(|by| {
+            let direction = if by.descending { "-" } else { "" };
+            format!("{direction}{}", by.field.key)
+        });
+        all.collect::<Vec<_>>().join(",")
+    }
+
+    /// Those of `found` that come after this row, up to a limit, in their order.
+    pub(super) fn after(
+        &self,
+        all: &mut Statement,
+        from: Option<&Cursor>,
+        limit: i64,
+    ) -> Result<(), Failure> {
+        all.sql("SELECT * FROM found f");
+        if let Some(Cursor { values, id }) = from {
+            let keys = match &values[..] {
+                [Value::String(name), keys @ ..] if *name == self.name() => keys,
+                _ => return Err(Failure::InvalidRequest),
+            };
+            if keys.len() != self.order.len() {
+                return Err(Failure::InvalidRequest);
+            }
+            // One comes after it by the first key that is another one, and else by its ID.
+            all.sql(" WHERE (");
+            for at in 0..self.order.len() {
+                if keys[at].is_null() {
+                    // Nothing comes after an empty value.
+                    continue;
+                }
+                self.same(all, &keys[..at])?;
+                let by = &self.order[at];
+                all.sql("(f.k").at(at).sql(" ");
+                all.sql(if by.descending { "<" } else { ">" }).sql(" ");
+                all.bind(written(&keys[at])?).sql(cast(by.field, by.is));
+                all.sql(" OR f.k").at(at).sql(" IS NULL) OR ");
+            }
+            self.same(all, keys)?;
+            all.sql("f.id > ").bind(*id).sql(")");
+        }
+        self.in_order(all, "f");
+        all.sql(" LIMIT ").bind(limit);
+        Ok(())
+    }
+
+    /// Whether a row has these first keys. Another condition has to follow.
+    fn same(&self, all: &mut Statement, keys: &[Value]) -> Result<(), Failure> {
+        for (at, (by, key)) in self.order.iter().zip(keys).enumerate() {
+            all.sql("f.k").at(at).sql(" ");
+            if key.is_null() {
+                all.sql("IS NULL AND ");
+            } else {
+                all.sql("= ").bind(written(key)?);
+                all.sql(cast(by.field, by.is)).sql(" AND ");
+            }
+        }
+        Ok(())
+    }
+
+    /// The order of the list, for the rows with this name.
+    pub(super) fn in_order(&self, all: &mut Statement, rows: &'static str) {
+        all.sql(" ORDER BY ");
+        for (at, by) in self.order.iter().enumerate() {
+            all.sql(rows).sql(".k").at(at);
+            all.sql(if by.descending { " DESC" } else { "" })
+                .sql(" NULLS LAST, ");
+        }
+        all.sql(rows).sql(".id");
+    }
+
+    /// The keys of a row as texts, for the cursor.
+    pub(super) fn keys(&self, all: &mut Statement, rows: &'static str) {
+        for at in 0..self.order.len() {
+            all.sql(if at == 0 { "ARRAY[" } else { ", " });
+            all.sql(rows).sql(".k").at(at).sql("::text");
+        }
+        all.sql("]");
+    }
+
+    /// The rows without the one that was only asked for to see whether there are more.
+    pub(super) fn page<T>(
+        &self,
+        mut rows: Vec<T>,
+        limit: i64,
+        last: impl Fn(&T) -> (Uuid, Vec<Option<String>>),
+    ) -> Listed<T> {
+        let limit = usize::try_from(limit).unwrap_or_default();
+        let more = rows.len() > limit;
+        rows.truncate(limit);
+        let next = rows
+            .last()
+            .filter(|_| more)
+            .map(last)
+            .map(|(id, keys)| Cursor {
+                values: [self.name().into()]
+                    .into_iter()
+                    .chain(keys.into_iter().map(Value::from))
+                    .collect(),
+                id,
+            });
+        Listed { rows, next }
+    }
+}
+
+/// A key as the cursor has it.
+fn written(key: &Value) -> Result<String, Failure> {
+    let text = key.as_str().ok_or(Failure::InvalidRequest)?;
+    Ok(text.to_owned())
+}

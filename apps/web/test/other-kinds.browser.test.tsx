@@ -146,18 +146,11 @@ it("shows and changes what the links of another kind say, with words that nobody
     contacts: [ada, { id: "bea", place: 2 }],
   });
   const said = () => [...document.querySelectorAll("dl dd")].map((dd) => dd.textContent);
-  await expect
-    .poll(said)
-    .toEqual(["40", "BBerg", "Buyer", "AAda Holm", "BBea LindAdd a roleAdd another"]);
-  await change("role for Bea Lind").click();
+  // People choose contacts together, so they stand on one line.
+  await expect.poll(said).toEqual(["40", "BBerg", "Buyer", "AAda Holm+1"]);
+  await change("role").click();
   await userEvent.keyboard("us{Enter}");
-  expect(p.sent.at(-1)).toEqual([
-    {
-      ...{ field: "contacts", saw: { id: "bea", place: 2 } },
-      want: { id: "bea", place: 2, role: "u" },
-    },
-  ]);
-  await expect.element(page.getByRole("button", { name: "Add another contact" })).toBeVisible();
+  expect(p.sent.at(-1)).toEqual([{ field: "contacts", saw: ada, want: { ...ada, role: "u" } }]);
 });
 
 it("tells the history of another kind, and what an undo left there", async () => {

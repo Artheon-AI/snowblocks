@@ -234,7 +234,7 @@ it("tells two people with one name apart, also once one of them left", async () 
       "Nora Berg (nora) and nora berg (nberg) made 3 changes: status and location",
     );
   // The value of the owner has little room, and says it too.
-  await expect.element(page.getByTitle("Nora Berg (nora)")).toHaveTextContent("Nora Berg nora");
+  await expect.element(page.getByTitle("Nora Berg (nora)")).toHaveTextContent("Nora Berg (nora)");
 });
 
 it("folds many changes of one save, and the whole of a long text", async () => {

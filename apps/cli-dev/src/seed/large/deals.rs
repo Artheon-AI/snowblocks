@@ -156,7 +156,7 @@ fn deal(
             "closed": (*stage >= WON).then(|| past.day(ago)).transpose()?,
             "lost_because": (*stage == LOST)
                 .then(|| pick(&options.lost_because, chance(at, 40))),
-            "lost_note": (*stage == LOST && at.is_multiple_of(4)).then_some("They said so on the phone."),
+            "lost_note": (*stage == LOST && at.is_multiple_of(3)).then_some("They said so on the phone."),
             "try_again_on": (*stage == LOST && at.is_multiple_of(7))
                 .then(|| day(30 + chance(at, 41) % 200))
                 .transpose()?,
@@ -192,13 +192,14 @@ fn new(at: u64, options: &Options, share: u64) -> serde_json::Map<String, Value>
     let role = |what| (!at.is_multiple_of(3)).then(|| pick(&options.role, chance(at, what)));
     let mut contacts = vec![json!({ "id": record_id("contact", first), "role": role(51) })];
     let second = 1 + chance(at, 52) % (CONTACTS / share);
-    if at.is_multiple_of(4) && second != first {
+    if chance(at, 61).is_multiple_of(4) && second != first {
         contacts.push(json!({ "id": record_id("contact", second), "role": role(53) }));
     }
     let about = pick(ABOUT, chance(at, 54));
     let name = company.map_or_else(|| format!("Deal {at}"), company_name);
-    let monthly = (!at.is_multiple_of(4)).then(|| (10 + chance(at, 55) % 190) * 10);
-    let once = (at % 4 < 2).then(|| (1 + chance(at, 56) % 200) * 100);
+    let amounts = chance(at, 62) % 4;
+    let monthly = (amounts > 0).then(|| (10 + chance(at, 55) % 190) * 10);
+    let once = (amounts < 2).then(|| (1 + chance(at, 56) % 200) * 100);
     let currency = pick(
         &[
             "EUR", "EUR", "EUR", "EUR", "EUR", "EUR", "EUR", "GBP", "GBP", "USD",
@@ -218,7 +219,7 @@ fn new(at: u64, options: &Options, share: u64) -> serde_json::Map<String, Value>
         "type": pick(&options.r#type, chance(at, 59)),
         "source": at.is_multiple_of(2).then(|| pick(&options.source, chance(at, 60))),
         // Some have none yet.
-        "value": (!at.is_multiple_of(20)).then_some(value),
+        "value": (!chance(at, 63).is_multiple_of(20)).then_some(value),
     }))
 }
 

@@ -6,12 +6,11 @@
 use serde_json::Value;
 
 use crate::client::{Pending, Voice};
+use crate::native_blocks::crm;
 use crate::operations::Values;
 use crate::outcome::{Outcome, Problem};
 use crate::work::Work;
-use crate::{
-    account, address, admin, agent, block, crm, invite, member, record, version, workspace,
-};
+use crate::{account, address, admin, agent, block, invite, member, record, version, workspace};
 
 /// In the order in which they are listed.
 pub const GROUPS: &[&Group] = &[

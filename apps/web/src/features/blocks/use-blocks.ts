@@ -1,5 +1,11 @@
 import type { components, SnowblocksApiClient } from "@snowblocks/api-client";
-import { notifyManager, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  notifyManager,
+  skipToken,
+  useQuery,
+  useQueryClient,
+  type QueryKey,
+} from "@tanstack/react-query";
 import { useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 
 import { peopleChanged } from "@/features/team/queries";
@@ -25,6 +31,7 @@ export function useBlocks({
   workspace,
   device,
   kinds,
+  settings,
   ...access
 }: {
   client: SnowblocksApiClient;
@@ -34,6 +41,8 @@ export function useBlocks({
   device: RefObject<Reopened>;
   /** The kinds of records that the blocks of this page have. */
   kinds: Kind[];
+  /** Where the settings of those blocks are kept, to read them again when one changed. */
+  settings: QueryKey[];
   /** The session ended. */
   signedOut: () => void;
   /** This person's own access may have changed. */
@@ -77,7 +86,7 @@ export function useBlocks({
     if (people.current === now) return;
     people.current = now;
     recheck();
-    peopleChanged(cache);
+    peopleChanged(cache, settings);
   }
   const list = useQuery({
     queryKey,
@@ -116,7 +125,7 @@ export function useBlocks({
         device.current.keeper?.renew();
         // So are names, roles and members. They are read elsewhere.
         recheck();
-        peopleChanged(cache);
+        peopleChanged(cache, settings);
       }
       return { ...read, restored: false };
     },

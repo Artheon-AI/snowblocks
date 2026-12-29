@@ -2,8 +2,9 @@
 //! table says them once more, in the words of the tools.
 use serde_json::{Value, json};
 
+use super::administers;
+use super::door::{Access, Door};
 use super::work::{agent, call};
-use super::{Access, Door, administers};
 use crate::database_tests::actions::joins;
 use crate::database_tests::{Business, Person};
 use crate::origin::PublicOrigin;

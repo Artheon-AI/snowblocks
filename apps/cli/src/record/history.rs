@@ -1,0 +1,339 @@
+//! How a person reads the history of records, and what an undo did.
+use std::fmt::Write;
+
+use serde_json::Value;
+use snowblocks_actions::person::called;
+use snowblocks_actions::words::time;
+
+use super::{changes, name, records, said, whose};
+use crate::ask::text;
+use crate::output::Here;
+use crate::text::{Row, Text};
+
+pub(super) fn history(answer: &Value, here: &Here) -> Text {
+    let entries = answer["entries"].as_array().map_or(&[][..], Vec::as_slice);
+    let mut history = Text::title("History", "the newest first");
+    for one in entries {
+        let what = match text(&one["entry"]) {
+            "change" => {
+                // A company tells of its contacts too.
+                let it = match &one["record"] {
+                    Value::Null => "it",
+                    record => which(record),
+                };
+                let did = match text(&one["what"]) {
+                    "restored" => format!("brought {it} back"),
+                    what => format!("{} {it}", did(what)),
+                };
+                format!("{did}, version {}", one["version"])
+            }
+            "save" => saved(one),
+            _ => continue,
+        };
+        let agent = one["agent"].as_str();
+        let agent = agent.map_or_default(|agent| format!(" with {agent}"));
+        let who = if one["person"].is_null() {
+            "Snowblocks".to_owned()
+        } else {
+            called(&one["person"])
+        };
+        let undo = if one["undoes"].is_null() {
+            ""
+        } else {
+            ", to undo a change"
+        };
+        let since = match (one["taken_back"] == true, text(&one["stayed"])) {
+            (false, _) => "",
+            (_, "all") => ", undone since, but all of it stayed",
+            (_, "some") => ", undone since, but some of it stayed",
+            _ => ", undone since",
+        };
+        let at = time(text(&one["at"]));
+        let mut rows = changes(answer, &one["fields"]);
+        rows.push(Row::new("ID", text(&one["id"])));
+        rows.extend(one["run"].as_str().map(|run| Row::new("Run", run)));
+        // Among everything a run has one entry, whatever it did. Its own history has them all.
+        if one["run"] != answer["record"]["id"] {
+            rows.extend(in_all(&one["of_run"]));
+        }
+        history = history
+            .line(&format!("{at}: {who}{agent} {what}{undo}{since}"))
+            .rows(&rows);
+    }
+    let about = match text(&answer["record"]["id"]) {
+        "" => String::new(),
+        id => format!(" {id}"),
+    };
+    match answer["cursor"].as_str() {
+        Some(cursor) => {
+            history.next(&here.command(&format!("record history{about} --cursor {cursor}")))
+        }
+        None => history.next(&here.command("record undo ID")),
+    }
+}
+
+/// What a change did to a record.
+fn did(what: &str) -> &str {
+    match what {
+        "added" => "added",
+        "deleted" => "deleted",
+        "restored" => "brought back",
+        "erased" => "erased",
+        _ => "changed",
+    }
+}
+
+/// How much a run did, if that was more than the one change that stands for it.
+fn in_all(run: &Value) -> Option<Row> {
+    let all = run["changes"].as_u64().filter(|all| *all > 1)?;
+    let mut says = format!("{} in this run", count(&run["changes"], "change"));
+    let undone = all.saturating_sub(run["in_force"].as_u64().unwrap_or(all));
+    if undone > 0 {
+        let _ = write!(says, ", {undone} undone since");
+    }
+    if run["stayed"].as_u64().is_some_and(|stayed| stayed > 0) {
+        let _ = write!(says, ", something stayed in {}", run["stayed"]);
+    }
+    Some(Row::new("In all", &says))
+}
+
+/// A change with all of its records.
+fn saved(one: &Value) -> String {
+    let first = records(one);
+    match first {
+        [] => "found nothing to put back".to_owned(),
+        [only] if one["count"] == 1 => format!("{} {}", did(text(&only["what"])), which(only)),
+        all => {
+            let names: Vec<_> = all.iter().map(which).collect();
+            let all = count(&one["count"], "record");
+            format!("changed {all}, such as {}", names.join(", "))
+        }
+    }
+}
+
+pub(super) fn undone(answer: &Value, here: &Here) -> Text {
+    let stayed = answer["stayed"].as_array().map_or(&[][..], Vec::as_slice);
+    let mut done = Text::done(&format!(
+        "Took back {}",
+        count(&answer["changes"], "change")
+    ));
+    if !stayed.is_empty() {
+        let rows: Vec<_> = stayed.iter().map(stays).collect();
+        done = done.line("This stays as it is:").rows(&rows);
+    }
+    let all = answer["stayed_count"].as_u64().unwrap_or_default();
+    let more = all.saturating_sub(u64::try_from(stayed.len()).unwrap_or(all));
+    if more > 0 {
+        done = done.line(&format!("And {more} more"));
+    }
+    done.next(&here.command(&format!("record undo {}", text(&answer["undo"]))))
+}
+
+/// What an undo left as it is, and why.
+fn stays(one: &Value) -> Row {
+    let or_nothing = |value: &Value| match said(value) {
+        value if value.is_empty() => "nothing".to_owned(),
+        value => value,
+    };
+    let want = or_nothing(&one["want"]);
+    let whole = one["field"].is_null();
+    let says = match text(&one["because"]) {
+        "changed" if whole => "changed since".to_owned(),
+        "changed" => format!("says {} now, and said {want}", or_nothing(&one["now"])),
+        "taken" => format!("{want} {}", whose(&one["has"])),
+        "missing" => format!("{want} is not here any more"),
+        "trashed" => "is in the trash".to_owned(),
+        "erased" => "was erased".to_owned(),
+        "linked" => "others are linked to it since".to_owned(),
+        _ => format!("cannot be {want} any more"),
+    };
+    let who = which(one);
+    let label = match text(&one["label"]) {
+        "" => who.to_owned(),
+        label => format!("{who}, {label}"),
+    };
+    Row::new(&label, &says)
+}
+
+/// How many of something, such as `1 change`.
+fn count(of: &Value, what: &str) -> String {
+    let of = of.as_i64().unwrap_or_default();
+    let more = if of == 1 { "" } else { "s" };
+    format!("{of} {what}{more}")
+}
+
+/// What a record is called. One that was erased has only its ID.
+fn which(record: &Value) -> &str {
+    if record["name"].is_null() {
+        text(&record["id"])
+    } else {
+        name(record)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn rendered(text: fn(&Value, &Here) -> Text, answer: &Value) -> String {
+        text(answer, &Here::named("snowblocks")).render(false)
+    }
+
+    #[test]
+    fn a_history_names_the_person_and_their_agent() {
+        let change = |agent: Value, what: &str, version: i64, fields: Value| {
+            json!({
+                "entry": "change", "id": format!("m{version}"), "at": "2030-01-31T09:30:00.000Z",
+                "agent": agent, "what": what,
+                "person": { "username": "nora", "name": "Nora Berg" }, "version": version,
+                "fields": fields,
+            })
+        };
+        let mut about_ina = change(Value::Null, "restored", 3, json!([]));
+        about_ina["record"] = json!({ "id": "c2", "kind": "contact", "name": "Ina" });
+        let answer = json!({
+            "record": { "id": "c1" }, "cursor": null, "labels": [["first_name", "First name"]],
+            "entries": [
+                change("Helper".into(), "edited", 2, json!([
+                    { "field": "first_name", "before": "Eva", "after": "Ewa" },
+                ])),
+                // Something that this version does not know.
+                { "entry": "note" },
+                about_ina,
+                change(Value::Null, "added", 1, json!([])),
+            ],
+        });
+        assert_eq!(
+            rendered(history, &answer),
+            "
+  History  the newest first
+
+  2030-01-31 09:30 UTC: Nora Berg (nora) with Helper changed it, version 2
+
+  First name  Eva → Ewa
+  ID          m2
+
+  2030-01-31 09:30 UTC: Nora Berg (nora) brought Ina back, version 3
+
+  ID  m3
+
+  2030-01-31 09:30 UTC: Nora Berg (nora) added it, version 1
+
+  ID  m1
+
+  Next: snowblocks record undo ID
+
+"
+        );
+    }
+
+    #[test]
+    fn a_history_of_everything_says_what_was_taken_back() {
+        let save = |id: &str, more: Value| {
+            let mut one = json!({ "entry": "save", "id": id, "at": "2030-01-31T09:30:00.000Z",
+                "person": { "username": "nora", "name": "Nora Berg" } });
+            let all = more.as_object().cloned().unwrap_or_default();
+            one.as_object_mut().unwrap().extend(all);
+            one
+        };
+        let answer = json!({ "cursor": "next", "entries": [
+            save("m4", json!({ "person": null, "count": 1,
+                "records": [{ "id": "c9", "name": null, "what": "erased" }] })),
+            save("m3", json!({ "count": 0, "records": [], "undoes": "m1", "run": "r1" })),
+            save("m2", json!({ "count": 40, "taken_back": true, "records": [
+                { "id": "c1", "name": "Ina", "what": "added" },
+                { "id": "c2", "name": "", "main_email": "o@x.example", "what": "added" } ] })),
+        ] });
+        assert_eq!(
+            rendered(history, &answer),
+            "
+  History  the newest first
+
+  2030-01-31 09:30 UTC: Snowblocks erased c9
+
+  ID  m4
+
+  2030-01-31 09:30 UTC: Nora Berg (nora) found nothing to put back, to undo a
+  change
+
+  ID   m3
+  Run  r1
+
+  2030-01-31 09:30 UTC: Nora Berg (nora) changed 40 records, such as Ina,
+  o@x.example, undone since
+
+  ID  m2
+
+  Next: snowblocks record history --cursor next
+
+"
+        );
+    }
+
+    #[test]
+    fn a_history_says_how_much_a_run_did_and_what_stayed() {
+        let entries = json!([{
+            "entry": "change", "id": "m5", "at": "2030-01-31T09:30:00.000Z", "agent": "Helper",
+            "person": { "username": "nora", "name": "Nora Berg" }, "what": "edited", "version": 4,
+            "record": { "id": "c1", "kind": "contact", "name": "Ina" }, "fields": [],
+            "taken_back": true, "stayed": "all",
+            "run": "r1", "of_run": { "changes": 5, "in_force": 2, "stayed": 1 },
+        }]);
+        assert_eq!(
+            rendered(history, &json!({ "cursor": "next", "entries": entries })),
+            "
+  History  the newest first
+
+  2030-01-31 09:30 UTC: Nora Berg (nora) with Helper changed Ina, version 4,
+  undone since, but all of it stayed
+
+  ID      m5
+  Run     r1
+  In all  5 changes in this run, 3 undone since, something stayed in 1
+
+  Next: snowblocks record history --cursor next
+
+"
+        );
+        // The run itself lists them all.
+        let run = json!({ "record": { "id": "r1" }, "cursor": null, "entries": entries });
+        assert!(!rendered(history, &run).contains("In all"));
+    }
+
+    #[test]
+    fn an_undo_says_what_stayed_and_why() {
+        let one = |because: &str, more: Value| {
+            let mut one = json!({ "id": "c1", "name": "Ina", "because": because });
+            let all = more.as_object().cloned().unwrap_or_default();
+            one.as_object_mut().unwrap().extend(all);
+            one
+        };
+        let answer = json!({ "undo": "u1", "changes": 1200, "stayed_count": 9, "stayed": [
+            one("changed", json!({ "field": "last_name", "label": "Last name", "want": "Lind", "now": "Holm" })),
+            one("taken", json!({ "field": "emails", "label": "Email addresses", "want": "i@x.example",
+                "has": { "id": "c2", "name": "Omar" } })),
+            one("linked", json!({})),
+            one("erased", json!({ "name": null })),
+        ] });
+        assert_eq!(
+            rendered(undone, &answer),
+            "
+  ✓ Took back 1200 changes
+
+  This stays as it is:
+
+  Ina, Last name        says Holm now, and said Lind
+  Ina, Email addresses  i@x.example belongs to Omar, c2
+  Ina                   others are linked to it since
+  c1                    was erased
+
+  And 5 more
+
+  Next: snowblocks record undo u1
+
+"
+        );
+    }
+}

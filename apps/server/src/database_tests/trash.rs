@@ -8,7 +8,7 @@ use uuid::Uuid;
 use super::actions::joins;
 use super::records::{Office, saving};
 use super::{Business, Person};
-use crate::crm::KINDS;
+use crate::native_blocks::crm::KINDS;
 use crate::records::tidy;
 
 fn trash(kind: &str, id: &Value) -> Value {

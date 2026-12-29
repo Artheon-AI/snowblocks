@@ -1,0 +1,211 @@
+//! Records as an answer has them, with the records that they link to and the people whom they name.
+//! All of one answer is read at one moment.
+use std::collections::{HashMap, HashSet};
+
+use serde::Serialize;
+use serde_json::{Map, Value};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use super::field::{Type, find as described, id_in};
+use super::kind::{Kind, Kinds, Loaded, find};
+use super::shape::Shape;
+use crate::accounts::Named;
+use crate::platform::{Database, Failure, WorkspaceContext, Write, digest};
+
+/// A record as it is saved. Beside these it has the fields of its kind that say something. One that
+/// it can have several of is a list.
+#[derive(Debug, Serialize, ToSchema)]
+pub(crate) struct Record {
+    kind: String,
+    #[schema(value_type = String)]
+    id: Uuid,
+    /// How often it was saved. Of two answers about one record the higher one counts.
+    version: i64,
+    /// When it went to the trash. Without it the record is not there. A record that links to one in
+    /// the trash keeps the link, and nobody shows it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    trashed_at: Option<String>,
+    /// What to call it. Empty if it has no name.
+    name: String,
+    #[serde(flatten)]
+    fields: Map<String, Value>,
+}
+
+impl Record {
+    pub(super) fn new(kind: &dyn Kind, record: &Loaded) -> Self {
+        let mut fields = Map::new();
+        // Every record says its name, whether that is one of its fields or not.
+        for (field, value) in record
+            .fields
+            .iter()
+            .filter(|(field, _)| field.name != "name")
+        {
+            if field.repeats() {
+                let all = fields
+                    .entry(field.name.to_string())
+                    .or_insert_with(|| Vec::<Value>::new().into());
+                if let Value::Array(all) = all {
+                    all.push(value.clone());
+                }
+            } else {
+                fields.insert(field.name.to_string(), value.clone());
+            }
+        }
+        Self {
+            kind: kind.name().to_owned(),
+            id: record.id,
+            version: record.version,
+            trashed_at: record.trashed_at.clone(),
+            name: kind.title(&record.fields),
+            fields,
+        }
+    }
+}
+
+/// Somebody whom a record names by the ID of their account.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = RecordPerson)]
+pub(crate) struct Somebody {
+    #[schema(value_type = String)]
+    account_id: Uuid,
+    #[serde(flatten)]
+    person: Named,
+    /// Whether they are no member any more.
+    left: bool,
+}
+
+/// Everything that one answer needs, of one moment. Drop it at the end.
+pub(super) struct Reading {
+    pub(super) write: Write,
+    pub(super) workspace: Uuid,
+    pub(super) revision: i64,
+    pub(super) mark: String,
+}
+
+impl Reading {
+    /// Check who reads. It is the first statement, so the access is of the same moment as well.
+    pub(super) async fn open(
+        db: &Database,
+        workspace: &WorkspaceContext,
+        token: &str,
+    ) -> Result<Self, Failure> {
+        let mut write = Write::reading(db).await?;
+        let reader = sqlx::query!(
+            r#"SELECT r.workspace_id AS "id?", r.revision AS "revision!", r.mark AS "mark?"
+            FROM record_reader($1,$2,$3,$4,$5) r"#,
+            digest(token),
+            workspace.actor.instance_id,
+            workspace.actor.account_id,
+            workspace.workspace_id,
+            workspace.membership_id,
+        )
+        .fetch_optional(write.db())
+        .await?
+        .ok_or(Failure::Unauthorized)?;
+        Ok(Self {
+            workspace: reader.id.ok_or(Failure::Forbidden)?,
+            revision: reader.revision,
+            mark: reader.mark.ok_or(Failure::Unavailable)?,
+            write,
+        })
+    }
+
+    /// Those of these records that are there, whatever kind they are.
+    pub(super) async fn records(
+        &mut self,
+        kinds: Kinds,
+        ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, (&'static dyn Kind, Loaded)>, Failure> {
+        let names = sqlx::query_scalar!(
+            "SELECT DISTINCT kind FROM changed_records
+            WHERE workspace_id = $1 AND record_id = ANY($2) AND what = 'added'",
+            self.workspace,
+            ids,
+        )
+        .fetch_all(self.write.db())
+        .await?;
+        let mut records = HashMap::new();
+        for kind in names.iter().filter_map(|name| find(kinds, name)) {
+            for record in kind.load(self.write.db(), self.workspace, ids).await? {
+                records.insert(record.id, (kind, record));
+            }
+        }
+        Ok(records)
+    }
+
+    /// The records that these values lead to, each once and none that the answer has already.
+    pub(super) async fn linked(
+        &mut self,
+        kinds: Kinds,
+        values: &[Said<'_>],
+        known: &HashSet<Uuid>,
+    ) -> Result<Vec<Record>, Failure> {
+        let mut wanted: HashMap<&'static str, HashSet<Uuid>> = HashMap::new();
+        for &(kind, field, value) in values {
+            let of = described(kind.fields(), field).map(|of| &of.is);
+            if let (Some(Type::Link { kind }), Some(id)) = (of, id_in(value))
+                && !known.contains(&id)
+            {
+                wanted.entry(kind).or_default().insert(id);
+            }
+        }
+        let mut linked = Vec::new();
+        for (kind, ids) in wanted {
+            let kind = find(kinds, kind).ok_or(Failure::Unavailable)?;
+            let mut ids: Vec<_> = ids.into_iter().collect();
+            ids.sort();
+            let loaded = kind.load(self.write.db(), self.workspace, &ids).await?;
+            linked.extend(loaded.iter().map(|record| Record::new(kind, record)));
+        }
+        Ok(linked)
+    }
+
+    /// Everybody whom these values name, each once.
+    pub(super) async fn people(
+        &mut self,
+        shape: &Shape,
+        values: &[Said<'_>],
+    ) -> Result<Vec<Somebody>, Failure> {
+        let person = |&&(kind, field, _): &&Said<'_>| {
+            let of = described(shape.of(kind), field);
+            of.is_some_and(|of| matches!(of.is, Type::Person))
+        };
+        let named = values.iter().filter(person);
+        let named: HashSet<_> = named.filter_map(|(.., value)| id_in(value)).collect();
+        if named.is_empty() {
+            return Ok(Vec::new());
+        }
+        let people = sqlx::query!(
+            r#"SELECT a.id, a.username, a.name, NOT EXISTS (SELECT FROM memberships m
+                WHERE m.workspace_id = $1 AND m.account_id = a.id) AS "left!"
+            FROM accounts a WHERE a.id = ANY($2) ORDER BY a.username"#,
+            self.workspace,
+            &named.into_iter().collect::<Vec<_>>(),
+        )
+        .fetch_all(self.write.db())
+        .await?;
+        let people = people.into_iter().map(|row| Somebody {
+            account_id: row.id,
+            person: Named {
+                username: row.username,
+                name: row.name,
+            },
+            left: row.left,
+        });
+        Ok(people.collect())
+    }
+}
+
+/// A value in an answer, with the kind and the field that it is of.
+pub(super) type Said<'a> = (&'static dyn Kind, &'a str, &'a Value);
+
+/// Everything that these records say.
+pub(super) fn values<'a>(records: &'a [(&'static dyn Kind, Loaded)]) -> Vec<Said<'a>> {
+    let mut all = Vec::new();
+    for (kind, record) in records {
+        let fields = record.fields.iter();
+        all.extend(fields.map(|(field, value)| (*kind, &*field.name, value)));
+    }
+    all
+}

@@ -6,8 +6,8 @@ import { expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { kinds } from "@/features/crm/kinds";
-import { useUndoKey } from "@/features/crm/use-keys";
+import { kinds } from "@/features/native-blocks/crm/kinds";
+import { useUndoKey } from "@/features/native-blocks/crm/use-keys";
 import { Messages, useUndoLast } from "@/features/records/messages";
 import { RecordsProvider } from "@/features/records/source";
 import { useShortcuts } from "@/features/shell/use-shortcuts";

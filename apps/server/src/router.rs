@@ -16,8 +16,8 @@ use utoipa_axum::router::OpenApiRouter;
 
 use crate::accounts::{self, ClaimError};
 use crate::config::ServerConfig;
-use crate::crm;
 use crate::door::{self, Door};
+use crate::native_blocks::crm;
 use crate::origin::{self, Origins};
 use crate::platform::{Database, Failure};
 use crate::versions::{self, Versions};

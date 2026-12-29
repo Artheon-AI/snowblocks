@@ -1,5 +1,5 @@
 //! What one kind of record brings along: its fields, the rules between them and the SQL of its own
-//! tables. `src/crm/contacts.rs` is the example to copy.
+//! tables. `src/native_blocks/crm/contacts.rs` is the example to copy.
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::pin::Pin;

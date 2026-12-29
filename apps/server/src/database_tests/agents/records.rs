@@ -1,7 +1,7 @@
 //! A person in a terminal and an agent of somebody else, both at work on the same records.
 use serde_json::{Value, json};
 
-use super::Door;
+use super::door::Door;
 use super::work::{agent, call};
 use crate::database_tests::actions::{Server, joins};
 use crate::database_tests::{Business, Person};
@@ -640,7 +640,7 @@ async fn an_agent_takes_back_a_long_run_in_short_answers() {
     let admin = &business.admin;
     crate::records::save(
         &door.db,
-        crate::crm::KINDS,
+        crate::native_blocks::crm::KINDS,
         request,
         &admin.token,
         &admin.context.workspace_id,

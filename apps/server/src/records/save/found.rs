@@ -1,0 +1,219 @@
+//! What is there now, and the locks on it: the records, what identifies somebody, and the records
+//! that a new link leads to.
+use std::collections::{HashMap, HashSet};
+
+use uuid::Uuid;
+
+use super::{Found, Identity, Read};
+use crate::platform::{Failure, Write};
+use crate::records::field::{Type, find as described, id_in};
+use crate::records::kind::{Kinds, Loaded, find};
+
+impl Found {
+    pub(super) async fn hold(
+        write: &mut Write,
+        workspace: Uuid,
+        kinds: Kinds,
+        read: &[Read<'_>],
+    ) -> Result<Self, Failure> {
+        let mut records = HashMap::new();
+        let mut brought = HashSet::new();
+        for kind in kinds {
+            let edited = read.iter().map(|one| one.asked).filter(|one| !one.is_new());
+            let edited = edited.filter(|one| one.kind.name() == kind.name());
+            let ids: Vec<_> = edited.filter_map(|one| one.id).collect();
+            if !ids.is_empty() {
+                kind.lock(write.db(), workspace, &ids).await?;
+                // The statement that waited still sees what was there before the wait. From here
+                // on only this save changes these records and what identifies them.
+                let loaded = kind.load(write.db(), workspace, &ids).await?;
+                records.extend(loaded.into_iter().map(|record| (record.id, record)));
+            }
+            let mut brings = read.iter().filter_map(|one| one.brings.as_ref());
+            if brings.any(|one| one.kind.name() == kind.name())
+                && kind.is_brought(write.db(), workspace).await?
+            {
+                brought.insert(kind.name());
+            }
+        }
+        let holders = holders(write, workspace, read, &records).await?;
+        // Whoever left the ID to us got a new one.
+        let chosen = read.iter().map(|one| one.asked).filter(|one| one.is_new());
+        let chosen = chosen.filter(|one| one.named.is_some());
+        let chosen: Vec<_> = chosen.filter_map(|one| one.id).collect();
+        let used = if chosen.is_empty() {
+            Vec::new()
+        } else {
+            sqlx::query_scalar!(
+                "SELECT record_id FROM changed_records
+                WHERE workspace_id = $1 AND record_id = ANY($2) AND what = 'added'",
+                workspace,
+                &chosen,
+            )
+            .fetch_all(write.db())
+            .await?
+        };
+        Ok(Self {
+            records,
+            holders,
+            used: used.into_iter().collect(),
+            linked: linked(write, workspace, kinds, read).await?,
+            members: members(write, workspace, read).await?,
+            brought,
+        })
+    }
+}
+
+/// Which of the records that the save links to are there, and whether they are in the trash.
+async fn linked(
+    write: &mut Write,
+    workspace: Uuid,
+    kinds: Kinds,
+    read: &[Read<'_>],
+) -> Result<HashMap<Uuid, bool>, Failure> {
+    let mut wanted: HashMap<&'static str, HashSet<Uuid>> = HashMap::new();
+    for one in read {
+        for (field, value) in one.values() {
+            let of = described(one.asked.kind.fields(), &field.name).map(|of| &of.is);
+            if let (Some(Type::Link { kind }), Some(id)) = (of, id_in(value)) {
+                wanted.entry(kind).or_default().insert(id);
+            }
+        }
+    }
+    let mut there = HashMap::new();
+    for (kind, ids) in wanted {
+        let ids: Vec<_> = ids.into_iter().collect();
+        let kind = find(kinds, kind).ok_or(Failure::Unavailable)?;
+        let loaded = kind.load(write.db(), workspace, &ids).await?.into_iter();
+        there.extend(loaded.map(|record| (record.id, record.trashed_at.is_some())));
+    }
+    Ok(there)
+}
+
+/// Which of the people that the save names are members.
+async fn members(
+    write: &mut Write,
+    workspace: Uuid,
+    read: &[Read<'_>],
+) -> Result<HashSet<Uuid>, Failure> {
+    let mut wanted = HashSet::new();
+    for one in read {
+        let people = one.values().filter(|(field, _)| {
+            let of = described(one.fields, &field.name);
+            of.is_some_and(|of| matches!(of.is, Type::Person))
+        });
+        wanted.extend(people.filter_map(|(_, value)| id_in(value)));
+    }
+    if wanted.is_empty() {
+        return Ok(wanted);
+    }
+    let there = sqlx::query_scalar!(
+        "SELECT account_id FROM memberships WHERE workspace_id = $1 AND account_id = ANY($2)",
+        workspace,
+        &wanted.into_iter().collect::<Vec<_>>(),
+    )
+    .fetch_all(write.db())
+    .await?;
+    Ok(there.into_iter().collect())
+}
+
+/// Hold everything that identifies somebody in this save, and say who has it.
+async fn holders(
+    write: &mut Write,
+    workspace: Uuid,
+    read: &[Read<'_>],
+    records: &HashMap<Uuid, Loaded>,
+) -> Result<HashMap<Identity, Option<(String, Uuid)>>, Failure> {
+    let (claims, free) = claim(write, workspace, read, records).await?;
+    let mut holders: HashMap<Identity, Option<(String, Uuid)>> =
+        claims.iter().map(|claim| (claim.clone(), None)).collect();
+    if free.len() == claims.len() {
+        return Ok(holders);
+    }
+    // Again a statement after the one that waited.
+    let taken = claims.into_iter().filter(|claim| !free.contains(claim));
+    for (identity, kind, id) in holding(write, workspace, taken).await? {
+        holders.insert(identity, Some((kind, id)));
+    }
+    Ok(holders)
+}
+
+/// Hold everything that the save adds or takes away and that identifies somebody. What was free is
+/// ours from here on, so somebody who wants the same waits. All of it is in one order for every
+/// save, or two of them wait for each other. Gives all, and those that were free.
+async fn claim(
+    write: &mut Write,
+    workspace: Uuid,
+    read: &[Read<'_>],
+    records: &HashMap<Uuid, Loaded>,
+) -> Result<(HashSet<Identity>, HashSet<Identity>), Failure> {
+    let mut claims = HashMap::new();
+    for one in read {
+        if let Some(id) = one.asked.id {
+            for claim in one.identities(records) {
+                claims.entry(claim).or_insert((one.asked.kind.name(), id));
+            }
+        }
+    }
+    // Two people who add the first two contacts of a company get one company.
+    for one in read.iter().filter_map(|one| one.brings.as_ref()) {
+        let claim = ("domain".to_owned(), one.domain.clone());
+        claims.entry(claim).or_insert((one.kind.name(), one.id));
+    }
+    if claims.is_empty() {
+        return Ok((HashSet::new(), HashSet::new()));
+    }
+    let (mut types, mut keys) = (Vec::new(), Vec::new());
+    let (mut kinds, mut ids) = (Vec::new(), Vec::new());
+    for ((of, key), (kind, id)) in &claims {
+        types.push(of.clone());
+        keys.push(key.clone());
+        kinds.push((*kind).to_owned());
+        ids.push(*id);
+    }
+    // An update that touches nothing still locks the row that is in the way.
+    let free = sqlx::query!(
+        r#"INSERT INTO identities (workspace_id, type, key, written, kind, record_id)
+        SELECT $1, c.type, c.key, c.key, c.kind, c.record_id
+        FROM unnest($2::text[], $3::text[], $4::text[], $5::uuid[])
+            AS c (type, key, kind, record_id)
+        ORDER BY c.type COLLATE "C", c.key COLLATE "C"
+        ON CONFLICT (workspace_id, type, key) WHERE NOT trashed DO UPDATE SET key = excluded.key WHERE false
+        RETURNING type, key"#,
+        workspace,
+        &types,
+        &keys,
+        &kinds,
+        &ids,
+    )
+    .fetch_all(write.db())
+    .await?;
+    let free = free.into_iter().map(|row| (row.r#type, row.key)).collect();
+    Ok((claims.into_keys().collect(), free))
+}
+
+/// Which record has each of these now, if any.
+pub(super) async fn holding(
+    write: &mut Write,
+    workspace: Uuid,
+    wanted: impl IntoIterator<Item = Identity>,
+) -> Result<Vec<(Identity, String, Uuid)>, Failure> {
+    let (types, keys): (Vec<_>, Vec<_>) = wanted.into_iter().unzip();
+    // One after the other by the index. As a plain join PostgreSQL can read all of a workspace.
+    let rows = sqlx::query!(
+        r#"SELECT asked.type AS "type!", asked.key AS "key!", i.kind, i.record_id
+        FROM unnest($2::text[], $3::text[]) AS asked (type, key)
+        CROSS JOIN LATERAL (SELECT kind, record_id FROM identities
+            WHERE workspace_id = $1 AND type = asked.type AND key = asked.key AND NOT trashed
+            LIMIT 1) i"#,
+        workspace,
+        &types,
+        &keys,
+    )
+    .fetch_all(write.db())
+    .await?;
+    let rows = rows.into_iter();
+    Ok(rows
+        .map(|row| ((row.r#type, row.key), row.kind, row.record_id))
+        .collect())
+}

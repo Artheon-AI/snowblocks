@@ -2,6 +2,12 @@
 
 For whoever reviews a change. Formatting, types and lint rules are checked by `just check` and need no comment here.
 
+## A file that comes apart
+
+- After a split each part has a name that says what it is, and can be read without the others. If the parts only hand the same state back and forth, it was one thing and stays whole.
+- A commit that splits or moves code changes nothing else, so that nobody has to look for a change among the moves. Whatever else needs repair is a commit of its own.
+- An exception from the length says why the file is one thing. That a split is work is no reason.
+
 ## Tests that fail for the right reason
 
 - A check that something did not happen waits until it could have happened. For late and lost answers use `nextRequest` in [support.mts](apps/web/test/support.mts), which waits until the page has handled the answer.

@@ -1,0 +1,188 @@
+//! What a save is asked for and what it answers, as the API shows it. Also why nothing was saved.
+use axum::Json;
+use axum::response::{IntoResponse, Response};
+use http::StatusCode;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use crate::platform::{Failure, WorkspaceContext};
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SaveRecords {
+    pub workspace: WorkspaceContext,
+    pub operation_id: String,
+    /// The agent that works in this terminal, as the command line recognises it. Only a terminal
+    /// says it, because the server knows every other agent by its access.
+    pub agent: Option<String>,
+    /// Each record once. All of them are saved, or none.
+    #[schema(min_items = 1, max_items = 500)]
+    pub records: Vec<SaveRecord>,
+}
+
+/// One record, with one of `add`, `edit` and `trash`.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SaveRecord {
+    /// Such as `contact`.
+    pub kind: String,
+    /// Which one to edit. For a new record it can be left out, or a client chooses a random UUID.
+    /// It is never used again.
+    pub id: Option<String>,
+    /// The fields of a new record. A field that it can have several of takes a list.
+    pub add: Option<Map<String, Value>>,
+    #[schema(min_items = 1)]
+    pub edit: Option<Vec<EditField>>,
+    /// `true` puts it in the trash. It keeps everything that it says, and others can have its
+    /// addresses. `false` brings it back, without those that somebody else has by then.
+    pub trash: Option<bool>,
+}
+
+/// Another value for one field. Of a field that a record has several of, such as `emails`, it is
+/// about one: without `saw` it is added, and without `want` it is removed.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EditField {
+    pub field: String,
+    /// What the field said when it was decided. None if it was empty.
+    pub saw: Option<Value>,
+    /// What it should say. None empties it.
+    pub want: Option<Value>,
+}
+
+/// What a save did, also when it is repeated.
+#[derive(Debug, PartialEq, Serialize, ToSchema)]
+#[schema(as = SavedRecords)]
+pub(crate) struct Saved {
+    /// None if every field already said what it should, so nothing changed.
+    pub(crate) revision: Option<i64>,
+    /// Names this revision in this history.
+    pub(crate) mark: Option<String>,
+    /// In the order in which they were sent.
+    pub(crate) records: Vec<SavedRecord>,
+    /// New records that those brought along, such as the company of a new contact.
+    pub(crate) also: Vec<SavedRecord>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
+pub(crate) struct SavedRecord {
+    pub(crate) kind: String,
+    #[schema(value_type = String)]
+    pub(crate) id: Uuid,
+    /// The version that this save left.
+    pub(crate) version: i64,
+    /// What was there before, for each field that changed. Empty for a new record. For one that came
+    /// back it is what it came back without.
+    pub(crate) replaced: Vec<Replaced>,
+    /// Who has the addresses now that it came back without.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) taken: Vec<Taken>,
+}
+
+/// An address that somebody else has now.
+#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
+#[schema(as = TakenValue)]
+pub(crate) struct Taken {
+    pub(crate) field: String,
+    pub(crate) value: Value,
+    /// None if they gave it away again since.
+    pub(crate) has: Option<Holder>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+#[schema(as = ReplacedField)]
+pub(crate) struct Replaced {
+    pub(crate) field: String,
+    pub(crate) before: Option<Value>,
+    pub(crate) after: Option<Value>,
+}
+
+/// Why nothing was saved.
+#[derive(Debug, PartialEq, Serialize, ToSchema)]
+#[serde(untagged)]
+pub(crate) enum Unsaved {
+    Refused(Refused),
+    Failed(Failure),
+}
+
+#[derive(Debug, PartialEq, Serialize, ToSchema)]
+#[schema(as = RecordsRefused)]
+pub(crate) struct Refused {
+    pub(super) error: RefusedBecause,
+    /// Everything that does not fit, in all records of the save.
+    pub(crate) problems: Vec<Problem>,
+}
+
+#[derive(Debug, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum RefusedBecause {
+    RecordsRefused,
+}
+
+#[derive(Debug, Default, PartialEq, Serialize, ToSchema)]
+#[schema(as = RecordProblem)]
+pub(crate) struct Problem {
+    /// The place of the record in the save, from 0.
+    pub(crate) at: usize,
+    pub(crate) kind: String,
+    /// None for a new record without an ID of its own.
+    pub(crate) id: Option<String>,
+    pub(crate) reason: Reason,
+    /// None if it is about the whole record.
+    pub(crate) field: Option<String>,
+    pub(crate) saw: Option<Value>,
+    pub(crate) want: Option<Value>,
+    /// What the field says now, if somebody changed it.
+    pub(crate) saved: Option<Value>,
+    /// The record that has this value.
+    pub(crate) has: Option<Holder>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = RecordProblemReason)]
+pub(crate) enum Reason {
+    /// The field cannot have this value, or this kind has no such field.
+    #[default]
+    Invalid,
+    /// The field no longer says what was seen.
+    Changed,
+    /// It identifies another record.
+    Taken,
+    /// This workspace has no such record. With a `field` it is the record or the member that the
+    /// field names.
+    Missing,
+    /// This ID was used before.
+    Used,
+    /// It is in the trash, where nothing changes it.
+    Trashed,
+    /// It is not in the trash, and only what is there can be erased.
+    NotTrashed,
+}
+
+/// Everyone in a workspace may read all of its records, so this gives nothing away.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = RecordName)]
+pub(crate) struct Holder {
+    pub(crate) kind: String,
+    #[schema(value_type = String)]
+    pub(crate) id: Uuid,
+    pub(crate) name: String,
+}
+
+impl From<Failure> for Unsaved {
+    fn from(failure: Failure) -> Self {
+        Self::Failed(failure)
+    }
+}
+
+impl IntoResponse for Unsaved {
+    fn into_response(self) -> Response {
+        match self {
+            Self::Refused(refused) => (StatusCode::CONFLICT, Json(refused)).into_response(),
+            Self::Failed(failure) => failure.into_response(),
+        }
+    }
+}

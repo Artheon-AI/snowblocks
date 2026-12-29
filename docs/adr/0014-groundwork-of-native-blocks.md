@@ -26,7 +26,11 @@ Contacts and companies are saved, listed and remembered as it says here. Every o
 
 **The timeline of a contact points to records.** Each block keeps the content, so a message or a meeting exists once and its own rules of access apply. Until the first block has something to point to, the timeline is the [history](0018-how-records-are-saved.md#one-history-for-all-blocks). It is told from the start as a mixed list in the order of time, where each entry says what it is. The timeline of a company has the entries of the contacts that are linked to it now too.
 
-**A block has its own folder and stays out of the others.** It has a part in Rust and a part for the web client, and a check stops it from reaching into the code of another block. What all blocks need to keep records, such as saving, history, lists and fields, is in a folder `records` that knows none of them. Its settings are saved for each workspace.
+**What belongs to one native block is in a folder `native_blocks`, and nothing else is.** This holds on the server, in the actions, in the command line and for the tests of a block, and as `features/native-blocks` in the web client. The name is long because both halves mean something else alone: a block is any app on the rail, and native is the desktop app. What all blocks need to keep records, such as saving, history, lists and fields, is in a folder `records` that knows none of them. The actions for records are [one group for all kinds](0010-one-table-of-actions.md). Migrations are one history for the whole server, because other blocks link to the tables of the CRM. The settings of a block are saved for each workspace.
+
+**A block uses the records and the CRM, and no other block.** On the server it may use what the CRM offers to others, and the CRM uses no block. In the web client no block imports another one, also not the CRM, and only the shell brings them together. That can change for the CRM once a block needs a part of its screens. Checks find each block by its folder, so a new one is covered without being named anywhere.
+
+**In Rust a block is a folder and not a crate of its own.** In December 2026, with 25,000 lines in the server, `cargo check` took 1.1 seconds after an edit, so a crate would save next to nothing. It would first need the platform, the records and a part of the accounts as crates below it. We look again when that check takes more than 5 seconds. To measure it, add a function to the end of `records/save.rs` and time `cargo check --locked -p snowblocks-server`, three times in a row on a machine that does nothing else. A block that uses only the platform, the records and the CRM can become a crate then.
 
 | Alternative | Why not |
 | --- | --- |
@@ -35,6 +39,7 @@ Contacts and companies are saved, listed and remembered as it says here. Every o
 | Two copies of a person that keep each other up to date | They come to differ, and nobody knows which one is right |
 | A table or a column for each field that a team adds | The database changes while people work, in every workspace differently |
 | Each block listens for the others by itself | Nobody can see in one place what a reply sets off |
+| Native blocks beside everything else in the code | With ten of them nobody sees what is a block and what is Snowblocks itself, and a check needs a list that somebody keeps by hand |
 
 ## Taking something back
 

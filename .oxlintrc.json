@@ -9,6 +9,7 @@
     "import/no-cycle": ["error", { "ignoreTypes": false }],
     "react/exhaustive-deps": "error",
     "react/rules-of-hooks": "error",
+    "snowblocks/file-length": "error",
     "typescript/await-thenable": "error",
     "typescript/no-floating-promises": "error",
     "typescript/no-misused-promises": "error"
@@ -17,7 +18,6 @@
     {
       "files": ["apps/web/src/**"],
       "rules": {
-        "max-lines": ["error", { "max": 500, "skipBlankLines": true, "skipComments": true }],
         "snowblocks/imports-go-down": "error",
         "snowblocks/read-refusals-in-one-place": "error"
       }

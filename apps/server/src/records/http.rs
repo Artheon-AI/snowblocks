@@ -8,7 +8,8 @@ use utoipa_axum::routes;
 
 use super::history::{self, History, ReadHistory};
 use super::kind::Kinds;
-use super::list::{self, Found, Hits, List, ListRecords, OnlyIds, ReadRecords};
+use super::list::{self, Hits, List, ListRecords, OnlyIds};
+use super::read::{self, Found, ReadRecords};
 use super::save::{self, EraseRecords, Erased, SaveRecords, Saved, UndoRecords, Undone, Unsaved};
 use super::shape::{self, DescribeFields, Described};
 use super::similar::{self, FindSimilar, Found as Similar};
@@ -283,7 +284,7 @@ async fn read_records(
         let (instance, mut input) = request::<ReadRecords>(database.id(), &headers, &body)?;
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
         input.workspace = input.workspace.at(&workspace_id)?;
-        let found = list::read(&database, kinds, &input, token).await?;
+        let found = read::read(&database, kinds, &input, token).await?;
         readable(&headers)?;
         Ok::<_, Failure>(Json(found))
     }

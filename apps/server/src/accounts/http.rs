@@ -1,4 +1,9 @@
-//! Setup, sign-in, sessions, the desktop app, terminals and passwords over HTTP.
+//! Setup, sign-in and sessions over HTTP, and who may ask for what about accounts. Everything
+//! else that somebody can ask is in `http/`.
+mod account;
+mod administration;
+mod clients;
+
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
@@ -6,23 +11,9 @@ use http::{HeaderMap, StatusCode, header};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use super::administrators::{ChangeAdministrator, set_administrator};
-use super::clients::{
-    self, ApproveClient, ClientAuthorization, ClientCode, ClientSession, ExchangeClientCode,
-};
-use super::names::{self, ChangeName};
-use super::passwords::{
-    self, AccountDetails, Accounts, CancelReset, ChangeEmail, ChangePassword, MadeReset, MakeReset,
-    OpenReset, ResetPassword, ResetPreview,
-};
 use super::sessions::{self, Revoke, Session, SignIn};
 use super::setup::{self, Claim, ClaimError, Readiness, Underneath};
-use super::terminals::{
-    self, AnswerTerminal, CollectTerminal, CollectedTerminal, OpenTerminal, StartTerminal,
-    StartedTerminal, TerminalPreview,
-};
 use crate::door::Door;
-use crate::origin::Site;
 use crate::platform::{
     AccountContext, Database, Failure, json_request, request, session_cookie, session_token,
 };
@@ -31,7 +22,7 @@ use crate::platform::{
 pub(crate) fn open_routes() -> OpenApiRouter<Database> {
     OpenApiRouter::new()
         .routes(routes!(get_readiness))
-        .routes(routes!(get_client_authorization))
+        .routes(routes!(clients::get_client_authorization))
 }
 
 /// Its refusals are of its own kind.
@@ -43,25 +34,25 @@ pub(crate) fn claim_routes() -> OpenApiRouter<Database> {
 pub(crate) fn credential_routes() -> OpenApiRouter<Database> {
     OpenApiRouter::new()
         .routes(routes!(sign_in))
-        .routes(routes!(approve_client))
-        .routes(routes!(exchange_client_code))
-        .routes(routes!(start_terminal_sign_in))
-        .routes(routes!(preview_terminal_sign_in))
-        .routes(routes!(answer_terminal_sign_in))
-        .routes(routes!(collect_terminal_session))
-        .routes(routes!(preview_reset))
-        .routes(routes!(reset_password))
+        .routes(routes!(clients::approve_client))
+        .routes(routes!(clients::exchange_client_code))
+        .routes(routes!(clients::start_terminal_sign_in))
+        .routes(routes!(clients::preview_terminal_sign_in))
+        .routes(routes!(clients::answer_terminal_sign_in))
+        .routes(routes!(clients::collect_terminal_session))
+        .routes(routes!(account::preview_reset))
+        .routes(routes!(account::reset_password))
 }
 
 /// All that asks for the password again: with what someone signs in, and who administers the
 /// instance.
 pub(crate) fn password_routes() -> OpenApiRouter<Database> {
     OpenApiRouter::new()
-        .routes(routes!(change_password))
-        .routes(routes!(make_reset_link))
-        .routes(routes!(change_email))
-        .routes(routes!(make_administrator))
-        .routes(routes!(remove_administrator))
+        .routes(routes!(account::change_password))
+        .routes(routes!(administration::make_reset_link))
+        .routes(routes!(account::change_email))
+        .routes(routes!(administration::make_administrator))
+        .routes(routes!(administration::remove_administrator))
 }
 
 /// What someone does with their own account, and an instance administrator with others.
@@ -69,10 +60,10 @@ pub(crate) fn routes() -> OpenApiRouter<Database> {
     OpenApiRouter::new()
         .routes(routes!(list_sessions))
         .routes(routes!(revoke_session))
-        .routes(routes!(get_account))
-        .routes(routes!(change_name))
-        .routes(routes!(list_accounts))
-        .routes(routes!(cancel_reset_link))
+        .routes(routes!(account::get_account))
+        .routes(routes!(account::change_name))
+        .routes(routes!(administration::list_accounts))
+        .routes(routes!(administration::cancel_reset_link))
 }
 
 impl IntoResponse for ClaimError {
@@ -308,580 +299,6 @@ async fn revoke_session(
             );
         }
         Ok::<_, Failure>(response)
-    }
-    .await;
-    ([(header::CACHE_CONTROL, "no-store")], result)
-}
-
-/// Shows where someone approves the sign-in of a desktop app.
-#[utoipa::path(
-    get,
-    path = "/api/client-authorization",
-    operation_id = "getClientAuthorization",
-    tag = "clients",
-    responses(
-        (status = 200, body = ClientAuthorization),
-        (status = 503, body = Failure)
-    )
-)]
-async fn get_client_authorization(
-    State(database): State<Database>,
-    axum::Extension(site): axum::Extension<Site>,
-) -> impl IntoResponse {
-    let result = async {
-        // Nobody can sign in while the database does not answer, so say so before they try.
-        drop(database.pool()?.acquire().await?);
-        Ok::<_, Failure>(Json(ClientAuthorization {
-            instance_id: database.id().ok_or(Failure::Unavailable)?.to_owned(),
-            authorize_url: format!("{}/authorize", site.web),
-        }))
-    }
-    .await;
-    ([(header::CACHE_CONTROL, "no-store")], result)
-}
-
-/// Lets a desktop app sign in as the person.
-#[utoipa::path(
-    post,
-    path = "/api/client-authorization/approve",
-    operation_id = "approveClient",
-    tag = "clients",
-    request_body = ApproveClient,
-    responses(
-        (status = 200, body = ClientCode),
-        (status = 400, body = Failure),
-        (status = 401, body = Failure),
-        (status = 403, description = "Only a browser session may approve a client.", body = Failure),
-        (status = 503, body = Failure)
-    )
-)]
-async fn approve_client(
-    State(database): State<Database>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> impl IntoResponse {
-    let result = async {
-        let (instance, input) = request(database.id(), &headers, &body)?;
-        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
-        clients::approve(&database, input, token).await.map(Json)
-    }
-    .await;
-    ([(header::CACHE_CONTROL, "no-store")], result)
-}
-
-/// Browsers always identify themselves like this. Keep the credential out of pages.
-fn not_from_a_page(headers: &HeaderMap) -> Result<(), Failure> {
-    if headers.contains_key(header::ORIGIN) || headers.contains_key("sec-fetch-site") {
-        Err(Failure::InvalidRequest)
-    } else {
-        Ok(())
-    }
-}
-
-/// Gives a desktop app its own session for the code of an approval.
-#[utoipa::path(
-    post,
-    path = "/api/client-authorization/exchange",
-    operation_id = "exchangeClientCode",
-    tag = "clients",
-    request_body = ExchangeClientCode,
-    responses(
-        (status = 200, description = "Session for the native client that started the request.", body = ClientSession),
-        (status = 400, body = Failure),
-        (status = 403, description = "The code is spent or was not issued to this client. Repeating a proven code also ends its session.", body = Failure),
-        (status = 503, body = Failure)
-    )
-)]
-async fn exchange_client_code(
-    State(database): State<Database>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> impl IntoResponse {
-    let result = async {
-        not_from_a_page(&headers)?;
-        let (_, input) = request(database.id(), &headers, &body)?;
-        clients::exchange(&database, input, &device(&headers))
-            .await
-            .map(Json)
-    }
-    .await;
-    ([(header::CACHE_CONTROL, "no-store")], result)
-}
-
-/// Asks for a sign-in of a terminal, which shows the link and the code to a person.
-#[utoipa::path(
-    post,
-    path = "/api/terminal-sign-in/start",
-    operation_id = "startTerminalSignIn",
-    tag = "clients",
-    request_body = StartTerminal,
-    responses(
-        (status = 200, description = "Nobody is signed in by this. Someone has to allow it in a browser.", body = StartedTerminal),
-        (status = 400, body = Failure),
-        (status = 403, description = "Another instance, or a request with a session.", body = Failure),
-        (status = 422, body = Failure),
-        (status = 429, body = Failure),
-        (status = 503, body = Failure)
-    )
-)]
-async fn start_terminal_sign_in(
-    State(database): State<Database>,
-    axum::Extension(site): axum::Extension<Site>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> impl IntoResponse {
-    let result = async {
-        not_from_a_page(&headers)?;
-        let (_, input) = request(database.id(), &headers, &body)?;
-        terminals::start(&database, input, &site.web)
-            .await
-            .map(Json)
-    }
-    .await;
-    ([(header::CACHE_CONTROL, "no-store")], result)
-}
-
-/// Shows which terminal asks to sign in as the person. Changes nothing.
-#[utoipa::path(
-    post,
-    path = "/api/terminal-sign-in/preview",
-    operation_id = "previewTerminalSignIn",
-    tag = "clients",
-    request_body = OpenTerminal,
-    responses(
-        (status = 200, body = TerminalPreview),
-        (status = 400, body = Failure),
-        (status = 401, body = Failure),
-        (status = 403, description = "Not available to a native client.", body = Failure),
-        (status = 404, body = Failure),
-        (status = 410, body = Failure),
-        (status = 429, body = Failure),
-        (status = 503, body = Failure)
-    )
-)]
-async fn preview_terminal_sign_in(
-    State(database): State<Database>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> impl IntoResponse {
-    let result = async {
-        let (instance, input) = request(database.id(), &headers, &body)?;
-        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
-        terminals::preview(&database, &input, token).await.map(Json)
-    }
-    .await;
-    ([(header::CACHE_CONTROL, "no-store")], result)
-}
-
-/// Lets a terminal sign in as the person, or refuses it.
-#[utoipa::path(
-    post,
-    path = "/api/terminal-sign-in/answer",
-    operation_id = "answerTerminalSignIn",
-    tag = "clients",
-    request_body = AnswerTerminal,
-    responses(
-        (status = 204, description = "Allowed or refused, now or by the same answer before."),
-        (status = 400, body = Failure),
-        (status = 401, body = Failure),
-        (status = 403, description = "Only a browser session may allow a terminal.", body = Failure),
-        (status = 404, body = Failure),
-        (status = 410, body = Failure),
-        (status = 429, body = Failure),
-        (status = 503, body = Failure)
-    )
-)]
-async fn answer_terminal_sign_in(
-    State(database): State<Database>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> impl IntoResponse {
-    let result = async {
-        let (instance, input) = request(database.id(), &headers, &body)?;
-        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
-        terminals::answer(&database, input, token).await?;
-        Ok::<_, Failure>(StatusCode::NO_CONTENT)
-    }
-    .await;
-    ([(header::CACHE_CONTROL, "no-store")], result)
-}
-
-/// Gives a terminal its own session for its secret, once someone allowed it.
-#[utoipa::path(
-    post,
-    path = "/api/terminal-sign-in/collect",
-    operation_id = "collectTerminalSession",
-    tag = "clients",
-    request_body = CollectTerminal,
-    responses(
-        (status = 200, body = CollectedTerminal),
-        (status = 400, body = Failure),
-        (status = 403, description = "Another instance, or a request with a session.", body = Failure),
-        (status = 404, body = Failure),
-        (status = 410, description = "It gives no session. Collecting a second time also ends the first one.", body = Failure),
-        (status = 429, body = Failure),
-        (status = 503, body = Failure)
-    )
-)]
-async fn collect_terminal_session(
-    State(database): State<Database>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> impl IntoResponse {
-    let result = async {
-        not_from_a_page(&headers)?;
-        let (_, input) = request(database.id(), &headers, &body)?;
-        terminals::collect(&database, input).await.map(Json)
-    }
-    .await;
-    ([(header::CACHE_CONTROL, "no-store")], result)
-}
-
-/// Shows the person's email address and the recent changes to their account.
-#[utoipa::path(
-    post,
-    path = "/api/account",
-    operation_id = "getAccount",
-    tag = "accounts",
-    request_body = AccountContext,
-    responses(
-        (status = 200, body = AccountDetails),
-        (status = 400, body = Failure),
-        (status = 401, body = Failure),
-        (status = 503, body = Failure)
-    )
-)]
-async fn get_account(
-    State(database): State<Database>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> impl IntoResponse {
-    let result = async {
-        let (instance, input) = request(database.id(), &headers, &body)?;
-        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
-        let input: AccountContext = input;
-        passwords::details(&database, &input, token).await.map(Json)
-    }
-    .await;
-    ([(header::CACHE_CONTROL, "no-store")], result)
-}
-
-/// Changes the person's password and signs them out everywhere else.
-#[utoipa::path(
-    post,
-    path = "/api/account/password",
-    operation_id = "changePassword",
-    tag = "accounts",
-    request_body = ChangePassword,
-    responses(
-        (status = 204, description = "Changed. Every other session of the account ended."),
-        (status = 400, body = Failure),
-        (status = 401, body = Failure),
-        (status = 409, body = Failure),
-        (status = 422, description = "The current password is wrong, or the new one is not allowed.", body = Failure),
-        (status = 429, body = Failure),
-        (status = 503, body = Failure)
-    )
-)]
-async fn change_password(
-    State(database): State<Database>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> impl IntoResponse {
-    let result = async {
-        let (instance, input) = request(database.id(), &headers, &body)?;
-        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
-        passwords::change(&database, input, token).await?;
-        Ok::<_, Failure>(StatusCode::NO_CONTENT)
-    }
-    .await;
-    ([(header::CACHE_CONTROL, "no-store")], result)
-}
-
-/// Changes the email address the person signs in with.
-#[utoipa::path(
-    post,
-    path = "/api/account/email",
-    operation_id = "changeEmail",
-    tag = "accounts",
-    request_body = ChangeEmail,
-    responses(
-        (status = 204, description = "The new address signs in, and the one before does not."),
-        (status = 400, body = Failure),
-        (status = 401, body = Failure),
-        (status = 409, description = "Another account has this address, or the one to replace is not in place any more.", body = Failure),
-        (status = 422, description = "The password is wrong, or this is no address.", body = Failure),
-        (status = 429, body = Failure),
-        (status = 503, body = Failure)
-    )
-)]
-async fn change_email(
-    State(database): State<Database>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> impl IntoResponse {
-    let result = async {
-        let (instance, input) = request(database.id(), &headers, &body)?;
-        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
-        passwords::change_email(&database, input, token).await?;
-        Ok::<_, Failure>(StatusCode::NO_CONTENT)
-    }
-    .await;
-    ([(header::CACHE_CONTROL, "no-store")], result)
-}
-
-/// Changes what the person is called, for everyone who sees them.
-#[utoipa::path(
-    post,
-    path = "/api/account/name",
-    operation_id = "changeName",
-    tag = "accounts",
-    request_body = ChangeName,
-    responses(
-        (status = 204, description = "Everyone sees the new name. The username is as before."),
-        (status = 400, body = Failure),
-        (status = 401, body = Failure),
-        (status = 409, description = "The name to replace is not in place any more.", body = Failure),
-        (status = 422, description = "It is empty, longer than 100 characters, or has characters that a name cannot have.", body = Failure),
-        (status = 503, body = Failure)
-    )
-)]
-async fn change_name(
-    State(database): State<Database>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> impl IntoResponse {
-    let result = async {
-        let (instance, input) = request(database.id(), &headers, &body)?;
-        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
-        names::change_name(&database, &input, token).await?;
-        Ok::<_, Failure>(StatusCode::NO_CONTENT)
-    }
-    .await;
-    ([(header::CACHE_CONTROL, "no-store")], result)
-}
-
-/// Lists every account of the instance, for an instance administrator.
-#[utoipa::path(
-    post,
-    path = "/api/accounts",
-    operation_id = "listAccounts",
-    tag = "accounts",
-    request_body = AccountContext,
-    responses(
-        (status = 200, body = Accounts),
-        (status = 400, body = Failure),
-        (status = 401, body = Failure),
-        (status = 403, description = "Only for an instance administrator.", body = Failure),
-        (status = 503, body = Failure)
-    )
-)]
-async fn list_accounts(
-    State(database): State<Database>,
-    axum::Extension(site): axum::Extension<Site>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> impl IntoResponse {
-    let result = async {
-        let (instance, input) = request(database.id(), &headers, &body)?;
-        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
-        let input: AccountContext = input;
-        let address = format!("{}/reset", site.shared);
-        passwords::list(&database, &input, token, address)
-            .await
-            .map(Json)
-    }
-    .await;
-    ([(header::CACHE_CONTROL, "no-store")], result)
-}
-
-/// Makes a link that sets a new password for someone, for an instance administrator.
-#[utoipa::path(
-    post,
-    path = "/api/accounts/reset",
-    operation_id = "makeResetLink",
-    tag = "accounts",
-    request_body = MakeReset,
-    responses(
-        (status = 200, description = "The link works, and earlier ones do not.", body = MadeReset),
-        (status = 400, body = Failure),
-        (status = 401, body = Failure),
-        (status = 403, description = "Only for an instance administrator, and not for themselves.", body = Failure),
-        (status = 409, body = Failure),
-        (status = 422, body = Failure),
-        (status = 429, body = Failure),
-        (status = 503, body = Failure)
-    )
-)]
-async fn make_reset_link(
-    State(database): State<Database>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> impl IntoResponse {
-    let result = async {
-        let (instance, input) = request(database.id(), &headers, &body)?;
-        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
-        passwords::make_link(&database, input, token)
-            .await
-            .map(Json)
-    }
-    .await;
-    ([(header::CACHE_CONTROL, "no-store")], result)
-}
-
-/// Stops the link that an instance administrator made for someone's new password.
-#[utoipa::path(
-    post,
-    path = "/api/accounts/reset/cancel",
-    operation_id = "cancelResetLink",
-    tag = "accounts",
-    request_body = CancelReset,
-    responses(
-        (status = 204, description = "No link that an administrator made works."),
-        (status = 400, body = Failure),
-        (status = 401, body = Failure),
-        (status = 403, description = "Only for an instance administrator.", body = Failure),
-        (status = 503, body = Failure)
-    )
-)]
-async fn cancel_reset_link(
-    State(database): State<Database>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> impl IntoResponse {
-    let result = async {
-        let (instance, input) = request(database.id(), &headers, &body)?;
-        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
-        passwords::cancel_link(&database, &input, token).await?;
-        Ok::<_, Failure>(StatusCode::NO_CONTENT)
-    }
-    .await;
-    ([(header::CACHE_CONTROL, "no-store")], result)
-}
-
-/// Makes someone an instance administrator, who then has the same powers as the others.
-#[utoipa::path(
-    post,
-    path = "/api/accounts/administrators",
-    operation_id = "makeAdministrator",
-    tag = "accounts",
-    request_body = ChangeAdministrator,
-    responses(
-        (status = 204, description = "They are an administrator, now or since before. It gives access to no workspace."),
-        (status = 400, body = Failure),
-        (status = 401, body = Failure),
-        (status = 403, description = "Only for an instance administrator.", body = Failure),
-        (status = 409, body = Failure),
-        (status = 422, body = Failure),
-        (status = 429, body = Failure),
-        (status = 503, body = Failure)
-    )
-)]
-async fn make_administrator(
-    State(database): State<Database>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> impl IntoResponse {
-    let result = async {
-        let (instance, input) = request(database.id(), &headers, &body)?;
-        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
-        set_administrator(&database, input, token, true).await?;
-        Ok::<_, Failure>(StatusCode::NO_CONTENT)
-    }
-    .await;
-    ([(header::CACHE_CONTROL, "no-store")], result)
-}
-
-/// Ends that someone administers the instance, also the person who asks.
-#[utoipa::path(
-    post,
-    path = "/api/accounts/administrators/remove",
-    operation_id = "removeAdministrator",
-    tag = "accounts",
-    request_body = ChangeAdministrator,
-    responses(
-        (status = 204, description = "They are no administrator, now or since before, and links that they made do not work."),
-        (status = 400, body = Failure),
-        (status = 401, body = Failure),
-        (status = 403, description = "Only for an instance administrator.", body = Failure),
-        (status = 409, description = "The last administrator stays, or the password of whoever asks changed.", body = Failure),
-        (status = 422, body = Failure),
-        (status = 429, body = Failure),
-        (status = 503, body = Failure)
-    )
-)]
-async fn remove_administrator(
-    State(database): State<Database>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> impl IntoResponse {
-    let result = async {
-        let (instance, input) = request(database.id(), &headers, &body)?;
-        let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
-        set_administrator(&database, input, token, false).await?;
-        Ok::<_, Failure>(StatusCode::NO_CONTENT)
-    }
-    .await;
-    ([(header::CACHE_CONTROL, "no-store")], result)
-}
-
-/// Shows whose password a link sets and until when it works.
-#[utoipa::path(
-    post,
-    path = "/api/password/link",
-    operation_id = "previewReset",
-    tag = "accounts",
-    request_body = OpenReset,
-    responses(
-        (status = 200, body = ResetPreview),
-        (status = 400, body = Failure),
-        (status = 403, description = "Not available to a native client.", body = Failure),
-        (status = 404, body = Failure),
-        (status = 410, body = Failure),
-        (status = 429, body = Failure),
-        (status = 503, body = Failure)
-    )
-)]
-async fn preview_reset(
-    State(database): State<Database>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> impl IntoResponse {
-    let result = async {
-        let (_, input) = request(database.id(), &headers, &body)?;
-        passwords::preview(&database, &input).await.map(Json)
-    }
-    .await;
-    ([(header::CACHE_CONTROL, "no-store")], result)
-}
-
-/// Sets a new password with a link and signs that person out everywhere.
-#[utoipa::path(
-    post,
-    path = "/api/password/reset",
-    operation_id = "resetPassword",
-    tag = "accounts",
-    request_body = ResetPassword,
-    responses(
-        (status = 204, description = "Set. Every session of the account ended, and none began."),
-        (status = 400, body = Failure),
-        (status = 403, description = "Not available to a native client.", body = Failure),
-        (status = 404, body = Failure),
-        (status = 410, body = Failure),
-        (status = 422, body = Failure),
-        (status = 429, body = Failure),
-        (status = 503, body = Failure)
-    )
-)]
-async fn reset_password(
-    State(database): State<Database>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> impl IntoResponse {
-    let result = async {
-        let (_, input) = request(database.id(), &headers, &body)?;
-        passwords::reset(&database, input).await?;
-        Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
     .await;
     ([(header::CACHE_CONTROL, "no-store")], result)

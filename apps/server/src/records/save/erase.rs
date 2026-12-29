@@ -11,10 +11,11 @@ use tokio::time::sleep;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::{
-    Actor, By, Done, Happens, MOST, Problem, Reason, Refused, RefusedBecause, Unsaved, difference,
-    record,
-};
+use super::decide::difference;
+use super::enter::By;
+use super::read::new_id;
+use super::request::{Problem, Reason, Refused, RefusedBecause, Unsaved};
+use super::{Actor, Done, Happens, MOST, record};
 use crate::platform::{
     Database, Failure, Role, WorkspaceContext, Write, digest, id, valid_operation,
 };
@@ -343,7 +344,7 @@ async fn erase_due(
     due: &[(Uuid, Uuid, String)],
 ) -> Result<(), Failure> {
     let mut write = Write::in_line(db, &format!("records/{workspace}")).await?;
-    let operation = super::new_id().ok_or(Failure::Unavailable)?.to_string();
+    let operation = new_id().ok_or(Failure::Unavailable)?.to_string();
     let actor = By::Server { workspace }
         .enter(&mut write, &operation)
         .await?;

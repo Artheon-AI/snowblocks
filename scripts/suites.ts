@@ -23,6 +23,7 @@ export const suites: Record<string, Suite> = {
   "lint-web-early": { unused: /\(no-unused-vars\)/ },
   "test-web": {},
   "check-sql": {},
+  "check-rust": {},
   "check-catalog": {},
   "check-ci": {},
   "fmt-rust-check": {},
@@ -69,8 +70,9 @@ export const suites: Record<string, Suite> = {
 /** What `just check` always runs, beside the journeys that begin with sign-in. */
 export const always = [
   ...["check-locked", "build-rust", "web-build", "typecheck", "lint-web-early", "test-web"],
-  ...["check-sql", "check-catalog", "check-ci", "fmt-rust-check", "fmt-web-check", "check-queries"],
-  ...["test-rust-nextest", "test-database", "lint-rust-early", "check-api", "test-api-client"],
+  ...["check-sql", "check-rust", "check-catalog", "check-ci", "fmt-rust-check", "fmt-web-check"],
+  ...["check-queries", "test-rust-nextest", "test-database", "lint-rust-early", "check-api"],
+  "test-api-client",
 ];
 /** What `just test-all` runs beside the journeys. It refuses unused code. */
 export const all = [
@@ -100,7 +102,7 @@ export const more: [what: string, where: RegExp, run: string][] = [
   ],
   [
     "How data is kept in sync",
-    /^apps\/web\/src\/sync\/|^apps\/server\/src\/platform\/(turn|live)|^apps\/web\/test\/converge\.mts/,
+    /^apps\/web\/src\/sync\/|^apps\/server\/src\/platform\/(turn|live)|^apps\/web\/test\/(converge[./]|saved\.mts)/,
     "converge-browser",
   ],
   [

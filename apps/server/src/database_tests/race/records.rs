@@ -1,13 +1,13 @@
 //! The same for records, which many save at once instead of taking turns.
 //!
-//! After a change to `src/records/save.rs`, take away what it changed and watch this fail: the
-//! locks on the session, the membership, the records and the operation, the statement that looks
-//! again after the wait, the comparison with what was seen, the order of the addresses, and that
-//! companies are locked before contacts.
+//! After a change to `src/records/save.rs` or a step in `save/`, take away what it changed and
+//! watch this fail: the locks on the session, the membership, the records and the operation, the
+//! statement that looks again after the wait, the comparison with what was seen, the order of the
+//! addresses, and that companies are locked before contacts.
 use uuid::Uuid;
 
 use super::*;
-use crate::crm::KINDS;
+use crate::native_blocks::crm::KINDS;
 use crate::records::{SaveRecords, Saved, Unsaved, save};
 
 /// Everybody writes to these few contacts and companies, and wants these few addresses for them.

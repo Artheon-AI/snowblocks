@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { kinds } from "@/features/crm/kinds";
+import { kinds } from "@/features/native-blocks/crm/kinds";
 import { useRowsHeld } from "@/features/records/table/use-rows-held";
 import { RecordsProvider, useSource, type Opening } from "@/features/records/source";
 import { RecordTable } from "@/features/records/table/record-table";

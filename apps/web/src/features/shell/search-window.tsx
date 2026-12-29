@@ -1,230 +1,29 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Input } from "@base-ui/react/input";
-import {
-  Building2,
-  ContactRound,
-  Link2,
-  PanelRight,
-  Plus,
-  Search,
-  Server,
-  UsersRound,
-  type LucideIcon,
-} from "lucide-react";
-import {
-  useLayoutEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type MouseEvent,
-  type ReactNode,
-} from "react";
+import { PanelRight, Search } from "lucide-react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 
 import { Keys } from "@/components/keys";
 import { Button } from "@/components/ui/button";
 import { Close, Window } from "@/components/window";
-import { BlockMark } from "@/features/blocks/block-mark";
-import { hostOf, progressNames } from "@/features/blocks/catalog";
-import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
-import { goElsewhere, useElsewhere } from "@/features/connections/elsewhere";
-import { recordKinds } from "@/features/crm/kinds";
-import type { Navigation } from "@/features/tabs/use-navigation";
-import type { Switcher } from "@/features/workspace/workspace-switcher";
-import { inText, useDesktop, useInstanceHost } from "@/lib/desktop";
-import { blockPlace, type Place } from "@/lib/place";
-import { addTitle, managesTeam } from "@/lib/roles";
-import type { Shown } from "@/sync/edits";
-import { CrmIcon, placeLook } from "./place-look";
-import { crm, help, places } from "./places";
-import { scopes, type Scope } from "./settings-window";
+import { useResults, type Sources } from "./results";
 
-type Result = {
-  id: string;
-  title: string;
-  /** What tells it apart from another result with the same title. */
-  note?: string;
-  /** What kind of thing it is. */
-  kind: string;
-  description: ReactNode;
-  icon: ReactNode;
-  run: (newTab: boolean) => void;
-  place?: Place;
-};
 export function SearchWindow({
-  recent,
-  list,
-  switcher,
-  settings,
-  pick,
-  searchContacts,
-  add,
   finalFocus,
-}: {
-  recent: Navigation["recent"];
-  list: WorkspaceBlocks;
-  switcher: Switcher;
-  settings: (scope: Scope) => void;
-  pick: Navigation["go"];
-  /** Opens the table of contacts with this search. */
-  searchContacts: (text: string, newTab: boolean) => void;
-  /** Missing for people who cannot add blocks. */
-  add: () => void;
+  ...sources
+}: Sources & {
   finalFocus: () => HTMLElement | false | null;
 }) {
+  const { list, switcher } = sources;
   const [preview, setPreview] = useState(true);
   const [query, setQuery] = useState("");
   /** The highlighted result: the first one at hand until the person moves. */
   const [chosen, choose] = useState<string>();
-  const desktop = useDesktop();
-  const elsewhere = useElsewhere();
-  const instanceHost = useInstanceHost();
   const input = useRef<HTMLInputElement>(null);
   const options = useRef<HTMLDivElement>(null);
   const { current } = switcher;
-  const command = (
-    title: string,
-    description: string,
-    Icon: LucideIcon | typeof CrmIcon,
-    run: () => void,
-  ) => ({
-    id: title.replaceAll(" ", "-"),
-    title,
-    description,
-    kind: "Command",
-    icon: <Icon aria-hidden />,
-    run,
-  });
-  const go = (place: Place) => ({
-    id: place,
-    place,
-    run: (newTab: boolean) => pick(place, newTab),
-  });
-  const items: Result[] = [
-    ...(list.blocks ?? []).map((block) => ({
-      ...go(blockPlace(block.block_id)),
-      title: block.name,
-      note: hostOf(block) + (block.personal ? ", personal" : ""),
-      kind: block.progress ? progressNames[block.progress] : "Block",
-      description: <BlockPreview block={block} />,
-      icon: <BlockMark block={block} />,
-    })),
-    ...(
-      [
-        "home",
-        ...(managesTeam(current.role) ? (["start"] as const) : []),
-        ...[...crm.pages, ...crm.below, ...help.pages],
-      ] as const
-    ).map((place) => ({
-      ...go(place),
-      ...placeLook(place, undefined, new Map()),
-      kind: "Page",
-      description: places[place].description,
-    })),
-    ...switcher.workspaces
-      .filter((w) => w.workspace_id !== current.workspace_id)
-      .map((w) => ({
-        id: w.workspace_id,
-        title: w.name,
-        ...(elsewhere.list.some((e) => e.known?.workspaces.some((o) => o.name === w.name)) && {
-          note: instanceHost,
-        }),
-        kind: "Workspace",
-        description: "Switch to this workspace",
-        icon: <Building2 aria-hidden />,
-        run: () => switcher.enter(w),
-      })),
-    ...elsewhere.list.flatMap(({ connection, host, known, state }) =>
-      known
-        ? known.workspaces.map((w) => ({
-            id: connection.id + w.workspace_id,
-            title: w.name,
-            note: host,
-            kind: "Workspace",
-            description:
-              state === "offline"
-                ? "Can’t be reached now"
-                : `Switch to this workspace at ${inText(host)}`,
-            icon: <Building2 aria-hidden />,
-            run: () => goElsewhere(desktop!, connection, known.actor, w),
-          }))
-        : [
-            {
-              id: connection.id,
-              title: host,
-              kind: "Connection",
-              description: "Open this Snowblocks",
-              icon: <Server aria-hidden />,
-              run: () => desktop!.open(connection),
-            },
-          ],
-    ),
-    ...(list.blocks ? [command(addTitle(current.role), "Put apps on the rail", Plus, add)] : []),
-    ...(["You", "Workspace", "CRM", "Snowblocks instance"] as const).map((scope) =>
-      command(
-        scope === "You" ? "Personal settings" : scope + " settings",
-        scope === "You"
-          ? "Theme, password and active sessions"
-          : scope === "Workspace"
-            ? "Name, time zone and your role"
-            : scope === "CRM"
-              ? "Currency, and what a new contact creates"
-              : switcher.canCreate
-                ? "Address, accounts and new workspaces"
-                : "Address and your account",
-        scopes[scope],
-        () => settings(scope),
-      ),
-    ),
-    command(
-      "Team settings",
-      managesTeam(current.role)
-        ? "Members, their roles and invitations"
-        : "Members and their roles",
-      UsersRound,
-      () => settings("Workspace"),
-    ),
-    command("Join a workspace", "Use an invitation link you were sent", Link2, switcher.join),
-    ...(switcher.canCreate
-      ? [command("New workspace", "Start another workspace here", Plus, switcher.create)]
-      : []),
-    ...(desktop
-      ? [command("Connections", "Every Snowblocks this app knows", Server, desktop.manage)]
-      : []),
-  ];
-  const term = query.trim().toLowerCase();
-  const has = (text: ReactNode) => typeof text === "string" && text.toLowerCase().includes(term);
-  const visited = term
-    ? []
-    : recent.flatMap((place) => items.find((item) => item.place === place) ?? []);
-  const others = items
-    .filter(
-      (item) => !visited.includes(item) && [item.title, item.note, item.description].some(has),
-    )
-    .sort((a, b) => Number(has(b.title)) - Number(has(a.title)));
   const { failed, checking } = list;
-  // Only contacts are not in here, so they are where to go on.
-  const isNothing = !visited.length && !others.length && (!!list.blocks || failed);
-  const further: Result[] = isNothing
-    ? [
-        {
-          ...command(
-            `Search contacts for “${query.trim()}”`,
-            "By name, address, phone or company",
-            ContactRound,
-            () => {},
-          ),
-          id: "search-contacts",
-          place: recordKinds.contact.page,
-          run: (newTab) => searchContacts(query.trim(), newTab),
-        },
-      ]
-    : [];
-  const results = [...visited, ...others, ...further];
-  const groups = [
-    { label: "Recent", items: visited },
-    { label: visited.length ? "Everything else" : undefined, items: others },
-    { label: undefined, items: further },
-  ];
+  const { groups, results, isNothing } = useResults(query, sources);
   // When the highlighted result goes away, Enter must not open another one in its place.
   if (chosen === undefined && results[0]) choose(results[0].id);
   const selected = results.find((result) => result.id === chosen);
@@ -402,15 +201,5 @@ export function SearchWindow({
         )}
       </div>
     </Window>
-  );
-}
-/** Where a block leads, without going there. */
-function BlockPreview({ block }: { block: Shown }) {
-  return (
-    <>
-      <p className="font-mono text-xs wrap-anywhere">{block.destination}</p>
-      {block.progress && <p className="text-xs">{progressNames[block.progress]}</p>}
-      <p className="text-xs text-pretty">Shows its page here. You open the app from there.</p>
-    </>
   );
 }

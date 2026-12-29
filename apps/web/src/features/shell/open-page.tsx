@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import type { useAddresses } from "@/features/address/queries";
 import { BlockPage } from "@/features/blocks/block-page";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
-import { CrmPage } from "@/features/crm/crm-page";
+import { CrmPage } from "@/features/native-blocks/crm/crm-page";
 import type { Arrange } from "@/features/rail/arrange";
 import type { Views } from "@/features/records/table/views";
 import type { Navigation } from "@/features/tabs/use-navigation";

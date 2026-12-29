@@ -2,13 +2,13 @@ import { expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { kinds } from "@/features/crm/kinds";
+import { kinds } from "@/features/native-blocks/crm/kinds";
 import { Activity } from "@/features/records/activity";
 import { FieldLine } from "@/features/records/field-line";
 import { createRecords } from "@/sync/records/records";
 import type { About, Change, Field, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
-import { InCrm } from "./in-crm";
+import { InCrm } from "./native-blocks/crm/in-crm";
 
 const about = (field: string, name: string) => ({
   ...{ field, name, needed: false, made: false },

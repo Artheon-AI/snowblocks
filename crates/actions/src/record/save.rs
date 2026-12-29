@@ -1,0 +1,125 @@
+//! Sends changes to the API, and says with names what is in the way when it refuses them.
+use std::collections::HashSet;
+
+use serde_json::{Value, json};
+
+use super::changes::PART;
+use super::names::{Names, all};
+use super::read;
+use crate::outcome::Outcome;
+use crate::text;
+use crate::work::{Place, Work};
+
+pub(super) async fn save(
+    work: &mut Work<'_>,
+    place: &Place,
+    names: &mut Names<'_>,
+    records: Vec<Value>,
+) -> Result<Value, Outcome> {
+    let input = json!({ "workspace": place.context, "records": records });
+    save_with(work, place, names, "saveRecords", input).await
+}
+
+/// Run this operation, and say what is in the way if it is refused.
+pub(super) async fn save_with(
+    work: &mut Work<'_>,
+    place: &Place,
+    names: &mut Names<'_>,
+    operation: &str,
+    input: Value,
+) -> Result<Value, Outcome> {
+    match work.call(operation, input).await {
+        Ok(saved) => Ok(saved),
+        Err(Outcome::Refused {
+            reason,
+            status,
+            message,
+            next,
+            mut more,
+        }) => {
+            let problems = more.remove("problems").unwrap_or_default();
+            // Whoever changed it may have named somebody that nobody here knows by name.
+            let changed = all(&problems)
+                .iter()
+                .filter(|one| one["reason"] == "changed");
+            let changed: HashSet<_> = changed.map(|one| &one["id"]).collect();
+            let changed: Vec<_> = changed.into_iter().take(PART).collect();
+            if !changed.is_empty() {
+                names.learn(&read(work, place, &changed, None).await.unwrap_or_default());
+            }
+            let said = said_about(names, &problems[0]);
+            let said = said.map(|(message, next)| (message.to_owned(), work.said(next)));
+            let (message, next) = said.unwrap_or((message, next));
+            if !problems.is_null() {
+                more.insert("problems".to_owned(), with_names(names, &problems));
+            }
+            Err(Outcome::Refused {
+                reason,
+                status,
+                message,
+                next,
+                more,
+            })
+        }
+        Err(other) => Err(other),
+    }
+}
+
+/// The problems with names in place of the IDs.
+fn with_names(names: &Names<'_>, problems: &Value) -> Value {
+    let translated = |one: &Value| {
+        let mut said = one.clone();
+        for part in ["saw", "want", "saved"] {
+            said[part] = names.said(text(&one["kind"]), text(&one["field"]), &one[part]);
+        }
+        said
+    };
+    all(problems).iter().map(translated).collect()
+}
+
+/// Say what is in the way. The first problem says it best, and all of them are in the answer.
+fn said_about(names: &Names<'_>, problem: &Value) -> Option<(&'static str, &'static str)> {
+    let field = names.field(text(&problem["kind"]), text(&problem["field"]));
+    let is = field.map_or("", |field| text(&field["type"]));
+    Some(match (text(&problem["reason"]), is) {
+        ("changed", _) => (
+            "Someone changed this meanwhile, so nothing was saved.",
+            "The answer has both values. Look at the record again with {record show}, then decide.",
+        ),
+        ("taken", _) => (
+            "Another record has this already, so nothing was saved.",
+            "The answer names that record. Look at it with {record show}, because it may be the \
+             same one.",
+        ),
+        ("missing", "") => (
+            "This record is not there any more.",
+            "{record list} shows those that there are.",
+        ),
+        ("missing", _) => (
+            "Somebody that a field names is not in this workspace, so nothing was saved.",
+            "The answer says which field. Name somebody else there.",
+        ),
+        ("trashed", _) => (
+            "This record is in the trash, so nothing was saved.",
+            "Bring it back first with {record restore}.",
+        ),
+        ("not_trashed", _) => (
+            "Only what is in the trash can be erased, so nothing was erased.",
+            "Put it there first with {record remove}.",
+        ),
+        ("invalid", "domain") => (
+            "This domain cannot be saved, so nothing was saved.",
+            "One that many share, such as that of a mail service, stands for no company. Leave it \
+             out.",
+        ),
+        ("invalid", "") if problem["kind"] == "contact" && problem["field"] == "name" => (
+            "This contact cannot be saved, so nothing was saved.",
+            "It needs a name or an email address, and a name has up to 200 characters.",
+        ),
+        ("invalid", _) => (
+            "One of these values cannot be saved, so nothing was saved.",
+            "The answer says which. {record fields} says what each field takes.",
+        ),
+        _ => return None,
+    })
+}

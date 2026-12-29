@@ -6,24 +6,26 @@ use std::process::Stdio;
 
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 use serde_json::{Value, json};
-use snowblocks_actions::Risk;
 use snowblocks_setup::{
-    Administrator as Person, Connect, Part, Plan, State, Status, System, Trouble, UPDATER, Version,
-    WayOut, Who, administrators, has_data, last_update, let_start, link, recover, set_up, start,
-    starts_by_itself, status, stop, this_system, uninstall,
+    Connect, Part, Plan, State, Status, System, Trouble, UPDATER, Version, WayOut, Who, has_data,
+    last_update, let_start, link, set_up, start, starts_by_itself, status, stop, this_system,
 };
 
 use crate::administrator::Administrator;
 use crate::app::Call;
-use crate::ask::{INPUT, Unseen, agrees, confirm, input, someone_answers};
+use crate::ask::someone_answers;
 use crate::outcome::{Outcome, Problem};
 use crate::output::{self, Here};
 use crate::program::Program;
-use crate::select::select;
 use crate::setup;
 use crate::text::{Row, Text};
 
+mod recover;
+mod uninstall;
 mod update;
+
+use self::recover::{check_password_argument, recovered};
+use self::uninstall::{remove, removed};
 
 pub(crate) const NAME: &str = "server";
 
@@ -107,59 +109,14 @@ pub(crate) fn command(name: &str) -> Command {
             ),
         ])
         .subcommand(update::command(name))
-        .subcommands(final_ones(name))
+        .subcommand(recover::command(name))
+        .subcommand(uninstall::command(name))
         .subcommand(update::updater())
 }
 
 fn one(name: &str, verb: &'static str, about: &'static str, help: &str) -> Command {
     let command = Command::new(verb).about(about);
     command.after_help(help.replace("NAME", name))
-}
-
-/// Those that change more than what runs.
-fn final_ones(name: &str) -> [Command; 2] {
-    let verb = |verb, about, help| one(name, verb, about, help);
-    [
-        verb(
-            "recover",
-            "Sets a new password for an administrator who cannot sign in any more.",
-            "It ends all of their sessions, and changes nobody else. Another administrator \
-                 can also help, with NAME admin link.\n\n\
-                 In a terminal it asks for the new password. Elsewhere, write the password to \
-                 standard input and add a dash:\n  \
-                 NAME server recover ines - < FILE\n\n\
-                 The new password needs at least 15 characters.",
-        )
-        .args([
-            Arg::new("person")
-                .value_name("PERSON")
-                .help("The username or email address of the administrator, if there are several"),
-            Arg::new("password")
-                .value_name("-")
-                .help("Read the password from standard input"),
-        ]),
-        verb(
-            "uninstall",
-            "Removes Snowblocks from this machine and keeps its data.",
-            "NAME setup uses the data again. The command NAME stays, because it also works \
-                 with a Snowblocks elsewhere. The answer says how to remove it too.\n\n\
-                 With --delete-data, a terminal asks for the address of this Snowblocks. \
-                 Elsewhere, confirm it:\n  \
-                 NAME server uninstall --delete-data --confirm crm.example.com",
-        )
-        .args([
-            Arg::new("delete-data")
-                .long("delete-data")
-                .action(ArgAction::SetTrue)
-                .help("Also delete every account, workspace and block. Nobody can undo that"),
-            Arg::new("yes")
-                .long("yes")
-                .short('y')
-                .action(ArgAction::SetTrue)
-                .conflicts_with("delete-data")
-                .help("Do it without asking"),
-        ]),
-    ]
 }
 
 /// What such a command works with.
@@ -447,94 +404,6 @@ impl Server<'_> {
         setup::give_link(&mut answer, &link);
         Ok(Outcome::Done(answer))
     }
-
-    fn recover(&self) -> Result<Outcome, Problem> {
-        let (person, reads) = whom(self.typed);
-        if !reads && !self.asks {
-            return Err(no_password(person, self.call));
-        }
-        let mut command = vec!["recover"];
-        command.extend(person);
-        command.extend(reads.then_some(INPUT));
-        self.rule(&command)?;
-        if self.system.state(Who::Database) != State::Runs {
-            return Err(Problem::new(
-                "stopped",
-                "The database of Snowblocks does not run, so nobody can be let in again.",
-                "Start it, then run this again.",
-            )
-            .with(
-                "next_command",
-                self.call.here.elsewhere("server start").into(),
-            ));
-        }
-        let all = administrators(self.system, &self.plan)?;
-        let person = self.choose(person, &all)?;
-        let password = if reads {
-            let text = input().map_err(|message| {
-                Problem::new("no_input", message, "Write it to standard input as text.")
-            })?;
-            if text.trim().is_empty() || text.contains('\n') {
-                return Err(Problem::new(
-                    "no_input",
-                    "Standard input is not one password, so nothing was changed.",
-                    "Write the new password to it, on one line.",
-                ));
-            }
-            text
-        } else {
-            new_password(person)?
-        };
-        recover(self.system, &self.plan, person, &password)?;
-        Ok(Outcome::Done(json!({
-            "username": person.username,
-            "changed": "password",
-            "sessions": "ended",
-            "address": self.plan.address(),
-            "next": "Every place where they were signed in has to sign in again, also this \
-                     terminal if it was theirs.",
-            "next_command": self.call.here.elsewhere(&format!("login {}", self.plan.address())),
-        })))
-    }
-
-    /// The administrator who is meant. One name is enough if there is only one.
-    fn choose<'a>(&self, typed: Option<&str>, all: &'a [Person]) -> Result<&'a Person, Problem> {
-        let names: Vec<_> = all.iter().map(|one| one.username.as_str()).collect();
-        let choices: Vec<_> = names.iter().map(|name| json!({ "name": name })).collect();
-        if let Some(typed) = typed {
-            return all.iter().find(|one| one.is(typed)).ok_or_else(|| {
-                Problem::new(
-                    "not_an_administrator",
-                    format!("No administrator of this Snowblocks is called {typed}."),
-                    "Choose one of these. They can help everybody else, with snowblocks admin link.",
-                )
-                .with("choices", choices.into())
-            });
-        }
-        match all {
-            [] => Err(Problem::new(
-                "no_account_yet",
-                "Nobody has an account at this Snowblocks yet.",
-                "Get a link for the first one.",
-            )
-            .with(
-                "next_command",
-                self.call.here.elsewhere("server setup-code").into(),
-            )),
-            [one] => Ok(one),
-            _ if self.asks => {
-                let chosen = select("Who cannot sign in any more?", &names, 0);
-                let chosen = chosen.and_then(|at| all.get(at));
-                chosen.ok_or_else(setup::stopped)
-            }
-            _ => Err(Problem::new(
-                "unclear_person",
-                "This Snowblocks has several administrators, so nothing was changed.",
-                "Say which one, by the username.",
-            )
-            .with("choices", choices.into())),
-        }
-    }
 }
 
 fn closed(here: &Here) -> Problem {
@@ -544,189 +413,6 @@ fn closed(here: &Here) -> Problem {
         "Sign in with it. If the password is lost, set a new one.",
     )
     .with("next_command", here.elsewhere("server recover").into())
-}
-
-/// Who was named, and whether the password comes from standard input.
-fn whom(typed: &ArgMatches) -> (Option<&str>, bool) {
-    let text = |name| typed.get_one::<String>(name).map(String::as_str);
-    match (text("person"), text("password")) {
-        (Some(INPUT), None) => (None, true),
-        (person, password) => (person, password.is_some()),
-    }
-}
-
-fn check_password_argument(typed: &ArgMatches, call: &Call) -> Result<(), Problem> {
-    let (person, _) = whom(typed);
-    match typed.get_one::<String>("password").map(String::as_str) {
-        None | Some(INPUT) => Ok(()),
-        Some(_) => {
-            let mut problem = no_password(person, call);
-            "The password does not belong in the command, which others can read."
-                .clone_into(&mut problem.message);
-            Err(problem)
-        }
-    }
-}
-
-fn no_password(person: Option<&str>, call: &Call) -> Problem {
-    let person = person.map(|person| format!("{} ", crate::app::quoted(person)));
-    let example = format!("server recover {}- < FILE", person.unwrap_or_default());
-    Problem::new(
-        "no_input",
-        "The new password is missing, and nobody can be asked for it here.",
-        "Write it to standard input and add a dash.",
-    )
-    .with("next_command", call.here.elsewhere(&example).into())
-}
-
-fn new_password(person: &Person) -> Result<String, Problem> {
-    let unseen = Unseen::start().map_err(|error| {
-        Problem::new(
-            "no_input",
-            format!("This terminal cannot hide what you type: {error}."),
-            "Write the password to standard input and add a dash.",
-        )
-    })?;
-    let first = format!(
-        "This gives {} a new password and signs them out everywhere.",
-        person.username
-    );
-    output::ask(&Text::default().line(&first));
-    let new = unseen.ask("new password", " of at least 15 characters")?;
-    if unseen.ask("new password", " once more")? == new {
-        return Ok(new);
-    }
-    Err(Problem::new(
-        "passwords_differ",
-        "The new password was not the same both times, so nothing was changed.",
-        "Run it again.",
-    ))
-}
-
-/// `uninstall`, also for the data of a server that is gone already.
-fn remove(
-    system: &dyn System,
-    plan: Option<&Plan>,
-    typed: &ArgMatches,
-    call: &Call,
-    asks: bool,
-) -> Result<Outcome, Problem> {
-    let here = &call.here;
-    let folder = system.layout().data.display().to_string();
-    let deletes = typed.get_flag("delete-data");
-    let command = if deletes {
-        &["uninstall", "--delete-data"][..]
-    } else {
-        &["uninstall"]
-    };
-    let mut command = words(command);
-    let administrator = Administrator::find(system);
-    // As it was typed, so that whoever repeats it with sudo is asked the same.
-    let mut repeated = command.clone();
-    let confirmed = typed.get_one::<String>("confirm");
-    if let Some(name) = confirmed {
-        repeated.extend(["--confirm".to_owned(), name.clone()]);
-    }
-    if typed.get_flag("yes") {
-        repeated.push("--yes".to_owned());
-    }
-    administrator.check(asks, ONLY_ADMINISTRATORS, &repeated)?;
-    if deletes {
-        // The address says which one it is, to whoever is on the wrong machine.
-        let name = plan.map_or_else(
-            || folder.clone(),
-            |plan| {
-                let address = plan.address();
-                let name = address.split_once("://").map(|(_, name)| name.to_owned());
-                name.unwrap_or(address)
-            },
-        );
-        let happens = plan.map_or_else(
-            || {
-                format!(
-                    "This deletes the data of an earlier Snowblocks in {folder}, with every \
-                     account, workspace and block. Nobody can undo it."
-                )
-            },
-            |plan| {
-                format!(
-                    "This removes the Snowblocks at {} from this machine and deletes its data, \
-                     with every account, workspace and block. Nobody can undo it.",
-                    plan.address()
-                )
-            },
-        );
-        let risk = Risk {
-            happens,
-            name: &name,
-            command: &command.join(" "),
-            what: &[],
-        };
-        let given = confirmed.map(String::as_str);
-        confirm(&risk, given, asks, None, |command| here.elsewhere(command))?;
-        command.extend(["--confirm".to_owned(), name]);
-    } else {
-        if !typed.get_flag("yes") {
-            let mut intends = Text::default().line(&format!(
-                "This stops Snowblocks and removes its programs, services and settings from this \
-                 machine. Its data stays in {folder}, where snowblocks setup finds it again. To \
-                 delete it too, use --delete-data."
-            ));
-            if matches!(administrator, Administrator::WithPassword) {
-                intends = intends.and("Your password is needed once.");
-            }
-            agree(&intends, asks, here)?;
-        }
-        command.push("--yes".to_owned());
-    }
-    administrator.take_over(&command, call.json)?;
-    let removes_it = crate::update::removes_it();
-    // What this process stands in can be among what goes.
-    let _ = std::env::set_current_dir("/");
-    let left = match uninstall(system, deletes) {
-        Ok(left) => left,
-        Err(problem) if problem.begun => return Ok(Outcome::Wrong(problem.into())),
-        Err(problem) => return Err(problem.into()),
-    };
-    let others: Vec<_> = left
-        .others
-        .iter()
-        .map(|path| path.display().to_string())
-        .collect();
-    let mut answer = json!({
-        "removed": true,
-        "data": if left.data { "kept" } else { "none" },
-        "folder": folder,
-        "left": others,
-        "left_route": left.route,
-    });
-    if let Some(command) = removes_it {
-        answer["next"] = format!(
-            "The command snowblocks is still here, because it also works with a Snowblocks \
-             elsewhere. If you are signed in at another one, end that first with snowblocks \
-             logout ADDRESS. To remove the command too, run {command}"
-        )
-        .into();
-    }
-    Ok(Outcome::Done(answer))
-}
-
-fn agree(intends: &Text, asks: bool, here: &Here) -> Result<(), Problem> {
-    if asks {
-        output::ask(intends);
-        return match agrees("Continue?") {
-            Some(true) => Ok(()),
-            _ => Err(setup::stopped()),
-        };
-    }
-    let next = format!("{} To go ahead, add --yes.", intends.words());
-    let command = here.elsewhere("server uninstall --yes");
-    Err(Problem::new(
-        "not_confirmed",
-        "Nothing was changed, because nobody confirmed it.",
-        next,
-    )
-    .with("next_command", command.into()))
 }
 
 /// How the answer of one of these commands looks.
@@ -830,47 +516,6 @@ fn autostarts(answer: &Value, here: &Here) -> Text {
     }
 }
 
-fn recovered(answer: &Value, here: &Here) -> Text {
-    let name = said(answer, "username");
-    Text::done(&format!("{name} has a new password."))
-        .line("All of their sessions ended. Nobody else was changed.")
-        .next(&here.elsewhere(&format!("login {}", said(answer, "address"))))
-}
-
-fn removed(answer: &Value, here: &Here) -> Text {
-    let kept = answer["data"] == "kept";
-    let mut text = Text::done(if kept {
-        "Snowblocks is removed from this machine."
-    } else {
-        "Snowblocks and its data are removed from this machine."
-    });
-    let left = answer["left"].as_array().into_iter().flatten();
-    let left: Vec<_> = left
-        .filter_map(Value::as_str)
-        .map(|one| Row::new(one, ""))
-        .collect();
-    if !left.is_empty() {
-        text = text
-            .line("These are not from Snowblocks, so they are still here:")
-            .rows(&left);
-    }
-    if let Some(command) = answer["left_route"].as_str() {
-        text = text
-            .line("Tailscale did not answer, so it still leads here. Once it runs, this ends that:")
-            .command(command);
-    }
-    if kept {
-        let folder = said(answer, "folder");
-        text = text
-            .line(&format!("Its data is in {folder}. This uses it again:"))
-            .command(&here.elsewhere(setup::NAME));
-    }
-    match answer["next"].as_str() {
-        Some(next) => text.line(next),
-        None => text,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -910,36 +555,6 @@ mod tests {
         assert!(
             text.ends_with("  Next: snowblocks server setup-code\n\n"),
             "{text}"
-        );
-    }
-
-    #[test]
-    fn it_says_what_is_left_after_removing() {
-        let folder = "/var/lib/snowblocks";
-        let kept = json!({ "removed": true, "data": "kept", "folder": folder, "left": [] });
-        assert_eq!(
-            shown("server uninstall", &kept),
-            "
-  ✓ Snowblocks is removed from this machine.
-
-  Its data is in /var/lib/snowblocks. This uses it again:
-
-  snowblocks setup
-
-"
-        );
-        let left = ["/opt/snowblocks/notes"];
-        let all = json!({ "removed": true, "data": "none", "folder": folder, "left": left });
-        assert_eq!(
-            shown("server uninstall", &all),
-            "
-  ✓ Snowblocks and its data are removed from this machine.
-
-  These are not from Snowblocks, so they are still here:
-
-  /opt/snowblocks/notes
-
-"
         );
     }
 

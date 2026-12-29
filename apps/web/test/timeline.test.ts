@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { kinds } from "../src/features/crm/kinds";
+import { kinds } from "../src/features/native-blocks/crm/kinds";
 import { createRecords } from "../src/sync/records/records";
 import type { About, Change, Requests } from "../src/sync/records/types";
 

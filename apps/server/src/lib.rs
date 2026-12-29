@@ -4,11 +4,11 @@ mod address;
 mod agents;
 mod blocks;
 mod config;
-mod crm;
 #[cfg(test)]
 mod database_tests;
 mod door;
 mod health;
+mod native_blocks;
 mod origin;
 mod pictures;
 mod platform;
@@ -27,6 +27,7 @@ use axum::Router;
 use thiserror::Error;
 use tokio::net::TcpListener;
 
+use crate::native_blocks::crm;
 use crate::origin::Origins;
 use crate::platform::{Database, Live};
 use crate::versions::Versions;

@@ -55,6 +55,8 @@ export function reasonFor(
       return `${has || "Another record"} has this already.`;
     case "invalid":
       return needed && !text ? `${label} cannot be empty.` : invalid(is);
+    case "too_many":
+      return "This has as many as it can have. Remove one first.";
     case "missing":
       return "This is not there any more.";
     case "nowhere":

@@ -1,7 +1,7 @@
 //! Finds the one record that somebody means by its name, an address, a domain or a number.
 use serde_json::{Value, json};
 
-use super::names::{all, split};
+use super::names::{all, called, split};
 use super::{KINDS, nowhere, page, read};
 use crate::lookup::{choices, is_id};
 use crate::outcome::{Outcome, Problem};
@@ -65,10 +65,11 @@ pub(super) async fn found(
 /// With what tells two of the same name apart.
 fn offered(records: &[Value]) -> Value {
     let one = |one: &Value| {
-        let at = &one["company"]["name"];
+        let (name, at) = (called(one), &one["company"]["name"]);
         let about = [&one["kind"], &one["main_email"], &one["domains"][0], at];
-        let about: Vec<_> = about.into_iter().filter_map(Value::as_str).collect();
-        json!({ "id": one["id"], "name": one["name"], "about": about.join(", ") })
+        let about = about.into_iter().filter_map(Value::as_str);
+        let about: Vec<_> = about.filter(|one| *one != name).collect();
+        json!({ "id": one["id"], "name": name, "about": about.join(", ") })
     };
     let records: Vec<_> = records.iter().map(one).collect();
     choices(&records.iter().collect::<Vec<_>>(), "id", "name")
@@ -129,7 +130,7 @@ async fn exactly(work: &mut Work<'_>, place: &Place, wanted: &str) -> Result<Vec
         let because = one.map_or(&[][..], |one| all(&one["because"]));
         because.iter().any(|why| all_of.contains(&text(why)))
     };
-    let called = |one: &Value| text(&one["name"]).to_lowercase() == wanted.to_lowercase();
+    let is_called = |one: &Value| text(&one["name"]).to_lowercase() == wanted.to_lowercase();
     // The instance compares only the end of a number, which another country can have too.
     let number = digits(wanted);
     let has_number = |one: &Value| {
@@ -138,7 +139,7 @@ async fn exactly(work: &mut Work<'_>, place: &Place, wanted: &str) -> Result<Vec
             .any(|has| digits(text(has)).ends_with(&number))
     };
     let exact = |one: &&Value| {
-        called(one)
+        is_called(one)
             || because(one, &["email", "profile", "domain"])
             || (because(one, &["phone"]) && has_number(one))
     };

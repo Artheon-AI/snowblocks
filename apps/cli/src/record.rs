@@ -150,10 +150,8 @@ fn one_or_many(options: Vec<Arg>) -> Vec<Arg> {
 
 /// Some records have only an address.
 fn name(record: &Value) -> &str {
-    let main = || text(&record["main_email"]);
-    match text(&record["name"]) {
-        "" if main().is_empty() => "Without a name",
-        "" => main(),
+    match shared::called(record) {
+        "" => "Without a name",
         name => name,
     }
 }
@@ -361,7 +359,7 @@ fn added(answer: &Value, here: &Here) -> Text {
     let records = records(answer);
     let (what, next) = match records {
         [record] => {
-            let what = match text(&record["name"]) {
+            let what = match shared::called(record) {
                 "" => format!("a {kind}"),
                 name => name.to_owned(),
             };
@@ -549,6 +547,7 @@ pub(crate) fn problems(all: &[Value], answer: &Value) -> Vec<Row> {
                 format!("{want} belongs to {}, {}", name(has), text(&has["id"]))
             }
             "missing" => format!("{want} is not in this workspace"),
+            "too_many" => "too many".to_owned(),
             _ if one["want"].is_null() => "cannot be saved like this".to_owned(),
             _ => format!("{want} cannot be saved"),
         };

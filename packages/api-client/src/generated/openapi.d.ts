@@ -2815,7 +2815,7 @@ export interface components {
             want?: unknown;
         };
         /** @enum {string} */
-        RecordProblemReason: "invalid" | "changed" | "taken" | "missing" | "used" | "trashed" | "not_trashed";
+        RecordProblemReason: "invalid" | "too_many" | "changed" | "taken" | "missing" | "used" | "trashed" | "not_trashed";
         Records: {
             /** @description The records that those link to, as they are now. */
             linked: components["schemas"]["Record"][];

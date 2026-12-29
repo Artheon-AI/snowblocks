@@ -4,10 +4,11 @@ use std::collections::HashSet;
 use serde_json::{Value, json};
 
 use super::changes::{PART, records};
-use super::names::{Names, all};
+use super::names::{Names, all, called};
 use super::save::{save, save_with};
 use super::{nowhere, read};
 use crate::client::Risk;
+use crate::lookup::is_id;
 use crate::outcome::{Outcome, Problem};
 use crate::text;
 use crate::work::Work;
@@ -146,10 +147,19 @@ pub(super) async fn erase(work: &mut Work<'_>) -> Result<Value, Outcome> {
     Ok(json!({ "workspace": place.shown, "records": these }))
 }
 
-/// The IDs that were given, each once.
+/// The IDs that were given, each once. Whatever moves here is meant by nothing else, because a name
+/// can fit another one tomorrow.
 fn given_ids<'a>(work: &Work<'a>) -> Result<Vec<&'a Value>, Problem> {
     let mut seen = HashSet::new();
     let ids = records(work)?.iter();
+    if let Some(other) = ids.clone().find(|id| !is_id(text(id))) {
+        let message = format!(
+            "This takes the ID of a record, and \"{}\" is none.",
+            text(other)
+        );
+        let next = work.said("{record show} finds a record by its name and says its ID.");
+        return Err(Problem::new("no_record", message, next));
+    }
     Ok(ids.filter(|id| seen.insert(text(id))).collect())
 }
 
@@ -170,7 +180,7 @@ impl Names<'_> {
                 }
             })?;
             named.push(
-                json!({ "kind": record["kind"], "id": record["id"], "name": record["name"] }),
+                json!({ "kind": record["kind"], "id": record["id"], "name": called(record) }),
             );
         }
         Ok(named)

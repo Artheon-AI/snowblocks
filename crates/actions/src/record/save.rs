@@ -98,6 +98,17 @@ fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, &'static st
             "The answer says which field. Name another one there.",
         ));
     }
+    if text(&problem["reason"]) == "too_many" {
+        let field = field?;
+        let (kind, what) = (text(&problem["kind"]), text(&field["name"]).to_lowercase());
+        return Some((
+            format!(
+                "A {kind} has up to {} {what}, so nothing was saved.",
+                field["most"]
+            ),
+            "Leave some of them out.",
+        ));
+    }
     let wants = |option: &&Value| option["id"] == problem["want"];
     let options = field.map_or(&[][..], |field| all(&field["options"]));
     let ends = options.iter().find(wants).map(|one| text(&one["means"]));
@@ -138,7 +149,7 @@ fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, &'static st
         ),
         ("invalid", "link") if problem["kind"] == "deal" && problem["want"].is_null() => (
             "A deal is about somebody, so nothing was saved.",
-            "Choose a company or a contact. It has up to 50 contacts.",
+            "Choose a company or a contact.",
         ),
         ("invalid", "choice") if matches!(ends, Some("won" | "lost")) => (
             "Winning and losing a deal comes later, so nothing was saved.",

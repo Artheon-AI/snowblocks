@@ -1,5 +1,5 @@
 import { createQueue, type Queued } from "@/sync/queue";
-import { edited, isClash } from "./columns";
+import { calledBy, edited, isClash } from "./columns";
 import { newName, settled } from "./newcomers";
 import type { Store } from "./store";
 import type {
@@ -491,7 +491,8 @@ export function createEdits({
     nameOf: (at: At) => {
       if (store.isGone(at.id)) return `An erased ${at.kind}`;
       const mine = drafts.get(keyOf(at)) ?? edits.find((e) => keyOf(e.at) === keyOf(at));
-      return (store.get(at.id) ?? mine?.saw)?.name ?? "";
+      const record = store.get(at.id) ?? mine?.saw;
+      return record ? calledBy(record) : "";
     },
   };
 

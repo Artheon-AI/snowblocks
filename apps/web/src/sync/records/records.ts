@@ -1,5 +1,5 @@
 import { createActs } from "./acts";
-import { cellsOf, columnOf, textsOf } from "./columns";
+import { calledBy, cellsOf, columnOf, textsOf } from "./columns";
 import { createEdits, type At } from "./edits";
 import { createHits, type Hits } from "./hits";
 import { createLines } from "./lines";
@@ -208,7 +208,7 @@ export function createRecords(
     if ((missing.length && !others) || began !== store.history()) return undefined;
     if (others) store.take(others);
     const records = [...found, ...(others?.records ?? [])];
-    return { found: records.map(({ id, name }) => ({ id, name })), isAll };
+    return { found: records.map((one) => ({ id: one.id, name: calledBy(one) })), isAll };
   }
 
   /** Ask at once what changed. */
@@ -253,9 +253,9 @@ export function createRecords(
     isMissing: store.isGone,
     /** What people call a record. Some have only an address. Nothing until it is read. */
     called(id: string) {
-      const record: (RecordData & { main_email?: string }) | undefined = store.get(id);
+      const record = store.get(id);
       if (!record) return newName(id) ?? edits.calledNew(id);
-      return record.name || record.main_email || "No name";
+      return calledBy(record) || "No name";
     },
     person: store.person,
     /** Everybody whom an answer named, by their username. The same until somebody else is. */

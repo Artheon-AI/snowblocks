@@ -41,6 +41,8 @@ const records: (RecordData & Record<string, unknown>)[] = [
   { kind: "contact", id: "ada", version: 9, name: "Ada Holm", status: "c", owner: "nora" },
   // They were called something else when it happened.
   { kind: "company", id: "berg", version: 2, name: "Berg & Co" },
+  // Whoever has no name goes by the address.
+  { kind: "company", id: "omar", version: 1, name: "", main_email: "omar@one.example" },
 ];
 const nora = { name: "Nora Berg", username: "nora" };
 type Given = { person?: object | null; [key: string]: unknown };
@@ -136,6 +138,7 @@ it("says who changed what, with the names that everything has now", async () => 
       did([["companies", null, { id: "berg", job_title: "Adviser" }]]),
       did([["companies", { id: "berg", job_title: "Adviser" }, { id: "berg" }]]),
       did([["companies", { id: "gone" }, null]]),
+      did([["companies", { id: "omar" }, null]]),
       { ...made, entry: "note", text: "Something that this version does not know" },
       did([["emails", "ada@taken.example", null]], { what: "restored" }),
       did([], { what: "deleted" }),
@@ -154,6 +157,7 @@ it("says who changed what, with the names that everything has now", async () => 
       "Nora Berg added the company Berg & Co as Adviser",
       "Nora Berg cleared the job title at Berg & Co, which was Adviser",
       "Nora Berg removed the company (erased)",
+      "Nora Berg removed the company omar@one.example",
       "Nora Berg restored this contact from the trash, without the email address ada@taken.example",
       "Nora Berg moved this contact to the trash",
       "Nora Berg added this contact",

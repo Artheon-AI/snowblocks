@@ -144,10 +144,8 @@ export function wordsOf(source: Source, is: FieldType, text: string): string {
         ? `${calledAmong(source.people, found.person)}${found.left ? " (left)" : ""}`
         : "";
     }
-    case "link": {
-      const record = source.records.get(text);
-      return (record ? record.name : source.records.called(text)) || "No name";
-    }
+    case "link":
+      return source.records.called(text) || "No name";
     case "number":
       return isNaN(Number(text)) ? text : number.format(Number(text));
     case "date":

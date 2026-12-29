@@ -11,6 +11,8 @@ mod page;
 mod save;
 mod trash;
 
+pub use self::names::called;
+
 use std::collections::BTreeSet;
 
 use serde_json::{Value, json};

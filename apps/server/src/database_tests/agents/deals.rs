@@ -142,3 +142,70 @@ async fn two_deals_of_one_name_are_told_apart_and_a_viewer_changes_none() {
     let (after, _) = call(&door, &reads, "record_show", json!({ "record": id })).await;
     assert_eq!(after, seen);
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn whoever_has_no_name_goes_by_their_address_and_nobody_in_the_trash_is_shown() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let mine = agent(&door, &business.owner).await;
+    let server = Server::start(&door.db).await;
+    in_a_terminal(&door.db, &business.owner).await;
+    let typed = async |line: &[&str]| server.typed(&business.owner.token, line).await;
+    let tool = async |tool: &str, given: Value| call(&door, &mine, tool, given).await.0;
+
+    let mail = "omar@gmail.com";
+    let new = json!({ "kind": "deal", "records": [{ "name": "Pilot", "new_contact": mail }] });
+    let added = tool("record_add", new).await;
+    assert_eq!(added["also"][0]["name"], mail, "{added}");
+    let deal = &added["records"][0];
+    assert_eq!(deal["contacts"][0]["name"], mail);
+    let id = deal["id"].as_str().unwrap();
+    let omar = added["also"][0]["id"].as_str().unwrap();
+    let removed = typed(&["record", "remove", omar]).await;
+    assert_eq!(removed["records"][0]["name"], mail, "{removed}");
+    let shown = typed(&["record", "show", "Pilot"]).await;
+    assert_eq!(shown["record"]["contacts"], Value::Null, "{shown}");
+    typed(&["record", "restore", omar]).await;
+    // The history says whom the deal lost.
+    typed(&["record", "edit", id, "new_company=Lind"]).await;
+    typed(&["record", "edit", id, &format!("contacts-={mail}")]).await;
+    let told = tool("record_history", json!({ "record": id })).await;
+    assert_eq!(
+        told["entries"][0]["fields"][0]["before"]["name"], mail,
+        "{told}"
+    );
+
+    // Two who share a number.
+    let number = "+420 601 000 001";
+    for email in ["ada@gmail.com", "eli@gmail.com"] {
+        typed(&[
+            "record",
+            "add",
+            "contact",
+            &format!("emails={email}"),
+            &format!("phones={number}"),
+        ])
+        .await;
+    }
+    let several = tool("record_show", json!({ "record": number })).await;
+    let names = several["choices"].as_array().unwrap().iter();
+    let mut names: Vec<_> = names.map(|one| one["name"].as_str().unwrap()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["ada@gmail.com", "eli@gmail.com"], "{several}");
+
+    // A name can fit another record tomorrow.
+    let named = typed(&["record", "remove", "Pilot"]).await;
+    let message = named["message"].as_str().unwrap();
+    assert_eq!(
+        message,
+        "This takes the ID of a record, and \"Pilot\" is none."
+    );
+
+    let many: Vec<_> = (0..51).map(|at| format!("p{at}@gmail.com")).collect();
+    let new = json!({ "kind": "deal", "records": [{ "name": "Big", "new_contact": many }] });
+    let refused = tool("record_add", new).await;
+    let message = "A deal has up to 50 contacts, so nothing was saved.";
+    assert_eq!(refused["message"], message, "{refused}");
+    assert_eq!(refused["problems"][0]["reason"], "too_many");
+}

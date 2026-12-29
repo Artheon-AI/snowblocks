@@ -372,7 +372,7 @@ impl<'p> Names<'p> {
             return json!({ "name": new });
         }
         let id = id.get("id").unwrap_or(id);
-        json!({ "id": id, "name": self.record_of(id).map(|one| &one["name"]) })
+        json!({ "id": id, "name": self.record_of(id).map(called) })
     }
 
     /// A whole record as people say it.
@@ -389,7 +389,13 @@ impl<'p> Names<'p> {
             let value = match value {
                 Value::Array(all) => {
                     let seen = all.iter().filter(|one| !self.is_trashed(&one["id"]));
-                    seen.map(|one| self.said(kind, key, one)).collect()
+                    let seen: Vec<_> = seen.map(|one| self.said(kind, key, one)).collect();
+                    // Like a single one in the trash, or this would say that there is nobody.
+                    if seen.is_empty() {
+                        Value::Null
+                    } else {
+                        seen.into()
+                    }
                 }
                 _ if to.is_some_and(|to| self.is_trashed(to)) => Value::Null,
                 value => self.said(kind, key, value),
@@ -406,6 +412,14 @@ impl<'p> Names<'p> {
             said.insert("status".to_owned(), status);
         }
         said.into()
+    }
+}
+
+/// What people call a record. Whoever has no name goes by their address.
+pub fn called(record: &Value) -> &str {
+    match text(&record["name"]) {
+        "" => text(&record["main_email"]),
+        name => name,
     }
 }
 

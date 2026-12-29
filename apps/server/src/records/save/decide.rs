@@ -174,12 +174,15 @@ fn decide(
             names: Some(&names),
         };
         let own = kind.settle(&around, &one.before, &mut one.after);
-        let mut wrong: Vec<_> = own.into_iter().map(str::to_owned).collect();
+        let own = own.into_iter();
+        let mut wrong: Vec<_> = own
+            .map(|field| (field.to_owned(), Reason::Invalid))
+            .collect();
         wrong.extend(settle(kind.fields(), &one.before, &mut one.after));
-        problems.extend(wrong.into_iter().map(|field| Problem {
+        problems.extend(wrong.into_iter().map(|(field, reason)| Problem {
             want: one.read.wants(&field).cloned(),
             field: Some(field),
-            ..one.read.asked.problem(Reason::Invalid)
+            ..one.read.asked.problem(reason)
         }));
         let replaced = if one.happens == Happens::Added {
             Vec::new()

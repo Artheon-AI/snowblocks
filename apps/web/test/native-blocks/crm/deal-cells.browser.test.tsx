@@ -177,7 +177,9 @@ const said = (text: string | RegExp) =>
   expect.element(page.getByText(text, { exact: false })).toBeVisible();
 
 it("changes a stage, a value, a day and contacts with the keys alone, and goes on from there", async () => {
-  const p = await open({ columns: ["name", "stage", "value", "expected_close", "contacts", "owner"] });
+  const p = await open({
+    columns: ["name", "stage", "value", "expected_close", "contacts", "owner"],
+  });
   await select("Holm", 1);
   await userEvent.keyboard("meet{Enter}{ArrowUp}{ArrowRight}");
   await expect.poll(() => p.deal("holm")["stage"]).toBe("talk");

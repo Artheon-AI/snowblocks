@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT w.currency AS own, c.workspace_id IS NOT NULL AS \"there!\",\n            trim_scale(round(c.rate, 12))::text AS typed,\n            (SELECT count(*) FROM workspace_currencies o WHERE o.workspace_id = w.id) AS \"count!\",\n            EXISTS (SELECT FROM bank_rate($2, w.currency)) AS \"listed!\",\n            (SELECT count(*) FROM deals d WHERE d.workspace_id = w.id AND d.currency = $2\n                AND d.closed IS NULL AND d.trashed_at IS NULL) AS \"used!\"\n        FROM workspaces w\n        LEFT JOIN workspace_currencies c ON c.workspace_id = w.id AND c.currency = $2\n        WHERE w.id = $1",
+  "query": "SELECT w.currency AS \"own!\", c.workspace_id IS NOT NULL AS \"there!\",\n            trim_scale(round(c.rate, 12))::text AS typed,\n            (SELECT count(*) FROM workspace_currencies o WHERE o.workspace_id = w.id) AS \"count!\",\n            EXISTS (SELECT FROM bank_rate($2, w.currency)) AS \"listed!\",\n            (SELECT count(*) FROM deals d WHERE d.workspace_id = w.id AND d.currency = $2\n                AND d.closed IS NULL AND d.trashed_at IS NULL) AS \"used!\"\n        FROM workspaces w\n        LEFT JOIN workspace_currencies c ON c.workspace_id = w.id AND c.currency = $2\n        WHERE w.id = $1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "own",
+        "name": "own!",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -60,5 +60,5 @@
       null
     ]
   },
-  "hash": "3a9de6287ac18f361f491ad159477c83552c3f5f2920dc057e5c12f148f38f7e"
+  "hash": "8a618790c279e727e98cc7d892503006c21f11c8eb68c3ac554139aca0d1ff13"
 }

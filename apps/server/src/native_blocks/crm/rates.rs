@@ -91,10 +91,12 @@ pub(crate) async fn ask_if_due(db: &Database, bank: &Bank) -> Result<(), Failure
     }
     write.commit().await?;
     let refused = match bank.published().await {
-        Ok(published) => match keep(db, &published).await? {
-            true => return Ok(()),
-            false => "it has a day that is still to come",
-        },
+        Ok(published) => {
+            if keep(db, &published).await? {
+                return Ok(());
+            }
+            "it has a day that is still to come"
+        }
         Err(Refusal::NoAnswer) => return Ok(()),
         Err(Refusal::NotUnderstood(why)) => why,
     };
@@ -139,7 +141,7 @@ async fn keep(db: &Database, published: &Published) -> Result<bool, Failure> {
 pub(super) async fn read(db: &Database, workspace: Uuid) -> Result<Vec<OtherCurrency>, Failure> {
     let all = sqlx::query_as!(
         OtherCurrency,
-        r#"SELECT c.currency, trim_scale(round(r.rate, 12))::text AS rate,
+        r#"SELECT c.currency AS "currency!", trim_scale(round(r.rate, 12))::text AS rate,
             c.rate IS NOT NULL AS "typed!", day(r.day) AS day,
             coalesce(r.day < (now() AT TIME ZONE 'Europe/Berlin')::date - 4, false) AS "old!"
         FROM workspace_currencies c LEFT JOIN rates_of($1) r ON r.currency = c.currency
@@ -164,7 +166,7 @@ pub(super) async fn change(
     };
     let (from, to) = (read(from)?, read(to)?);
     let now = sqlx::query!(
-        r#"SELECT w.currency AS own, c.workspace_id IS NOT NULL AS "there!",
+        r#"SELECT w.currency AS "own!", c.workspace_id IS NOT NULL AS "there!",
             trim_scale(round(c.rate, 12))::text AS typed,
             (SELECT count(*) FROM workspace_currencies o WHERE o.workspace_id = w.id) AS "count!",
             EXISTS (SELECT FROM bank_rate($2, w.currency)) AS "listed!",

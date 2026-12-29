@@ -378,13 +378,13 @@ async fn the_settings_of_the_crm_are_the_same_inside_as_over_http() {
     assert_eq!(used["deals"], 1);
 
     // The workspace itself.
-    let line = ["workspace", "edit", "--currency", "ISK"];
+    let whole = ["workspace", "edit", "--currency", "ISK"];
     let given = json!({ "currency": "ISK" });
     sides
-        .step(&admin, &line, given.clone(), &NOBODY, "no_rate")
+        .step(&admin, &whole, given.clone(), &NOBODY, "no_rate")
         .await;
     rate(&admin, "ISK", "0.007", "").await;
-    sides.step(&admin, &line, given, &NOBODY, "").await;
+    sides.step(&admin, &whole, given, &NOBODY, "").await;
     let shown = sides
         .step(&viewer, &["crm", "show"], json!({}), &NOBODY, "")
         .await;

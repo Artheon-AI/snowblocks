@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU16, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use axum::http::StatusCode;
+use axum::http::{HeaderName, StatusCode};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
@@ -40,7 +40,7 @@ impl MadeUp {
         let (says, status, asked) = (this.says.clone(), this.status.clone(), this.asked.clone());
         let app = axum::Router::new().fallback(move |request: axum::extract::Request| {
             // Nothing in it is about whoever asks.
-            let mut said: Vec<_> = request.headers().keys().map(|name| name.as_str()).collect();
+            let mut said: Vec<_> = request.headers().keys().map(HeaderName::as_str).collect();
             said.sort_unstable();
             assert_eq!(said, ["accept", "host", "user-agent"]);
             assert_eq!(request.headers()["user-agent"], "snowblocks");
@@ -62,9 +62,10 @@ impl MadeUp {
 
     fn publishes(&self, day: &str, rates: &[(&str, &str)]) {
         let rates = rates.iter();
-        let rates: String = rates
+        let rates: Vec<_> = rates
             .map(|(currency, rate)| format!("<Cube currency='{currency}' rate='{rate}'/>"))
             .collect();
+        let rates = rates.concat();
         self.says(&format!(
             "<Envelope><Cube><Cube time='{day}'>{rates}</Cube></Cube></Envelope>"
         ));
@@ -204,136 +205,46 @@ async fn day(db: &Database, ago: i32) -> String {
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn the_bank_is_asked_once_it_published_and_each_hour_until_it_answers() {
     let office = Office::open().await;
-    // In December Berlin is an hour before UTC, so it publishes at 15:15.
-    for (now, asked, answered, newest, due) in [
-        ("Tue 2026-12-15 10:00", None, None, None, true),
-        (
-            "Tue 2026-12-15 10:00",
-            Some("2026-12-15 09:10"),
-            None,
-            None,
-            false,
-        ),
-        (
-            "Tue 2026-12-15 10:00",
-            Some("2026-12-15 08:50"),
-            None,
-            None,
-            true,
-        ),
-        // It has Monday, and Tuesday is not there yet.
-        (
-            "Tue 2026-12-15 15:00",
-            Some("2026-12-14 15:20"),
-            Some("2026-12-14 15:20"),
-            Some("2026-12-14"),
-            false,
-        ),
-        (
-            "Tue 2026-12-15 15:20",
-            Some("2026-12-14 15:20"),
-            Some("2026-12-14 15:20"),
-            Some("2026-12-14"),
-            true,
-        ),
+    // In December Berlin is an hour before UTC, so the bank publishes at 15:15, and in July at 14:15.
+    // Each line has now, the last ask, the last answer, and the last day that the bank gave.
+    for (line, due) in [
+        ("12-15 10:00 | | |", true),
+        ("12-15 10:00 | 12-15 09:10 | |", false),
+        ("12-15 10:00 | 12-15 08:50 | |", true),
+        // On Tuesday it has Monday until the bank published again.
+        ("12-15 15:00 | 12-14 15:20 | 12-14 15:20 | 12-14", false),
+        ("12-15 15:20 | 12-14 15:20 | 12-14 15:20 | 12-14", true),
         // It was late, so it is asked again each hour of that day.
-        (
-            "Tue 2026-12-15 16:00",
-            Some("2026-12-15 15:20"),
-            Some("2026-12-15 15:20"),
-            Some("2026-12-14"),
-            false,
-        ),
-        (
-            "Tue 2026-12-15 16:30",
-            Some("2026-12-15 15:20"),
-            Some("2026-12-15 15:20"),
-            Some("2026-12-14"),
-            true,
-        ),
-        (
-            "Tue 2026-12-15 16:30",
-            Some("2026-12-15 15:20"),
-            Some("2026-12-15 15:20"),
-            Some("2026-12-15"),
-            false,
-        ),
+        ("12-15 16:00 | 12-15 15:20 | 12-15 15:20 | 12-14", false),
+        ("12-15 16:30 | 12-15 15:20 | 12-15 15:20 | 12-14", true),
+        ("12-15 16:30 | 12-15 15:20 | 12-15 15:20 | 12-15", false),
         // The day after a holiday nobody expects that day any more.
-        (
-            "Wed 2026-12-16 10:00",
-            Some("2026-12-15 22:50"),
-            Some("2026-12-15 22:50"),
-            Some("2026-12-14"),
-            false,
-        ),
+        ("12-16 10:00 | 12-15 22:50 | 12-15 22:50 | 12-14", false),
         // A failure is tried again each hour, also at night and on a Sunday.
-        (
-            "Sun 2026-12-20 03:00",
-            Some("2026-12-20 01:50"),
-            Some("2026-12-17 15:20"),
-            Some("2026-12-17"),
-            true,
-        ),
-        (
-            "Sun 2026-12-20 03:00",
-            Some("2026-12-20 02:10"),
-            Some("2026-12-17 15:20"),
-            Some("2026-12-17"),
-            false,
-        ),
-        // Over a weekend there is nothing new.
-        (
-            "Sat 2026-12-19 18:00",
-            Some("2026-12-18 15:20"),
-            Some("2026-12-18 15:20"),
-            Some("2026-12-18"),
-            false,
-        ),
-        (
-            "Mon 2026-12-21 15:00",
-            Some("2026-12-18 15:20"),
-            Some("2026-12-18 15:20"),
-            Some("2026-12-18"),
-            false,
-        ),
-        (
-            "Mon 2026-12-21 15:20",
-            Some("2026-12-18 15:20"),
-            Some("2026-12-18 15:20"),
-            Some("2026-12-18"),
-            true,
-        ),
-        // In July it is two hours before UTC.
-        (
-            "Tue 2026-07-14 14:10",
-            Some("2026-07-13 14:20"),
-            Some("2026-07-13 14:20"),
-            Some("2026-07-13"),
-            false,
-        ),
-        (
-            "Tue 2026-07-14 14:20",
-            Some("2026-07-13 14:20"),
-            Some("2026-07-13 14:20"),
-            Some("2026-07-13"),
-            true,
-        ),
+        ("12-20 03:00 | 12-20 01:50 | 12-17 15:20 | 12-17", true),
+        ("12-20 03:00 | 12-20 02:10 | 12-17 15:20 | 12-17", false),
+        // Between Friday and Monday afternoon there is nothing new.
+        ("12-19 18:00 | 12-18 15:20 | 12-18 15:20 | 12-18", false),
+        ("12-21 15:00 | 12-18 15:20 | 12-18 15:20 | 12-18", false),
+        ("12-21 15:20 | 12-18 15:20 | 12-18 15:20 | 12-18", true),
+        ("07-14 14:10 | 07-13 14:20 | 07-13 14:20 | 07-13", false),
+        ("07-14 14:20 | 07-13 14:20 | 07-13 14:20 | 07-13", true),
     ] {
+        let times: Vec<_> = line.split('|').map(str::trim).collect();
+        let time = |at: usize| (!times[at].is_empty()).then(|| format!("2026-{} UTC", times[at]));
+        let day = (!times[3].is_empty()).then(|| format!("2026-{}", times[3]));
         let found = sqlx::query_scalar!(
-            r#"SELECT rates_are_due(($1::text || ' UTC')::timestamptz, ($2::text || ' UTC')::timestamptz,
-                ($3::text || ' UTC')::timestamptz, $4::text::date) AS "due!""#,
-            now.split_once(' ').unwrap().1,
-            asked,
-            answered,
-            newest,
+            r#"SELECT rates_are_due($1::text::timestamptz, $2::text::timestamptz,
+                $3::text::timestamptz, $4::text::date) AS "due!""#,
+            time(0),
+            time(1),
+            time(2),
+            day,
         )
         .fetch_one(office.db.pool().unwrap())
         .await
         .unwrap();
-        assert_eq!(
-            found, due,
-            "{now}, asked {asked:?}, answered {answered:?}, has {newest:?}"
-        );
+        assert_eq!(found, due, "{line}");
     }
 }
 

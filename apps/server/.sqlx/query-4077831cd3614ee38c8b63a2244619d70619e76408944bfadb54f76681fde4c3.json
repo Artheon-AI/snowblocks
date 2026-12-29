@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.currency, trim_scale(round(r.rate, 12))::text AS rate,\n            c.rate IS NOT NULL AS \"typed!\", day(r.day) AS day,\n            coalesce(r.day < (now() AT TIME ZONE 'Europe/Berlin')::date - 4, false) AS \"old!\"\n        FROM workspace_currencies c LEFT JOIN rates_of($1) r ON r.currency = c.currency\n        WHERE c.workspace_id = $1 ORDER BY c.currency",
+  "query": "SELECT c.currency AS \"currency!\", trim_scale(round(r.rate, 12))::text AS rate,\n            c.rate IS NOT NULL AS \"typed!\", day(r.day) AS day,\n            coalesce(r.day < (now() AT TIME ZONE 'Europe/Berlin')::date - 4, false) AS \"old!\"\n        FROM workspace_currencies c LEFT JOIN rates_of($1) r ON r.currency = c.currency\n        WHERE c.workspace_id = $1 ORDER BY c.currency",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "currency",
+        "name": "currency!",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -52,5 +52,5 @@
       null
     ]
   },
-  "hash": "e043efe71fb1974b702da759a803aff6fd4a7bdae2d3738fae17eb330b37aa89"
+  "hash": "4077831cd3614ee38c8b63a2244619d70619e76408944bfadb54f76681fde4c3"
 }

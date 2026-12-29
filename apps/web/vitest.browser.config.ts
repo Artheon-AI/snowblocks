@@ -18,6 +18,10 @@ export default defineConfig({
   },
   test: {
     include: ["test/**/*.browser.test.{ts,tsx}"],
+    // A test that runs out of time goes on typing into the next one, which then fails as well.
+    testTimeout: 60_000,
+    // As in test/patience.ts.
+    expect: { poll: { timeout: 10_000 } },
     browser: {
       enabled: true,
       headless: true,

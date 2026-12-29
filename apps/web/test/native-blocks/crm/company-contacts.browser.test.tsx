@@ -173,7 +173,9 @@ it("says when it could not load them, and tries again", async () => {
   const p = await open(few, { answers: false });
   await tab("Contacts").click();
   await expect.element(page.getByText("Could not load the contacts")).toBeVisible();
-  p.now.answers = true;
+  // Not before the click, since the list also tries by itself and then takes the button away.
+  const answer = () => (p.now.answers = true);
+  document.addEventListener("click", answer, { capture: true, once: true });
   await page.getByRole("button", { name: "Retry" }).click();
   await expect.poll(() => lines().length).toBe(4);
 });

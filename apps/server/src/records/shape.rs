@@ -26,7 +26,8 @@ impl Shape {
         workspace: Uuid,
     ) -> Result<Self, Failure> {
         let rows = sqlx::query!(
-            r#"SELECT id, list, name, colour, means, most_days, removed_at IS NOT NULL AS "removed!"
+            r#"SELECT id, list, name, colour, means, chance::integer, most_days,
+                removed_at IS NOT NULL AS "removed!"
             FROM record_options WHERE workspace_id = $1 ORDER BY list, place, id"#,
             workspace,
         )
@@ -39,6 +40,7 @@ impl Shape {
                 name: row.name,
                 colour: row.colour,
                 means: row.means,
+                chance: row.chance,
                 most_days: row.most_days,
                 removed: row.removed,
             });

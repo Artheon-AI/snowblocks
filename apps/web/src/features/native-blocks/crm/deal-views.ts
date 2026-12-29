@@ -8,23 +8,27 @@ export type View = {
   name: string;
   /** What belongs in it, by what the options of a field mean, whatever a team calls them. */
   where: { field: string; is: "is" | "is_not"; means: string[] }[];
-  /** The columns that its table starts with, and its order. */
+  /** The columns that its table starts with, and its order, if it has one. */
   columns: string[];
-  sort: Sort;
+  sort?: Sort;
+  /** It is a board until somebody wants a table. */
+  isBoard?: boolean;
 };
 
 /** Neither won nor lost. */
 export const isOpen: View["where"][number] = {
   ...{ field: "stage", is: "is_not", means: ["won", "lost"] },
 };
+const columns = ["name", "stage", "value", "expected_close", "owner", "days_in_stage", "type"];
 const open = {
-  columns: ["name", "stage", "value", "expected_close", "owner", "days_in_stage", "type"],
+  columns,
   sort: { field: "expected_close", descending: false },
 };
 const lastClosed = { field: "closed", descending: true };
 
 /** The tabs of the deals. */
 export const dealViews: Record<ViewOf<"crm-deals">, View> = {
+  pipeline: { name: "Pipeline", where: [isOpen], columns, isBoard: true },
   open: { ...open, name: "Open deals", where: [isOpen] },
   renewals: {
     ...open,

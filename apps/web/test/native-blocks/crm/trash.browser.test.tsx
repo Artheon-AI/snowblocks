@@ -52,6 +52,8 @@ async function open(role: { canEdit: boolean; canErase: boolean }, refuses?: "no
       ...{
         ids: nothing,
         hits: nothing,
+        board: nothing,
+        column: nothing,
         similar: nothing,
         add: nothing,
         undo: nothing,

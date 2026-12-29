@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, list, name, colour, means, most_days, removed_at IS NOT NULL AS \"removed!\"\n            FROM record_options WHERE workspace_id = $1 ORDER BY list, place, id",
+  "query": "SELECT id, list, name, colour, means, chance::integer, most_days,\n                removed_at IS NOT NULL AS \"removed!\"\n            FROM record_options WHERE workspace_id = $1 ORDER BY list, place, id",
   "describe": {
     "columns": [
       {
@@ -60,6 +60,12 @@
       },
       {
         "ordinal": 5,
+        "name": "chance",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
         "name": "most_days",
         "type_info": "Int4",
         "origin": {
@@ -70,7 +76,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "removed!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -87,9 +93,10 @@
       false,
       false,
       true,
+      null,
       true,
       null
     ]
   },
-  "hash": "2fb0f4b004b3a33044416bdfb4569953d87a6b360301e18ed9a1f933afc6780e"
+  "hash": "17d30f3806d48954674255e539b4631f467925f2c03185d5086178f881459a79"
 }

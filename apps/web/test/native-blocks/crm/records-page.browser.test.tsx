@@ -74,6 +74,8 @@ async function open({
         erase: nothing,
       },
       // Every one of them has an "a" in its address, and Ada has one in her name as well.
+      board: () => Promise.resolve(undefined),
+      column: () => Promise.resolve(undefined),
       hits: ({ search }) => {
         const hits =
           search === "a"
@@ -127,6 +129,7 @@ async function open({
               {...{ kind: "contact", layout, asked, start: spot, opened: undefined }}
               closePeek={undefined}
               trash={() => {}}
+              showView={() => {}}
               ask={(change) => ask((before) => ({ ...before, ...change }))}
               arrange={() => {}}
               leave={(now) => (spot = now)}

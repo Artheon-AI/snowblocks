@@ -188,6 +188,7 @@ mod tests {
             name: "Host".to_owned(),
             colour: "blue".to_owned(),
             means: None,
+            chance: None,
             most_days: None,
             removed: false,
         }];

@@ -151,6 +151,9 @@ pub(crate) struct Choice {
     pub(crate) colour: String,
     /// What Snowblocks knows it by, such as `customer`.
     pub(crate) means: Option<String>,
+    /// How likely it is in percent that what has it comes, such as a deal in this stage.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) chance: Option<i32>,
     /// So many days a record is meant to have it. Longer is worth a look.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) most_days: Option<i32>,
@@ -168,6 +171,7 @@ impl Choice {
             name: String::new(),
             colour: String::new(),
             means: None,
+            chance: None,
             most_days: None,
             removed: false,
         }
@@ -670,6 +674,7 @@ mod tests {
             name: "Prospect".to_owned(),
             colour: "blue".to_owned(),
             means: None,
+            chance: None,
             most_days: None,
             removed: false,
         }];

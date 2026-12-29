@@ -76,6 +76,13 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
   const tabsOf = listed && recordKinds[listed].views;
   // The page alone is the first of its tabs.
   const view = tabsOf && (viewIn(place) ?? Object.keys(tabsOf)[0]);
+  function showView(next: string, separate = false) {
+    const to = viewPlace(recordPages[listed!], next);
+    if (next === view && !separate) return;
+    // The record beside it stays there.
+    if (peek && !separate) nav.beside(peek, to);
+    else nav.go(to, separate);
+  }
   const open = peek && recordIn(peek);
   const toAll = record && (() => void nav.go(allOf(record.kind).page));
   const leave = record && (() => nav.leave(allOf(record.kind).page));
@@ -104,20 +111,15 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
               <ViewTabs
                 views={tabsOf}
                 chosen={view!}
-                open={(next, separate) => {
-                  const to = viewPlace(recordPages[listed], next);
-                  if (next === view && !separate) return;
-                  // The record beside it stays there.
-                  if (peek && !separate) nav.beside(peek, to);
-                  else nav.go(to, separate);
-                }}
+                isBoard={(one) => !!(nav.tables[keyOf(listed, one)]?.board ?? tabsOf[one]!.isBoard)}
+                open={showView}
               />
             )}
             {/* Each tab looks for something else. */}
             <Table
               key={`${tab} ${keyOf(listed, view)}`}
               kind={listed}
-              {...{ view, nav, views, trash }}
+              {...{ view, nav, views, trash, showView }}
             />
           </>
         ) : (
@@ -142,8 +144,9 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
             {...{ nav, isAway, open }}
             isBack={!!way.kept.scenes[step]}
             under={() =>
-              page.current?.querySelector<HTMLElement>(`[role=grid], [id="line-${open.id}"]`) ??
-              page.current
+              page.current?.querySelector<HTMLElement>(
+                `[role=grid], [id="line-${open.id}"], [id="card-${open.id}"]`,
+              ) ?? page.current
             }
           >
             <RecordPage
@@ -171,14 +174,19 @@ function Table({
   nav,
   views,
   trash,
-}: Pick<Props, "nav" | "views" | "trash"> & { kind: RecordKind; view: string | undefined }) {
+  showView,
+}: Pick<Props, "nav" | "views" | "trash"> & {
+  kind: RecordKind;
+  view: string | undefined;
+  showView: (view: string) => void;
+}) {
   const key = keyOf(kind, view);
   const { active: tab, tables, arrange } = nav;
   const { peek } = nav.tab;
   const open = peek && recordIn(peek);
   return (
     <RecordsPage
-      {...{ kind, view, trash }}
+      {...{ kind, view, trash, showView }}
       layout={tables[key]}
       arrange={(change) => arrange(key, change)}
       asked={useAsked(views, tab, key)}

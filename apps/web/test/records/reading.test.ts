@@ -23,6 +23,8 @@ test("a company that changes is read again while one of its contacts is in sight
       ...{
         ids: unused,
         hits: unused,
+        board: unused,
+        column: unused,
         save: unused,
         history: unused,
         list: unused,

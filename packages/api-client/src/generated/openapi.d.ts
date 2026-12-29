@@ -2253,6 +2253,11 @@ export interface components {
         };
         /** @description What a field with a choice can say. */
         FieldOption: {
+            /**
+             * Format: int32
+             * @description How likely it is in percent that what has it comes, such as a deal in this stage.
+             */
+            chance?: number | null;
             colour: string;
             id: string;
             /** @description What Snowblocks knows it by, such as `customer`. */

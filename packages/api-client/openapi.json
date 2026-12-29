@@ -9331,6 +9331,14 @@
           "colour"
         ],
         "properties": {
+          "chance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How likely it is in percent that what has it comes, such as a deal in this stage."
+          },
           "colour": {
             "type": "string"
           },

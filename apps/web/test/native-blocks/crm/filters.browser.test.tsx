@@ -5,6 +5,7 @@ import { render } from "vitest-browser-react";
 
 import { kinds } from "@/features/native-blocks/crm/kinds";
 import { RecordsPage } from "@/features/native-blocks/crm/records-page";
+import { hasWindow } from "@/lib/keys";
 import { createRecords } from "@/sync/records/records";
 import type { Field, Query } from "@/sync/records/types";
 import "@/styles/globals.css";
@@ -91,8 +92,9 @@ const chips = (...said: string[]) =>
     .toEqual(said);
 /** Opens the fields, chooses this one, and waits until it asks for the value. */
 async function filterBy(field: string) {
-  // A key of the page does nothing while the last window is still closing.
-  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  // A key of the page does nothing while a window closes, and without the sheet of the app around
+  // the table also while its rows hold still.
+  await expect.poll(() => hasWindow()).toBe(false);
   await userEvent.keyboard("/");
   await expect.element(page.getByRole("combobox", { name: "Filter by" })).toHaveFocus();
   await userEvent.keyboard(`${field}{Enter}`);

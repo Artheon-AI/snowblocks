@@ -33,11 +33,24 @@ In a terminal or through an agent, with the [commands and tools](contacts.md#com
 
 ## Driving it
 
+`just fresh` puts 38 deals into Tidewell and two into Oatfield Bakery, and their days count from today. Each belongs to Nora, Félix or Adam, who also did everything that happened to it. Among them are:
+
+| Deal | Shows |
+| --- | --- |
+| Tarn Outdoor, climbing halls | Lost 150 days ago and opened again |
+| Larkspur Garden Centres, weekend staff | Longer in Proposal than the target of 21 days |
+| Solvang Fisk, export team | Paused |
+| Stonewold Homes, shared staff pool | Open, in pounds |
+| Corran Marine, ferry crews | Won in pounds, with the rate of 1.17 that it kept. The rate of now is 1.15 |
+| Marivela Limpieza, holiday homes | Lost with a reason, a note and a day to try again |
+| Bread for the mill café, at the bakery | Should have closed six days ago |
+| Cakes for a wedding in May, at the bakery | With a contact only, and worth nothing yet |
+
 ### From a terminal
 
 ```sh
 DEAL=$(just snowblocks record add deal name=Pilot new_company=Fjellpost new_contact='{"contact":"Ines Moreau","role":"Decides"}' expected_close=2030-05-31 type="New business" -w Tidewell --as felix | jq -r '.records[0].id')
-just snowblocks record list deal --search ines -w Tidewell --as mia
+just snowblocks record list deal --search "ines moreau" -w Tidewell --as mia
 MOVE=$(just snowblocks record edit "$DEAL" --version 1 stage=Proposal -w Tidewell --as nora | jq -r .change)
 just snowblocks record edit "$DEAL" --version 1 stage=Meeting -w Tidewell --as adam
 just snowblocks record undo "$MOVE" -w Tidewell --as nora
@@ -68,7 +81,7 @@ just snowblocks record list deal --search trial --where "value more than 9k" --s
 just snowblocks record edit "Trial year" value='{"monthly":"833.333333","months":12,"currency":"EUR"}' -w Tidewell --as felix
 just snowblocks record edit "Trial year" value="0,125" -w Tidewell --as felix
 just snowblocks record edit "Trial year" value="1,000,000,000,000" -w Tidewell --as felix
-just snowblocks record edit "Trial year" value='$5' -w Tidewell --as felix
+just snowblocks record edit "Trial year" value="CHF 5" -w Tidewell --as felix
 ```
 
 The list has Trial both with a `total` of 15900.50 before Trial year with 10000, and `sums` say 25900.50 with 10950.25 expected. The first edit writes what the deal has already, so its version stays 1. The last three are refused in words: not an amount, too much, and a currency that the workspace does not have. In a terminal the list ends with "2 deals, €25,900.50, €10,950.25 expected".

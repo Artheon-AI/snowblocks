@@ -199,7 +199,11 @@ export const TableCell = memo(function TableCell({
         <div
           ref={below}
           data-note=""
-          className="absolute top-full left-0 z-20 scroll-my-(--th-h) pt-1 pb-3"
+          className={cn(
+            "absolute top-full left-0 z-20 scroll-my-(--th-h) pt-1 pb-3",
+            // The list of a choice opens in the same place, and is narrower.
+            !isTold && !isElsewhere && "[[aria-expanded=true]~&]:invisible",
+          )}
         >
           <div className="flex max-h-72 w-80 max-w-[calc(100vw-2rem)] cursor-default flex-col overflow-y-auto rounded-xl border border-hair-2 bg-popover font-normal whitespace-normal shadow-(--sh-toast)">
             {isTold && (

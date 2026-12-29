@@ -14,6 +14,7 @@ use self::history::{history, undone};
 pub(crate) use self::written::typed;
 use crate::app::quoted;
 use crate::ask::text;
+use crate::native_blocks::pipeline::option::numbers_of;
 use crate::output::Here;
 use crate::terminal::{Entry, Group};
 use crate::text::{Row, Text};
@@ -664,17 +665,6 @@ pub(crate) fn problems(all: &[Value], answer: &Value) -> Vec<Row> {
         Some(Row::new(&label, &says))
     };
     all.iter().filter_map(row).collect()
-}
-
-/// The numbers of a stage, such as "30%, 14 days". Nothing for an option that has none.
-pub(crate) fn numbers_of(one: &Value) -> String {
-    let chance = one["chance"].as_i64().map(|chance| format!("{chance}%"));
-    let days = one["most_days"].as_i64().map(|days| match days {
-        1 => "1 day".to_owned(),
-        _ => format!("{days} days"),
-    });
-    let says: Vec<_> = chance.into_iter().chain(days).collect();
-    says.join(", ")
 }
 
 #[cfg(test)]

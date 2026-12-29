@@ -5,7 +5,6 @@ use snowblocks_actions::native_blocks::pipeline::option as shared;
 
 use crate::ask::text;
 use crate::output::Here;
-use crate::record::numbers_of;
 use crate::terminal::{Entry, Group};
 use crate::text::{Row, Text};
 
@@ -85,6 +84,17 @@ fn changed(answer: &Value, here: &Here) -> Text {
         Some(change) => done.next(&here.command(&format!("record undo {change}"))),
         None => done.next(&here.command("record fields deal")),
     }
+}
+
+/// The numbers of a stage, such as "30%, 14 days". Nothing for an option that has none.
+pub(crate) fn numbers_of(one: &Value) -> String {
+    let chance = one["chance"].as_i64().map(|chance| format!("{chance}%"));
+    let days = one["most_days"].as_i64().map(|days| match days {
+        1 => "1 day".to_owned(),
+        _ => format!("{days} days"),
+    });
+    let says: Vec<_> = chance.into_iter().chain(days).collect();
+    says.join(", ")
 }
 
 #[cfg(test)]

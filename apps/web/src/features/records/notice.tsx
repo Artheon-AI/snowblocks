@@ -94,7 +94,7 @@ export function Notice({
       <p role="status" className="text-pretty wrap-anywhere">
         {reasonFor(cell, column, (text) => wordsOf(source, column.is, text), source.people)}
       </p>
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         {cell.state === "unknown" ? (
           <Button
             variant="outline"

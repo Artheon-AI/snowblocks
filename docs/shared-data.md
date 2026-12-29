@@ -103,7 +103,7 @@ The agents of a person are no history either. `people_mark` has the IDs of the r
 
 ### Add a setting of a workspace
 
-A value that everybody sees and the Owner and Admins change, such as the currency, needs no history either. It is a column of `workspaces`, or of the table of its block, such as `crm_settings`. Put it into `people_mark` and give its table a trigger that wakes the workspace, such as `announce_name`. `peopleChanged` then reads it again on every open page. [settings.rs](../apps/server/src/workspaces/settings.rs) is the example to copy where two people can choose different values: it takes the ones that somebody saw, and refuses to replace another one. A switch needs no such check, as in [the settings of the CRM](../apps/server/src/native_blocks/crm/settings.rs).
+A value that everybody sees and the Owner and Admins change, such as the currency, needs no history either. It is a column of `workspaces`, or of the table of its block, such as `crm_settings`. Put it into `people_mark` and give its table a trigger that wakes the workspace, such as `announce_name`. `peopleChanged` then reads it again on every open page. For a setting of a native block, [station.tsx](../apps/web/src/features/shell/station.tsx) hands in where the page keeps it. [settings.rs](../apps/server/src/workspaces/settings.rs) is the example to copy where two people can choose different values: it takes the ones that somebody saw, and refuses to replace another one. A switch needs no such check, as in [the settings of the CRM](../apps/server/src/native_blocks/crm/settings.rs).
 
 ### Name a person
 

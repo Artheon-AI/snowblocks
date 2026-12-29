@@ -23,6 +23,7 @@ import { CrmAround } from "@/features/native-blocks/crm/around";
 import { CrmSettings } from "@/features/native-blocks/crm/crm-settings";
 import { kinds, recordKinds } from "@/features/native-blocks/crm/kinds";
 import { CountOf, CrmMenu, NewInCrm } from "@/features/native-blocks/crm/page-menus";
+import { crmSettings } from "@/features/native-blocks/crm/settings-query";
 import { TrashWindow } from "@/features/native-blocks/crm/trash-window";
 import { createViews } from "@/features/records/table/views";
 import type { Arrange } from "@/features/rail/arrange";
@@ -109,7 +110,8 @@ export default function Station({
   useEffect(() => saveId("localStorage", lastKey, workspace_id), [lastKey, workspace_id]);
   const recheck = access.refresh;
   const list = useBlocks({
-    ...{ client, actor, workspace: access.current, device, kinds },
+    ...{ client, actor, workspace: access.current, device },
+    ...{ kinds, settings: [crmSettings] },
     ...{ signedOut, recheck, denied, reached },
   });
   // Said by the list and nothing else here, so that every view has the same name at once.

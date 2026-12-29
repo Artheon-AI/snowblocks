@@ -1,8 +1,7 @@
-import { useQuery, type QueryClient } from "@tanstack/react-query";
+import { useQuery, type QueryClient, type QueryKey } from "@tanstack/react-query";
 
 import { accounts, ownAccount } from "@/features/account/queries";
 import { agents } from "@/features/agents/queries";
-import { crmSettings } from "@/features/native-blocks/crm/settings-query";
 import { privateRequest } from "@/lib/api";
 import { useWhileShown } from "@/lib/while-shown";
 import type { TeamProps } from "./types";
@@ -11,10 +10,11 @@ const invitations = ["invitations"];
 const members = ["members"];
 /**
  * Read whatever names people again, because one of them changed, or an agent of whoever is here. The
- * instance says it in the same way when a setting of the workspace changed.
+ * instance says it in the same way when a setting of the workspace or of a block changed, so the
+ * keys of those `settings` come along.
  */
-export function peopleChanged(cache: QueryClient) {
-  for (const queryKey of [members, invitations, ownAccount, accounts, agents, crmSettings])
+export function peopleChanged(cache: QueryClient, settings: QueryKey[]) {
+  for (const queryKey of [members, invitations, ownAccount, accounts, agents, ...settings])
     void cache.invalidateQueries({ queryKey });
 }
 

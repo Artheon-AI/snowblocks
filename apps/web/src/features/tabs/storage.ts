@@ -7,6 +7,8 @@ import { roleNames } from "@/lib/roles";
 import {
   activeTab,
   arrive,
+  besideWidths,
+  listWidths,
   newTab,
   positionOf,
   searchFor,
@@ -65,16 +67,16 @@ function readTabs(saved: Partial<Tabs> | null): Tabs | undefined {
   const before = tabs.slice(0, Math.max(0, lost)).filter(isFirst).length;
   return { tabs: known, active: known[Math.min(before, known.length - 1)]!.id };
 }
+const isWidth = (width: unknown, { min, max }: typeof listWidths) =>
+  Number.isInteger(width) && (width as number) >= min && (width as number) <= max;
 export function readDevice(saved: Partial<Device> | null): Device {
-  const { recent, folders, width, start, role, tables } = saved ?? {};
+  const { recent, folders, width, besideWidth, start, role, tables } = saved ?? {};
   return {
     recent: Array.isArray(recent) ? [...new Set(recent.filter(isPlace))].slice(0, 6) : [],
     folders: Array.isArray(folders) ? folders.filter(isText).slice(-200) : [],
     // Once 240 was saved for everyone, whether they had chosen it or not.
-    width:
-      Number.isInteger(width) && width !== 240 && width! >= 192 && width! <= 360
-        ? width
-        : undefined,
+    width: width !== 240 && isWidth(width, listWidths) ? width : undefined,
+    besideWidth: isWidth(besideWidth, besideWidths) ? besideWidth : undefined,
     tables: readLayouts(tables),
     start: start === "offered" || start === "over" ? start : undefined,
     role: role && role in roleNames ? role : undefined,

@@ -399,6 +399,8 @@ html {
   --head-h: 48px;
   /* The list of pages, until someone drags its edge. */
   --list-w: 240px;
+  /* A record beside a page, until someone drags its edge. */
+  --beside-w: 512px;
   /* Rows: a page or a choice, a menu entry, a search result, a line of facts, and a person or
    * a thing with buttons. */
   --mark-lg: 44px;
@@ -498,6 +500,7 @@ html {
     --bar-start: 14px;
     --head-h: 36px;
     --list-w: 216px;
+    --beside-w: 464px;
     --mark-lg: 36px;
     --row-h: 24px;
     --menu-h: 28px;

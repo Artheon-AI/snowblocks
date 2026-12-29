@@ -218,11 +218,12 @@ export function useNavigation(
     close,
     activate: (active: string) => commit({ ...layout, active }),
     /** Without a width the look decides again. */
-    resize: (to?: number) => {
-      const width = to && Math.max(192, Math.min(360, Math.round(to)));
+    resize: (width?: number) => {
       // 240 stands for a width nobody chose, see `readDevice`.
       save(key, { width: width === 240 ? 241 : width });
     },
+    /** The same for a record beside a page. */
+    resizeBeside: (besideWidth?: number) => save(key, { besideWidth }),
     /** Keep what they changed of the table of this kind. */
     arrange: (kind: string, change: TableLayout) => {
       const { tables } = savedDevice(key);

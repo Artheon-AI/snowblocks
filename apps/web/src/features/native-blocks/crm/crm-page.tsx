@@ -123,6 +123,7 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
         createPortal(
           <Over
             {...{ nav, isAway, open }}
+            isBack={!!way.kept.scenes[step]}
             under={() =>
               page.current?.querySelector<HTMLElement>(`[role=grid], [id="line-${open.id}"]`) ??
               page.current
@@ -151,10 +152,12 @@ function Over({
   under,
   children,
   isAway,
+  isBack,
 }: {
   nav: Navigation;
   open: NonNullable<ReturnType<typeof recordIn>>;
   isAway: boolean;
+  isBack: boolean;
   under: () => HTMLElement | null;
   children: ReactNode;
 }) {
@@ -175,6 +178,9 @@ function Over({
       label={name || recordKinds[kind].one}
       stepper={<Stepper {...{ kind, id, trail }} isInPeek />}
       away={isAway}
+      width={nav.besideWidth}
+      resize={nav.resizeBeside}
+      isBack={isBack}
       close={() => nav.closePeek()}
       // The page goes on in the same list.
       open={() =>

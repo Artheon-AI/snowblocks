@@ -1,12 +1,22 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Maximize2, X } from "lucide-react";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
+import { Edge } from "@/components/edge";
 import { Button } from "@/components/ui/button";
 import { Scrim } from "@/components/window";
+import { besideWidths } from "@/features/tabs/model";
 import { goOnHere, useHandOn, useHeldFocus } from "@/lib/focus";
 import { isElsewhere } from "@/lib/keys";
-import { useNarrow } from "@/lib/narrow";
+import { useNarrow, useWidth } from "@/lib/narrow";
+import { cn } from "@/lib/utils";
 
 type Props = {
   /** What the record is called, for whoever hears it. */
@@ -20,21 +30,30 @@ type Props = {
   under: () => HTMLElement | null;
   children: ReactNode;
 };
+type Look = {
+  /** Another window lies over all of it. */
+  away: boolean;
+  /** As wide as somebody made it beside a page. Until then the look says so. */
+  width: number | undefined;
+  resize: (width?: number) => void;
+  /** Whoever comes back to it finds it there. It does not come in again. */
+  isBack: boolean;
+};
 
 /**
  * A record beside a page, or on a phone in a sheet from below. It knows nothing of what the record
  * is, so every kind of record and every block can use it.
  */
 export function PeekFrame({
-  away,
   children,
   stepper,
   open,
+  away,
+  width,
+  resize,
+  isBack,
   ...frame
-}: Props & {
-  /** Another window lies over all of it. */
-  away: boolean;
-}) {
+}: Props & Look) {
   const isNarrow = useNarrow();
   const inside = (
     <>
@@ -68,7 +87,7 @@ export function PeekFrame({
   return isNarrow ? (
     <Sheet {...{ ...frame, away }}>{inside}</Sheet>
   ) : (
-    <Beside {...frame}>{inside}</Beside>
+    <Beside {...{ ...frame, width, resize, isBack }}>{inside}</Beside>
   );
 }
 
@@ -78,7 +97,7 @@ function Sheet({
   under,
   away,
   children,
-}: Omit<Props, "stepper" | "open"> & { away: boolean }) {
+}: Omit<Props, "stepper" | "open"> & Pick<Look, "away">) {
   const window = useRef<HTMLDivElement>(null);
   return (
     <Dialog.Root
@@ -106,9 +125,30 @@ function Sheet({
   );
 }
 
-/** Beside the page, which goes on as it is. In a narrow window it lies over it. */
-function Beside({ label, close, under, children }: Omit<Props, "stepper" | "open">) {
+/** So much stays of the page, and of one that it lies over, because both have no room. In px. */
+const REST = 352;
+const REST_UNDER = 48;
+
+/** Beside the page, which goes on as it is. Where the page has no room for both it lies over it. */
+function Beside({
+  label,
+  close,
+  under,
+  width,
+  resize,
+  isBack,
+  children,
+}: Omit<Props, "stepper" | "open"> & Omit<Look, "away">) {
   const part = useRef<HTMLElement>(null);
+  const body = useRef<HTMLElement>(null);
+  // It begins before the widths are read.
+  useLayoutEffect(() => void (body.current = part.current!.offsetParent as HTMLElement), []);
+  const own = useWidth(part, besideWidths.min);
+  const whole = useWidth(body, 0);
+  const { min, max } = besideWidths;
+  const rest = whole < min + REST ? REST_UNDER : REST;
+  // Only how it came in counts, and not what happens while it is open.
+  const [comesIn] = useState(!isBack);
   const onFocus = useHeldFocus(part);
   useEscape(close);
   // Whoever opened it from the page goes on there. Whoever comes back to it goes on in here.
@@ -128,9 +168,22 @@ function Beside({ label, close, under, children }: Omit<Props, "stepper" | "open
       data-peek=""
       aria-label={label}
       onFocus={onFocus}
-      className="sheet-in flex w-[26rem] max-w-[46%] shrink-0 flex-col border-l border-hair bg-panel outline-none @max-[46rem]/body:absolute @max-[46rem]/body:inset-y-0 @max-[46rem]/body:right-0 @max-[46rem]/body:z-20 @max-[46rem]/body:max-w-full @max-[46rem]/body:shadow-(--sh-pop)"
+      style={{ width }}
+      // Over the heads of a table too, so that its edge can be taken anywhere.
+      className={cn(
+        "relative z-20 flex w-(--beside-w) max-w-[calc(100cqw-22rem)] shrink-0 border-l border-hair bg-panel outline-none @max-[46rem]/body:absolute @max-[46rem]/body:inset-y-0 @max-[46rem]/body:right-0 @max-[46rem]/body:max-w-[calc(100cqw-3rem)] @max-[46rem]/body:shadow-(--sh-pop)",
+        comesIn && "sheet-in",
+      )}
     >
-      {children}
+      <Edge
+        label="Resize the side view"
+        of="right"
+        width={own}
+        min={Math.min(min, own)}
+        max={Math.min(max, Math.max(own, whole - rest))}
+        resize={resize}
+      />
+      <div className="flex min-w-0 flex-1 flex-col">{children}</div>
     </aside>
   );
 }

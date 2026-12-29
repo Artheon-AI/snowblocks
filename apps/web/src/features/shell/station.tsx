@@ -55,7 +55,7 @@ import { AccountMenu } from "./account-menu";
 import { LogOutNotice, useLogOut } from "./log-out";
 import { OpenPage } from "./open-page";
 import { OwnerNotice } from "./owner-notice";
-import { PageList, ResizeHandle, ShowStart } from "./page-list";
+import { PageList, PageListColumn, ShowStart } from "./page-list";
 import { PhoneMenu } from "./phone-menu";
 import { PhoneTabs } from "./phone-tabs";
 import { crm, help, sectionOf, type Section } from "./places";
@@ -347,17 +347,7 @@ export default function Station({
             aria-labelledby={"tab-" + nav.active}
             className="flex min-w-0 flex-1 overflow-hidden bg-panel outline-none sm:surface-panel sm:mr-(--inset) sm:mb-(--inset) sm:rounded-panel"
           >
-            {section && (
-              <div className="hidden sm:flex">
-                <div
-                  className="flex w-(--list-w) border-r border-hair"
-                  style={{ width: nav.width }}
-                >
-                  {pagesOf(section.section)}
-                </div>
-                <ResizeHandle nav={nav} />
-              </div>
-            )}
+            {section && <PageListColumn nav={nav}>{pagesOf(section.section)}</PageListColumn>}
             <div className="@container/body relative flex min-w-0 flex-1">
               <div className="flex min-w-0 flex-1 flex-col">
                 <TopBar

@@ -12,7 +12,7 @@ What the team hopes to sell, to which company or contact, and how far it is. Peo
 - **Since when** a deal is in its stage is kept for each stage that it was in. An undone move does not count, and the stay before it goes on as if nothing had happened.
 - **Two people who move one deal** to two stages: the first one counts, and the second hears who moved it where, with their agent if it was one.
 - **Searching** finds a deal by its name, its company and its contacts, but not by those in the trash.
-- **Two deals with one name** are look-alikes only at the same company. A name that fits several is refused with the company of each.
+- **Two deals with one name** are look-alikes only at the same company. A name that fits several is refused with the company of each, and the list in a terminal says the stage and the company behind each ID.
 - **In the app** no list, menu or search leads to a deal. Recent changes and the trash name them, and a press there or the link in an answer to an agent opens one.
 - **Roles:** every member reads. The Owner, Admins and Editors change.
 

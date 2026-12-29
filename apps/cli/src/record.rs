@@ -169,8 +169,10 @@ fn said_as(value: &Value, reads: &Value) -> String {
         Value::Null => String::new(),
         Value::String(text) => text.clone(),
         Value::Array(all) => {
-            let all = all.iter().map(|one| said_as(one, reads));
-            all.collect::<Vec<_>>().join(", ")
+            let all: Vec<_> = all.iter().map(|one| said_as(one, reads)).collect();
+            // Otherwise nobody can tell where one of them ends.
+            let has_comma = all.iter().any(|one| one.contains(", "));
+            all.join(if has_comma { "; " } else { ", " })
         }
         Value::Object(one) if one.contains_key("username") => {
             let left = if one.get("left") == Some(&true.into()) {
@@ -264,8 +266,14 @@ fn listed(answer: &Value, here: &Here) -> Text {
         .map(|record| {
             let id = text(&record["id"]);
             let since = record["trashed_at"].as_str();
-            let since = since.map(|at| format!("{id}, since {}", time(at)));
-            Row::new(name(record), since.as_deref().unwrap_or(id))
+            let since = since.map(|at| format!("since {}", time(at)));
+            // Two deals can have one name.
+            let about = [text(&record["stage"]), text(&record["company"]["name"])];
+            let about = [id, since.as_deref().unwrap_or_default()]
+                .into_iter()
+                .chain(about);
+            let about: Vec<_> = about.filter(|one| !one.is_empty()).collect();
+            Row::new(name(record), &about.join(", "))
         })
         .collect();
     let list = title.rows(&rows);
@@ -591,6 +599,35 @@ mod tests {
         answer["records"] = json!([]);
         answer["cursor"] = Value::Null;
         assert_eq!(next(&answer), "snowblocks record list contact");
+    }
+
+    #[test]
+    fn two_deals_of_one_name_are_told_apart() {
+        let answer = json!({
+            "workspace": { "name": "North" }, "kind": "deal", "trash": false, "count": 2,
+            "records": [
+                { "id": "d1", "name": "Pilot", "stage": "New", "company": { "id": "k1", "name": "Berg" } },
+                { "id": "d2", "name": "Pilot", "stage": "Proposal" },
+            ],
+        });
+        let text = rendered(listed, &answer);
+        assert!(
+            text.contains("  Pilot  d1, New, Berg\n  Pilot  d2, Proposal\n"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn several_contacts_stay_apart_from_their_roles() {
+        let [nora, omar, zoe] = [("Nora", "Decides"), ("Omar", "Signs"), ("Zoe", "")]
+            .map(|(name, role)| json!({ "id": "c", "name": name, "role": role }));
+        let reads = json!({ "role": "{record}, {part}" });
+        let said = |all: &[&Value]| said_as(&json!(all), &reads);
+        assert_eq!(
+            said(&[&nora, &omar, &zoe]),
+            "Nora, Decides; Omar, Signs; Zoe"
+        );
+        assert_eq!(said(&[&zoe, &zoe]), "Zoe, Zoe");
     }
 
     #[test]

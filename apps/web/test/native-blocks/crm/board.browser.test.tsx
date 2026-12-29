@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
-import { all, id, open, type Told } from "./deals-around";
+import { ago, all, id, open, type Told } from "./deals-around";
 
 const board = page.getByRole("group", { name: "Pipeline", exact: true });
 const column = (name: string) => board.getByRole("region", { name });
@@ -160,6 +160,106 @@ it("shows what somebody else does, and says when it could not", async () => {
   await expect.element(page.getByText("Could not update this board")).not.toBeInTheDocument();
   await p.other(others);
   await expect.poll(cards, { timeout: 5000 }).toEqual({ New: ["Lind"], Talks: [] });
+});
+
+const company = (name: string, more: object = {}) => ({
+  ...{ kind: "company", id: id(900), version: 1, name },
+  ...more,
+});
+const [passed, ahead] = ["2020-01-15", "2090-03-01"];
+const today = new Intl.DateTimeFormat("en-CA", { timeZone: "UTC" }).format(new Date());
+const holm = deal(1, {
+  ...{ name: "Holm, pilot", company: { id: id(900) }, expected_close: passed },
+  ...{ days_in_stage: { since: ago(9) }, value: { currency: "EUR", once: "900" } },
+});
+
+it("calls a card by its company, for as long as somebody may see that company", async () => {
+  const p = await open({ deals: [holm], linked: [company("Holm")] });
+  await expect.element(card("pilot").getByText("Holm", { exact: true })).toBeVisible();
+  await expect.element(card("pilot").getByText("Pilot", { exact: true })).toBeVisible();
+  // The deal keeps the name that it had.
+  await p.other([{ ...holm, version: 2 }], [company("Nordlys", { version: 2 })]);
+  await expect.element(card("pilot").getByText("Nordlys", { exact: true })).toBeVisible();
+  await expect.element(card("pilot").getByText("Holm, pilot", { exact: true })).toBeVisible();
+  const gone = company("Nordlys", { version: 3, trashed_at: "2026-01-02T10:00:00.000Z" });
+  await p.other([{ ...holm, version: 3 }], [gone]);
+  await expect.element(card("pilot").getByText("Nordlys")).not.toBeInTheDocument();
+  await expect.element(card("pilot").getByText("Holm, pilot", { exact: true })).toBeVisible();
+});
+
+it("says what is wrong with a deal and what it waits for, all at once", async () => {
+  const lost = { lost_before: "2026-01-02", lost_before_because: "price" };
+  await open({
+    deals: [
+      { ...holm, ...lost, name: "Alma", paused_until: ahead },
+      // A pause ends by itself on its day.
+      { ...holm, ...lost, id: id(2), name: "Bruk", paused_until: today, lost_before_because: null },
+      { ...holm, ...lost, id: id(3), name: "Dale", stage: "lost", value: undefined },
+    ],
+  });
+  const alma = card("Alma");
+  await expect.element(alma.getByText("Lost before: price")).toBeVisible();
+  await expect.element(alma.getByText("Paused until 1 Mar 2090")).toBeVisible();
+  await expect.element(alma.getByText("Closes 15 Jan 2020")).toHaveClass("text-destructive");
+  await expect.element(alma.getByTitle("9 days in New, the target is 7")).toBeVisible();
+  await expect.element(card("Bruk").getByText("Lost before", { exact: true })).toBeVisible();
+  expect(
+    card("Bruk")
+      .getByText(/^Paused/)
+      .query(),
+  ).toBeNull();
+  await page.getByRole("button", { name: "Open Lost" }).click();
+  await expect.element(card("Dale").getByText("No reason")).toBeVisible();
+  expect(
+    card("Dale")
+      .getByText(/^Lost before|^Closes/)
+      .query(),
+  ).toBeNull();
+});
+
+it("shows on its cards what somebody chooses, in this tab and in no other", async () => {
+  const p = await open({ deals: [{ ...holm, type: "fresh", paused_until: ahead }] });
+  const [pilot, button] = [
+    card("pilot"),
+    page.getByRole("button", { name: "What a card shows", exact: true }),
+  ];
+  await expect.element(pilot.getByText("€900")).toBeVisible();
+  await button.click();
+  expect(page.getByRole("button", { name: "Reset the fields" }).query()).toBeNull();
+  // The card says these anyway.
+  for (const name of ["Stage", "Company", "Paused until", "Lost because"])
+    expect(page.getByRole("option", { name, exact: true }).query()).toBeNull();
+  for (const name of ["Value", "Type", "Expected close"])
+    await page.getByRole("option", { name, exact: true }).click();
+  await expect.element(pilot.getByText("New business")).toBeVisible();
+  expect(pilot.getByText(/€900|^Closes/).query()).toBeNull();
+  const chosen = ["owner", "type", "days_in_stage"];
+  expect(p.now.tables).toEqual({ "deal/pipeline": { card: chosen } });
+  for (const name of ["Owner", "Type", "Days in stage"])
+    await page.getByRole("option", { name, exact: true }).click();
+  // What is wrong stays, whatever somebody chose.
+  await expect.element(pilot.getByText("Paused until 1 Mar 2090")).toBeVisible();
+  expect(pilot.getByTitle(/in New/).query()).toBeNull();
+  await page.getByRole("button", { name: "Reset the fields" }).click();
+  await expect.element(pilot.getByText("€900")).toBeVisible();
+  await expect.element(page.getByRole("combobox", { name: "Show on a card" })).toHaveFocus();
+  expect(p.now.tables).toEqual({ "deal/pipeline": { card: undefined } });
+});
+
+it("opens a card from its menu, which a press in it leaves on the board", async () => {
+  const p = await open();
+  await card("Holm").hover();
+  await menuOf("Holm, pilot").click();
+  await page.getByRole("menuitem", { name: "Open beside" }).click();
+  await expect.element(page.getByText("1 of 2 in Pipeline")).toBeVisible();
+  expect(p.now.place).toBe("crm-deals");
+  // The keys go on from the card.
+  await expect.element(card("Holm")).toHaveFocus();
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.element(page.getByText("2 of 2 in Pipeline")).toBeVisible();
+  await card("Lind").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Open", exact: true }).click();
+  await expect.poll(() => p.now.place).toBe(`record-deal-${id(1)}`);
 });
 
 /** Cards that are not equally high, as in a real column. */

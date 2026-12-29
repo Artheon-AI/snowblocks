@@ -33,7 +33,7 @@ Results ask how many deals were won, where they get lost and how long they stay 
 
 **The day on which a deal closed can be corrected, but not to one that lies ahead.** A deal won on Friday and entered on Monday would otherwise count in the wrong month for good. The correction changes no stay and no rate, and stands in the history like any other.
 
-**A closed deal can be opened again, and its ending is kept as a row of its own:** won or lost, the day, the stage it was lost in, the reason and the note, the day to try again, the value and [its rate](0022-money-and-rates.md). The deal itself holds only its present ending. A lost deal goes back to the stage it was lost in, a won one to the last open stage. If that stage is gone, it goes to the first one, because the last would make the expected total too high. The company stays a customer.
+**A closed deal can be opened again, or go straight from lost to won. The ending that it had is kept as a row of its own:** won or lost, the day, the stage it was lost in, the reason and the note, the day to try again, the value and [its rate](0022-money-and-rates.md). The deal itself holds only its present ending. A lost deal goes back to the stage it was lost in, a won one to the last open stage. If that stage is gone, it goes to the first one, because the last would make the expected total too high. The company stays a customer.
 
 **Undoing is not reopening.** It takes the ending away as if it had never been, as far as nobody changed anything since.
 

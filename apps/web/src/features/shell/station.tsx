@@ -21,7 +21,7 @@ import { UnsavedEdits } from "@/features/blocks/unsaved-edits";
 import { useBlocks } from "@/features/blocks/use-blocks";
 import { CrmAround } from "@/features/native-blocks/crm/around";
 import { CrmSettings } from "@/features/native-blocks/crm/crm-settings";
-import { kinds, recordKinds } from "@/features/native-blocks/crm/kinds";
+import { kinds } from "@/features/native-blocks/crm/kinds";
 import { CountOf, CrmMenu, NewInCrm } from "@/features/native-blocks/crm/page-menus";
 import { crmSettings } from "@/features/native-blocks/crm/settings-query";
 import { TrashWindow } from "@/features/native-blocks/crm/trash-window";
@@ -41,7 +41,7 @@ import { useLook, useTheme } from "@/lib/appearance";
 import { saveId } from "@/lib/browser-id";
 import { focusClicked, useHeldFocus } from "@/lib/focus";
 import { useNarrow } from "@/lib/narrow";
-import { blockIn, viewOf } from "@/lib/place";
+import { blockIn, recordPages } from "@/lib/place";
 import { addTitle, managesBlock, managesTeam, sharesBlock } from "@/lib/roles";
 import { useUpdating } from "@/lib/updating";
 import { cn } from "@/lib/utils";
@@ -290,7 +290,7 @@ export default function Station({
     <>
       <CrmMenu
         title={crm.title}
-        openTab={() => nav.go(crm.pages[0], true)}
+        openTab={() => nav.go(crm.pages[0]!, true)}
         trash={trash}
         settings={() => settings("CRM")}
       />
@@ -302,10 +302,7 @@ export default function Station({
       {...{ nav, pick }}
       section={of}
       head={of === crm && crmHead}
-      countOf={(place) => {
-        const kind = viewOf(place);
-        return kind !== "changes" && list.records && <CountOf records={list.records} kind={kind} />;
-      }}
+      countOf={(place) => list.records && <CountOf records={list.records} place={place} />}
     >
       {of === help && manages && !offered && <ShowStart show={() => pick("start")} />}
     </PageList>
@@ -482,9 +479,9 @@ export default function Station({
                 {...{ list, switcher, settings, pick, finalFocus }}
                 add={rail.add}
                 recent={nav.recent}
-                searchContacts={(search, newTab) => {
-                  const tab = pick(recordKinds.contact.page, newTab);
-                  views.ask(tab.id, "contact", { filters: [], search, only: true });
+                searchRecords={(kind, search, newTab) => {
+                  const tab = pick(recordPages[kind], newTab);
+                  views.ask(tab.id, kind, { filters: [], search, only: true });
                 }}
               />
             )}

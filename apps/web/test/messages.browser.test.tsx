@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { kinds } from "@/features/native-blocks/crm/kinds";
+import { kinds, recordKinds } from "@/features/native-blocks/crm/kinds";
 import { useUndoKey } from "@/features/native-blocks/crm/use-keys";
 import { Messages, useUndoLast } from "@/features/records/messages";
 import { RecordsProvider } from "@/features/records/source";
@@ -14,12 +14,21 @@ import { useShortcuts } from "@/features/shell/use-shortcuts";
 import { createRecords } from "@/sync/records/records";
 import type { Field, Undone } from "@/sync/records/types";
 import "@/styles/globals.css";
+import { jobTitle } from "./records/job-title";
 
 const about = { needed: false, made: false, operators: [] };
 const fields: Field[] = [
   { field: "location", name: "Location", ...about, type: "text", longest: 200, lines: false },
   { field: "emails", name: "Email addresses", ...about, type: "email", most: 20 },
-  { field: "companies", name: "Companies", ...about, type: "link", kind: "company", most: 20 },
+  {
+    field: "companies",
+    name: "Companies",
+    ...about,
+    type: "link",
+    kind: "company",
+    most: 20,
+    parts: [jobTitle],
+  },
 ];
 const berg = { kind: "company", id: "berg", version: 1, name: "Berg" };
 const [ada, other] = [
@@ -95,6 +104,7 @@ async function open(undone: Partial<Undone> = {}, taken: object[] = []) {
   await render(
     <QueryClientProvider client={new QueryClient()}>
       <RecordsProvider
+        kinds={recordKinds}
         {...{ people, canEdit: true }}
         records={engine}
         open={() => {}}

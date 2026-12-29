@@ -9,7 +9,7 @@ import type { Draft } from "./draft";
 
 /** What a field of the window for a new record is about. */
 export type Name = Exclude<keyof Draft, "also">;
-type LineProps = {
+export type LineProps = {
   name: Name;
   label: string;
   value: string;

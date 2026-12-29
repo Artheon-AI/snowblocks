@@ -34,7 +34,7 @@ export function invalid(is: FieldType) {
 /** Why the text of a cell is not saved. */
 export function reasonFor(
   { state, problem, who, saved, has, text }: Cell,
-  { is, needed, isOne, label }: Column,
+  { is, needed, isOne, label, needs }: Column,
   words: (text: string) => string,
 ) {
   if (state === "unknown") return "Could not confirm that this was saved.";
@@ -55,7 +55,7 @@ export function reasonFor(
     case "missing":
       return "This is not there any more.";
     case "nowhere":
-      return `A ${label.toLowerCase()} needs a company.`;
+      return `A ${label.toLowerCase()} needs a ${needs}.`;
     case "trashed":
       return "This is in the trash.";
     default:

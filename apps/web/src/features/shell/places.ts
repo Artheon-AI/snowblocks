@@ -1,7 +1,16 @@
-import { BookOpen, Building2, Flag, History, Home, Keyboard, Users } from "lucide-react";
+import { BookOpen, Flag, History, Home, Keyboard, type LucideIcon } from "lucide-react";
 
 import { recordKinds } from "@/features/native-blocks/crm/kinds";
-import { changesIn, recordIn, type Place } from "@/lib/place";
+import { changesIn, recordIn, type Place, type RecordsPlace } from "@/lib/place";
+
+type Page = { title: string; icon: LucideIcon; description: string };
+const all = Object.values(recordKinds);
+const ofRecords = Object.fromEntries(
+  all.map(({ page, many, pageIcon, description }) => [
+    page,
+    { title: many, icon: pageIcon, description },
+  ]),
+) as Record<RecordsPlace, Page>;
 
 /** Pages every workspace has. Blocks are places too, described by their own records. */
 export const places = {
@@ -11,16 +20,7 @@ export const places = {
     icon: Flag,
     description: "Add the apps you use and invite a teammate.",
   },
-  "crm-companies": {
-    title: "Companies",
-    icon: Building2,
-    description: "The companies your contacts work at.",
-  },
-  "crm-contacts": {
-    title: "Contacts",
-    icon: Users,
-    description: "Everyone your team knows.",
-  },
+  ...ofRecords,
   "crm-changes": {
     title: "Recent changes",
     icon: History,
@@ -51,7 +51,7 @@ export type Section = {
 export const help: Section = { title: "Help", pages: ["help", "shortcuts"] };
 export const crm = {
   title: "CRM",
-  pages: ["crm-companies", "crm-contacts"],
+  pages: all.map(({ page }) => page),
   below: ["crm-changes"],
 } as const satisfies Section;
 const sections = [crm, help];

@@ -303,7 +303,7 @@ function useIsStill(entry: Change, isAtRecord: boolean) {
   const fields = records.fields(entry.kind);
   if (entry.what !== "edited" || !fields || !seen) return false;
   return partsOf(entry, fields).some(({ is, column, before, after }) => {
-    const isOne = !!is.most && column === is.field;
+    const isOne = "most" in is && !!is.most && column === is.field;
     const cell = isOne ? cellOf.value(is.field, after || before) : column;
     return records.column({ kind: entry.kind, column: cell })?.read(seen) === after;
   });

@@ -7,9 +7,9 @@ import { cn } from "@/lib/utils";
 import { cellOf, textsOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
 import type { RecordsOfPage } from "@/sync/records/records";
-import type { FieldType } from "@/sync/records/types";
+import type { FieldPart, FieldType } from "@/sync/records/types";
 import { useCell, useOpen, useSeen } from "@/sync/records/use-records";
-import { oneOf } from "./changes";
+import { betweenOf, oneOf, small } from "./changes";
 import { partOfEditor } from "./leaving";
 import { useCopied, useSay } from "./messages";
 import { needsYou } from "./notice";
@@ -81,7 +81,7 @@ export function Others({
     first.current = line?.querySelector<HTMLElement>("dd button") ?? null;
   }, [isShown]);
   if (!of || !seen) return null;
-  const what = oneOf[is.type] ?? "value";
+  const what = oneOf(is);
   const field = records.fields(at.kind)!.find(({ field }) => field === of)!;
   const all = textsOf(seen, of);
   const back = () => (add.current ?? own.current ?? first.current)?.focus({ preventScroll: true });
@@ -131,6 +131,21 @@ export function Others({
   );
 }
 
+/** What a link says, below the record that it leads to. */
+function PartOf({ at, part, words }: { at: At; part: FieldPart; words: string }) {
+  const { records, canEdit } = useSource();
+  const { text } = useCell(records, at);
+  if (!canEdit && !text) return null;
+  return (
+    <Place
+      at={at}
+      label={`${small(part.name)} ${betweenOf(part)} ${words}`}
+      empty={part.add}
+      className="-mt-1 min-h-6 text-text-2"
+    />
+  );
+}
+
 /** One value beside the first one, with what can be done to it. */
 function One({
   at,
@@ -149,11 +164,7 @@ function One({
   const { is, main, of } = records.column(at)!;
   const cell = useCell(records, at);
   const words = wordsOf(source, is, cell.text) || "this";
-  const isLink = is.type === "link";
-  const title = useCell(
-    records,
-    isLink ? { ...at, column: cellOf.title(of!, cell.text) } : at,
-  ).text;
+  const parts = records.fields(at.kind)!.find(({ field }) => field === of)?.parts ?? [];
   const [say, copied] = [useSay(), useCopied()];
   const isSettled = !cell.state;
   const line = useRef<HTMLDivElement>(null);
@@ -170,14 +181,14 @@ function One({
   return (
     <div ref={line} data-text={cell.text} className="group/one relative min-w-0 pr-7">
       <Place at={at} label={words} />
-      {isLink && isSettled && (canEdit || title) && (
-        <Place
-          at={{ ...at, column: cellOf.title(of!, cell.text) }}
-          label={`job title at ${words}`}
-          empty="Add a job title"
-          className="-mt-1 min-h-6 text-text-2"
-        />
-      )}
+      {isSettled &&
+        parts.map((part) => (
+          <PartOf
+            key={part.field}
+            at={{ ...at, column: cellOf.part(part.field, cell.text) }}
+            {...{ part, words }}
+          />
+        ))}
       <Menu.Root>
         <Menu.Trigger
           aria-label={`More about ${words}`}

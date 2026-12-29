@@ -2,14 +2,15 @@ import { expect, it } from "vitest";
 
 import { contacts } from "../src/features/native-blocks/crm/contacts";
 import { cellOf, cellsOf, columnOf, edited, isClash } from "../src/sync/records/columns";
-import type { Field, RecordData } from "../src/sync/records/types";
+import type { Field, FieldPart, Kind, RecordData } from "../src/sync/records/types";
+import { jobTitle } from "./records/job-title";
 
 const about = (field: string) => ({
   ...{ field, name: field, needed: false, made: false },
   operators: [],
 });
 const fields: Field[] = [
-  { ...about("companies"), type: "link", kind: "company", most: 20 },
+  { ...about("companies"), type: "link", kind: "company", most: 20, parts: [jobTitle] },
   { ...about("main_company"), type: "main", of: "companies" },
   { ...about("phones"), type: "phone", most: 20 },
   { ...about("main_phone"), type: "main", of: "phones" },
@@ -91,14 +92,14 @@ it("changes, adds and removes one of the others by itself", () => {
 });
 
 it("keeps the job title with its company", () => {
-  expect(cell(cellOf.title("companies")).read(ada)).toBe("CEO");
-  expect(cell(cellOf.title("companies", "lind")).edit(ada, "Adviser")).toEqual([
+  expect(cell(cellOf.part("companies.job_title")).read(ada)).toBe("CEO");
+  expect(cell(cellOf.part("companies.job_title", "lind")).edit(ada, "Adviser")).toEqual([
     {
       ...{ field: "companies", saw: { id: "lind" } },
       want: { id: "lind", job_title: "Adviser" },
     },
   ]);
-  expect(cell(cellOf.title("companies")).edit(ada, "")).toEqual([
+  expect(cell(cellOf.part("companies.job_title")).edit(ada, "")).toEqual([
     { field: "companies", saw: { id: "berg", job_title: "CEO" }, want: { id: "berg" } },
   ]);
   // Another company in its place is another job.
@@ -110,7 +111,7 @@ it("keeps the job title with its company", () => {
 
 it("clashes only over the value that somebody changed", () => {
   const [remove] = cell(cellOf.value("phones", "+420 111")).edit(ada, "");
-  const [title] = cell(cellOf.title("companies")).edit(ada, "Founder");
+  const [title] = cell(cellOf.part("companies.job_title")).edit(ada, "Founder");
   const now = (change: object) => ({ ...ada, ...change }) as RecordData;
   expect(isClash(fields, now({ phones: ["+420 111"] }), remove!)).toBe(false);
   expect(isClash(fields, now({ phones: ["+420 1-11"] }), remove!)).toBe(true);
@@ -125,21 +126,89 @@ it("clashes only over the value that somebody changed", () => {
 it("offers each field once as a column, and its main value of several", () => {
   const all: Field[] = [
     { ...about("first_name"), type: "text", longest: 200, lines: false },
-    {
-      ...{ ...about("companies"), type: "link", kind: "company", most: 20 },
-      parts: [
-        {
-          ...{ field: "companies.job_title", called: "job_title", name: "Job title" },
-          ...{ type: "text", longest: 200, lines: false, operators: [] },
-          ...{ add: "Add a job title", reads: "{part} at {record}" },
-        },
-      ],
-    },
-    ...fields.slice(1),
+    ...fields,
   ];
   expect(cellsOf(contacts, all)).toEqual([
-    ...["name", "companies#", "main_company", "main_phone", "domains", "employees", "started"],
+    ...[
+      "name",
+      "companies.job_title",
+      "main_company",
+      "main_phone",
+      "domains",
+      "employees",
+      "started",
+    ],
   ]);
-  const by = ["name", "companies#", "main_phone", "phones", "domains"].map((name) => cell(name).by);
+  const by = ["name", "companies.job_title", "main_phone", "phones", "domains"].map(
+    (name) => cell(name).by,
+  );
   expect(by).toEqual(["name", "companies.job_title", "main_phone", "main_phone", "domains"]);
+});
+
+const part = (field: string, more: object) =>
+  ({
+    ...{ ...about(field), called: field.split(".")[1], type: "choice", options: [] },
+    ...{ add: "Add it", reads: "{part} on {record}", ...more },
+  }) as unknown as FieldPart;
+/** A kind that nobody has yet: one company that says something, and people in an order. */
+const deals: Kind = { name: "deal" };
+const ofDeal: Field[] = [
+  { ...about("company"), type: "link", kind: "company", parts: [part("company.as", {})] },
+  {
+    ...{ ...about("contacts"), type: "link", kind: "contact", most: 20, ordered: true },
+    parts: [part("contacts.role", {}), part("contacts.share", { type: "number", whole: true })],
+  },
+];
+const deal = {
+  ...{ kind: "deal", id: "one", version: 1, name: "One" },
+  company: { id: "berg", as: "partner" },
+  contacts: [
+    { id: "ada", place: 1, role: "buyer", share: 60 },
+    { id: "bea", place: 2 },
+  ],
+} as RecordData;
+const inDeal = (name: string) => columnOf(deals, ofDeal, name)!;
+const dealAfter = (name: string, want: string) =>
+  edited(ofDeal, deal, inDeal(name).edit(deal, want)) as Record<string, unknown>;
+
+it("reads and changes every part of a link of any kind, also where there is only one", () => {
+  expect(cellsOf(deals, ofDeal)).toEqual([
+    ...["company.as", "company", "contacts.role", "contacts.share", "contacts"],
+  ]);
+  expect(inDeal("company.as")).toMatchObject({ through: "company", needs: "company" });
+  expect(inDeal("company.as").read(deal)).toBe("partner");
+  expect(dealAfter("company.as", "")).toMatchObject({ company: { id: "berg" } });
+  // Without a main one it is about the first.
+  expect(inDeal("contacts.role")).toMatchObject({ through: "contacts", needs: "contact" });
+  expect(inDeal("contacts.role").read(deal)).toBe("buyer");
+  expect(inDeal(cellOf.part("contacts.role", "bea")).read(deal)).toBe("");
+  // What else it says stays.
+  expect(inDeal("contacts.share").edit(deal, "40")).toEqual([
+    {
+      ...{ field: "contacts", saw: { id: "ada", place: 1, role: "buyer", share: 60 } },
+      want: { id: "ada", place: 1, role: "buyer", share: 40 },
+    },
+  ]);
+  // Another company says nothing yet.
+  expect(dealAfter("company", "lind")).toMatchObject({ company: { id: "lind" } });
+  const [clash] = inDeal("contacts.share").edit(deal, "40");
+  const now = (link: object) => ({ ...deal, contacts: [link] }) as RecordData;
+  expect(isClash(ofDeal, now({ id: "ada", place: 1, role: "user", share: 60 }), clash!)).toBe(true);
+});
+
+it("keeps the order of links, and puts a new one behind the others", () => {
+  const ids = (record: Record<string, unknown>) =>
+    (record["contacts"] as { id: string }[]).map(({ id }) => id);
+  expect(ids(dealAfter(cellOf.added("contacts"), "cy"))).toEqual(["ada", "bea", "cy"]);
+  // Another one stands where the first one stood.
+  expect(ids(dealAfter("contacts", "cy"))).toEqual(["cy", "bea"]);
+  const [move] = [
+    { field: "contacts", saw: { id: "bea", place: 2 }, want: { id: "bea", place: 0 } },
+  ];
+  expect(ids(edited(ofDeal, deal, [move]) as Record<string, unknown>)).toEqual(["bea", "ada"]);
+  // Somebody comes back with everything that the link said.
+  const back = cellOf.added("contacts", { role: "buyer", share: 5 });
+  expect(inDeal(back).edit(deal, "cy")).toEqual([
+    { field: "contacts", saw: null, want: { id: "cy", role: "buyer", share: 5 } },
+  ]);
 });

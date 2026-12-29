@@ -17,6 +17,8 @@ export type Relied = RecordPoint & { seen: RecordPoint[] };
 /** What the server says about one field of a kind: its name, its type and what it can hold. */
 export type Field = Schemas["FieldDescription"];
 export type FieldType = Schemas["FieldType"];
+/** What a link says about both ends, such as a job title at a company. */
+export type FieldPart = Schemas["FieldPart"];
 export type Option = Schemas["FieldOption"];
 /** Somebody whom a record names, also after they left. */
 export type RecordPerson = Schemas["RecordPerson"];
@@ -47,6 +49,10 @@ export type Column = {
   asks: string;
   /** The cell with the link that it is about. Without a link it has nothing to say. */
   through?: string;
+  /** The kind of record that the link leads to. */
+  needs?: string;
+  /** What the link says there. */
+  part?: FieldPart;
   /** It is about one of several values, and has nothing to show once there is another one. */
   isOne?: boolean;
   /** The fields that the cell shows. An edit conflicts only over these. */

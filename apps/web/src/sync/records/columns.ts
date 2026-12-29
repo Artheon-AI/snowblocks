@@ -1,4 +1,4 @@
-import type { Column, EditField, Field, FieldType, Kind, RecordData } from "./types";
+import type { Column, EditField, Field, FieldPart, FieldType, Kind, RecordData } from "./types";
 
 /**
  * What each cell of a record shows, and what an edit there changes. It follows from the
@@ -11,20 +11,30 @@ import type { Column, EditField, Field, FieldType, Kind, RecordData } from "./ty
 export const cellOf = {
   /** One value of several, as it is saved now. */
   value: (field: string, value: string) => `${field}=${value}`,
-  /** One more value. Each has a cell of its own, so that two can wait at once. A link has a title. */
-  added: (field: string, title = "") => `${field}+${crypto.randomUUID()}${title && `#${title}`}`,
+  /**
+   * One more value. Each has a cell of its own, so that two can wait at once. `says` is what a
+   * link says beside where it leads.
+   */
+  added: (field: string, says: Said = {}) =>
+    `${field}+${crypto.randomUUID()}${Object.keys(says).length ? `#${JSON.stringify(says)}` : ""}`,
   /** Which of the values is the main one, for the field that says it. */
   chosen: (main: string) => `${main}!`,
-  /** What somebody is at the record that a link leads to. Without an ID it is the main one. */
-  title: (field: string, id = "") => `${field}#${id}`,
+  /**
+   * What a link says, such as `companies.job_title`, by the `field` of the part. Without the ID of
+   * the record that it leads to, it is about the main one, or else the first.
+   */
+  part: (field: string, id = "") => `${field}${id && `#${id}`}`,
 };
 
-type Link = { id: string; job_title?: string | null };
+/** What a link says about both ends, by what the link calls it. */
+type Said = Record<string, unknown>;
+type Link = Said & { id: string; place?: number };
 type Values = Record<string, unknown>;
 
 const valueOf = (record: RecordData, field: string) => (record as Values)[field] ?? null;
+/** All values of a field, also of one that has no more than one. */
 const listOf = (record: RecordData, field: string) =>
-  (valueOf(record, field) as unknown[] | null) ?? [];
+  [valueOf(record, field) ?? []].flat() as unknown[];
 
 /** A value as somebody types or chooses it. Of a link it is the ID. */
 export const textOf = (value: unknown): string => {
@@ -46,11 +56,20 @@ function keyOf({ type }: FieldType, text: string) {
 }
 const isSame = (is: FieldType, one: string, other: string) => keyOf(is, one) === keyOf(is, other);
 
-/** What somebody is at the record that a link leads to. */
-export const titleOf = (value: unknown) => (value as Link | null)?.job_title ?? null;
-const isEqual = (one: unknown, other: unknown) =>
-  textOf(one) === textOf(other) &&
-  (typeof one !== "object" || typeof other !== "object" || titleOf(one) === titleOf(other));
+/** What a link says in this part, or nothing. */
+export const saidIn = ({ called }: FieldPart, value: unknown) =>
+  textOf((value as Link | null)?.[called]);
+/** The same words at both ends. Its place counts only where both know it, as the server gives it one. */
+function isEqual(one: unknown, other: unknown) {
+  if (textOf(one) !== textOf(other)) return false;
+  if (typeof one !== "object" || typeof other !== "object" || !one || !other) return true;
+  const [a, b] = [one as Link, other as Link];
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((key) =>
+    key === "place" && (a.place == null || b.place == null)
+      ? true
+      : textOf(a[key]) === textOf(b[key]),
+  );
+}
 
 /** What is saved for this text. One that does not fit goes as it is, and the server refuses it. */
 export function valueFrom({ type }: FieldType, text: string): unknown {
@@ -75,6 +94,10 @@ export function isClash(fields: Field[], now: RecordData, { field, saw, want }: 
   return !isEqual(value ?? null, saw ?? null) && !isEqual(value ?? null, want ?? null);
 }
 
+/** Those without a place are new, and stand behind the others. */
+const inOrder = (links: Link[]) =>
+  links.toSorted((one, other) => (one.place ?? Infinity) - (other.place ?? Infinity) || 0);
+
 /** The record with these edits in it. */
 export function edited(fields: Field[], record: RecordData, edits: EditField[]): RecordData {
   if (!edits.length) return record;
@@ -91,7 +114,8 @@ export function edited(fields: Field[], record: RecordData, edits: EditField[]):
     const place = before.findIndex((one) => isSame(is, textOf(one), textOf(saw ?? want)));
     const [from, gone] = place < 0 ? [holes[field] ?? before.length, 0] : [place, 1];
     if (want == null) holes[field] = from;
-    next[field] = before.toSpliced(from, gone, ...(want == null ? [] : [want]));
+    const all = before.toSpliced(from, gone, ...(want == null ? [] : [want]));
+    next[field] = is.type === "link" && is.ordered ? inOrder(all as Link[]) : all;
   }
   // Whoever has several always has a main one. The server takes the next one like this too.
   for (const main of fields) {
@@ -113,7 +137,12 @@ function replace(
 ) {
   const all = listOf(saw, is.field);
   const find = (text: string) => all.find((one) => text && isSame(is, textOf(one), text)) ?? null;
-  const [before, next] = [find(old), valueFrom(is, want)];
+  const before = find(old);
+  const place = (before as Link | null)?.place;
+  let next = valueFrom(is, want);
+  // Another one in an order stands where the last one stood.
+  if (next && is.type === "link" && is.ordered && place != null)
+    next = { ...(next as Link), place };
   const now = main ? textOf(valueOf(saw, main.field)) : "";
   const leads =
     main && (isFirst || (old && now && isSame(is, now, old)))
@@ -126,7 +155,7 @@ function replace(
   const there = find(textOf(next));
   return changed([
     ...(before ? [{ field: is.field, saw: before, want: null }] : []),
-    // A company that is there already keeps the job title.
+    // One that is there already keeps what the link says.
     ...(next
       ? [{ field: is.field, saw: there, want: is.type === "link" ? (there ?? next) : next }]
       : []),
@@ -143,28 +172,29 @@ const single = (is: Field, label = is.name): Column => ({
     changed([{ field: is.field, saw: valueOf(saw, is.field), want: valueFrom(is, want) }]),
 });
 
-/** What somebody is at one of the records that a field links to. */
-function title(is: Field, main: Field | undefined, id: string): Column {
+/** What a link says in one of its parts, about the record with this ID, the main one or the first. */
+function partOf(is: Field, part: FieldPart, main: Field | undefined, id: string): Column {
   const linkOf = (record: RecordData) => {
-    const text = id || (main ? textOf(valueOf(record, main.field)) : "");
-    const link = listOf(record, is.field).find((one) => textOf(one) === text) as Link | undefined;
-    return link ?? (id ? { id } : undefined);
+    const all = listOf(record, is.field) as Link[];
+    const text = id || (main ? textOf(valueOf(record, main.field)) : textOf(all[0]));
+    return all.find((one) => one.id === text) ?? (id ? { id } : undefined);
   };
   return {
-    ...{ label: "Job title", is: { type: "text", longest: 200, lines: false } },
-    ...{ of: is.field, fields: [is.field] },
-    ...{ by: `${is.field}.job_title`, asks: `${is.field}.job_title` },
-    ...{ through: main?.field ?? is.field },
-    read: (record) => titleOf(linkOf(record)) ?? "",
+    ...{ label: part.name, is: part, part, fields: [is.field] },
+    ...{ by: part.field, asks: part.field, through: main?.field ?? is.field },
+    ...(is.type === "link" && { needs: is.kind }),
+    ...(is.most && { of: is.field }),
+    read: (record) => saidIn(part, linkOf(record)),
     edit(saw, want) {
       const link = linkOf(saw);
       const isThere = link && textsOf(saw, is.field).includes(link.id);
-      const next = want.trim() || null;
-      if (!link || (!isThere && !next)) return [];
+      const next = valueFrom(part, want);
+      if (!link || (!isThere && next === null)) return [];
+      const { [part.called]: _, ...others } = link;
       return changed([
         {
           ...{ field: is.field, saw: isThere ? link : null },
-          want: { id: link.id, ...(next && { job_title: next }) },
+          want: next === null ? others : { ...others, [part.called]: next },
         },
       ]);
     },
@@ -180,37 +210,46 @@ export function cellsOf(kind: Kind, fields: Field[]): string[] {
     ...fields.flatMap((is) => {
       if (is.type === "main" || inside.includes(is.field)) return [];
       const main = fields.find((one) => one.type === "main" && one.of === is.field);
-      return [...(is.parts?.length ? [cellOf.title(is.field)] : []), (main ?? is).field];
+      return [...(is.parts ?? []).map((part) => cellOf.part(part.field)), (main ?? is).field];
     }),
   ];
 }
 
+const isNamed = (field: string) => (part: FieldPart) => part.field === field;
 /** The cell with this name, or nothing if the kind has no such field. */
 export function columnOf(kind: Kind, fields: Field[], name: string): Column | undefined {
   const own = kind.columns?.[name];
   if (own) return own;
   const [, field = "", mark, which = ""] = /^([\w.]+)(?:([=+!#])(.*))?$/s.exec(name) ?? [];
-  const found = fields.find((one) => one.field === field);
+  const found = fields.find((one) => one.field === field || one.parts?.some(isNamed(field)));
   if (!found) return undefined;
   const is = found.type === "main" ? fields.find((one) => one.field === found.of)! : found;
-  if (!is.most) return single(is, kind.labels?.[is.field]);
   const main = fields.find((one) => one.type === "main" && one.of === is.field);
-  if (mark === "#") return title(is, main, which);
+  const part = is.parts?.find(isNamed(field));
+  if (part) return partOf(is, part, main, which);
+  const said = mark === "+" && which.includes("#") ? which.slice(which.indexOf("#") + 1) : "";
+  /** Somebody comes back to a company as what they were there. */
+  const saying = (edits: EditField[]) =>
+    said
+      ? edits.map((edit) =>
+          edit.field === is.field && edit.want
+            ? { ...edit, want: { ...(JSON.parse(said) as Said), ...(edit.want as Link) } }
+            : edit,
+        )
+      : edits;
+  if (!is.most) {
+    const column = single(is, kind.labels?.[is.field]);
+    return { ...column, edit: (saw, want) => saying(column.edit(saw, want)) };
+  }
   const label = kind.labels?.[main?.field ?? is.field] ?? is.name;
   const by = (main ?? is).field;
   const column = { label, is, by, asks: is.field, of: is.field, ...(main && { main: main.field }) };
   if (mark === "=" || mark === "+") {
     const old = mark === "=" ? which : "";
-    const job_title = mark === "+" ? which.split("#").slice(1).join("#") : "";
-    /** Somebody comes to a company as what they were there. */
-    const titled = (edit: EditField): EditField =>
-      job_title && edit.field === is.field && !titleOf(edit.want)
-        ? { ...edit, want: { ...(edit.want as Link), job_title } }
-        : edit;
     return {
       ...{ ...column, fields: [is.field], isOne: true },
       read: (record) => textsOf(record, is.field).find((one) => old && isSame(is, one, old)) ?? "",
-      edit: (saw, want) => replace({ is, main, isFirst: false }, saw, old, want).map(titled),
+      edit: (saw, want) => saying(replace({ is, main, isFirst: false }, saw, old, want)),
     };
   }
   const first = (record: RecordData) =>

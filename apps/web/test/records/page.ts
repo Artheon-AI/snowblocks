@@ -16,6 +16,7 @@ import type {
   SimilarRecord,
   Undone,
 } from "../../src/sync/records/types";
+import { jobTitle } from "./job-title";
 
 type Contact = {
   first_name?: string | undefined;
@@ -37,8 +38,8 @@ const fields: Field[] = [
   { ...about("main_email", "Main email address"), type: "main", of: "emails" },
   {
     ...{ ...about("companies", "Companies"), type: "link", kind: "company", most: 20 },
-    parts: ["job_title"],
-  } as unknown as Field,
+    parts: [jobTitle],
+  },
   { ...about("main_company", "Main company"), type: "main", of: "companies" },
 ];
 export const columnNamed = (name: string) => columnOf(contacts, fields, name)!;

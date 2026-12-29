@@ -16,6 +16,18 @@ import { Head } from "./head";
 import { InTheTrash } from "./in-the-trash";
 import { recordKinds } from "./kinds";
 
+/** What the page of a kind has beside the activity. The keys can be for something else. */
+const others: Record<RecordKind, (id: string, hasKeys: boolean) => Part[]> = {
+  company: (id, hasKeys) => [
+    {
+      name: "Contacts",
+      count: <ContactCount company={id} />,
+      shows: <CompanyContacts company={id} hasKeys={hasKeys} />,
+    },
+  ],
+  contact: () => [],
+};
+
 type About = {
   kind: RecordKind;
   id: string;
@@ -32,7 +44,7 @@ type About = {
   toAll: () => void;
 };
 
-/** A contact or a company. One in the trash can be read there, and brought back. */
+/** A record of any kind. One in the trash can be read there, and brought back. */
 export function RecordPage(about: About) {
   const { kind, id, leave, toAll, under } = about;
   const { records } = useSource();
@@ -134,16 +146,8 @@ function Body({ kind, id, part, setPart, under, isCovered, leave }: About) {
     const parts: Part[] = [
       ...(isNarrow ? [{ name: "Details", shows: details }] : []),
       { name: "Activity", shows: <Activity about={{ kind, id }} empty="Nothing here yet." /> },
-      ...(kind === "company"
-        ? [
-            {
-              name: "Contacts",
-              count: <ContactCount company={id} />,
-              // The keys are for the page, and not for what is over it or under it.
-              shows: <CompanyContacts company={id} hasKeys={under === "page" && !isCovered} />,
-            },
-          ]
-        : []),
+      // The keys are for the page, and not for what is over it or under it.
+      ...others[kind](id, under === "page" && !isCovered),
     ];
     const open = parts.find(({ name }) => name === part) ?? parts[0]!;
     const row = {

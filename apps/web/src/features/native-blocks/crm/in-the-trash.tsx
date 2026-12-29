@@ -22,13 +22,14 @@ export function InTheTrash({
   leave: () => void;
 }) {
   const { canEdit, canErase } = useSource();
+  const { one, goes, stays } = recordKinds[kind];
   const [isAsking, ask] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   return (
     <div className="flex min-h-(--head-h) shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-hair bg-(--wash) px-(--space-4) py-(--space-1-5) sm:px-(--space-6)">
       <Trash2 aria-hidden className="size-4 shrink-0 text-icon" />
       <p role="status" className="min-w-0 flex-1 text-pretty">
-        This {recordKinds[kind].one.toLowerCase()} is in the trash.{" "}
+        This {one.toLowerCase()} is in the trash.{" "}
         <span className="text-text-2">{daysLeft(trashedAt)}</span>
       </p>
       {canEdit && <RestoreButton {...{ kind, id }} />}
@@ -44,9 +45,8 @@ export function InTheTrash({
             Erase now
           </Button>
           <EraseQuestion
-            {...{ kind, id }}
+            {...{ kind, id, goes, stays }}
             erased={leave}
-            stays={recordKinds[kind].stays}
             isOpen={isAsking}
             close={() => ask(false)}
             opener={button}

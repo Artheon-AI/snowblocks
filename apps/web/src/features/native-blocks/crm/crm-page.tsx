@@ -8,7 +8,7 @@ import { useSource } from "@/features/records/source";
 import { useAsked, type Views } from "@/features/records/table/views";
 import { useScene } from "@/features/records/use-scene";
 import type { Navigation } from "@/features/tabs/use-navigation";
-import { changesIn, recordIn, viewOf } from "@/lib/place";
+import { changesIn, recordIn, viewOf, type RecordKind } from "@/lib/place";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { useOf } from "@/sync/records/use-records";
 import { useCrm } from "./around";
@@ -46,12 +46,10 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
   const { trail, isAdding } = useCrm();
   const undoLast = useUndoLast();
   useUndoKey(canEdit ? undoLast : undefined);
-  const { active: tab, tables, arrange } = nav;
+  const { active: tab } = nav;
   const { place, peek, step } = nav.tab;
   const record = recordIn(place);
-  /** The kind of the table, where there is one. */
-  const shown = viewOf(place) === "company" ? "company" : "contact";
-  const asked = useAsked(views, tab, shown);
+  const shown = viewOf(place);
   const { way } = views;
   /** The part of a record that they look at, which stays while they go from one to the next. */
   const [partOfPage, setPartOfPage] = useState(way.kept.scenes[step]?.part);
@@ -78,7 +76,7 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
         data-holds=""
         className="flex min-h-0 flex-1 flex-col outline-none"
       >
-        {changes || place === "crm-changes" ? (
+        {shown === "changes" ? (
           <ChangesPage key={place} id={changes} />
         ) : record ? (
           <RecordPage
@@ -91,20 +89,8 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
             toAll={toAll!}
           />
         ) : (
-          <RecordsPage
-            // Each tab looks for something else.
-            key={`${tab} ${shown}`}
-            kind={shown}
-            layout={tables[shown]}
-            arrange={(change) => arrange(shown, change)}
-            asked={asked}
-            ask={(change) => views.ask(tab, shown, change)}
-            start={views.spot(tab, shown)}
-            leave={(spot) => views.leave(tab, shown, spot)}
-            opened={open?.kind === shown ? open.id : undefined}
-            closePeek={peek && (() => nav.closePeek())}
-            trash={trash}
-          />
+          // Each tab looks for something else.
+          <Table key={`${tab} ${shown}`} kind={shown} {...{ nav, views, trash }} />
         )}
       </div>
       {headEnd &&
@@ -142,6 +128,31 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
           side,
         )}
     </>
+  );
+}
+
+/** All records of a kind, as this person arranged them and with what this tab looks for. */
+function Table({
+  kind,
+  nav,
+  views,
+  trash,
+}: Pick<Props, "nav" | "views" | "trash"> & { kind: RecordKind }) {
+  const { active: tab, tables, arrange } = nav;
+  const { peek } = nav.tab;
+  const open = peek && recordIn(peek);
+  return (
+    <RecordsPage
+      {...{ kind, trash }}
+      layout={tables[kind]}
+      arrange={(change) => arrange(kind, change)}
+      asked={useAsked(views, tab, kind)}
+      ask={(change) => views.ask(tab, kind, change)}
+      start={views.spot(tab, kind)}
+      leave={(spot) => views.leave(tab, kind, spot)}
+      opened={open?.kind === kind ? open.id : undefined}
+      closePeek={peek && (() => nav.closePeek())}
+    />
   );
 }
 

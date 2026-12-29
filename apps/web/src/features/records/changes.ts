@@ -1,11 +1,12 @@
-import { cellOf, textOf, titleOf } from "@/sync/records/columns";
+import { cellOf, saidIn, textOf } from "@/sync/records/columns";
 import type { Did } from "@/sync/records/steps";
-import type { Change, Field, FieldType } from "@/sync/records/types";
+import type { Change, Field, FieldPart, FieldType } from "@/sync/records/types";
 
-/** What one of several is called. */
-export const oneOf: Partial<Record<FieldType["type"], string>> = {
-  ...{ email: "email address", phone: "phone number", domain: "domain", link: "company" },
+const ones: Partial<Record<FieldType["type"], string>> = {
+  ...{ email: "email address", phone: "phone number", domain: "domain" },
 };
+/** What one of several is called. */
+export const oneOf = (is: FieldType) => (is.type === "link" ? is.kind : (ones[is.type] ?? "value"));
 
 type Edited = Extract<Change, { entry: "change" }>;
 type Replaced = Edited["fields"][number];
@@ -18,14 +19,25 @@ export type Part = {
   /** What it is called in a sentence, such as "status" or "email address". */
   what: string;
   /** Decides how the values look. */
-  is: Field;
+  is: Field | FieldPart;
   before: string;
   after: string;
-  /** The record at which somebody has the job title that this is about. */
+  /** Where the link leads, if this is about what it says. */
   at?: { kind: string; id: string };
-  /** What somebody became at a company with the same change. */
-  title?: string;
+  /** What a new link says, such as what somebody became at a company with the same change. */
+  says?: Said[];
 };
+type Said = { is: FieldPart; text: string };
+/** Everything that a link says. */
+const saysOf = ({ parts = [] }: Field, link: unknown): Said[] =>
+  parts.flatMap((is) => {
+    const text = saidIn(is, link);
+    return text ? [{ is, text }] : [];
+  });
+
+/** What stands between a part of a link and the record that it leads to, as in "job title at Berg". */
+export const betweenOf = ({ reads }: FieldPart) =>
+  /^\{part\}(.+)\{record\}$/.exec(reads)?.[1]!.trim() ?? "for";
 
 /** "Email addresses" within a sentence, and "LinkedIn" as it is. */
 export const small = (name: string) =>
@@ -40,13 +52,14 @@ export function partsOf({ fields: all, undoes }: Edited, fields: Field[], only?:
     if (is.most) return several(is, own);
     return own.flatMap(({ before, after }) => {
       if (is.type !== "main") {
+        if (isSameLink(is, before, after)) return saidOtherwise(is, before, after);
         const what = small(is.name) + (is.type === "profile" ? " profile" : "");
-        return [single(is, what, textOf(before), textOf(after))];
+        return [{ ...single(is, what, textOf(before), textOf(after)), says: saysOf(is, after) }];
       }
       // It follows by itself when the values change, and then those say enough.
       const of = fields.find(({ field }) => field === is.of)!;
       if (wanted.some(({ field }) => field === is.of) || !after) return [];
-      const what = `main ${oneOf[of.type] ?? "value"}`;
+      const what = `main ${oneOf(of)}`;
       return [
         {
           did: "made",
@@ -63,36 +76,43 @@ export function partsOf({ fields: all, undoes }: Edited, fields: Field[], only?:
 const turned = (field: string, { before, after }: Omit<Replaced, "field">): Replaced => ({
   ...{ field, before: after, after: before },
 });
-function single(is: Field, what: string, before: string, after: string): Part {
+function single(is: Part["is"], what: string, before: string, after: string): Part {
   const did = !after ? "cleared" : before ? "changed" : "set";
   return { did, column: is.field, what, is, before, after };
 }
+/** Whether a link still leads to the same record, so that it only says something else. */
+const isSameLink = (is: Field, before: unknown, after: unknown) =>
+  is.type === "link" && !!textOf(before) && textOf(before) === textOf(after);
+function saidOtherwise(is: Field, before: unknown, after: unknown): Part[] {
+  const id = textOf(after);
+  return (is.parts ?? []).flatMap((part) => {
+    const [from, to] = [saidIn(part, before), saidIn(part, after)];
+    if (from === to) return [];
+    const at = { kind: is.type === "link" ? is.kind : "", id };
+    return { ...single(part, small(part.name), from, to), column: cellOf.part(part.field, id), at };
+  });
+}
 function several(is: Field, own: Replaced[]): Part[] {
-  const what = oneOf[is.type] ?? "value";
+  const what = oneOf(is);
   const [added, removed] = [own.filter((one) => !one.before), own.filter((one) => !one.after)];
   // Another value in the place of one is saved as two.
   if (own.length === 2 && added.length === 1 && removed.length === 1)
     return [
       {
         ...single(is, what, textOf(removed[0]!.before), textOf(added[0]!.after)),
-        title: titleOf(added[0]!.after) ?? "",
+        says: saysOf(is, added[0]!.after),
       },
     ];
-  return own.map(({ before, after }) => {
+  return own.flatMap(({ before, after }) => {
+    if (isSameLink(is, before, after)) return saidOtherwise(is, before, after);
     const [from, to] = [textOf(before), textOf(after)];
-    if (from && from === to) {
-      const at = { kind: is.type === "link" ? is.kind : "", id: to };
-      const line = { ...is, type: "text", longest: 200, lines: false } as const;
-      const titles = [titleOf(before) ?? "", titleOf(after) ?? ""] as const;
-      return { ...single(line, "job title", ...titles), column: cellOf.title(is.field, to), at };
-    }
     const part = {
       column: is.field,
       what,
       is,
       before: from,
       after: to,
-      title: titleOf(after) ?? "",
+      says: saysOf(is, after),
     };
     return { ...part, did: from && to ? "changed" : to ? "added" : "removed" };
   });
@@ -123,8 +143,10 @@ export function whatOf(entry: Change, fields: Field[] | undefined): Did {
 /** A value that was there before a change. */
 export type Earlier = {
   /** Decides how it looks. */
-  is: Field;
+  is: Field | FieldPart;
   text: string;
+  /** It is what a link said, and not where it led. */
+  isPart?: boolean;
   /** The cell that shows it while it is there, and the one in which it comes back. */
   shows: string;
   comesBack: () => string;
@@ -136,20 +158,18 @@ export function earlierIn({ fields: all }: Edited, fields: Field[], only: string
     return all.flatMap(({ field, before, after }): Earlier[] => {
       const text = textOf(before);
       if (field !== is.field || !text) return [];
-      if (!is.most) return [{ is, text, shows: field, comesBack: () => field }];
-      const title = titleOf(before) ?? "";
-      if (text !== textOf(after))
-        return [
-          {
-            ...{ is, text, shows: cellOf.value(field, text) },
-            comesBack: () => cellOf.added(field, title),
-          },
-        ];
-      const [line, cell] = [
-        { ...is, type: "text", longest: 200, lines: false } as const,
-        cellOf.title(field, text),
-      ];
-      return title ? [{ is: line, text: title, shows: cell, comesBack: () => cell }] : [];
+      const says = saysOf(is, before);
+      if (isSameLink(is, before, after))
+        return says.flatMap((said) => {
+          if (said.text === saidIn(said.is, after)) return [];
+          const cell = cellOf.part(said.is.field, text);
+          return [{ ...said, isPart: true, shows: cell, comesBack: () => cell }];
+        });
+      const said = Object.fromEntries(says.map((one) => [one.is.called, one.text]));
+      const again = () => cellOf.added(field, said);
+      if (!is.most)
+        return [{ is, text, shows: field, comesBack: says.length ? again : () => field }];
+      return [{ is, text, shows: cellOf.value(field, text), comesBack: again }];
     });
   });
 }

@@ -90,7 +90,7 @@ The people and companies a workspace knows. People change them in the table of t
 
 | Do | With |
 | --- | --- |
-| Find a cell | `[id="cell-<ID of the record>-<column>"]`, such as `-name`, `-main_email` or `-companies#` for the job title. The table has the role `grid` and the name **Contacts** or **Companies** |
+| Find a cell | `[id="cell-<ID of the record>-<column>"]`, such as `-name`, `-main_email` or `-companies.job_title` for the job title. The table has the role `grid` and the name **Contacts** or **Companies** |
 | Move | The arrow keys, J and K, Tab, Home, End, Page Up and Page Down, once a cell is selected. ⌘ or Ctrl with an arrow goes to the end. After Esc, Tab goes to the headings and then out of the table |
 | Change a cell | Press a selected cell once more, Enter or F2 to go on with what is there. Typing replaces it, but not in the name |
 | Empty a cell | Backspace or Delete |

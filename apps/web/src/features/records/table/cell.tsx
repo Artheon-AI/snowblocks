@@ -80,6 +80,7 @@ export const TableCell = memo(function TableCell({
   const from = isBorrowed ? { kind: borrows.kind, id: linked, column } : at;
   const cell = useCell(records, from);
   const { is, of, through } = records.column(from)!;
+  const { needs } = records.column(at)!;
   const shown = useShown(
     is,
     !isBorrowed && linked === "" && through && !own.state ? "" : cell.text,
@@ -219,7 +220,7 @@ export const TableCell = memo(function TableCell({
                     <RecordLink kind={borrows.kind as RecordKind} id={linked} />.
                   </>
                 ) : (
-                  `A ${label.toLowerCase()} needs a company.`
+                  `A ${label.toLowerCase()} needs a ${needs}.`
                 )}
               </p>
             )}
@@ -235,7 +236,7 @@ export const TableCell = memo(function TableCell({
   );
 });
 
-/** What people call the record, which opens it. Some contacts have only an address. */
+/** What people call the record, which opens it. Some have only an address. */
 function Name({
   kind,
   id,

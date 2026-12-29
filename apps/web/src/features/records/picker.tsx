@@ -319,12 +319,12 @@ export function PickMany({
 
 /** Say something else in a cell at once: an option, a person, a record or any text. */
 export function chooseIn(records: RecordsOfPage, at: At, next: string) {
-  const { is, main, of } = records.column(at)!;
+  const { is, main, of, isOne } = records.column(at)!;
   const { text } = records.cell(at);
-  if (main && text && isTrashed(records, is, text)) {
-    // The main one is in the trash and keeps its link, so this one goes beside it.
-    records.set({ ...at, column: cellOf.added(of!) }, next);
-    records.set({ ...at, column: cellOf.chosen(main) }, next);
+  if (of && !isOne && text && isTrashed(records, is, text)) {
+    // The first one is in the trash and keeps its link, so this one goes beside it.
+    records.set({ ...at, column: cellOf.added(of) }, next);
+    if (main) records.set({ ...at, column: cellOf.chosen(main) }, next);
   } else records.set(at, next);
 }
 
@@ -351,7 +351,7 @@ export function Picker({ at, label, place, typed = "", leave: left, controlRef }
     [of, seen, now],
   );
   /**
-   * Whoever has a company already sees all of them behind the list of a cell, with their job titles.
+   * Whoever has one already sees all of them behind the list of a cell, with what each link says.
    * On a page they stand below each other.
    */
   const hasMore = place === "cell" && !!of && !column.isOne && !!now;
@@ -368,7 +368,7 @@ export function Picker({ at, label, place, typed = "", leave: left, controlRef }
         if (next !== now) {
           chooseIn(records, at, next);
           if (next && place !== "cell" && at.column === main)
-            say(`${wordsOf(source, is, next)} is the main ${oneOf[is.type] ?? "one"}`, true);
+            say(`${wordsOf(source, is, next)} is the main ${oneOf(is)}`, true);
         }
         leave(place === "cell" && isByKey ? "down" : "here");
       }}

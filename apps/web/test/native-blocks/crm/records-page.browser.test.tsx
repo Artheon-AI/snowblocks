@@ -14,6 +14,7 @@ import { createRecords } from "@/sync/records/records";
 import type { Added, Field, SimilarTo } from "@/sync/records/types";
 import "@/styles/globals.css";
 import { InCrm, type Opened } from "./in-crm";
+import { jobTitle } from "../../records/job-title";
 
 const about = (field: string, name: string) => ({
   ...{ field, name, needed: false, made: false },
@@ -27,8 +28,8 @@ const fields: Field[] = [
   { ...about("location", "Location"), ...line },
   {
     ...{ ...about("companies", "Companies"), type: "link", kind: "company", most: 20 },
-    parts: ["job_title"],
-  } as unknown as Field,
+    parts: [jobTitle],
+  },
   { ...about("main_company", "Main company"), type: "main", of: "companies" },
   { ...about("status", "Status"), type: "choice", options: [] },
 ];
@@ -183,6 +184,16 @@ it("selects no row of the last search while the next one is read", async () => {
   await counts(1);
   // Whoever asked for all of them gets those that they see then.
   await expect.element(selected).toHaveTextContent("1 selected");
+});
+
+it("keeps a column that somebody arranged when it had another name", async () => {
+  await open({ layout: columns("name", "companies#", "location", "nothing") });
+  expect(
+    page
+      .getByRole("columnheader")
+      .elements()
+      .map((one) => one.textContent),
+  ).toEqual(["", "Contact", "Job title", "Location"]);
 });
 
 it("changes nothing in a row that makes way for others", async () => {

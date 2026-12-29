@@ -24,6 +24,7 @@ import { createRecords } from "@/sync/records/records";
 import type { Field } from "@/sync/records/types";
 import "@/styles/globals.css";
 import { InCrm } from "./in-crm";
+import { jobTitle } from "../../records/job-title";
 
 const about = (field: string, name: string) => ({
   ...{ field, name, needed: false, made: false },
@@ -35,8 +36,8 @@ const fields: Field[] = [
   { ...about("last_name", "Last name"), ...line },
   {
     ...{ ...about("companies", "Companies"), type: "link", kind: "company", most: 20 },
-    parts: ["job_title"],
-  } as unknown as Field,
+    parts: [jobTitle],
+  },
   { ...about("main_company", "Main company"), type: "main", of: "companies" },
   { ...about("phones", "Phone numbers"), type: "phone", most: 20 },
   { ...about("main_phone", "Main phone number"), type: "main", of: "phones" },

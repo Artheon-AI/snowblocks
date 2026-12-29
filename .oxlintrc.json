@@ -18,6 +18,7 @@
     {
       "files": ["apps/web/src/**"],
       "rules": {
+        "snowblocks/ask-no-kind-by-name": "error",
         "snowblocks/imports-go-down": "error",
         "snowblocks/read-refusals-in-one-place": "error"
       }

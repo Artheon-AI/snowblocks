@@ -1,5 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import { Bot, Copy, MoreHorizontal, Trash2 } from "lucide-react";
+import type { FC } from "react";
 
 import { MenuItem, MenuRule, menuSurface } from "@/components/menu";
 import { buttonVariants } from "@/components/ui/button";
@@ -14,6 +15,7 @@ import { recordPlace, type RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import { cellOf } from "@/sync/records/columns";
 import { useCell, useOf } from "@/sync/records/use-records";
+import { recordKinds } from "./kinds";
 
 type About = {
   kind: RecordKind;
@@ -33,6 +35,7 @@ export function Head({
   wide: boolean;
 }) {
   const { kind, id } = about;
+  const { Under, Text } = heads[kind];
   const { records, canEdit } = useSource();
   const name = useOf(records, id, () => records.called(id));
   const buttons = (
@@ -45,7 +48,7 @@ export function Head({
       <div className={cn("flex items-start", wide ? "gap-3" : "gap-(--space-3-5)")}>
         <RecordMark
           {...{ kind, name }}
-          className={cn("size-(--mark-lg) text-base", kind === "company" && "rounded-xl")}
+          className={cn("size-(--mark-lg) text-base", recordKinds[kind].large)}
         />
         <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 self-center">
           <h2 className="type-title text-xl">
@@ -56,12 +59,12 @@ export function Head({
               empty={name ?? "No name"}
             />
           </h2>
-          {kind === "contact" ? <WhatTheyDo id={id} /> : <Domain id={id} />}
+          <Under id={id} />
         </div>
         {/* In a narrow place the buttons that write to somebody need a line below the name. */}
         {buttons}
       </div>
-      {kind === "company" && <Description id={id} canEdit={canEdit} />}
+      {Text && <Text {...{ id, canEdit }} />}
     </div>
   );
 }
@@ -90,7 +93,7 @@ function WhatTheyDo({ id }: { id: string }) {
   const { records } = useSource();
   const at = { kind: "contact", id, column: "companies" };
   const company = useShown(records.column(at)!.is, useCell(records, at).text);
-  const title = useCell(records, { ...at, column: cellOf.title("companies") }).text;
+  const title = useCell(records, { ...at, column: cellOf.part("companies.job_title") }).text;
   if (!company) return null;
   return (
     <p className="text-pretty wrap-anywhere text-text-2">
@@ -104,6 +107,15 @@ function Domain({ id }: { id: string }) {
   const { text } = useCell(records, { kind: "company", id, column: "domains" });
   return <p className="truncate text-text-2">{text || "Company"}</p>;
 }
+
+/** What stands under the name of a record, and below all of the head. */
+const heads: Record<
+  RecordKind,
+  { Under: FC<{ id: string }>; Text?: FC<{ id: string; canEdit: boolean }> }
+> = {
+  company: { Under: Domain, Text: Description },
+  contact: { Under: WhatTheyDo },
+};
 
 function More({ kind, id, under, leave }: About) {
   const { records, canEdit } = useSource();

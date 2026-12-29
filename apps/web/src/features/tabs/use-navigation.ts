@@ -136,7 +136,9 @@ export function useNavigation(
       const place = pageOf(at);
       const { recent: before, visited } = savedDevice(key);
       const recent = [place, ...before.filter((other) => other !== place)].slice(0, 6);
-      const times = { ...visited, [place]: Date.now() };
+      // Of a record only its place is kept, which goes once the record is erased.
+      const isOwn = !recordIn(place) && !blockIn(place);
+      const times = { ...visited, ...(isOwn && { [place]: Date.now() }) };
       const known = recent.flatMap((one) => (times[one] ? [[one, times[one]] as const] : []));
       save(key, { recent, visited: Object.fromEntries(known) });
     };

@@ -396,15 +396,15 @@ export async function browserFind(database: Postgres, browser: Browser) {
       assert.deepEqual(await alex.recent(), ["Pipeline"]);
       await alex.searchFor("pipeline");
       await alex.option("Pipeline").waitFor();
-      const { block: renamed } = await added(await edit(north, block, { name: "Deals" }));
+      const { block: renamed } = await added(await edit(north, block, { name: "Forecast" }));
       await alex.says("No matches");
-      await alex.input.fill("deals");
-      await alex.option("Deals").waitFor();
+      await alex.input.fill("forecast");
+      await alex.option("Forecast").waitFor();
       await alex.input.press("Escape");
       const everywhere = async () => {
-        await alex.tile("Deals").waitFor();
-        assert.deepEqual(await alex.recent(), ["Deals"]);
-        assert.deepEqual(await alex.tabs(), ["Deals", "Home"]);
+        await alex.tile("Forecast").waitFor();
+        assert.deepEqual(await alex.recent(), ["Forecast"]);
+        assert.deepEqual(await alex.tabs(), ["Forecast", "Home"]);
         assert(!(await alex.page.content()).includes("Pipeline"));
       };
       await everywhere();
@@ -413,17 +413,17 @@ export async function browserFind(database: Postgres, browser: Browser) {
 
       // It is removed while it is the result about to be opened.
       await alex.searchFor("ea");
-      await alex.selected.filter({ hasText: "Deals" }).waitFor();
+      await alex.selected.filter({ hasText: "Forecast" }).waitFor();
       assert((await alex.options.count()) > 1);
       await removed(await remove(north, renamed));
-      await alex.option("Deals").waitFor({ state: "detached" });
+      await alex.option("Forecast").waitFor({ state: "detached" });
       await alex.input.press("Enter");
       assert(await alex.input.isVisible(), "Something else opened in its place");
       assert.equal(await alex.selected.count(), 0);
       await alex.input.press("Escape");
       const nowhere = async () => {
         await alex.says("No recent places yet.");
-        assert.equal(await alex.tile("Deals").count(), 0);
+        assert.equal(await alex.tile("Forecast").count(), 0);
         assert.deepEqual(await alex.tabs(), ["Home"]);
         const stored = await alex.page.evaluate(() => JSON.stringify(localStorage));
         assert(!stored.includes(block.block_id), "A removed block is still remembered");
@@ -498,7 +498,7 @@ export async function browserFind(database: Postgres, browser: Browser) {
   for (const value of [
     ...Object.keys(blocks).filter((name) => name !== "Chat"),
     "Pipeline",
-    "Deals",
+    "Forecast",
     "Orchard",
     new URL(outside.url).host,
     ...Object.values(blocks).map((block) => block.block_id),

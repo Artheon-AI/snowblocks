@@ -63,7 +63,7 @@ function useParts({ parts, change, currencies }: Props) {
   return {
     value,
     wrong: why && refusedMoney(currencies, why),
-    hasMonths: !!parts.monthly.trim() || value?.monthly !== undefined,
+    hasMonths: value ? value.monthly !== undefined : !!parts.monthly.trim(),
     input: (part: TypedPart) => ({
       value: parts[part],
       "aria-invalid": "wrong" in read && read.wrong === part,

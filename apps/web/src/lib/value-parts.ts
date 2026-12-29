@@ -48,6 +48,12 @@ export function readParts({ once, monthly, months, currency }: ValueParts): Read
   if ((["once", "monthly", "currency"] as const).some((part) => first[part] && beside[part]))
     return { wrong: "monthly", why: "not_an_amount" };
   const value: Money = { currency, ...first, ...beside };
+  // Nothing each month is nothing for any number of months.
+  if (value.monthly !== undefined && !Number(value.monthly)) {
+    value.once ??= "0";
+    delete value.monthly;
+    delete value.months;
+  }
   if (value.monthly !== undefined && value.months === undefined) {
     if (typeof each === "string") return { wrong: "months", why: "months" };
     value.months = each.months!;

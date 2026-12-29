@@ -48,6 +48,7 @@ it("says which field cannot be read, and keeps what stands there", () => {
   expect(read({ once: "600 a month", monthly: "5" })).toEqual({
     ...{ wrong: "monthly", why: "not_an_amount" },
   });
+  expect(read({ monthly: "0", months: "24" })).toEqual({ value: { once: "0", currency: "EUR" } });
   // Without a monthly amount nobody sees for how many months it would be.
   expect(read({ once: "5", months: "many" })).toEqual({ value: { once: "5", currency: "EUR" } });
   expect(textIn({ ...none, once: "many", monthly: "5" })).toBe("EUR many + 5/month for 12 months");

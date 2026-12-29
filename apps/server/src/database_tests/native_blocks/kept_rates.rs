@@ -8,6 +8,7 @@ use super::super::records::Office;
 use super::deals::{company, undo};
 use super::endings::Sales;
 use super::rates::{MadeUp, adds, asks, day, listed, moved, sets, sums, wait};
+use crate::native_blocks::crm::keep_first;
 
 /// The rate of a closed deal: what it is, to which currency, of which day and by whom.
 async fn kept(office: &Office, id: &str) -> [Option<String>; 4] {
@@ -247,10 +248,19 @@ async fn a_deal_that_closes_while_a_rate_arrives_has_one_soon() {
         }
         all.push(id);
     }
-    // The next round, in which nobody asks the bank anything.
-    let asked = made_up.asked();
-    asks(&office.db, &bank).await;
-    assert_eq!(made_up.asked(), asked);
+    // One can be closed by a save that saw no rate yet, after whoever brought the rate looked for
+    // such deals. The next round finds it.
+    let late = adds(office, "100", "GBP").await;
+    sales.wins(&late).await;
+    sqlx::query!(
+        "UPDATE deals SET rate = NULL, rate_to = NULL, rate_of = NULL, rate_by = NULL WHERE id = $1",
+        late.parse::<Uuid>().unwrap(),
+    )
+    .execute(office.db.pool().unwrap())
+    .await
+    .unwrap();
+    all.push(late);
+    keep_first(&office.db).await.unwrap();
     for id in &all {
         assert_eq!(kept(office, id).await[1].as_deref(), Some("EUR"));
     }

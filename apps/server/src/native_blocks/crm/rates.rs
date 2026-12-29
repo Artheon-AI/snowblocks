@@ -139,7 +139,7 @@ async fn keep(db: &Database, published: &Published) -> Result<bool, Failure> {
 }
 
 /// Give every closed deal without a rate the first one that is there.
-async fn keep_first(db: &Database) -> Result<(), Failure> {
+pub(crate) async fn keep_first(db: &Database) -> Result<(), Failure> {
     let mut write = Write::begin(db).await?;
     keep_everywhere(write.db()).await?;
     write.commit().await

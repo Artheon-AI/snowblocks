@@ -233,7 +233,8 @@ async fn the_old_stage_was_removed_since() {
     let won = Won::open().await;
     let sales = &won.sales;
     sales.removes(sales.stages.id("Meeting")).await;
-    won.undone().await;
+    let undone = won.undone().await;
+    assert_eq!(stayed(&undone), [[won.id.as_str(), "stage", "invalid"]]);
     let now = sales.read(&won.id).await;
     assert_eq!(&now["stage"], sales.stages.id("New"));
     assert_eq!(now["closed"], Value::Null);

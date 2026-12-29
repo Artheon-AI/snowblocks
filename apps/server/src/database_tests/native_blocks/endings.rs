@@ -527,6 +527,29 @@ async fn no_way_leads_to_a_won_deal_with_a_reason_for_losing() {
         fits().await;
         marks[step] = undone["undo"].clone();
     }
+
+    // What somebody emptied looks the same once the deal is won, and an undo of that brings nothing
+    // back that a won deal does not say.
+    let id = &sales.sells(&berg, "Proposal").await;
+    let day = sales.day(9).await;
+    let mut emptied = Vec::new();
+    let pause = json!({ "paused_until": day });
+    sales.sets("deal", id, pause).await;
+    let none = json!({ "paused_until": null });
+    emptied.push(("paused_until", sales.sets("deal", id, none).await));
+    sales.loses(id, "Price").await;
+    for (field, says) in [("lost_note", "Too much"), ("try_again_on", &*day)] {
+        sales.sets("deal", id, json!({ field: says })).await;
+        let gone = sales.sets("deal", id, json!({ field: null })).await;
+        emptied.push((field, gone));
+    }
+    sales.wins(id).await;
+    for (field, gone) in emptied {
+        let undone = undo(office, &gone["mark"]).await;
+        fits().await;
+        assert_eq!(sales.read(id).await[field], Value::Null);
+        assert_eq!(undone["stayed"][0]["field"], field, "{undone}");
+    }
 }
 
 /// Whoever looks at the company second finds the first one done.

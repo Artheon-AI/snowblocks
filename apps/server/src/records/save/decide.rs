@@ -154,6 +154,16 @@ impl Read<'_> {
     /// end. What goes with a field that stayed is not worth a word of its own.
     pub(super) fn told(&mut self, now: &Fields) {
         let kind = self.asked.kind;
+        // What does not fit the rest of the record any more went without a word.
+        if let What::Change(edits, _) = &self.what {
+            let left = edits.iter().filter(|edit| !edit.field.repeats());
+            let left = left.filter(|edit| now.get(&edit.field) != edit.want.as_ref());
+            self.kept.extend(left.map(|edit| Kept {
+                field: Some(edit.field.clone()),
+                want: edit.want.clone(),
+                because: Stays::Invalid,
+            }));
+        }
         let stayed: Vec<_> = self
             .kept
             .iter()

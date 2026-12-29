@@ -75,6 +75,8 @@ async function open(undone: Partial<Undone> = {}, taken: object[] = []) {
         list: nothing,
         ids: nothing,
         hits: nothing,
+        board: nothing,
+        column: nothing,
         similar: nothing,
         add: nothing,
         history: nothing,

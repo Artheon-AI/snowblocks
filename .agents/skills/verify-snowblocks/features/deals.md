@@ -16,7 +16,7 @@ What the team hopes to sell, to which company or contact, and how far it is. Peo
 - **A list of deals** ends with their number, their sum and what is expected by the chance of their stages. It can be sorted by the value and compared with one amount, always the whole one.
 - **Searching** finds a deal by its name, its company and its contacts, but not by those in the trash.
 - **Two deals with one name** are look-alikes only at the same company. A name that fits several is refused with the company of each, and the list in a terminal says the stage and the company behind each ID.
-- **In the app** deals are tables, with [a tab for each view](#the-tables-of-deals). Nobody adds a deal there or changes one in its table. A search with Cmd+K finds the page and the deals that somebody opened lately.
+- **In the app** deals are a [board](#the-board) and [tables](#the-tables-of-deals), with a tab for each view. Nobody adds a deal there, moves one or changes one in its table. A search with Cmd+K finds the page and the deals that somebody opened lately.
 - **Whoever is in the trash** is not shown in a deal, without a word about it, and stands there again once they are back.
 - **Roles:** every member reads. The Owner, Admins and Editors change.
 
@@ -26,7 +26,8 @@ In a terminal or through an agent, with the [commands and tools](contacts.md#com
 
 | Tab | Address | In it |
 | --- | --- | --- |
-| **Open deals** | `?page=crm-deals` or `?page=crm-deals-open` | Neither won nor lost, the next expected close first |
+| **Pipeline** | `?page=crm-deals` | [A board](#the-board) of the open deals by their stage |
+| **Open deals** | `?page=crm-deals-open` | Neither won nor lost, the next expected close first |
 | **Renewals** | `?page=crm-deals-renewals` | The open ones of a type that means renewal |
 | **Won** | `?page=crm-deals-won` | The last one closed first |
 | **Lost** | `?page=crm-deals-lost` | The last one closed first, with why and in which stage |
@@ -228,7 +229,7 @@ Without `--to` the removal says that 6 deals are in Meeting, and offers New. The
 
 They do what the [tables of contacts](contacts.md) do, with the same keys. What is different:
 
-- **The tabs** stand above the row with **Filter**. Left and Right go from one to the next once one has the keyboard, and Enter opens it. When they do not fit, they scroll, and **All 4 views** at the end lists them. Each keeps its own order and columns on the device. A search goes along to the next tab, filters do not, and a reload ends both.
+- **The tabs** stand above the row with **Filter**. Left and Right go from one to the next once one has the keyboard, and Enter opens it. When they do not fit, they scroll, and **All 5 views** at the end lists them. Each keeps its own order and columns on the device. A search goes along to the next tab, filters do not, and a reload ends both.
 - **The condition of a tab** is its first chip. It holds whatever somebody adds, also with **or** between their own chips. Its × takes it away until a reload, and **Remove the filters** brings it back.
 - **The foot** has **Count**, and below **Value** what all deals of the list are worth in the currency of the workspace. It is rounded, and the exact sum is its hint. The server adds it up, so it is right before all rows are there.
 - **A value** stands in the currency of the deal. Its hint has the amounts by the month and once, and what it is worth to the team.
@@ -246,7 +247,22 @@ To see something late, set the expected close of an open deal to a day that has 
 
 ### The board
 
-Nothing here yet.
+The tab **Pipeline** has a column for each open stage, with Won and Lost at the right edge. **As a table** and **As a board** above it turn any tab of deals into the other, with the same filter, search and ticks.
+
+- **Over a column** stand its number, its sum and what is expected of it, in the currency of the workspace. They count every deal that fits, also those that nobody scrolled to, and the hint has the exact sum or the chance.
+- **A search with Cmd+F and a filter** hide the cards that do not fit, and the numbers of Won and Lost follow. When no open deal is left, a line over the columns says so and offers the way back.
+- **Won and Lost** say what closed this month. A press opens a column with the last three months, and its foot leads to the tab with all of them.
+- **More for New** folds the column into a strip, and ticks its cards for whoever can edit. What is folded or open is so in every tab of deals, and the device keeps it.
+- **The keys:** J, K and the arrows go from card to card, Space opens the side view and Enter the page. Esc on the page leads back to the same card at the same height, also after a reload.
+- **On a phone** one column fills the screen, and the next one snaps into place.
+
+To prove the numbers, ask for the same in a terminal, with `--where`, `--any`, `--search` or `--sort` as on the board:
+
+```sh
+just snowblocks pipeline show --where "owner is felix" -w Tidewell --as nora
+```
+
+To see somebody else at work, leave the board open and run `record edit "Tarn Outdoor, climbing halls" stage=Meeting` as Félix, with its version. Within a few seconds the card and both sums follow. For a long column, `just snowblocks dev fill` adds the workspace Large, with 2,000 deals in New. It belongs to Adam.
 
 ### A card
 

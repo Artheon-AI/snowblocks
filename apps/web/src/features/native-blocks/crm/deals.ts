@@ -2,11 +2,13 @@ import { sayAmount, sayMoney, totalOf, type Money } from "@/lib/amounts";
 import { shortDay } from "@/lib/days";
 import type { AboutRecord, Aside, Kind, RecordData } from "@/sync/records/types";
 
-type Deal = RecordData & {
+export type Deal = RecordData & {
   value?: Money | null;
   expected_close?: string | null;
   runs_until?: string | null;
   days_in_stage?: { since: string } | null;
+  closed?: string | null;
+  try_again_on?: string | null;
 };
 const isEnd = (means: string | null | undefined) => means === "won" || means === "lost";
 

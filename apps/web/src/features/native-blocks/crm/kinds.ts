@@ -40,6 +40,8 @@ export type AboutKind = KindLook & {
   counts?: View["where"];
   /** The tabs of that page, if it has any. */
   views?: Record<string, View>;
+  /** The choice whose options are the columns of a board, if its page can be one. */
+  board?: string;
   /** By what a search that found nothing else finds one. Without it that search leads nowhere here. */
   finds?: { by: string; icon: LucideIcon };
 };
@@ -89,6 +91,7 @@ export const recordKinds: Record<AddedKind, AboutAdded> & Record<RecordKind, Abo
     nothing: "A deal is something you can win or lose for money.",
     counts: [isOpen],
     views: dealViews,
+    board: "stage",
     shows: ["stage", "company", "contacts", "expected_close", "owner"],
     goes: "It goes from everywhere, with its history.",
     stays: "Its company and contacts stay.",

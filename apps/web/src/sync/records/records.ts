@@ -1,5 +1,6 @@
 import { daysSince, todayIn } from "@/lib/days";
 import { createActs } from "./acts";
+import { createBoard, plainBoard, type Board } from "./board";
 import { calledBy, cellsOf, columnOf, textsOf } from "./columns";
 import { createEdits, type At } from "./edits";
 import { createHits, type Hits } from "./hits";
@@ -93,6 +94,9 @@ export function createRecords(
   }
   const lists = new Map<string, List>();
   const hits = new Map<string, Hits>();
+  const boards = new Map<string, Board>();
+  /** What runs again after a record of its kinds changed. */
+  const followed = [lists, hits, boards];
   const timelines = new Map<string, Timeline>();
   /** The cells with something that is not known to be saved. */
   let open: At[] = [];
@@ -184,10 +188,13 @@ export function createRecords(
   const acts = createActs({
     ...{ store, requests, edits, undos, wake: () => ask() },
     made: () => told.tell("made"),
-    moved: (ids, isThere) =>
+    moved(ids, isThere) {
       lists.forEach((list) =>
         isThere === !!list.query.trash ? list.takeOut(ids) : list.putBack(ids),
-      ),
+      );
+      // One that comes back stands where the next answer says.
+      if (!isThere) boards.forEach((board) => board.takeOut(ids));
+    },
     changed() {
       told.tell("acts");
       count();
@@ -225,6 +232,14 @@ export function createRecords(
     if (!seen.has(id)) seen.set(id, edits.seen(id));
     return seen.get(id);
   }
+  function listOf(query: Query): List {
+    const plain = plainQuery(query);
+    return keep(lists, JSON.stringify(plain), () => createList(plain, { requests, store }));
+  }
+  function boardOf(query: Query): Board {
+    const plain = plainBoard(query);
+    return keep(boards, JSON.stringify(plain), () => createBoard(plain, { requests, store }));
+  }
   return {
     wake,
     /** Whoever follows changes says how to ask at once. */
@@ -232,10 +247,11 @@ export function createRecords(
       ask = atOnce;
     },
     /** The list that asks for this. It is let go a while after nobody looks at it any more. */
-    list(query: Query): List {
-      const plain = plainQuery(query);
-      return keep(lists, JSON.stringify(plain), () => createList(plain, { requests, store }));
-    },
+    list: listOf,
+    /** The board that asks for this. */
+    board: boardOf,
+    /** What somebody goes through from one record to the next: a list, or the cards of a board. */
+    orderOf: (query: Query) => (query.board ? boardOf(query).order : listOf(query)),
     /** The cells of a table in which its search stands. */
     hits(query: Query): Hits {
       const plain = plainQuery(query);
@@ -374,8 +390,7 @@ export function createRecords(
     /** What the page says that it knows when it asks for news. */
     point: store.point,
     /** The days of the workspace begin at another hour now, so a list by days can have others. */
-    otherDays: () =>
-      [lists, hits].forEach((all) => all.forEach((one) => one.hear([...fields.keys()]))),
+    otherDays: () => followed.forEach((all) => all.forEach((one) => one.hear([...fields.keys()]))),
     /** Another rate or another currency counts, so amounts are worth and can be something else. */
     otherRates() {
       const all = [...fields].filter(([, of]) => of.some((one) => one.type === "money"));
@@ -384,31 +399,32 @@ export function createRecords(
         void learn(kind);
         store.outdate(kind);
       }
-      if (kinds.length) [lists, hits].forEach((all) => all.forEach((one) => one.hear(kinds)));
+      if (kinds.length) followed.forEach((all) => all.forEach((one) => one.hear(kinds)));
     },
     /** The server answered this membership, with what changed since `asked` if that was said. */
     hear(asked: Relied | undefined, news: News | undefined) {
       if (asked && news && store.hear(asked, news)) {
         const kinds = [...news.changed.map((r) => r.kind), ...news.many];
         if (news.known) {
+          if (news.arranged) boards.forEach((board) => board.arranged(news.arranged!));
           // A list can be sorted or filtered by an option, and what is expected depends on its chance.
           if (news.options) {
             new Set([...fields.keys(), ...learning.keys()]).forEach(learnAgain);
             kinds.push(...fields.keys());
           }
           // An undo that put nothing back changed no record, and so no list.
-          if (kinds.length) [lists, hits].forEach((all) => all.forEach((one) => one.hear(kinds)));
+          if (kinds.length) followed.forEach((all) => all.forEach((one) => one.hear(kinds)));
           timelines.forEach((timeline) => timeline.hear(news));
         } else {
           edits.restored();
           acts.restored();
           for (const kind of fields.keys()) void learn(kind);
-          [lists, hits].forEach((all) => all.forEach((one) => one.restart()));
+          followed.forEach((all) => all.forEach((one) => one.restart()));
           timelines.forEach((timeline) => timeline.restart());
           restored();
         }
       }
-      [lists, hits].forEach((all) => all.forEach((one) => one.retry()));
+      followed.forEach((all) => all.forEach((one) => one.retry()));
       timelines.forEach((timeline) => timeline.retry());
       for (const [kind, state] of learning) if (state === "failed") void learn(kind);
       store.load();

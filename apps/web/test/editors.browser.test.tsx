@@ -126,6 +126,8 @@ async function open({
         return { ...point(), count: all.length, records: all, next: null };
       },
       hits: () => Promise.resolve(undefined),
+      board: () => Promise.resolve(undefined),
+      column: () => Promise.resolve(undefined),
       ids: () => Promise.resolve({ ...point(), ids: ["ada"], next: null }),
       read: () => Promise.resolve({ ...point(), records: [structuredClone(ada)] }),
       save: (_, __, ___, edits) => {

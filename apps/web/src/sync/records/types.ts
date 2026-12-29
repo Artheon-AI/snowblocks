@@ -155,6 +155,14 @@ export type Records = RecordPoint & {
 export type Requests = {
   list: (query: Query, cursor?: string) => Promise<Schemas["RecordList"] | undefined>;
   ids: (query: Query, cursor?: string) => Promise<Schemas["RecordIds"] | undefined>;
+  /** The same records in columns by their stage: the first cards of each, with its sums. */
+  board: (query: Query) => Promise<Schemas["Pipeline"] | undefined>;
+  /** How one column of it goes on. */
+  column: (
+    query: Query,
+    stage: string,
+    cursor: string,
+  ) => Promise<Schemas["PipelineIds"] | undefined>;
   /** In which of the cells that a table shows the search stands. */
   hits: (query: Query, cursor?: string) => Promise<Schemas["RecordHits"] | undefined>;
   /** Up to 100 at a time. */
@@ -206,4 +214,9 @@ export type Query = {
   shown?: string[];
   /** Those in the trash and no others, the last one first. */
   trash?: boolean;
+  /**
+   * In the order of a board: one stage after the other, without what has ended. Without `sort` the
+   * cards of a stage stay where people put them.
+   */
+  board?: boolean;
 };

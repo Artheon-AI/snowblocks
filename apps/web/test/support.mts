@@ -130,6 +130,7 @@ const hostingKeys = [
   "SNOWBLOCKS_UPDATE",
   "SNOWBLOCKS_ASK_FOR_UPDATE",
   "SNOWBLOCKS_RELEASES",
+  "SNOWBLOCKS_RATES",
 ] as const;
 
 export const servers = new Set<ReturnType<typeof spawn>>();
@@ -147,6 +148,8 @@ export async function launch(
       ...process.env,
       // Ignore how this checkout is hosted.
       ...Object.fromEntries(hostingKeys.map((key) => [key, undefined])),
+      // No check asks the real bank, unless it brings one of its own.
+      SNOWBLOCKS_RATES: "off",
       ...hosting,
       SNOWBLOCKS_HOST: "127.0.0.1",
       SNOWBLOCKS_PORT: String(apiPort),

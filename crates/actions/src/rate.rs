@@ -3,7 +3,9 @@
 
 /// So many digits it has at most before the point, and so many behind it.
 const MOST: usize = 12;
-/// So many digits of a rate say enough to a person.
+/// Nobody types more decimals than this, so whoever has more was worked out.
+const TYPED: usize = 8;
+/// So many digits of one that was worked out say enough to a person.
 const SHOWN: usize = 6;
 
 /// The rate that an exact text says, in the one form that is saved: with a point, and without zeros
@@ -41,7 +43,7 @@ pub fn typed(text: &str) -> Option<String> {
 #[must_use]
 pub fn said(exact: &str) -> String {
     let (whole, decimals) = exact.split_once('.').unwrap_or((exact, ""));
-    if decimals.len() <= MOST {
+    if decimals.len() <= TYPED {
         return exact.to_owned();
     }
     let whole = whole.trim_start_matches('0');
@@ -119,7 +121,8 @@ mod tests {
         for (exact, shown) in [
             ("1.2", "1.2"),
             ("1.23456789", "1.23456789"),
-            ("1.14972407112287902959", "1.14972"),
+            ("1.149724071123", "1.14972"),
+            ("144.223142045373", "144.223"),
             ("0.00005674321098765432", "0.0000567432"),
             ("0.99999961234567890123", "1"),
             ("24.98765432109876543210", "24.9877"),

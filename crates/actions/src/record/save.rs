@@ -85,6 +85,15 @@ fn with_names(names: &Names<'_>, problems: &Value) -> Value {
     all(problems).iter().map(translated).collect()
 }
 
+/// Such as `EUR, GBP and USD`.
+fn currencies(known: &[Value]) -> String {
+    let known: Vec<_> = known.iter().map(text).collect();
+    match &*known {
+        [all @ .., last] if !all.is_empty() => format!("{} and {last}", all.join(", ")),
+        all => all.concat(),
+    }
+}
+
 /// Say what is in the way. The first problem says it best, and all of them are in the answer.
 fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, &'static str)> {
     let field = names.field(text(&problem["kind"]), text(&problem["field"]));
@@ -112,13 +121,13 @@ fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, &'static st
     let currency = &problem["want"]["currency"];
     let known = field.map_or(&[][..], |field| all(&field["currencies"]));
     if is == "money" && currency.is_string() && !known.contains(currency) {
-        let known: Vec<_> = known.iter().map(text).collect();
         return Some((
             format!(
                 "This workspace has amounts in {} only, so nothing was saved.",
-                known.join(", ")
+                currencies(known)
             ),
-            "Write the amount in that currency, or leave the currency out.",
+            "Write the amount in one of its currencies. The Owner and Admins add another one with \
+             {crm edit}.",
         ));
     }
     let wants = |option: &&Value| option["id"] == problem["want"];

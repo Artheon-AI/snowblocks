@@ -81,12 +81,14 @@ export function useBlocks({
   });
   /** Who is here, as this page last heard, see `BlockChanges.people`. */
   const people = useRef<string>(undefined);
-  /** Read the lists of people again when one of them changed. */
+  /** Read the lists of people and the settings again when one of them changed. */
   function heardOf(now: string) {
     if (people.current === now) return;
     people.current = now;
     recheck();
     peopleChanged(cache, settings);
+    // It says no more than that something is different, and a rate may be.
+    cache.getQueryData<Work>(ownKey)?.records?.otherRates();
   }
   const list = useQuery({
     queryKey,

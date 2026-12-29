@@ -157,7 +157,8 @@ impl Money {
     }
 
     /// What somebody gave: a text as they type it, a number, or the parts by their name. An answer
-    /// can be given back as it is, so here `total` and `worth` say nothing.
+    /// can be given back as it is, so here `total`, `worth` and
+    /// `worth_in` say nothing.
     ///
     /// # Errors
     ///
@@ -182,7 +183,9 @@ impl Money {
             Value::Object(parts) => parts,
             number => &Map::from_iter([("once".to_owned(), number.clone())]),
         };
-        let known = ["once", "monthly", "months", "currency", "total", "worth"];
+        let known = [
+            "once", "monthly", "months", "currency", "total", "worth", "worth_in",
+        ];
         if !parts.keys().all(|key| known.contains(&&**key)) {
             return Err(not);
         }
@@ -292,7 +295,7 @@ impl Money {
     #[must_use]
     pub fn of(answer: &Value) -> Option<Self> {
         let mut parts = answer.as_object()?.clone();
-        for worked_out in ["total", "worth"] {
+        for worked_out in ["total", "worth", "worth_in"] {
             parts.remove(worked_out);
         }
         Self::from_parts(&parts.into())

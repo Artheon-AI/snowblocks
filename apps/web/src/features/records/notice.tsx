@@ -16,7 +16,7 @@ function refusedMoney(currencies: string[], text: string) {
   if (read === "too_much") return `${sayAmount("999999999999.99", currencies[0])} is the most.`;
   if (read === "months") return "It can be for 1 to 240 months.";
   if (typeof read !== "string" && read.currency && !currencies.includes(read.currency))
-    return `This workspace has amounts in ${currencies.join(", ")}.`;
+    return `This workspace has amounts in ${new Intl.ListFormat("en-GB").format(currencies)}.`;
   return "Not an amount.";
 }
 /** What is wrong with a value that the server refused. */

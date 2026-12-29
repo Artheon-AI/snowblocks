@@ -11,6 +11,9 @@ What the team hopes to sell, to which company or contact, and how far it is. Peo
 - **The stage** is New, Meeting, Proposal or Negotiation, and a new deal starts in the first. Won and Lost are refused in every way, with the words that this comes later. An unknown stage, type or role is refused with those that there are.
 - **Since when** a deal is in its stage is kept for each stage that it was in. An undone move does not count, and the stay before it goes on as if nothing had happened.
 - **Two people who move one deal** to two stages: the first one counts, and the second hears who moved it where, with their agent if it was one.
+- **The value** is an amount once, an amount each month with the number of months, or both. An amount each month without months is for 12, and "10,000 a year" is 833.333333 a month, which makes 10,000 again. It is one value: two people who change parts of it choose between two whole ones.
+- **An amount is understood by one rule** in the app, a terminal and the tools, with a point or a comma. What can be read in two ways, such as `0,125`, is "Not an amount". The most is 999,999,999,999.99 once and each month, for up to 240 months.
+- **A list of deals** ends with their number, their sum and what is expected by the chance of their stages. It can be sorted by the value and compared with one amount, always the whole one.
 - **Searching** finds a deal by its name, its company and its contacts, but not by those in the trash.
 - **Two deals with one name** are look-alikes only at the same company. A name that fits several is refused with the company of each, and the list in a terminal says the stage and the company behind each ID.
 - **In the app** no list, menu or search leads to a deal. Recent changes and the trash name them, and a press there or the link in an answer to an agent opens one.
@@ -51,7 +54,19 @@ All but the fourth are refused: with `Choose a company or a contact.`, because w
 
 ### What a deal is worth
 
-Nothing here yet.
+```sh
+just snowblocks record add deal name="Trial year" new_company=Birkvik stage=Meeting value="10,000 a year" -w Tidewell --as felix
+just snowblocks record add deal name="Trial both" new_company=Solund stage=Proposal value="1.500,50 + 600/month for 24 months" -w Tidewell --as felix
+just snowblocks record list deal --search trial --where "value more than 9k" --sort "value desc" -w Tidewell --as mia
+just snowblocks record edit "Trial year" value='{"monthly":"833.333333","months":12,"currency":"EUR"}' -w Tidewell --as felix
+just snowblocks record edit "Trial year" value="0,125" -w Tidewell --as felix
+just snowblocks record edit "Trial year" value="1,000,000,000,000" -w Tidewell --as felix
+just snowblocks record edit "Trial year" value='$5' -w Tidewell --as felix
+```
+
+The list has Trial both with a `total` of 15900.50 before Trial year with 10000, and `sums` say 25900.50 with 10950.25 expected. The first edit writes what the deal has already, so its version stays 1. The last three are refused in words: not an amount, too much, and a currency that the workspace does not have. In a terminal the list ends with "2 deals, €25,900.50, €10,950.25 expected".
+
+On the page of a deal, its value is the whole amount, and a click opens it as somebody would type it.
 
 ### Currencies and rates
 

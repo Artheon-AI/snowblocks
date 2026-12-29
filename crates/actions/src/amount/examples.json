@@ -13,17 +13,35 @@
     { "typed": "600 per month", "means": { "monthly": "600", "months": 12 } },
     { "typed": "600 each month", "means": { "monthly": "600", "months": 12 } },
     { "typed": "600 Monthly", "means": { "monthly": "600", "months": 12 } },
-    { "typed": "1,500 + 600/month for 24 months", "means": { "once": "1500", "monthly": "600", "months": 24 } },
-    { "typed": "600 a month + 1500 setup for 24 months", "means": { "once": "1500", "monthly": "600", "months": 24 } },
-    { "typed": "1500 one-off and 600 a month", "means": { "once": "1500", "monthly": "600", "months": 12 } },
-    { "typed": "1500 once plus 600 a month x 24", "means": { "once": "1500", "monthly": "600", "months": 24 } },
-    { "typed": "1500 set-up + 600/month × 6m", "means": { "once": "1500", "monthly": "600", "months": 6 } },
+    {
+      "typed": "1,500 + 600/month for 24 months",
+      "means": { "once": "1500", "monthly": "600", "months": 24 }
+    },
+    {
+      "typed": "600 a month + 1500 setup for 24 months",
+      "means": { "once": "1500", "monthly": "600", "months": 24 }
+    },
+    {
+      "typed": "1500 one-off and 600 a month",
+      "means": { "once": "1500", "monthly": "600", "months": 12 }
+    },
+    {
+      "typed": "1500 once plus 600 a month x 24",
+      "means": { "once": "1500", "monthly": "600", "months": 24 }
+    },
+    {
+      "typed": "1500 set-up + 600/month × 6m",
+      "means": { "once": "1500", "monthly": "600", "months": 6 }
+    },
     { "typed": "600 a month * 24", "means": { "monthly": "600", "months": 24 } },
     { "typed": "600 a month x24", "means": { "monthly": "600", "months": 24 } },
     { "typed": "600 a month for 1 month", "means": { "monthly": "600", "months": 1 } },
     { "typed": "600 a month for 2 years", "means": { "monthly": "600", "months": 24 } },
     { "typed": "600 a month for 240 months", "means": { "monthly": "600", "months": 240 } },
-    { "typed": "€600 a month for 12 months, €1,500 one-off", "means": { "once": "1500", "monthly": "600", "months": 12, "currency": "EUR" } },
+    {
+      "typed": "€600 a month for 12 months, €1,500 one-off",
+      "means": { "once": "1500", "monthly": "600", "months": 12, "currency": "EUR" }
+    },
     { "typed": "1000 + 500", "means": { "once": "1500" } },
     { "typed": "500 a month + 1200 a year", "means": { "monthly": "600", "months": 12 } },
     { "typed": "12000 a year", "means": { "monthly": "1000", "months": 12 } },
@@ -62,7 +80,10 @@
     { "typed": "1\u202f250.50", "means": { "once": "1250.50" } },
     { "typed": "0,5", "means": { "once": "0.50" } },
     { "typed": "999,999,999,999.99", "means": { "once": "999999999999.99" } },
-    { "typed": "999,999,999,999.99 + 999,999,999,999.99/month for 240 months", "means": { "once": "999999999999.99", "monthly": "999999999999.99", "months": 240 } },
+    {
+      "typed": "999,999,999,999.99 + 999,999,999,999.99/month for 240 months",
+      "means": { "once": "999999999999.99", "monthly": "999999999999.99", "months": 240 }
+    },
 
     { "typed": "0,125", "refused": "not_an_amount" },
     { "typed": "0.125", "refused": "not_an_amount" },
@@ -91,7 +112,10 @@
     { "typed": "600 a month from May", "refused": "not_an_amount" },
     { "typed": "a month", "refused": "not_an_amount" },
     { "typed": "18000 for 24 months", "refused": "not_an_amount" },
-    { "typed": "600 a month for 12 months + 300 a month for 24 months", "refused": "not_an_amount" },
+    {
+      "typed": "600 a month for 12 months + 300 a month for 24 months",
+      "refused": "not_an_amount"
+    },
     { "typed": "€500 + $300", "refused": "not_an_amount" },
     { "typed": "18k XYZ", "refused": "not_an_amount" },
     { "typed": "1,000,000,000,000", "refused": "too_much" },
@@ -102,18 +126,88 @@
     { "typed": "600 a month for 21 years", "refused": "months" }
   ],
   "said": [
-    { "value": { "once": "18000", "currency": "EUR" }, "total": "18000", "long": "€18,000 one-off", "short": "€18k" },
-    { "value": { "monthly": "600", "months": 12, "currency": "EUR" }, "total": "7200", "long": "€600 a month for 12 months", "short": "€7.2k" },
-    { "value": { "once": "1500", "monthly": "600", "months": 24, "currency": "USD" }, "total": "15900", "long": "$600 a month for 24 months, $1,500 one-off", "short": "$15.9k" },
-    { "value": { "monthly": "833.333333", "months": 12, "currency": "EUR" }, "total": "10000", "long": "€833.33 a month for 12 months", "short": "€10k" },
-    { "value": { "monthly": "1666.666667", "months": 1, "currency": "GBP" }, "total": "1666.67", "long": "£1,666.67 a month for 1 month", "short": "£1.7k" },
-    { "value": { "monthly": "0.125000", "months": 1, "currency": "EUR" }, "total": "0.13", "long": "€0.13 a month for 1 month", "short": "€0.13" },
-    { "value": { "once": "1250.50", "currency": "CZK" }, "total": "1250.50", "long": "Kč 1,250.50 one-off", "short": "Kč 1.3k" },
-    { "value": { "once": "24100", "currency": "PLN" }, "total": "24100", "long": "PLN 24,100 one-off", "short": "PLN 24.1k" },
-    { "value": { "once": "999960", "currency": "CHF" }, "total": "999960", "long": "CHF 999,960 one-off", "short": "CHF 1m" },
-    { "value": { "once": "1240000", "currency": "EUR" }, "total": "1240000", "long": "€1,240,000 one-off", "short": "€1.2m" },
-    { "value": { "once": "0", "currency": "EUR" }, "total": "0", "long": "€0 one-off", "short": "€0" },
-    { "value": { "once": "0", "monthly": "600", "months": 12, "currency": "EUR" }, "total": "7200", "long": "€600 a month for 12 months, €0 one-off", "short": "€7.2k" },
-    { "value": { "once": "999999999999.99", "monthly": "999999999999.99", "months": 240, "currency": "EUR" }, "total": "240999999999997.59", "long": "€999,999,999,999.99 a month for 240 months, €999,999,999,999.99 one-off", "short": "€241,000,000m" }
+    {
+      "value": { "once": "18000", "currency": "EUR" },
+      "total": "18000",
+      "long": "€18,000 one-off",
+      "short": "€18k"
+    },
+    {
+      "value": { "monthly": "600", "months": 12, "currency": "EUR" },
+      "total": "7200",
+      "long": "€600 a month for 12 months",
+      "short": "€7.2k"
+    },
+    {
+      "value": { "once": "1500", "monthly": "600", "months": 24, "currency": "USD" },
+      "total": "15900",
+      "long": "$600 a month for 24 months, $1,500 one-off",
+      "short": "$15.9k"
+    },
+    {
+      "value": { "monthly": "833.333333", "months": 12, "currency": "EUR" },
+      "total": "10000",
+      "long": "€833.33 a month for 12 months",
+      "short": "€10k"
+    },
+    {
+      "value": { "monthly": "1666.666667", "months": 1, "currency": "GBP" },
+      "total": "1666.67",
+      "long": "£1,666.67 a month for 1 month",
+      "short": "£1.7k"
+    },
+    {
+      "value": { "monthly": "0.125000", "months": 1, "currency": "EUR" },
+      "total": "0.13",
+      "long": "€0.13 a month for 1 month",
+      "short": "€0.13"
+    },
+    {
+      "value": { "once": "1250.50", "currency": "CZK" },
+      "total": "1250.50",
+      "long": "Kč 1,250.50 one-off",
+      "short": "Kč 1.3k"
+    },
+    {
+      "value": { "once": "24100", "currency": "PLN" },
+      "total": "24100",
+      "long": "PLN 24,100 one-off",
+      "short": "PLN 24.1k"
+    },
+    {
+      "value": { "once": "999960", "currency": "CHF" },
+      "total": "999960",
+      "long": "CHF 999,960 one-off",
+      "short": "CHF 1m"
+    },
+    {
+      "value": { "once": "1240000", "currency": "EUR" },
+      "total": "1240000",
+      "long": "€1,240,000 one-off",
+      "short": "€1.2m"
+    },
+    {
+      "value": { "once": "0", "currency": "EUR" },
+      "total": "0",
+      "long": "€0 one-off",
+      "short": "€0"
+    },
+    {
+      "value": { "once": "0", "monthly": "600", "months": 12, "currency": "EUR" },
+      "total": "7200",
+      "long": "€600 a month for 12 months, €0 one-off",
+      "short": "€7.2k"
+    },
+    {
+      "value": {
+        "once": "999999999999.99",
+        "monthly": "999999999999.99",
+        "months": 240,
+        "currency": "EUR"
+      },
+      "total": "240999999999997.59",
+      "long": "€999,999,999,999.99 a month for 240 months, €999,999,999,999.99 one-off",
+      "short": "€241,000,000m"
+    }
   ]
 }

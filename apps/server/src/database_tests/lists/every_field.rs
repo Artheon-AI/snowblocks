@@ -338,6 +338,15 @@ fn both(mut one: Value, team: Value) -> Value {
     one
 }
 
+/// An amount once, one for each month, and both.
+fn money(at: usize) -> Value {
+    match at % 3 {
+        0 => json!({ "once": (at * 70 % 900).to_string() }),
+        1 => json!({ "monthly": "83.333333", "months": at % 5 + 1 }),
+        _ => json!({ "once": "9.50", "monthly": at.to_string(), "months": 12 }),
+    }
+}
+
 /// Every kind, a company in the trash, values that are equal and records that say little.
 async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
     let Business { owner, admin, .. } = &office.business;
@@ -359,11 +368,6 @@ async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
     );
     let days = days.fetch_all(office.db.pool().unwrap()).await.unwrap();
     let people = [json!(owner.account), json!(admin.account)];
-    let money = |at: usize| match at % 3 {
-        0 => json!({ "once": (at * 70 % 900).to_string() }),
-        1 => json!({ "monthly": "83.333333", "months": at % 5 + 1 }),
-        _ => json!({ "once": "9.50", "monthly": at.to_string(), "months": 12 }),
-    };
     let team = |kind: &str, at: usize| {
         json!({
             "own.choice": choose(&format!("{kind}.own.choice"), at, 3),

@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use super::super::records::Office;
 
 /// A deal in this stage with this value.
-fn deal(stages: &Value, stage: &str, value: Value) -> Value {
+fn deal(stages: &Value, stage: &str, value: &Value) -> Value {
     let mut stages = stages.as_array().unwrap().iter();
     let stage = &stages.find(|one| one["name"] == stage).unwrap()["id"];
     json!({ "kind": "deal", "add": { "company": { "new": "Berg" }, "stage": stage, "value": value } })
@@ -37,7 +37,7 @@ async fn a_sum_has_each_deal_of_the_list_rounded_by_itself() {
     let office = Office::open().await;
     let owner = &office.business.owner;
     let stages = stages(&office).await;
-    let deal = |stage: &str, value: Value| deal(&stages, stage, value);
+    let deal = |stage: &str, value: Value| deal(&stages, stage, &value);
     // The chances are 10, 30 and 50 percent.
     let year = json!({ "monthly": "833.333333", "months": 12 });
     let both = json!({ "once": "1500.55", "monthly": "600", "months": 24 });
@@ -117,10 +117,7 @@ async fn a_value_is_saved_exactly_or_refused() {
     let stages = stages(&office).await;
     let most = json!({ "once": "999999999999.99", "monthly": "999999999999.99", "months": 240,
         "currency": "EUR" });
-    let two = json!([
-        deal(&stages, "New", most.clone()),
-        deal(&stages, "New", most.clone())
-    ]);
+    let two = json!([deal(&stages, "New", &most), deal(&stages, "New", &most)]);
     let saved = office.save(owner, two).await;
     let id = saved["records"][0]["id"].as_str().unwrap();
     let now = office.read(owner, id).await["value"].clone();
@@ -164,7 +161,7 @@ async fn two_people_choose_between_two_whole_values() {
     let (owner, admin) = (&office.business.owner, &office.business.admin);
     let stages = stages(&office).await;
     let value = |once: &str, months: u64| json!({ "once": once, "monthly": "600", "months": months, "currency": "EUR" });
-    let saved = office.save(owner, json!([deal(&stages, "New", value("1500", 12))]));
+    let saved = office.save(owner, json!([deal(&stages, "New", &value("1500", 12))]));
     let saved = saved.await;
     let id = saved["records"][0]["id"].as_str().unwrap();
     let saw = office.read(owner, id).await["value"].clone();

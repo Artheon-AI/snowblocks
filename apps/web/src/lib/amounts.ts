@@ -98,7 +98,10 @@ function wordsIn(typed: string): Word[] {
     if (number) words.push({ is: "number", text: number });
     else if (word) {
       const is = { and: "next", plus: "next", for: "times", x: "times" } as const;
-      words.push({ is: Object.hasOwn(is, word) ? is[word as keyof typeof is] : "text", text: word });
+      words.push({
+        is: Object.hasOwn(is, word) ? is[word as keyof typeof is] : "text",
+        text: word,
+      });
     } else if (sign === "," && words.at(-1)?.is !== "text") {
       // Behind a number it could belong to that.
       refuse();
@@ -147,8 +150,7 @@ function readWords(typed: string): Money {
   } while (next("next"));
   if (words.length) refuse();
   const { once, yearly } = sums;
-  const monthly =
-    yearly === undefined ? sums.monthly : (sums.monthly ?? 0n) + (yearly + 6n) / 12n;
+  const monthly = yearly === undefined ? sums.monthly : (sums.monthly ?? 0n) + (yearly + 6n) / 12n;
   // An amount for some months can be all of it, or what is paid in each.
   if (monthly === undefined && months !== undefined) refuse();
   if ((once ?? 0n) > most || (monthly ?? 0n) > most) refuse("too_much");

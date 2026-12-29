@@ -53,7 +53,7 @@ mod tests {
     use super::*;
 
     fn value(given: &Value) -> Result<Value, Invalid> {
-        read(given, &["EUR".to_owned()]).map(|read| read.map(|one| one.value).unwrap_or_default())
+        read(given, &["EUR".to_owned()]).map(|read| read.map_or_default(|one| one.value))
     }
 
     #[test]

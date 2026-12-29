@@ -18,7 +18,7 @@ import {
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { Place } from "@/lib/place";
 import { createRecords } from "@/sync/records/records";
-import type { Field, Query, RecordData } from "@/sync/records/types";
+import type { Field, Putting, PutProblem, Query, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
 import { InCrm } from "./in-crm";
 
@@ -111,6 +111,7 @@ export async function open({
   canEdit = true,
   deals = all,
   linked = [] as RecordData[],
+  members = [] as object[],
 } = {}) {
   const nobody = { linked, people: [] };
   const nothing = () => Promise.resolve(undefined);
@@ -128,6 +129,43 @@ export async function open({
     );
   const boards: Query[] = [];
   let isOffline = false;
+  /** Every save of cards that arrived. */
+  const puts: Putting[][] = [];
+  const back = new Map<string, Told[]>();
+  /** Who put a deal where it is, if it was somebody else. */
+  const authors = new Map<string, string>();
+  function put(all: Putting[]) {
+    puts.push(all);
+    const problems = all.flatMap(({ id, edit }, at): PutProblem[] => {
+      const { stage = "" } = deals.find((one) => one.id === id) ?? {};
+      const [{ saw, want } = {}] = edit;
+      const about = { at, id, kind: "deal", field: "stage" };
+      if (stage === saw || stage === want) return [];
+      const name = authors.get(id) ?? "Nora Berg";
+      const changed = { at: "", person: { name, username: name } };
+      return [{ ...about, reason: "changed", saved: stage, changed }];
+    });
+    if (problems.length) return { problem: "changed" as const, problems };
+    const before = deals;
+    const records = all.map(({ id, edit, place }) => {
+      const now = deals.find((one) => one.id === id)!;
+      const column = deals.filter(({ stage }) => stage === now.stage);
+      const [above, below] = [-1, 1].map((by) => column[column.indexOf(now) + by]?.id);
+      const stage = edit[0]!.want as string;
+      const isOther = stage !== now.stage;
+      const moved = { stage, closed: null, days_in_stage: { since: ago(0) } };
+      const next = isOther ? { ...now, ...moved, version: now.version + 1 } : now;
+      const rest = deals.filter((one) => one !== now);
+      const beside = place && ("below" in place ? place.below : place.above);
+      const at = rest.findIndex((one) => one.id === beside);
+      deals = rest.toSpliced(at < 0 ? 0 : "below" in place! ? at + 1 : at, 0, next);
+      const stood = above ? { below: above } : below ? { above: below } : undefined;
+      return { id, version: next.version, ...(stood && { stood }) };
+    });
+    revision++;
+    back.set(now().mark, before);
+    return { ...now(), records };
+  }
   /** The last list with an order of its own, which is that of the table. */
   let query: Query | undefined;
   const records = createRecords(
@@ -136,13 +174,19 @@ export async function open({
       ...{
         ids: nothing,
         hits: nothing,
-        undo: nothing,
         change: nothing,
         erase: nothing,
-        put: nothing,
         similar: nothing,
       },
       ...{ add: nothing, save: nothing, move: nothing },
+      put: (_, all) => (isOffline ? nothing() : Promise.resolve(put(all))),
+      undo(undo, id) {
+        const before = back.get(id)!;
+        deals = before.map((one) => ({ ...one, version: one.version + 5 }));
+        revision++;
+        const count = { changes: 1, records: 1, left: 0, stayed: [], stayed_count: 0 };
+        return Promise.resolve({ undo, ...now(), ...nobody, ...count });
+      },
       board(asked) {
         boards.push(asked);
         if (isOffline) return nothing();
@@ -229,7 +273,7 @@ export async function open({
     } as unknown as Navigation;
     const shown = { nav, records, views, headEnd, side, covered: false, trash: () => {} };
     return (
-      <InCrm {...{ records, nav, views, canEdit }}>
+      <InCrm {...{ records, nav, views, canEdit, members }}>
         <header ref={setHeadEnd} />
         <button onClick={() => nav.go("crm-deals")}>Deals</button>
         <div className="flex h-150 w-300">
@@ -247,6 +291,14 @@ export async function open({
     now: seen,
     asked: () => query,
     boards,
+    puts,
+    /** Somebody else moves a card to another column. */
+    async moves(name: string, id: string, stage: string) {
+      authors.set(id, name);
+      await this.other(
+        deals.map((one) => (one.id === id ? { ...one, stage, version: one.version + 1 } : one)),
+      );
+    },
     offline: (is: boolean) => void (isOffline = is),
     /** Somebody else changes the deals, and the page hears of it. */
     async other(next: Told[], others = linked) {

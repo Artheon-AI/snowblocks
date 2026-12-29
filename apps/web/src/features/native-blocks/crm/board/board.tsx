@@ -116,25 +116,25 @@ export function Board(props: Props) {
     return () => clearTimeout(timer);
   }, [landed]);
   /** The keyboard goes on with this card, wherever it is now, or with its folded column. */
-  const arrive = useEffectEvent((id: string) => {
+  const arrive = useEffectEvent(({ id, isByPointer }: { id: string; isByPointer: boolean }) => {
     const at = lanes.find(({ ids }) => ids.includes(id));
     if (at && !at.isOpen)
       box.current!.querySelector<HTMLElement>(`[data-stage="${CSS.escape(at.stage)}"]`)?.focus();
-    else reveal(id)?.focus({ preventScroll: true });
+    else reveal(id)?.focus({ preventScroll: true, focusVisible: !isByPointer });
   });
-  const [arriving, setArriving] = useState<{ id: string }>();
+  const [arriving, setArriving] = useState<Parameters<typeof arrive>[0]>();
   useLayoutEffect(() => {
     // Right after this, as the card is drawn for it wherever it is.
-    if (arriving) queueMicrotask(() => arrive(arriving.id));
+    if (arriving) queueMicrotask(() => arrive(arriving));
   }, [arriving]);
   /** Move them, light them up, and go on with the first one. */
-  function change(ids: string[], does: () => boolean) {
+  function change(ids: string[], does: () => boolean, isByPointer = false) {
     glide();
     // The card is a new one in another column, and whoever holds a key down goes on at once.
     flushSync(() => {
       if (does()) setLanded(new Set(ids));
     });
-    setArriving({ id: ids[0]! });
+    setArriving({ id: ids[0]!, isByPointer });
   }
   const drag = useDrag({
     box,
@@ -161,7 +161,8 @@ export function Board(props: Props) {
         props.holds(isHeld);
       },
     },
-    drop: ({ ids }: Held, { stage, index = 0 }) => change(ids, () => moves.put(ids, stage, index)),
+    drop: ({ ids }: Held, { stage, index = 0 }) =>
+      change(ids, () => moves.put(ids, stage, index), true),
   });
   const changing: Changing = {
     cardsOf: withTicked,

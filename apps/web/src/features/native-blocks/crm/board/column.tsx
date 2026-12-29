@@ -61,7 +61,7 @@ export function Column({
     return own.size ? lane.ids.filter((id) => !own.has(id)) : lane.ids;
   }, [lane.ids, held]);
   const lead = held?.from === stage ? held.ids[0]! : undefined;
-  /** It stays on the page while it is held, because a finger stays on it. */
+  /** The one under the pointer, if it was here. */
   const ghost = useMemo(() => {
     if (!lead) return undefined;
     const own = new Set(held!.ids);
@@ -75,7 +75,7 @@ export function Column({
   useShown(records, cards.near);
   const { last } = cards;
   useEffect(() => reach(stage, last), [reach, stage, last, ids.length]);
-  const place = (
+  const empty = (
     <li
       key="gap"
       data-gap=""
@@ -84,18 +84,13 @@ export function Column({
       className="shrink-0 rounded-lg border border-dashed border-hair-3 bg-(--wash-hover)"
     />
   );
-  const away = ghost && (
-    <li
-      key={ghost.id}
-      data-held=""
-      aria-hidden
-      style={{ top: cards.heldTop }}
-      className="pointer-events-none absolute inset-x-1 opacity-0"
-    >
-      {card(ghost.id)}
-    </li>
-  );
-  const awayAt = ghost && cards.drawn.findIndex(({ row }) => row >= ghost.row);
+  const all: { id: string; row: number; top?: number; isHeld?: boolean }[] = [...cards.drawn];
+  // It keeps its place among the others on the page, or a finger on it would lose it.
+  if (ghost) {
+    const at = all.findIndex(({ row }) => row >= ghost.row);
+    const away = { ...ghost, isHeld: true, ...(cards.heldTop && { top: cards.heldTop }) };
+    all.splice(at < 0 ? all.length : at, 0, away);
+  }
   const isLast = gap !== undefined && gap >= ids.length && cards.below <= 0;
   return (
     <section
@@ -125,20 +120,18 @@ export function Column({
         className="hover-scrollbar relative -mx-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1 pt-px pb-(--space-6) [overflow-anchor:none]"
       >
         {cards.above > 0 && <li aria-hidden className="shrink-0" style={{ height: cards.above }} />}
-        {cards.drawn.flatMap(({ id, row, top }, at) => [
-          ...(at === awayAt ? [away] : []),
-          ...(row === gap && top === undefined ? [place] : []),
+        {all.flatMap(({ id, row, top, isHeld }) => [
+          ...(row === gap && top === undefined && !isHeld ? [empty] : []),
           <Place
             key={id}
-            {...{ id, row, top, count }}
+            {...{ id, row, top, count, isHeld }}
             observe={cards.observe}
             onFocus={() => cards.hold(id)}
           >
             {card(id)}
           </Place>,
         ])}
-        {awayAt === -1 && away}
-        {isLast && place}
+        {isLast && empty}
         {cards.below > 0 && <li aria-hidden className="shrink-0" style={{ height: cards.below }} />}
         {foot && <li className="shrink-0">{foot}</li>}
       </ul>
@@ -152,6 +145,7 @@ function Place({
   row,
   top,
   count,
+  isHeld = false,
   observe,
   onFocus,
   children,
@@ -161,6 +155,8 @@ function Place({
   /** It stands far from the others, only to keep the keyboard. */
   top?: number | undefined;
   count: number;
+  /** Its copy follows the pointer, and here nobody sees it. */
+  isHeld?: boolean | undefined;
   observe: (card: HTMLElement) => () => void;
   onFocus: () => void;
   children: ReactNode;
@@ -172,15 +168,18 @@ function Place({
   return (
     <li
       ref={place}
-      data-id={id}
-      data-row={row}
-      data-apart={top === undefined ? undefined : ""}
+      {...(isHeld
+        ? { "data-held": "", "aria-hidden": true }
+        : { "data-id": id, "data-row": row, ...(top !== undefined && { "data-apart": "" }) })}
       data-read={isRead ? "" : undefined}
       aria-setsize={count}
       aria-posinset={row + 1}
       onFocus={onFocus}
       style={top === undefined ? undefined : { top }}
-      className={top === undefined ? "shrink-0 scroll-my-2" : "absolute inset-x-1"}
+      className={cn(
+        top === undefined ? "shrink-0 scroll-my-2" : "absolute inset-x-1",
+        isHeld && "pointer-events-none opacity-0",
+      )}
     >
       {children}
     </li>

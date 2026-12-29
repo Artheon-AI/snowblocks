@@ -205,7 +205,7 @@ function Head({
             canTick &&
               (isTicked || isTicking
                 ? "opacity-0"
-                : "group-focus-within/card:opacity-0 group-hover/card:opacity-0 pointer-coarse:opacity-100"),
+                : "pointer-fine:group-focus-within/card:opacity-0 pointer-fine:group-hover/card:opacity-0"),
           )}
         >
           {companyName ? (

@@ -102,7 +102,7 @@ export const more: [what: string, where: RegExp, run: string][] = [
   ],
   [
     "How data is kept in sync",
-    /^apps\/web\/src\/sync\/|^apps\/server\/src\/platform\/(turn|live)|^apps\/web\/test\/converge[./]/,
+    /^apps\/web\/src\/sync\/|^apps\/server\/src\/platform\/(turn|live)|^apps\/web\/test\/(converge[./]|saved\.mts)/,
     "converge-browser",
   ],
   [

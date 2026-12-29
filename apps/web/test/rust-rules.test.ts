@@ -87,7 +87,7 @@ test("up from a file inside a block is still inside it, and once more is not", (
 
 const kind = (name: string, table: string) =>
   `impl Kind for A {\n    fn name(&self) -> &'static str {\n        "${name}"\n    }\n\n` +
-  `    fn table(&self) -> Table {\n        Table {\n            name: "${table}",\n        }\n    }\n}`;
+  `    fn table(&self) -> Table {\n        Table {\n            beside: &[Beside { row: "a" }],\n            name: "${table}",\n        }\n    }\n}`;
 /** What the rule says to the records, beside a kind of the CRM and one of a second block. */
 const inRecords = (text: string, file = "apps/server/src/records/save/steps.rs") =>
   recordProblems([

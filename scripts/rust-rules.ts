@@ -154,7 +154,7 @@ function kindsIn(sources: Source[]) {
     const { bare } = read(text);
     const all = (pattern: RegExp) => [...bare.matchAll(pattern)].map(([, name]) => name!);
     const own = all(/\bfn\s+name\s*\(\s*&self\s*\)\s*->\s*&'static\s+str\s*\{\s*"(\w+)"\s*\}/g);
-    const tables = all(/\bTable\s*\{[^}]*?\bname:\s*"(\w+)"/g);
+    const tables = all(/\bTable\s*\{(?:[^{}]|\{[^{}]*\})*?\bname:\s*"(\w+)"/g);
     names.push(...own, ...tables);
     if (all(/\bKind\s+for\s/g).length > Math.min(own.length, tables.length))
       problems.push(

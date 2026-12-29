@@ -1,9 +1,9 @@
 //! How somebody asks for a list in words and finds one record, in a terminal and through an agent.
 use serde_json::{Value, json};
 
+use super::door::{Access, Door};
 use super::records::in_a_terminal;
 use super::work::{agent, call};
-use super::{Access, Door};
 use crate::database_tests::actions::Server;
 use crate::database_tests::{Business, Person};
 

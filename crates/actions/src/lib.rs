@@ -35,7 +35,6 @@ pub mod operations;
 pub mod outcome;
 pub mod person;
 pub mod picture;
-mod rail;
 pub mod record;
 pub mod refusal;
 pub mod version;

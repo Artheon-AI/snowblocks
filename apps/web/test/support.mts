@@ -171,7 +171,9 @@ export async function launch(
         .catch(() => false)
     ) {
       const readiness = await fetch(url + "/api/readiness");
-      if (((await readiness.json()) as { status: string }).status !== "starting")
+      // While an update keeps people out, it says beside that how it is behind the door.
+      const { status, database } = (await readiness.json()) as Record<string, string>;
+      if (status !== "starting" && database !== "starting")
         return {
           ...{ url, port: apiPort, logs: () => logs, stop: () => stop(child) },
           /** Without letting it finish anything. */

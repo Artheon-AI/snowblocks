@@ -330,9 +330,8 @@ export function PickMany({
       ) : (
         <RecordMark kind={is.kind} name={records.called(id)} />
       ));
-    return {
-      ...{ value: id, label: wordsOf(source, is, id), mark, note: isNew ? "New" : undefined },
-    };
+    const note = isNew ? "New" : isLink ? noteOf(source, is.kind, id) : undefined;
+    return { value: id, label: wordsOf(source, is, id), mark, note };
   };
   const added = value.filter((id) => newName(id) !== undefined && !first.includes(id));
   const isLong = isLink || offered.length > FEW;

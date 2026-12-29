@@ -2,7 +2,7 @@
 //! What a field can be asked comes from the instance, so a field of a team is one like every other.
 use serde_json::{Value, json};
 
-use super::names::{all, is_counted, not_an_amount};
+use super::names::{all, not_an_amount};
 use crate::amount::Money;
 use crate::outcome::Problem;
 use crate::text;
@@ -235,7 +235,13 @@ fn valued(field: &Value, is: &str, value: &str, ahead: bool) -> Result<Value, Pr
             let (Some(once), None) = (money.once, money.monthly) else {
                 return Err(not_an_amount("Not an amount.", next));
             };
-            is_counted(field, &money)?;
+            // Deals of all currencies are compared by what they are worth here.
+            let own = text(&field["currencies"][0]);
+            if money.currency.is_some_and(|currency| currency != own) {
+                let message = format!("Values are compared in {own}.");
+                let next = "Write the amount in that currency, or leave the currency out.";
+                return Err(not_an_amount(&message, next));
+            }
             Ok(once.to_string().into())
         }
         "more_than" | "less_than" => match serde_json::from_str::<Value>(value) {
@@ -528,10 +534,7 @@ mod tests {
         for (given, message) in [
             ("value more than 0,125", "Not an amount."),
             ("value more than 600 a month", "Not an amount."),
-            (
-                "value more than $5",
-                "This workspace has amounts in EUR only.",
-            ),
+            ("value more than $5", "Values are compared in EUR."),
         ] {
             assert_eq!(read(given).unwrap_err()["message"], message, "{given}");
         }

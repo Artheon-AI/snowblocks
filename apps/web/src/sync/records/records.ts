@@ -348,6 +348,13 @@ export function createRecords(
     /** The days of the workspace begin at another hour now, so a list by days can have others. */
     otherDays: () =>
       [lists, hits].forEach((all) => all.forEach((one) => one.hear([...fields.keys()]))),
+    /** Another rate or another currency counts, so amounts are worth and can be something else. */
+    otherRates() {
+      const all = [...fields].filter(([, of]) => of.some((one) => one.type === "money"));
+      const kinds = all.map(([kind]) => kind);
+      for (const kind of kinds) void learn(kind);
+      if (kinds.length) [lists, hits].forEach((all) => all.forEach((one) => one.hear(kinds)));
+    },
     /** The server answered this membership, with what changed since `asked` if that was said. */
     hear(asked: Relied | undefined, news: News | undefined) {
       if (asked && news && store.hear(asked, news)) {

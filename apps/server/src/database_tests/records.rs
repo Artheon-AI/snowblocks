@@ -9,10 +9,11 @@ use tower::Service;
 use uuid::Uuid;
 
 use super::actions::joins;
+use super::startup::empty;
 use super::{Business, Person, connect};
 use crate::config::ServerConfig;
 use crate::origin::Origins;
-use crate::platform::{Database, Write, secret};
+use crate::platform::{Database, MIGRATOR, Write, operator, secret};
 use crate::records::{Kinds, person_routes, routes};
 use crate::router::router;
 use crate::versions::Versions;
@@ -26,7 +27,16 @@ pub(super) struct Office {
 
 impl Office {
     pub(super) async fn open() -> Self {
-        let db = connect().await;
+        Self::at(connect().await).await
+    }
+
+    /// In a database that no other test has, for what belongs to the whole instance.
+    pub(super) async fn alone() -> Self {
+        let (place, _) = empty(&MIGRATOR).await;
+        Self::at(operator(&place).await.unwrap()).await
+    }
+
+    async fn at(db: Database) -> Self {
         let config = ServerConfig::from_vars(|_| None).unwrap();
         let origins = Origins::new(None, None);
         Self {
@@ -59,7 +69,9 @@ impl Office {
         let answer = self.router.clone().call(request).await.unwrap();
         let status = answer.status();
         let body = to_bytes(answer.into_body(), usize::MAX).await.unwrap();
-        (status, serde_json::from_slice(&body).unwrap())
+        // Some answers have nothing to say.
+        let answer = (!body.is_empty()).then(|| serde_json::from_slice(&body).unwrap());
+        (status, answer.unwrap_or_default())
     }
 
     pub(super) async fn ok(&self, who: &Person, path: &str, more: Value) -> Value {

@@ -1678,8 +1678,22 @@ export interface components {
             password: string;
         };
         ChangeCrmSettings: {
-            creates_companies: boolean;
+            /** @description Missing if it stays as it is. */
+            creates_companies?: boolean | null;
+            currency?: components["schemas"]["ChangeCurrency"] | null;
             workspace: components["schemas"]["WorkspaceContext"];
+        };
+        /**
+         * @description What is to happen to one other currency. Each of the two is `none` if the workspace does not have
+         *     it, `daily` for the rate of the day, or what one of it is worth in the currency of the workspace,
+         *     such as `1.153`.
+         */
+        ChangeCurrency: {
+            /** @description By its ISO code, such as `GBP`. */
+            currency: string;
+            /** @description What the person saw. */
+            from: string;
+            to: string;
         };
         ChangeEmail: {
             actor: components["schemas"]["AccountContext"];
@@ -1865,8 +1879,14 @@ export interface components {
             time_zone?: string | null;
         };
         CrmSettings: {
+            /** @description Whether this server asks the bank for the rate of the day. */
+            asks_bank: boolean;
             /** @description Whether a new contact brings the company of their address along, if it is not there yet. */
             creates_companies: boolean;
+            /** @description Those that a deal can be in as well, by their codes. */
+            currencies: components["schemas"]["OtherCurrency"][];
+            /** @description The currency of the workspace, by its ISO code. */
+            currency: string;
         };
         DescribeFields: {
             /** @description Such as `contact`. */
@@ -1984,6 +2004,20 @@ export interface components {
         } | {
             /** @enum {string} */
             error: "invalid_currency";
+        } | {
+            /** @enum {string} */
+            error: "invalid_rate";
+        } | {
+            /** @enum {string} */
+            error: "no_rate";
+        } | {
+            /** Format: int64 */
+            deals: number;
+            /** @enum {string} */
+            error: "currency_used";
+        } | {
+            /** @enum {string} */
+            error: "currency_limit";
         } | {
             /** @enum {string} */
             error: "app_unavailable";
@@ -2560,6 +2594,22 @@ export interface components {
             actor: components["schemas"]["AccountContext"];
             /** @description The last part of the link. */
             request: string;
+        };
+        /** @description Another currency of the workspace. */
+        OtherCurrency: {
+            /** @description By its ISO code, such as `GBP`. */
+            currency: string;
+            /** @description The day of which the rate of the day is. Missing for one that somebody typed. */
+            day?: string | null;
+            /** @description Whether that day is so long ago that it matters. */
+            old: boolean;
+            /**
+             * @description What one of it is worth in the currency of the workspace, as an exact text. Missing if nobody
+             *     knows it.
+             */
+            rate?: string | null;
+            /** @description Whether somebody typed it. Otherwise it is the rate of the day. */
+            typed: boolean;
         };
         /**
          * @description The colour of a block's tile.
@@ -6780,6 +6830,24 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
+            /** @description Someone else changed the currency, open deals use it, or the workspace has too many. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
+            /** @description Not a currency beside that of the workspace, or not a rate. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Failure"];
+                };
+            };
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8464,7 +8532,7 @@ export interface operations {
                     "application/json": components["schemas"]["Failure"];
                 };
             };
-            /** @description Someone else changed one of them. Read the workspace again. */
+            /** @description Someone else changed one of them, or nobody knows a rate between the two currencies. */
             409: {
                 headers: {
                     [name: string]: unknown;

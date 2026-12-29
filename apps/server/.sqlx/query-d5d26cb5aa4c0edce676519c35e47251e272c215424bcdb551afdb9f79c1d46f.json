@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE installation SET rates_asked_at = clock_timestamp()\n        WHERE rates_are_due(clock_timestamp(), rates_asked_at, rates_answered_at,\n                (SELECT max(b.day) FROM bank_rates b WHERE b.currency = 'EUR'))\n            AND EXISTS (SELECT FROM workspaces_with_rates())",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "d5d26cb5aa4c0edce676519c35e47251e272c215424bcdb551afdb9f79c1d46f"
+}

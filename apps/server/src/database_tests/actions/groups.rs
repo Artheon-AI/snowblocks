@@ -323,6 +323,75 @@ async fn the_settings_of_the_crm_are_the_same_inside_as_over_http() {
     let admin = sides.admin();
     sides.step(&admin, &edit, given, &NOBODY, "").await;
     companies("off").await;
+
+    let rate = async |who, currency: &str, rate: &str, refused: &str| {
+        let line = ["crm", "edit", "--currency", currency, "--rate", rate];
+        let given = json!({ "currency": currency, "rate": rate });
+        sides.step(who, &line, given, &NOBODY, refused).await
+    };
+    rate(&viewer, "ISK", "0.007", "forbidden").await;
+    let added = rate(&admin, "isk", "0,007", "").await;
+    let expected = json!([{ "currency": "ISK", "rate": "0.007", "typed": true, "old": false }]);
+    assert_eq!(added["crm"]["other_currencies"], expected);
+    assert_eq!(added["changed"], "ISK");
+    rate(&admin, "ISK", "cheap", "usage").await;
+    rate(&admin, "EUR", "2", "invalid_currency").await;
+    let lone = ["crm", "edit", "--currency", "ISK"];
+    let given = json!({ "currency": "ISK" });
+    sides.step(&admin, &lone, given, &NOBODY, "usage").await;
+    // A deal in it on both sides, and one in a currency that nobody added.
+    let add = async |value: &str, refused: &str| {
+        let deal = json!([{ "new_company": "Berg", "value": value }]);
+        let given = json!({ "kind": "deal", "records": deal });
+        for token in [&admin.typist, &admin.agent] {
+            let added = sides.server.inside(token, "record add", &given).await;
+            assert_eq!(
+                added["error"].as_str().unwrap_or_default(),
+                refused,
+                "{added}"
+            );
+        }
+    };
+    add("5000 KWD", "records_refused").await;
+    add("5000 ISK", "").await;
+    let list = async |more: &str| {
+        let given = json!({ "kind": "deal", "where": [more] });
+        sides
+            .server
+            .inside(&admin.agent, "record list", &given)
+            .await
+    };
+    let found = list("value more_than 30").await;
+    assert_eq!(found["sums"]["total"], "35", "{found}");
+    let value = &found["records"][0]["value"];
+    let says = [
+        &value["total"],
+        &value["currency"],
+        &value["worth"],
+        &value["worth_in"],
+    ];
+    assert_eq!(says, ["5000", "ISK", "35", "EUR"]);
+    assert_eq!(list("value more_than 30 ISK").await["error"], "usage");
+    rate(&admin, "ISK", "daily", "").await;
+    assert_eq!(list("value filled").await["sums"]["without_rate"], 1);
+    let used = rate(&admin, "ISK", "none", "currency_used").await;
+    assert_eq!(used["deals"], 1);
+
+    // The workspace itself.
+    let whole = ["workspace", "edit", "--currency", "ISK"];
+    let given = json!({ "currency": "ISK" });
+    sides
+        .step(&admin, &whole, given.clone(), &NOBODY, "no_rate")
+        .await;
+    rate(&admin, "ISK", "0.007", "").await;
+    sides.step(&admin, &whole, given, &NOBODY, "").await;
+    let shown = sides
+        .step(&viewer, &["crm", "show"], json!({}), &NOBODY, "")
+        .await;
+    assert_eq!(shown["crm"]["currency"], "ISK");
+    let old =
+        json!([{ "currency": "EUR", "rate": "142.857142857143", "typed": true, "old": false }]);
+    assert_eq!(shown["crm"]["other_currencies"], old);
 }
 
 #[tokio::test]

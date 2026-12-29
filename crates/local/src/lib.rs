@@ -40,6 +40,8 @@ pub enum ConfigError {
     InvalidPublicOrigin,
     #[error("SNOWBLOCKS_RUNS_IN can only be compose, and only the image of Snowblocks sets it")]
     InvalidRunsIn,
+    #[error("SNOWBLOCKS_RATES must be off, or an address that begins with https:// or http://")]
+    InvalidRates,
     #[error("SNOWBLOCKS_DESKTOP_PROFILE must be 1 to 32 lowercase letters or digits")]
     InvalidProfile,
     #[error("RUST_LOG must be a tracing filter such as info,snowblocks_server=debug")]

@@ -10,7 +10,7 @@ use sqlx::types::Json;
 use uuid::Uuid;
 
 use self::people::{AT_COMPANY, COMPANY, CONTACTS, ROLE, WITH};
-use super::{ADDED_BY, ADDED_WITH, CREATED, OWNER, SOURCE, place};
+use super::{ADDED_BY, ADDED_WITH, CREATED, OWNER, SOURCE, place, rates};
 use crate::records::{
     Around, Beside, Change, Description, Elsewhere, Field, Fields, Kind, Link, Loaded, Pending,
     Row, Start, Table, Type, Worth, said,
@@ -240,6 +240,15 @@ impl Kind for Deals {
         change: &'a Change<'a>,
     ) -> Pending<'a, ()> {
         Box::pin(stays::follow(db, workspace, change))
+    }
+
+    fn follow_currency<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        to: &'a str,
+    ) -> Pending<'a, ()> {
+        Box::pin(rates::follow(db, workspace, to))
     }
 
     fn erase<'a>(

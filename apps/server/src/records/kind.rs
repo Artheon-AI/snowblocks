@@ -316,6 +316,17 @@ pub(crate) trait Kind: Sync {
         Box::pin(async { Ok(()) })
     }
 
+    /// The workspace is about to have the currency `to`. Whatever this kind keeps for the old one has
+    /// to lead to that one from now on.
+    fn follow_currency<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _to: &'a str,
+    ) -> Pending<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
+
     /// Other records whose entries are in the timeline of this one as well, such as the contacts of
     /// a company.
     fn joined<'a>(

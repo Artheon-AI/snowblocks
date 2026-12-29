@@ -247,21 +247,136 @@ CREATE TABLE workspace_currencies (
     rate numeric CHECK (rate > 0 AND rate < 'Infinity'),
     PRIMARY KEY (workspace_id, currency)
 );
--- From each currency that the workspace had before to the present one. So the rates that closed
--- deals kept still lead somewhere, and no deal changes.
+CREATE TRIGGER announce AFTER INSERT OR UPDATE OR DELETE ON workspace_currencies
+    FOR EACH ROW EXECUTE FUNCTION announce('workspace_id');
+-- What one of each currency that the workspace ever had was worth in the first of them, when it
+-- came. So the rates that closed deals kept still lead somewhere, and no deal changes. One in which
+-- a deal closed never changes, so going back to it gives the first numbers again.
 CREATE TABLE currency_factors (
     workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
     currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
     factor numeric NOT NULL CHECK (factor > 0 AND factor < 'Infinity'),
     PRIMARY KEY (workspace_id, currency)
 );
--- What the bank published: so many of a currency for one euro. All of it is kept.
+-- What the bank published: so many of a currency for one euro, and 1 for the euro itself. All of it
+-- is kept.
 CREATE TABLE bank_rates (
     currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
     day date NOT NULL,
     rate numeric NOT NULL CHECK (rate > 0 AND rate < 'Infinity'),
     PRIMARY KEY (currency, day)
 );
+ALTER TABLE installation
+    -- When the server last asked the bank, and when it last got an answer that it could use.
+    ADD COLUMN rates_asked_at timestamptz,
+    ADD COLUMN rates_answered_at timestamptz;
+
+-- Whether to ask the bank. It publishes at about 16:00 in Frankfurt on each working day.
+CREATE FUNCTION rates_are_due(at timestamptz, asked timestamptz, answered timestamptz, newest date)
+RETURNS boolean LANGUAGE sql STABLE AS $$
+    SELECT asked IS NULL OR asked < at - interval '1 hour' AND (answered IS NULL
+        OR answered < (last.day + time '16:15') AT TIME ZONE 'Europe/Berlin'
+        -- It is late today, or has a holiday.
+        OR newest < last.day AND last.day = here.now::date)
+    FROM (SELECT at AT TIME ZONE 'Europe/Berlin') here (now)
+    CROSS JOIN LATERAL (SELECT (here.now - interval '16 hours 15 minutes')::date) past (day)
+    -- On Saturday and Sunday that is Friday.
+    CROSS JOIN LATERAL (SELECT past.day - greatest(extract(isodow FROM past.day)::integer - 5, 0))
+        last (day)
+$$;
+
+-- The workspaces where something is worth another amount with another rate: those that have a second
+-- currency, or removed one that deals are still in.
+CREATE FUNCTION workspaces_with_rates() RETURNS SETOF uuid LANGUAGE sql STABLE AS $$
+    SELECT c.workspace_id FROM workspace_currencies c
+    UNION SELECT d.workspace_id FROM deals d JOIN workspaces w ON w.id = d.workspace_id
+        WHERE d.rate IS NULL AND d.currency <> w.currency
+$$;
+CREATE FUNCTION announce_rates() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM pg_notify('snowblocks', w::text) FROM workspaces_with_rates() w;
+    RETURN NULL;
+END
+$$;
+CREATE TRIGGER announce AFTER INSERT ON bank_rates
+    FOR EACH STATEMENT EXECUTE FUNCTION announce_rates();
+
+-- What one of a currency is worth in another by the newest day on which the bank had both. Without
+-- such a day it has no row.
+CREATE FUNCTION bank_rate(one text, into_currency text) RETURNS TABLE (rate numeric, day date)
+LANGUAGE sql STABLE AS $$
+    SELECT round(round(b.rate, 40) / a.rate, 20), a.day
+    FROM bank_rates a JOIN bank_rates b ON b.day = a.day AND b.currency = into_currency
+    WHERE a.currency = one ORDER BY a.day DESC LIMIT 1
+$$;
+
+-- What one of each currency is worth in that of the workspace now, and who says so: the bank, with
+-- its day, or a person. Its own is 1, and nobody says it. A currency without a rate has no row.
+-- An open deal follows it, and a deal that closes keeps its row.
+CREATE FUNCTION rates_of(workspace uuid)
+RETURNS TABLE (currency text, rate numeric, day date, given_by text) LANGUAGE sql STABLE AS $$
+    WITH RECURSIVE own AS (SELECT w.currency FROM workspaces w WHERE w.id = workspace),
+        typed AS (SELECT c.currency, c.rate FROM workspace_currencies c
+            WHERE c.workspace_id = workspace AND c.rate IS NOT NULL),
+        -- One step for each currency, however many days the bank has.
+        listed (currency) AS ((SELECT min(b.currency) FROM bank_rates b)
+            UNION ALL SELECT (SELECT min(b.currency) FROM bank_rates b
+                WHERE b.currency > l.currency) FROM listed l WHERE l.currency IS NOT NULL)
+    SELECT own.currency, 1::numeric, NULL::date, NULL::text FROM own
+    UNION ALL SELECT t.currency, t.rate, NULL, 'person' FROM typed t
+    UNION ALL SELECT l.currency, b.rate, b.day, 'bank'
+        FROM own JOIN listed l ON l.currency <> own.currency
+        CROSS JOIN LATERAL bank_rate(l.currency, own.currency) b
+        WHERE l.currency NOT IN (SELECT t.currency FROM typed t)
+            AND own.currency IN (SELECT known.currency FROM listed known
+                WHERE known.currency IS NOT NULL)
+$$;
+
+-- What one of each currency that a kept rate leads to is worth in that of the workspace.
+CREATE FUNCTION factors_of(workspace uuid) RETURNS TABLE (currency text, factor numeric)
+LANGUAGE sql STABLE AS $$
+    SELECT w.currency, 1::numeric FROM workspaces w WHERE w.id = workspace
+    UNION ALL SELECT f.currency, round(f.factor, 60) / own.factor
+        FROM workspaces w
+        JOIN currency_factors own ON own.workspace_id = w.id AND own.currency = w.currency
+        JOIN currency_factors f ON f.workspace_id = w.id AND f.currency <> w.currency
+        WHERE w.id = workspace
+$$;
+
+-- What the open pages of a member follow, as in `023_records.sql`, with the settings above.
+CREATE OR REPLACE FUNCTION people_mark(workspace uuid, reader uuid, reader_role text) RETURNS text
+LANGUAGE sql STABLE AS $$
+    SELECT md5(concat_ws('/',
+        (SELECT concat(a.instance_admin, a.name, '/', p.id)
+         FROM accounts a LEFT JOIN pictures p ON p.account_id = a.id
+         WHERE a.id = own.account_id),
+        (SELECT string_agg(concat(m.id, m.role, w.name, '/', w.time_zone, w.currency, p.id),
+            ',' ORDER BY m.id)
+         FROM memberships m JOIN workspaces w ON w.id = m.workspace_id
+         LEFT JOIN pictures p ON p.workspace_id = w.id
+         WHERE m.account_id = own.account_id),
+        coalesce((SELECT concat(s.creates_companies, s.won_makes_customer) FROM crm_settings s
+            WHERE s.workspace_id = workspace), concat(true, true)),
+        -- The other currencies, and the last day of which the bank gave rates.
+        (SELECT string_agg(concat(c.currency, c.rate), ',' ORDER BY c.currency)
+         FROM workspace_currencies c WHERE c.workspace_id = workspace),
+        (SELECT max(b.day) FROM bank_rates b WHERE b.currency = 'EUR'),
+        (SELECT string_agg(concat(m.id, m.role, a.name, '/', a.email, '/', p.id), ',' ORDER BY m.id)
+         FROM memberships m JOIN accounts a ON a.id = m.account_id
+         LEFT JOIN pictures p ON p.account_id = a.id
+         WHERE m.workspace_id = workspace),
+        CASE WHEN reader_role IN ('owner', 'admin') THEN
+            (SELECT string_agg(concat(i.id, invitation_state(i), maker.name, '/', joined.name),
+                ',' ORDER BY i.id)
+             FROM invitations i JOIN accounts maker ON maker.id = i.invited_by
+             LEFT JOIN accounts joined ON joined.id = i.accepted_by
+             WHERE i.workspace_id = workspace
+                AND coalesce(i.ended_at, i.expires_at)
+                    > statement_timestamp() - interval '7 days') END,
+        (SELECT string_agg(g.id::text, ',' ORDER BY g.id) FROM agents g
+         WHERE g.account_id = own.account_id)))
+    FROM (SELECT (SELECT r.account_id FROM memberships r WHERE r.id = reader)) own (account_id)
+$$;
 
 -- The runs of agents of which their person kept what changed.
 CREATE TABLE kept_runs (

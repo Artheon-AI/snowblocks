@@ -132,6 +132,22 @@ test("a list runs again once the days of the workspace begin at another hour", a
   expect(p.asked.list).toBe(2);
 });
 
+test("another rate or currency reaches the lists and fields with amounts, and no others", async () => {
+  const [plain, p] = [page(), page()];
+  p.currencies.push("EUR");
+  for (const one of [plain, p]) {
+    await one.records.learn(kind);
+    await one.open();
+    await wait(5000);
+    one.currencies.push("GBP");
+    one.records.otherRates();
+    await wait(5000);
+  }
+  expect([plain.asked.list, p.asked.list]).toEqual([1, 2]);
+  const value = p.records.fields(kind)?.find((one) => one.field === "value");
+  expect(value).toMatchObject({ currencies: ["EUR", "GBP"] });
+});
+
 test("a change during the first run of a list makes it run again", async () => {
   const p = page();
   await p.open();

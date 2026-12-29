@@ -1,0 +1,56 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.currency AS \"currency!\", trim_scale(round(r.rate, 12))::text AS rate,\n            c.rate IS NOT NULL AS \"typed!\", day(r.day) AS day,\n            coalesce(r.day < (now() AT TIME ZONE 'Europe/Berlin')::date - 4, false) AS \"old!\"\n        FROM workspace_currencies c LEFT JOIN rates_of($1) r ON r.currency = c.currency\n        WHERE c.workspace_id = $1 ORDER BY c.currency",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "currency!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workspace_currencies",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "rate",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "typed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "day",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "old!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "4077831cd3614ee38c8b63a2244619d70619e76408944bfadb54f76681fde4c3"
+}

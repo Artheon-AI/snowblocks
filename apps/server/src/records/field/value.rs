@@ -56,7 +56,7 @@ pub(in crate::records) fn number(value: &Value) -> Result<Option<Value>, Invalid
     Ok(Some(whole.map_or_else(|| json!(number), Into::into)))
 }
 
-pub(in crate::records) fn is_day(text: &str) -> bool {
+pub(crate) fn is_day(text: &str) -> bool {
     let bytes = text.as_bytes();
     if bytes.len() != 10 || !text.is_ascii() || bytes[4] != b'-' || bytes[7] != b'-' {
         return false;

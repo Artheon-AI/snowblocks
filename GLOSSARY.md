@@ -151,7 +151,7 @@ What the **contact** or **company** would pay: an amount once, an amount each mo
 _Avoid_: Amount, deal size
 
 **Worth**:
-The whole **value** of a **deal** in the currency of the **workspace**. Every sum adds up what deals are worth. It follows the rate of the day until the deal is won or lost.
+The whole **value** of a **deal** in the currency of the **workspace**. Every sum adds up what deals are worth. It follows the rate of the day, or the one that somebody typed, until the deal is won or lost.
 
 **Expected**:
 What a **deal** is **worth** times the chance of its **stage**. Added up, it says what the open deals will probably bring.

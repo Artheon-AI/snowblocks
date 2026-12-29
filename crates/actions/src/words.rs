@@ -8,6 +8,18 @@ pub fn time(at: &str) -> String {
     }
 }
 
+/// A day such as `2026-12-24` as a sentence has it: `24 Dec`.
+pub fn day(day: &str) -> String {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let mut parts = day.split('-').skip(1).map(str::parse::<usize>);
+    match (parts.next(), parts.next()) {
+        (Some(Ok(month @ 1..=12)), Some(Ok(day))) => format!("{day} {}", MONTHS[month - 1]),
+        _ => day.to_owned(),
+    }
+}
+
 /// A role as the app writes it in a sentence.
 pub fn with_article(role: &str) -> &str {
     match role {

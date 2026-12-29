@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO workspace_currencies (workspace_id, currency, rate)\n        VALUES ($1, $2, $3::text::numeric)\n        ON CONFLICT (workspace_id, currency) DO UPDATE SET rate = EXCLUDED.rate\n        -- What a change of the workspace worked out has more digits than anybody sees.\n        WHERE round(workspace_currencies.rate, 12) IS DISTINCT FROM EXCLUDED.rate",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "aaf3cd3a3d8c2ef8cea6865798835a4108652755ea8a2487da757dd5c1bedf10"
+}

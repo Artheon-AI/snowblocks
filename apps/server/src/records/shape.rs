@@ -44,10 +44,16 @@ impl Shape {
         )
         .fetch_all(&mut *db)
         .await?;
-        let currency =
-            sqlx::query_scalar!("SELECT currency FROM workspaces WHERE id = $1", workspace)
-                .fetch_one(db)
-                .await?;
+        // Its own comes first, because it counts if nobody says one.
+        let money = sqlx::query_scalar!(
+            r#"SELECT currency AS "currency!" FROM (SELECT currency, 0 AS place FROM workspaces
+                WHERE id = $1
+            UNION ALL SELECT currency, 1 FROM workspace_currencies WHERE workspace_id = $1) every
+            ORDER BY place, currency"#,
+            workspace,
+        )
+        .fetch_all(db)
+        .await?;
         let mut all: HashMap<_, _> = kinds
             .iter()
             .map(|kind| (kind.name(), kind.fields().to_vec()))
@@ -85,7 +91,14 @@ impl Shape {
         }
         for field in all.values_mut().flatten() {
             if let Type::Money { currencies } = &mut field.is {
-                *currencies = vec![currency.clone()];
+                // A list compares what a field of the team says as plain numbers, so those are all in
+                // one currency.
+                let most = if matches!(field.stored, Stored::Own) {
+                    1
+                } else {
+                    money.len()
+                };
+                *currencies = money.iter().take(most).cloned().collect();
             }
             fill(&mut field.is, &options);
         }

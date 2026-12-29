@@ -210,9 +210,15 @@ fn priced(value: &Value) -> String {
     let Some(money) = Money::of(value) else {
         return value.to_string();
     };
-    match money.monthly {
+    let said = match money.monthly {
         Some(_) => format!("{}, {} in total", money.said(), total(value)),
         None => money.said(),
+    };
+    // Only one in another currency than the workspace says what it is worth in that.
+    match (&value["worth_in"], &value["worth"]) {
+        (Value::Null, _) => said,
+        (_, Value::Null) => format!("{said}, without a rate"),
+        (own, worth) => format!("{said}, worth {}", amount(worth, own)),
     }
 }
 
@@ -243,10 +249,7 @@ fn worth(answer: &Value) -> Option<String> {
         of("expected")
     );
     Some(match sums["without_rate"].as_i64() {
-        Some(1..) => format!(
-            "{said}. {} in another currency left out, because nobody knows the rate",
-            sums["without_rate"]
-        ),
+        Some(1..) => format!("{said}, {} without a rate", sums["without_rate"]),
         _ => said,
     })
 }
@@ -674,6 +677,13 @@ mod tests {
             ],
             "sums": { "currency": "EUR", "total": "10000", "expected": "1000.50", "without_rate": 0 },
         });
+        let mut lacks = answer.clone();
+        lacks["sums"]["without_rate"] = 1.into();
+        let lacks = rendered(listed, &lacks);
+        assert!(
+            lacks.contains("€1,000.50 expected, 1 without a rate\n"),
+            "{lacks}"
+        );
         let text = rendered(listed, &answer);
         assert!(
             text.contains("  Pilot  d1, New, €10,000, Berg\n  Pilot  d2, Proposal\n\n  2 deals, €10,000, €1,000.50 expected\n"),
@@ -704,6 +714,12 @@ mod tests {
         );
         let once = json!({ "once": "1250.50", "currency": "USD", "total": "1250.50" });
         assert_eq!(said(&once), "$1,250.50 one-off");
+        // One in another currency than the workspace.
+        let mut pounds = json!({ "once": "6600", "currency": "GBP", "total": "6600",
+            "worth": "7590", "worth_in": "EUR" });
+        assert_eq!(said(&pounds), "£6,600 one-off, worth €7,590");
+        pounds["worth"] = Value::Null;
+        assert_eq!(said(&pounds), "£6,600 one-off, without a rate");
     }
 
     #[test]

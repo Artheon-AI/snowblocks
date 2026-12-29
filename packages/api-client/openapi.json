@@ -4040,6 +4040,26 @@
               }
             }
           },
+          "409": {
+            "description": "Someone else changed the currency, open deals use it, or the workspace has too many.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a currency beside that of the workspace, or not a rate.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -6191,7 +6211,7 @@
             }
           },
           "409": {
-            "description": "Someone else changed one of them. Read the workspace again.",
+            "description": "Someone else changed one of them, or nobody knows a rate between the two currencies.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7045,15 +7065,52 @@
       "ChangeCrmSettings": {
         "type": "object",
         "required": [
-          "workspace",
-          "creates_companies"
+          "workspace"
         ],
         "properties": {
           "creates_companies": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Missing if it stays as it is."
+          },
+          "currency": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChangeCurrency",
+                "description": "Missing if they stay as they are."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChangeCurrency": {
+        "type": "object",
+        "description": "What is to happen to one other currency. Each of the two is `none` if the workspace does not have\nit, `daily` for the rate of the day, or what one of it is worth in the currency of the workspace,\nsuch as `1.153`.",
+        "required": [
+          "currency",
+          "from",
+          "to"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string",
+            "description": "By its ISO code, such as `GBP`."
+          },
+          "from": {
+            "type": "string",
+            "description": "What the person saw."
+          },
+          "to": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -7685,12 +7742,30 @@
       "CrmSettings": {
         "type": "object",
         "required": [
-          "creates_companies"
+          "creates_companies",
+          "currency",
+          "currencies",
+          "asks_bank"
         ],
         "properties": {
+          "asks_bank": {
+            "type": "boolean",
+            "description": "Whether this server asks the bank for the rate of the day."
+          },
           "creates_companies": {
             "type": "boolean",
             "description": "Whether a new contact brings the company of their address along, if it is not there yet."
+          },
+          "currencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OtherCurrency"
+            },
+            "description": "Those that a deal can be in as well, by their codes."
+          },
+          "currency": {
+            "type": "string",
+            "description": "The currency of the workspace, by its ISO code."
           }
         }
       },
@@ -8063,6 +8138,7 @@
           },
           {
             "type": "object",
+            "description": "Not the name of a time zone, such as `Europe/Prague`.",
             "required": [
               "error"
             ],
@@ -8077,6 +8153,7 @@
           },
           {
             "type": "object",
+            "description": "Not the code of a currency, such as `EUR`.",
             "required": [
               "error"
             ],
@@ -8091,6 +8168,72 @@
           },
           {
             "type": "object",
+            "description": "Not what one of a currency can be worth in another, such as `1.153`.",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invalid_rate"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Nobody knows a rate between the currency that the workspace has and the one that it should get.",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "no_rate"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Open deals are in this currency, and without its rate nobody knows what they are worth.",
+            "required": [
+              "deals",
+              "error"
+            ],
+            "properties": {
+              "deals": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "error": {
+                "type": "string",
+                "enum": [
+                  "currency_used"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The workspace has as many other currencies as it can have.",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "currency_limit"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "No app in the list has this ID, or it is no longer offered.",
             "required": [
               "error"
             ],
@@ -8105,6 +8248,7 @@
           },
           {
             "type": "object",
+            "description": "The block stands for no app, so it has no logo to show.",
             "required": [
               "error"
             ],
@@ -8175,6 +8319,7 @@
           },
           {
             "type": "object",
+            "description": "The Owner cannot leave before someone else is the Owner.",
             "required": [
               "error"
             ],
@@ -8189,6 +8334,7 @@
           },
           {
             "type": "object",
+            "description": "The instance keeps at least one administrator.",
             "required": [
               "error"
             ],
@@ -8245,6 +8391,7 @@
           },
           {
             "type": "object",
+            "description": "Someone gave the workspace another name meanwhile.",
             "required": [
               "error"
             ],
@@ -8259,6 +8406,7 @@
           },
           {
             "type": "object",
+            "description": "Someone else set another time zone or currency meanwhile.",
             "required": [
               "error"
             ],
@@ -8301,6 +8449,7 @@
           },
           {
             "type": "object",
+            "description": "No change and no run of this workspace has this ID.",
             "required": [
               "error"
             ],
@@ -8315,6 +8464,7 @@
           },
           {
             "type": "object",
+            "description": "The page was loaded before the server was updated, and has to be loaded again.",
             "required": [
               "error"
             ],
@@ -8483,6 +8633,7 @@
           },
           {
             "type": "object",
+            "description": "The workspace has as many open invitations as it can have.",
             "required": [
               "error"
             ],
@@ -8497,6 +8648,7 @@
           },
           {
             "type": "object",
+            "description": "Not the current password of the person who is signed in.",
             "required": [
               "error"
             ],
@@ -8511,6 +8663,7 @@
           },
           {
             "type": "object",
+            "description": "No link of this instance to set a new password.",
             "required": [
               "error"
             ],
@@ -8539,6 +8692,7 @@
           },
           {
             "type": "object",
+            "description": "A newer link was made, this one was cancelled, or the password changed since.",
             "required": [
               "error"
             ],
@@ -8567,6 +8721,7 @@
           },
           {
             "type": "object",
+            "description": "No terminal asked for this sign-in, or whoever allowed it signed out since.",
             "required": [
               "error"
             ],
@@ -8581,6 +8736,7 @@
           },
           {
             "type": "object",
+            "description": "Someone answered it, or the terminal has its session already.",
             "required": [
               "error"
             ],
@@ -8609,6 +8765,7 @@
           },
           {
             "type": "object",
+            "description": "Nobody allowed it in time.",
             "required": [
               "error"
             ],
@@ -8623,6 +8780,7 @@
           },
           {
             "type": "object",
+            "description": "Not the name of a host on the internet.",
             "required": [
               "error"
             ],
@@ -8637,6 +8795,7 @@
           },
           {
             "type": "object",
+            "description": "Nobody has shown that the domain leads to this instance.",
             "required": [
               "error"
             ],
@@ -8651,6 +8810,7 @@
           },
           {
             "type": "object",
+            "description": "The operator of the instance did not open it at an IP address.",
             "required": [
               "error"
             ],
@@ -8665,6 +8825,7 @@
           },
           {
             "type": "object",
+            "description": "Someone set another domain meanwhile.",
             "required": [
               "error"
             ],
@@ -8679,6 +8840,7 @@
           },
           {
             "type": "object",
+            "description": "Not a still PNG, JPEG or WebP image, or a damaged one.",
             "required": [
               "error"
             ],
@@ -8693,6 +8855,7 @@
           },
           {
             "type": "object",
+            "description": "The file has more bytes than a picture may have.",
             "required": [
               "error"
             ],
@@ -8707,6 +8870,7 @@
           },
           {
             "type": "object",
+            "description": "The image has more pixels than the server would unpack, however small the file is.",
             "required": [
               "error"
             ],
@@ -8721,6 +8885,7 @@
           },
           {
             "type": "object",
+            "description": "Someone chose another picture meanwhile, or removed it.",
             "required": [
               "error"
             ],
@@ -8735,6 +8900,7 @@
           },
           {
             "type": "object",
+            "description": "No such picture, or none that whoever asks may see.",
             "required": [
               "error"
             ],
@@ -8749,6 +8915,7 @@
           },
           {
             "type": "object",
+            "description": "Nothing here can update this instance: its image comes from Docker Compose, or somebody\nbuilt it.",
             "required": [
               "error"
             ],
@@ -8763,6 +8930,7 @@
           },
           {
             "type": "object",
+            "description": "Nothing answered where the releases are.",
             "required": [
               "error"
             ],
@@ -8777,6 +8945,7 @@
           },
           {
             "type": "object",
+            "description": "What answered there is not a list of versions that we signed.",
             "required": [
               "error"
             ],
@@ -8791,6 +8960,7 @@
           },
           {
             "type": "object",
+            "description": "Too many attempts at this in the last minute.",
             "required": [
               "error"
             ],
@@ -8805,6 +8975,7 @@
           },
           {
             "type": "object",
+            "description": "Too many attempts at this in the last day.",
             "required": [
               "error"
             ],
@@ -8819,6 +8990,7 @@
           },
           {
             "type": "object",
+            "description": "Too many others wait for the same work. It says nothing about whoever asks.",
             "required": [
               "error"
             ],
@@ -8833,6 +9005,7 @@
           },
           {
             "type": "object",
+            "description": "The instance is being updated, so it did not even look at the request.",
             "required": [
               "error"
             ],
@@ -10201,6 +10374,43 @@
           }
         },
         "additionalProperties": false
+      },
+      "OtherCurrency": {
+        "type": "object",
+        "description": "Another currency of the workspace.",
+        "required": [
+          "currency",
+          "typed",
+          "old"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string",
+            "description": "By its ISO code, such as `GBP`."
+          },
+          "day": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The day of which the rate of the day is. Missing for one that somebody typed."
+          },
+          "old": {
+            "type": "boolean",
+            "description": "Whether that day is so long ago that it matters."
+          },
+          "rate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What one of it is worth in the currency of the workspace, as an exact text. Missing if nobody\nknows it."
+          },
+          "typed": {
+            "type": "boolean",
+            "description": "Whether somebody typed it. Otherwise it is the rate of the day."
+          }
+        }
       },
       "Paint": {
         "type": "string",

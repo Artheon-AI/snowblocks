@@ -70,7 +70,30 @@ On the page of a deal, its value is the whole amount, and a click opens it as so
 
 ### Currencies and rates
 
-Nothing here yet.
+A workspace has up to 20 currencies beside its own. The Owner and Admins add them in a terminal or through an agent, and everyone sees them with their rates in `crm show`. The first one makes the server ask the European Central Bank, and nobody waits for it.
+
+```sh
+just snowblocks crm edit --currency GBP --rate daily -w Tidewell --as nora
+just snowblocks record add deal name="Trial pounds" new_company=Solund value="£6,600" -w Tidewell --as felix
+just snowblocks record show "Trial pounds" -w Tidewell --as mia
+just snowblocks crm edit --currency GBP --rate 1.2 -w Tidewell --as nora
+just snowblocks record list deal --search "trial pounds" -w Tidewell --as mia
+just snowblocks crm edit --currency GBP --rate 1.3 -w Tidewell --as mia
+```
+
+The value has `total` 6600 and `currency` GBP, with what that is `worth_in` EUR. With the typed rate the sum is 7920, on every open page as well. Mia is a Viewer and refused.
+
+```sh
+just snowblocks crm edit --currency KWD --rate daily -w Tidewell --as nora
+just snowblocks record add deal name="Trial dinar" new_company=Solund value="1000 KWD" -w Tidewell --as felix
+just snowblocks record list deal --search trial -w Tidewell --as mia
+just snowblocks crm edit --currency KWD --rate none -w Tidewell --as nora
+just snowblocks workspace edit --currency KWD -w Tidewell --as nora
+```
+
+The bank has no dinar. The deal is saved, and `without_rate` is 1. The last two are refused, with `currency_used` and "1 open deal uses it", and with `no_rate`. The page in Settings refuses that currency too, and says what to type. `workspace edit --currency USD` works once dollars have a rate, changes no deal, and the way back gives the first sums.
+
+To see it without the internet, run `just stop`, and then `SNOWBLOCKS_RATES=http://10.255.255.1/ just dev`, which nobody answers. With `off` in its place `crm show` says that this server does not ask the bank.
 
 ### Won, lost, open again and paused
 

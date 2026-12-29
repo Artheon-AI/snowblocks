@@ -11,7 +11,7 @@ use super::{
     Actor, Done, Draft, Edit, Found, Happens, Identity, Kept, Move, NOW, Read, Stays, What, Yields,
     called,
 };
-use crate::records::field::{Type, find as described, id_in, settle};
+use crate::records::field::{Type, find as described, id_in, settle, unoffered};
 use crate::records::kind::{Around, Fields, Loaded};
 
 /// Decide until everything fits that is not refused, and leave out what gives way.
@@ -179,6 +179,12 @@ fn decide(
             .map(|field| (field.to_owned(), Reason::Invalid))
             .collect();
         wrong.extend(settle(one.read.fields, &one.before, &mut one.after));
+        // An undo brings an amount back in its currency, also when the workspace no longer has that
+        // one. Leaving it out would lose what the record was worth.
+        if one.read.asked.yields != Yields::Everything {
+            let unoffered = unoffered(one.read.fields, &one.before, &one.after);
+            wrong.extend(unoffered.into_iter().map(|field| (field, Reason::Invalid)));
+        }
         problems.extend(wrong.into_iter().map(|(field, reason)| Problem {
             want: one.read.wants(&field).cloned(),
             field: Some(field),

@@ -17,7 +17,8 @@ use super::kind::{Field, Fields, Invalid};
 use super::save::Reason;
 
 pub(crate) use self::link::{Link, Part};
-pub(super) use self::value::{id_in, is_day, number, text};
+pub(crate) use self::value::is_day;
+pub(super) use self::value::{id_in, number, text};
 
 /// What a record is called has at most so many characters, and so has a job title.
 pub(crate) const LONGEST_NAME: usize = 200;
@@ -472,15 +473,21 @@ pub(super) fn settle(
         {
             wrong.push((one.key.clone().into_owned(), Reason::Invalid));
         }
-        let place = one.field(String::new());
-        if let Type::Money { currencies } = &one.is
-            && let Some(value) = after.get(&place)
-            && !money::is_offered(currencies, before.get(&place), value)
-        {
-            wrong.push((one.key.clone().into_owned(), Reason::Invalid));
-        }
     }
     wrong
+}
+
+/// The fields with an amount in a currency that the workspace does not have.
+pub(super) fn unoffered(all: &[Description], before: &Fields, after: &Fields) -> Vec<String> {
+    let wrong = all.iter().filter(|one| {
+        let place = one.field(String::new());
+        let Type::Money { currencies } = &one.is else {
+            return false;
+        };
+        let value = after.get(&place);
+        value.is_some_and(|value| !money::is_offered(currencies, before.get(&place), value))
+    });
+    wrong.map(|one| one.key.clone().into_owned()).collect()
 }
 
 /// Whoever has one of these always has a main one. Gives false if somebody chose one that the

@@ -15,6 +15,7 @@ use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 
 use crate::accounts::{self, ClaimError};
+use crate::bank::Bank;
 use crate::config::ServerConfig;
 use crate::door::{self, Door};
 use crate::native_blocks::crm;
@@ -136,6 +137,7 @@ pub(crate) fn inside(
         .layer(cors)
         .layer(Extension(door.clone()))
         .layer(Extension(versions))
+        .layer(Extension(Bank::new(config)))
         .layer(middleware::from_fn_with_state(door, door::keep_out));
 
     let (router, document) = api().split_for_parts();

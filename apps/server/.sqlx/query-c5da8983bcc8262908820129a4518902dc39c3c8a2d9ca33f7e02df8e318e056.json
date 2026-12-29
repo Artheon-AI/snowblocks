@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE installation SET rates_asked_at = clock_timestamp() - $1::text::interval,\n            rates_answered_at = CASE WHEN rates_answered_at IS NOT NULL\n                THEN clock_timestamp() - $2::text::interval END",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c5da8983bcc8262908820129a4518902dc39c3c8a2d9ca33f7e02df8e318e056"
+}

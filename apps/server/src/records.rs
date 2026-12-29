@@ -22,6 +22,7 @@ pub(crate) use self::{
     domains::name as name_of_domain,
     field::{
         All, Description, Elsewhere, LONGEST_NAME, LONGEST_TEXT, Link, Part, Says, Start, Type,
+        is_day,
     },
     http::{person_routes, routes},
     kind::{

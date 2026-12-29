@@ -14,6 +14,16 @@ pub(crate) enum Failure {
     InvalidTimeZone,
     /// Not the code of a currency, such as `EUR`.
     InvalidCurrency,
+    /// Not what one of a currency can be worth in another, such as `1.153`.
+    InvalidRate,
+    /// Nobody knows a rate between the currency that the workspace has and the one that it should get.
+    NoRate,
+    /// Open deals are in this currency, and without its rate nobody knows what they are worth.
+    CurrencyUsed {
+        deals: i64,
+    },
+    /// The workspace has as many other currencies as it can have.
+    CurrencyLimit,
     /// No app in the list has this ID, or it is no longer offered.
     AppUnavailable,
     /// The block stands for no app, so it has no logo to show.
@@ -121,6 +131,7 @@ impl IntoResponse for Failure {
             | Self::InvalidDestination
             | Self::InvalidTimeZone
             | Self::InvalidCurrency
+            | Self::InvalidRate
             | Self::AppUnavailable
             | Self::NoLogo
             | Self::InvalidUsername
@@ -140,6 +151,9 @@ impl IntoResponse for Failure {
             | Self::BlockChanged
             | Self::NameChanged
             | Self::SettingsChanged
+            | Self::NoRate
+            | Self::CurrencyUsed { .. }
+            | Self::CurrencyLimit
             | Self::LayoutChanged
             | Self::HistoryUnavailable
             | Self::ClientTooOld

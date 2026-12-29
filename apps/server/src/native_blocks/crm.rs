@@ -4,9 +4,13 @@ mod companies;
 mod contacts;
 mod deals;
 mod http;
+mod rates;
 mod settings;
 
 pub(crate) use self::http::routes;
+pub(crate) use self::rates::ask_daily;
+#[cfg(test)]
+pub(crate) use self::rates::ask_if_due;
 #[cfg(test)]
 pub(crate) use self::settings::{change as change_settings, read as settings};
 use crate::records::{Description, Kinds, LONGEST_TEXT, Start, Type};

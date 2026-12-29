@@ -24,7 +24,7 @@ Date: 2026-12-29. Status: accepted.
 
 ### Rates
 
-**The server asks the [European Central Bank](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) once a day**, and only if a workspace uses a second currency. The request says nothing about the instance or its workspaces, and the operator can turn it off. If it fails, the server tries again each hour and the last rates stay in use. All of them are kept for good. A rate between two other currencies goes through the euro.
+**The server asks the [European Central Bank](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) once a day**, and only if a workspace uses a second currency. The request says nothing about the instance or its workspaces, and the operator can turn it off. It asks when the first one comes, and then after about 16:15 in Frankfurt on each working day. If it fails, the server tries again each hour and the last rates stay in use. All of them are kept for good. A rate between two other currencies goes through the euro.
 
 **A rate that somebody types counts for the workspace until they go back to that of the day.**
 
@@ -38,9 +38,14 @@ Date: 2026-12-29. Status: accepted.
 - A deal that closed without a rate takes the first one that arrives, once.
 - A deal that is opened again follows the rates of the day.
 
-**Another currency for the workspace changes no deal.** Each keeps its amount and its currency. For the rates that closed deals kept, the workspace saves one factor from the old currency to the new one. Without a rate between the two it asks for one first. Typed rates are dropped, because they led to the old currency.
+**Another currency for the workspace changes no deal.** Each keeps its amount and its currency. Without a rate between the old currency and the new one it asks for one first, unless nothing in the workspace has a value yet.
 
-**A currency that open deals use can only be removed if the bank lists it.** Otherwise their worth would be lost.
+- For the rates that closed deals kept, the workspace saves one factor for each currency that it ever had: what one of it was worth in the first of them, when it came. Once a deal closed in that currency, its factor never changes. So whoever goes back to it gets the first numbers to the cent, whichever way they went and whatever the rates are by then. Until then the workspace takes the rate of today each time it comes there, so a rate that somebody mistyped can still be corrected.
+- The old currency joins the others, unless nothing had a value yet.
+- Typed rates led to the old currency. Each becomes the rate of the day where the bank has one, and is worked out for the new currency where it has none. Dropping it there would lose what those deals are worth.
+- An open deal follows the rates of today before and after.
+
+**A currency that open deals use can only be removed if the bank lists it.** Otherwise their worth would be lost. Deals in a removed currency count with the rate of the day. An undo brings an amount back in its currency, also when that was removed meanwhile, and without a rate the deal counts as one without.
 
 | Alternative | Why not |
 | --- | --- |

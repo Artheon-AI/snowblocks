@@ -1,0 +1,58 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT actor.membership_id AS \"membership?\", w.id AS \"workspace?\", w.currency AS \"currency?\",\n            coalesce(s.creates_companies, true) AS \"creates_companies!\"\n        FROM active_membership($1,$2,$3,$4,$5) actor\n        LEFT JOIN workspaces w ON w.id = actor.workspace_id\n        LEFT JOIN crm_settings s ON s.workspace_id = actor.workspace_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "membership?",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "workspace?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workspaces",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "currency?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workspaces",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "creates_companies!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "44486fada2ca6f31925b7295b52230ba9b1b22f5c2a4f61afbf04c42a3477c19"
+}

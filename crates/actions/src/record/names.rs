@@ -412,6 +412,11 @@ impl<'p> Names<'p> {
             && let Some(value @ Value::Object(_)) = said.get_mut(text(&field["field"]))
         {
             value["worth"] = worth.cloned().unwrap_or_default();
+            // Its amounts are in another currency than what it is worth here.
+            let own = &field["currencies"][0];
+            if value["currency"] != *own {
+                value["worth_in"] = own.clone();
+            }
         }
         let company = &record["main_company"];
         let company = self
@@ -519,19 +524,6 @@ const WAYS: &str = "Write it like 18k, 600 a month or 1,500 + 600/month for 24 m
 
 pub(super) fn not_an_amount(message: &str, next: &str) -> Problem {
     Problem::new("usage", message, next)
-}
-
-/// Whether the workspace has amounts in this currency.
-pub(super) fn is_counted(field: &Value, money: &Money) -> Result<(), Problem> {
-    let known = all(&field["currencies"]);
-    let is_known = |one: &String| known.iter().any(|known| known == one);
-    if money.currency.as_ref().is_none_or(is_known) {
-        return Ok(());
-    }
-    let known: Vec<_> = known.iter().map(text).collect();
-    let message = format!("This workspace has amounts in {} only.", known.join(", "));
-    let next = "Write the amount in that currency, or leave the currency out.";
-    Err(not_an_amount(&message, next).with("field", field["field"].clone()))
 }
 
 /// Refuse what this link cannot say. Left out, it would empty what the link says now.

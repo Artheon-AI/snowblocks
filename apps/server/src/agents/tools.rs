@@ -200,9 +200,9 @@ mod tests {
         println!("The tools take some {tokens} tokens");
         // This is what they take now, with a little room for a better word. A new action raises it
         // by what its own texts take, and says here what for. With the deals it is 7,600 at most.
-        // The last 50 say how an amount is written and compared.
+        // The last 170 say how an amount is written and compared, and what a currency is worth.
         assert!(
-            tokens < 6_700,
+            tokens < 6_850,
             "The tools take some {tokens} tokens. Say it in fewer words, move what only a person \
              in a terminal needs to the help of the command, or raise this and say why."
         );

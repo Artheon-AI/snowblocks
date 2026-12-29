@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH old AS (SELECT $2::text AS currency, 1::numeric AS rate WHERE $5),\n            led AS (SELECT c.currency, c.rate FROM workspace_currencies c\n                WHERE c.workspace_id = $1 AND c.currency <> $3 AND c.rate IS NOT NULL\n                UNION ALL SELECT * FROM old),\n            gone AS (DELETE FROM workspace_currencies\n                WHERE workspace_id = $1 AND currency = $3)\n        INSERT INTO workspace_currencies (workspace_id, currency, rate)\n        SELECT $1, l.currency, CASE WHEN NOT EXISTS (SELECT FROM bank_rate(l.currency, $3))\n            THEN greatest(round(round(l.rate, 40) / $4::text::numeric, 24), 0.000000000001) END\n        FROM led l\n        ON CONFLICT (workspace_id, currency) DO UPDATE SET rate = EXCLUDED.rate",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "082c7ff03a8b4aa9b183d2c35e014f20e250ddae9e79faada545dc1f69fe4aa2"
+}

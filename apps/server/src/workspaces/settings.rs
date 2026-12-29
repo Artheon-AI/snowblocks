@@ -5,7 +5,8 @@ use serde::Deserialize;
 use snowblocks_actions::amount::CURRENCIES;
 use utoipa::ToSchema;
 
-use crate::platform::{Database, Failure, Role, Turn, WorkspaceContext};
+use crate::platform::{Database, Failure, Role, Turn, WorkspaceContext, after};
+use crate::records::Kinds;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -26,17 +27,9 @@ pub(crate) struct ChangeSettings {
     to: Settings,
 }
 
-/// One of them after a change, or nothing if somebody else changed it to something else.
-fn after(saved: String, from: &str, to: String) -> Option<String> {
-    if to == from {
-        Some(saved)
-    } else {
-        (saved == from || saved == to).then_some(to)
-    }
-}
-
 pub(crate) async fn change(
     db: &Database,
+    kinds: Kinds,
     input: ChangeSettings,
     token: &str,
     route: &str,
@@ -67,6 +60,9 @@ pub(crate) async fn change(
     let time_zone = after(saved.time_zone, &from.time_zone, to.time_zone);
     let currency = after(saved.currency, &from.currency, to.currency);
     let (time_zone, currency) = time_zone.zip(currency).ok_or(Failure::SettingsChanged)?;
+    for kind in kinds {
+        kind.follow_currency(turn.db(), id, &currency).await?;
+    }
     sqlx::query!(
         "UPDATE workspaces SET time_zone = $2, currency = $3 WHERE id = $1",
         id,
@@ -89,21 +85,4 @@ async fn is_time_zone(db: &Database, name: &str) -> Result<bool, Failure> {
     .fetch_one(db.pool()?)
     .await?;
     Ok(known)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::after;
-
-    #[test]
-    fn only_what_the_person_saw_is_replaced() {
-        let after =
-            |saved: &str, from: &str, to: &str| after(saved.to_owned(), from, to.to_owned());
-        assert_eq!(after("EUR", "EUR", "CZK").as_deref(), Some("CZK"));
-        // Again after a lost reply, and two who want the same.
-        assert_eq!(after("CZK", "EUR", "CZK").as_deref(), Some("CZK"));
-        // Somebody else chose this one, and nobody meant to change it.
-        assert_eq!(after("USD", "EUR", "EUR").as_deref(), Some("USD"));
-        assert_eq!(after("USD", "EUR", "CZK"), None);
-    }
 }

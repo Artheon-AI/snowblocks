@@ -15,7 +15,8 @@ pub(super) use self::endings::Kept;
 pub(super) use self::undo::still_customers;
 
 use self::endings::{
-    CLOSED_ON, LOST_BECAUSE, LOST_IN_STAGE, LOST_NOTE, PAUSED_UNTIL, RUNS_UNTIL, TRY_AGAIN_ON,
+    CLOSED_ON, LOST_BECAUSE, LOST_BEFORE, LOST_BEFORE_BECAUSE, LOST_IN_STAGE, LOST_NOTE,
+    PAUSED_UNTIL, RUNS_UNTIL, TRY_AGAIN_ON,
 };
 use self::people::{AT_COMPANY, COMPANY, CONTACTS, ROLE, WITH};
 use super::{ADDED_BY, ADDED_WITH, CREATED, OWNER, SOURCE, order, place, rates, stages};
@@ -71,6 +72,8 @@ const FIELDS: &[Description] = &[
     LOST_IN_STAGE,
     TRY_AGAIN_ON,
     CLOSED_ON,
+    LOST_BEFORE,
+    LOST_BEFORE_BECAUSE,
     RUNS_UNTIL,
     CREATED,
     ADDED_BY,

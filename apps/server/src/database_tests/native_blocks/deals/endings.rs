@@ -133,6 +133,14 @@ impl Sales {
         rows.map(|one| (one.ended, one.closed, one.why)).collect()
     }
 
+    /// When a deal was lost before its present ending, and why, as every answer has it.
+    async fn lost_before(&self, id: &str) -> (Value, Value) {
+        let now = self.read(id).await;
+        let why = now["lost_before_because"].as_str();
+        let why = why.map(|why| self.reasons.name(why));
+        (now["lost_before"].clone(), json!(why))
+    }
+
     pub(super) async fn setting(&self, wanted: bool) {
         let owner = &self.office.business.owner;
         let wish = json!({ "won_makes_customer": wanted });
@@ -443,6 +451,7 @@ async fn a_deal_opens_again_where_it_was_and_keeps_how_it_ended() {
     }
     let price = ("lost".to_owned(), today.clone(), Some("Price".to_owned()));
     assert_eq!(sales.endings(id).await, std::slice::from_ref(&price));
+    assert_eq!(sales.lost_before(id).await, (json!(today), json!("Price")));
 
     // Straight from one to the other keeps the first one as well.
     sales
@@ -463,6 +472,7 @@ async fn a_deal_opens_again_where_it_was_and_keeps_how_it_ended() {
     // An undo takes the ending away as if it had never been, and another one puts it back.
     let undone = undo(&sales.office, &back["mark"]).await;
     assert_eq!(sales.endings(id).await, all[..2]);
+    assert_eq!(sales.lost_before(id).await.1, "Timing");
     assert_eq!(sales.stage(id).await, "Won");
     let again = undo(&sales.office, &undone["undo"]).await;
     assert_eq!(sales.endings(id).await, all);

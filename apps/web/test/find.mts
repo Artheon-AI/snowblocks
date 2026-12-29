@@ -412,7 +412,7 @@ export async function browserFind(database: Postgres, browser: Browser) {
       await everywhere();
 
       // It is removed while it is the result about to be opened.
-      await alex.searchFor("ea");
+      await alex.searchFor("re");
       await alex.selected.filter({ hasText: "Forecast" }).waitFor();
       assert((await alex.options.count()) > 1);
       await removed(await remove(north, renamed));

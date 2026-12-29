@@ -1,6 +1,6 @@
 import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { workKey, type Work } from "@/sync/work";
 import type { At } from "./edits";
@@ -76,6 +76,36 @@ export function useList(
   const list = records.list(query);
   useEffect(() => (isOfOne ? showCalmly(() => list.show()) : list.show()), [list, isOfOne]);
   return { list, ...useSyncExternalStore(list.watch, list.get) };
+}
+/** Several lists at once, such as one for each kind. It gives the same until one of them changes. */
+export function useLists(records: RecordsOfPage, queries: Query[]) {
+  const wanted = JSON.stringify(queries);
+  const all = useMemo(() => {
+    const lists = (JSON.parse(wanted) as Query[]).map((query) => records.list(query));
+    const read = () => lists.map((list) => ({ list, now: list.get() }));
+    let last = read();
+    let given = last.map(({ list, now }) => ({ list, ...now }));
+    return {
+      get: () => {
+        const next = read();
+        if (next.some(({ now }, at) => now !== last[at]!.now)) {
+          last = next;
+          given = next.map(({ list, now }) => ({ list, ...now }));
+        }
+        return given;
+      },
+      watch: (changed: () => void) => {
+        const stops = lists.map((list) => list.watch(changed));
+        return () => stops.forEach((stop) => stop());
+      },
+      show() {
+        const hides = lists.map((list) => list.show());
+        return () => hides.forEach((hide) => hide());
+      },
+    };
+  }, [records, wanted]);
+  useEffect(() => all.show(), [all]);
+  return useSyncExternalStore(all.watch, all.get);
 }
 /**
  * The list that somebody sorts, filters and searches. The rows of the last one stay until there is

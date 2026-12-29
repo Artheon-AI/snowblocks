@@ -40,7 +40,7 @@ export function AddLine({
   const [state, setState] = useState<"closed" | "kept" | "open">(text ? "kept" : "closed");
   const [answer, setAnswer] = useState<{ text: string; twin: SimilarRecord | undefined }>();
   const input = useRef<HTMLInputElement>(null);
-  const { one } = recordKinds[kind];
+  const { one, first } = recordKinds[kind];
   const label = `New ${one.toLowerCase()}`;
   const draft: Draft = { ...empty, ...start, who: text };
   const read = readDraft(kind, draft);
@@ -92,7 +92,7 @@ export function AddLine({
             autoCapitalize="none"
             spellCheck={false}
             enterKeyHint="done"
-            placeholder={kind === "company" ? "Name or website" : "Name or email address"}
+            placeholder={first}
             onChange={(event) => setText(event.target.value)}
             onBlur={() => !text.trim() && setState("closed")}
             onKeyDown={(event) => {

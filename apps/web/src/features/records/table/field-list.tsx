@@ -2,7 +2,6 @@ import { Combobox } from "@base-ui/react/combobox";
 import {
   AlignLeft,
   AtSign,
-  Building2,
   CalendarDays,
   CircleDot,
   Hash,
@@ -15,6 +14,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { useLook } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
 import { isStatus } from "@/features/records/value";
 import type { FieldType } from "@/sync/records/types";
@@ -22,13 +22,15 @@ import { LONGEST } from "./condition";
 
 const icons: Partial<Record<FieldType["type"], LucideIcon>> = {
   ...{ number: Hash, date: CalendarDays, moment: CalendarDays, choice: Tag, person: UserRound },
-  ...{ link: Building2, email: AtSign, phone: Phone },
+  ...{ link: Link2, email: AtSign, phone: Phone },
   ...{ website: Link2, domain: Link2, profile: Link2 },
 };
-/** What kind of value a field holds. */
+/** What kind of value a field holds, or what kind of record it leads to. */
 export function FieldIcon({ is }: { is: FieldType }) {
+  const linked = useLook(is.type === "link" ? is.kind : undefined)?.icon;
   const isLong = is.type === "text" && is.lines;
-  const Icon = isStatus(is) ? CircleDot : isLong ? AlignLeft : (icons[is.type] ?? Type);
+  const own = isStatus(is) ? CircleDot : isLong ? AlignLeft : icons[is.type];
+  const Icon = linked ?? own ?? Type;
   return <Icon aria-hidden className="size-3.5 shrink-0 text-icon" />;
 }
 

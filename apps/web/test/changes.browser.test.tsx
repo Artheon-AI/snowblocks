@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { kinds } from "@/features/native-blocks/crm/kinds";
+import { kinds, recordKinds } from "@/features/native-blocks/crm/kinds";
 import { ChangesPage } from "@/features/records/changes-page";
 import { RecordsProvider } from "@/features/records/source";
 import { createRecords } from "@/sync/records/records";
@@ -104,6 +104,7 @@ async function open(
   await render(
     <QueryClientProvider client={new QueryClient()}>
       <RecordsProvider
+        kinds={recordKinds}
         {...{ people: team, canEdit }}
         records={engine}
         open={(_, id) => void opened.push(id)}

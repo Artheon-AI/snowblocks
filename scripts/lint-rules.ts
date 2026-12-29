@@ -1,12 +1,13 @@
 /** Lint rules of this repository. Each message names what to use instead. */
-import { globSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { linesOfCode, tooLong } from "./file-length.ts";
 
 type Node = { type: string; value?: unknown; property?: Node; name?: string };
-type Comparison = Node & { left: Node; right: Node };
+type Comparison = Node & { operator: string; left: Node; right: Node };
 type Quasi = { value: { cooked?: string | null } };
+type Case = Node & { test?: Node | null };
 type Importing = Node & { source?: (Node & { quasis?: Quasi[] }) | null };
 type Context = { filename: string; report: (problem: { node: Node; message: string }) => void };
 
@@ -27,6 +28,17 @@ export function nativeBlocks(place: string) {
   return all;
 }
 nativeBlocks(path.join(src, "features", native));
+/** The kinds of records, by the list of their pages. A check that finds none would let everything through. */
+export function recordKinds(text: string) {
+  const [, all = ""] = /\brecordPages = \{([^}]*)\}/.exec(text) ?? [];
+  const kinds = [...all.matchAll(/(\w+)"?:/g)].map(([, kind]) => kind!);
+  if (!kinds.length)
+    throw new Error(
+      "No kind of record was found in recordPages, so nothing keeps them in one table.",
+    );
+  return kinds;
+}
+const kinds = recordKinds(readFileSync(path.join(src, "lib/place.ts"), "utf8"));
 const isNative = (feature: string | undefined) => !!feature?.startsWith(`${native}/`);
 /** The features that are a block, or hold those of others. */
 const isBlock = (feature: string | undefined) => feature === "blocks" || isNative(feature);
@@ -78,6 +90,23 @@ export default {
             });
         },
       }),
+    },
+    "ask-no-kind-by-name": {
+      create(context: Context) {
+        const check = (node: Node, names: (Node | null | undefined)[]) => {
+          const kind = kinds.find((one) => names.some((name) => name?.value === one));
+          if (kind)
+            context.report({
+              node,
+              message: `This takes every kind but "${kind}" for the same one, also a kind that comes later. Say it for each kind in recordKinds of the CRM, or in a Record<RecordKind, …> beside this, so that the types name a kind that is missing.`,
+            });
+        };
+        return {
+          BinaryExpression: (node: Comparison) =>
+            /^[!=]==?$/.test(node.operator) && check(node, [node.left, node.right]),
+          SwitchCase: (node: Case) => check(node, [node.test]),
+        };
+      },
     },
     "file-length": {
       create: (context: Context & { sourceCode: { text: string } }) => ({

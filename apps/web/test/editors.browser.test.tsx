@@ -13,6 +13,7 @@ import { createRecords } from "@/sync/records/records";
 import type { EditField, Field, Problem, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
 import { InCrm, type Opened } from "./native-blocks/crm/in-crm";
+import { jobTitle } from "./records/job-title";
 
 const about = (field: string, name = field) => ({
   ...{ field, name, needed: false, made: false },
@@ -36,7 +37,13 @@ const fields: Field[] = [
   { ...about("main_email", "Main email address"), type: "main", of: "emails" },
   { ...about("phones", "Phones"), type: "phone", most: 20 },
   { ...about("domains", "Domains"), type: "domain", most: 20 },
-  { ...about("companies", "Companies"), type: "link", kind: "company", most: 20 },
+  {
+    ...about("companies", "Companies"),
+    type: "link",
+    kind: "company",
+    most: 20,
+    parts: [jobTitle],
+  },
   { ...about("main_company", "Main company"), type: "main", of: "companies" },
 ];
 const company = (id: string, name: string) => ({ kind: "company", id, version: 1, name });

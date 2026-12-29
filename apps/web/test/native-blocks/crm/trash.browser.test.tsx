@@ -7,7 +7,7 @@ import { expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { kinds } from "@/features/native-blocks/crm/kinds";
+import { kinds, recordKinds } from "@/features/native-blocks/crm/kinds";
 import { TrashWindow } from "@/features/native-blocks/crm/trash-window";
 import { Messages } from "@/features/records/messages";
 import { RecordsProvider } from "@/features/records/source";
@@ -92,7 +92,12 @@ async function open(role: { canEdit: boolean; canErase: boolean }, refuses?: "no
   await page.viewport(1000, 700);
   await render(
     <QueryClientProvider client={new QueryClient()}>
-      <RecordsProvider {...{ people, records, ...role }} open={() => {}} beside={() => {}}>
+      <RecordsProvider
+        kinds={recordKinds}
+        {...{ people, records, ...role }}
+        open={() => {}}
+        beside={() => {}}
+      >
         <Toast.Provider>
           <Dialog.Root defaultOpen>
             <Dialog.Portal>

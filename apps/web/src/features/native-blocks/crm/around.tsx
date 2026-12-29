@@ -162,9 +162,7 @@ export function CrmAround({
   );
   const canEdit = !!records && editsRecords(people.workspace.role);
 
-  const [about, setAbout] = useState<{ kind: RecordKind; known?: Partial<Draft> | undefined }>({
-    kind: "company",
-  });
+  const [about, setAbout] = useState<{ kind: RecordKind; known?: Partial<Draft> | undefined }>();
   const [isAdding, setAdding] = useState(false);
   /** Each time it is a new window. One that still fades out is saving, and would stay locked. */
   const [opened, setOpened] = useState(0);
@@ -194,6 +192,7 @@ export function CrmAround({
   return (
     <RecordsProvider
       {...{ people, records, open, beside, canEdit }}
+      kinds={recordKinds}
       canErase={managesTeam(people.workspace.role)}
     >
       <Toast.Provider>
@@ -210,22 +209,24 @@ export function CrmAround({
               >
                 <Dialog.Portal>
                   <Scrim />
-                  <AddRecord
-                    key={opened}
-                    {...about}
-                    close={() => setAdding(false)}
-                    // The table selects the one that opens beside it, and the keys go on from there.
-                    finalFocus={() => {
-                      const from = opener.current;
-                      if (isShowing.current) return false;
-                      return from instanceof HTMLElement && from.isConnected ? from : true;
-                    }}
-                    show={(kind, id) => {
-                      setAdding(false);
-                      isShowing.current = true;
-                      beside(kind, id);
-                    }}
-                  />
+                  {about && (
+                    <AddRecord
+                      key={opened}
+                      {...about}
+                      close={() => setAdding(false)}
+                      // The table selects the one that opens beside it, and the keys go on from there.
+                      finalFocus={() => {
+                        const from = opener.current;
+                        if (isShowing.current) return false;
+                        return from instanceof HTMLElement && from.isConnected ? from : true;
+                      }}
+                      show={(kind, id) => {
+                        setAdding(false);
+                        isShowing.current = true;
+                        beside(kind, id);
+                      }}
+                    />
+                  )}
                 </Dialog.Portal>
               </Dialog.Root>
             </>

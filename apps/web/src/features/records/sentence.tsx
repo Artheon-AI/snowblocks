@@ -3,7 +3,7 @@ import { Fragment, type ReactNode } from "react";
 import type { RecordKind } from "@/lib/place";
 import type { Change } from "@/sync/records/types";
 import { useOf } from "@/sync/records/use-records";
-import type { Part } from "./changes";
+import { betweenOf, type Part } from "./changes";
 import { RecordLink } from "./record-link";
 import { useSource, wordsOf } from "./source";
 
@@ -78,10 +78,12 @@ export function Did({
   /** Nothing of a long value is left out. */
   whole?: boolean;
 }) {
-  const { did, what, before, after, at, title } = part;
+  const { did, what, is, before, after, at, says = [] } = part;
+  const source = useSource();
   const said = (text: string) => <Said {...{ part, text, whole }} />;
   const verb = undone ? doing[did] : did;
-  const as = title && <> as {title}</>;
+  const words = says.map(({ is, text }) => wordsOf(source, is, text) || "something that is gone");
+  const as = words.length > 0 && <> as {words.join(", ")}</>;
   if (did === "added" || did === "removed")
     return (
       <>
@@ -104,7 +106,7 @@ export function Did({
       {at && (
         <>
           {" "}
-          at <Named {...at} />
+          {"reads" in is && betweenOf(is)} <Named {...at} />
         </>
       )}
       {did === "cleared" ? (

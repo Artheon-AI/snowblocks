@@ -108,7 +108,10 @@ function Line({ company, id }: { company: string; id: string }) {
   const { records } = useSource();
   const at = { kind: "contact", id };
   const name = useOf(records, id, () => records.called(id));
-  const title = useCell(records, { ...at, column: cellOf.title("companies", company) }).text;
+  const title = useCell(records, {
+    ...at,
+    column: cellOf.part("companies.job_title", company),
+  }).text;
   const email = useCell(records, { ...at, column: "emails" }).text;
   const from = contactsOf(company);
   const link = useRecordLink("contact", id, { from });

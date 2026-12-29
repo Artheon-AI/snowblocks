@@ -5,7 +5,7 @@ import path from "node:path";
 import { expect, test } from "vitest";
 
 import { linesOfCode, needless, tooLong } from "../../../scripts/file-length";
-import rules, { nativeBlocks } from "../../../scripts/lint-rules";
+import rules, { nativeBlocks, recordKinds } from "../../../scripts/lint-rules";
 
 const src = path.resolve(import.meta.dirname, "../src");
 /** What the rule says about this import in this file. */
@@ -140,6 +140,34 @@ test("a file of the web client that is too long says what to do", () => {
       "Split it where its parts are separate things, each with a name that says what it is. " +
       "If it is one thing, write it into the exceptions in scripts/file-length.ts and say why.",
   ]);
+});
+
+test("nobody asks for a kind of record by its name", () => {
+  const said: string[] = [];
+  const visit = rules.rules["ask-no-kind-by-name"].create({
+    filename: path.join(src, "features/records/erase.tsx"),
+    report: ({ message }) => said.push(message),
+  });
+  const node = (value: string) => ({ type: "Literal", value });
+  const kind = { type: "Identifier", name: "kind" };
+  const compare = (operator: string, left: object, right: object) =>
+    visit.BinaryExpression({ type: "BinaryExpression", operator, left, right } as never);
+  for (const operator of ["===", "!==", "==", "!="]) compare(operator, kind, node("contact"));
+  compare("===", node("company"), kind);
+  visit.SwitchCase({ type: "SwitchCase", test: node("company") });
+  expect(said).toHaveLength(6);
+  expect(said[0]).toMatch(/every kind but "contact".*recordKinds/);
+  compare("===", kind, node("changes"));
+  compare("+", kind, node("contact"));
+  visit.SwitchCase({ type: "SwitchCase", test: null });
+  expect(said).toHaveLength(6);
+});
+
+test("the kinds of records are those that have a page", () => {
+  expect(recordKinds('recordPages = {\n  company: "a",\n  "deal": "b",\n} as const')).toEqual([
+    ...["company", "deal"],
+  ]);
+  expect(() => recordKinds("const pages = {}")).toThrow(/No kind of record/);
 });
 
 test("blank lines and lines that are only a comment do not count", () => {

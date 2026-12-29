@@ -3,16 +3,14 @@ import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { Alert, FormWindow } from "@/components/form-window";
 import { Button } from "@/components/ui/button";
 import { invalid } from "@/features/records/notice";
-import { RecordMark } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
-import { bareAddress } from "@/lib/links";
 import type { RecordKind } from "@/lib/place";
-import { cn } from "@/lib/utils";
 import type { Adding, FieldType, SimilarTo } from "@/sync/records/types";
 import { useFields } from "@/sync/records/use-records";
 import { useOpenForm, useTypedForm } from "@/sync/unsaved";
 import { asked, empty, readDraft, saving, type Draft } from "./draft";
-import { Chosen, Line, type Name } from "./fields";
+import { Line, type Name } from "./fields";
+import { forms } from "./forms";
 import { recordKinds } from "./kinds";
 import { isSame, Preview, TwinPreview } from "./twin";
 
@@ -26,7 +24,7 @@ const lineOf: Record<string, Name> = {
 };
 
 /**
- * A small window that adds a contact or a company. One line is enough: a website gives a company
+ * A small window that adds a record. One line is enough: a website gives a company
  * its name, and an address gives a contact both a name and a company. What is there already says
  * so before there are two.
  */
@@ -40,14 +38,13 @@ export function AddRecord({
   kind: RecordKind;
   /** What is known already, such as where a new contact works. */
   known?: Partial<Draft> | undefined;
-  /** It is saved under this ID. */
   /** Closes the window and opens the new one, or the one that is here already. */
   show: (kind: RecordKind, id: string) => void;
   close: () => void;
   /** Whether the keyboard goes back to where it was. */
   finalFocus: () => HTMLElement | boolean;
 }) {
-  const { records, me } = useSource();
+  const { records } = useSource();
   const { fields } = useFields(records, kind);
   const [draft, setDraft] = useState<Draft>({ ...empty, ...start });
   const [answer, setAnswer] = useState<{ about: string; found: SimilarTo }>();
@@ -60,7 +57,8 @@ export function AddRecord({
   useOpenForm(true);
   useTypedForm(typed.some((name) => !!draft[name]));
 
-  const { one } = recordKinds[kind];
+  const { one, first, example } = recordKinds[kind];
+  const { Fields, says, lacks } = forms[kind];
   const what = one.toLowerCase();
   const read = readDraft(kind, draft);
   const isBlank = !read;
@@ -114,10 +112,9 @@ export function AddRecord({
       await ask(latest.current);
       return setWrong({ all: "Something here changed meanwhile. Check it and try again." });
     }
-    // It is of both names together.
-    if (kind === "contact" && problem?.field === "name")
-      return refuse("who", "This name is too long.");
     const field = fields?.find((one) => one.field === problem?.field);
+    // The name of somebody is of two fields together, and none of them is it.
+    if (!field && problem?.field === "name") return refuse("who", "This name is too long.");
     const line = lineOf[problem?.field ?? ""] ?? (problem?.field as Name | undefined);
     if (!field || !line || !(line in empty))
       return setWrong({ all: "This was not accepted. Check your access and try again." });
@@ -141,9 +138,10 @@ export function AddRecord({
     }
     const others = now.similar[0]?.records ?? [];
     if (others.some(isSame) || (isNew && others.length)) return setState(undefined);
-    if (draft.title.trim() && !draft.company && !(draft.company === undefined && now.links_to)) {
+    const missing = lacks?.(draft, !!now.links_to);
+    if (missing) {
       setState(undefined);
-      return refuse("title", "A job title needs a company.");
+      return refuse(...missing);
     }
     const [id, companyId] = [crypto.randomUUID(), crypto.randomUUID()];
     const all = saving(kind, draft, now.links_to ?? undefined, id, companyId);
@@ -152,21 +150,11 @@ export function AddRecord({
   }
 
   const typeOf = (name: string): FieldType | undefined => fields?.find((one) => one.field === name);
-  const status = typeOf("status");
-  /** What a new company starts with. */
-  const starts =
-    status?.type === "choice" ? status.options.find(({ means }) => means === "prospect")?.id : "";
   const line = (name: Name) => ({
     ...{ name, value: draft[name] ?? "", change: set(name) },
     ...{ wrong: wrong[name], readOnly: isFixed },
   });
-  const company = draft.company
-    ? undefined
-    : brings && (brings.id ? brings.name : `${brings.name}, a new company`);
-  const text =
-    kind === "company"
-      ? bareAddress(draft.website.trim() || read?.website || "") || "New company"
-      : [draft.email.trim() || read?.email, company].filter(Boolean).join(", ") || "New contact";
+  const text = says(draft, read, brings) || `New ${what}`;
   return (
     <FormWindow title={`New ${what}`} isSheet finalFocus={finalFocus}>
       <form
@@ -175,12 +163,7 @@ export function AddRecord({
         className="flex min-w-0 flex-col gap-(--space-4)"
         onSubmit={(event) => void submit(event)}
       >
-        <Line
-          {...line("who")}
-          label={kind === "contact" ? "Name or email address" : "Name or website"}
-          placeholder={kind === "contact" ? "Jana Holm" : "Fjellpost"}
-          autoFocus
-        />
+        <Line {...line("who")} label={first} placeholder={example} autoFocus />
         {twin ? (
           <TwinPreview
             {...{ twin, isLate }}
@@ -193,71 +176,7 @@ export function AddRecord({
         ) : (
           <Preview {...{ kind, text }} name={read && (read.name || read.email)} />
         )}
-        {kind === "contact" ? (
-          <>
-            <Line
-              {...line("email")}
-              label="Email"
-              inputMode="email"
-              placeholder={(draft.who.trim() && read?.email) || "name@company.example"}
-            />
-            <Chosen
-              {...line("company")}
-              label="Company"
-              is={typeOf("companies")}
-              nothing="No company"
-              empty="No company"
-            >
-              {brings && (
-                <span
-                  className={cn("flex min-w-0 items-center gap-1.5", !brings.id && "text-text-3")}
-                >
-                  {brings.id && (
-                    <RecordMark kind="company" name={brings.name} className="size-4 text-[9px]" />
-                  )}
-                  <span className="truncate">{brings.name}</span>
-                </span>
-              )}
-            </Chosen>
-            <div className="flex gap-(--space-3)">
-              <Line {...line("title")} label="Job title" />
-              <Line {...line("phone")} label="Phone" inputMode="tel" />
-            </div>
-          </>
-        ) : (
-          <>
-            <Line
-              {...line("website")}
-              label="Website"
-              inputMode="url"
-              placeholder={(draft.who.trim() && read?.website) || "company.example"}
-            />
-            <div className="flex gap-(--space-3)">
-              <Chosen
-                {...line("status")}
-                value={draft.status || starts || ""}
-                label="Status"
-                is={status}
-              />
-              <Chosen
-                {...line("owner")}
-                value={draft.owner ?? me}
-                label="Owner"
-                is={typeOf("owner")}
-                nothing="Nobody"
-              />
-            </div>
-            <div className="flex gap-(--space-3)">
-              <Chosen
-                {...line("industry")}
-                label="Industry"
-                is={typeOf("industry")}
-                nothing="Leave empty"
-              />
-              <Line {...line("location")} label="Location" />
-            </div>
-          </>
-        )}
+        <Fields {...{ draft, read, brings, line, typeOf }} />
         {wrong.all && <Alert>{wrong.all}</Alert>}
         {state === "unknown" && (
           <Alert>Could not confirm that this was saved. Try again. Nobody is added twice.</Alert>

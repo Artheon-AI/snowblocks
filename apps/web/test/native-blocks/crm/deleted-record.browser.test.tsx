@@ -8,12 +8,21 @@ import { createRecords } from "@/sync/records/records";
 import type { Field, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
 import { InCrm } from "./in-crm";
+import { jobTitle } from "../../records/job-title";
 
 const about = { needed: false, made: false, operators: [] };
 const line = { type: "text", longest: 200, lines: false } as const;
 const fields: Field[] = [
   { field: "first_name", name: "First name", ...about, ...line },
-  { field: "companies", name: "Companies", ...about, type: "link", kind: "company", most: 20 },
+  {
+    field: "companies",
+    name: "Companies",
+    ...about,
+    type: "link",
+    kind: "company",
+    most: 20,
+    parts: [jobTitle],
+  },
   { field: "main_company", name: "Main company", ...about, type: "main", of: "companies" },
   { field: "location", name: "Location", ...about, ...line },
 ];

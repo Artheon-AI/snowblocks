@@ -205,7 +205,7 @@ test("what the trash refused is saved once somebody brings the record back", asy
 test("a job title stays with its person when the record or its company is gone", async () => {
   const p = page();
   await p.open();
-  const title = (id: string) => p.at(id, "companies#");
+  const title = (id: string) => p.at(id, "companies.job_title");
   p.link("id-0", { id: "berg", job_title: "CEO" });
   await p.news();
   p.records.show(["id-0", "id-1"]);

@@ -1,23 +1,15 @@
-import {
-  Building2,
-  ContactRound,
-  Link2,
-  Plus,
-  Server,
-  UsersRound,
-  type LucideIcon,
-} from "lucide-react";
+import { Building2, Link2, Plus, Server, UsersRound, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { BlockMark } from "@/features/blocks/block-mark";
 import { hostOf, progressNames } from "@/features/blocks/catalog";
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import { goElsewhere, useElsewhere } from "@/features/connections/elsewhere";
-import { recordKinds } from "@/features/native-blocks/crm/kinds";
+import { kindNames, recordKinds } from "@/features/native-blocks/crm/kinds";
 import type { Navigation } from "@/features/tabs/use-navigation";
 import type { Switcher } from "@/features/workspace/workspace-switcher";
 import { inText, useDesktop, useInstanceHost } from "@/lib/desktop";
-import { blockPlace, type Place } from "@/lib/place";
+import { blockPlace, type Place, type RecordKind } from "@/lib/place";
 import { addTitle, managesTeam } from "@/lib/roles";
 import type { Shown } from "@/sync/edits";
 import { CrmIcon, placeLook } from "./place-look";
@@ -43,8 +35,8 @@ export type Sources = {
   switcher: Switcher;
   settings: (scope: Scope) => void;
   pick: Navigation["go"];
-  /** Opens the table of contacts with this search. */
-  searchContacts: (text: string, newTab: boolean) => void;
+  /** Opens the table of a kind with this search. */
+  searchRecords: (kind: RecordKind, text: string, newTab: boolean) => void;
   /** Missing for people who cannot add blocks. */
   add: () => void;
 };
@@ -52,7 +44,7 @@ export type Sources = {
 /** What can be found with this text: the places and commands of the workspace, the last visited first. */
 export function useResults(
   query: string,
-  { recent, list, switcher, settings, pick, searchContacts, add }: Sources,
+  { recent, list, switcher, settings, pick, searchRecords, add }: Sources,
 ) {
   const desktop = useDesktop();
   const elsewhere = useElsewhere();
@@ -179,22 +171,19 @@ export function useResults(
     )
     .sort((a, b) => Number(has(b.title)) - Number(has(a.title)));
   const { failed } = list;
-  // Only contacts are not in here, so they are where to go on.
+  // Records are not in here, so they are where to go on.
   const isNothing = !visited.length && !others.length && (!!list.blocks || failed);
   const further: Result[] = isNothing
-    ? [
-        {
-          ...command(
-            `Search contacts for “${query.trim()}”`,
-            "By name, address, phone or company",
-            ContactRound,
-            () => {},
-          ),
-          id: "search-contacts",
-          place: recordKinds.contact.page,
-          run: (newTab) => searchContacts(query.trim(), newTab),
-        },
-      ]
+    ? kindNames.flatMap((kind) => {
+        const { many, page, finds } = recordKinds[kind];
+        const what = many.toLowerCase();
+        if (!finds) return [];
+        return {
+          ...command(`Search ${what} for “${query.trim()}”`, finds.by, finds.icon, () => {}),
+          ...{ id: `search-${what}`, place: page },
+          run: (newTab: boolean) => searchRecords(kind, query.trim(), newTab),
+        };
+      })
     : [];
   const results = [...visited, ...others, ...further];
   const groups = [

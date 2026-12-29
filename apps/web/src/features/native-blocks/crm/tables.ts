@@ -2,7 +2,7 @@ import type { Shown, Sort } from "@/features/records/table/layout";
 import type { RecordKind } from "@/lib/place";
 import { cellOf } from "@/sync/records/columns";
 
-const title = cellOf.title("companies");
+const title = cellOf.part("companies.job_title");
 /** How wide a column is until somebody changes it. */
 const widths: Record<RecordKind, Record<string, number>> = {
   contact: {
@@ -25,6 +25,8 @@ const start: Record<RecordKind, string[]> = {
   ],
   company: ["name", "status", "owner", "website", "location", "added_by", "created_at"],
 };
+/** What a table that somebody arranged earlier calls a column that has another name now. */
+export const nameNow = (name: string) => (name === "companies#" ? title : name);
 /** The columns that a table starts with, in their order. */
 export const startColumns = (kind: RecordKind): Shown[] =>
   start[kind].map((name) => ({ name, width: widthOf(kind, name) }));

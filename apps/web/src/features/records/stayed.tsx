@@ -1,7 +1,9 @@
-import { textOf, titleOf } from "@/sync/records/columns";
-import type { Stayed, Undone } from "@/sync/records/types";
+import { Fragment } from "react";
+
+import { saidIn, textOf } from "@/sync/records/columns";
+import type { FieldPart, Stayed, Undone } from "@/sync/records/types";
 import { useFields } from "@/sync/records/use-records";
-import { oneOf, small } from "./changes";
+import { betweenOf, oneOf, small } from "./changes";
 import { Named, Said } from "./sentence";
 import { useSource } from "./source";
 
@@ -16,22 +18,29 @@ export function StayedValue({ one }: { one: Stayed }) {
   if (!found) return <>Something of {it} stayed as it was.</>;
   const main = found.type === "main" && fields!.find((is) => is.field === found.of);
   const is = main || found;
-  const several = oneOf[is.type] ?? "value";
+  const several = oneOf(is);
   const what = main ? `main ${several}` : is.most ? several : small(is.name);
   const said = (value: unknown) => <Said part={{ is }} text={textOf(value)} />;
   // One of several that is not there has no other value in its place.
   const isGone = is.most && !main && now == null;
   // They are still there, as something else than the undo wanted.
-  const isTitle = is.type === "link" && now != null && textOf(now) === textOf(want);
-  const title = (value: unknown, none: string) =>
-    titleOf(value) ? <span className="wrap-anywhere text-foreground">{titleOf(value)}</span> : none;
+  const isSame = is.type === "link" && now != null && textOf(now) === textOf(want);
+  const parts = isSame
+    ? (is.parts ?? []).filter((part) => saidIn(part, now) !== saidIn(part, want))
+    : [];
+  const says = (part: FieldPart, value: unknown, none: string) => {
+    const text = saidIn(part, value);
+    return text ? <Said part={{ is: part }} text={text} /> : none;
+  };
   return (
     <>
-      {isTitle ? (
-        <>
-          The job title of {it} at {said(now)} stayed {title(now, "empty")}. The undo wanted{" "}
-          {title(want, "it empty")}.
-        </>
+      {parts.length > 0 ? (
+        parts.map((part, at) => (
+          <Fragment key={part.field}>
+            {at > 0 && " "}The {small(part.name)} of {it} {betweenOf(part)} {said(now)} stayed{" "}
+            {says(part, now, "empty")}. The undo wanted {says(part, want, "it empty")}.
+          </Fragment>
+        ))
       ) : isGone ? (
         <>
           The {what} {said(want)} of {it} did not come back.

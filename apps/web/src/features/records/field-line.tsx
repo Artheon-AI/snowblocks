@@ -2,7 +2,7 @@ import { Bot } from "lucide-react";
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
-import { cellOf, textsOf } from "@/sync/records/columns";
+import { textsOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
 import { useCell, useOpen, useSeen, useTimeline } from "@/sync/records/use-records";
 import { oneOf } from "./changes";
@@ -98,7 +98,7 @@ export function FieldLine({ at }: { at: At }) {
   const seen = useSeen(records, at.id);
   useOpen(records, at.id);
   const [isAdding, setAdding] = useState(false);
-  const what = oneOf[is.type] ?? "value";
+  const what = oneOf(is);
   const most = records.fields(at.kind)!.find(({ field }) => field === of)?.most ?? 0;
   const count = of && seen ? textsOf(seen, of).length : 0;
   const hasMore = !!of && (isAdding || count > 1 || othersOf(records, at).length > 0);
@@ -118,21 +118,19 @@ export function FieldLine({ at }: { at: At }) {
   );
 }
 
-/** What somebody is at the record that a field leads to, on a line of its own. */
-export function TitleLine({ kind, id, field }: { kind: string; id: string; field: string }) {
+/** What a link says about both ends, on a line of its own. */
+export function PartLine({ at }: { at: At }) {
   const { records } = useSource();
-  const at = { kind, id, column: cellOf.title(field) };
-  const { label, through } = records.column(at)!;
-  const link = { kind, id, column: through! };
-  const { is, label: needs } = records.column(link)!;
-  const linked = useShown(is, useCell(records, link).text);
+  const { label, through, needs } = records.column(at)!;
+  const link = { ...at, column: through! };
+  const linked = useShown(records.column(link)!.is, useCell(records, link).text);
   return (
     <Line label={label} about={at}>
       {linked ? (
         <Place key={linked} at={at} label={label.toLowerCase()} className="pr-7" />
       ) : (
         <p className="flex min-h-(--row-h) items-center px-2 text-text-3 max-sm:min-h-11">
-          <span className="truncate">Needs a {needs.toLowerCase()}</span>
+          <span className="truncate">Needs a {needs}</span>
         </p>
       )}
     </Line>

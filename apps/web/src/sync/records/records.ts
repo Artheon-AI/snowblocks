@@ -1,5 +1,5 @@
 import { createActs } from "./acts";
-import { cellsOf, columnOf } from "./columns";
+import { cellsOf, columnOf, textsOf } from "./columns";
 import { createEdits, type At } from "./edits";
 import { createHits, type Hits } from "./hits";
 import { createLines } from "./lines";
@@ -115,8 +115,7 @@ export function createRecords(
     read: requests.read,
     links: (record) =>
       (linksOf.get(record.kind) ?? []).flatMap((field) => {
-        const all = (record as Record<string, unknown>)[field] as { id: string }[] | undefined;
-        return all?.map(({ id }) => id) ?? [];
+        return textsOf(record, field);
       }),
     first: () => ask(),
     changed(id) {

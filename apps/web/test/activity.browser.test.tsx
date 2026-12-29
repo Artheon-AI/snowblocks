@@ -9,6 +9,7 @@ import { createRecords } from "@/sync/records/records";
 import type { About, Change, Field, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
 import { InCrm } from "./native-blocks/crm/in-crm";
+import { jobTitle } from "./records/job-title";
 
 const about = (field: string, name: string) => ({
   ...{ field, name, needed: false, made: false },
@@ -18,7 +19,13 @@ const line = { type: "text", longest: 200, lines: false } as const;
 const option = (id: string, name: string) => ({ id, name, colour: "blue" as const });
 const fields: Field[] = [
   { ...about("first_name", "First name"), ...line },
-  { ...about("companies", "Companies"), type: "link", kind: "company", most: 20 },
+  {
+    ...about("companies", "Companies"),
+    type: "link",
+    kind: "company",
+    most: 20,
+    parts: [jobTitle],
+  },
   { ...about("main_company", "Main company"), type: "main", of: "companies" },
   { ...about("emails", "Email addresses"), type: "email", most: 20 },
   { ...about("main_email", "Main email address"), type: "main", of: "emails" },

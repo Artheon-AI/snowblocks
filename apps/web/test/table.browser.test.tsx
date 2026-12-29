@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import { kinds } from "@/features/native-blocks/crm/kinds";
+import { kinds, recordKinds } from "@/features/native-blocks/crm/kinds";
 import { useRowsHeld } from "@/features/records/table/use-rows-held";
 import {
   RecordsProvider,
@@ -21,6 +21,7 @@ import { cellOf } from "@/sync/records/columns";
 import { createRecords } from "@/sync/records/records";
 import type { EditField, Field, Query, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
+import { jobTitle } from "./records/job-title";
 
 const about = (field: string, name: string) => ({
   ...{ field, name, needed: false, made: false },
@@ -31,7 +32,13 @@ const option = (id: string, name: string) => ({ id, name, colour: "blue" });
 const fields: Field[] = [
   { ...about("first_name", "First name"), ...line },
   { ...about("last_name", "Last name"), ...line },
-  { ...about("companies", "Companies"), type: "link", kind: "company", most: 20 },
+  {
+    ...about("companies", "Companies"),
+    type: "link",
+    kind: "company",
+    most: 20,
+    parts: [jobTitle],
+  },
   { ...about("main_company", "Main company"), type: "main", of: "companies" },
   { ...about("emails", "Email addresses"), type: "email", most: 20 },
   { ...about("main_email", "Main email address"), type: "main", of: "emails" },
@@ -222,6 +229,7 @@ async function open({
   const drawn = (canEdit: boolean, query?: Query) => (
     <QueryClientProvider client={cache}>
       <RecordsProvider
+        kinds={recordKinds}
         {...{ records, canEdit }}
         people={team}
         open={(_, one, how) => void opened.push([one, how])}
@@ -579,7 +587,7 @@ it("names a text as not saved once its cell closed under it", async () => {
 });
 
 it("says why a cell cannot be changed here, and leads to where it can", async () => {
-  const title = cellOf.title("companies");
+  const title = cellOf.part("companies.job_title");
   const p = await open({
     ...{ rows: 2, columns: ["name", title, "main_company", "status", "created_at"] },
     first: { status: "p", companies: [{ id: "berg", job_title: "CEO" }], main_company: "berg" },

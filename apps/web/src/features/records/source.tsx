@@ -7,6 +7,7 @@ import type { RecordKind } from "@/lib/place";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { FieldType, Query } from "@/sync/records/types";
 import { useOf } from "@/sync/records/use-records";
+import { KindLooks, type KindLook } from "./record-mark";
 import type { Way } from "./way-back";
 
 /** How a record is opened. */
@@ -44,6 +45,7 @@ const RecordsSource = createContext<Source | null>(null);
 /** Everything that shows or edits records is inside of one. */
 export function RecordsProvider({
   records,
+  kinds,
   canEdit,
   canErase = false,
   people,
@@ -54,6 +56,8 @@ export function RecordsProvider({
   Partial<Pick<Source, "canErase">> & {
     /** Missing until this membership has its records. Then nothing in here may show any. */
     records: RecordsOfPage | undefined;
+    /** How each kind looks. A mark is drawn also before there are records. */
+    kinds: Record<string, KindLook>;
     people: TeamProps;
     children: ReactNode;
   }) {
@@ -67,7 +71,11 @@ export function RecordsProvider({
     () => (records ? { records, canEdit, canErase, me, members, open, beside } : null),
     [records, canEdit, canErase, me, members, open, beside],
   );
-  return <RecordsSource value={source}>{children}</RecordsSource>;
+  return (
+    <KindLooks value={kinds}>
+      <RecordsSource value={source}>{children}</RecordsSource>
+    </KindLooks>
+  );
 }
 /** Inside of it nobody can change anything, such as on the page of a deleted record. */
 export function Fixed({ when, children }: { when: boolean; children: ReactNode }) {

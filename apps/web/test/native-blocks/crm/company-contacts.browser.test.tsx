@@ -10,6 +10,7 @@ import { createRecords } from "@/sync/records/records";
 import type { Field, Query, RecordData } from "@/sync/records/types";
 import "@/styles/globals.css";
 import { InCrm, type Opened } from "./in-crm";
+import { jobTitle } from "../../records/job-title";
 
 const about = (field: string, name: string) => ({
   ...{ field, name, needed: false, made: false },
@@ -19,7 +20,13 @@ const line = { type: "text", longest: 200, lines: false } as const;
 const fields: Record<string, Field[]> = {
   contact: [
     { ...about("first_name", "First name"), ...line },
-    { ...about("companies", "Companies"), type: "link", kind: "company", most: 20 },
+    {
+      ...about("companies", "Companies"),
+      type: "link",
+      kind: "company",
+      most: 20,
+      parts: [jobTitle],
+    },
     { ...about("main_company", "Main company"), type: "main", of: "companies" },
     { ...about("emails", "Email addresses"), type: "email", most: 20 },
     { ...about("main_email", "Main email address"), type: "main", of: "emails" },

@@ -43,7 +43,7 @@ import { kinds, recordKinds } from "./kinds";
 import { Failed, Loading, Nothing } from "./list-states";
 import { NotSaved } from "./not-saved";
 import { More } from "./page-menus";
-import { byName, startColumns, widthOf } from "./tables";
+import { byName, nameNow, startColumns, widthOf } from "./tables";
 import { useAllFields } from "./use-all-fields";
 import { useFind, useKeys } from "./use-keys";
 
@@ -73,7 +73,7 @@ type Props = {
   trash: () => void;
 };
 
-/** The table of all contacts, or of all companies. */
+/** The table of all records of a kind. */
 export function RecordsPage(props: Props) {
   const { records } = useSource();
   const { isKnown, hasFailed, learn } = useAllFields(records, needs(props.kind));
@@ -102,7 +102,8 @@ function Known({
   const { one, many } = recordKinds[kind];
   const columnOf = (column: string) => records.column({ kind, column });
   // A field can be gone since, and the name always leads.
-  const known = (all: Shown[] = []) => all.filter(({ name }) => columnOf(name));
+  const known = (all: Shown[] = []) =>
+    all.map((one) => ({ ...one, name: nameNow(one.name) })).filter(({ name }) => columnOf(name));
   const kept = known(layout.columns);
   const columns = kept[0]?.name === "name" ? kept : known(startColumns(kind));
   const fieldsOf = records.cellsOf(kind).map((name) => columnOf(name)!.by);

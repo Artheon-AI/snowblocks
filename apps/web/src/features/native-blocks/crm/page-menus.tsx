@@ -1,12 +1,14 @@
 import { Menu } from "@base-ui/react/menu";
-import { Building2, ChevronDown, MoreHorizontal, Plus, Trash2, UserRound } from "lucide-react";
+import { ChevronDown, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 
 import { MenuItem, MenuLabel, menuSurface } from "@/components/menu";
 import { buttonVariants } from "@/components/ui/button";
+import { viewOf, type Place, type RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { useList } from "@/sync/records/use-records";
 import { useCrm } from "./around";
+import { kindNames, recordKinds } from "./kinds";
 import { useTrashCount } from "./trash-window";
 
 const positioner = { sideOffset: 4, collisionPadding: 8, className: "z-50" };
@@ -48,10 +50,6 @@ export function CrmMenu({
 export function NewInCrm({ picked }: { picked: () => void }) {
   const { add } = useCrm();
   if (!add) return null;
-  const start = (kind: Parameters<typeof add>[0]) => () => {
-    picked();
-    add(kind);
-  };
   return (
     <Menu.Root>
       <Menu.Trigger
@@ -66,12 +64,20 @@ export function NewInCrm({ picked }: { picked: () => void }) {
           <Menu.Popup className={cn(menuSurface, "w-44 outline-none")}>
             <Menu.Group>
               <MenuLabel>New in CRM</MenuLabel>
-              <MenuItem onClick={start("company")}>
-                <Building2 aria-hidden className="text-icon" /> Company
-              </MenuItem>
-              <MenuItem onClick={start("contact")}>
-                <UserRound aria-hidden className="text-icon" /> Contact
-              </MenuItem>
+              {kindNames.map((kind) => {
+                const { icon: Icon, one } = recordKinds[kind];
+                return (
+                  <MenuItem
+                    key={kind}
+                    onClick={() => {
+                      picked();
+                      add(kind);
+                    }}
+                  >
+                    <Icon aria-hidden className="text-icon" /> {one}
+                  </MenuItem>
+                );
+              })}
             </Menu.Group>
           </Menu.Popup>
         </Menu.Positioner>
@@ -110,8 +116,12 @@ export function More({ trash, label }: { trash: () => void; label: string }) {
   );
 }
 
-/** How many there are of a kind. Nothing while nobody knows. */
-export function CountOf({ records, kind }: { records: RecordsOfPage; kind: string }) {
+/** How many records a page has. Nothing on one without any, and while nobody knows. */
+export function CountOf({ records, place }: { records: RecordsOfPage; place: Place }) {
+  const kind = viewOf(place);
+  return kind === "changes" ? null : <Count {...{ records, kind }} />;
+}
+function Count({ records, kind }: { records: RecordsOfPage; kind: RecordKind }) {
   const { count } = useList(records, { kind });
   if (count === undefined) return null;
   return (

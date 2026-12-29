@@ -177,7 +177,7 @@ const said = (text: string | RegExp) =>
   expect.element(page.getByText(text, { exact: false })).toBeVisible();
 
 it("changes a stage, a value, a day and contacts with the keys alone, and goes on from there", async () => {
-  const p = await open({ columns: ["name", "stage", "value", "expected_close", "contacts"] });
+  const p = await open({ columns: ["name", "stage", "value", "expected_close", "contacts", "owner"] });
   await select("Holm", 1);
   await userEvent.keyboard("meet{Enter}{ArrowUp}{ArrowRight}");
   await expect.poll(() => p.deal("holm")["stage"]).toBe("talk");
@@ -198,12 +198,12 @@ it("changes a stage, a value, a day and contacts with the keys alone, and goes o
   await expect.element(page.getByRole("option", { name: /Bea Lind/ })).toBeVisible();
   await userEvent.keyboard("bea");
   await expect.element(page.getByRole("option", { name: /Ada Holm/ })).not.toBeInTheDocument();
-  await userEvent.keyboard("{Enter}{Shift>}{Tab}{/Shift}");
+  await userEvent.keyboard("{Enter}{Tab}");
   await expect.poll(() => p.deal("holm")["contacts"]).toEqual([{ id: "ada" }, { id: "bea" }]);
   await expect.element(page.getByRole("grid")).toHaveFocus();
   await expect.poll(() => cells("Holm")[4]!.textContent).toContain("+1");
   await userEvent.keyboard("{Enter}");
-  await expect.element(page.getByRole("dialog", { name: "Expected close" })).toBeVisible();
+  await expect.element(page.getByRole("option", { name: "Nora Berg" })).toBeVisible();
 });
 
 it("gives up a value or a day with Escape, and keeps a day only once it is understood", async () => {

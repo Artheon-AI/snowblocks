@@ -16,7 +16,7 @@ What the team hopes to sell, to which company or contact, and how far it is. Peo
 - **A list of deals** ends with their number, their sum and what is expected by the chance of their stages. It can be sorted by the value and compared with one amount, always the whole one.
 - **Searching** finds a deal by its name, its company and its contacts, but not by those in the trash.
 - **Two deals with one name** are look-alikes only at the same company. A name that fits several is refused with the company of each, and the list in a terminal says the stage and the company behind each ID.
-- **In the app** deals are tables, with [a tab for each view](#the-tables-of-deals). Nobody adds a deal there or changes one in its table. A search with Cmd+K finds the page and the deals that somebody opened lately.
+- **In the app** deals are tables, with [a tab for each view](#the-tables-of-deals). People change them [in the table](#changing-deals-in-a-table), and nobody adds one there yet. A search with Cmd+K finds the page and the deals that somebody opened lately.
 - **Whoever is in the trash** is not shown in a deal, without a word about it, and stands there again once they are back.
 - **Roles:** every member reads. The Owner, Admins and Editors change.
 
@@ -98,7 +98,7 @@ just snowblocks record edit "Trial year" value="CHF 5" -w Tidewell --as felix
 
 The list has Trial both with a `total` of 15900.50 before Trial year with 10000, and `sums` say 25900.50 with 10950.25 expected. The first edit writes what the deal has already, so its version stays 1. The last three are refused in words: not an amount, too much, and a currency that the workspace does not have. In a terminal the list ends with "2 deals, €25,900.50, €10,950.25 expected".
 
-On the page of a deal, its value is the whole amount, and a click opens it as somebody would type it.
+On the page of a deal, its value is the whole amount, and a click opens its four fields.
 
 ### Currencies and rates
 
@@ -254,7 +254,26 @@ Nothing here yet.
 
 ### Changing deals in a table
 
-Nothing here yet.
+The keys are those of the [tables of contacts](contacts.md): letters type over a cell, Enter opens it and Enter again goes down, Tab goes on to the side, and Escape gives up. Contacts are the exception, as each tick stays. The same controls open on the page of a deal.
+
+- **A value** opens its four fields: one-off, monthly, for how many months, and the currency. Below is the sum, and at which rate it is worth what to the team. Typed over the cell, `600 a month` means the same as in a terminal.
+- **A day** takes `Friday`, `in 2 weeks` and `20 Jan`, and is red while nobody can understand it. It has the usual days, a month and **No date**. The day on which a deal closed never lies ahead, and a pause begins with tomorrow. Every date in the app opens this.
+- **Contacts** are a list to tick, with **New contact “…”**. The cell shows the first one and `+2`.
+- **A stage** offers the open ones. A row stays where it is until **Update rows**.
+- **Why it was lost** and when to try again open only on a lost deal, **Paused until** only on an open one.
+- **Paste** takes what a spreadsheet has, for one cell, such as `18k USD`, `3 March` or the name of a stage. It says **1 cell pasted** with an Undo, or **Nothing was pasted** and why. A copied value keeps its months in the CRM and is a plain number outside.
+- **Several rows:** tick them, then **Edit a field** or **Assign**. Up to 500 change as one, all or none, with one Undo. The rows stay ticked.
+- **A Viewer** has no boxes, and a cell opens nothing.
+
+To see two people at once, open the table as Nora and as Félix. Change the value of a deal in one and its expected close in the other: both stay. Change the same day in both, and the second one chooses between **Use saved** and **Keep mine**.
+
+```sh
+just snowblocks option add stage Trial --before Won -w Tidewell --as nora
+just snowblocks option edit stage Trial --name Pilot -w Tidewell --as nora
+just snowblocks option remove stage Pilot -w Tidewell --as nora
+```
+
+A list of stages that is open in a cell or above ticked rows follows each of these. Whoever chose Pilot while they were offline reads **This stage was removed. Choose another one.**
 
 ### Moving cards
 

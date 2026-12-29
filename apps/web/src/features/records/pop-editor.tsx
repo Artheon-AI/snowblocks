@@ -16,7 +16,7 @@ import { useSource } from "./source";
 import { First, Value } from "./value";
 
 /** What Tab goes to. A list has a field beside it that nobody sees. */
-const inside = ":is(input, button):not(:disabled, [tabindex='-1'], [aria-hidden='true'])";
+const inside = ":is(input, button):not(:disabled, [tabindex='-1'])";
 
 /**
  * Something that opens at a cell or at a line, to change its value. What stands there is what the

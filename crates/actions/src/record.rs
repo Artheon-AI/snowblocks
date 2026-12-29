@@ -8,6 +8,7 @@ mod condition;
 mod find;
 mod names;
 mod page;
+mod save;
 mod trash;
 
 use std::collections::BTreeSet;
@@ -179,7 +180,7 @@ pub const REMOVE: Action = Action {
     effect: Effect::Removes,
     who: EDITORS,
     look: None,
-    run: Run::Everywhere(|work| Box::pin(changes::moved(work, true))),
+    run: Run::Everywhere(|work| Box::pin(trash::moved(work, true))),
 };
 
 pub const RESTORE: Action = Action {

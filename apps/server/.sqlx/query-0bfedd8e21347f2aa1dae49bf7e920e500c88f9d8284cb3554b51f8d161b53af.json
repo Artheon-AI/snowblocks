@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT stage FROM deal_orders WHERE workspace_id = $1 ORDER BY stage",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "stage",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deal_orders",
+            "name": "stage"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0bfedd8e21347f2aa1dae49bf7e920e500c88f9d8284cb3554b51f8d161b53af"
+}

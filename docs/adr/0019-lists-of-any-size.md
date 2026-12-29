@@ -76,16 +76,19 @@ With 100,000 contacts, 20,000 companies and the load described below, on a serve
 | A search, or where it stands in the table | 150 ms |
 | Save an edit, or open a record | 50 ms |
 
-The board has the limit of the first rows, and moving a card that of an edit, with 5,000 open and 20,000 closed deals beside the rest. We measured it over HTTP on 29 December 2026, on a server with 16 processors that did other work as well, with 2,000 cards in one column and none of the load below. 19 of 20 answers came within this:
+The board has the limit of the first rows, and moving a card that of an edit, with 5,000 open and 20,000 closed deals beside the rest. We measured it over HTTP on 29 December 2026, on a server with 16 processors that compiled other work meanwhile, with 2,000 cards in one column and none of the load below. Three rounds of 36 answers each gave this:
 
-| Request | Limit | Took |
-| --- | --- | --- |
-| The board, in its own order or another one | 100 ms | 86 to 94 ms |
-| The board with a search | 150 ms | 116 ms |
-| The 2,000 IDs of a column | 250 ms | 11 ms |
-| Move a card, with a place or without | 50 ms | 7 to 21 ms |
+| Request | Limit | Half of the answers | 19 of 20 |
+| --- | --- | --- | --- |
+| The board in its own order | 100 ms | 64 to 81 ms | 84 to 106 ms |
+| The board in another order, with a filter | 100 ms | 87 to 100 ms | 103 to 125 ms |
+| The board with a search | 150 ms | 99 to 109 ms | 141 to 173 ms |
+| The 2,000 IDs of a column | 250 ms | 9 to 12 ms | 12 to 15 ms |
+| Move a card, with a place or without | 50 ms | 6 to 19 ms | 7 to 26 ms |
 
-About a quarter of the time goes into planning. So all numbers of Won and Lost come from one statement, and a day is compared as a `date`, which an index by stage and closing day finds. `just speed` has to show the same under the load.
+**So a search and another order do not keep their limits on a busy machine yet.** On a quiet one nobody has measured them.
+
+About a quarter of the time goes into planning. So all sums of Won and Lost come from one statement, and only the number of all that ever closed from a second one, which reads an index alone and takes about 4 ms. A day is compared as a `date`, which an index by stage and closing day finds. `just speed` has to show that the limits hold under the load.
 
 The load is 29 requests a second beside an import of 2,500 contacts a second. Half of the first rows are sorted by name, as the table opens, and the rest are in twelve other orders and filters. **The limits hold for this mix as a whole, not for each order by itself.** `just speed` measures it.
 

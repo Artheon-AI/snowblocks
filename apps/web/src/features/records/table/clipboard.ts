@@ -1,6 +1,6 @@
 import { invalid } from "@/features/records/notice";
 import { readMoney, totalOf } from "@/lib/amounts";
-import { addDays, isWithin, readDay, type Day, type Days } from "@/lib/days";
+import { addDays, isWithin, readDay, wholeDay, type Day, type Days } from "@/lib/days";
 import { linesOf, offered } from "@/sync/records/columns";
 import type { Column, FieldType } from "@/sync/records/types";
 
@@ -82,7 +82,7 @@ export function pasted(
     return {
       problem: days.last
         ? `${label} cannot be a day that lies ahead.`
-        : `${label} can be ${days.first === addDays(today, 1) ? "tomorrow" : "that day"} or later.`,
+        : `Choose a day from ${days.first === addDays(today, 1) ? "tomorrow" : wholeDay(days.first!)} on.`,
     };
   }
   return { text };

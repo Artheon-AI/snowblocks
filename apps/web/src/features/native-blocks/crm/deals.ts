@@ -51,6 +51,7 @@ export const deals: Kind = {
       why: "Only a won or lost deal has a day on which it closed.",
     },
   },
+  needed: ["closed", "lost_because"],
   ahead: ["paused_until"],
   together: { fields: ["company", "contacts"], says: "Choose a company or a contact." },
   aside: (column, record, about) => asides[column]?.(record, about),

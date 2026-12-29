@@ -111,6 +111,8 @@ export type Kind = {
   aside?: (column: string, record: RecordData, about: AboutRecord) => Aside | undefined;
   /** Cells that nobody changes unless the record is so, such as why a deal was lost. */
   only?: Record<string, Only>;
+  /** Cells that nobody can empty, although a record can be without them until then. */
+  needed?: string[];
   /** Days that have to lie ahead. Today is over too soon. */
   ahead?: string[];
   /** Fields of which one has to say something, and what it says to whoever empties the last one. */

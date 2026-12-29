@@ -148,7 +148,7 @@ test("a day is pasted as somebody says it, if the cell can say it", () => {
     problem: "Status cannot be a day that lies ahead.",
   });
   expect(paste(day, "today", "", { first: "2026-12-30" })).toEqual({
-    problem: "Status can be tomorrow or later.",
+    problem: "Choose a day from tomorrow on.",
   });
 });
 

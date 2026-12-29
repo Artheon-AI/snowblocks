@@ -305,7 +305,11 @@ export function columnOf(kind: Kind, fields: Field[], name: string): Column | un
       : edits;
   if (!is.most) {
     const column = single(is, kind.labels?.[is.field]);
-    return { ...column, edit: (saw, want) => saying(column.edit(saw, want)) };
+    return {
+      ...column,
+      needed: is.needed || !!kind.needed?.includes(is.field),
+      edit: (saw, want) => saying(column.edit(saw, want)),
+    };
   }
   const label = kind.labels?.[main?.field ?? is.field] ?? is.name;
   if (mark === "*") return allOf(is, label);

@@ -30,6 +30,8 @@ A contact keeps the link to a company in the trash, and does not show it. When t
 
 **A new contact is linked to the company with the domain of their email address, always.** If there is none, Snowblocks creates it, and calls it what stands before the ending of the domain: Northwind for `northwind.co.uk`. A switch in the settings of the CRM turns off only the creating, and it starts on. Whoever adds somebody can also say that this one has no company. It works the same for people, agents and the command line, and the answer says what happened. An address that a contact gets later links nothing.
 
+**A company that somebody only names is added when they say so.** In the app that is the line **New company “Fjelpost”**, which comes once the server answered that nobody has the name. In a command or a tool the name goes into a word of its own, `new_company`. A name in the usual field that nobody has is refused with the closest ones and that word, because a slip of the pen would otherwise become a company.
+
 | Alternative | Why not |
 | --- | --- |
 | Addresses as fields of the contact | Nothing stops two contacts with one address, and a company or a lead cannot share the rule |

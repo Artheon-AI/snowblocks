@@ -5,6 +5,7 @@ import { RecordMark } from "@/features/records/record-mark";
 import { useShown as useValue, useSource } from "@/features/records/source";
 import { Value } from "@/features/records/value";
 import { goneFrom, useLinked } from "@/features/records/way";
+import type { Spot } from "@/features/records/way-back";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
@@ -14,7 +15,7 @@ import type { Shown, Sort } from "./layout";
 import type { Ticks } from "./ticks";
 import type { RowsHeld } from "./use-rows-held";
 import { useRows } from "./use-rows";
-import type { Spot } from "./views";
+import { useSpot } from "./use-spot";
 
 /**
  * The same rows on a phone. A press on the mark ticks, and a press on the rest opens the record.
@@ -57,17 +58,7 @@ export function Lines({
   useShown(records, shown);
   const far = ticks?.isWaiting ? length : to;
   useEffect(() => void list.reach(far), [list, far, ids]);
-  const latest = useRef({ ids, start, leave });
-  useLayoutEffect(() => void (latest.current = { ...latest.current, ids, leave }));
-  useLayoutEffect(() => {
-    const [at, row] = [box.current!, probe.current!.offsetHeight];
-    at.scrollTop = rowOf(latest.current.start, latest.current.ids) * row;
-    return () => {
-      const first = Math.round(at.scrollTop / row);
-      const { ids, leave } = latest.current;
-      leave({ top: ids[first] === undefined ? undefined : { id: ids[first], row: first } });
-    };
-  }, []);
+  useSpot(box, probe, ids, start, leave);
   const known = useRef(list);
   useLayoutEffect(() => {
     if (known.current !== list) box.current!.scrollTop = 0;
@@ -123,13 +114,6 @@ export function Lines({
     </div>
   );
 }
-/** Which row somebody saw first. The list can have another order since. */
-export function rowOf(spot: Spot | undefined, ids: string[]) {
-  if (!spot?.top) return 0;
-  const now = ids.indexOf(spot.top.id);
-  return now < 0 ? spot.top.row : now;
-}
-
 function Line({
   kind,
   id,
@@ -177,6 +161,7 @@ function Line({
       <button
         type="button"
         id={`line-${id}`}
+        data-spot={id}
         onClick={() => (isPicking ? ticks!.toggle(id) : open(kind, id, { from: query }))}
         className={cn(
           "flex min-w-0 flex-1 items-center gap-3 py-2 pr-(--space-4) text-left -outline-offset-2 active:bg-(--wash-on)",

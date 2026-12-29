@@ -163,18 +163,22 @@ export function tidyContacts() {
   const named = (box: Element, ...names: string[]) =>
     Array.from(box.querySelectorAll("button")).find((b) => names.includes(b.textContent.trim()));
   const answerIn = (box: Element) => named(box, "Use saved", "Discard", "Try again");
-  const peek = document.querySelector("[data-peek]");
-  if (peek) {
-    const answer = answerIn(peek);
+  const sheet = document.querySelector<HTMLElement>("#sheet")!;
+  // A phone has the page of one.
+  const isPage = sheet.querySelector('header [aria-label="Back"]');
+  const open = isPage ? sheet : document.querySelector("[data-peek]");
+  if (open) {
+    const answer = answerIn(open);
     if (answer) {
       press(answer);
       return "a question about a contact";
     }
-    if (peek.querySelector('[title="Saving…"]')) return "something unsaved";
-    press(peek.querySelector<HTMLButtonElement>('[aria-label="Close"]'));
+    if (open.querySelector('[title="Saving…"]')) return "something unsaved";
+    press(
+      open.querySelector<HTMLButtonElement>('header [aria-label="Back"], [aria-label="Close"]'),
+    );
     return "a contact";
   }
-  const sheet = document.querySelector<HTMLElement>("#sheet")!;
   const grid = sheet.querySelector<HTMLElement>('[role="grid"]');
   // A phone has lines, and questions are at the contact.
   if (!grid && !sheet.querySelector('[id^="line-"]')) return "no table";

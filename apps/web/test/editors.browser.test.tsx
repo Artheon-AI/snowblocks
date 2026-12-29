@@ -140,7 +140,7 @@ async function open({
       {hasPage && (
         <RecordPage
           {...{ kind: "contact", id: "ada", part: undefined, under: "page", isCovered: false }}
-          {...{ setPart: () => {}, leave: () => {} }}
+          {...{ setPart: () => {}, leave: () => {}, toAll: () => {} }}
         />
       )}
       <dl className="w-80">

@@ -94,7 +94,12 @@ async function open(undone: Partial<Undone> = {}, taken: object[] = []) {
   } as unknown as ComponentProps<typeof RecordsProvider>["people"];
   await render(
     <QueryClientProvider client={new QueryClient()}>
-      <RecordsProvider {...{ people, canEdit: true }} records={engine} open={() => {}}>
+      <RecordsProvider
+        {...{ people, canEdit: true }}
+        records={engine}
+        open={() => {}}
+        beside={() => {}}
+      >
         <Page />
       </RecordsProvider>
     </QueryClientProvider>,

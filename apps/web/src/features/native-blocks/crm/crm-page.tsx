@@ -1,14 +1,14 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { ChangesPage } from "@/features/records/changes-page";
 import { useUndoLast } from "@/features/records/messages";
-import { PeekFrame, ViewSettings, type ViewDefault } from "@/features/records/peek";
+import { PeekFrame } from "@/features/records/peek";
 import { useSource } from "@/features/records/source";
 import { useAsked, type Views } from "@/features/records/table/views";
+import { useScene } from "@/features/records/use-scene";
 import type { Navigation } from "@/features/tabs/use-navigation";
-import { useNarrow } from "@/lib/narrow";
-import { changesIn, recordIn, viewOf, type Peek } from "@/lib/place";
+import { changesIn, recordIn, viewOf } from "@/lib/place";
 import type { RecordsOfPage } from "@/sync/records/records";
 import { useOf } from "@/sync/records/use-records";
 import { useCrm } from "./around";
@@ -16,7 +16,7 @@ import { recordKinds } from "./kinds";
 import { RecordPage } from "./record-page";
 import { RecordsPage } from "./records-page";
 import { Stepper } from "./stepper";
-import { useUndoKey } from "./use-keys";
+import { useLeaveKey, useUndoKey } from "./use-keys";
 
 type Props = {
   nav: Navigation;
@@ -30,7 +30,7 @@ type Props = {
   trash: () => void;
 };
 
-/** Every page of the CRM, with the record that is open over it. */
+/** Every page of the CRM, with the record that is open beside it. */
 export function CrmPage({
   records,
   ...props
@@ -44,30 +44,40 @@ export function CrmPage({
 function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
   const { canEdit } = useSource();
   const { trail, isAdding } = useCrm();
-  const isNarrow = useNarrow();
   const undoLast = useUndoLast();
   useUndoKey(canEdit ? undoLast : undefined);
   const { active: tab, tables, arrange } = nav;
-  const { place, peek } = nav.tab;
+  const { place, peek, step } = nav.tab;
   const record = recordIn(place);
-  const view = viewOf(place);
   /** The kind of the table, where there is one. */
-  const shown = view === "company" ? "company" : "contact";
+  const shown = viewOf(place) === "company" ? "company" : "contact";
   const asked = useAsked(views, tab, shown);
+  const { way } = views;
   /** The part of a record that they look at, which stays while they go from one to the next. */
-  const [partOfPage, setPartOfPage] = useState<string>();
+  const [partOfPage, setPartOfPage] = useState(way.kept.scenes[step]?.part);
   const [partOfPeek, setPartOfPeek] = useState<string>();
+  const [lastStep, setLastStep] = useState(step);
+  if (lastStep !== step) {
+    setLastStep(step);
+    const before = way.kept.scenes[step];
+    if (before) setPartOfPage(before.part);
+  }
   const page = useRef<HTMLDivElement>(null);
-  const settings: ViewDefault = {
-    opens: tables[view]?.opens ?? "side",
-    setOpens: (opens) => arrange(view, { opens }),
-  };
+  useScene(page, way, { step, place, part: partOfPage });
   const isAway = covered || isAdding;
   const changes = changesIn(place);
-  const open = peek && recordIn(peek.place);
+  const open = peek && recordIn(peek);
+  const toAll = record && (() => void nav.go(recordKinds[record.kind].page));
+  const leave = record && (() => nav.leave(recordKinds[record.kind].page));
+  useLeaveKey(peek || isAway ? undefined : leave);
   return (
     <>
-      <div ref={page} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+      <div
+        ref={page}
+        tabIndex={-1}
+        data-holds=""
+        className="flex min-h-0 flex-1 flex-col outline-none"
+      >
         {changes || place === "crm-changes" ? (
           <ChangesPage key={place} id={changes} />
         ) : record ? (
@@ -77,7 +87,8 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
             setPart={setPartOfPage}
             under="page"
             isCovered={!!peek}
-            leave={() => nav.go(recordKinds[record.kind].page)}
+            leave={leave!}
+            toAll={toAll!}
           />
         ) : (
           <RecordsPage
@@ -91,37 +102,31 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
             start={views.spot(tab, shown)}
             leave={(spot) => views.leave(tab, shown, spot)}
             opened={open?.kind === shown ? open.id : undefined}
-            closePeek={peek && nav.closePeek}
+            closePeek={peek && (() => nav.closePeek())}
             trash={trash}
           />
         )}
       </div>
       {headEnd &&
+        record &&
         createPortal(
-          record ? (
-            <Stepper
-              {...record}
-              trail={trail(record.kind)}
-              as="page"
-              // The keys are for the record in front.
-              isSilent={!!peek}
-            />
-          ) : (
-            !isNarrow && <ViewSettings {...settings} />
-          ),
+          <Stepper
+            {...record}
+            trail={trail("page", record.kind)}
+            // The keys are for the record in front.
+            isSilent={!!peek}
+          />,
           headEnd,
         )}
       {side &&
         open &&
         createPortal(
           <Over
-            {...{ nav, peek, isAway, open }}
-            view={settings}
+            {...{ nav, isAway, open }}
             under={() =>
               page.current?.querySelector<HTMLElement>(`[role=grid], [id="line-${open.id}"]`) ??
               page.current
             }
-            stepper={<Stepper {...open} trail={trail(open.kind)} as={peek.as} isInPeek />}
           >
             <RecordPage
               {...open}
@@ -129,7 +134,8 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
               setPart={setPartOfPeek}
               under="peek"
               isCovered={false}
-              leave={nav.closePeek}
+              leave={() => nav.closePeek()}
+              toAll={() => nav.closePeek()}
             />
           </Over>,
           side,
@@ -138,45 +144,44 @@ function Pages({ nav, views, headEnd, side, covered, trash }: Props) {
   );
 }
 
-/** The record that is open over the page. */
+/** The record that is open beside the page. */
 function Over({
   nav,
-  peek,
-  open,
+  open: { kind, id },
+  under,
   children,
   isAway,
-  ...frame
 }: {
   nav: Navigation;
-  peek: Peek;
   open: NonNullable<ReturnType<typeof recordIn>>;
   isAway: boolean;
-  view: ViewDefault;
   under: () => HTMLElement | null;
-  stepper: ReactNode;
   children: ReactNode;
 }) {
-  const { records, open: openRecord } = useSource();
-  const { trail } = useCrm();
-  const { one } = recordKinds[open.kind];
+  const { records, open } = useSource();
+  const trail = useCrm().trail("beside", kind);
   // A link can have the ID of another kind.
-  const name = useOf(records, open.id, () =>
-    records.isGone(open.kind, open.id) ? undefined : records.called(open.id),
+  const name = useOf(records, id, () =>
+    records.isGone(kind, id) ? undefined : records.called(id),
   );
-  const label = name || one;
+  const isTrashed = useOf(records, id, () => !!records.get(id)?.trashed_at);
+  const close = useEffectEvent(() => nav.closePeek(true));
+  useEffect(() => {
+    if (isTrashed) close();
+  }, [isTrashed]);
   return (
     <PeekFrame
-      {...{ ...frame, label }}
-      as={peek.as}
+      {...{ under }}
+      label={name || recordKinds[kind].one}
+      stepper={<Stepper {...{ kind, id, trail }} isInPeek />}
       away={isAway}
-      back={nav.peekBack}
-      forward={nav.peekForward}
-      close={nav.closePeek}
-      change={(mode) => {
-        if (mode !== "tab") return void nav.open(peek.place, { as: mode });
-        // The other tab goes on in the same list.
-        openRecord(open.kind, open.id, { separate: true, from: trail(open.kind)?.query });
-      }}
+      close={() => nav.closePeek()}
+      // The page goes on in the same list.
+      open={() =>
+        open(kind, id, {
+          from: trail && { query: trail.query, fixed: trail.fixed },
+        })
+      }
     >
       {children}
     </PeekFrame>

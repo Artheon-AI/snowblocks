@@ -76,8 +76,9 @@ const groups: {
     title: "In a list of records",
     rows: [
       ["Move down and up", { keys: ["J", "K"], between: "or" }],
-      ["Open the selected record", { keys: ["↵"] }],
-      ["Open it in a side peek", { keys: ["Space"] }],
+      ["Open the page of the selected record", { keys: ["↵"] }],
+      ["Open or close it beside the list", { keys: ["Space"] }],
+      ["Go back to the list", { keys: ["Esc"] }],
     ],
   },
   {

@@ -8,6 +8,7 @@ import { visit, type Place } from "./blocks.mts";
 import { promptly } from "./live.mts";
 import { setVisible, webOrigin } from "./support.mts";
 import { expect, seedTeam, signIn } from "./team.mts";
+import { wayBack } from "./way-back.mts";
 import type { Postgres } from "../../../scripts/postgres.ts";
 
 export type Contact = {
@@ -151,6 +152,9 @@ export async function openContacts(page: Page) {
   // On a phone the list is in the menu, which a press on the CRM closes.
   const menu = page.getByRole("button", { name: "Open navigation" });
   const isPhone = (page.viewportSize()?.width ?? 0) < 640;
+  // The page of a record has the way back in its place.
+  const back = page.getByRole("button", { name: "Back", exact: true });
+  if (isPhone && (await back.isVisible())) await back.press("Enter");
   const list = async () => {
     if (isPhone && (await menu.isVisible())) await menu.press("Enter");
     await crm.waitFor();
@@ -335,7 +339,7 @@ async function pageOfARecord(
     .getByRole("complementary", { name: "Idalia" })
     .or(dev.page.locator("[data-peek]"));
   await beside.getByText(/^\d of \d in Contacts$/).waitFor();
-  await dev.button("Open as a page").press("Enter");
+  await dev.button("Open the full page").press("Enter");
   await dev.page.getByRole("grid").waitFor({ state: "detached" });
   // The other one has the link.
   await cam.page.goto(link("contact", id));
@@ -394,7 +398,8 @@ async function lookingFor(north: Place, dev: Person, ida: string) {
   const all = (await contactsOf(north)).count;
   // Two rows are ticked. A search goes to the cells that say it, and leaves them ticked.
   await page.getByRole("grid").press("ArrowDown");
-  for (const key of ["x", "ArrowDown", "x"]) await page.keyboard.press(key);
+  for (const key of ["ControlOrMeta+ArrowUp", "x", "ArrowDown", "x"])
+    await page.keyboard.press(key);
   await chosen.getByText("2 selected").waitFor();
   await page.keyboard.press("ControlOrMeta+f");
   await page.keyboard.type("wen");
@@ -619,7 +624,13 @@ async function addingAContact(
 
   // They stand where the order puts them, and no reload brings them elsewhere.
   await dev.counts(before + 2);
-  await dev.stand((await contactsOf(north)).records.slice(0, 10).map(({ id }) => id));
+  const all = (await contactsOf(north)).records.map(({ id }) => id);
+  await dev.stand(all.slice(0, 10));
+  // The new one is open beside the table, and the arrows go on from there.
+  const isBeside = (id: string) => dev.page.waitForURL((url) => url.search.endsWith(id));
+  await isBeside(ids[1]!);
+  await dev.page.keyboard.press("ArrowDown");
+  await isBeside(all[all.indexOf(ids[1]!) + 1]!);
 
   // Somebody in the trash is named and does not keep their address.
   await expect(await saveContacts(north, [{ id: ids[0]!, trash: true }]), 200);
@@ -677,10 +688,9 @@ async function addingAContact(
   await dev.says("2 of 4 in Fjord");
   await dev.page.keyboard.press("j");
   await dev.says("3 of 4 in Fjord");
-  await dev.page.goBack();
-  await dev.says("2 of 4 in Fjord");
-  await dev.page.goBack();
-  await beside("Abel Lund").waitFor({ state: "detached" });
+  // One step back is the page of the company, with the same part and the keyboard on the same line.
+  await dev.page.keyboard.press("Escape");
+  await contacts.getByRole("link", { name: "Abel Lund" }).and(dev.page.locator(":focus")).waitFor();
   await dev.open();
 }
 
@@ -855,6 +865,12 @@ export async function browserContacts(database: Postgres, browser: Browser) {
   const inSight = (await dev.page.evaluate(table)).rows.length;
   assert(inSight < 80, `${String(inSight)} rows are drawn`);
   assert(Math.max(0, ...read) <= inSight, `It read ${read.join()} contacts at once`);
+  await wayBack(dev.page, "Contacts");
+  await dev.button(/^Companies/).press("Enter");
+  await dev.page.getByRole("grid", { name: "Companies" }).press("ArrowDown");
+  await dev.page.keyboard.press("ArrowDown");
+  await wayBack(dev.page, "Companies");
+  await dev.open();
 
   // The instance goes back to a copy. The page says so, shows what there is now, and leaves
   // what Cam had typed with Cam.

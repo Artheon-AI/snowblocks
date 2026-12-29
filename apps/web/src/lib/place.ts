@@ -38,8 +38,6 @@ export function recordIn(place: string): { kind: RecordKind; id: string } | unde
   const [, kind, id = ""] = /^record-(contact|company)-(.*)$/s.exec(place) ?? [];
   return kind && uuid.test(id) ? { kind: kind as RecordKind, id } : undefined;
 }
-/** A record that is open over a page: beside it, or in a window in the centre. */
-export type Peek = { place: Place; as: "side" | "center" };
 /** Only the pages that show records can have one over them. */
 export const isUnderRecords = (place: Place) => /^(crm|record)-/.test(place);
 /** The name under which a device keeps how a page shows its records. */
@@ -49,13 +47,9 @@ export const viewOf = (place: Place) =>
     place
   ] ??
   "changes";
-/** What an address or a device says about it, as far as it can be read. */
-export function readPeek(over: Place, place: unknown, as: unknown): Peek | undefined {
-  if (!isUnderRecords(over) || !isPlace(place) || !recordIn(place)) return undefined;
-  return { place, as: as === "center" ? "center" : "side" };
-}
-export const isSamePeek = (one: Peek | undefined, other: Peek | undefined) =>
-  one?.place === other?.place && one?.as === other?.as;
+/** The record that is open beside a page, as far as what an address or a device says can be read. */
+export const readPeek = (over: Place, place: unknown): Place | undefined =>
+  isUnderRecords(over) && isPlace(place) && recordIn(place) ? place : undefined;
 /** One change or one run of the CRM. Without an ID it is everything that changed there. */
 export const changesPlace = (id: string): Place => (id ? `crm-changes-${id}` : "crm-changes");
 export function changesIn(place: string) {

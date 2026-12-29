@@ -7,18 +7,22 @@ import type { RecordKind } from "@/lib/place";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { FieldType, Query } from "@/sync/records/types";
 import { useOf } from "@/sync/records/use-records";
-import type { OpenIn } from "./table/layout";
+import type { Way } from "./way-back";
 
-/**
- * How a record is opened: in a tab of its own, or from a list that they can go on through. Without
- * `as` it opens the way they chose for the page that they are on.
- */
-export type Opening = {
+/** How a record is opened. */
+type Opened = {
+  /** The list that they can go on through. */
+  from?: Query | Way | undefined;
+  /** They go on to it from the one that is open, and the way back leads to where that began. */
+  isNext?: boolean | undefined;
+};
+export type Opening = Opened & {
+  /** In a tab of its own. */
   separate?: boolean | undefined;
-  from?: Query | undefined;
-  as?: OpenIn | undefined;
-  /** They only pass by with the keys, so the way back does not lead through the one before. */
-  isPassed?: boolean | undefined;
+};
+export type OpeningBeside = Opened & {
+  /** Once more on the same record closes it. */
+  isToggle?: boolean | undefined;
 };
 type Source = {
   records: RecordsOfPage;
@@ -30,8 +34,10 @@ type Source = {
   me: string;
   /** The members by their account. Nothing until they are known. */
   members: Map<string, Member> | undefined;
-  /** Open a record, or go to the page of a change or a run. The page with all changes has no ID. */
+  /** Open the page of a record, of a change or of a run. The page with all changes has no ID. */
   open: (kind: RecordKind | "changes", id: string, how?: Opening) => void;
+  /** Show a record beside the page, or on a phone in a sheet over it. */
+  beside: (kind: RecordKind, id: string, how?: OpeningBeside) => void;
 };
 const RecordsSource = createContext<Source | null>(null);
 
@@ -42,8 +48,9 @@ export function RecordsProvider({
   canErase = false,
   people,
   open,
+  beside,
   children,
-}: Pick<Source, "canEdit" | "open"> &
+}: Pick<Source, "canEdit" | "open" | "beside"> &
   Partial<Pick<Source, "canErase">> & {
     /** Missing until this membership has its records. Then nothing in here may show any. */
     records: RecordsOfPage | undefined;
@@ -57,8 +64,8 @@ export function RecordsProvider({
   );
   const me = people.actor.account_id;
   const source = useMemo(
-    () => (records ? { records, canEdit, canErase, me, members, open } : null),
-    [records, canEdit, canErase, me, members, open],
+    () => (records ? { records, canEdit, canErase, me, members, open, beside } : null),
+    [records, canEdit, canErase, me, members, open, beside],
   );
   return <RecordsSource value={source}>{children}</RecordsSource>;
 }

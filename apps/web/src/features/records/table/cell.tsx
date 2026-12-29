@@ -1,5 +1,6 @@
-import { PanelRight } from "lucide-react";
 import { memo, useEffect, useRef } from "react";
+
+import { BesideButton } from "@/features/records/beside-button";
 
 import { Editor } from "@/features/records/editor";
 import { isLeft, type Leaving } from "@/features/records/leaving";
@@ -21,6 +22,9 @@ import { saysSo } from "./look";
 /** What can be pressed in a question or a note below a cell. The keyboard gets there with Tab. */
 export const inNote = "[data-note] :is(a, button)";
 
+/** How a press opens a record: in a tab of its own, or beside the table and closed again there. */
+export type How = { separate?: boolean; isBeside?: boolean };
+
 /** One value of one record. It is drawn again only when it says something else. */
 export const TableCell = memo(function TableCell({
   kind,
@@ -35,6 +39,7 @@ export const TableCell = memo(function TableCell({
   typed,
   look,
   isFound,
+  isOpened,
   press,
   select,
   edit,
@@ -56,8 +61,10 @@ export const TableCell = memo(function TableCell({
   look: string;
   /** The search stands at this one. */
   isFound: boolean;
+  /** It is the name of the record that is open beside the table. */
+  isOpened: boolean;
   /** Opens the record, in a tab of its own with ⌘ or Ctrl, or beside the table. */
-  press: (id: string, how: { separate?: boolean; isBeside?: boolean }) => void;
+  press: (id: string, how: How) => void;
   select: (id: string, column: string) => void;
   edit: () => void;
   leave: (to: Leaving) => void;
@@ -177,7 +184,7 @@ export const TableCell = memo(function TableCell({
           )}
         >
           {column === "name" ? (
-            <Name {...{ kind, id, records, press }} name={shown} />
+            <Name {...{ kind, id, records, press, isOpened }} name={shown} />
           ) : (
             <Value is={is} text={shown} opens="press" />
           )}
@@ -235,12 +242,14 @@ function Name({
   name,
   press,
   records,
+  isOpened,
 }: {
   kind: string;
   id: string;
   name: string;
-  press: (id: string, how: { separate?: boolean; isBeside?: boolean }) => void;
+  press: (id: string, how: How) => void;
   records: RecordsOfPage;
+  isOpened: boolean;
 }) {
   const called = useOf(records, id, () => records.called(id));
   const gone = useOf(records, id, () => goneFrom(records, id));
@@ -261,18 +270,19 @@ function Name({
       >
         {name || called}
       </button>
-      {gone && <span className="shrink-0 font-normal text-text-2">In the trash</span>}
-      <button
-        type="button"
-        tabIndex={-1}
-        data-no-focus
-        aria-label={`Open ${name || (called ?? "")} beside the table`}
-        title="Open beside the table  Space"
-        onClick={() => press(id, { isBeside: true })}
-        className="ml-auto grid size-(--ctl-xs) shrink-0 cursor-pointer place-items-center rounded-md text-icon opacity-0 group-hover/row:opacity-100 hover:bg-(--wash-on) hover:text-foreground pointer-coarse:opacity-100"
-      >
-        <PanelRight aria-hidden className="size-3.5" />
-      </button>
+      {gone ? (
+        <span className="shrink-0 font-normal text-text-2">In the trash</span>
+      ) : (
+        <BesideButton
+          name={name || (called ?? "")}
+          isOpen={isOpened}
+          press={() => press(id, { isBeside: true })}
+          className={cn(
+            "ml-auto",
+            !isOpened && "opacity-0 group-hover/row:opacity-100 pointer-coarse:opacity-100",
+          )}
+        />
+      )}
     </>
   );
 }

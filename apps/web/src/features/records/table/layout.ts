@@ -6,12 +6,8 @@ export type Shown = { name: string; width: number };
 export type Sort = NonNullable<Query["sort"]>[number];
 /** So many fields a list can be sorted by. */
 export const MOST_SORTS = 10;
-/** How a record opens: beside the page, in a window in the centre, or as a page of its own. */
-export type OpenIn = "side" | "center" | "page";
 /** What somebody made of a table. What they left as it was is missing. */
 export type TableLayout = {
-  /** How a press on a record opens it. Beside the page until they choose something else. */
-  opens?: OpenIn | undefined;
   /** The first one is the name. */
   columns?: Shown[] | undefined;
   /** By name until they choose something else, and in no special order once it is empty. */
@@ -30,7 +26,7 @@ export function readLayouts(saved: unknown): Record<string, TableLayout> {
   return Object.fromEntries(all.map(([kind, one]) => [kind, readLayout(one)]));
 }
 function readLayout(saved: TableLayout | null): TableLayout {
-  const { columns, sort, opens } = saved ?? {};
+  const { columns, sort } = saved ?? {};
   // A device can still have the one field of before.
   const by = [sort ?? []]
     .flat()
@@ -49,7 +45,6 @@ function readLayout(saved: TableLayout | null): TableLayout {
     ...(known.length && {
       columns: known.map(({ name, width }) => ({ name, width: fittingWidth(width) })),
     }),
-    ...((opens === "center" || opens === "page") && { opens }),
     ...((by.length || Array.isArray(sort)) && { sort: by }),
   };
 }

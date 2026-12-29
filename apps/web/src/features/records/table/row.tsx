@@ -82,6 +82,7 @@ export function Row({
             label={records.column({ kind, column: name })!.label}
             place={at + (ticks ? 2 : 1)}
             isFirst={at === 0}
+            isOpened={at === 0 && isOpened}
             isActive={isSelected && hasKeyboard}
             isFound={!!look && found?.id === id && found.column === name && isSelected}
             isEdited={isSelected && selected.isEdited}

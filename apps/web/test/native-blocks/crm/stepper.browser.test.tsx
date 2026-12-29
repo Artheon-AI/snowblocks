@@ -50,7 +50,7 @@ it("finds a record again that moved far down, and looks for none that left the l
   await render(
     <InCrm records={records}>
       <Stepper
-        {...{ kind: "contact", id: "id-1", as: "page" }}
+        {...{ kind: "contact", id: "id-1" }}
         trail={{ query: { kind: "contact" }, isOpener: true }}
       />
     </InCrm>,

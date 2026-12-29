@@ -206,14 +206,13 @@ export function sayShort(amount: string, currency?: string) {
   return `${signOf(currency)}${grouped(String(parts / 10n))}${rest ? `.${String(rest)}` : ""}${unit}`;
 }
 
+const monthsOf = (months: number) => `${String(months)} ${months === 1 ? "month" : "months"}`;
 /** The whole value in words: `€600 a month for 12 months, €1,500 one-off`. */
 export const sayMoney = ({ once, monthly, months = 0, currency }: Money) =>
   [
     ...(monthly === undefined
       ? []
-      : [
-          `${sayAmount(monthly, currency)} a month for ${String(months)} ${months === 1 ? "month" : "months"}`,
-        ]),
+      : [`${sayAmount(monthly, currency)} a month for ${monthsOf(months)}`]),
     ...(once === undefined ? [] : [`${sayAmount(once, currency)} one-off`]),
   ].join(", ");
 
@@ -222,5 +221,5 @@ export const typeMoney = ({ once, monthly, months = 0, currency }: Money) =>
   signOf(currency) +
   [
     ...(once === undefined ? [] : [grouped(once)]),
-    ...(monthly === undefined ? [] : [`${grouped(monthly)}/month for ${String(months)} months`]),
+    ...(monthly === undefined ? [] : [`${grouped(monthly)}/month for ${monthsOf(months)}`]),
   ].join(" + ");

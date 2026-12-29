@@ -11,6 +11,7 @@ import {
 
 import { useTell } from "@/features/records/messages";
 import { invalid } from "@/features/records/notice";
+import { textOf } from "@/sync/records/columns";
 import { emptyLine, type Line, type Sent } from "@/sync/records/lines";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { AddedKind } from "./kinds";
@@ -121,7 +122,11 @@ export function KeepsLines({
       if (problem?.reason === "taken")
         return fail("Already here.", { has: problem.has ?? undefined });
       if (problem?.field === "name") return fail("This name is too long.");
-      fail(field ? invalid(field) : "This was not accepted. Check your access and try again.");
+      fail(
+        field
+          ? invalid(field, textOf(problem?.want))
+          : "This was not accepted. Check your access and try again.",
+      );
     }
     return { change, save, drop };
   }, [records]);

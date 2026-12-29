@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { invalid } from "@/features/records/notice";
 import { useSource } from "@/features/records/source";
 import type { RecordKind } from "@/lib/place";
+import { textOf } from "@/sync/records/columns";
 import type { Adding, FieldType, SimilarTo } from "@/sync/records/types";
 import { useFields } from "@/sync/records/use-records";
 import { useOpenForm, useTypedForm } from "@/sync/unsaved";
@@ -120,7 +121,7 @@ export function AddRecord({
       return setWrong({ all: "This was not accepted. Check your access and try again." });
     // The first line can be the address.
     const isFirst = !!draft.who.trim() && problem?.want === (read?.email ?? read?.website);
-    refuse(isFirst ? "who" : line, invalid(field));
+    refuse(isFirst ? "who" : line, invalid(field, textOf(problem?.want)));
   }
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();

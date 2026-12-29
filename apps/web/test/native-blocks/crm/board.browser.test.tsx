@@ -153,9 +153,11 @@ it("shows what somebody else does, and says when it could not", async () => {
     .toBeVisible();
   // What was there stays until there is an answer.
   expect(cards()).toEqual({ New: ["Lind"], Talks: ["Holm"] });
-  p.offline(false);
+  // It asks again by itself as well, so the button goes as soon as there is an answer.
   await page.getByRole("button", { name: "Retry" }).click();
-  await expect.poll(cards).toEqual({ New: ["Holm", "Lind"], Talks: [] });
+  p.offline(false);
+  await expect.poll(cards, { timeout: 15_000 }).toEqual({ New: ["Holm", "Lind"], Talks: [] });
+  await expect.element(page.getByText("Could not update this board")).not.toBeInTheDocument();
   await p.other(others);
   await expect.poll(cards, { timeout: 5000 }).toEqual({ New: ["Lind"], Talks: [] });
 });

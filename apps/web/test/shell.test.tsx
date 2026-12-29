@@ -35,145 +35,146 @@ const sales = {
   personal: false,
 };
 
-let signedIn: boolean;
-/** Whose browser it is. */
-let person: typeof alex;
-/** Whether the instance never had a workspace, as far as it said. */
-let fresh: boolean;
-let role: string;
-let email: string;
-let blocks: object[];
-let members: object[];
-/** What the instance says to someone who logs out, if it answers. */
-let revoke: (() => Promise<Response>) | undefined;
-/** What the instance answers to another name for the workspace. */
-let renamed: () => Promise<Response>;
-/** The name in the list of workspaces, and what holds up the list of blocks. */
-let directoryName: string;
-let listing: Promise<unknown> | undefined;
-let invitations: { [key: string]: unknown }[];
-let agents: { [key: string]: unknown }[];
-let joinAddress: string;
-let asked: string[];
-/** Holds every answer back until it settles. */
-let slow: Promise<void> | undefined;
-/** Workspaces that the instance no longer opens. */
-let ended: string[];
-/** Whether the instance cannot say now which workspaces someone has. */
-let down: boolean;
-/** Whether they have no workspace any more. */
-let gone: boolean;
-/** The answers to these get lost, after the instance did what they ask. */
-let lost: string[];
-/** Answers to those who wait for changes. Without one they go on waiting. */
-let news: (Promise<Response> | Response)[];
-
 function reply(body: unknown, status = 200) {
   const text = status === 204 ? null : JSON.stringify(body);
   return new Response(text, { status, headers: { "content-type": "application/json" } });
 }
-const instance: typeof fetch = async (input) => {
-  const request = new Request(input);
-  const { pathname: path } = new URL(request.url);
-  asked.push(path);
-  // Changes that nobody made are not worth waiting for.
-  if (!path.endsWith("/blocks/changes")) await slow;
-  if (lost.some((end) => path.endsWith(end))) throw new TypeError("Failed to fetch");
-  if (path === "/api/health") return reply({ status: "ok" });
-  if (path === "/api/readiness")
-    return reply({
-      status: signedIn ? (fresh ? "resume_setup" : "signed_in") : "claimed",
-      instance_id,
-      ...(signedIn && person),
-    });
-  if (path === "/api/sessions")
-    return reply([{ id: "here", device: "Chrome", current: true, created_at: null }]);
-  if (path === "/api/agents") return reply(agents);
-  if (path === "/api/account") return reply({ ...person, email, events: [] });
-  if (path === "/api/account/name") {
-    const { from, name } = (await request.json()) as { from: string; name: string };
-    if (from !== person.name) return reply({ error: "name_changed" }, 409);
-    if (!name) return reply({ error: "invalid_name" }, 422);
-    person = { ...person, name };
-    return reply(null, 204);
-  }
-  if (path === "/api/account/email") {
-    const body = (await request.json()) as { from: string; email: string };
-    if (body.from !== email) return reply({ error: "access_changed" }, 409);
-    email = body.email;
-    return reply(null, 204);
-  }
-  if (path === "/api/sign-in") {
-    signedIn = true;
-    return reply(null, 204);
-  }
-  if (path === "/api/sessions/revoke") {
-    if (revoke) return revoke();
-    signedIn = false;
-    return reply(null, 204);
-  }
-  // Nothing changes while anyone waits for news.
-  if (path.endsWith("/blocks/changes")) return news.shift() ?? new Promise(() => {});
-  const mine = { ...north, role, name: directoryName };
-  if (path === "/api/workspaces" && down) return reply({ error: "unavailable" }, 503);
-  if (path === "/api/workspaces")
-    return reply({ person, can_create: fresh, workspaces: gone ? [] : [mine, south] });
-  for (const workspace of [mine, south]) {
-    const at = `/api/workspaces/${workspace.workspace_id}`;
-    if (path === `${at}/open` && !ended.includes(workspace.name)) return reply(workspace);
-    if (path === `${at}/blocks`) {
-      const list = {
-        ...{ position: 1, mark: "first", restored: false, blocks },
-        layout: { version: 0, entries: [], off: [], changed: {} },
-        workspace: { name: workspace.name, version: 0 },
-      };
-      await listing;
-      return reply(list);
-    }
-    if (path === `${at}/rename`) return renamed();
-    if (path === `${at}/crm/settings`) return reply({ creates_companies: true });
-    if (path === `${at}/members`)
-      return reply(members.map((member) => ({ assignable_roles: [], ...member })));
-    if (path === `${at}/invitations`)
-      return reply({
-        ...{ join_address: joinAddress, roles: ["admin", "editor", "viewer"], replaced: [] },
-        invitations,
-      });
-    if (path === `${at}/invitations/create`) {
-      const made = {
-        ...{ invitation_id: crypto.randomUUID(), role: "editor", invited_by: person },
-        ...{ created_at: "2026-01-01T10:00:00Z", expires_at: "2026-01-08T10:00:00Z" },
-        ...{ state: "pending", accepted_by: null, manageable: true },
-      };
-      invitations = [made, ...invitations];
-      return reply(made);
-    }
-  }
-  return reply({ error: "forbidden" }, 403);
-};
 
-beforeEach(() => {
+/** An instance that answers the app as a test sets it. It has two workspaces, North and South. */
+class Instance {
   signedIn = true;
+  /** Whose browser it is. */
   person = alex;
+  /** Whether the instance never had a workspace, as far as it said. */
   fresh = false;
   role = "owner";
   email = "alex@example.test";
-  blocks = [];
-  members = [{ membership_id: north.membership_id, username: "alex", name: "alex", role: "owner" }];
-  revoke = undefined;
-  renamed = () => Promise.reject(new TypeError("Failed to fetch"));
+  blocks: object[] = [];
+  members: object[] = [
+    { membership_id: north.membership_id, username: "alex", name: "alex", role: "owner" },
+  ];
+  /** What the instance says to someone who logs out, if it answers. */
+  revoke: (() => Promise<Response>) | undefined;
+  /** What the instance answers to another name for the workspace. */
+  renamed: () => Promise<Response> = () => Promise.reject(new TypeError("Failed to fetch"));
+  /** The name in the list of workspaces, and what holds up the list of blocks. */
   directoryName = "North";
-  listing = undefined;
-  invitations = [];
-  agents = [];
+  listing: Promise<unknown> | undefined;
+  invitations: { [key: string]: unknown }[] = [];
+  agents: { [key: string]: unknown }[] = [];
   joinAddress = "https://north.example.test/join";
-  asked = [];
-  slow = undefined;
-  ended = [];
+  asked: string[] = [];
+  /** Holds every answer back until it settles. */
+  slow: Promise<void> | undefined;
+  /** Workspaces that the instance no longer opens. */
+  ended: string[] = [];
+  /** Whether the instance cannot say now which workspaces someone has. */
   down = false;
+  /** Whether they have no workspace any more. */
   gone = false;
-  lost = [];
-  news = [];
+  /** The answers to these get lost, after the instance did what they ask. */
+  lost: string[] = [];
+  /** Answers to those who wait for changes. Without one they go on waiting. */
+  news: (Promise<Response> | Response)[] = [];
+
+  readonly fetch: typeof fetch = async (input) => {
+    const request = new Request(input);
+    const { pathname: path } = new URL(request.url);
+    this.asked.push(path);
+    // Changes that nobody made are not worth waiting for.
+    if (!path.endsWith("/blocks/changes")) await this.slow;
+    if (this.lost.some((end) => path.endsWith(end))) throw new TypeError("Failed to fetch");
+    if (path === "/api/health") return reply({ status: "ok" });
+    if (path === "/api/readiness")
+      return reply({
+        status: this.signedIn ? (this.fresh ? "resume_setup" : "signed_in") : "claimed",
+        instance_id,
+        ...(this.signedIn && this.person),
+      });
+    if (path === "/api/sessions")
+      return reply([{ id: "here", device: "Chrome", current: true, created_at: null }]);
+    if (path === "/api/agents") return reply(this.agents);
+    if (path === "/api/account") return reply({ ...this.person, email: this.email, events: [] });
+    if (path === "/api/account/name") {
+      const { from, name } = (await request.json()) as { from: string; name: string };
+      if (from !== this.person.name) return reply({ error: "name_changed" }, 409);
+      if (!name) return reply({ error: "invalid_name" }, 422);
+      this.person = { ...this.person, name };
+      return reply(null, 204);
+    }
+    if (path === "/api/account/email") {
+      const body = (await request.json()) as { from: string; email: string };
+      if (body.from !== this.email) return reply({ error: "access_changed" }, 409);
+      this.email = body.email;
+      return reply(null, 204);
+    }
+    if (path === "/api/sign-in") {
+      this.signedIn = true;
+      return reply(null, 204);
+    }
+    if (path === "/api/sessions/revoke") {
+      if (this.revoke) return this.revoke();
+      this.signedIn = false;
+      return reply(null, 204);
+    }
+    // Nothing changes while anyone waits for news.
+    if (path.endsWith("/blocks/changes")) return this.news.shift() ?? new Promise(() => {});
+    const mine = { ...north, role: this.role, name: this.directoryName };
+    if (path === "/api/workspaces" && this.down) return reply({ error: "unavailable" }, 503);
+    if (path === "/api/workspaces")
+      return reply({
+        person: this.person,
+        can_create: this.fresh,
+        workspaces: this.gone ? [] : [mine, south],
+      });
+    for (const workspace of [mine, south]) {
+      const at = `/api/workspaces/${workspace.workspace_id}`;
+      if (path === `${at}/open` && !this.ended.includes(workspace.name)) return reply(workspace);
+      if (path === `${at}/blocks`) {
+        const list = {
+          ...{ position: 1, mark: "first", restored: false, blocks: this.blocks },
+          layout: { version: 0, entries: [], off: [], changed: {} },
+          workspace: { name: workspace.name, version: 0 },
+        };
+        await this.listing;
+        return reply(list);
+      }
+      if (path === `${at}/rename`) return this.renamed();
+      if (path === `${at}/crm/settings`) return reply({ creates_companies: true });
+      if (path === `${at}/members`)
+        return reply(this.members.map((member) => ({ assignable_roles: [], ...member })));
+      if (path === `${at}/invitations`)
+        return reply({
+          ...{ join_address: this.joinAddress, roles: ["admin", "editor", "viewer"], replaced: [] },
+          invitations: this.invitations,
+        });
+      if (path === `${at}/invitations/create`) {
+        const made = {
+          ...{ invitation_id: crypto.randomUUID(), role: "editor", invited_by: this.person },
+          ...{ created_at: "2026-01-01T10:00:00Z", expires_at: "2026-01-08T10:00:00Z" },
+          ...{ state: "pending", accepted_by: null, manageable: true },
+        };
+        this.invitations = [made, ...this.invitations];
+        return reply(made);
+      }
+    }
+    return reply({ error: "forbidden" }, 403);
+  };
+
+  /** Hold every answer back from here on. The function it returns lets them go. */
+  hold() {
+    let release = () => {};
+    this.slow = new Promise((resolve) => (release = resolve));
+    return () => {
+      this.slow = undefined;
+      release();
+    };
+  }
+}
+
+let instance: Instance;
+beforeEach(() => {
+  instance = new Instance();
   Object.defineProperty(navigator, "locks", {
     configurable: true,
     value: { request: (_: string, __: object, run: (lock: object) => unknown) => run({}) },
@@ -190,7 +191,7 @@ function open(
   page = "",
   initialPath = `/instances/${instance_id}/workspaces/${north.workspace_id}${page && `?page=${page}`}`,
 ) {
-  const apiClient = createSnowblocksClient(address, { fetch: instance });
+  const apiClient = createSnowblocksClient(address, { fetch: instance.fetch });
   render(<SnowblocksApp {...{ apiClient, initialPath }} apiBaseUrl={address} />);
   return userEvent.setup();
 }
@@ -223,7 +224,7 @@ it("opens Help with one click, with its own pages and no workspace switcher", as
 });
 
 it("keeps Get started in the rail on every page until setup is skipped, and brings it back", async () => {
-  blocks = [sales];
+  instance.blocks = [sales];
   const user = open("start");
   await title("Get started");
   for (const place of ["Home", "Help", /^Sales, opens/]) {
@@ -259,20 +260,20 @@ it("keeps Get started in the rail on every page until setup is skipped, and brin
 });
 
 it("offers to finish once every step is done, and stays until then", async () => {
-  blocks = [sales];
-  members = [
-    ...members,
+  instance.blocks = [sales];
+  instance.members = [
+    ...instance.members,
     { membership_id: south.membership_id, username: "bea", name: "Bea", role: "editor" },
   ];
   // It hears that something about this person changed, and looks what it is.
   let hear!: (response: Response) => void;
-  news = [new Promise<Response>((resolve) => (hear = resolve))];
+  instance.news = [new Promise<Response>((resolve) => (hear = resolve))];
   const user = open("start");
   await screen.findByRole("heading", { name: "Connect your agent, to do" });
   await user.click(await button("Connect"));
   await screen.findByText(/claude mcp login snowblocks/);
   await button("Skip setup");
-  agents = [
+  instance.agents = [
     {
       ...{ id: "a1", name: "Claude Code", goes_to: null, current: false },
       ...{ created_at: "2026-12-03T09:00:00.000Z", used_at: "2026-12-03T09:00:00.000Z" },
@@ -300,9 +301,9 @@ it("offers Get started to an Owner with something left to do, and to nobody else
   cleanup();
   localStorage.clear();
   // Everything is done, on a browser that never offered it.
-  blocks = [sales];
-  members = [
-    ...members,
+  instance.blocks = [sales];
+  instance.members = [
+    ...instance.members,
     { membership_id: south.membership_id, username: "bea", name: "Bea", role: "editor" },
   ];
   open();
@@ -311,8 +312,8 @@ it("offers Get started to an Owner with something left to do, and to nobody else
   expect(tile()).toBeNull();
   cleanup();
   localStorage.clear();
-  blocks = [];
-  role = "admin";
+  instance.blocks = [];
+  instance.role = "admin";
   const user = open("help");
   await user.click(await button("Show Get started"));
   await user.click(await button("Home"));
@@ -320,7 +321,7 @@ it("offers Get started to an Owner with something left to do, and to nobody else
   expect(tile()).toBeTruthy();
   cleanup();
   localStorage.clear();
-  role = "editor";
+  instance.role = "editor";
   open("help");
   await title("Getting around");
   await settled();
@@ -346,18 +347,18 @@ it("logs out at the end of the account menu, and says so when nobody answers", a
   await user.click(await button("alex, account menu"));
   await item("Log out");
   expect(screen.getAllByRole("menuitem").at(-1)?.textContent).toBe("Log out");
-  revoke = () => Promise.reject(new TypeError("Failed to fetch"));
+  instance.revoke = () => Promise.reject(new TypeError("Failed to fetch"));
   await user.click(await item("Log out"));
   expect((await screen.findByRole("alert")).textContent).toMatch(/Could not confirm/);
-  revoke = undefined;
+  instance.revoke = undefined;
   await user.click(await item("Log out"));
   await title("Sign in");
-  expect(asked.filter((path) => path === "/api/sessions/revoke")).toHaveLength(2);
+  expect(instance.asked.filter((path) => path === "/api/sessions/revoke")).toHaveLength(2);
 });
 
 it("does not log out twice, and says it failed on the page when the menu was closed", async () => {
   let fail = () => {};
-  revoke = () =>
+  instance.revoke = () =>
     new Promise((_, reject) => {
       fail = () => reject(new TypeError("Failed to fetch"));
     });
@@ -367,7 +368,7 @@ it("does not log out twice, and says it failed on the page when the menu was clo
   await user.click(await item("Logging out…"));
   await user.keyboard("{Escape}");
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-  expect(asked.filter((path) => path === "/api/sessions/revoke")).toHaveLength(1);
+  expect(instance.asked.filter((path) => path === "/api/sessions/revoke")).toHaveLength(1);
   fail();
   await screen.findByText(/Could not confirm that you are logged out/);
   await user.click(await button("Dismiss"));
@@ -377,7 +378,7 @@ it("does not log out twice, and says it failed on the page when the menu was clo
 it("says on a phone that logging out failed after the menu was closed, in any workspace", async () => {
   wide(390);
   let fail = () => {};
-  revoke = () =>
+  instance.revoke = () =>
     new Promise((_, reject) => {
       fail = () => reject(new TypeError("Failed to fetch"));
     });
@@ -392,14 +393,14 @@ it("says on a phone that logging out failed after the menu was closed, in any wo
   await button("South, Switch workspace");
   fail();
   await screen.findByText(/Could not confirm that you are logged out/);
-  revoke = undefined;
+  instance.revoke = undefined;
   await user.click(await button("Log out"));
   await title("Sign in");
 });
 
 it("has everything in one menu on a phone, with Help and the account below the blocks", async () => {
   wide(390);
-  blocks = Array.from({ length: 12 }, (_, i) => ({
+  instance.blocks = Array.from({ length: 12 }, (_, i) => ({
     ...sales,
     block_id: sales.block_id.slice(0, -2) + String(10 + i),
     name: `App ${String(i)}`,
@@ -413,7 +414,7 @@ it("has everything in one menu on a phone, with Help and the account below the b
     "Get started",
     "Home",
     "CRM",
-    ...blocks.map((_, i) => `App ${String(i)}, opens sales.example outside Snowblocks`),
+    ...instance.blocks.map((_, i) => `App ${String(i)}, opens sales.example outside Snowblocks`),
     ...["Add a block", "Help", "Settings", "alex, account menu"],
   ]);
   // Nothing in it opens a new tab.
@@ -457,8 +458,8 @@ it("lets everyone add, edit and remove what is only theirs", async () => {
     name: "Mail",
     personal: true,
   };
-  blocks = [sales, mail];
-  role = "viewer";
+  instance.blocks = [sales, mail];
+  instance.role = "viewer";
   const user = open();
   const tile = await button("Mail, opens sales.example outside Snowblocks, personal");
   const menuOf = async (target: Element) => {
@@ -503,8 +504,8 @@ it("lets the Owner and Admins share a block of theirs, unless everyone has the s
   });
   const mail = of("04", { name: "Mail", destination: "https://mail.example/" });
   const own = of("05", { name: "My copy" });
-  blocks = [{ ...sales, app: "gmail" }, mail, own];
-  role = "admin";
+  instance.blocks = [{ ...sales, app: "gmail" }, mail, own];
+  instance.role = "admin";
   const user = open();
   const choices = async (name: string) => {
     const target = await button(name);
@@ -538,7 +539,7 @@ it("lets the Owner and Admins share a block of theirs, unless everyone has the s
 });
 
 it("asks the Owner and Admins who gets a new block, and suggests everyone", async () => {
-  role = "admin";
+  instance.role = "admin";
   const user = open();
   await user.click(await button("Add a block"));
   const dialog = within(await screen.findByRole("dialog", { name: "Add a block" }));
@@ -574,8 +575,8 @@ it("lists the blocks of the workspace in Settings, and nobody's own", async () =
     name: "Mail",
     personal: true,
   };
-  blocks = [sales, mail];
-  role = "admin";
+  instance.blocks = [sales, mail];
+  instance.role = "admin";
   const settings = await inSettings(open(), "Workspace", "Blocks");
   const rows = within(settings.getByRole("list", { name: "Blocks" })).getAllByRole("listitem");
   expect(rows.map((row) => row.textContent)).toEqual(["SSaleshttps://sales.example/"]);
@@ -584,19 +585,19 @@ it("lists the blocks of the workspace in Settings, and nobody's own", async () =
 });
 
 it("says in Settings that the blocks could not be loaded, and loads them again", async () => {
-  blocks = [sales];
-  lost = ["/blocks"];
+  instance.blocks = [sales];
+  instance.lost = ["/blocks"];
   const user = open();
   const settings = await inSettings(user, "Workspace", "Blocks");
   await settings.findByText("Could not load the blocks.");
   expect(settings.queryByText(/no blocks yet/)).toBeNull();
-  lost = [];
+  instance.lost = [];
   await user.click(settings.getByRole("button", { name: "Retry" }));
   await settings.findByText("Sales");
 });
 
 it("keeps the blocks in Settings from Editors and Viewers", async () => {
-  for (role of ["editor", "viewer"]) {
+  for (instance.role of ["editor", "viewer"]) {
     const settings = await inSettings(open(), "Workspace");
     await settings.findByRole("heading", { name: "Workspace details" });
     expect(settings.queryByRole("button", { name: "Blocks" })).toBeNull();
@@ -605,7 +606,7 @@ it("keeps the blocks in Settings from Editors and Viewers", async () => {
 });
 
 it("does not count an app that someone added for themselves as the workspace's first", async () => {
-  blocks = [{ ...sales, personal: true }];
+  instance.blocks = [{ ...sales, personal: true }];
   open("start");
   await title("Add the apps you use, to do");
 });
@@ -631,7 +632,7 @@ it("opens Help from the phone menu with its own list of pages", async () => {
 });
 
 it("keeps the tabs of a window that gets narrow behind one icon", async () => {
-  blocks = [sales];
+  instance.blocks = [sales];
   const user = open();
   await user.click(await button(/^Sales, opens/));
   await user.click(await button("New tab"));
@@ -676,14 +677,14 @@ it("keeps the tabs of a window that gets narrow behind one icon", async () => {
 });
 
 it("leaves moving a block to the rail", async () => {
-  blocks = [sales];
+  instance.blocks = [sales];
   open(`block-${sales.block_id}`);
   await button("Edit");
   expect(screen.queryByRole("button", { name: "Move" })).toBeNull();
 });
 
 it("goes on in search with the arrow keys after a click elsewhere in the window", async () => {
-  blocks = [sales];
+  instance.blocks = [sales];
   const user = open();
   await button(/^Sales, opens/);
   await user.click(await button("Search North"));
@@ -734,7 +735,7 @@ it("invites in one window that turns into the link, and says once how long it wo
 });
 
 it("tells whoever invites, and nobody else, that only this machine can open the link", async () => {
-  joinAddress = `${address}/join`;
+  instance.joinAddress = `${address}/join`;
   const user = open("start");
   await user.click(await button("Invite a teammate"));
   const dialog = await inviting();
@@ -755,7 +756,7 @@ it("makes a link to the address that the instance has by then", async () => {
   const dialog = await inviting();
   const create = await dialog.findByRole("button", { name: "Create link" });
   // Someone sets a domain while this window is open.
-  joinAddress = "https://sales.example.test/join";
+  instance.joinAddress = "https://sales.example.test/join";
   await user.click(create);
   const link = await dialog.findByRole<HTMLInputElement>("textbox", { name: "Link for an Editor" });
   expect(link.value).toMatch(/^https:\/\/sales\.example\.test\/join#/);
@@ -767,8 +768,12 @@ it("says that someone joined in the window that still shows their link", async (
   const dialog = await inviting();
   await user.click(await dialog.findByRole("button", { name: "Create link" }));
   await dialog.findByRole("textbox");
-  invitations = [
-    { ...invitations[0]!, state: "accepted", accepted_by: { username: "erin", name: "Erin" } },
+  instance.invitations = [
+    {
+      ...instance.invitations[0]!,
+      state: "accepted",
+      accepted_by: { username: "erin", name: "Erin" },
+    },
   ];
   window.dispatchEvent(new Event("visibilitychange"));
   await dialog.findByText("Accepted by Erin");
@@ -778,7 +783,7 @@ it("says that someone joined in the window that still shows their link", async (
 
 it("shows a new name everywhere before the instance answers, and says so until it does", async () => {
   let answer: ((response: Response) => void) | undefined;
-  renamed = () => new Promise((resolve) => (answer = resolve));
+  instance.renamed = () => new Promise((resolve) => (answer = resolve));
   const user = open();
   await button("North, Switch workspace");
   await user.click(await button("Settings"));
@@ -816,15 +821,15 @@ it("shows a new name everywhere before the instance answers, and says so until i
 
 it("never goes back to the earlier name when the list of blocks comes late", async () => {
   let release = () => {};
-  listing = new Promise<void>((resolve) => (release = resolve));
+  instance.listing = new Promise<void>((resolve) => (release = resolve));
   open();
   // The workspace waits a second for its list, and then opens without it.
   await screen.findByRole("button", { name: "North, Switch workspace" });
   // The list was read before someone renamed it, and the list of workspaces after.
-  directoryName = "Harbour";
-  const before = asked.length;
+  instance.directoryName = "Harbour";
+  const before = instance.asked.length;
   for (const event of ["visibilitychange", "focus"]) window.dispatchEvent(new Event(event));
-  await waitFor(() => expect(asked.slice(before)).toContain("/api/workspaces"));
+  await waitFor(() => expect(instance.asked.slice(before)).toContain("/api/workspaces"));
   await settled();
   expect(screen.queryByRole("button", { name: "Harbour, Switch workspace" })).toBeNull();
   release();
@@ -839,7 +844,7 @@ it("lets only the Owner and Admins rename the workspace", async () => {
     ["editor", false],
     ["viewer", false],
   ] as const) {
-    role = who;
+    instance.role = who;
     const user = open();
     await button("North, Switch workspace");
     await user.click(await button("Settings"));
@@ -852,8 +857,8 @@ it("lets only the Owner and Admins rename the workspace", async () => {
 });
 
 it("shows everyone the settings and the members, and only the Owner and Admins can change them", async () => {
-  members = [
-    ...members,
+  instance.members = [
+    ...instance.members,
     { membership_id: "b", username: "bo", name: "Bo", email: "bo@example.test", role: "viewer" },
   ];
   for (const [who, manages] of [
@@ -862,7 +867,7 @@ it("shows everyone the settings and the members, and only the Owner and Admins c
     ["editor", false],
     ["viewer", false],
   ] as const) {
-    role = who;
+    instance.role = who;
     const user = open();
     const settings = await inSettings(user, "Workspace");
     await settings.findByText("bo@example.test");
@@ -880,15 +885,6 @@ it("shows everyone the settings and the members, and only the Owner and Admins c
   }
 });
 
-/** Hold every answer back from here on. The function it returns lets them go. */
-function hold() {
-  let release = () => {};
-  slow = new Promise((resolve) => (release = resolve));
-  return () => {
-    slow = undefined;
-    release();
-  };
-}
 /** Every screen from here on, once for as long as it stays. */
 function watchScreens() {
   const screens: string[] = [];
@@ -912,11 +908,11 @@ async function switchTo(user: UserEvent, name: string) {
 }
 
 it("keeps the workspace someone leaves on screen, out of reach, until the next one is there", async () => {
-  blocks = [sales];
+  instance.blocks = [sales];
   const user = open();
   await waitFor(() => expect(document.querySelector("nav [data-drag]")).toBeTruthy());
   const screens = watchScreens();
-  const release = hold();
+  const release = instance.hold();
   await switchTo(user, "South");
   await screen.findByText("Opening workspace…");
   expect(screen.getByRole("main").closest("[inert]")).toBeTruthy();
@@ -931,7 +927,7 @@ it("keeps the workspace someone leaves on screen, out of reach, until the next o
 });
 
 it("says that access to the next workspace ended, and shows nothing of it", async () => {
-  ended = ["South"];
+  instance.ended = ["South"];
   const user = open();
   await button("North, Switch workspace");
   const screens = watchScreens();
@@ -941,33 +937,33 @@ it("says that access to the next workspace ended, and shows nothing of it", asyn
 });
 
 it("waits once when the app opens and once after signing in, and asks once who is here", async () => {
-  signedIn = false;
+  instance.signedIn = false;
   const screens = watchScreens();
   const user = open(undefined, "/");
   await user.type(await screen.findByLabelText("Username or email"), "alex");
   await user.type(screen.getByLabelText("Password"), "a long synthetic password");
-  asked = [];
+  instance.asked = [];
   await user.click(await button("Sign in"));
   await button("North, Switch workspace");
   const waiting = "Checking your access…";
   expect(screens.filter(Boolean)).toEqual([waiting, "Sign in", waiting, "North"]);
-  expect(asked.filter((path) => path === "/api/readiness")).toHaveLength(1);
+  expect(instance.asked.filter((path) => path === "/api/readiness")).toHaveLength(1);
 });
 
 it("takes back that it may be out of date once a question from before the outage is answered", async () => {
   const nothing = { after: 1, position: 1, mark: "first", role: "owner", people: "a", changes: [] };
   let answer!: (response: Response) => void;
   const waiting = new Promise<Response>((resolve) => (answer = resolve));
-  news = [reply(nothing), waiting];
+  instance.news = [reply(nothing), waiting];
   open();
   await button("North, Switch workspace");
   // The page waits for changes when it cannot learn which workspaces there are.
-  await waitFor(() => expect(news).toEqual([]));
+  await waitFor(() => expect(instance.news).toEqual([]));
   await settled();
-  down = true;
+  instance.down = true;
   window.dispatchEvent(new Event("visibilitychange"));
   await screen.findByText(/What you see may be out of date/);
-  down = false;
+  instance.down = false;
   await settled();
   expect(screen.queryByText(/What you see may be out of date/)).toBeTruthy();
   answer(reply(nothing));
@@ -978,7 +974,7 @@ it("keeps a window open until it says what became of a request", async () => {
   const user = open("start");
   await user.click(await button("Browse apps"));
   await user.click(await screen.findByRole("checkbox", { name: "Apollo" }));
-  let release = hold();
+  let release = instance.hold();
   await user.click(await button("Add 1 app"));
   await user.keyboard("{Escape}");
   await settled();
@@ -998,7 +994,7 @@ it("keeps a window open until it says what became of a request", async () => {
     const dialog = await inviting();
     const create = dialog.getByRole("button", { name: "Create link" });
     await waitFor(() => expect(create.getAttribute("aria-disabled")).not.toBe("true"));
-    release = hold();
+    release = instance.hold();
     await user.click(create);
     await user.keyboard("{Escape}");
     await settled();
@@ -1015,7 +1011,7 @@ it("asks for the same link again after a lost answer, so the role stays", async 
   const user = open("start");
   await user.click(await button("Invite a teammate"));
   const dialog = await inviting();
-  lost = ["/invitations/create"];
+  instance.lost = ["/invitations/create"];
   await user.click(await dialog.findByRole("button", { name: "Create link" }));
   await dialog.findByRole("alert");
   const chosen = dialog.getByRole("combobox", { name: "Role for the invitation" });
@@ -1029,12 +1025,12 @@ it("puts an open window out of reach with the workspace it belongs to", async ()
   const at = (id: string) => `/instances/${instance_id}/workspaces/${id}`;
   window.history.pushState(null, "", at(south.workspace_id));
   window.history.pushState(null, "", at(north.workspace_id));
-  const apiClient = createSnowblocksClient(address, { fetch: instance });
+  const apiClient = createSnowblocksClient(address, { fetch: instance.fetch });
   render(<SnowblocksApp apiClient={apiClient} apiBaseUrl={address} />);
   const user = userEvent.setup();
   await user.click(await button("Settings"));
   const dialog = await screen.findByRole("dialog");
-  const release = hold();
+  const release = instance.hold();
   window.history.back();
   await screen.findByText("Opening workspace…");
   expect(dialog.closest("[inert]")).toBeTruthy();
@@ -1054,11 +1050,11 @@ it("puts an open window out of reach with the workspace it belongs to", async ()
 
 it("keeps a tab that another window opened for a block this one has not heard of yet", async () => {
   let release = () => {};
-  listing = new Promise<void>((resolve) => (release = resolve));
+  instance.listing = new Promise<void>((resolve) => (release = resolve));
   let hear!: (response: Response) => void;
-  news = [new Promise<Response>((resolve) => (hear = resolve))];
+  instance.news = [new Promise<Response>((resolve) => (hear = resolve))];
   open();
-  await waitFor(() => expect(asked.some((path) => path.endsWith("/blocks"))).toBe(true));
+  await waitFor(() => expect(instance.asked.some((path) => path.endsWith("/blocks"))).toBe(true));
   const { account_id } = alex;
   const tab = (id: string, place: string) => ({ id, step: id, place, back: [], forward: [] });
   localStorage.setItem(
@@ -1083,7 +1079,7 @@ it("keeps a tab that another window opened for a block this one has not heard of
 
 it("keeps a refused name until someone saw why, and goes back to where it was asked", async () => {
   let answer!: (response: Response) => void;
-  renamed = () => new Promise((resolve) => (answer = resolve));
+  instance.renamed = () => new Promise((resolve) => (answer = resolve));
   const user = open();
   const rename = async () => {
     await user.click(await button("Settings"));
@@ -1106,7 +1102,7 @@ it("keeps a refused name until someone saw why, and goes back to where it was as
   await switchTo(user, "South");
   await button("South, Switch workspace");
   let release = () => {};
-  listing = new Promise<void>((resolve) => (release = resolve));
+  instance.listing = new Promise<void>((resolve) => (release = resolve));
   await switchTo(user, "North");
   const region = await screen.findByRole("region", { name: notice });
   await user.click(within(region).getByRole("button", { name: "Review" }));
@@ -1129,16 +1125,16 @@ it("replaces the email address someone saw, and not one that came after it", asy
   await user.click(await button("Settings"));
   await user.click(await button("Change email address"));
   // The page behind the form hears of the newer one, and the form still replaces the other.
-  email = "newer@example.test";
+  instance.email = "newer@example.test";
   window.dispatchEvent(new Event("visibilitychange"));
-  await screen.findByText(email);
+  await screen.findByText(instance.email);
   await user.type(await screen.findByLabelText("New email address"), "alex@new.test");
   await user.type(screen.getByLabelText("Current password"), "a long synthetic password{Enter}");
   await screen.findByText(/Your email address was changed meanwhile/);
-  expect(email).toBe("newer@example.test");
+  expect(instance.email).toBe("newer@example.test");
   await user.keyboard("{Enter}");
   await screen.findByText("Your email address is changed.");
-  expect(email).toBe("alex@new.test");
+  expect(instance.email).toBe("alex@new.test");
 });
 
 it("changes the name someone saw, everywhere on their page, and not one that came after it", async () => {
@@ -1146,7 +1142,7 @@ it("changes the name someone saw, everywhere on their page, and not one that cam
   await title("Welcome back, alex");
   await user.click(await button("Settings"));
   await user.click(await button("Change name"));
-  person = { ...person, name: "Newer" };
+  instance.person = { ...instance.person, name: "Newer" };
   window.dispatchEvent(new Event("visibilitychange"));
   await screen.findByText("Newer");
   const field = await screen.findByLabelText<HTMLInputElement>("Name");
@@ -1156,10 +1152,10 @@ it("changes the name someone saw, everywhere on their page, and not one that cam
   await screen.findByText(/Your name was changed meanwhile/);
   await user.keyboard("{Enter}");
   await screen.findByText(/^Use 1 to 100 characters/);
-  expect(person.name).toBe("Newer");
+  expect(instance.person.name).toBe("Newer");
   await user.type(field, "Alex Stone{Enter}");
   await screen.findByText("Your name is changed.");
-  expect(person.name).toBe("Alex Stone");
+  expect(instance.person.name).toBe("Alex Stone");
   await user.keyboard("{Escape}");
   await title("Welcome back, Alex Stone");
   await button("Alex Stone, account menu");
@@ -1169,12 +1165,12 @@ it("tells people with the same name apart, on screen and in the name of every co
   const cam = { username: "cam", name: "Alex Stone", role: "editor" };
   const dan = { username: "dan", name: "Alex Stone", role: "viewer" };
   const may = { assignable_roles: ["editor", "viewer"], removable: true };
-  members = [
-    ...members,
+  instance.members = [
+    ...instance.members,
     { membership_id: south.membership_id, ...cam, ...may },
     { membership_id: sales.block_id, ...dan, ...may },
   ];
-  invitations = [
+  instance.invitations = [
     {
       ...{ invitation_id: sales.block_id, role: "editor", state: "accepted", manageable: true },
       ...{ created_at: "2026-01-01T10:00:00Z", expires_at: "2026-01-08T10:00:00Z" },
@@ -1194,10 +1190,10 @@ it("tells people with the same name apart, on screen and in the name of every co
 });
 
 it("no longer calls it the first workspace once there was one", async () => {
-  fresh = true;
+  instance.fresh = true;
   const user = open();
   await button("North, Switch workspace");
-  gone = true;
+  instance.gone = true;
   window.dispatchEvent(new Event("visibilitychange"));
   await title("Your access to this workspace ended");
   await user.click(await button("New workspace"));
@@ -1224,7 +1220,11 @@ it("keeps the look someone chose in all their workspaces, and leaves other accou
   );
   cleanup();
 
-  person = { account_id: "0d1d6a0e-8c0b-4a35-b0a3-52b2f3c1a9d4", username: "bea", name: "bea" };
+  instance.person = {
+    account_id: "0d1d6a0e-8c0b-4a35-b0a3-52b2f3c1a9d4",
+    username: "bea",
+    name: "bea",
+  };
   open("", elsewhere);
   await button("bea, account menu");
   expect(look()).toBe("default");

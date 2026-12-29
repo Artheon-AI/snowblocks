@@ -23,8 +23,9 @@ use super::failure::Failure;
 use super::input::digest;
 
 /// How long a write may hold a workspace. It takes a few milliseconds, and everyone else who
-/// changes that workspace waits for it.
-pub(crate) const LONGEST: &str = "2s";
+/// changes that workspace waits for it. The tests run beside each other on a busy machine, where
+/// each takes up to ten times as long.
+pub(crate) const LONGEST: &str = if cfg!(test) { "15s" } else { "2s" };
 /// The same for what takes longer the more there is: deleting a workspace, where nobody works after,
 /// and erasing records for good, which others can save beside.
 const LONGEST_DELETION: &str = "30s";

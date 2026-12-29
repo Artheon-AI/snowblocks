@@ -33,6 +33,14 @@ async fn a_turn_that_is_given_more_time_has_it_from_then_on() {
     let db = connect().await;
     let business = Business::start(&db).await;
     let mut turn = take(&db, &business.owner).await.unwrap();
+    // As much as any other turn has outside of the tests.
+    sqlx::query!(
+        "SELECT set_config(name, '0', true) AS ended, set_config(name, '2s', true) AS longest
+        FROM pg_settings WHERE name = 'transaction_timeout'"
+    )
+    .fetch_optional(turn.db())
+    .await
+    .unwrap();
     sqlx::query!("SELECT pg_sleep(1)")
         .execute(turn.db())
         .await

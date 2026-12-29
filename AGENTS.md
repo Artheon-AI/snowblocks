@@ -15,7 +15,7 @@ Run `just setup` once in each new checkout or worktree. Then run `just stop`, `j
 ## Check it
 
 - **While you build,** run `just check`, with the journeys that cover your change, such as `just check rename login`.
-- **Then use what you built,** as the person it is for. The command line is the quickest way. Open a browser when people see the change, and stay until it looks right. When the desktop app's own code changed, run `just desktop-check` and try it with `just desktop-trial`.
+- **Then use what you built,** as the person it is for. The command line is the quickest way. Open a browser when people see the change, and stay until it looks right. When the desktop app's own code changed, run `just desktop-check` and try it with `just desktop-trial`. That and computer use need the screen of a Mac. On Linux, push your branch and start an agent on the Mac mini through T3 Code, in a worktree of that branch. It runs `just setup`, uses the app and reports what it saw. If you cannot reach that Mac, say what is left to try there.
 - **At the end of a ticket or a fix,** run `just test-all` once.
 
 Test the main flow, the edge cases that the issue names, and what would cost someone their work, their access or a true answer. The full suite looks after the rest of the product. A small fix may need no new test. Name rarer cases as known gaps.

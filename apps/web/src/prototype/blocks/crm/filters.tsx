@@ -3,7 +3,17 @@
 // alone. The word between two chips says whether all of them count or any, and a chip can hold a
 // few conditions of its own.
 import { ListFilter, Plus, X } from "lucide-react";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import {
+  Fragment,
+  memo,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 
 import { flushSync } from "react-dom";
 
@@ -30,6 +40,12 @@ import { fieldAt } from "./schema";
 const endOf = (chip: Element | null | undefined) =>
   chip?.querySelector<HTMLElement>("[data-part=value]") ??
   chip?.querySelector<HTMLElement>("[data-part=way]");
+
+/** Somebody pressed a control outside the filter, so the focus stays there. */
+const isElsewhere = () => {
+  const at = document.activeElement?.closest("button, a, input, textarea, [contenteditable]");
+  return Boolean(at && !at.closest("[data-chip], [data-slot$=-content]"));
+};
 
 type At = { data: Data; kind: Kind; listId?: string | undefined };
 
@@ -85,71 +101,139 @@ type ChipProps = {
   more?: { name: string; add: () => void } | undefined;
 };
 
+/** A list that is fading out stays as it was, also when the question under it changes. */
+const WhileOpen = memo(
+  function WhileOpen({ children }: { open: boolean; children: ReactNode }) {
+    return children;
+  },
+  (_, next) => !next.open,
+);
+
+/** Its value has still to be chosen. */
+const wants = ({ op, value }: Ask) => op !== "empty" && op !== "filled" && blank(value);
+
 function Chip({ at, filter, change, remove, leave, fresh, more }: ChipProps) {
-  const field = fieldAt(at.data, at.kind, filter.field, at.listId);
-  const [verb, value] = field ? says(at.data, field, filter) : ["", ""];
-  const [open, setOpen] = useState<Part | null>(fresh ? (value ? "value" : "way") : null);
+  /** Asked in another way or about another field, and still without a value of its own. */
+  const [draft, setDraft] = useState<Filter | null>(null);
+  const shown = draft ?? filter;
+  const field = fieldAt(at.data, at.kind, shown.field, at.listId);
+  const [verb, value] = field ? says(at.data, field, shown) : ["", ""];
+  const [list, setList] = useState<Part | null>(fresh ? (value ? "value" : "way") : null);
   const chip = useRef<HTMLSpanElement>(null);
   /** The list that is open, for one that is still fading out. */
-  const current = useRef(open);
-  useLayoutEffect(() => {
-    current.current = open;
-  }, [open]);
+  const current = useRef(list);
+  /** The last thing it asked, and the part that was pressed to ask something else. */
+  const old = useRef<{ filter: Filter; part: Part } | null>(null);
+  /** The part the focus goes back to, when that is not the one whose list was open. */
+  const returns = useRef<Part | null>(null);
   /** A press on another part closes this list before it opens the next one. */
-  const [pressed, setPressed] = useState<"down" | "done" | null>(null);
-  useEffect(() => {
-    if (!pressed) return;
-    const free = () => window.setTimeout(() => setPressed(null), 50);
-    // The Tab key gets here without a press, so nothing is let go.
-    const late = window.setTimeout(() => setPressed(null), pressed === "done" ? 50 : 1000);
-    window.addEventListener("pointerup", free, { once: true });
-    return () => {
-      window.clearTimeout(late);
-      window.removeEventListener("pointerup", free);
-    };
-  }, [pressed]);
+  const pressed = useRef(false);
   const real = asks(filter);
   const had = useRef(real);
-  // Without a value it lives as long as one of its lists is open.
+  const go = (to: Part | null) => {
+    current.current = to;
+    if (to) returns.current = null;
+    setList(to);
+  };
+  const returnTo = (part: Part) => {
+    returns.current = part;
+    if (!isElsewhere()) chip.current?.querySelector<HTMLElement>(`[data-part=${part}]`)?.focus();
+  };
+  const forget = () => {
+    if (!draft) return;
+    if (old.current) returnTo(old.current.part);
+    setDraft(null);
+  };
+  /** Every list is closed. What asks nothing goes, or what it asked before comes back. */
+  const rest = () => {
+    const before = old.current;
+    old.current = null;
+    if (real) return;
+    if (!before) return leave(had.current ? "neighbour" : "adder");
+    returnTo(before.part);
+    change(before.filter);
+  };
+  const onClosed = useEffectEvent(rest);
+  const onReleased = useEffectEvent(() => {
+    pressed.current = false;
+    if (current.current !== null) return;
+    forget();
+    rest();
+  });
   useLayoutEffect(() => {
     if (real) had.current = true;
-    else if (open === null && !pressed) leave(had.current ? "neighbour" : "adder");
-  });
-  if (!field) return null;
-  const toggle =
-    (part: Part) =>
-    (on: boolean, { event }: { event: Event }) => {
-      const inside = [event.target, (event as FocusEvent).relatedTarget].some(
-        (one) => one instanceof Node && chip.current?.contains(one),
-      );
-      if (!on && inside) setPressed(event.type === "click" ? "done" : "down");
-      setOpen((now) => (on ? part : now === part ? null : now));
+    if (list === null && !pressed.current) onClosed();
+  }, [list, real]);
+  useEffect(() => {
+    const down = (event: PointerEvent) => {
+      if (event.target instanceof Node && chip.current?.contains(event.target))
+        pressed.current = true;
     };
-  const ask = ({ op, value: next, orEmpty }: Ask) =>
-    change({
-      id: filter.id,
-      field: filter.field,
-      op,
-      value: next,
-      ...(orEmpty ? { orEmpty } : {}),
-    });
+    // The click comes after it, however long the press was.
+    let timer = 0;
+    const up = () => {
+      if (pressed.current) timer = window.setTimeout(onReleased, 50);
+    };
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+    };
+  }, []);
+  if (!field) return null;
+  const toggle = (part: Part) => (on: boolean) => {
+    if (on) return go(part);
+    if (current.current !== part) return;
+    if (!pressed.current) forget();
+    go(null);
+  };
+  const withAsk = ({ op, value: next, orEmpty }: Ask): Filter => ({
+    id: filter.id,
+    field: shown.field,
+    op,
+    value: next,
+    ...(orEmpty ? { orEmpty } : {}),
+  });
+  const settle = (next: Filter) => {
+    setDraft(null);
+    change(next);
+  };
+  /** Asks for the value first. Until then the view goes on with the old question. */
+  const hold = (next: Filter, part: Part, then: Part) => {
+    if (real) old.current = { filter, part };
+    else if (old.current) old.current.part = part;
+    setDraft(next);
+    go(then);
+  };
+  const ask = (to: Ask) => {
+    const next = withAsk(to);
+    if (draft && !asks(next)) setDraft(next);
+    else settle(next);
+  };
+  /** The other ways start from what is really asked, so that the first one is there to go back to. */
+  const from = shown.field === filter.field ? filter : shown;
+  const starts = waysOf(field, from);
   /** To the part that was opened. "Is filled in" has no value to go back to. */
   const back = (part: Part) => () =>
     // Another list has the focus by now, or the chip became something else.
     current.current === null &&
-    (chip.current?.querySelector<HTMLElement>(`[data-part=${part}]`) ??
+    (chip.current?.querySelector<HTMLElement>(`[data-part=${returns.current ?? part}]`) ??
       endOf(chip.current) ??
       false);
   return (
     <span
       ref={chip}
       role="group"
-      aria-label={[spoken(field), verb, value, filter.orEmpty && "or empty"]
+      aria-label={[spoken(field), verb, value, shown.orEmpty && "or empty"]
         .filter(Boolean)
         .join(" ")}
       className={CHIP}
     >
-      <Popover open={open === "field"} onOpenChange={toggle("field")}>
+      <Popover open={list === "field"} onOpenChange={toggle("field")}>
         <PopoverTrigger
           render={
             <button
@@ -168,22 +252,28 @@ function Chip({ at, filter, change, remove, leave, fresh, more }: ChipProps) {
           <FieldList
             {...at}
             placeholder="Filter by"
-            chosen={filter.field}
+            chosen={shown.field}
             onPick={(path) => {
               const to = fieldAt(at.data, at.kind, path, at.listId);
               if (!to) return;
-              if (path === filter.field) return real ? setOpen(null) : setOpen("value");
-              const next = otherField(filter, field, to, path);
-              change(next);
-              if (to.type === "step") setOpen("way");
-              else if (blank(next.value) && !["empty", "filled"].includes(next.op))
-                setOpen("value");
-              else setOpen(null);
+              if (path === filter.field && real) {
+                setDraft(null);
+                go(null);
+                return;
+              }
+              if (path === shown.field) return go("value");
+              const next = otherField(shown, field, to, path);
+              if (to.type === "step") hold(next, "field", "way");
+              else if (wants(next)) hold(next, "field", "value");
+              else {
+                settle(next);
+                go(null);
+              }
             }}
           />
         </PopoverContent>
       </Popover>
-      <DropdownMenu open={open === "way"} onOpenChange={toggle("way")}>
+      <DropdownMenu open={list === "way"} onOpenChange={toggle("way")}>
         <DropdownMenuTrigger
           render={
             <button
@@ -198,16 +288,17 @@ function Chip({ at, filter, change, remove, leave, fresh, more }: ChipProps) {
           {verb}
         </DropdownMenuTrigger>
         <DropdownMenuContent className="w-56" finalFocus={back("way")}>
-          {waysOf(field, filter).map((way) => (
+          {waysOf(field, shown).map((way) => (
             <Fragment key={way.id}>
               {way.id === "empty" && field.type !== "step" && <DropdownMenuSeparator />}
               <DropdownMenuCheckboxItem
                 checked={way.on}
                 closeOnClick
                 onCheckedChange={() => {
-                  if (!way.on) ask(way.to);
-                  const valued = way.to.op !== "empty" && way.to.op !== "filled";
-                  if (valued && (way.guess || blank(way.to.value))) setOpen("value");
+                  const { to, guess } = starts.find(({ id }) => id === way.id) ?? way;
+                  const next = withAsk(to);
+                  if (wants(next) || guess) hold(next, "way", "value");
+                  else if (draft || !way.on) settle(next);
                 }}
               >
                 {way.name}
@@ -226,7 +317,7 @@ function Chip({ at, filter, change, remove, leave, fresh, more }: ChipProps) {
         </DropdownMenuContent>
       </DropdownMenu>
       {value && (
-        <Popover open={open === "value"} onOpenChange={toggle("value")}>
+        <Popover open={list === "value"} onOpenChange={toggle("value")}>
           <PopoverTrigger
             render={
               <button
@@ -240,19 +331,21 @@ function Chip({ at, filter, change, remove, leave, fresh, more }: ChipProps) {
             <span className={cn("truncate", value === "…" ? "text-text-3" : "font-medium")}>
               {value}
             </span>
-            {filter.orEmpty && <span className="shrink-0 pl-1 text-text-2">or empty</span>}
+            {shown.orEmpty && <span className="shrink-0 pl-1 text-text-2">or empty</span>}
           </PopoverTrigger>
           <PopoverContent align="start" className={cn(LIST, "w-72")} finalFocus={back("value")}>
-            <FilterValue
-              key={filter.field}
-              field={field}
-              filter={filter}
-              change={ask}
-              done={(next) => {
-                if (next) ask(next);
-                setOpen(null);
-              }}
-            />
+            <WhileOpen open={list === "value"}>
+              <FilterValue
+                key={shown.field}
+                field={field}
+                filter={shown}
+                change={ask}
+                done={(next) => {
+                  if (next) ask(next);
+                  go(null);
+                }}
+              />
+            </WhileOpen>
           </PopoverContent>
         </Popover>
       )}
@@ -482,17 +575,10 @@ export function FilterChips({
           fresh: fresh === filter.id,
           change: (next) => onChange(filters.map((one) => (one.id === filter.id ? next : one))),
           remove: () => drop(filter.id),
-          leave: (to) => {
-            const focus = document.activeElement;
-            // Whoever went elsewhere stays there.
-            if (
-              !focus ||
-              focus === document.body ||
-              focus.closest("[data-chip], [data-slot$=-content]")
-            )
-              drop(filter.id, to);
-            else onChange(filters.filter((one) => one.id !== filter.id));
-          },
+          leave: (to) =>
+            isElsewhere()
+              ? onChange(filters.filter((one) => one.id !== filter.id))
+              : drop(filter.id, to),
           ...(nested
             ? {}
             : {

@@ -1,6 +1,9 @@
 import type { At } from "./edits";
-import type { Named } from "./types";
+import type { CardPlace, Named } from "./types";
 
+/** Beside which card one stood before somebody moved it, the top one first. */
+export type Stood = { id: string; place: CardPlace }[];
+type Cards = { kind: string; column: string; to: string; ids: string[]; stood?: Stood };
 /** What was done, as far as a message needs it to name it. */
 export type Did =
   | ({ did: "added" | "deleted" | "restored" | "erased" | "changed" } & Named)
@@ -9,6 +12,10 @@ export type Did =
   | { did: "trashed"; ids: string[]; called: string }
   /** The same value in one cell of several records, such as another owner. */
   | { did: "set"; kind: string; column: string; want: string; ids: string[] }
+  /** Cards of a board in another column. All of them had ended before, if they are `open` again. */
+  | ({ did: "moved"; open?: boolean } & Cards)
+  /** Cards at another place of their column. The history knows nothing of it. */
+  | ({ did: "placed" } & Cards)
   /** One change of several records. */
   | { did: "save"; records: number }
   | { did: "run"; changes: number };

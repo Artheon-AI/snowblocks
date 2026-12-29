@@ -31,6 +31,8 @@ type Edit = Queued & {
   at: At;
   saw: RecordData;
   want: string;
+  /** The moves of its record that go first. */
+  after?: string[];
   /** What is sent. It stays the same however often it is repeated. */
   fields?: EditField[];
   problem?: Problem;
@@ -39,6 +41,15 @@ type Edit = Queued & {
 };
 /** Saved, and not read yet. The answer to a save has only the version. */
 type Answered = { at: At; fields: EditField[]; version: number };
+/**
+ * What a move of a card changes, until it is known what became of that. It is no edit of a cell:
+ * several records are moved by one save.
+ */
+type Held = Omit<Answered, "version"> & {
+  /** Names the move. */
+  by: string;
+  state: "saving" | "slow" | "unknown";
+};
 
 export type Cell = {
   /** What the person wants there, or what is saved. */
@@ -85,6 +96,7 @@ export function createEdits({
   let drafts = new Map<string, Draft>();
   let edits: Edit[] = [];
   let answered: Answered[] = [];
+  let held: Held[] = [];
   /** Who made a record another one in a cell, by the version that they made. */
   const authors = new Map<string, By | undefined>();
   /** The last answer for each cell of a record, so that one that says the same is the same. */
@@ -121,20 +133,39 @@ export function createEdits({
   function seenNow(id: string) {
     const saved = savedNow(id);
     const open = of(edits, id).filter((e) => e.state !== "refused");
+    const said = (all: Edit[]) =>
+      all.map(({ at, saw, want }) => ({ fields: columnOf(at).edit(saw, want) }));
     return (
       saved &&
-      having(
-        saved,
-        open.map(({ at, saw, want }) => ({ fields: columnOf(at).edit(saw, want) })),
-      )
+      having(saved, [
+        ...said(open.filter(({ after }) => !after)),
+        ...of(held, id),
+        ...said(open.filter(({ after }) => after)),
+      ])
     );
   }
   const refusedIn = (at: At) =>
     edits.find((e) => e.state === "refused" && keyOf(e.at) === keyOf(at));
 
   const isUnderWay = (e: Edit) => e.state !== "refused";
-  /** Whoever waits until no edit of a record is under way. */
-  let waiting: { id: string; go: () => void }[] = [];
+  /** What is under way in a record: edits of its cells and moves. */
+  const underWay = (id: string) => [
+    ...of(edits, id)
+      .filter(isUnderWay)
+      .map((e) => e.id),
+    ...of(held, id).map(({ by }) => by),
+  ];
+  /** Whoever waits until none of these is under way in a record. */
+  let waiting: { id: string; those: string[]; go: () => void }[] = [];
+  function free() {
+    const isFree = ({ id, those }: (typeof waiting)[number]) => {
+      const left = underWay(id);
+      return !those.some((one) => left.includes(one));
+    };
+    const done = waiting.filter(isFree);
+    waiting = waiting.filter((one) => !done.includes(one));
+    done.forEach(({ go }) => go());
+  }
   function update(change: (all: Edit[]) => Edit[], saved?: string) {
     const before = edits;
     edits = change(edits);
@@ -145,9 +176,7 @@ export function createEdits({
         : !edits.some(({ id }) => id === e.id);
       if (isOver) ended(e.id, saved);
     }
-    const free = waiting.filter(({ id }) => !of(left, id).length);
-    waiting = waiting.filter((one) => !free.includes(one));
-    free.forEach(({ go }) => go());
+    free();
     for (const id of new Set([...before, ...edits].map((e) => e.at.id))) changed(id);
   }
 
@@ -174,6 +203,8 @@ export function createEdits({
     ready(edit) {
       // It may have been saved, so it is asked again as it was.
       if (edit.retried) return edit;
+      if (edit.after?.some((by) => of(held, edit.at.id).some((one) => one.by === by)))
+        return undefined;
       const now = savedNow(edit.at.id);
       if (!now) return store.isGone(edit.at.id) ? "missing" : undefined;
       if (now.trashed_at) return "trashed";
@@ -225,7 +256,11 @@ export function createEdits({
       if (old) queue.discard(old.id);
       return;
     }
-    const edit: Edit = { id: crypto.randomUUID(), state: "waiting", at, saw, want };
+    const after = of(held, at.id).map(({ by }) => by);
+    const edit: Edit = {
+      ...{ id: crypto.randomUUID(), state: "waiting", at, saw, want },
+      ...(after.length && { after }),
+    };
     queue.add(edit, (all) => {
       const waiting = all.find(
         (e) => e.state === "waiting" && !e.retried && keyOf(e.at) === keyOf(at),
@@ -284,6 +319,11 @@ export function createEdits({
     // A space at the end changes nothing, and they may go on after it.
     if (draft && seen && !column.edit(seen, draft.text).length)
       return { text: draft.text, saved: text };
+    const move = of(held, at.id).findLast(({ fields }) =>
+      fields.some(({ field }) => column.fields.includes(field)),
+    );
+    if (move && (!own || own.state === "refused") && move.at.column === at.column)
+      return { text, saved: saved ? column.read(saved) : "", state: move.state };
     if (!own) return { text, saved: text };
     const kept = { text: own.want, saved: saved ? column.read(saved) : "" };
     if (own.state !== "refused")
@@ -360,12 +400,43 @@ export function createEdits({
     leave,
     /** Leave every cell of a record in which somebody typed. */
     finish: (id: string) => [...drafts.values()].filter((draft) => draft.id === id).forEach(leave),
-    /** Done once no edit of this record is under way any more. */
+    /** Done once nothing is under way any more that is under way in this record now. */
     settled: (id: string) =>
       new Promise<void>((go) => {
-        if (of(edits, id).some(isUnderWay)) waiting.push({ id, go });
+        const those = underWay(id);
+        if (those.length) waiting.push({ id, those, go });
         else go();
       }),
+    /** Show these records with what a move changes. */
+    hold(by: string, all: { at: At; fields: EditField[] }[]) {
+      const state = held.some((one) => one.state === "unknown") ? "unknown" : "saving";
+      held = [...held, ...all.map((one) => ({ ...one, by, state }) as const)];
+      all.forEach(({ at }) => changed(at.id));
+    },
+    /** It takes long. Without an answer to one, those after it wait for that too. */
+    holdIs(by: string, state: "slow" | "unknown") {
+      const from = held.findIndex((one) => one.by === by);
+      if (from < 0) return;
+      held = held.map((one, at) =>
+        (state === "unknown" ? at >= from : one.by === by && one.state === "saving")
+          ? { ...one, state }
+          : one,
+      );
+      held.slice(from).forEach(({ at }) => changed(at.id));
+    },
+    /** These of a move are saved as this version. The others of these are not. */
+    letGo(by: string, saved: ReadonlyMap<string, number>, ids?: string[]) {
+      const those = held.filter((one) => one.by === by && (!ids || ids.includes(one.at.id)));
+      held = held.filter((one) => !those.includes(one));
+      for (const { at, fields } of those) {
+        const version = saved.get(at.id);
+        if (version !== undefined && (store.get(at.id)?.version ?? 0) < version)
+          answered = [...answered, { at, fields, version }];
+      }
+      free();
+      those.forEach(({ at }) => changed(at.id));
+      queue.look();
+    },
     /** The cell of an edit that was refused. */
     refused: (id: string) => edits.find((e) => e.id === id && e.state === "refused")?.at,
     /** Say something else in a cell at once, such as another choice. */
@@ -418,6 +489,8 @@ export function createEdits({
         return { ...edit, saw, ...(fields && { fields }), ...problem };
       });
       answered = answered.filter(({ at }) => at.id !== id);
+      held = held.filter(({ at }) => at.id !== id);
+      free();
       holding.forEach(({ at }) => changed(at.id));
     },
     /** Ask again about everything that nobody answered. */
@@ -426,7 +499,7 @@ export function createEdits({
     },
     /** The records that need a read before anything else does. */
     needed: () => {
-      const own = [...drafts.values(), ...edits.map((e) => e.at), ...answered.map((a) => a.at)];
+      const own = [...drafts.values(), ...[...edits, ...held, ...answered].map(({ at }) => at)];
       // Of whoever is named as the holder of an address the page has to hear when they are erased.
       const holders = edits.flatMap(({ has }) => has ?? []);
       return [...new Set([...own, ...holders].map(({ id }) => id))];
@@ -453,7 +526,7 @@ export function createEdits({
      * typing: the page reads everything anew and closes the cell, so nobody would leave it.
      */
     restored() {
-      answered = [];
+      [answered, held] = [[], []];
       authors.clear();
       const typed = [...drafts.values()].filter(isTyped).map((draft) => {
         const saw = draft.saw ?? bare(draft.kind, draft.id);

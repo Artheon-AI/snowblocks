@@ -1,0 +1,45 @@
+import type { At } from "./edits";
+import type { Did } from "./steps";
+import type { By, CardPlace, Named, Problem, PutProblem, TakenValue, Undone } from "./types";
+
+/** A card that stays where somebody else put it, or that cannot go there. */
+export type Kept = {
+  id: string;
+  reason: PutProblem["reason"];
+  /** Who was first, and where it is now. */
+  by?: By | undefined;
+  now?: string | undefined;
+};
+/** Something that this person did to whole records, or took back. */
+export type Act = {
+  /** Names the operation, and an undo in the history as well. A repeat has the same. */
+  id: string;
+  does: "add" | "edit" | "move" | "delete" | "restore" | "erase" | "undo";
+  what: Did;
+  /** An undo after which `what` counts again. */
+  isAgain?: boolean;
+  /** Without an answer it is `unknown`, and asked again as soon as the server says anything. */
+  state: "waiting" | "doing" | "unknown" | "stopped" | "refused" | "done";
+  problem?: Problem;
+  /** An answer was lost, so a refusal says nothing about the first time. */
+  isUnsure?: boolean;
+  /** The name that they typed to erase it. It is nowhere else, and goes with this page. */
+  called?: string;
+  /** The edit that it was about was not saved, and waits for its person. */
+  unsaved?: At;
+  /** The change or the run that an undo is about. Missing until that is saved. */
+  target?: string;
+  undone?: Undone;
+  /** What the history calls it, if it changed anything. */
+  change?: string;
+  /** The addresses that a record came back without. */
+  taken?: TakenValue[];
+  /** Another record that was added with it, such as the company of a new contact. */
+  brought?: Named;
+  /** Where the first card of a move was dropped. */
+  place?: CardPlace;
+  /** Cards that did not move, because somebody else was first or their stage is gone. */
+  kept?: Kept[];
+  /** So many of the cards are not on the board any more, because this leaves them out. */
+  hidden?: { by: "filter" | "search"; count: number };
+};

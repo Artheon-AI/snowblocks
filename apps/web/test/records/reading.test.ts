@@ -34,6 +34,7 @@ test("a company that changes is read again while one of its contacts is in sight
         ...{ move: () => Promise.resolve(undefined), undo: () => Promise.resolve(undefined) },
         change: () => Promise.resolve(undefined),
         erase: () => Promise.resolve(undefined),
+        put: () => Promise.resolve(undefined),
       },
       read: (ids) => {
         asked.push(ids);

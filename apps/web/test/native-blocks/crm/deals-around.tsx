@@ -139,6 +139,7 @@ export async function open({
         undo: nothing,
         change: nothing,
         erase: nothing,
+        put: nothing,
         similar: nothing,
       },
       ...{ add: nothing, save: nothing, move: nothing },

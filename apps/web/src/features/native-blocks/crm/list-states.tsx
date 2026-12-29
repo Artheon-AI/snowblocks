@@ -2,12 +2,14 @@ import { Plus } from "lucide-react";
 
 import { Centred } from "@/components/centred";
 import { Button } from "@/components/ui/button";
-import type { ListedKind } from "@/lib/place";
-import { recordKinds } from "./kinds";
+import type { RecordKind } from "@/lib/place";
+import { isAdded, recordKinds } from "./kinds";
 
 /** A page with nothing on it yet: what belongs here, and the way to start. */
-export function Nothing({ kind, add }: { kind: ListedKind; add: (() => void) | undefined }) {
+export function Nothing({ kind, add }: { kind: RecordKind; add: (() => void) | undefined }) {
   const { one, many, pageIcon: Icon, nothing } = recordKinds[kind];
+  // Whoever only reads cannot start here, and nobody can where none is added on this page.
+  const says = add || !isAdded(kind);
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center text-balance">
       <div className="flex max-w-sm flex-col items-center gap-2">
@@ -15,10 +17,10 @@ export function Nothing({ kind, add }: { kind: ListedKind; add: (() => void) | u
           <Icon aria-hidden />
         </span>
         <h2 className="text-sm font-semibold">
-          {add ? `No ${many.toLowerCase()} yet` : "Nobody here yet"}
+          {says ? `No ${many.toLowerCase()} yet` : "Nobody here yet"}
         </h2>
         <p className="text-sm/relaxed text-text-2">
-          {add ? nothing : "Companies and contacts appear here once your team adds them."}
+          {says ? nothing : "Companies and contacts appear here once your team adds them."}
         </p>
       </div>
       {add && (

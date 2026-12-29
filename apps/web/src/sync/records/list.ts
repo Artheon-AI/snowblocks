@@ -1,3 +1,5 @@
+import type { components } from "@snowblocks/api-client";
+
 import { createRunner } from "./runner";
 import type { Store } from "./store";
 import { createTold } from "./told";
@@ -16,9 +18,12 @@ export type Listed = {
   isBeginning: boolean;
   /** Another order or count is here and waits until nobody holds this one, or until `renew`. */
   isWaiting: boolean;
+  /** What all of them are worth together, for a kind that is worth money. */
+  sums?: Sums | undefined;
 };
+export type Sums = components["schemas"]["RecordSums"];
 /** The same list has the same text, however somebody asks for it. */
-export function plainQuery({ kind, sort, where, search, shown, trash }: Query): Query {
+export function plainQuery({ kind, sort, where, any, search, shown, trash }: Query): Query {
   const text = search?.trim();
   const by = (sort ?? []).map(({ field, descending }) => ({ field, descending: !!descending }));
   // By name alone is how it is without an order. Several can have the same one, or none.
@@ -27,6 +32,7 @@ export function plainQuery({ kind, sort, where, search, shown, trash }: Query): 
     kind,
     ...(by.length && !isByName && { sort: by }),
     ...(where?.length && { where }),
+    ...(any?.length && { any }),
     ...(text && { search: text }),
     ...(text && shown && { shown }),
     ...(trash && { trash }),
@@ -139,6 +145,8 @@ export function createList(
     if (!first || isLate()) return undefined;
     store.take(first);
     needs = first.depends_on;
+    const sums = first.sums ?? undefined;
+    if (JSON.stringify(sums) !== JSON.stringify(now.sums)) set({ sums });
     const { count } = first;
     let found: Found = {
       ...{ ids: first.records.map((r) => r.id), count },

@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::answer::{Reading, Record, Somebody, values};
 use super::field::{Made, find as described};
 use super::kind::{Field, Fields, Kind, Kinds, Loaded};
-use super::query::{Each, each};
+use super::query::{Each, Valued, each};
 use super::save::Replaced;
 use super::shape::Shape;
 use crate::platform::{Database, Failure, WorkspaceContext, Write, id};
@@ -71,7 +71,7 @@ pub(crate) async fn read(
     let records: Vec<_> = ids.iter().filter_map(|id| records.remove(id)).collect();
     let known = records.iter().map(|(_, record)| record.id).collect();
     let shape = Shape::read(reading.write.db(), kinds, at).await?;
-    let mut worth = Each::new();
+    let mut worth = Valued::default();
     if input.worth {
         for kind in kinds {
             let ids = records.iter().filter(|(of, _)| of.name() == kind.name());
@@ -80,13 +80,13 @@ pub(crate) async fn read(
         }
     }
     Ok(Found {
-        worth,
         people: reading.people(&shape, &values(&records)).await?,
         linked: reading.linked(kinds, &values(&records), &known).await?,
         records: records
             .iter()
-            .map(|(kind, one)| Record::new(*kind, one))
+            .map(|(kind, one)| worth.on(Record::new(*kind, one)))
             .collect(),
+        worth: worth.each,
         revision: reading.revision,
         mark: reading.mark,
     })

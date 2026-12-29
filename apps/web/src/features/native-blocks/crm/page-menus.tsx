@@ -3,12 +3,15 @@ import { ChevronDown, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 
 import { MenuItem, MenuLabel, menuSurface } from "@/components/menu";
 import { buttonVariants } from "@/components/ui/button";
-import { viewOf, type Place, type RecordKind } from "@/lib/place";
+import { listedOn, type Place, type RecordKind } from "@/lib/place";
+import { askedOf } from "@/features/records/table/chip";
+import { conditionsOf } from "@/features/records/table/condition";
 import { cn } from "@/lib/utils";
 import type { RecordsOfPage } from "@/sync/records/records";
-import { useList } from "@/sync/records/use-records";
+import { useFields, useLists } from "@/sync/records/use-records";
 import { useCrm } from "./around";
-import { listedKinds, recordKinds } from "./kinds";
+import { filtersOf } from "./deal-views";
+import { addedKinds, recordKinds } from "./kinds";
 import { useTrashCount } from "./trash-window";
 
 const positioner = { sideOffset: 4, collisionPadding: 8, className: "z-50" };
@@ -64,7 +67,7 @@ export function NewInCrm({ picked }: { picked: () => void }) {
           <Menu.Popup className={cn(menuSurface, "w-44 outline-none")}>
             <Menu.Group>
               <MenuLabel>New in CRM</MenuLabel>
-              {listedKinds.map((kind) => {
+              {addedKinds.map((kind) => {
                 const { icon: Icon, one } = recordKinds[kind];
                 return (
                   <MenuItem
@@ -118,12 +121,18 @@ export function More({ trash, label }: { trash: () => void; label: string }) {
 
 /** How many records a page has. Nothing on one without any, and while nobody knows. */
 export function CountOf({ records, place }: { records: RecordsOfPage; place: Place }) {
-  const kind = viewOf(place);
-  return kind === "changes" ? null : <Count {...{ records, kind }} />;
+  const kind = listedOn(place);
+  return kind ? <Count {...{ records, kind }} /> : null;
 }
 function Count({ records, kind }: { records: RecordsOfPage; kind: RecordKind }) {
-  const { count } = useList(records, { kind });
-  if (count === undefined) return null;
+  const { counts } = recordKinds[kind];
+  const { fields } = useFields(records, kind);
+  const where =
+    fields &&
+    conditionsOf(filtersOf(counts ?? [], fields), (field) => askedOf(records, kind, field));
+  const [list] = useLists(records, where ? [{ kind, where }] : []);
+  const count = list?.count;
+  if (count === undefined || (counts && !count)) return null;
   return (
     <span className="ml-auto shrink-0 pr-0.5 text-xs font-normal text-text-3 tabular-nums">
       {count.toLocaleString("en")}

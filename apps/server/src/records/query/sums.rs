@@ -1,8 +1,10 @@
 //! What the records of a list are worth together. A kind says in SQL what one of them is worth, and
 //! which of them count is what the list has, so no two places can disagree about a sum.
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 
 use serde::Serialize;
+use serde_json::{Value, json};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -10,6 +12,8 @@ use uuid::Uuid;
 use super::statement::Statement;
 use super::{Query, With};
 use crate::platform::Failure;
+use crate::records::answer::Record;
+use crate::records::field::{Description, Stored};
 use crate::records::kind::Kind;
 
 /// How a kind says what its records are worth, in the currency of the workspace. In each piece `r`
@@ -21,6 +25,9 @@ pub(crate) struct Worth {
     pub(crate) chance: &'static str,
     /// Whether it has a value, also one of which nobody knows the rate.
     pub(crate) valued: &'static str,
+    /// The field that says the one times the other. An answer has it for each record, because it
+    /// changes with a rate and not with the record.
+    pub(crate) expected: &'static Description,
 }
 
 /// What all records of a list are worth together, in the currency of the workspace.
@@ -55,6 +62,27 @@ struct Counted {
 
 /// What each record is worth in the currency of the workspace, by its ID.
 pub(crate) type Each = BTreeMap<String, String>;
+
+/// The same with what is expected of each, as the value of a field.
+#[derive(Default)]
+pub(in crate::records) struct Valued {
+    pub(in crate::records) each: Each,
+    expected: HashMap<Uuid, (&'static str, Value)>,
+}
+impl Valued {
+    pub(in crate::records) fn extend(&mut self, other: Self) {
+        self.each.extend(other.each);
+        self.expected.extend(other.expected);
+    }
+
+    /// The record with what is expected of it.
+    pub(in crate::records) fn on(&self, record: Record) -> Record {
+        match self.expected.get(&record.id()) {
+            Some((field, value)) => record.with(field, value.clone()),
+            None => record,
+        }
+    }
+}
 
 impl Query<'_> {
     /// None for a kind that is worth nothing.
@@ -144,16 +172,36 @@ pub(in crate::records) async fn each(
     workspace: Uuid,
     kind: &dyn Kind,
     ids: Vec<Uuid>,
-) -> Result<Each, Failure> {
+) -> Result<Valued, Failure> {
     let Some(worth) = kind.worth().filter(|_| !ids.is_empty()) else {
-        return Ok(Each::new());
+        return Ok(Valued::default());
+    };
+    let Description {
+        key: Cow::Borrowed(field),
+        stored: Stored::Elsewhere(expected),
+        ..
+    } = worth.expected
+    else {
+        return Err(Failure::Unavailable);
     };
     let mut all = Statement::new(workspace);
-    all.sql("SELECT r.id::text, amount(").sql(worth.one);
-    all.sql(") FROM ").sql(kind.table().name).sql(" r");
+    all.sql("SELECT r.id, amount(").sql(worth.one);
+    all.sql("), amount(").sql(expected.value);
+    all.sql("), (SELECT w.currency FROM workspaces w WHERE w.id = $1) FROM ")
+        .sql(kind.table().name)
+        .sql(" r");
     all.sql(" WHERE r.workspace_id = $1 AND r.id = ANY(")
         .bind(ids);
     all.sql(") AND (").sql(worth.one).sql(") IS NOT NULL");
-    let rows: Vec<(String, String)> = all.build_query_as().fetch_all(db).await?;
-    Ok(rows.into_iter().collect())
+    let rows: Vec<(Uuid, String, Option<String>, String)> =
+        all.build_query_as().fetch_all(db).await?;
+    let mut valued = Valued::default();
+    for (id, one, expected, currency) in rows {
+        valued.each.insert(id.to_string(), one);
+        if let Some(all) = expected {
+            let value = json!({ "once": all, "currency": currency, "total": all });
+            valued.expected.insert(id, (field, value));
+        }
+    }
+    Ok(valued)
 }

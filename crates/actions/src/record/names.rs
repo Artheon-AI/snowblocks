@@ -365,6 +365,11 @@ impl<'p> Names<'p> {
                 link
             }
             "main" if self.is_link(&field["of"]) => self.name_of(value),
+            "days" => value["days"].clone(),
+            // It is worked out, so it has no parts.
+            "money" if field["made"] == true => {
+                json!({ "total": value["total"], "currency": value["currency"] })
+            }
             _ => value.clone(),
         }
     }

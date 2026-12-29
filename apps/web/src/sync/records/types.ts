@@ -68,11 +68,34 @@ export type Column = {
   /** What to send so that a record they saw says this. Nothing if it does already. */
   edit: (saw: RecordData, want: string) => EditField[];
 };
+/** What a cell says beside its value. */
+export type Aside = {
+  /** In the place of the value. */
+  says?: string;
+  /** The rest of it, for whoever points at the cell. */
+  hint?: string;
+  /** It is worth a look: `late` once a day has passed, and `long` once something takes too long. */
+  is?: "late" | "long";
+};
+/** What only the page knows of a record. */
+export type AboutRecord = {
+  /** Which day it is in the workspace. */
+  today: string;
+  /** How many days ago this moment was there. */
+  daysSince: (moment: string) => number;
+  /** The option that the record has in this field. */
+  option: (field: string) => Option | undefined;
+  /** What it is worth in the currency of the workspace, and which one that is. */
+  worth: string | undefined;
+  currency: string | undefined;
+};
 /** What the engine has to know of a kind of record. Each block describes its own. */
 export type Kind = {
   name: string;
   /** Cells that show something else than one field, such as a name in two parts. */
   columns?: Record<string, Column>;
+  /** What else a cell says, such as that a day has passed, by what the record says elsewhere. */
+  aside?: (column: string, record: RecordData, about: AboutRecord) => Aside | undefined;
   /** What a field is called where it stands alone, if its description says it at length. */
   labels?: Record<string, string>;
   /**
@@ -123,6 +146,8 @@ export type Records = RecordPoint & {
   records: RecordData[];
   linked: RecordData[];
   people: RecordPerson[];
+  /** What those that are worth money are worth in the currency of the workspace, by their ID. */
+  worth?: Record<string, string>;
 };
 /** What the engine asks the server for. Nothing comes back when it did not answer. */
 export type Requests = {
@@ -169,6 +194,8 @@ export type Query = {
   sort?: Schemas["Sort"][];
   /** All of them have to hold. `operators` of a field says which ones it has. */
   where?: Schemas["FilterCondition"][];
+  /** Of these one is enough, beside all of `where`. */
+  any?: Schemas["FilterCondition"][];
   search?: string;
   /**
    * The fields that a table shows. The search then also finds what people read there, such as the

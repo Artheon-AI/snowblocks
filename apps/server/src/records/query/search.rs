@@ -192,6 +192,7 @@ impl Cell<'_> {
             | Type::Person
             | Type::Count
             | Type::Number
+            | Type::Days
             | Type::Money { .. }
             | Type::Date { .. }
             | Type::Moment => Finding::Reading,
@@ -275,7 +276,7 @@ impl Statement {
                     self.value(field)?.one_of(field, ids);
                 }
             },
-            Type::Count | Type::Number => {
+            Type::Count | Type::Number | Type::Days => {
                 let number = text.replace(',', "");
                 if number.is_empty() {
                     self.sql("false");

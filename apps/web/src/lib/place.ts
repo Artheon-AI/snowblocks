@@ -1,14 +1,29 @@
 import { uuid } from "@snowblocks/api-client";
 
 /** The page with all records of a kind, for every kind that has one. */
-export const recordPages = { company: "crm-companies", contact: "crm-contacts" } as const;
-/** The kinds that have such a page. Only there somebody lists and adds records. */
-export type ListedKind = keyof typeof recordPages;
-export type RecordsPlace = (typeof recordPages)[ListedKind];
-const pages = Object.entries(recordPages) as [ListedKind, RecordsPlace][];
-/** Every kind of record. Each record has a page of its own. */
-export type RecordKind = ListedKind | "deal";
-const kinds: RecordKind[] = [...pages.map(([kind]) => kind), "deal"];
+export const recordPages = {
+  company: "crm-companies",
+  contact: "crm-contacts",
+  deal: "crm-deals",
+} as const;
+/** Every kind of record. Each record has a page of its own, and so do all of a kind together. */
+export type RecordKind = keyof typeof recordPages;
+export type RecordsPlace = (typeof recordPages)[RecordKind];
+const pages = Object.entries(recordPages) as [RecordKind, RecordsPlace][];
+const kinds = pages.map(([kind]) => kind);
+/** The tabs of a page that shows its records in several ways, in their order. */
+export const pageViews = {
+  "crm-deals": ["open", "renewals", "won", "lost"],
+} as const satisfies Partial<Record<RecordsPlace, readonly string[]>>;
+type Viewed = keyof typeof pageViews;
+export type ViewOf<Page extends Viewed> = (typeof pageViews)[Page][number];
+/** One of these tabs has a place of its own. The page alone is the first of them. */
+type ViewPlace = { [Page in Viewed]: `${Page}-${ViewOf<Page>}` }[Viewed];
+const viewPlaces = new Map<string, { page: RecordsPlace; view: string }>(
+  Object.entries(pageViews).flatMap(([page, views]) =>
+    views.map((view) => [`${page}-${view}`, { page: page as RecordsPlace, view }] as const),
+  ),
+);
 
 export type Place =
   | "home"
@@ -17,6 +32,7 @@ export type Place =
   | "shortcuts"
   // The CRM is in every workspace, so its pages are always there.
   | RecordsPlace
+  | ViewPlace
   | "crm-changes"
   | `crm-changes-${string}`
   | `block-${string}`
@@ -30,7 +46,8 @@ export function isPlace(value: unknown): value is Place {
     value === "crm-changes" ||
     pages.some(([, page]) => page === value) ||
     (typeof value === "string" &&
-      ((value.startsWith("block-") && uuid.test(value.slice(6))) ||
+      (viewPlaces.has(value) ||
+        (value.startsWith("block-") && uuid.test(value.slice(6))) ||
         !!recordIn(value) ||
         !!changesIn(value)))
   );
@@ -47,10 +64,13 @@ export function recordIn(place: string): { kind: RecordKind; id: string } | unde
 }
 /** Only the pages that show records can have one over them. */
 export const isUnderRecords = (place: Place) => /^(crm|record)-/.test(place);
+/** The page that a tab of it belongs to. Any other place is one itself. */
+export const pageOf = (place: Place): Place => viewPlaces.get(place)?.page ?? place;
+/** Which tab of its page it is, if the place says one. */
+export const viewIn = (place: Place) => viewPlaces.get(place)?.view;
+export const viewPlace = (page: RecordsPlace, view: string) => `${page}-${view}` as Place;
 /** The kind of which a page has all records. */
-export const listedOn = (place: Place) => pages.find(([, page]) => page === place)?.[0];
-/** The name under which a device keeps how a page shows its records. */
-export const viewOf = (place: Place) => recordIn(place)?.kind ?? listedOn(place) ?? "changes";
+export const listedOn = (place: Place) => pages.find(([, page]) => page === pageOf(place))?.[0];
 /** The record that is open beside a page, as far as what an address or a device says can be read. */
 export const readPeek = (over: Place, place: unknown): Place | undefined =>
   isUnderRecords(over) && isPlace(place) && recordIn(place) ? place : undefined;

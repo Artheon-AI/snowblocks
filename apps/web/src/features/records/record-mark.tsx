@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 export type KindLook = {
   /** Stands for the kind, also beside a field that leads to one. */
   icon: LucideIcon;
+  /** The same beside a field that can lead to several. */
+  several?: LucideIcon;
   /** The shape of the mark of one. */
   shape: string;
   /** Its icon stands in the mark, and not the first letter of a name. */
@@ -47,12 +49,13 @@ export function RecordMark({
     <span
       aria-hidden
       className={cn(
-        "grid size-5 shrink-0 place-items-center bg-(--wash-press) text-[10px] leading-none font-medium text-foreground uppercase",
+        "grid size-5 shrink-0 place-items-center text-[10px] leading-none font-medium uppercase",
+        isSign ? "border border-hair-2 bg-card text-icon" : "bg-(--wash-press) text-foreground",
         shape,
         className,
       )}
     >
-      {isSign && Icon ? <Icon className="size-[60%]" /> : first?.segment}
+      {isSign && Icon ? <Icon className="size-[58%]" /> : first?.segment}
     </span>
   );
 }

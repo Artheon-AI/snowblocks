@@ -58,6 +58,12 @@ pub const GROUP: Group = Group {
 
 const KIND: Argument =
     Argument::new("kind", "KIND", Kind::Choice(KINDS), "Which records").needed(Need::Required);
+pub(crate) const ANY: Argument = Argument::new(
+    "any",
+    "CONDITION",
+    Kind::Texts,
+    "Beside where. One of these is enough",
+);
 const CURSOR: Argument = Argument::text("cursor", "CURSOR", "From the last answer");
 
 pub const LIST: Action = Action {
@@ -79,6 +85,7 @@ pub const LIST: Action = Action {
              none), status is Customer or Partner, phones is empty, value more than 18k, created_at in \
              the last 30 days",
         ),
+        ANY,
         Argument::text("sort", "FIELD", "Such as status, created_at desc"),
         Argument::flag("trash", "The trash instead"),
         Argument::text(
@@ -297,6 +304,7 @@ async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
         "trash": trash,
         "search": work.text("search"),
         "conditions": work.texts("where"),
+        "any": work.texts("any"),
         "sort": work.text("sort"),
         "count": list["count"],
         "records": records,
@@ -317,12 +325,12 @@ pub(crate) async fn asked(
     kind: &str,
 ) -> Result<Value, Outcome> {
     let search = work.text("search");
-    let conditions = work.texts("where");
+    let (conditions, any) = (work.texts("where"), work.texts("any"));
     let too_many = |what: &str, most: usize| {
         let message = format!("These are too many {what}.");
         Problem::new("usage", message, format!("Give up to {most}."))
     };
-    if conditions.len() > condition::MOST {
+    if conditions.len() + any.len() > condition::MOST {
         return Err(too_many("conditions", condition::MOST).into());
     }
     if search.is_some_and(|search| search.chars().count() > condition::LONGEST) {
@@ -330,7 +338,7 @@ pub(crate) async fn asked(
     }
     let fields = names.listed(kind);
     let mut read = Vec::new();
-    for given in conditions {
+    for given in conditions.iter().chain(&any).copied() {
         let Condition {
             field,
             is,
@@ -355,10 +363,12 @@ pub(crate) async fn asked(
             json!({ "field": field["field"], "is": is, "value": value, "or_empty": or_empty }),
         );
     }
+    let any = read.split_off(conditions.len());
     let sort = work.text("sort");
     let sort = sort.map(|given| condition::sort(kind, &fields, given));
     Ok(json!({
         "kind": kind, "cursor": work.text("cursor"), "search": search, "where": read,
+        "any": any,
         "sort": sort.transpose()?.unwrap_or_else(|| json!([])),
     }))
 }

@@ -26,7 +26,7 @@ impl Shape {
         workspace: Uuid,
     ) -> Result<Self, Failure> {
         let rows = sqlx::query!(
-            r#"SELECT id, list, name, colour, means, removed_at IS NOT NULL AS "removed!"
+            r#"SELECT id, list, name, colour, means, most_days, removed_at IS NOT NULL AS "removed!"
             FROM record_options WHERE workspace_id = $1 ORDER BY list, place, id"#,
             workspace,
         )
@@ -39,6 +39,7 @@ impl Shape {
                 name: row.name,
                 colour: row.colour,
                 means: row.means,
+                most_days: row.most_days,
                 removed: row.removed,
             });
         }
@@ -216,6 +217,9 @@ enum DescribedType {
     Date,
     /// Such as `2026-12-27T09:30:00.000Z`.
     Moment,
+    /// `since`, such as `2026-12-27T09:30:00.000Z`, and how many `days` that is ago in the time zone
+    /// of the workspace. A list compares and sorts by the days.
+    Days,
     /// The ID of an option.
     Choice {
         options: Vec<Choice>,
@@ -260,6 +264,7 @@ impl From<&Type> for DescribedType {
             },
             Type::Date { .. } => Self::Date,
             Type::Moment => Self::Moment,
+            Type::Days => Self::Days,
             Type::Choice { options, .. } => Self::Choice {
                 options: options.clone(),
             },

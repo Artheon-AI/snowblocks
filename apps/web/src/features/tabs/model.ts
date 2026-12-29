@@ -1,7 +1,7 @@
 import type { components } from "@snowblocks/api-client";
 
 import type { TableLayout } from "@/features/records/table/layout";
-import type { Place } from "@/lib/place";
+import { pageOf, type Place } from "@/lib/place";
 
 type Role = components["schemas"]["Role"];
 /**
@@ -26,6 +26,8 @@ export const besideWidths = { min: 384, max: 720 };
 export type Device = {
   /** Places opened last, newest first. Their names are looked up when shown. */
   recent: Place[];
+  /** When each page among those was opened last, in milliseconds. A record or a block has none. */
+  visited: Record<string, number>;
   /** The folders that are open in the rail, by ID. What is in them follows the account. */
   folders: string[];
   /** How wide they made the page list. Until then the look says so. */
@@ -98,6 +100,9 @@ export function visit(layout: Tabs, next: Next): Tabs {
     forward: [],
   });
 }
+/** Where a page leads in this tab: to the view of it that they had open last. */
+export const lastOf = (tab: Tab, page: Place): Place =>
+  [tab, ...tab.back, ...tab.forward].find(({ place }) => pageOf(place) === page)?.place ?? page;
 /** Show another record as the same stop, so that one step back leaves all of them. */
 export function swap(layout: Tabs, change: Partial<Pick<Step, "place" | "peek">>): Tabs {
   const tab = activeTab(layout);

@@ -4,6 +4,7 @@ import { calledAmong, type People, type Person, type Pictured } from "@/componen
 import { useTeam } from "@/features/team/queries";
 import type { Member, TeamProps } from "@/features/team/types";
 import { readMoney, sayMoney } from "@/lib/amounts";
+import { daysSince } from "@/lib/days";
 import type { RecordKind } from "@/lib/place";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { FieldType, Query } from "@/sync/records/types";
@@ -153,6 +154,8 @@ export function wordsOf(source: Source, is: FieldType, text: string): string {
       const read = readMoney(text);
       return typeof read === "string" ? text : sayMoney(read);
     }
+    case "days":
+      return number.format(daysSince(text, source.zone));
     case "date":
       return isDay(text) ? day.format(new Date(text)) : text;
     case "moment":

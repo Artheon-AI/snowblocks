@@ -37,13 +37,14 @@ const nothing = () => Promise.resolve(undefined);
 /** Ada in the table of contacts, and what the server was asked for last. */
 async function open() {
   let where: Query["where"];
+  let any: Query["any"];
   const records = createRecords(
     kinds,
     {
       ...{ ids: nothing, history: nothing, move: nothing, undo: nothing, erase: nothing },
       ...{ hits: nothing, read: nothing, save: nothing, add: nothing, similar: nothing },
       list: (query) => {
-        if (query.kind === "contact") ({ where } = query);
+        if (query.kind === "contact") ({ where, any } = query);
         const ada = { kind: "contact", id: "ada", version: 1, name: "Ada", first_name: "Ada" };
         return Promise.resolve({
           ...{ ...point, depends_on: [], linked: [], people: [], next: null },
@@ -80,7 +81,11 @@ async function open() {
   await render(<Page />);
   await expect.element(name).toBeVisible();
   (page.getByRole("grid").element() as HTMLElement).focus();
-  return { opened, asks: (is: Query["where"]) => expect.poll(() => where).toEqual(is) };
+  return {
+    opened,
+    asks: (all: Query["where"], one?: Query["any"]) =>
+      expect.poll(() => ({ where, any })).toEqual({ where: all, any: one }),
+  };
 }
 const name = page.getByRole("button", { name: "Ada", exact: true });
 const button = page.getByRole("button", { name: "Filter", exact: true });
@@ -116,7 +121,7 @@ it("filters by the keys alone, with days as somebody types them", async () => {
     { field: "own.renewal", is: "in_next", value: 45 },
   ]);
   await expect.element(part("Value: 45 days")).toHaveFocus();
-  await userEvent.keyboard("{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowLeft}");
+  await userEvent.keyboard("{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowLeft}");
   await expect.element(part("Value: Customer")).toHaveFocus();
   await userEvent.keyboard("{Backspace}");
   await chips("Renewal is in the next 45 days");
@@ -181,4 +186,21 @@ it("only closes a list with a press outside of it", async () => {
   expect(p.opened).toEqual([]);
   await name.click();
   expect(p.opened).toHaveLength(1);
+});
+
+it("asks for any of the filters once somebody changes and to or", async () => {
+  const p = await open();
+  await filterBy("status");
+  await userEvent.keyboard("cu{Enter}{Escape}");
+  const status = { field: "status", is: "is", value: "c" } as const;
+  // One alone has nothing to be joined with.
+  expect(page.getByRole("button", { name: /^(And|Or):/ }).query()).toBeNull();
+  await filterBy("renewal");
+  await userEvent.keyboard("45{Enter}");
+  const renewal = { field: "own.renewal", is: "in_next", value: 45 } as const;
+  await page.getByRole("button", { name: /^And:/ }).click();
+  await p.asks(undefined, [status, renewal]);
+  await page.getByRole("button", { name: /^Or:/ }).click();
+  // The page has the answer to this question already, so it need not ask again.
+  await expect.element(page.getByRole("button", { name: /^And:/ })).toBeVisible();
 });

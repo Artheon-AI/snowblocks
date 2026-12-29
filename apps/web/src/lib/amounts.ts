@@ -191,6 +191,10 @@ const grouped = (text: string) => text.replace(/\B(?<!\.\d*)(?=(\d{3})+(?!\d))/g
 export const sayAmount = (amount: string, currency?: string) =>
   signOf(currency) + grouped(textOf(rounded(exactOf(amount))));
 
+/** The same without its cents, for a sum of many: `€72,682`. */
+export const sayWhole = (amount: string, currency?: string) =>
+  signOf(currency) + grouped(String((exactOf(amount) + one / 2n) / one));
+
 /** The same where there is no room for all of it, such as `€24.1k`. */
 export function sayShort(amount: string, currency?: string) {
   const exact = exactOf(amount);

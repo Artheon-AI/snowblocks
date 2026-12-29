@@ -16,13 +16,22 @@ What the team hopes to sell, to which company or contact, and how far it is. Peo
 - **A list of deals** ends with their number, their sum and what is expected by the chance of their stages. It can be sorted by the value and compared with one amount, always the whole one.
 - **Searching** finds a deal by its name, its company and its contacts, but not by those in the trash.
 - **Two deals with one name** are look-alikes only at the same company. A name that fits several is refused with the company of each, and the list in a terminal says the stage and the company behind each ID.
-- **In the app** no list, menu or search leads to a deal. Recent changes and the trash name them, and a press there or the link in an answer to an agent opens one.
+- **In the app** deals are tables, with [a tab for each view](#the-tables-of-deals). Nobody adds a deal there or changes one in its table. A search with Cmd+K finds the page and the deals that somebody opened lately.
 - **Whoever is in the trash** is not shown in a deal, without a word about it, and stands there again once they are back.
 - **Roles:** every member reads. The Owner, Admins and Editors change.
 
 ## How to get to it
 
-In a terminal or through an agent, with the [commands and tools](contacts.md#commands-and-tools) of every record and the two below. In the app from **Recent changes** and the **Trash** of the CRM. The address of one ends in `?page=record-deal-<ID>`.
+In a terminal or through an agent, with the [commands and tools](contacts.md#commands-and-tools) of every record and the two below. In the app **Deals** stands in the CRM below **Contacts**, with the number of open deals beside it. Cmd+K and `deals` leads there too, and so does the card on Home.
+
+| Tab | Address | In it |
+| --- | --- | --- |
+| **Open deals** | `?page=crm-deals` or `?page=crm-deals-open` | Neither won nor lost, the next expected close first |
+| **Renewals** | `?page=crm-deals-renewals` | The open ones of a type that means renewal |
+| **Won** | `?page=crm-deals-won` | The last one closed first |
+| **Lost** | `?page=crm-deals-lost` | The last one closed first, with why and in which stage |
+
+A deal has the address `?page=record-deal-<ID>`, and beside a table it is `&peek=record-deal-<ID>` after the address of the tab.
 
 ## Commands and tools
 
@@ -194,7 +203,23 @@ Nothing here yet.
 
 ### The tables of deals
 
-Nothing here yet.
+They do what the [tables of contacts](contacts.md) do, with the same keys. What is different:
+
+- **The tabs** stand above the row with **Filter**. Left and Right go from one to the next once one has the keyboard, and Enter opens it. When they do not fit, they scroll, and **All 4 views** at the end lists them. Each keeps its own order and columns on the device. A search goes along to the next tab, filters do not, and a reload ends both.
+- **The condition of a tab** is its first chip. It holds whatever somebody adds, also with **or** between their own chips. Its × takes it away until a reload, and **Remove the filters** brings it back.
+- **The foot** has **Count**, and below **Value** what all deals of the list are worth in the currency of the workspace. It is rounded, and the exact sum is its hint. The server adds it up, so it is right before all rows are there.
+- **A value** stands in the currency of the deal. Its hint has the amounts by the month and once, and what it is worth to the team.
+- **Late:** an expected close that has passed is red, and days in a stage beyond what the stage allows are amber, with the reason as a hint. Neither shows on a deal that is won or lost.
+- **Back:** **Deals** in the list and Esc on the page of a deal lead to the tab in which somebody was. The arrows on the page go through that tab and say `3 of 11 in Won`.
+- **On a phone** a deal is two lines: its name with the date by which the tab is ordered, and below them two more values.
+
+To prove a number, ask for the same in a terminal. The tab, the count and the sum have to agree:
+
+```sh
+just snowblocks record list deal --where "stage is Won" --sort "closed desc" -w Tidewell --as mia
+```
+
+To see something late, set the expected close of an open deal to a day that has passed. The table follows at once.
 
 ### The board
 

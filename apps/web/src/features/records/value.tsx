@@ -7,7 +7,7 @@ import { bareAddress, callTo, mailTo } from "@/lib/links";
 import { dayFor, dayLabel, isDay, wholeDay } from "@/lib/days";
 import { cn } from "@/lib/utils";
 import type { RecordKind } from "@/lib/place";
-import type { FieldType, Option } from "@/sync/records/types";
+import type { Aside, FieldType, Option } from "@/sync/records/types";
 import { NameOf, RecordLink } from "./record-link";
 import { RecordMark } from "./record-mark";
 import { personIn, useSource, wordsOf } from "./source";
@@ -16,16 +16,20 @@ export const Dot = ({ option }: { option: Option }) => (
   <span
     aria-hidden
     data-c={option.colour}
-    className="size-1.5 shrink-0 rounded-full bg-[oklch(from_var(--c)_clamp(var(--mark-lo),l,var(--mark-hi))_c_h)]"
+    // Without a colour of its own it is as quiet as a grey word.
+    className="size-1.5 shrink-0 rounded-full bg-[oklch(from_var(--c)_clamp(var(--mark-lo),l,var(--mark-hi))_c_h)] data-[c=slate]:bg-text-3/60"
   />
 );
 
+/** What an option of a choice can mean that says how things stand. */
+const standings = ["prospect", "customer", "won", "lost"];
 /**
- * Whether a choice says how things stand, such as a status. Snowblocks knows what an option of it
- * means, and each has a colour.
+ * Whether a choice says how things stand, such as a status or a stage. Snowblocks knows what an
+ * option of it means, and each has a colour.
  */
 export const isStatus = (is: FieldType) =>
-  is.type === "choice" && is.options.some(({ means }) => means);
+  is.type === "choice" && is.options.some(({ means }) => means && standings.includes(means));
+const looks = { late: "text-destructive", long: "text-(--yellow)" };
 
 /** The page, the address or the number that a text leads to, if it is one. */
 function targetOf({ type }: FieldType, text: string) {
@@ -46,6 +50,7 @@ export function Value({
   opens = links,
   whole = false,
   isBare = false,
+  aside,
 }: {
   is: FieldType;
   text: string;
@@ -57,11 +62,15 @@ export function Value({
   whole?: boolean;
   /** Another record has only its name, without its mark. */
   isBare?: boolean;
+  /** What the record says beside it, such as that the day has passed. */
+  aside?: Aside | undefined;
 }) {
   const source = useSource();
   const { records } = source;
   const line = whole ? "min-w-0 wrap-anywhere whitespace-pre-line" : "truncate";
   if (!text) return null;
+  const { says, hint, is: look } = aside ?? {};
+  const counted = cn(line, "tabular-nums", look && looks[look]);
   if (is.type === "choice") {
     const option = is.options.find(({ id }) => id === text);
     return (
@@ -105,7 +114,7 @@ export function Value({
     const read = readMoney(text);
     if (typeof read !== "string")
       return (
-        <span title={sayMoney(read)} className={cn(line, "tabular-nums")}>
+        <span title={(hint ?? sayMoney(read)) || undefined} className={counted}>
           {sayAmount(totalOf(read), read.currency)}
         </span>
       );
@@ -113,11 +122,17 @@ export function Value({
   if (is.type === "moment" || (is.type === "date" && isDay(text))) {
     const day = is.type === "date" ? text : dayFor(new Date(text));
     return (
-      <span title={wholeDay(day)} className={cn(line, "tabular-nums")}>
-        {dayLabel(day)}
+      <span title={wholeDay(day)} className={counted}>
+        {says ?? dayLabel(day)}
       </span>
     );
   }
+  if (is.type === "days")
+    return (
+      <span title={hint} className={counted}>
+        {wordsOf(source, is, text)}
+      </span>
+    );
   const target = links ? targetOf(is, text) : undefined;
   const isPage = target?.startsWith("http");
   if (target)

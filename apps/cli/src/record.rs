@@ -121,7 +121,7 @@ const VERSION: &str = "version";
 /// The kind can stand behind a condition, so an option takes only one.
 pub(crate) fn one_condition_each(options: Vec<Arg>) -> Vec<Arg> {
     let options = options.into_iter().map(|option| match option.get_id() {
-        conditions if conditions == "where" => option.num_args(1),
+        conditions if ["where", "any"].contains(&conditions.as_str()) => option.num_args(1),
         _ => option,
     });
     options.collect()
@@ -208,9 +208,11 @@ fn said_as(value: &Value, reads: &Value) -> String {
 /// A value in money, with all of it where somebody would have to work that out.
 fn priced(value: &Value) -> String {
     let Some(money) = Money::of(value) else {
-        return value.to_string();
+        return total(value);
     };
     let said = match money.monthly {
+        // What Snowblocks worked out is one amount.
+        None if value["once"].is_null() => return total(value),
         Some(_) => format!("{}, {} in total", money.said(), total(value)),
         None => money.said(),
     };
@@ -292,8 +294,11 @@ fn records(answer: &Value) -> &[Value] {
 
 /// What somebody asked a list for, as they have to write it again to go on.
 pub(crate) fn asked(answer: &Value) -> String {
-    let conditions = answer["conditions"].as_array().into_iter().flatten();
-    let conditions = conditions.map(|one| ("where", one));
+    let conditions = [("where", "conditions"), ("any", "any")].into_iter();
+    let conditions = conditions.flat_map(|(name, all)| {
+        let all = answer[all].as_array().into_iter().flatten();
+        all.map(move |one| (name, one))
+    });
     let all = [("search", &answer["search"]), ("sort", &answer["sort"])];
     let all = all.into_iter().chain(conditions);
     let written = all.filter_map(|(name, value)| {

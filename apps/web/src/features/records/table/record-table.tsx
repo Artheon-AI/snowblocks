@@ -101,7 +101,7 @@ export function RecordTable({
   after: ReactNode;
 }) {
   const { records, canEdit, open, beside } = useSource();
-  const { list, ids, count = 0, isReading, failed, canUpdate: isWaiting } = rows;
+  const { list, ids, count = 0, sums, isReading, failed, canUpdate: isWaiting } = rows;
   /** A column whose edge they have in their hand. */
   const [pulled, pull] = useState<Shown>();
   const columns = pulled
@@ -410,7 +410,12 @@ export function RecordTable({
           <div className="flex-1" />
           <Foot
             ref={foot}
-            {...{ count, failed }}
+            {...{ count, sums, failed }}
+            // What somebody typed as the worth, and not what is worked out from it.
+            sumAt={columns.findIndex(({ name }) => {
+              const { is, made } = records.column({ kind, column: name })!;
+              return is.type === "money" && !made;
+            })}
             known={ids.length}
             isTicked={!!ticks}
             retry={list.retry}

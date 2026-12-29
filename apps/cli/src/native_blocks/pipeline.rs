@@ -19,7 +19,8 @@ pub(crate) const GROUP: Group = Group {
              Examples:\n  \
              NAME pipeline show\n  \
              NAME pipeline show --where \"owner is felix\" --sort \"value desc\"\n  \
-             NAME pipeline show --search lind --where \"expected_close is this month\"",
+             NAME pipeline show --search lind --where \"expected_close is this month\"\n  \
+             NAME pipeline show --any \"value more than 18k\" --any \"days_in_stage more than 30\"",
             &[],
             shown,
         )

@@ -10,7 +10,7 @@ import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
 import type { Query } from "@/sync/records/types";
-import { useCell, useOf, useShown } from "@/sync/records/use-records";
+import { useAside, useCell, useOf, useShown } from "@/sync/records/use-records";
 import type { Shown, Sort } from "./layout";
 import type { Ticks } from "./ticks";
 import type { RowsHeld } from "./use-rows-held";
@@ -194,7 +194,8 @@ function Line({
 }
 /** What a cell of the table says. */
 function Says({ at }: { at: At }) {
-  const { records } = useSource();
+  const { records, zone } = useSource();
+  const aside = useAside(records, at, zone);
   const linked = useLinked(records, at);
   const borrows = records.borrows(at);
   const from = borrows && linked ? { ...at, kind: borrows.kind, id: linked } : at;
@@ -203,7 +204,7 @@ function Says({ at }: { at: At }) {
   const says = useValue(is, linked === "" && through ? "" : text);
   return says ? (
     <span className="flex min-w-0 shrink-0 last:shrink">
-      <Value is={is} text={says} isBare />
+      <Value {...{ is, aside }} text={says} isBare />
     </span>
   ) : null;
 }

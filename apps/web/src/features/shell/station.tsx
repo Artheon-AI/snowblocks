@@ -479,9 +479,10 @@ export default function Station({
                 {...{ list, switcher, settings, pick, finalFocus }}
                 add={rail.add}
                 recent={nav.recent}
+                names={nav.names}
                 searchRecords={(kind, search, newTab) => {
                   const tab = pick(recordPages[kind], newTab);
-                  views.ask(tab.id, kind, { filters: [], search, only: true });
+                  views.ask(tab.id, kind, { filters: undefined, isAny: false, search, only: true });
                 }}
               />
             )}

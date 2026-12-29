@@ -2,9 +2,10 @@ import { Combobox } from "@base-ui/react/combobox";
 import {
   AlignLeft,
   AtSign,
-  Banknote,
   CalendarDays,
   CircleDot,
+  Clock,
+  Euro,
   Hash,
   Link2,
   Check,
@@ -26,9 +27,10 @@ import { LONGEST } from "./condition";
 const icons: Partial<Record<FieldType["type"], LucideIcon>> = {
   ...{
     number: Hash,
-    money: Banknote,
+    money: Euro,
     date: CalendarDays,
     moment: CalendarDays,
+    days: Clock,
     choice: Tag,
     person: UserRound,
   },
@@ -36,15 +38,16 @@ const icons: Partial<Record<FieldType["type"], LucideIcon>> = {
   ...{ website: Link2, domain: Link2, profile: Link2 },
 };
 /** What kind of value a field holds, or what kind of record it leads to. */
-export function FieldIcon({ is }: { is: FieldType }) {
-  const linked = useLook(is.type === "link" ? is.kind : undefined)?.icon;
+export function FieldIcon({ is, of }: { is: FieldType; of?: string | undefined }) {
+  const look = useLook(is.type === "link" ? is.kind : undefined);
+  const linked = (of && look?.several) || look?.icon;
   const isLong = is.type === "text" && is.lines;
   const own = isStatus(is) ? CircleDot : isLong ? AlignLeft : icons[is.type];
   const Icon = linked ?? own ?? Type;
   return <Icon aria-hidden className="size-3.5 shrink-0 text-icon" />;
 }
 
-type Entry = { name: string; label: string; is?: FieldType };
+type Entry = { name: string; label: string; is?: FieldType; of?: string | undefined };
 const row =
   "flex min-h-(--ctl-sm) cursor-pointer items-center gap-2 rounded-md px-2 py-1 outline-none select-none data-highlighted:bg-(--wash-on) max-sm:min-h-11";
 
@@ -75,9 +78,9 @@ export function FieldList({
   const typed = text.trim();
   const words = typed.toLowerCase().split(/\s+/);
   const items: Entry[] = records.cellsOf(kind).flatMap((name) => {
-    const { label, is } = records.column({ kind, column: name })!;
+    const { label, is, of } = records.column({ kind, column: name })!;
     const fits = words.every((word) => label.toLowerCase().includes(word));
-    return fits && !hide.includes(name) && (only?.(name) ?? true) ? [{ name, label, is }] : [];
+    return fits && !hide.includes(name) && (only?.(name) ?? true) ? [{ name, label, is, of }] : [];
   });
   if (typed && pickText) items.push({ name: "", label: `Name contains “${typed}”` });
   return (
@@ -111,9 +114,9 @@ export function FieldList({
       </Combobox.Empty>
       {/* Half a row at the end says that there is more. */}
       <Combobox.List className="max-h-[298px] min-h-0 scroll-py-1 overflow-y-auto overscroll-contain p-1 data-empty:hidden">
-        {({ name, label, is = { type: "text", longest: 200, lines: false } }: Entry) => (
+        {({ name, label, is = { type: "text", longest: 200, lines: false }, of }: Entry) => (
           <Combobox.Item key={name} value={{ name, label }} className={row}>
-            <FieldIcon is={is} />
+            <FieldIcon {...{ is, of }} />
             <span className="min-w-0 truncate">{label}</span>
             {!!name && name === chosen && (
               <Check aria-label="Chosen" className="ml-auto size-4 shrink-0" />

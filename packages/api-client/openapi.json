@@ -9344,6 +9344,14 @@
             ],
             "description": "What Snowblocks knows it by, such as `customer`."
           },
+          "most_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "So many days a record is meant to have it. Longer is worth a look."
+          },
           "name": {
             "type": "string"
           },
@@ -9493,6 +9501,21 @@
                 "type": "string",
                 "enum": [
                   "moment"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "`since`, such as `2026-12-27T09:30:00.000Z`, and how many `days` that is ago in the time zone\nof the workspace. A list compares and sorts by the days.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "days"
                 ]
               }
             }
@@ -10312,6 +10335,14 @@
           "stage"
         ],
         "properties": {
+          "any": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterCondition"
+            },
+            "description": "Of these one is enough, beside all of `where`. Both together are up to 20.",
+            "maxItems": 20
+          },
           "cursor": {
             "type": [
               "string",
@@ -10358,6 +10389,14 @@
           "kind"
         ],
         "properties": {
+          "any": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterCondition"
+            },
+            "description": "Of these one is enough, beside all of `where`. Both together are up to 20.",
+            "maxItems": 20
+          },
           "cursor": {
             "type": [
               "string",
@@ -11039,6 +11078,14 @@
           "workspace"
         ],
         "properties": {
+          "any": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterCondition"
+            },
+            "description": "Of these one is enough, beside all of `where`. Both together are up to 20.",
+            "maxItems": 20
+          },
           "search": {
             "type": [
               "string",

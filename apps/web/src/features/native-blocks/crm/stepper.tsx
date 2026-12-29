@@ -35,21 +35,23 @@ export function Stepper({ trail, ...about }: About & { trail: Trail | undefined 
   const { kind, id } = about;
   const all = <In key={`all ${kind}`} {...about} query={{ kind }} most={MOST} />;
   if (trail?.query.kind !== kind) return all;
-  const { query, fixed, isOpener } = trail;
-  if (fixed) return fixed.ids.includes(id) ? <Steps {...{ ...about, ...fixed }} /> : all;
+  const { query, view, fixed, isOpener } = trail;
+  if (fixed) return fixed.ids.includes(id) ? <Steps {...{ ...about, ...fixed, view }} /> : all;
   // Whoever is not among all of them is nowhere else.
-  const otherwise = (!!query.where?.length || !!query.search) && all;
+  const otherwise = (!!query.where?.length || !!query.any?.length || !!query.search) && all;
   const most = isOpener ? Infinity : MOST;
-  return <In key="trail" {...{ ...about, query, most, otherwise }} />;
+  return <In key="trail" {...{ ...about, query, view, most, otherwise }} />;
 }
 
 function In({
   query,
+  view,
   most,
   otherwise = null,
   ...about
 }: About & {
   query: Query;
+  view?: string | undefined;
   /** So many of the list are read to find it. */
   most: number;
   /** Stands there when it is not in the list. */
@@ -70,7 +72,7 @@ function In({
     if (at >= 0 || !isAll) void list.reach(at < 0 ? ids.length : at);
   }, [list, ids, at, isAll]);
   if (at < 0) return isAll ? otherwise : null;
-  return <Steps {...{ ...about, ids, count }} company={companyIn(query)} />;
+  return <Steps {...{ ...about, ids, count, view }} company={companyIn(query)} />;
 }
 
 function Steps({
@@ -81,13 +83,17 @@ function Steps({
   ids,
   count,
   company,
+  view,
 }: About & {
   ids: string[];
   count: number | undefined;
   /** The one whose contacts these are. */
   company?: string | undefined;
+  /** The view of the kind that lists them. */
+  view?: string | undefined;
 }) {
   const { records, open, beside } = useSource();
+  const { many, views } = recordKinds[kind];
   const at = ids.indexOf(id);
   useShown(
     records,
@@ -106,7 +112,7 @@ function Steps({
   const place = (
     <span className="truncate px-1 tabular-nums max-sm:hidden">
       {(at + 1).toLocaleString("en")} of {count.toLocaleString("en")} in{" "}
-      {company ? <NameOf id={company} /> : recordKinds[kind].many}
+      {company ? <NameOf id={company} /> : (views?.[view ?? ""]?.name ?? many)}
     </span>
   );
   return (

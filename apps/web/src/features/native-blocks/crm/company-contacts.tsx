@@ -24,7 +24,14 @@ export const contactsOf = (company: string): Query => ({
 export function companyIn(query: Query | undefined) {
   const [one, ...others] = query?.where ?? [];
   const isIt = one?.field === "companies" && one.is === "is" && !one.or_empty;
-  if (!isIt || others.length || query?.search || typeof one.value !== "string") return undefined;
+  if (
+    !isIt ||
+    others.length ||
+    query?.any?.length ||
+    query?.search ||
+    typeof one.value !== "string"
+  )
+    return undefined;
   return one.value;
 }
 

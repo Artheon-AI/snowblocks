@@ -5,11 +5,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import type { WorkspaceBlocks } from "@/features/blocks/use-blocks";
 import type { TableLayout } from "@/features/records/table/layout";
 import { read, subscribe, write } from "@/lib/browser-store";
-import { blockIn, isPlace, readPeek, recordIn, type Place } from "@/lib/place";
+import { blockIn, isPlace, pageOf, readPeek, recordIn, type Place } from "@/lib/place";
 import {
   activeTab,
   arrive,
   closePeek,
+  lastOf,
   move,
   newTab,
   positionOf,
@@ -130,9 +131,16 @@ export function useNavigation(
   /** The step whose page is recent already. */
   const noted = useRef<string>(undefined);
   useEffect(() => {
-    const note = (place: Place) => {
-      const others = savedDevice(key).recent.filter((other) => other !== place);
-      save(key, { recent: [place, ...others].slice(0, 6) });
+    const note = (at: Place) => {
+      // The tabs of a page are one place.
+      const place = pageOf(at);
+      const { recent: before, visited } = savedDevice(key);
+      const recent = [place, ...before.filter((other) => other !== place)].slice(0, 6);
+      // Of a record only its place is kept, which goes once the record is erased.
+      const isOwn = !recordIn(place) && !blockIn(place);
+      const times = { ...visited, ...(isOwn && { [place]: Date.now() }) };
+      const known = recent.flatMap((one) => (times[one] ? [[one, times[one]] as const] : []));
+      save(key, { recent, visited: Object.fromEntries(known) });
     };
     const isPassed = noted.current === tab.step;
     if (exists && !isPassed) {
@@ -172,7 +180,9 @@ export function useNavigation(
     if (to !== layout) commit(to, replace);
     return activeTab(to);
   }
-  function go(to: Place, separate = false) {
+  /** `page` leads to the tab of a page that they had open last here. */
+  function go(page: Place, separate = false) {
+    const to = lastOf(tab, page);
     const added = separate && newTab(to);
     const next = added
       ? { tabs: [...layout.tabs, added], active: added.id }

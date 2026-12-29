@@ -38,7 +38,7 @@ export function requestsOf(
       reading(
         client.POST("/api/workspaces/{workspace_id}/records/list", {
           ...options(10_000),
-          body: { workspace, ...query, ...seenHere(query), ...from(cursor) },
+          body: { workspace, ...query, ...seenHere(query), ...from(cursor), worth: true },
         }),
       ),
     ids: (query, cursor) =>
@@ -59,7 +59,7 @@ export function requestsOf(
       reading(
         client.POST("/api/workspaces/{workspace_id}/records/read", {
           ...options(10_000),
-          body: { workspace, ids },
+          body: { workspace, ids, worth: true },
         }),
       ),
     history: ({ id, fields }, cursor) =>

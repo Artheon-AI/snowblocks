@@ -474,6 +474,21 @@ async fn a_link_adds_whom_nobody_has_yet() {
     assert_eq!(diary.read(fair).await["company"], was);
     assert!(diary.read(harbour).await["trashed_at"].is_string());
 
+    // Without a company here, a new guest brings the one of their address, as any new contact does.
+    let visit = json!([{ "kind": "visit", "add": {
+        "name": "Lunch", "guests": [new("tom@quay.example")] } }]);
+    let lunch = diary.save(visit).await;
+    let [tom, quay] = &lunch["also"].as_array().unwrap()[..] else {
+        panic!("There are two new ones: {lunch}");
+    };
+    let tom = diary.read(&tom["id"]).await;
+    assert_eq!(
+        [&tom["main_company"], &quay["kind"]],
+        [&quay["id"], &json!("company")]
+    );
+    diary.undo(&lunch).await;
+    assert!(diary.read(&quay["id"]).await["trashed_at"].is_string());
+
     // A name that cannot be one is a problem of the field in which it was typed.
     let long = new(&"n".repeat(201));
     let wrong = edit(fair, "company", &was, &long);

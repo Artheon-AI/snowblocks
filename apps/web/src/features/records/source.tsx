@@ -138,9 +138,10 @@ export function wordsOf(source: Source, is: FieldType, text: string): string {
       const found = personIn(source, text);
       return found ? `${found.person.name}${found.left ? " (left)" : ""}` : "";
     }
-    case "link":
-      if (source.records.get(text)) return source.records.get(text)!.name || "No name";
-      return source.records.called(text) ?? "No name";
+    case "link": {
+      const record = source.records.get(text);
+      return (record ? record.name : source.records.called(text)) || "No name";
+    }
     case "number":
       return isNaN(Number(text)) ? text : number.format(Number(text));
     case "date":

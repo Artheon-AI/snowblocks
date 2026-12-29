@@ -454,7 +454,6 @@ impl Kind for Contacts {
         })
     }
 
-    /// Two people with one name at different companies are no duplicates.
     fn close<'a>(
         &'a self,
         db: &'a mut PgConnection,
@@ -477,6 +476,7 @@ impl Kind for Contacts {
         })
     }
 
+    /// Two people with one name at different companies are no duplicates.
     fn alike<'a>(
         &'a self,
         db: &'a mut PgConnection,

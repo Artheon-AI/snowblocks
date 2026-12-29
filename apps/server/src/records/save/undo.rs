@@ -20,8 +20,8 @@ use super::{
     Actor, Asked, Found, Given, Kept, MOST, Move, Read, Stays, Undoes, What, Yields, record,
 };
 use crate::platform::{Database, Failure, Role, WorkspaceContext, Write, digest, id};
+use crate::records::answer::{Reading, Record, Said, Somebody};
 use crate::records::kind::{Kind, Kinds, find};
-use crate::records::reading::{Reading, Record, Said, Somebody};
 use crate::records::shape::Shape;
 
 /// Each change is a save of its own, and a request may not take longer than twelve seconds.

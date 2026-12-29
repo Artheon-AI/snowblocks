@@ -3,6 +3,7 @@
 //! Nothing here knows a kind. The router hands them in as `Kinds`, and `kind.rs` says what each one
 //! has to bring. `just check-rust` sees to it. `docs/adr/0018-how-records-are-saved.md` and
 //! `docs/adr/0019-lists-of-any-size.md` say why it works this way.
+mod answer;
 mod cursor;
 mod domains;
 mod field;
@@ -13,7 +14,6 @@ mod list;
 mod news;
 mod query;
 mod read;
-mod reading;
 mod save;
 mod shape;
 mod similar;

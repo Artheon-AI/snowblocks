@@ -1,5 +1,7 @@
 //! Linux with systemd: three units, each with a user of its own.
-use std::fmt::Write as _;
+mod accounts;
+mod units;
+
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -8,6 +10,8 @@ use std::{fs, io};
 
 use snowblocks_release::Needs;
 
+use self::accounts::{complete, entry, is_whole, user};
+use self::units::{unit_text, update_units};
 use crate::Problem;
 use crate::copies;
 use crate::files::{made_by, write};
@@ -90,14 +94,6 @@ fn forget_failures(who: Who) {
     let _ = forgets.args(["reset-failed", &unit(who)]).output();
 }
 
-/// What the system has under this name or number, in `passwd` or `group`.
-fn entry(kind: &str, key: &str) -> Option<Vec<String>> {
-    let output = tool("getent").args([kind, key]).output().ok()?;
-    let line = String::from_utf8(output.stdout).ok()?;
-    let fields: Vec<_> = line.trim().split(':').map(ToOwned::to_owned).collect();
-    (fields.len() > 2).then_some(fields)
-}
-
 /// What the log says about why a service ended just now, if it says anything.
 fn why(who: Who) -> Option<String> {
     let mut asks = tool("journalctl");
@@ -142,54 +138,6 @@ fn does_not_start(who: Who, why: &str) -> Problem {
     let mut problem = Problem::failed(&format!("Starting {}", unit(who)), why);
     problem.next = format!("{} says more. {}", log(who), problem.next);
     problem
-}
-
-/// The numbers of a user and its group. There may be no group with that number.
-fn user(name: &str) -> Option<(u32, u32)> {
-    let fields = entry("passwd", name)?;
-    let number = |at: usize| fields.get(at)?.parse().ok();
-    Some((number(2)?, number(3)?))
-}
-
-fn group(name: &str) -> Option<u32> {
-    entry("group", name)?.get(2)?.parse().ok()
-}
-
-/// Whether an account and its group are there and belong together. Whatever makes them can be
-/// stopped after the one and before the other.
-fn is_whole(name: &str) -> bool {
-    let own = user(name).map(|(_, group)| group);
-    own.is_some() && own == group(name)
-}
-
-/// Make whatever an account of ours lacks. What is there keeps its number, if nobody else got it.
-fn complete(name: &str) -> Result<(), Problem> {
-    let account = user(name);
-    if group(name).is_none() {
-        let mut groupadd = tool("groupadd");
-        groupadd.arg("--system");
-        if let Some((_, number)) = account.map(|(user, group)| (user, group.to_string()))
-            && entry("group", &number).is_none()
-        {
-            groupadd.args(["--gid", &number]);
-        }
-        done(
-            &format!("Making the group {name}"),
-            groupadd.arg(name).output(),
-        )?;
-    }
-    if account.is_none() {
-        let mut useradd = tool("useradd");
-        useradd.args(["--system", "--gid", name, "--no-create-home"]);
-        useradd.args(["--home-dir", "/nonexistent"]);
-        useradd.args(["--shell", "/usr/sbin/nologin", name]);
-        done(&format!("Making the account {name}"), useradd.output())?;
-    }
-    if !is_whole(name) {
-        let output = tool("usermod").args(["--gid", name, name]).output();
-        done(&format!("Giving {name} its group"), output)?;
-    }
-    Ok(())
 }
 
 /// What systemd says about this service.
@@ -638,141 +586,6 @@ fn owner(socket: &str) -> Option<String> {
     let program = programs.find(|program| has_it(program).is_some())?;
     let name = fs::read_to_string(program.join("comm")).ok()?;
     Some(name.trim().to_owned())
-}
-
-/// The unit of a service. It sees only what it needs, and changes only its own data.
-fn unit_text(layout: &Layout, service: &Service) -> String {
-    let who = service.who;
-    let (about, unit, own) = match who {
-        Who::Database => (
-            "Snowblocks, its PostgreSQL",
-            String::new(),
-            format!(
-                "RuntimeDirectory={}\nRuntimeDirectoryMode=0750\nReadWritePaths={}\n\
-                 RestrictAddressFamilies=AF_UNIX\nCapabilityBoundingSet=\n\
-                 # Ends the connections and saves everything.\nKillSignal=SIGINT\nKillMode=mixed\n\
-                 TimeoutStopSec=120\n",
-                layout.socket.file_name().unwrap_or_default().display(),
-                layout.database().display(),
-            ),
-        ),
-        Who::Server => (
-            "Snowblocks",
-            // It also waits by itself. This is so that it ends first.
-            format!("Wants={db}\nAfter={db}\n", db = self::unit(Who::Database)),
-            format!(
-                // The one thing on the disk that it may change. Without the folder it runs too.
-                "ReadWritePaths=-{}\n\
-                 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6\nCapabilityBoundingSet=\n",
-                layout.requests()[0].display()
-            ),
-        ),
-        Who::Web => (
-            "Snowblocks, its Caddy",
-            "Wants=network-online.target\nAfter=network-online.target\n".to_owned(),
-            format!(
-                "Type=notify\nReadWritePaths={}\n\
-                 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK\n\
-                 AmbientCapabilities=CAP_NET_BIND_SERVICE\n\
-                 CapabilityBoundingSet=CAP_NET_BIND_SERVICE\nLimitNOFILE=1048576\n",
-                layout.web().display()
-            ),
-        ),
-    };
-    let mut command = service.program.display().to_string();
-    for argument in &service.arguments {
-        let _ = write!(command, " {}", quoted(argument));
-    }
-    let mut environment = String::new();
-    for (name, value) in &service.environment {
-        let _ = writeln!(
-            environment,
-            "Environment={}",
-            quoted(&format!("{name}={value}"))
-        );
-    }
-    let name = name(who);
-    let kind = if who == Who::Web { "" } else { "Type=exec\n" };
-    format!(
-        "# Written by snowblocks setup, which replaces what you change here.
-[Unit]
-Description={about}
-{unit}# It tries again for as long as it takes.
-StartLimitIntervalSec=0
-
-[Service]
-User={name}
-Group={name}
-{kind}ExecStart={command}
-{environment}Restart=on-failure
-RestartSec=2
-{own}UMask=0077
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=yes
-PrivateDevices=yes
-ProtectClock=yes
-ProtectControlGroups=yes
-ProtectHostname=yes
-ProtectKernelLogs=yes
-ProtectKernelModules=yes
-ProtectKernelTunables=yes
-ProtectProc=invisible
-LockPersonality=yes
-MemoryDenyWriteExecute=yes
-RestrictNamespaces=yes
-RestrictRealtime=yes
-RestrictSUIDSGID=yes
-SystemCallArchitectures=native
-SystemCallFilter=@system-service
-
-[Install]
-WantedBy=multi-user.target
-"
-    )
-}
-
-/// The units of the service that updates, in the order of `UPDATES`. It starts again if it is ended
-/// halfway, and with the machine, because it is also the one that goes back after a power cut.
-fn update_units(updater: &Updater) -> [String; 3] {
-    let head = "# Written by snowblocks setup, which replaces what you change here.\n[Unit]\n";
-    let mut command = updater.program.display().to_string();
-    for argument in &updater.arguments {
-        let _ = write!(command, " {}", quoted(argument));
-    }
-    let mut environment = String::new();
-    for (name, value) in &updater.environment {
-        let pair = quoted(&format!("{name}={value}"));
-        let _ = writeln!(environment, "Environment={pair}");
-    }
-    let [server, administrator] = &updater.requests;
-    [
-        format!(
-            "{head}Description=Snowblocks, requests for an update\n\n\
-             [Path]\nDirectoryNotEmpty={}\nDirectoryNotEmpty={}\n\n\
-             [Install]\nWantedBy=paths.target\n",
-            server.display(),
-            administrator.display()
-        ),
-        format!(
-            "{head}Description=Snowblocks, old copies\n\n\
-             [Timer]\nOnCalendar=daily\nRandomizedDelaySec=1h\nPersistent=true\n\n\
-             [Install]\nWantedBy=timers.target\n"
-        ),
-        format!(
-            "{head}Description=Snowblocks, its updates\nStartLimitIntervalSec=0\n\n\
-             [Service]\nType=exec\nExecStart={command}\n{environment}\
-             Restart=on-failure\nRestartSec=2\n\n\
-             [Install]\nWantedBy=multi-user.target\n"
-        ),
-    ]
-}
-
-/// As systemd reads one word. A dollar and a percent sign mean something to it.
-fn quoted(word: &str) -> String {
-    let word = word.replace('\\', "\\\\").replace('"', "\\\"");
-    format!("\"{}\"", word.replace('%', "%%").replace('$', "$$"))
 }
 
 #[cfg(test)]

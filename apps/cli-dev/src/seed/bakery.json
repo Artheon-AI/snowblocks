@@ -1,0 +1,54 @@
+{
+  "companies": [
+    {
+      "name": "Tidewell",
+      "website": "https://tidewell.example",
+      "status": "Partner",
+      "owner": "oscar",
+      "days": 95,
+      "people": [
+        {"first_name": "Nora", "last_name": "Berg", "emails": ["nora@tidewell.example"]}
+      ]
+    },
+    {
+      "name": "Kvernmill",
+      "website": "https://kvernmill.example",
+      "description": "Grinds flour and runs a café beside the mill.",
+      "location": "Bergen, Norway",
+      "industry": "Food and hospitality",
+      "status": "Prospect",
+      "source": "Event",
+      "owner": "oscar",
+      "days": 62,
+      "people": [
+        {"first_name": "Bjørn", "last_name": "Aasen", "emails": ["bjorn@kvernmill.example"]}
+      ]
+    }
+  ],
+  "deals": [
+    {
+      "name": "Bread for the mill café",
+      "company": "Kvernmill",
+      "contacts": [{"name": "Bjørn Aasen", "role": "Decides"}],
+      "owner": "oscar",
+      "type": "New business",
+      "source": "Event",
+      "value": {"monthly": 450, "months": 12, "currency": "EUR"},
+      "moves": [
+        {"to": "New", "days": 60, "at": "09:30", "expected_close": -6},
+        {"to": "Meeting", "days": 52, "at": "14:05"},
+        {"to": "Proposal", "days": 18, "at": "10:45"}
+      ]
+    },
+    {
+      "name": "Cakes for a wedding in May",
+      "contacts": [{"name": "Bjørn Aasen"}],
+      "owner": "oscar",
+      "type": "New business",
+      "source": "Referral",
+      "moves": [
+        {"to": "New", "days": 3, "at": "16:20"}
+      ]
+    }
+  ]
+}

@@ -3720,6 +3720,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "clap",
+ "jiff",
  "reqwest",
  "serde",
  "serde_json",
@@ -3727,6 +3728,7 @@ dependencies = [
  "snowblocks-local",
  "snowblocks-server",
  "snowblocks-setup",
+ "sqlx",
  "tokio",
  "tracing-subscriber",
  "url",

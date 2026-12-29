@@ -91,7 +91,7 @@ The people and companies a workspace knows. People change them in the table of t
 
 ## Driving the table
 
-`just fresh` puts five contacts and four companies into Tidewell, and two of each into Oatfield Bakery. A sixth contact, Jirka Dvořák, is in the trash. Nora added those in Tidewell. Félix and the agent of Nora changed some, so the history of Zoë Lindgren has all three.
+`just fresh` puts 97 contacts and 42 companies into Tidewell, and two of each into Oatfield Bakery. Most of them came with the [deals](deals.md#driving-it), on days of the past year. Nora added the five contacts and four companies of today, such as Zoë Lindgren and Nordlys. Félix and the agent of Nora changed some, so the history of Zoë has all three. Another contact, Jirka Dvořák, is in the trash.
 
 | Do | With |
 | --- | --- |
@@ -125,7 +125,7 @@ The people and companies a workspace knows. People change them in the table of t
 | See a run | **Recent changes**, then **Show all …** |
 | See the history of a field | **More about status** |
 
-To see much of it, `just snowblocks dev fill` adds the workspace **Large** with 20,000 companies and 100,000 contacts. It belongs to Adam, takes a minute or two and has the same records each time, except for the day on which they were added. Delete the workspace to get rid of it.
+To see much of it, `just snowblocks dev fill` adds the workspace **Large** with 20,000 companies, 100,000 contacts and 25,000 deals of two years, 5,000 of them open and 2,000 of those in New. It belongs to Adam, takes a minute or two and has the same records each time, except for the days, which count back from today. `--one-in 101` adds only one in so many. Delete the workspace to get rid of it.
 
 To see both warnings, press **New contact** in Tidewell as Nora. `zoe lindgren` might be the same, `zoe@nordlys.example` is here already, and `ada@nordlys.example` will be linked to Nordlys.
 
@@ -163,7 +163,7 @@ The first one replaces two fields, `emails` and `main_email`. The second Ida Sto
 ```sh
 just snowblocks record list contact --search lukasz -w Tidewell --as mia
 just snowblocks record list contact --where "status is Customer" --where "created_at in the last 30 days" --sort "main_company desc" -w Tidewell --as mia
-just snowblocks record list company --where "employees more than 10" -w Tidewell --as mia
+just snowblocks record list company --where "employees less than 20" -w Tidewell --as mia
 just snowblocks record list contact --where "status contains cust" -w Tidewell --as mia
 just snowblocks record list contact --where "stat is Customer" -w Tidewell --as mia
 just snowblocks record list contact --where "created_at in the next 30 days" -w Tidewell --as mia

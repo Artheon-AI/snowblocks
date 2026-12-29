@@ -163,8 +163,8 @@ pub const LEAVE: Action = Action {
     name: "leave",
     about: "Ends your own membership of a workspace.",
     more: "You lose access at once, and need a new invitation to come back. Your rail and your \
-           personal blocks are deleted. Blocks that you added for everyone stay. Open invitations \
-           that you made stop working until someone renews them.",
+           personal blocks are deleted. Blocks for everyone stay. Open invitations that you made \
+           stop working until someone renews them.",
     arguments: &[],
     in_workspace: true,
     operations: &["leaveWorkspace"],

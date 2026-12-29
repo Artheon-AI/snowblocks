@@ -514,6 +514,16 @@ mod tests {
             let expected = Some(("usage", message.to_owned()));
             assert_eq!(problem(name, given), expected);
         }
+        // The descriptions of the tools do not say that there are no others.
+        let given = Values::from_iter([("named".to_owned(), "North".into())]);
+        let wrong = find("workspace rename").unwrap().check(&given, &Plain);
+        assert_eq!(wrong.unwrap_err().next, "It takes name, workspace.");
+        let part = json!({ "records": [{ "id": "Nora Lind", "change": { "status": "Lead" } }] });
+        let (_, message) = problem("record edit", part).unwrap();
+        assert!(
+            message.ends_with("each with id, version, set, add, remove."),
+            "{message}"
+        );
         let (_, message) =
             problem("block edit", json!({ "block": "CRM", "colour": "gold" })).unwrap();
         assert!(

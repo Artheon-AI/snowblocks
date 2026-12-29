@@ -23,9 +23,8 @@ pub const GROUP: Group = Group {
 pub const LIST: Action = Action {
     name: "list",
     about: "Lists the agents that work for you here, such as Claude Code or Codex.",
-    more: "Nobody else sees them, and you never see those of someone else. An agent that asks for \
-           this finds itself as the current one. You connect one with the address of the instance \
-           and /mcp at its end. Settings, Agents in the app has the command.",
+    more: "Nobody else sees them. An agent finds itself as the current one. Settings, Agents in \
+           the app has the command that connects one.",
     arguments: &[],
     in_workspace: false,
     operations: &["listAgents"],
@@ -39,7 +38,7 @@ pub const DISCONNECT: Action = Action {
     name: "disconnect",
     about: "Disconnects an agent, which can do nothing here from then on.",
     more: "What it did stays. It can come back only if you connect it again. An agent can also \
-           disconnect itself, and hears nothing here after that.",
+           disconnect itself.",
     arguments: &[Argument::text(
         "agent",
         "AGENT",

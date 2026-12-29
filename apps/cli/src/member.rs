@@ -17,7 +17,10 @@ pub(crate) const GROUP: Group = Group {
         Entry::of(&shared::LIST, "", &[], listed),
         Entry::of(
             &shared::ROLE,
-            "Example:\n  NAME member role nora admin",
+            "An Admin manages blocks, invitations, Editors and Viewers here, and is no \
+             administrator \
+             of the instance. NAME workspace transfer makes someone the Owner.\n\n\
+             Example:\n  NAME member role nora admin",
             &["member", "role"],
             changed,
         ),

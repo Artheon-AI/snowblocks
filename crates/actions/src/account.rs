@@ -68,7 +68,7 @@ pub const GROUP: Group = Group {
 pub const SHOW: Action = Action {
     name: "show",
     about: "Shows your name, your email address and the recent changes to your account.",
-    more: "It says who made a change if that was an instance administrator.",
+    more: "",
     arguments: &[],
     in_workspace: false,
     operations: &["getAccount"],
@@ -81,8 +81,7 @@ pub const SHOW: Action = Action {
 pub const NAME: Action = Action {
     name: "name",
     about: "Changes your name, which everyone in your workspaces sees.",
-    more: "It has 1 to 100 characters. You still sign in with your username, and that stays as it \
-           is.",
+    more: "You still sign in with your username.",
     arguments: &[Argument::text("name", "NAME", "Your new name").needed(Need::Required)],
     in_workspace: false,
     operations: &["changeName"],
@@ -137,8 +136,8 @@ pub const PASSWORD: Action = Action {
 
 pub const SESSIONS: Action = Action {
     name: "sessions",
-    about: "Lists your sessions, which are the places where you are signed in.",
-    more: "They are browsers, desktop apps and terminals. {agent list} has the agents.",
+    about: "Lists your sessions: the browsers, desktop apps and terminals where you are signed in.",
+    more: "{agent list} has the agents.",
     arguments: &[],
     in_workspace: false,
     operations: &["listSessions"],

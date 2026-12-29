@@ -17,7 +17,8 @@ pub(crate) const GROUP: Group = Group {
     commands: &[
         Entry::of(
             &shared::LIST,
-            "In JSON, position is where NAME block watch --after can go on from.",
+            "No other member is told of your personal blocks.\n\n\
+             In JSON, position is where NAME block watch --after can go on from.",
             &[],
             listed,
         ),
@@ -29,7 +30,8 @@ pub(crate) const GROUP: Group = Group {
         ),
         Entry::of(
             &shared::ADD,
-            "Examples:\n  \
+            "Every member can add one only for themselves, with --personal.\n\n\
+             Examples:\n  \
              NAME block add Notion\n  \
              NAME block add Notion --name \"Client wiki\"\n  \
              NAME block add Salesforce --part acme\n  \
@@ -48,7 +50,8 @@ pub(crate) const GROUP: Group = Group {
         .with(either_spelling),
         Entry::of(
             &shared::SHARE,
-            "In a terminal it asks for the name of the block. Elsewhere, give the name with \
+            "It stays where it is on your own rail. Nobody is told what it was called before.\n\n\
+             In a terminal it asks for the name of the block. Elsewhere, give the name with \
              --confirm:\n  \
              NAME block share \"Team mail\" --confirm \"Team mail\"",
             &["block"],
@@ -57,7 +60,9 @@ pub(crate) const GROUP: Group = Group {
         Entry::of(&shared::REMOVE, "", &["block"], removed),
         Entry::of(
             &shared::ARRANGE,
-            "Examples:\n  \
+            "A block that you take off stays off on all your devices, also after someone changes \
+             it.\n\n\
+             Examples:\n  \
              NAME block arrange Slack Gmail --first\n  \
              NAME block arrange HubSpot Apollo --folder Sales\n  \
              NAME block arrange Stripe --off",

@@ -30,7 +30,8 @@ pub(crate) const GROUP: Group = Group {
         Entry::of(&shared::REVOKE, "", &["invitation"], revoked),
         Entry::of(
             &shared::ACCEPT,
-            "In a terminal it asks for the link. Elsewhere, write the link to standard \
+            "You get the role that the link was made for.\n\n\
+             In a terminal it asks for the link. Elsewhere, write the link to standard \
              input and add a dash:\n  \
              NAME invite accept - < FILE\n\n\
              Someone without an account opens the link in a browser or in the app.",

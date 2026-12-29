@@ -54,9 +54,8 @@ pub const SHOW: Action = Action {
 pub const CHECK: Action = Action {
     name: "check",
     about: "Looks for a newer version now.",
-    more: "In JSON, newest is null if there is none. {version show} says how to get one. The \
-           server asks GitHub, where the releases are. It says nothing about itself, and \
-           GitHub sees its address.",
+    more: "In JSON, newest is null if there is none. The server asks GitHub, where the releases \
+           are.",
     arguments: &[],
     in_workspace: false,
     operations: &["checkVersion"],

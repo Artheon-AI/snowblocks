@@ -33,7 +33,7 @@ pub const LIST: Action = Action {
     name: "list",
     about: "Lists who belongs to a workspace.",
     more: "In JSON, assignable_roles are the roles that you can give someone. Without any, you \
-           can neither change their role nor remove them.",
+           cannot change or remove them.",
     arguments: &[],
     in_workspace: true,
     operations: &["listMembers"],
@@ -46,8 +46,7 @@ pub const LIST: Action = Action {
 pub const ROLE: Action = Action {
     name: "role",
     about: "Gives a member another role.",
-    more: "It counts at once. An Admin manages blocks, invitations, Editors and Viewers here, and \
-           is no administrator of the instance. To make someone the Owner: {workspace transfer}.",
+    more: "It counts at once.",
     arguments: &[MEMBER, role("Their new role")],
     in_workspace: true,
     operations: &["changeMemberRole"],

@@ -55,7 +55,8 @@ pub(crate) const GROUP: Group = Group {
         ),
         Entry::of(
             &shared::EDIT,
-            "= sets a field, and with nothing behind it empties it. Where a field has several\n\
+            "The refusal then has both values. Changes that others made to other fields stay.\n\n\
+             = sets a field, and with nothing behind it empties it. Where a field has several\n\
              values, += adds one and -= removes one. With - instead of the ID it reads a list\n\
              as JSON from standard input, each with id, version, set, add and remove.\n\n\
              Examples:\n  \
@@ -67,7 +68,8 @@ pub(crate) const GROUP: Group = Group {
         .with(one_or_many),
         Entry::of(
             &shared::REMOVE,
-            "Example:\n  NAME record remove ID",
+            "NAME record erase erases them before that.\n\n\
+             Example:\n  NAME record remove ID",
             &["records"],
             removed,
         ),

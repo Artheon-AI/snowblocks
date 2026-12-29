@@ -138,7 +138,7 @@ pub const EDIT: Action = Action {
     name: "edit",
     about: "Changes records and says what it replaced.",
     more: "Always give the version that you read. If someone changed the same field since, \
-           nothing is saved and you get both values. Changes to other fields stay.",
+           nothing is saved.",
     arguments: &[Argument::new(
         "records",
         "FIELD=VALUE",
@@ -173,7 +173,7 @@ pub const EDIT: Action = Action {
 pub const REMOVE: Action = Action {
     name: "remove",
     about: "Moves up to 500 records to the trash.",
-    more: "They stay there for 30 days. A person can erase them before, in the app under Trash.",
+    more: "They stay there for 30 days.",
     arguments: &[Argument::new("records", "ID", Kind::Texts, "Their IDs").needed(Need::Required)],
     in_workspace: true,
     operations: &["saveRecords"],
@@ -236,9 +236,9 @@ pub const ERASE: Action = Action {
 pub const HISTORY: Action = Action {
     name: "history",
     about: "Lists who changed something, when and what was there before.",
-    more: "The newest first, 25 at a time, then a cursor. All that an agent did without a \
-           break of ten minutes is one run. The list of everything has only its newest change, and \
-           the run has each. A company has what happened to its contacts as well.",
+    more: "The newest first, 25 at a time, then a cursor. All that an agent did without a break of \
+           ten minutes is one run. The list of everything has only its newest change, and the run \
+           has each. A company has what happened to its contacts as well.",
     arguments: &[
         Argument::text(
             "record",

@@ -1,9 +1,13 @@
 /** Lint rules of this repository. Each message names what to use instead. */
+import { existsSync } from "node:fs";
 import path from "node:path";
+
+import { linesOfCode, tooLong } from "./file-length.ts";
 
 type Node = { type: string; value?: unknown; property?: Node; name?: string };
 type Comparison = Node & { left: Node; right: Node };
-type Importing = Node & { source?: Node | null };
+type Quasi = { value: { cooked?: string | null } };
+type Importing = Node & { source?: (Node & { quasis?: Quasi[] }) | null };
 type Context = { filename: string; report: (problem: { node: Node; message: string }) => void };
 
 const isStatus = ({ type, property, name }: Node) =>
@@ -11,19 +15,28 @@ const isStatus = ({ type, property, name }: Node) =>
 
 /** From the top down. Whatever is in none of these folders starts the app, and sees all of them. */
 const layers = ["routes", "app", "features", "sync", "components", "lib"];
-const src = path.join(import.meta.dirname, "../apps/web/src");
+const root = path.join(import.meta.dirname, "..");
+const src = path.join(root, "apps/web/src");
+/** Each folder in here is a block, so nobody has to name a new one. */
+const native = "native-blocks";
+if (!existsSync(path.join(src, "features", native)))
+  throw new Error(`There is no features/${native}, so nothing keeps the native blocks apart.`);
+const isNative = (feature: string | undefined) => !!feature?.startsWith(`${native}/`);
 /** The features that are a block, or hold those of others. */
-const blocks = ["blocks", "native-blocks"];
-const isBlock = (feature: string | undefined) => blocks.includes(feature ?? "");
-/** The folder a file of the web app is in, and the feature if it has one. */
+const isBlock = (feature: string | undefined) => feature === "blocks" || isNative(feature);
+/** The folder a file of the web app is in, and the feature if it has one. A native block is one. */
 function placeOf(file: string) {
-  const [folder = "", feature, ...rest] = path.relative(src, file).split(path.sep);
-  const layer = feature === undefined ? -1 : layers.indexOf(folder);
-  return { layer, folder, feature: folder === "features" && rest.length ? feature : undefined };
+  const [folder = "", ...names] = path.relative(src, file).split(path.sep);
+  const layer = names.length ? layers.indexOf(folder) : -1;
+  if (folder !== "features") return { layer, folder, feature: undefined };
+  // An import may name the folder and mean the index in it.
+  const [first = "", second = ""] = names.map((name) => name.replace(/\.tsx?$/, ""));
+  return { layer, folder, feature: first === native ? `${native}/${second}` : first };
 }
 /** Why this import may not be there. */
 function wrongWay(filename: string, wanted: string) {
-  if (wanted.startsWith("../")) return "Write @/ and the folder, or ./ for a file beside this one.";
+  if (/^\.\.(\/|$)/.test(wanted))
+    return "Write @/ and the folder, or ./ for a file beside this one.";
   const own = wanted.startsWith("@/") ? path.join(src, wanted.slice(2)) : undefined;
   const target = own ?? (wanted.startsWith("./") && path.join(path.dirname(filename), wanted));
   if (!target) return undefined;
@@ -39,6 +52,8 @@ function wrongWay(filename: string, wanted: string) {
     return "Blocks do not know each other. The shell joins them, so pass in what this one needs.";
   if (from.feature === "records" && isBlock(to.feature))
     return "The records know no block. Pass in what they need from it.";
+  if (isNative(to.feature) && from.feature !== to.feature && from.feature !== "shell")
+    return "Only the shell imports a native block, because it puts them together. Pass in what this needs from it.";
   return undefined;
 }
 
@@ -58,12 +73,26 @@ export default {
         },
       }),
     },
+    "file-length": {
+      create: (context: Context & { sourceCode: { text: string } }) => ({
+        Program(node: Node) {
+          const file = path.relative(root, context.filename).replaceAll(path.sep, "/");
+          const message = tooLong({ file, all: linesOfCode(context.sourceCode.text) });
+          if (message) context.report({ node, message });
+        },
+      }),
+    },
     "imports-go-down": {
       create: (context: Context) => {
         const check = (node: Importing) => {
           const { source } = node;
-          if (typeof source?.value !== "string") return;
-          const message = wrongWay(context.filename, source.value);
+          if (!source) return;
+          // A template begins with what it says before the first value in it.
+          const wanted = source.value ?? source.quasis?.[0]?.value.cooked;
+          const message =
+            typeof wanted === "string"
+              ? wrongWay(context.filename, wanted)
+              : "Write out what this imports, so that this check can see it.";
           if (message) context.report({ node: source, message });
         };
         return {

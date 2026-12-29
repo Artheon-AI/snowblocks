@@ -48,6 +48,10 @@ check-ci:
 check-sql:
     bun run scripts/check-sql.ts
 
+# Check what the compiler cannot see in the Rust code: native blocks that use each other, and records that know a kind.
+check-rust:
+    bun run scripts/check-rust.ts
+
 # Check that each ready-made app has its logo and an address, and that none that shipped is missing.
 check-catalog:
     bun run scripts/check-catalog.ts

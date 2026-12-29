@@ -67,31 +67,6 @@ for (const file of new Glob("src/**/*.{rs,sql}").scanSync({ cwd: server })) {
       problems.push(`${server}/${file} writes to the history. Only ${only} does, see ${see}.`);
 }
 
-// Every kind of record is saved by the same code, so that code asks a kind and never knows one.
-const kinds = [...new Glob("src/native_blocks/**/*.rs").scanSync({ cwd: server })].flatMap(
-  (file) => {
-    const text = readFileSync(path.join(server, file), "utf8");
-    const names = [...text.matchAll(/fn name\(&self\) -> &'static str \{\s*"(\w+)"/g)];
-    // The file is called like its table.
-    return names.flatMap((name) => [name[1]!, path.basename(file, ".rs")]);
-  },
-);
-if (!kinds.length)
-  problems.push("No kind of record was found in src/native_blocks, so nothing was checked.");
-const namesKind = new RegExp(
-  String.raw`\bnative_blocks\b|(?:\b|_)(?:${kinds.join("|")})(?:\b|_)`,
-  "i",
-);
-for (const file of new Glob("src/**/*.rs").scanSync({ cwd: server })) {
-  if (!/^src[\\/]records(\.rs$|[\\/])/.test(file)) continue;
-  const text = readFileSync(path.join(server, file), "utf8").replace(/(?<!:)\/\/.*$/gm, "");
-  const found = namesKind.exec(text);
-  if (found)
-    problems.push(
-      `${server}/${file} says ${found[0]}. A kind brings what it needs through the trait Kind.`,
-    );
-}
-
 // Migrations run when an operator updates, on data that nobody can type in again.
 for (const file of new Glob("migrations/*.sql").scanSync({ cwd: server })) {
   const text = readFileSync(path.join(server, file), "utf8");

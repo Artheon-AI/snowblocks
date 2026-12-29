@@ -4,8 +4,8 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::super::records::{Office, saving};
-use super::deals::{Options, add, company, deal, edit, erase, moves, stays, trash, undo};
+use super::super::super::records::{Office, saving};
+use super::{Options, add, company, deal, edit, erase, moves, stays, trash, undo};
 
 /// An office in which somebody sells.
 pub(super) struct Sales {
@@ -122,7 +122,7 @@ impl Sales {
     /// The earlier endings of a deal that count: how it ended, when, and why it was lost.
     async fn endings(&self, id: &str) -> Vec<(String, String, Option<String>)> {
         let rows = sqlx::query!(
-            r#"SELECT e.ended, day(e.closed) AS "closed!", o.name AS "why?" FROM deal_endings e
+            r#"SELECT day(e.closed) AS "closed!", e.ended AS "ended!", o.name AS "why?" FROM deal_endings e
             LEFT JOIN record_options o ON o.workspace_id = e.workspace_id AND o.id = e.lost_because
             WHERE e.workspace_id = $1 AND e.deal_id = $2 AND e.counts ORDER BY e.number"#,
             self.office.business.workspace,
@@ -509,8 +509,8 @@ async fn no_way_leads_to_a_won_deal_with_a_reason_for_losing() {
     let id = &sales.sells(&berg, "Proposal").await;
     let mut marks = Vec::new();
     marks.push(sales.loses(id, "Price").await["mark"].clone());
-    let note = json!({ "lost_note": "Too much", "lost_because": sales.reasons.id("Timing") });
-    marks.push(sales.sets("deal", id, note).await["mark"].clone());
+    let more = json!({ "lost_note": "Too much", "lost_because": sales.reasons.id("Timing") });
+    marks.push(sales.sets("deal", id, more).await["mark"].clone());
     marks.push(sales.wins(id).await["mark"].clone());
     marks.push(sales.moves(id, "Meeting").await["mark"].clone());
     marks.push(sales.loses(id, "No answer").await["mark"].clone());

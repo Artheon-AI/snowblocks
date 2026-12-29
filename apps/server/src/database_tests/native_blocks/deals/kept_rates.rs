@@ -3,11 +3,11 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::super::names::mark;
-use super::super::records::Office;
-use super::deals::{company, undo};
+use super::super::super::names::mark;
+use super::super::super::records::Office;
 use super::endings::Sales;
 use super::rates::{MadeUp, adds, asks, day, listed, moved, sets, sums, wait};
+use super::{company, undo};
 use crate::native_blocks::crm::keep_first;
 
 /// The rate of a closed deal: what it is, to which currency, of which day and by whom.

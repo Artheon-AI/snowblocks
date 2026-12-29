@@ -272,7 +272,7 @@ pub(super) async fn follow(
     let closed = change.turned(&day);
     let stages = change.turned(&stage);
     let values = change.turned(&value);
-    let (mut left, mut moved, mut closes) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut left, mut moved, mut ends) = (Vec::new(), Vec::new(), Vec::new());
     for (((id, was, now), (_, from, to)), (_, saw, says)) in closed.zip(stages).zip(values) {
         let currency = |value: Option<&serde_json::Value>| Some(value?["currency"].clone());
         let goes_on = from == to;
@@ -284,10 +284,10 @@ pub(super) async fn follow(
             moved.push(!goes_on);
         }
         if now.is_some() {
-            closes.push(id);
+            ends.push(id);
         }
     }
-    if left.is_empty() && closes.is_empty() {
+    if left.is_empty() && ends.is_empty() {
         return Ok(());
     }
     let mut undone = Vec::new();
@@ -309,7 +309,7 @@ pub(super) async fn follow(
             WHERE workspace_id = $1 AND revision = ANY($2) AND deal_id = ANY($3) AND counts",
             workspace,
             &undone,
-            &closes,
+            &ends,
         )
         .execute(&mut *db)
         .await?;
@@ -322,7 +322,7 @@ pub(super) async fn follow(
                 AND d.workspace_id = $1 AND d.id = e.deal_id AND d.currency = e.currency",
             workspace,
             revision,
-            &closes,
+            &ends,
         )
         .execute(&mut *db)
         .await?;

@@ -38,10 +38,8 @@ pub(crate) struct Description {
     pub(crate) needed: bool,
     /// What a new record says if nobody decided it. Nobody at all is a decision as well.
     pub(crate) starts: Start,
-    /// The save says it, and nobody else.
-    pub(crate) made: bool,
-    /// It is worked out from the others each time that somebody reads the record. So no change has it.
-    pub(crate) follows: bool,
+    /// Set if nobody can say it.
+    pub(crate) made: Option<Made>,
     /// Whether a search looks in it. It always does in what somebody is found by.
     pub(crate) searched: bool,
     pub(crate) stored: Stored,
@@ -111,6 +109,15 @@ pub(crate) struct Says {
     pub(crate) word: Option<&'static str>,
     /// Finds the IDs of all records that can fit, by an index. Without it `search` has the text.
     pub(crate) ids: Option<&'static str>,
+}
+
+/// How a field that nobody can say comes to its value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Made {
+    /// The save says it.
+    Saved,
+    /// It is worked out from the others each time that somebody reads the record. So no change has it.
+    Read,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -203,8 +210,7 @@ impl Description {
             most: None,
             needed: false,
             starts: Start::Empty,
-            made: false,
-            follows: false,
+            made: None,
             searched: false,
             stored: Stored::Column,
             says: None,
@@ -233,13 +239,13 @@ impl Description {
     }
 
     pub(crate) const fn made(mut self) -> Self {
-        self.made = true;
+        self.made = Some(Made::Saved);
         self
     }
 
     pub(crate) const fn follows(mut self) -> Self {
-        self.follows = true;
-        self.made()
+        self.made = Some(Made::Read);
+        self
     }
 
     pub(crate) const fn searched(mut self) -> Self {

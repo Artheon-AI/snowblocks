@@ -1,4 +1,9 @@
 //! What a deal keeps to, as a program sends it to the routes.
+mod endings;
+mod kept_rates;
+mod rates;
+mod undone_wins;
+
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -9,15 +14,15 @@ use super::super::records::{Office, saving};
 use super::super::{Business, Person};
 
 /// The options that a new workspace has in a list, by their name.
-pub(super) struct Options(Value);
+struct Options(Value);
 
 impl Options {
-    pub(super) fn new(options: &Value) -> Self {
+    fn new(options: &Value) -> Self {
         Self(options.clone())
     }
 
     /// Those of a field, or of a part of one, such as `contacts.role`.
-    pub(super) async fn of(office: &Office, field: &str) -> Self {
+    async fn of(office: &Office, field: &str) -> Self {
         let asked = json!({ "kind": "deal" });
         let fields = office.ok(&office.business.owner, "records/fields", asked);
         let fields = fields.await["fields"].take();
@@ -28,27 +33,27 @@ impl Options {
         Self(fields.find(|one| one["field"] == field).unwrap()["options"].clone())
     }
 
-    pub(super) fn id(&self, name: &str) -> &Value {
+    fn id(&self, name: &str) -> &Value {
         let mut all = self.0.as_array().unwrap().iter();
         &all.find(|one| one["name"] == name).unwrap()["id"]
     }
 
-    pub(super) fn name(&self, id: &str) -> String {
+    fn name(&self, id: &str) -> String {
         let mut all = self.0.as_array().unwrap().iter();
         let one = all.find(|one| one["id"] == id).unwrap();
         one["name"].as_str().unwrap().to_owned()
     }
 }
 
-pub(super) fn deal(fields: impl Into<Value>) -> Value {
+fn deal(fields: impl Into<Value>) -> Value {
     json!({ "kind": "deal", "add": fields.into() })
 }
 
-pub(super) fn edit(kind: &str, id: &str, edits: impl Into<Value>) -> Value {
+fn edit(kind: &str, id: &str, edits: impl Into<Value>) -> Value {
     json!([{ "kind": kind, "id": id, "edit": edits.into() }])
 }
 
-pub(super) async fn add(office: &Office, fields: impl Into<Value>) -> String {
+async fn add(office: &Office, fields: impl Into<Value>) -> String {
     let saved = office.save(&office.business.owner, json!([deal(fields)]));
     saved.await["records"][0]["id"].as_str().unwrap().to_owned()
 }
@@ -57,24 +62,24 @@ async fn add_about(office: &Office, contact: &str) -> String {
     add(office, json!({ "contacts": [{ "id": contact }] })).await
 }
 
-pub(super) async fn company(office: &Office, name: &str) -> String {
+async fn company(office: &Office, name: &str) -> String {
     let one = json!([{ "kind": "company", "add": { "name": name } }]);
     let saved = office.save(&office.business.owner, one).await;
     saved["records"][0]["id"].as_str().unwrap().to_owned()
 }
 
-pub(super) async fn trash(office: &Office, kind: &str, id: &str, trash: bool) {
+async fn trash(office: &Office, kind: &str, id: &str, trash: bool) {
     let one = json!([{ "kind": kind, "id": id, "trash": trash }]);
     office.save(&office.business.owner, one).await;
 }
 
-pub(super) async fn erase(office: &Office, id: &str) {
+async fn erase(office: &Office, id: &str) {
     let these = json!({ "operation_id": Uuid::new_v4(), "ids": [id] });
     let owner = &office.business.owner;
     office.ok(owner, "records/erase", these).await;
 }
 
-pub(super) async fn undo(office: &Office, id: &Value) -> Value {
+async fn undo(office: &Office, id: &Value) -> Value {
     let asked = json!({ "operation_id": Uuid::new_v4(), "id": id });
     let owner = &office.business.owner;
     office.ok(owner, "records/undo", asked).await
@@ -91,7 +96,7 @@ async fn found(office: &Office, search: &str) -> Vec<Value> {
 
 /// Every stay of this deal: its stage, and whether it counts. They are in the order in which they
 /// began.
-pub(super) async fn stays(office: &Office, stages: &Options, id: &str) -> Vec<(String, bool)> {
+async fn stays(office: &Office, stages: &Options, id: &str) -> Vec<(String, bool)> {
     let id = id.parse::<Uuid>().unwrap();
     let rows = sqlx::query!(
         r#"SELECT s.stage::text AS "stage!", s.counts, c.at IS NOT DISTINCT FROM s.entered_at
@@ -119,13 +124,7 @@ pub(super) async fn stays(office: &Office, stages: &Options, id: &str) -> Vec<(S
 }
 
 /// Put it into this stage, and give what the save answered.
-pub(super) async fn moves(
-    office: &Office,
-    who: &Person,
-    stages: &Options,
-    id: &str,
-    to: &str,
-) -> Value {
+async fn moves(office: &Office, who: &Person, stages: &Options, id: &str, to: &str) -> Value {
     let now = office.read(who, id).await;
     let to = json!([{ "field": "stage", "saw": now["stage"], "want": stages.id(to) }]);
     office.save(who, edit("deal", id, to)).await

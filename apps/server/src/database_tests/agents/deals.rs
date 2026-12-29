@@ -92,7 +92,7 @@ async fn a_deal_comes_with_its_company_and_goes_through_its_stages() {
 /// "The pilot with Halden is lost, too expensive, try again in March."
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
-async fn a_loss_is_one_change_and_a_win_says_who_is_a_customer_now() {
+async fn a_loss_is_one_change_with_its_reason() {
     let door = Door::open().await;
     let business = Business::start(&door.db).await;
     let theirs = agent(&door, &business.owner).await;
@@ -101,14 +101,7 @@ async fn a_loss_is_one_change_and_a_win_says_who_is_a_customer_now() {
     let typed = async |line: &[&str]| server.typed(&business.owner.token, line).await;
     let tool = async |tool: &str, given: Value| call(&door, &theirs, tool, given).await.0;
     let set = |set: Value| json!({ "records": [{ "id": "Halden, pilot", "set": set }] });
-    let ids = async || {
-        let shown = typed(&["record", "show", "Halden, pilot"]).await["record"].take();
-        (
-            shown["stage"].clone(),
-            shown["company"]["id"].clone(),
-            shown,
-        )
-    };
+    let shown = async || typed(&["record", "show", "Halden, pilot"]).await["record"].take();
 
     typed(&[
         "record",
@@ -130,14 +123,14 @@ async fn a_loss_is_one_change_and_a_win_says_who_is_a_customer_now() {
     let lost = json!({ "stage": "Lost", "lost_because": "Price", "lost_note": "Too expensive",
         "try_again_on": "2031-03-01" });
     let saved = tool("record_edit", set(lost)).await;
-    let (stage, company, shown) = ids().await;
+    let now = shown().await;
     assert_eq!(
-        (&stage, &shown["lost_in"]),
+        (&now["stage"], &now["lost_in"]),
         (&json!("Lost"), &json!("Proposal"))
     );
     tool("record_undo", json!({ "id": saved["change"] })).await;
-    let (stage, _, shown) = ids().await;
-    assert_eq!(stage, "Proposal");
+    let now = shown().await;
+    assert_eq!(now["stage"], "Proposal");
     for field in [
         "lost_because",
         "lost_note",
@@ -145,11 +138,43 @@ async fn a_loss_is_one_change_and_a_win_says_who_is_a_customer_now() {
         "lost_in",
         "closed",
     ] {
-        assert_eq!(shown[field], Value::Null, "{field}");
+        assert_eq!(now[field], Value::Null, "{field}");
     }
 
+    // Each of these says what is in the way in words of its own.
+    for (field, says) in [
+        ("lost_because=Price", "Only a lost deal says why"),
+        ("lost_note=Too much", "Only a lost deal says why"),
+        ("try_again_on=2031-03-01", "Only a lost deal has a day"),
+        ("paused_until=2020-01-01", "Only an open deal can be paused"),
+        ("closed=2020-01-01", "Closed is the day on which"),
+        ("stage=", "An open deal always has a stage"),
+    ] {
+        let refused = typed(&["record", "edit", "Halden, pilot", field]).await;
+        let message = refused["message"].as_str().unwrap();
+        assert!(message.starts_with(says), "{field}: {refused}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_win_says_who_is_a_customer_now_and_what_an_undo_leaves() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let theirs = agent(&door, &business.owner).await;
+    let server = Server::start(&door.db).await;
+    in_a_terminal(&door.db, &business.owner).await;
+    let typed = async |line: &[&str]| server.typed(&business.owner.token, line).await;
+    let tool = async |tool: &str, given: Value| call(&door, &theirs, tool, given).await.0;
+
+    let new = json!({ "kind": "deal", "records": [{ "name": "Halden, pilot", "new_company": "Halden" }] });
+    let company = tool("record_add", new).await["also"][0]["id"].take();
     // A win names the company, and its undo says why something stays.
-    let won = tool("record_edit", set(json!({ "stage": "won" }))).await;
+    let won = tool(
+        "record_edit",
+        json!({ "records": [{ "id": "Halden, pilot", "set": { "stage": "won" } }] }),
+    )
+    .await;
     let also = json!([{ "id": company, "name": "Halden", "kind": "company", "replaced": [
         { "field": "status", "before": "Prospect", "after": "Customer" }] }]);
     assert_eq!(won["also"], also, "{won}");
@@ -179,20 +204,6 @@ async fn a_loss_is_one_change_and_a_win_says_who_is_a_customer_now() {
         ],
         "{undone}"
     );
-
-    // Each of these says what is in the way in words of its own.
-    for (field, says) in [
-        ("lost_because=Price", "Only a lost deal says why"),
-        ("lost_note=Too much", "Only a lost deal says why"),
-        ("try_again_on=2031-03-01", "Only a lost deal has a day"),
-        ("paused_until=2020-01-01", "Only an open deal can be paused"),
-        ("closed=2020-01-01", "Closed is the day on which"),
-        ("stage=", "An open deal always has a stage"),
-    ] {
-        let refused = typed(&["record", "edit", "Halden, pilot", field]).await;
-        let message = refused["message"].as_str().unwrap();
-        assert!(message.starts_with(says), "{field}: {refused}");
-    }
 
     let nothing = typed(&["crm", "edit"]).await;
     assert_eq!(nothing["error"], "usage", "{nothing}");

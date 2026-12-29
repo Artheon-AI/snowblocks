@@ -1,6 +1,15 @@
 import { readMoney, typeMoney, type Money } from "@/lib/amounts";
 import { leadsTo, newText } from "./newcomers";
-import type { Column, EditField, Field, FieldPart, FieldType, Kind, Option, RecordData } from "./types";
+import type {
+  Column,
+  EditField,
+  Field,
+  FieldPart,
+  FieldType,
+  Kind,
+  Option,
+  RecordData,
+} from "./types";
 
 /**
  * What each cell of a record shows, and what an edit there changes. It follows from the

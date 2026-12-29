@@ -136,7 +136,7 @@ pub(in crate::records) fn added(
             Value::Array(all) => (true, &all[..]),
             one => (false, std::slice::from_ref(one)),
         };
-        let known = described(all, name).filter(|of| !of.made);
+        let known = described(all, name).filter(|of| of.made.is_none());
         let of = known.filter(|of| of.most.is_some() == several);
         if values.is_empty() && of.is_none() {
             wrong.push(Problem {
@@ -222,7 +222,7 @@ fn edited(
 ) -> Vec<Edit> {
     let mut edits: Vec<Edit> = Vec::new();
     for edit in given {
-        let of = described(all, &edit.field).filter(|of| made || !of.made);
+        let of = described(all, &edit.field).filter(|of| made || of.made.is_none());
         let read = |value: &Option<Value>| {
             let value = value.as_ref();
             let of = of.ok_or(Invalid)?;

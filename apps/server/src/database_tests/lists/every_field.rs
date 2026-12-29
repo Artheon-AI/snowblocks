@@ -347,6 +347,41 @@ fn money(at: usize) -> Value {
     }
 }
 
+async fn days(office: &Office) -> Vec<String> {
+    let days = sqlx::query_scalar!(
+        r#"SELECT (current_date + by)::text AS "day!"
+        FROM unnest(ARRAY[0, 1, 2, -1, 30, 31, 7, -30, 95, -95, 366, -366]) by"#
+    );
+    days.fetch_all(office.db.pool().unwrap()).await.unwrap()
+}
+
+/// Lose two that were open. Only such a deal says where it was lost.
+async fn lose(office: &Office, deals: &[Value], options: &HashMap<String, Vec<Value>>) {
+    let mut lost = Vec::new();
+    for deal in read(office, &[deals[0].clone(), deals[2].clone()]).await {
+        let edit =
+            |field: &str, want: &Value| json!({ "field": field, "saw": deal[field], "want": want });
+        let edits = [
+            edit("stage", options["deal.stage"].last().unwrap()),
+            edit("lost_because", &options["deal.lost_because"][0]),
+        ];
+        lost.push(json!({ "kind": "deal", "id": deal["id"], "edit": edits }));
+    }
+    office.save(&office.business.owner, json!(lost)).await;
+}
+
+/// One that several work at goes to the trash, and whoever is new came on different days.
+async fn leave(office: &Office, companies: &[Value], contacts: &[Value], deals: &[Value]) {
+    let mut gone = vec![
+        trash("company", &companies[2]),
+        trash("contact", &contacts[7]),
+    ];
+    gone.push(trash("contact", &contacts[8]));
+    gone.push(trash("deal", &deals[3]));
+    office.save(&office.business.owner, json!(gone)).await;
+    spread(office).await;
+}
+
 /// Every kind, a company in the trash, values that are equal and records that say little.
 async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
     let Business { owner, admin, .. } = &office.business;
@@ -362,11 +397,7 @@ async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
         every(at, of, ids[at % ids.len()].clone())
     };
     // Around the edges of what comes, and in most periods.
-    let days = sqlx::query_scalar!(
-        r#"SELECT (current_date + by)::text AS "day!"
-        FROM unnest(ARRAY[0, 1, 2, -1, 30, 31, 7, -30, 95, -95, 366, -366]) by"#
-    );
-    let days = days.fetch_all(office.db.pool().unwrap()).await.unwrap();
+    let days = days(office).await;
     let today = days[0].clone();
     let (ahead, ago): (Vec<_>, Vec<_>) = days.iter().cloned().partition(|day| *day > today);
     let people = [json!(owner.account), json!(admin.account)];
@@ -442,27 +473,8 @@ async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
         new("deal", &both(own, team))
     });
     let deals = ids(&office.save(owner, deals.collect()).await);
-    // Only one that was open says where it was lost.
-    let mut lost = Vec::new();
-    for deal in read(office, &[deals[0].clone(), deals[2].clone()]).await {
-        let edit =
-            |field: &str, want: &Value| json!({ "field": field, "saw": deal[field], "want": want });
-        let edits = [
-            edit("stage", options["deal.stage"].last().unwrap()),
-            edit("lost_because", &options["deal.lost_because"][0]),
-        ];
-        lost.push(json!({ "kind": "deal", "id": deal["id"], "edit": edits }));
-    }
-    office.save(owner, json!(lost)).await;
-    // One that several work at goes to the trash, and whoever is new came on different days.
-    let mut gone = vec![
-        trash("company", &companies[2]),
-        trash("contact", &contacts[7]),
-    ];
-    gone.push(trash("contact", &contacts[8]));
-    gone.push(trash("deal", &deals[3]));
-    office.save(owner, json!(gone)).await;
-    spread(office).await;
+    lose(office, &deals, &options).await;
+    leave(office, &companies, &contacts, &deals).await;
     let mut all = HashMap::from([
         ("contact", read(office, &contacts).await),
         ("company", read(office, &companies).await),

@@ -94,8 +94,7 @@ impl Shape {
                     most: None,
                     needed: false,
                     starts: Start::Empty,
-                    made: false,
-                    follows: false,
+                    made: None,
                     searched: false,
                     stored: Stored::Own,
                     says: None,
@@ -297,7 +296,7 @@ impl DescribedField {
             is: (&one.is).into(),
             most: one.most,
             needed: one.needed,
-            made: one.made,
+            made: one.made.is_some(),
             operators: operators(all, one),
             parts: one.parts().iter().map(part).collect(),
         }

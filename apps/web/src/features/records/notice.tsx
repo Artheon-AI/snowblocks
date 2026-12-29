@@ -1,6 +1,7 @@
 import type { People } from "@/components/person";
 import { Button } from "@/components/ui/button";
-import { readMoney, sayAmount } from "@/lib/amounts";
+import { readMoney, sayAmount, type Money, type Refused } from "@/lib/amounts";
+import { linesOf } from "@/sync/records/columns";
 import type { At, Cell } from "@/sync/records/edits";
 import type { Column, FieldType } from "@/sync/records/types";
 import { useSource, wordsOf } from "./source";
@@ -10,9 +11,8 @@ import { whoIs } from "./who";
 export const needsYou = ({ state }: Cell) =>
   state === "conflict" || state === "refused" || state === "unknown";
 
-/** What is wrong with a value in money that somebody typed. */
-function refusedMoney(currencies: string[], text: string) {
-  const read = readMoney(text);
+/** What is wrong with an amount that somebody typed, by what was read of it. */
+export function refusedMoney(currencies: string[], read: Money | Refused) {
   if (read === "too_much") return `${sayAmount("999999999999.99", currencies[0])} is the most.`;
   if (read === "months") return "It can be for 1 to 240 months.";
   if (typeof read !== "string" && read.currency && !currencies.includes(read.currency))
@@ -27,7 +27,7 @@ export function invalid(is: FieldType, text = "") {
     case "number":
       return is.whole ? "This is not a whole number." : "This is not a number.";
     case "money":
-      return refusedMoney(is.currencies, text);
+      return refusedMoney(is.currencies, readMoney(text));
     case "date":
       return "This is not a day.";
     case "email":
@@ -45,12 +45,18 @@ export function invalid(is: FieldType, text = "") {
   }
 }
 
+/** The team took the option away that somebody chose. */
+export const removed = (label: string) =>
+  `This ${label === "Lost because" ? "reason" : label.toLowerCase()} was removed. Choose another one.`;
+
 /** Why the text of a cell is not saved. */
 export function reasonFor(
   { state, problem, by, saved, has, text }: Cell,
   { is, needed, isOne, label, needs }: Column,
   words: (text: string) => string,
   people: People,
+  /** What it says to whoever emptied it, if something else is empty too. */
+  together?: string,
 ) {
   if (state === "unknown") return "Could not confirm that this was saved.";
   if (state === "conflict") {
@@ -66,13 +72,14 @@ export function reasonFor(
     case "taken":
       return `${has || "Another record"} has this already.`;
     case "invalid":
+      if (!text && together) return together;
       return needed && !text ? `${label} cannot be empty.` : invalid(is, text);
     case "too_many":
       return "This has as many as it can have. Remove one first.";
     case "missing":
       return "This is not there any more.";
     case "removed":
-      return `This ${label === "Lost because" ? "reason" : label.toLowerCase()} was removed. Choose another one.`;
+      return removed(label);
     case "nowhere":
       return `A ${label.toLowerCase()} needs a ${needs}.`;
     case "trashed":
@@ -97,6 +104,10 @@ export function Notice({
 }) {
   const source = useSource();
   const { records } = source;
+  const words = (text: string) =>
+    (column.isAll ? linesOf(text) : [text])
+      .map((one) => wordsOf(source, column.is, one))
+      .join(", ");
   const chooses =
     cell.state === "conflict" || (cell.state === "refused" && cell.problem === "restored");
   const act =
@@ -108,7 +119,7 @@ export function Notice({
   return (
     <div className="flex cursor-default flex-col gap-2 text-sm font-normal whitespace-normal">
       <p role="status" className="text-pretty wrap-anywhere">
-        {reasonFor(cell, column, (text) => wordsOf(source, column.is, text), source.people)}
+        {reasonFor(cell, column, words, source.people, records.together(at))}
       </p>
       <div className="flex flex-wrap justify-end gap-2">
         {cell.state === "unknown" ? (

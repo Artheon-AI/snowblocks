@@ -29,6 +29,7 @@ import { AddRecord } from "./add-record";
 import type { Draft } from "./draft";
 import { allOf, recordKinds, type AddedKind } from "./kinds";
 import { KeepsLines } from "./lines";
+import { useRates } from "./settings-query";
 
 const wayOf = (from: Query | Way): Way => ("query" in from ? from : { query: from });
 /** Whether a table shows the very list that they opened a record from. */
@@ -117,6 +118,7 @@ export function CrmAround({
   useLayoutEffect(() => void (latestTables.current = tables));
   const latest = useRef(nav);
   useLayoutEffect(() => void (latest.current = nav));
+  const { rates, askRates } = useRates(people);
   const zone = people.workspace.time_zone;
   const knownZone = useRef(zone);
   useEffect(() => {
@@ -201,7 +203,7 @@ export function CrmAround({
   );
   return (
     <RecordsProvider
-      {...{ people, records, open, beside, canEdit }}
+      {...{ people, records, open, beside, canEdit, rates, askRates }}
       kinds={recordKinds}
       canErase={managesTeam(people.workspace.role)}
     >

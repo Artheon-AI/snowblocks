@@ -20,12 +20,17 @@ import {
 } from "@/components/ui/combobox";
 import { onlyCloses } from "@/lib/press-outside";
 import { cn } from "@/lib/utils";
-import { cellOf, offered, textsOf } from "@/sync/records/columns";
+import { cellOf, linesOf, offered, textsOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
 import { newName, newText } from "@/sync/records/newcomers";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { FieldType } from "@/sync/records/types";
-import { useCell, useSeen, useShown as useShownRecords } from "@/sync/records/use-records";
+import {
+  useCell,
+  useColumn,
+  useSeen,
+  useShown as useShownRecords,
+} from "@/sync/records/use-records";
 import { oneOf } from "./changes";
 import { partOfEditor, type EditorProps } from "./leaving";
 import { useSay } from "./messages";
@@ -282,7 +287,11 @@ export function PickMany({
   label,
   value,
   most,
+  full = `${String(most)} are the most that one filter can have.`,
   empty,
+  nothing,
+  sets = false,
+  typed = "",
   pick,
 }: {
   is: FieldType;
@@ -290,30 +299,57 @@ export function PickMany({
   value: string[];
   /** So many can be chosen. */
   most: number;
+  /** What it says once that many are. */
+  full?: string;
+  /** What choosing nothing is called, where one press is the whole choice. */
+  nothing?: string | undefined;
+  /** A record gets what is chosen. So only what is offered now can be, and somebody new as well. */
+  sets?: boolean;
+  /** The first letters of the search. */
+  typed?: string;
   /** Whether nothing at all is chosen, where that is one of the choices. */
   empty?: boolean | undefined;
   pick: (value: string[], isEmpty: boolean) => void;
 }) {
   const source = useSource();
   const { records } = source;
-  const [text, setText] = useState("");
+  const [text, setText] = useState(typed);
   const isLink = is.type === "link";
-  const { items: offered, status } = useOffer(is, text, none, true);
+  const { items: offered, status } = useOffer(is, text, none, true, sets ? "" : undefined);
   // What is chosen stands first when the list opens, and holds still after that.
   const [first] = useState(value);
   useShownRecords(records, isLink ? first : none);
-  const itemOf = (id: string): Item =>
-    offered.find((one) => one.value === id) ?? {
-      ...{ value: id, label: wordsOf(source, is, id) },
-      ...(isLink && { mark: <RecordMark kind={is.kind} name={records.called(id)} /> }),
+  const itemOf = (id: string): Item => {
+    const known = offered.find((one) => one.value === id);
+    if (known) return known;
+    const isNew = newName(id) !== undefined;
+    const mark =
+      isLink &&
+      (isNew ? (
+        <NewMark kind={is.kind} />
+      ) : (
+        <RecordMark kind={is.kind} name={records.called(id)} />
+      ));
+    return {
+      ...{ value: id, label: wordsOf(source, is, id), mark, note: isNew ? "New" : undefined },
     };
+  };
+  const added = value.filter((id) => newName(id) !== undefined && !first.includes(id));
   const isLong = isLink || offered.length > FEW;
   const isSeen = isLong || !!text;
   const items =
     isLong && !text
-      ? [...first.map(itemOf), ...offered.filter((one) => !first.includes(one.value))]
+      ? [
+          ...[...added, ...first].map(itemOf),
+          ...offered.filter((one) => !first.includes(one.value)),
+        ]
       : offered.filter((one) => isLink || fits(one.label, text));
   const hasEmpty = empty !== undefined && !text;
+  const last: Item[] = hasEmpty
+    ? [emptyItem]
+    : nothing && !text
+      ? [{ value: "", label: nothing }]
+      : [];
   const field = (
     <Combobox.Input
       autoFocus
@@ -329,7 +365,7 @@ export function PickMany({
       inline
       open
       multiple
-      items={hasEmpty ? [...items, emptyItem] : items}
+      items={[...items, ...last]}
       filter={null}
       value={[...value.map(itemOf), ...(empty ? [emptyItem] : [])]}
       isItemEqualToValue={(a: Item, b: Item) => a.value === b.value}
@@ -340,7 +376,10 @@ export function PickMany({
       }}
       onValueChange={(next: Item[]) => {
         const all = next.map((one) => one.value).filter(Boolean);
-        if (all.length <= most) pick(all, next.includes(emptyItem));
+        if (all.length > most) return;
+        // What somebody typed is a name now, and they can look for the next one.
+        if (all.some((id) => newName(id) !== undefined && !value.includes(id))) setText("");
+        pick(all, next.includes(emptyItem));
       }}
     >
       <ListSearch isSeen={isSeen}>{field}</ListSearch>
@@ -360,7 +399,7 @@ export function PickMany({
               value={item}
               className={cn(
                 "flex min-h-(--ctl-sm) cursor-pointer items-center gap-2 rounded-md px-2 py-1 outline-none select-none data-highlighted:bg-(--wash-on) max-sm:min-h-11",
-                item === emptyItem && "text-text-2",
+                !item.value && "text-text-2",
               )}
             >
               {item === emptyItem ? markOfNone(is) : item.mark}
@@ -383,7 +422,7 @@ export function PickMany({
       </Combobox.List>
       {(status ?? value.length >= most) && (
         <p role="status" className="px-2 py-1.5 text-pretty text-text-2">
-          {value.length >= most ? `${String(most)} are the most that one filter can have.` : status}
+          {value.length >= most ? full : status}
         </p>
       )}
     </Combobox.Root>
@@ -409,12 +448,35 @@ export function chooseIn(records: RecordsOfPage, at: At, next: string) {
   } else records.set(at, next);
 }
 
+/** Those in a cell with all values who are in the trash. They keep the link, and nobody sees them. */
+export function hiddenIn(records: RecordsOfPage, at: At) {
+  const { is, isAll } = records.column(at)!;
+  return isAll ? linesOf(records.cell(at).text).filter((one) => isTrashed(records, is, one)) : [];
+}
+/** Say nothing in a cell any more. Of several that are chosen together it is all that they see. */
+export function emptyIn(records: RecordsOfPage, cell: At) {
+  const at = records.changedIn(cell);
+  if (records.cell(at).text) records.set(at, hiddenIn(records, at).join("\n"));
+}
+
+/** One of the same choices, for something that is open already. Empty for none. */
+export const PickOne = ({
+  choose,
+  ...props
+}: {
+  is: FieldType;
+  label: string;
+  nothing?: string | undefined;
+  choose: (value: string) => void;
+}) => <PickMany {...props} sets value={none} most={1} pick={([one = ""]) => choose(one)} />;
+
 /** Chooses the value of a cell. What somebody chooses is saved at once. */
 export function Picker({ at, label, place, typed = "", leave: left, controlRef }: EditorProps) {
   const source = useSource();
   const { records } = source;
   const say = useSay();
-  const column = records.column(at)!;
+  // Somebody can change the options while the list is open.
+  const column = useColumn(records, at)!;
   const { is, needed, of, main } = column;
   const now = useShown(is, useCell(records, at).text);
   const seen = useSeen(records, at.id);
@@ -450,7 +512,7 @@ export function Picker({ at, label, place, typed = "", leave: left, controlRef }
         if (next !== now) {
           chooseIn(records, at, next);
           if (next && place !== "cell" && at.column === main)
-            say(`${wordsOf(source, is, next)} is the main ${oneOf(is)}`, true);
+            say(`${wordsOf(source, is, next)} is the main ${oneOf(is)}`, { isChange: true });
         }
         leave(place === "cell" && isByKey ? "down" : "here");
       }}

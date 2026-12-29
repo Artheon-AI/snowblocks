@@ -3,6 +3,7 @@ import { expect, test, vi } from "vitest";
 import { copied, OWN, pasted, theOne } from "../src/features/records/table/clipboard";
 import { actOf, type Spot } from "../src/features/records/table/keys";
 import { saysSo } from "../src/features/records/table/look";
+import type { Days } from "../src/lib/days";
 import type { FieldType } from "../src/sync/records/types";
 
 const none = { keyCode: 0, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false };
@@ -71,8 +72,8 @@ const people = [
   { id: "other", name: "Nora Berg", called: "Nora Berg (nberg)" },
   { id: "mia", name: "Mia Lind" },
 ];
-const paste = (is: FieldType, words: string, own = "") =>
-  pasted({ is, label: "Status" }, { words, own }, people);
+const paste = (is: FieldType, words: string, own = "", days: Days = {}) =>
+  pasted({ is, label: "Status" }, { words, own }, people, { today: "2026-12-29", days });
 
 test("what was copied here keeps its ID, and anything else goes by its name", () => {
   const own = (is: FieldType, id: string) => copied(is, id, "Berg")[OWN];
@@ -116,6 +117,54 @@ test("only one cell can be pasted, and nothing changes nothing", () => {
   expect(paste(text, "one\ntwo\n")).toEqual({ problem });
   expect(paste({ ...text, lines: true }, "one\r\ntwo\r\n")).toEqual({ text: "one\ntwo" });
   expect(paste(text, "\n")).toBeUndefined();
+});
+
+test("an amount is pasted as in a form, and out of here it is a plain number", () => {
+  const money: FieldType = { type: "money", currencies: ["EUR", "USD"] };
+  const value = "€1,500 + 600/month for 24 months";
+  const inside = copied(money, value, "€15,900");
+  expect(inside["text/plain"]).toBe("15900");
+  expect(paste(money, inside["text/plain"], inside[OWN])).toEqual({ text: value });
+  for (const text of ["18k USD", "600 a month", "12 000"])
+    expect(paste(money, text)).toEqual({ text });
+  expect(paste(money, "1.250k")).toEqual({ problem: "“1.250k”: Not an amount." });
+  expect(paste(money, "soon")).toEqual({ problem: "“soon”: Not an amount." });
+  expect(paste(money, "100 CHF")).toEqual({
+    problem: "“100 CHF”: This workspace has amounts in EUR and USD.",
+  });
+  // What was copied out of a cell is no text to look for in a list of options.
+  expect(paste(status, inside["text/plain"], inside[OWN])).toEqual({
+    problem: "Status has no option “15900”.",
+  });
+});
+
+test("a day is pasted as somebody says it, if the cell can say it", () => {
+  const day: FieldType = { type: "date" };
+  expect(paste(day, "3 March")).toEqual({ text: "2027-03-03" });
+  expect(paste(day, "2027-03-03")).toEqual({ text: "2027-03-03" });
+  expect(paste(day, "3 March", "", { last: "2026-12-29" })).toEqual({ text: "2026-03-03" });
+  expect(paste(day, "someday")).toEqual({ problem: "“someday” is not a day." });
+  expect(paste(day, "tomorrow", "", { last: "2026-12-29" })).toEqual({
+    problem: "Status cannot be a day that lies ahead.",
+  });
+  expect(paste(day, "today", "", { first: "2026-12-30" })).toEqual({
+    problem: "Status can be tomorrow or later.",
+  });
+});
+
+test("everybody whom one cell leads to goes into another one, and only one where one fits", () => {
+  const [is, all] = [{ type: "link", kind: "contact" } as FieldType, "ada\nbea"];
+  const own = copied(is, all, "Ada, Bea");
+  expect(own["text/plain"]).toBe("Ada, Bea");
+  const into = (isAll: boolean) =>
+    pasted(
+      { is, label: "Contacts", ...(isAll && { isAll }) },
+      { words: own["text/plain"], own: own[OWN] },
+      people,
+      { today: "2026-12-29", days: {} },
+    );
+  expect(into(true)).toEqual({ text: all });
+  expect(into(false)).toEqual({ problem: "Only one contact fits here." });
 });
 
 test("a cell says what somebody looks for as the server counts it", () => {

@@ -3,13 +3,22 @@ import * as steps from "./steps";
 import type { Did } from "./steps";
 import type { Store } from "./store";
 import type { Undos } from "./undos";
-import type { Named, Problem, Requests, TakenValue, Undone } from "./types";
+import type {
+  Column,
+  EditField,
+  Named,
+  Problem,
+  RecordData,
+  Requests,
+  TakenValue,
+  Undone,
+} from "./types";
 
 /** Something that this person did to whole records, or took back. */
 export type Act = {
   /** Names the operation, and an undo in the history as well. A repeat has the same. */
   id: string;
-  does: "add" | "delete" | "restore" | "erase" | "undo";
+  does: "add" | "edit" | "delete" | "restore" | "erase" | "undo";
   what: Did;
   /** An undo after which `what` counts again. */
   isAgain?: boolean;
@@ -34,6 +43,8 @@ export type Act = {
 };
 /** The server takes so many records as one change. */
 export const MOST_AT_ONCE = 500;
+/** So many can be read at once. */
+const BATCH = 100;
 /** So many that are over are remembered. */
 const MOST = 50;
 /** Whether nothing of it is under way any more. */
@@ -66,14 +77,15 @@ export function createActs({
   store,
   requests,
   edits,
+  columnOf,
   undos,
   changed,
   wake,
   made,
   moved,
 }: {
-  store: Pick<Store, "take" | "rely" | "reread">;
-  requests: Pick<Requests, "move" | "undo" | "erase">;
+  store: Pick<Store, "isCurrent" | "take" | "rely" | "reread">;
+  requests: Pick<Requests, "read" | "change" | "move" | "undo" | "erase">;
   edits: {
     /** Leave every cell of a record. */
     finish: (id: string) => void;
@@ -83,7 +95,10 @@ export function createActs({
     refused: (edit: string) => At | undefined;
     /** Nobody wants what was typed in this record any more. */
     forget: (id: string) => void;
+    /** The record with what this person did to it. */
+    seen: (id: string) => RecordData | undefined;
   };
+  columnOf: (at: Pick<At, "kind" | "column">) => Column;
   /** Those of runs that are not finished, also after a reload. */
   undos: Undos;
   /** One of them says something else. */
@@ -162,6 +177,54 @@ export function createActs({
     wake();
   }
 
+  /** Say the same in one cell of all of these, or in none of them. */
+  async function editAll(what: Extract<Did, { did: "set" }>) {
+    const { kind, ids, want } = what;
+    const act = begin({ id: crypto.randomUUID(), does: "edit", what, state: "waiting" });
+    done = steps.add(done, { id: act.id, what });
+    made();
+    ids.forEach(edits.finish);
+    await Promise.all(ids.map(edits.settled));
+    const refuse = (problem: Problem) => {
+      // Whoever tries again sees what is there by now.
+      ids.forEach(store.reread);
+      set(act.id, { state: "refused", problem });
+      ended(act.id);
+    };
+    // Those far down in a long list were never read, and others changed since.
+    const unread = ids.filter((id) => !store.isCurrent(id));
+    for (let from = 0; from < unread.length; from += BATCH) {
+      const some = unread.slice(from, from + BATCH);
+      const answer = await ask(act, () => requests.read(some));
+      if (!answer) return;
+      store.take(answer, some);
+    }
+    const all: (Named & { edit: EditField[] })[] = [];
+    for (const id of ids) {
+      const record = edits.seen(id);
+      if (!record) return refuse("missing");
+      const edit = columnOf(what).edit(record, want);
+      if (edit.length) all.push({ kind, id, edit });
+    }
+    const about = { ...what, ids: all.map(({ id }) => id) };
+    // They all say so already.
+    if (!all.length) {
+      set(act.id, { state: "done" });
+      return ended(act.id);
+    }
+    done = steps.about(done, act.id, about);
+    set(act.id, { what: about });
+    const answer = await ask(act, () => requests.change(act.id, all));
+    if (!answer) return;
+    if ("problem" in answer) return refuse(answer.problem);
+    const { revision, mark } = answer;
+    if (revision && mark) store.rely({ revision, mark });
+    about.ids.forEach(store.reread);
+    set(act.id, { state: "done", ...(mark && { change: mark }) });
+    ended(act.id, mark);
+    wake();
+  }
+
   /** Erase a record for good. Nothing of it stays on this page either, and nobody undoes it. */
   async function erase(record: Named, called?: string) {
     const what: Did = { did: "erased", ...record };
@@ -216,7 +279,7 @@ export function createActs({
       const ids = steps.idsOf(what);
       ids.forEach(store.reread);
       const stayed = answer.stayed.filter(({ field }) => !field).map(({ id }) => id);
-      if (records && what.did !== "changed")
+      if (records && what.did !== "changed" && what.did !== "set")
         moved(
           ids.filter((id) => !stayed.includes(id)),
           isThere(act),
@@ -285,6 +348,10 @@ export function createActs({
       const isOne = records.length === 1;
       const what: Did = isOne ? { did: "deleted", ...first } : { did: "trashed", ids, called };
       void move("delete", records, what);
+    },
+    /** Say this in one cell of up to `MOST_AT_ONCE` records, as one change. */
+    editAll: (records: string[], { kind, column }: Pick<At, "kind" | "column">, want: string) => {
+      if (records.length) void editAll({ did: "set", ...{ kind, column, want, ids: records } });
     },
     restore: (record: Named) => void move("restore", [record], { did: "restored", ...record }),
     erase: (record: Named, called?: string) => void erase(record, called),

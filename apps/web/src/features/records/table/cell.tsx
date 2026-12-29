@@ -73,7 +73,8 @@ export const TableCell = memo(function TableCell({
   const at = { kind, id, column };
   const source = useSource();
   const { records, canEdit } = source;
-  const own = useCell(records, at);
+  /** Where it is changed. */
+  const own = useCell(records, records.changedIn(at));
   const linked = useLinked(records, at);
   const borrows = records.borrows(at);
   const isBorrowed = !!borrows && !!linked;
@@ -90,6 +91,7 @@ export const TableCell = memo(function TableCell({
   const isRead = useOf(records, id, () => !!records.get(id) || records.isMissing(id));
   const isGone = useOf(records, id, () => !!goneFrom(records, id));
   const aside = useAside(records, at, source.zone);
+  const isTogether = !!records.column(at)!.all;
   const several = !!of && !through && !isBorrowed;
   const others = useOf(records, id, () => (several ? othersOf(records, at).length : 0));
   /** Something beside the first value waits for them, which only the editor shows. */
@@ -102,7 +104,7 @@ export const TableCell = memo(function TableCell({
   );
   // It closed because somebody deleted the record, or took a role or a company away.
   useEffect(() => {
-    if (isEdited && way !== "free") records.leave({ kind, id, column });
+    if (isEdited && way !== "free") records.leave(records.changedIn({ kind, id, column }));
   }, [records, isEdited, way, kind, id, column]);
   const control = useRef<HTMLElement>(null);
   const below = useRef<HTMLDivElement>(null);
@@ -110,7 +112,7 @@ export const TableCell = memo(function TableCell({
   const asks = !isBorrowed && needsYou(own);
   const isTold = asks && isActive;
   const isElsewhere = isEdited && way === "elsewhere";
-  const hasOthers = isOpen && several && (others > 0 || !!own.saved);
+  const hasOthers = isOpen && several && !isTogether && (others > 0 || !!own.saved);
   const isBelow = isTold || hasOthers || isElsewhere;
   useEffect(() => {
     if (isBelow) below.current?.scrollIntoView({ block: "nearest" });
@@ -174,7 +176,12 @@ export const TableCell = memo(function TableCell({
       )}
     >
       {isOpen ? (
-        <Editor {...{ at, label, typed, leave }} controlRef={control} place="cell" />
+        <Editor
+          {...{ label, typed, leave }}
+          at={records.changedIn(at)}
+          controlRef={control}
+          place="cell"
+        />
       ) : !isRead && !own.state ? (
         <span aria-label="Loading…" className="mx-2 h-3 w-3/5 rounded-xs bg-(--wash-on)" />
       ) : (
@@ -211,9 +218,9 @@ export const TableCell = memo(function TableCell({
             {isTold && (
               <div className="p-3">
                 <Notice
-                  {...{ at }}
+                  at={records.changedIn(at)}
                   cell={own}
-                  column={records.column(at)!}
+                  column={records.column(records.changedIn(at))!}
                   done={(typing) => (typing && isOpen ? control.current?.focus() : leave("here"))}
                 />
               </div>

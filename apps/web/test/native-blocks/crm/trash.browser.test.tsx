@@ -75,6 +75,7 @@ async function open(role: { canEdit: boolean; canErase: boolean }, refuses?: "no
         there = [{ ...back, version: 2 }];
         return Promise.resolve({ ...leave(one!.id), taken: [] });
       },
+      change: () => Promise.resolve(undefined),
       erase: (_, id) => {
         asked.push(["erase", id]);
         return Promise.resolve(refuses ? { problem: refuses } : leave(id));

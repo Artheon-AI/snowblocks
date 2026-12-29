@@ -55,6 +55,7 @@ async function open(
         similar: nothing,
         add: nothing,
         move: nothing,
+        change: nothing,
         erase: nothing,
       },
       save: nothing,

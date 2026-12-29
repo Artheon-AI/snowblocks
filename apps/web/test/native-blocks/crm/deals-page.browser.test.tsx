@@ -100,7 +100,14 @@ async function open({ place = "crm-deals" as Place, canEdit = true, deals = all 
   const records = createRecords(
     kinds,
     {
-      ...{ ids: nothing, hits: nothing, undo: nothing, erase: nothing, similar: nothing },
+      ...{
+        ids: nothing,
+        hits: nothing,
+        undo: nothing,
+        change: nothing,
+        erase: nothing,
+        similar: nothing,
+      },
       ...{ add: nothing, save: nothing, move: nothing },
       list(asked) {
         if (asked.sort) query = asked;

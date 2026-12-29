@@ -27,13 +27,21 @@ export const asSent = (edit: EditField) => ({ ...edit, want: sent(edit.want) });
 
 /** Which ID a save gave to the new one of these edits. */
 export function knownFrom(edits: EditField[], replaced: ReplacedField[]) {
+  type Link = { id?: string; new?: string; place?: number } | null;
   const known: Known = new Map();
-  for (const { field, want } of edits) {
-    const name = (want as { new?: string } | null)?.new;
-    if (name === undefined) continue;
-    const after = replaced.filter((one) => one.field === field).map((one) => one.after);
-    const id = after.map((value) => (value as { id?: string } | null)?.id).find(Boolean);
-    if (id) known.set(newText(name), id);
+  for (const field of new Set(edits.map((edit) => edit.field))) {
+    const wanted = edits.filter((edit) => edit.field === field).map(({ want }) => want as Link);
+    const names = wanted.flatMap((want) => want?.new ?? []);
+    // They stand in the order in which they were sent, among those whose ID was known before.
+    const ids = replaced
+      .filter((one) => one.field === field)
+      .map(({ after }) => after as Link)
+      .toSorted((one, other) => (one?.place ?? 0) - (other?.place ?? 0))
+      .flatMap((after) => after?.id ?? [])
+      .filter((id) => !wanted.some((want) => want?.id === id));
+    // One of them was there already, and nobody can say which one. A read tells.
+    if (names.length === ids.length)
+      names.forEach((name, at) => known.set(newText(name), ids[at]!));
   }
   return known;
 }

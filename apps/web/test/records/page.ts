@@ -98,8 +98,15 @@ export function page(count = 3) {
   /** What amounts can be in. A record has one only if a test says so. */
   const currencies: string[] = [];
   const queries: Query[] = [];
-  const asked: { list: number; ids: number; read: string[][]; save: string[]; history: number } = {
-    ...{ list: 0, ids: 0, read: [], save: [], history: 0 },
+  const asked: {
+    list: number;
+    ids: number;
+    read: string[][];
+    save: string[];
+    changed: string[][];
+    history: number;
+  } = {
+    ...{ list: 0, ids: 0, read: [], save: [], changed: [], history: 0 },
   };
   const done = new Map<string, { version: number; revision: number; mark: string }>();
   let offline = false;
@@ -145,6 +152,8 @@ export function page(count = 3) {
   }
   /** What was so before somebody moved records, by the change. */
   const back = new Map<string, { id: string; trashed_at: string | null | undefined }[]>();
+  /** Taking back what one change edited. */
+  const backwards = new Map<string, () => void>();
   function trash(all: { id: string; trashed_at: string | null | undefined }[]) {
     revision++;
     for (const { id, trashed_at } of all) {
@@ -227,8 +236,33 @@ export function page(count = 3) {
       back.set(mark(), before);
       return answer({ revision, mark: mark(), taken: [] });
     },
+    change: (operation, all) => {
+      asked.changed.push(all.map(({ id }) => id));
+      const problem = refusal?.problem;
+      if (problem) return answer({ problem });
+      const isFree = (edit: EditField[], id: string) =>
+        edit.every(({ field, saw }) => {
+          const now = (saved.get(id) as Record<string, unknown> | undefined)?.[field];
+          return (now ?? null) === (saw ?? null);
+        });
+      if (!all.every(({ id, edit }) => isFree(edit, id))) return answer({ problem: "changed" });
+      all.forEach(({ id, edit }) => change(id, edit, { person: "Nora" }));
+      backwards.set(mark(), () =>
+        all.forEach(({ id, edit }) =>
+          change(
+            id,
+            edit.map(({ field, saw, want }) => ({ field, saw: want, want: saw })),
+            { person: "Nora" },
+          ),
+        ),
+      );
+      done.set(operation, { version: 0, revision, mark: mark() });
+      return answer({ revision, mark: mark() });
+    },
     undo: (undo, id) => {
-      trash(back.get(id)!);
+      const backward = backwards.get(id);
+      if (backward) backward();
+      else trash(back.get(id)!);
       const count = { records: 1, left: 0, stayed: stays, stayed_count: stays.length };
       const linked = stays.map((one) => saved.get(one.id)!);
       return answer({ undo, changes: 1, ...count, revision, mark: mark(), people: [], linked });

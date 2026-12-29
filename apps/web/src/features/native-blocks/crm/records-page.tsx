@@ -323,7 +323,7 @@ function Known({
       )}
       {canEdit && !!count && (
         <Ticked
-          {...{ ticks, count, remove }}
+          {...{ kind, ticks, count, remove }}
           clear={() => {
             ticks.clear();
             toTable();

@@ -22,7 +22,7 @@ it("finds a record again that moved far down, and looks for none that left the l
     kinds,
     {
       ...{ hits: nothing, save: nothing, history: nothing, fields: nothing, similar: nothing },
-      ...{ add: nothing, move: nothing, undo: nothing, erase: nothing },
+      ...{ add: nothing, move: nothing, undo: nothing, change: nothing, erase: nothing },
       list: () =>
         Promise.resolve({
           ...{ ...point(), linked: [], people: [], count: ids.length, next: "50" },

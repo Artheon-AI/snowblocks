@@ -9,12 +9,23 @@ export const PopoverTrigger = BasePopover.Trigger;
 /** What opens at a button, for more than a menu can say. */
 export function PopoverContent({
   align = "start",
+  side = "bottom",
+  sideOffset = 4,
+  anchor,
   className,
   ...props
-}: { align?: "start" | "end"; className?: string } & Omit<BasePopover.Popup.Props, "className">) {
+}: {
+  align?: "start" | "end";
+  className?: string;
+} & Pick<BasePopover.Positioner.Props, "side" | "sideOffset" | "anchor"> &
+  Omit<BasePopover.Popup.Props, "className">) {
   return (
     <BasePopover.Portal>
-      <BasePopover.Positioner align={align} sideOffset={4} collisionPadding={8} className="z-50">
+      <BasePopover.Positioner
+        {...{ align, side, sideOffset, anchor }}
+        collisionPadding={8}
+        className="z-50"
+      >
         <BasePopover.Popup
           ref={asList}
           className={cn(

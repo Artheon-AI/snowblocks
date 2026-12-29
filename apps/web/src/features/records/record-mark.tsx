@@ -5,6 +5,8 @@ import { cn } from "@/lib/utils";
 
 /** How the records of a kind look. The block that has them says it. */
 export type KindLook = {
+  /** What several of them are called. One of them is called like the kind. */
+  many: string;
   /** Stands for the kind, also beside a field that leads to one. */
   icon: LucideIcon;
   /** The same beside a field that can lead to several. */
@@ -19,6 +21,11 @@ export type KindLook = {
 /** By the kind. */
 export const KindLooks = createContext<Record<string, KindLook>>({});
 export const useLook = (kind: string | undefined) => use(KindLooks)[kind ?? ""];
+/** Says how many of a kind these are, such as "2 deals". */
+export function useCount(kind: string) {
+  const several = useLook(kind)?.many.toLowerCase() ?? "records";
+  return (count: number) => `${count.toLocaleString("en")} ${count === 1 ? kind : several}`;
+}
 
 /** Stands for somebody whom only the next save adds, where that is said beside it. */
 export function NewMark({ kind }: { kind: string }) {

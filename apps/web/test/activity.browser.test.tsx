@@ -69,7 +69,7 @@ async function open(entries: Given[], of: About = { kind: "contact", id: "ada" }
     kinds,
     {
       ...{ list: nothing, ids: nothing, hits: nothing, similar: nothing, add: nothing },
-      ...{ move: nothing, erase: nothing },
+      ...{ move: nothing, change: nothing, erase: nothing },
       undo: (_, id) => {
         sent.push(id);
         return nothing();

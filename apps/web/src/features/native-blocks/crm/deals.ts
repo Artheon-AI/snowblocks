@@ -35,10 +35,23 @@ const asides: Record<string, (deal: Deal, about: AboutRecord) => Aside | undefin
   runs_until: ({ runs_until: day }) => (day ? { says: shortDay(day, "0000-01-01") } : undefined),
 };
 
+const onlyLost = { field: "stage", means: ["lost"], why: "Only a lost deal says this." };
 export const deals: Kind = {
   name: "deal",
   labels: { name: "Deal" },
   beside: "company",
   links: ["company", "contacts"],
+  only: {
+    lost_because: onlyLost,
+    lost_note: onlyLost,
+    try_again_on: onlyLost,
+    paused_until: { field: "stage", means: [null], why: "Only an open deal can be paused." },
+    closed: {
+      ...{ field: "stage", means: ["won", "lost"] },
+      why: "Only a won or lost deal has a day on which it closed.",
+    },
+  },
+  ahead: ["paused_until"],
+  together: { fields: ["company", "contacts"], says: "Choose a company or a contact." },
   aside: (column, record, about) => asides[column]?.(record, about),
 };

@@ -269,7 +269,14 @@ test("a company that was erased can be replaced, although its contact is no newe
         list: nothing,
         fields: nothing,
       },
-      ...{ similar: nothing, add: nothing, move: nothing, undo: nothing, erase: nothing },
+      ...{
+        similar: nothing,
+        add: nothing,
+        move: nothing,
+        undo: nothing,
+        change: nothing,
+        erase: nothing,
+      },
       read(ids) {
         const ada = { ...contact, ...(!isErased && { companies: [{ id: "berg" }] }) };
         const all = [ada, ...(isErased ? [] : [company])].filter(({ id }) => ids.includes(id));

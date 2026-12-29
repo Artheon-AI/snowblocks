@@ -1,6 +1,8 @@
 //! Companies: where the contacts work. `docs/adr/0021-fields-and-values.md` says what a company
 //! has, and `docs/adr/0020-who-somebody-is.md` how it is found.
-use serde_json::Value;
+use std::iter;
+
+use serde_json::{Map, Value, json};
 use sqlx::PgConnection;
 use sqlx::types::Json;
 use uuid::Uuid;
@@ -101,6 +103,14 @@ const FIELDS: &[Description] = &[
 ];
 
 pub(super) struct Companies;
+
+/// What a company has from the contact that it was added with: the owner and the status, which the
+/// contact shows from then on.
+fn same(by: &Fields) -> impl Iterator<Item = (Field, Value)> {
+    let same = ["owner", "status"].map(Field::once).into_iter();
+    let same = same.filter_map(|field| by.get_key_value(&field));
+    same.map(|(field, value)| (field.clone(), value.clone()))
+}
 
 impl Kind for Companies {
     fn name(&self) -> &'static str {
@@ -271,6 +281,28 @@ impl Kind for Companies {
         })
     }
 
+    fn close<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        name: &'a str,
+        limit: i64,
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async move {
+            Ok(sqlx::query_scalar!(
+                "SELECT c.id FROM companies c CROSS JOIN LATERAL
+                    (SELECT similarity(fold(c.name), fold($2)) AS much) s
+                WHERE c.workspace_id = $1 AND c.trashed_at IS NULL AND s.much > 0.25
+                ORDER BY s.much DESC, c.name, c.id LIMIT $3",
+                workspace,
+                name,
+                limit,
+            )
+            .fetch_all(db)
+            .await?)
+        })
+    }
+
     fn alike<'a>(
         &'a self,
         db: &'a mut PgConnection,
@@ -300,16 +332,18 @@ impl Kind for Companies {
         })
     }
 
-    /// It has the owner and the status of the contact, who shows its status from then on.
+    fn called(&self, text: &str, by: &Fields) -> Option<Map<String, Value>> {
+        let same = same(by).map(|(field, value)| (field.name.to_string(), value));
+        let name = ("name".to_owned(), json!(text));
+        Some(iter::once(name).chain(same).collect())
+    }
+
     fn brought(&self, domain: &str, by: &Fields) -> Option<Fields> {
-        let same = ["owner", "status"].map(Field::once).into_iter();
-        let same = same.filter_map(|field| by.get_key_value(&field));
-        let same = same.map(|(field, value)| (field.clone(), value.clone()));
         let own = [
             (NAME, name_of_domain(domain).into()),
             (WEBSITE, domain.into()),
         ];
-        Some(own.into_iter().chain(same).collect())
+        Some(own.into_iter().chain(same(by)).collect())
     }
 
     fn is_brought<'a>(&'a self, db: &'a mut PgConnection, workspace: Uuid) -> Pending<'a, bool> {

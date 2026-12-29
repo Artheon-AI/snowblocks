@@ -121,13 +121,13 @@ const FIELDS: &[Description] = &[
     Description::new(
         "company",
         "Company",
-        Type::Link(Link::to("company", PURPOSE)),
+        Type::Link(Link::to("company", PURPOSE).adds("new_company")),
     )
     .elsewhere(AT),
     Description::new(
         "guests",
         "Guests",
-        Type::Link(Link::to("contact", ROLE).in_order()),
+        Type::Link(Link::to("contact", ROLE).in_order().adds("new_contact")),
     )
     .several(5)
     .elsewhere(GUEST),

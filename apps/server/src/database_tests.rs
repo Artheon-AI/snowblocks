@@ -12,6 +12,7 @@ mod links;
 mod lists;
 mod names;
 mod native_blocks;
+mod newcomers;
 mod overlap;
 mod ownership;
 mod people;

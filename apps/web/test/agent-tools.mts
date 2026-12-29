@@ -161,6 +161,25 @@ export async function checkAgentTools(database: Postgres) {
     ],
   );
 
+  // A slip of the pen adds no company, and the refusal alone says how to add one that is meant.
+  type Added = { records: { id: string }[]; also: { kind: string; name: string }[] };
+  const adds = (more: object) => ({ workspace, kind: "contact", records: [more] });
+  const fjell = { workspace, kind: "company", records: [{ name: "Fjellpost" }] };
+  await alex.use("record_add", fjell);
+  const ines = { name: "Ines Moreau" };
+  const slip = await bea.refused("record_add", adds({ ...ines, companies: "Fjelpost" }));
+  assert.equal(slip.message, 'No company is called "Fjelpost".');
+  assert.deepEqual(
+    (slip as unknown as { choices: { name: string }[] }).choices.map((one) => one.name),
+    ["Fjellpost"],
+  );
+  const word = / give this name as (\w+) instead\.$/.exec(slip.next)![1]!;
+  const { also } = await bea.use<Added>("record_add", adds({ ...ines, [word]: "Fjelpost" }));
+  assert.partialDeepStrictEqual(also, [{ kind: "company", name: "Fjelpost" }]);
+  type Listed = { count: number };
+  const all = await bea.use<Listed>("record_list", { workspace, kind: "company" });
+  assert.equal(all.count, 2);
+
   // Two things only Alex does, and it can tell them where.
   for (const [action, given] of [
     ["transfer", { member: "bea" }],

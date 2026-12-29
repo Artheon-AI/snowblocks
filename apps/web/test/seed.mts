@@ -316,6 +316,15 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   await says(1, refused, ["api", "listBlocks", "--as", "oscar", "--workspace", "Tidewell"]);
   await says(1, refused, ["api", "listBlocks", "--as", "adam", "--workspace", "Oatfield Bakery"]);
 
+  // Nobody adds a company by a slip of the pen, and the refusal says how to add one.
+  const slip = {
+    error: "unknown_name",
+    message: 'No company is called "Nordlis". Closest: Nordlys.',
+    next: 'To add it, write new_company="Nordlis".',
+  };
+  const ines = ["record", "add", "contact", "name=Ines", "companies=Nordlis", "-w", "Tidewell"];
+  await says(2, slip, [...ines, ...nora]);
+
   // Doing it again changes nothing, and neither does looking.
   const seeded = a.dump();
   await says(0, { changed: false }, ["dev", "seed"]);

@@ -1,6 +1,6 @@
 //! Contacts: the people that a company knows. `docs/adr/0021-fields-and-values.md` says what a
 //! contact has.
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use sqlx::PgConnection;
 use sqlx::types::Json;
 use uuid::Uuid;
@@ -128,7 +128,7 @@ const FIELDS: &[Description] = &[
     Description::new(
         COMPANIES,
         "Companies",
-        Type::Link(Link::to("company", AT_COMPANY)),
+        Type::Link(Link::to("company", AT_COMPANY).adds("new_company")),
     )
     .several(MOST)
     .elsewhere(Elsewhere {
@@ -214,6 +214,17 @@ impl Kind for Contacts {
     fn title(&self, fields: &Fields) -> String {
         let names = [said(fields, &FIRST_NAME), said(fields, &LAST_NAME)];
         names.join(" ").trim().to_owned()
+    }
+
+    /// An address is who they are, and of a name the first word is the first name.
+    fn called(&self, text: &str, _by: &Fields) -> Option<Map<String, Value>> {
+        let says = if text.contains('@') {
+            json!({ EMAILS: [text] })
+        } else {
+            let (first, last) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
+            json!({ "first_name": first, "last_name": last })
+        };
+        says.as_object().cloned()
     }
 
     fn lock<'a>(
@@ -440,6 +451,28 @@ impl Kind for Contacts {
                 (row.id, Field::once("main_company"), was)
             });
             Ok(said.collect())
+        })
+    }
+
+    fn close<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        name: &'a str,
+        limit: i64,
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async move {
+            Ok(sqlx::query_scalar!(
+                "SELECT c.id FROM contacts c CROSS JOIN LATERAL
+                    (SELECT similarity(fold(c.name), fold($2)) AS much) s
+                WHERE c.workspace_id = $1 AND c.trashed_at IS NULL AND s.much > 0.25
+                ORDER BY s.much DESC, c.name, c.id LIMIT $3",
+                workspace,
+                name,
+                limit,
+            )
+            .fetch_all(db)
+            .await?)
         })
     }
 

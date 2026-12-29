@@ -413,3 +413,92 @@ async fn a_link_outlives_the_trash_and_not_the_erasing() {
     diary.erase(&[call]).await;
     assert_eq!(diary.read(call).await, Value::Null);
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_link_adds_whom_nobody_has_yet() {
+    let diary = Diary::open().await;
+    let Diary { fair, berg, .. } = &diary;
+    let owner = &diary.office.business.owner;
+
+    // The word of each link is in its description, and the others have none.
+    let told = diary.ok("records/fields", json!({ "kind": "visit" })).await;
+    let word = |at: usize| &told["fields"][at]["adds"];
+    assert_eq!([word(1), word(2)], ["new_company", "new_contact"]);
+
+    // Both are new. The one stands beside what the link says, and the other joins the first.
+    let new = |name: &str| json!({ "new": name });
+    let mill = json!({ "new": "Mill", "purpose": diary.sale });
+    let guests = json!([
+        new("Ines Moreau"),
+        new("ines@mill.example"),
+        diary.guests[0]
+    ]);
+    let tour = json!({ "name": "Tour", "company": mill, "guests": guests });
+    let saved = diary.save(json!([{ "kind": "visit", "add": tour }])).await;
+    let also = saved["also"].as_array().unwrap();
+    let kinds: Vec<_> = also.iter().map(|one| &one["kind"]).collect();
+    assert_eq!(kinds, ["company", "contact", "contact"]);
+    let tour = diary.read(&saved["records"][0]["id"]).await;
+    assert_eq!(tour["company"], to(&also[0]["id"], &diary.sale));
+    let called = [("name", "Ines Moreau"), ("main_email", "ines@mill.example")];
+    for (place, (field, called)) in called.into_iter().enumerate() {
+        let guest = diary.read(&tour["guests"][place]["id"]).await;
+        let says = [&guest[field], &guest["main_company"]];
+        assert_eq!(says, [&json!(called), &also[0]["id"]], "{guest}");
+    }
+    let last = at(&diary.guests[0], None, 3);
+    assert_eq!(tour["guests"][2], last);
+
+    // One undo takes all of them back.
+    diary.undo(&saved).await;
+    for one in also.iter().chain([&saved["records"][0]]) {
+        assert!(diary.read(&one["id"]).await["trashed_at"].is_string());
+    }
+
+    // Of a visit that is there the company counts that it has now.
+    let call = &diary.call;
+    let guest = diary
+        .save(edit(call, "guests", &Value::Null, &new("Tom Reed")))
+        .await;
+    let tom = diary.read(&guest["also"][0]["id"]).await;
+    assert_eq!(tom["main_company"], *berg);
+    // Another company takes the place of the one that is there, and one undo brings that back.
+    let was = diary.read(fair).await["company"].clone();
+    let moved = diary
+        .save(edit(fair, "company", &was, &new("Harbour")))
+        .await;
+    let harbour = &moved["also"][0]["id"];
+    assert_eq!(diary.read(fair).await["company"], json!({ "id": harbour }));
+    diary.undo(&moved).await;
+    assert_eq!(diary.read(fair).await["company"], was);
+    assert!(diary.read(harbour).await["trashed_at"].is_string());
+
+    // Without a company here, a new guest brings the one of their address, as any new contact does.
+    let visit = json!([{ "kind": "visit", "add": {
+        "name": "Lunch", "guests": [new("tom@quay.example")] } }]);
+    let lunch = diary.save(visit).await;
+    let [tom, quay] = &lunch["also"].as_array().unwrap()[..] else {
+        panic!("There are two new ones: {lunch}");
+    };
+    let tom = diary.read(&tom["id"]).await;
+    assert_eq!(
+        [&tom["main_company"], &quay["kind"]],
+        [&quay["id"], &json!("company")]
+    );
+    diary.undo(&lunch).await;
+    assert!(diary.read(&quay["id"]).await["trashed_at"].is_string());
+
+    // A name that cannot be one is a problem of the field in which it was typed.
+    let long = new(&"n".repeat(201));
+    let wrong = edit(fair, "company", &was, &long);
+    let problem = &diary.office.refused(owner, wrong).await[0];
+    assert_eq!(
+        [&problem["at"], &problem["kind"], &problem["reason"]],
+        [&json!(0), &json!("visit"), &json!("invalid")]
+    );
+    assert_eq!(
+        [&problem["field"], &problem["want"]],
+        [&json!("company"), &long]
+    );
+}

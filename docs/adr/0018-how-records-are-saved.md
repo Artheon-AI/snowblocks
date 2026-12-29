@@ -21,6 +21,8 @@ The first records set the pattern for all blocks, so we tried this against Postg
 
 **The list of a choice is changed in a save as well.** Whoever removes a stage moves its deals in the same change, [however many there are](0023-stages-stays-and-endings.md#stages). It is the one save that can hold more than 500 records. A save that sets an option and one that removes it wait for each other, before any record is locked.
 
+**A link can name a record that nobody has yet.** Somebody types the company of a contact, and nobody has it. The contact and the company are then added in one change, with one undo. If a record of exactly that name is there, the link leads to it. A name identifies nobody, so nothing in PostgreSQL stops two companies with one name. So a save with such a name waits for every save that adds a record in this workspace, and they wait for it, before any record is locked. When two people name the same new company in the same moment, the second one gets the company of the first, and nothing is refused.
+
 **Who acts is given to a save.** It is a person with a session, or the server itself when it empties the trash. An import, a mailbox or an automation becomes one more case. Nothing in a save may assume that there is a session.
 
 **A workspace counts the revisions of its records in a row of their own.** It is one number for all kinds, without holes, and each has a random mark like a position has. The row is taken last, so whoever saves a lot holds it for a moment only.
@@ -58,7 +60,7 @@ The first records set the pattern for all blocks, so we tried this against Postg
 
 **A change is in force until a change that is in force takes it back.** A record changed since a change if a later one of it is in force and is not an undo. Nothing else is marked: undoing an undo puts the first change in force again, and whatever has to know whether a change counts asks `in_force`. Whoever takes back a change waits for anyone who takes back the same one or an undo of it. They cannot wait at its records, because these may be erased.
 
-**A company that others joined stays.** An agent adds somebody and their company, and a colleague adds a second contact there. Undoing the agent then leaves the company and names it, or the second contact would lose it.
+**A company that others joined stays.** An agent adds somebody and their company, and a colleague adds a second contact there. Undoing the agent then leaves the company and names it, or the second contact would lose it. The same holds for a company that somebody added by its name in a link, and for one that was changed since.
 
 **A run is undone change by change, from the newest.** Whoever does it first sees what is in it, and can take back single changes instead.
 

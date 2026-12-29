@@ -1,5 +1,5 @@
 import { Combobox } from "@base-ui/react/combobox";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Plus } from "lucide-react";
 import {
   useEffect,
   useMemo,
@@ -14,13 +14,14 @@ import { ComboboxList, ComboboxRoot, ComboboxTrigger, type Item } from "@/compon
 import { cn } from "@/lib/utils";
 import { cellOf, textsOf } from "@/sync/records/columns";
 import type { At } from "@/sync/records/edits";
+import { newName, newText } from "@/sync/records/newcomers";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { FieldType } from "@/sync/records/types";
 import { useCell, useSeen, useShown as useShownRecords } from "@/sync/records/use-records";
 import { oneOf } from "./changes";
 import { partOfEditor, type EditorProps } from "./leaving";
 import { useSay } from "./messages";
-import { RecordMark } from "./record-mark";
+import { NewMark, RecordMark } from "./record-mark";
 import { isTrashed, useShown, useSource, wordsOf } from "./source";
 import { Dot, isStatus, Value } from "./value";
 
@@ -41,8 +42,29 @@ function fits(name: string, text: string) {
     .every((word) => plain(name).includes(word));
 }
 
+/** Longer names are not saved. */
+const LONGEST = 200;
+/**
+ * The offer to add whoever has this name. It comes only once the server said that nobody has it, so
+ * that nobody adds one twice because an answer is slow.
+ */
+function newOne(kind: string, text: string, there: string[]): Item[] {
+  const name = text.trim();
+  const isThere = there.some((one) => one.toLowerCase() === name.toLowerCase());
+  if (!name || name.length > LONGEST || isThere) return [];
+  const mark = <Plus aria-hidden className="size-4 shrink-0" />;
+  return [{ value: newText(name), label: `New ${kind} “${name}”`, mark }];
+}
+
 /** Everything that this field can say, as far as it is known here. */
-function useOffer(is: FieldType, text: string, taken: string[], isOpen: boolean): Offer {
+function useOffer(
+  is: FieldType,
+  text: string,
+  taken: string[],
+  isOpen: boolean,
+  /** What is chosen now, where somebody can also add one. */
+  now?: string,
+): Offer {
   const source = useSource();
   const { records, members } = source;
   const kind = is.type === "link" ? is.kind : undefined;
@@ -88,16 +110,21 @@ function useOffer(is: FieldType, text: string, taken: string[], isOpen: boolean)
     // The last answer stays until the next one is here. Enter must not choose a record from it
     // that is not what they typed.
     const isLast = answer.text !== text;
-    const items = found.found
+    const items: Item[] = found.found
       .filter(({ id, name }) => !taken.includes(id) && (!isLast || fits(name, text)))
       .map(({ id, name }) => ({
         ...{ value: id, label: name || "No name" },
         mark: <RecordMark kind={kind!} name={name || "No name"} />,
         note: noteOf(source, kind!, id),
       }));
+    const chosen = now === undefined ? undefined : newName(now);
+    if (chosen !== undefined && fits(chosen, text))
+      items.unshift({ value: now!, label: chosen, mark: <NewMark kind={kind!} />, note: "New" });
     if (isLast && !items.length) return { items, status: "Searching…" };
+    if (!isLast && now !== undefined && is.type === "link" && is.adds)
+      items.push(...newOne(kind!, text, [...found.found.map(({ name }) => name), chosen ?? ""]));
     return { items, status: found.isAll ? undefined : "Type to find another one." };
-  }, [source, is, kind, members, answer, taken, text]);
+  }, [source, is, kind, members, answer, taken, text, now]);
 }
 /** What tells one record from another one with the same name, such as where a contact works. */
 function noteOf(source: Parameters<typeof wordsOf>[0], kind: string, id: string) {
@@ -155,7 +182,7 @@ export function Choice({
   const source = useSource();
   const [text, setText] = useState(typed);
   const [isOpen, setOpen] = useState(startsOpen);
-  const { items, status } = useOffer(is, text, taken, isOpen);
+  const { items, status } = useOffer(is, text, taken, isOpen, now);
   const empty: Item[] = nothing && !text ? [{ value: "", label: nothing }] : [];
   const isLink = is.type === "link";
   const isShort = !isLink && !text && !status && items.length <= 7;
@@ -192,7 +219,8 @@ export function Choice({
         aria-label={label}
         onKeyDown={(event) => {
           onKeyDown?.(event);
-          const isLetter = event.key.length === 1 && event.key !== " ";
+          // A space opens the list, and in a name that somebody types fast it is one of the letters.
+          const isLetter = event.key.length === 1 && (isOpen || event.key !== " ");
           if (event.defaultPrevented || !isLetter || event.metaKey || event.ctrlKey) return;
           event.preventDefault();
           // Whoever types fast is here until the search has the keyboard.
@@ -215,7 +243,14 @@ export function Choice({
         empty={status && !items.length ? "" : undefined}
         status={status}
         finalFocus={() => !isLeft?.()}
-        {...(onListKeyDown && { onKeyDown: onListKeyDown })}
+        onKeyDown={(event) => {
+          // What they typed stays until there is something to choose.
+          if (event.key === "Enter" && isLink && !items.length) {
+            event.preventDefault();
+            event.preventBaseUIHandler();
+          }
+          onListKeyDown?.(event);
+        }}
       />
     </ComboboxRoot>
   );

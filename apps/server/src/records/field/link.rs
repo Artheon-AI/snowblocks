@@ -22,6 +22,9 @@ pub(crate) struct Link {
     pub(crate) parts: Cow<'static, [Part]>,
     /// Whether several stay in the order in which they were added.
     pub(crate) ordered: bool,
+    /// The word under which somebody names one that nobody has yet, such as `new_company`. Without
+    /// it the other record has to be there.
+    pub(crate) adds: Option<&'static str>,
 }
 
 /// One thing that a link says about both ends, such as the job title of a contact at a company.
@@ -50,7 +53,14 @@ impl Link {
             kind,
             parts: Cow::Borrowed(parts),
             ordered: false,
+            adds: None,
         }
+    }
+
+    /// Whoever writes a name under this word adds the other record in the same save.
+    pub(crate) const fn adds(mut self, word: &'static str) -> Self {
+        self.adds = Some(word);
+        self
     }
 
     #[cfg_attr(

@@ -6,17 +6,15 @@ use uuid::Uuid;
 
 use super::brings::whom_it_brings;
 use super::request::{EditField, Problem, Reason, SaveRecord};
-use super::{
-    Actor, Asked, Brings, Edit, Given, Identity, Kept, MOST, Move, Read, Stays, What, Yields,
-};
+use super::{Actor, Asked, Brings, Edit, Given, Identity, Kept, Move, Read, Stays, What, Yields};
 use crate::platform::{Failure, id as known_id};
 use crate::records::field::{Choice, Description, Start, Type, domain_of, find as described};
 use crate::records::kind::{Field, Fields, Invalid, Kind, Kinds, find};
 use crate::records::shape::Shape;
 
-/// The records of a request. None if the request itself makes no sense.
-pub(super) fn asked(kinds: Kinds, records: &[SaveRecord]) -> Option<Vec<Asked<'_>>> {
-    if records.is_empty() || records.len() > MOST {
+/// The records of a request. None if the request itself makes no sense, or has more than `most`.
+pub(super) fn asked(kinds: Kinds, records: &[SaveRecord], most: usize) -> Option<Vec<Asked<'_>>> {
+    if records.is_empty() || records.len() > most {
         return None;
     }
     let mut ids = HashSet::new();

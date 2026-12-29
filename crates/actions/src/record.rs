@@ -114,8 +114,9 @@ pub const ADD: Action = Action {
     name: "add",
     about: "Adds up to 500 records of one kind.",
     more: "{record fields} says what they can have. Options, people and companies go by name \
-           and have to be there. Only the company of a contact's email address is added by itself, \
-           and stands in also. similar names records that may be the same.",
+           and have to be there. new_company in place of companies adds one that nobody has yet, \
+           with the contact. That of an email address is added by itself. also has both. similar \
+           names records that may be the same.",
     arguments: &[
         KIND,
         Argument::new(
@@ -138,7 +139,8 @@ pub const EDIT: Action = Action {
     name: "edit",
     about: "Changes records and says what it replaced.",
     more: "Always give the version that you read. If someone changed the same field since, \
-           nothing is saved.",
+           nothing is saved. new_company under set links a contact to a company that nobody has \
+           yet.",
     arguments: &[Argument::new(
         "records",
         "FIELD=VALUE",
@@ -273,6 +275,7 @@ async fn list(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let kind = work.text("kind").unwrap_or_default();
     let trash = work.given("trash") == &json!(true);
     let mut names = Names::new(&place);
+    names.only_asks = true;
     names.describe(work, kind).await?;
     let mut input = asked(work, &mut names, kind).await?;
     input["workspace"] = place.context.clone();
@@ -504,6 +507,10 @@ fn told(work: &Work<'_>, kind: &str, field: &Value) -> Value {
             link = format!("{link}, or JSON with {}", text(&field["kind"]));
         }
         link = format!("{link} and {key}");
+    }
+    if let Some(word) = field["adds"].as_str() {
+        let kind = text(&field["kind"]);
+        link = format!("{link}. {word} in its place adds a {kind} that nobody has yet");
     }
     let parts = all(&field["parts"]);
     if !parts.is_empty() {

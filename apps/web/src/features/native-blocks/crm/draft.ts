@@ -1,4 +1,5 @@
 import type { RecordKind } from "@/lib/place";
+import { leadsTo } from "@/sync/records/newcomers";
 import type { Adding, RecordData, SimilarTo } from "@/sync/records/types";
 import { companies } from "./companies";
 import { contacts } from "./contacts";
@@ -10,7 +11,7 @@ export type Draft = {
   who: string;
   email: string;
   phone: string;
-  /** The ID of the company. Undefined until they choose one, and empty for none. */
+  /** The ID of the company, or a new one. Undefined until they choose one, and empty for none. */
   company: string | undefined;
   title: string;
   website: string;
@@ -96,7 +97,7 @@ const making: Record<RecordKind, Making> = {
   },
 };
 const linkTo = (id: string, { title }: Draft) => ({
-  id,
+  ...leadsTo(id),
   ...(title.trim() && { job_title: title.trim() }),
 });
 

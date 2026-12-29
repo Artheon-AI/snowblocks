@@ -251,7 +251,11 @@ it("clears the selected rows with the first letter of another search", async () 
   const p = await open();
   await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
   await expect.element(selected).toHaveTextContent("3 selected");
-  await userEvent.keyboard("{ControlOrMeta>}f{/ControlOrMeta}C");
+  await userEvent.keyboard("{ControlOrMeta>}f{/ControlOrMeta}");
+  await expect.element(page.getByRole("searchbox")).toHaveFocus();
+  // Typed from within the page, so that no timer can run before the next lines.
+  document.execCommand("insertText", false, "C");
+  await Promise.resolve();
   // Nobody was asked for the other rows yet.
   expect(p.now.letGo).toEqual([]);
   expect(selected.query()).toBeNull();

@@ -22,8 +22,21 @@ pub(super) struct Names<'p> {
     people: HashMap<String, Value>,
     /// Records by their ID.
     records: HashMap<String, Value>,
-    /// Which record a name stands for, by the kind and the name.
-    found: HashMap<(String, String), Value>,
+    /// What is known by a name, by the kind and the name.
+    found: HashMap<(String, String), Called>,
+    /// Whether somebody only asks, so that nothing can be added.
+    pub(super) only_asks: bool,
+}
+
+/// Which records have a name.
+#[derive(Clone, Default)]
+struct Called {
+    /// By this very name, or by an address of theirs.
+    exactly: Vec<Value>,
+    /// The others that count as the same, such as one with its legal form.
+    like: Vec<Value>,
+    /// If there is nobody, those whose name is almost the same.
+    closest: Vec<Value>,
 }
 
 /// Whether nothing was given. A terminal says that with nothing behind the `=`.
@@ -51,6 +64,7 @@ impl<'p> Names<'p> {
             people: HashMap::new(),
             records: HashMap::new(),
             found: HashMap::new(),
+            only_asks: false,
         }
     }
 
@@ -115,7 +129,15 @@ impl<'p> Names<'p> {
         }
         let own = self.splits(kind).then(|| json!({ "name": "name" }));
         let fields = self.fields(kind).iter().filter(|one| one["made"] != true);
-        let fields = fields.map(|one| json!({ "name": one["field"], "about": one["name"] }));
+        let new = |one: &Value| {
+            let about = format!("A {} that nobody has yet", text(&one["kind"]));
+            let word = one["adds"].as_str();
+            word.map(|word| json!({ "name": word, "about": about }))
+        };
+        let fields = fields.flat_map(|one| {
+            let field = json!({ "name": one["field"], "about": one["name"] });
+            [Some(field), new(one)].into_iter().flatten()
+        });
         Err(Problem::new(
             "no_field",
             format!("A {kind} has no field with this name."),
@@ -123,6 +145,12 @@ impl<'p> Names<'p> {
         )
         .with("field", key.into())
         .with("choices", own.into_iter().chain(fields).collect()))
+    }
+
+    /// The link that adds somebody under this word.
+    pub(super) fn adds(&self, kind: &str, word: &str) -> Option<Value> {
+        let mut fields = self.fields(kind).iter();
+        fields.find(|one| one["adds"] == word).cloned()
     }
 
     /// Keep the names that came with an answer.
@@ -159,8 +187,8 @@ impl<'p> Names<'p> {
             "person" => self.person(work, given).await,
             "link" => self.link(work, field, given).await,
             "main" if self.is_link(&field["of"]) => {
-                let kind = self.kind_behind(&field["of"]);
-                self.other(work, &kind, given).await
+                let link = self.link_behind(&field["of"]).clone();
+                self.other(work, &link, given).await
             }
             // A terminal has only texts.
             "number" => {
@@ -175,14 +203,14 @@ impl<'p> Names<'p> {
         }
     }
 
-    fn kind_behind(&self, field: &Value) -> String {
+    fn link_behind(&self, field: &Value) -> &Value {
         let all = self.fields.values().flatten();
         let mut links = all.filter(|one| one["field"] == *field && one["type"] == "link");
-        text(&links.next().unwrap_or(&Value::Null)["kind"]).to_owned()
+        links.next().unwrap_or(&Value::Null)
     }
 
     fn is_link(&self, field: &Value) -> bool {
-        !self.kind_behind(field).is_empty()
+        !self.link_behind(field).is_null()
     }
 
     async fn person(&mut self, work: &mut Work<'_>, given: &Value) -> Result<Value, Outcome> {
@@ -209,81 +237,100 @@ impl<'p> Names<'p> {
         field: &Value,
         given: &Value,
     ) -> Result<Value, Outcome> {
-        let kind = text(&field["kind"]).to_owned();
         carries(field, given)?;
-        let mut link = json!({ "id": self.other(work, &kind, given).await? });
-        for part in all(&field["parts"]) {
-            let key = text(&part["called"]);
-            let given = &given[key];
-            if !is_nothing(given) {
-                link[key] = match text(&part["type"]) {
-                    "choice" => chosen(part, given)?,
-                    _ => given.clone(),
-                };
-            }
+        let id = self.other(work, field, given).await?;
+        Ok(says(field, given, json!({ "id": id }))?)
+    }
+
+    /// The same to somebody whom nobody has yet. Whoever has this very name by now is meant.
+    pub(super) async fn new_link(
+        &mut self,
+        work: &mut Work<'_>,
+        field: &Value,
+        given: &Value,
+    ) -> Result<Value, Outcome> {
+        carries(field, given)?;
+        let kind = text(&field["kind"]);
+        let wanted = wanted(kind, given);
+        if wanted.is_empty() {
+            let message = format!("A new {kind} needs a name, so nothing was saved.");
+            let next = "Write its name as the value.";
+            return Err(Problem::new("usage", message, next).into());
         }
-        Ok(link)
+        let link = if is_id(wanted) {
+            json!({ "id": wanted })
+        } else {
+            match &self.called(work, kind, wanted).await?.exactly[..] {
+                [] => json!({ "new": wanted }),
+                [only] => json!({ "id": only["id"] }),
+                several => return Err(ambiguous(kind, wanted, several).into()),
+            }
+        };
+        Ok(says(field, given, link)?)
     }
 
     /// The ID of another record that was given by its name or its ID.
     async fn other(
         &mut self,
         work: &mut Work<'_>,
-        kind: &str,
+        link: &Value,
         given: &Value,
     ) -> Result<Value, Outcome> {
-        let parts = [&given["id"], &given[kind], &given["name"]];
-        let wanted = given
-            .as_str()
-            .or_else(|| parts.into_iter().find_map(Value::as_str));
-        let wanted = wanted.unwrap_or_default().trim();
+        let kind = text(&link["kind"]);
+        let wanted = wanted(kind, given);
         if is_id(wanted) {
             return Ok(wanted.into());
         }
+        let called = self.called(work, kind, wanted).await?;
+        // Without its legal form a name can still be the only one.
+        let fits = if called.exactly.is_empty() {
+            called.like
+        } else {
+            called.exactly
+        };
+        match &fits[..] {
+            [only] => Ok(only["id"].clone()),
+            [] => {
+                let adds = link["adds"].as_str().filter(|_| !self.only_asks);
+                Err(nobody(work, kind, wanted, &called.closest, adds).into())
+            }
+            several => Err(ambiguous(kind, wanted, several).into()),
+        }
+    }
+
+    /// Ask once who is called that. Nobody can link to those in the trash.
+    async fn called(
+        &mut self,
+        work: &mut Work<'_>,
+        kind: &str,
+        wanted: &str,
+    ) -> Result<Called, Outcome> {
         let known = (kind.to_owned(), wanted.to_lowercase());
-        if let Some(id) = self.found.get(&known) {
-            return Ok(id.clone());
+        if let Some(called) = self.found.get(&known) {
+            return Ok(called.clone());
         }
         let input = json!({
             "workspace": self.place.context,
-            "draft": { "kind": kind, "add": { "name": wanted } },
+            "called": { "kind": kind, "name": wanted },
         });
         let said = work.look("findSimilar", input).await?;
         let like = all(&said["similar"][0]["records"]).iter();
-        let like: Vec<_> = like
-            .filter(|one| all(&one["because"]).contains(&"name".into()))
-            // Nobody can link to those in the trash.
-            .filter(|one| one["trashed_at"].is_null())
-            .collect();
-        let exactly = like
-            .iter()
-            .filter(|one| text(&one["name"]).to_lowercase() == wanted.to_lowercase());
-        let exactly: Vec<_> = exactly.copied().collect();
-        // Without its legal form a name can still be the only one.
-        let fits = if exactly.is_empty() { like } else { exactly };
-        let [only] = fits[..] else {
-            let problem = if fits.is_empty() {
-                Problem::new(
-                    "unknown_name",
-                    format!("There is no {kind} {wanted}."),
-                    work.said("Check the name, or add it first with {record add}."),
-                )
-            } else {
-                Problem::new(
-                    "ambiguous_name",
-                    format!("More than one {kind} is called {wanted}."),
-                    "Give the ID of the right one instead of the name.",
-                )
-                .with("choices", choices(&fits, "id", "name"))
-            };
-            return Err(problem.into());
+        let like = like.filter(|one| one["trashed_at"].is_null()).cloned();
+        let (exactly, like) = like.partition(|one: &Value| {
+            text(&one["name"]).to_lowercase() == known.1
+                || all(&one["because"]).iter().any(|why| *why != "name")
+        });
+        let called = Called {
+            exactly,
+            like,
+            closest: all(&said["closest"]).to_vec(),
         };
-        let id = text(&only["id"]).to_owned();
-        self.records
-            .entry(id.clone())
-            .or_insert_with(|| only.clone());
-        self.found.insert(known, id.clone().into());
-        Ok(id.into())
+        for one in called.exactly.iter().chain(&called.like) {
+            let id = text(&one["id"]).to_owned();
+            self.records.entry(id).or_insert_with(|| one.clone());
+        }
+        self.found.insert(known, called.clone());
+        Ok(called)
     }
 
     /// One value of the API as people say it.
@@ -299,7 +346,7 @@ impl<'p> Names<'p> {
                 |one| json!({ "username": one["username"], "name": one["name"], "left": one["left"] == true }),
             ),
             "link" => {
-                let mut link = self.name_of(&value["id"]);
+                let mut link = self.name_of(value);
                 for part in all(&field["parts"]) {
                     let key = text(&part["called"]);
                     if let Some(said) = value.get(key) {
@@ -319,7 +366,12 @@ impl<'p> Names<'p> {
             .is_some_and(|one| one["trashed_at"].is_string())
     }
 
+    /// Who has this ID. One that a refusal is about can have only the name that it would get.
     pub(super) fn name_of(&self, id: &Value) -> Value {
+        if let Some(new) = id["new"].as_str() {
+            return json!({ "name": new });
+        }
+        let id = id.get("id").unwrap_or(id);
         json!({ "id": id, "name": self.record_of(id).map(|one| &one["name"]) })
     }
 
@@ -355,6 +407,72 @@ impl<'p> Names<'p> {
         }
         said.into()
     }
+}
+
+/// The name or the ID in what somebody gave for a link.
+fn wanted<'a>(kind: &str, given: &'a Value) -> &'a str {
+    let parts = [&given["id"], &given[kind], &given["name"]];
+    let wanted = given.as_str();
+    let wanted = wanted.or_else(|| parts.into_iter().find_map(Value::as_str));
+    wanted.unwrap_or_default().trim()
+}
+
+/// Add what the link says beside where it leads.
+fn says(field: &Value, given: &Value, mut link: Value) -> Result<Value, Problem> {
+    for part in all(&field["parts"]) {
+        let key = text(&part["called"]);
+        let given = &given[key];
+        if !is_nothing(given) {
+            link[key] = match text(&part["type"]) {
+                "choice" => chosen(part, given)?,
+                _ => given.clone(),
+            };
+        }
+    }
+    Ok(link)
+}
+
+fn ambiguous(kind: &str, wanted: &str, several: &[Value]) -> Problem {
+    let several: Vec<_> = several.iter().collect();
+    Problem::new(
+        "ambiguous_name",
+        format!("More than one {kind} is called {wanted}."),
+        "Give the ID of the right one instead of the name.",
+    )
+    .with("choices", choices(&several, "id", "name"))
+}
+
+/// Nobody is added by a slip of the pen: name the closest ones, and the word that adds one.
+fn nobody(
+    work: &Work<'_>,
+    kind: &str,
+    wanted: &str,
+    closest: &[Value],
+    adds: Option<&str>,
+) -> Problem {
+    let mut message = format!("No {kind} is called \"{wanted}\".");
+    let names: Vec<_> = closest.iter().map(|one| text(&one["name"])).collect();
+    // A person reads them here, and an agent finds what people wrote only in the choices.
+    if !work.is_agent() && !names.is_empty() {
+        message = format!("{message} Closest: {}.", names.join(", "));
+    }
+    let next = match adds {
+        Some(adds) if !work.is_agent() => format!("To add it, write {adds}=\"{wanted}\"."),
+        Some(adds) if names.is_empty() => {
+            format!("To add it, give this name as {adds} instead.")
+        }
+        Some(adds) => format!(
+            "Give the ID of one of the choices if you mean it. To add a new one, give this name \
+             as {adds} instead."
+        ),
+        None => work.said("Check the name. {record list} shows those that there are."),
+    };
+    let problem = Problem::new("unknown_name", message, next);
+    if closest.is_empty() || !work.is_agent() {
+        return problem;
+    }
+    let closest: Vec<_> = closest.iter().collect();
+    problem.with("choices", choices(&closest, "id", "name"))
 }
 
 /// Refuse what this link cannot say. Left out, it would empty what the link says now.

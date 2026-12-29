@@ -39,7 +39,7 @@ export function ComboboxList({
   isShort?: boolean;
   className?: string | undefined;
   /** A key in the search. */
-  onKeyDown?: (event: KeyboardEvent) => void;
+  onKeyDown?: (event: KeyboardEvent & { preventBaseUIHandler: () => void }) => void;
 } & Omit<ComponentProps<typeof BaseCombobox.Popup>, "className" | "onKeyDown">) {
   return (
     <BaseCombobox.Portal>

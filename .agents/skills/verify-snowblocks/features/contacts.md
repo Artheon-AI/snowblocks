@@ -37,6 +37,7 @@ The people and companies a workspace knows. People change them in the table of t
 - **The line below the last row** adds one by its name, right in the table. If the new one is not in sight then, a message says **… is added** with an Undo. The text in the line and whoever could not be added are still there after another page or tab. One that was refused has **Edit** while the line is free, and one without an answer has **Try again**.
 - **Adding in a terminal:** a contact or a company with any of its fields, up to 500 at once from JSON. A contact has a name or an email address. The first address, phone or company is the main one.
 - **The company of a new contact** is the one with the domain of their address, or a new one. The answer names it under `also`. Free mail, `companies=` and the switch prevent it.
+- **A company that nobody has** is added where somebody names it: in the cell of a contact, on the page, beside a table and in the window for adding. **New company “…”** stands last in the list, and only once the search answered and no company has exactly that name. Contact and company are one change. An undo takes back both, and leaves the company if somebody used it since. Two people who name the same one at the same moment get one company. A filter does not offer it, and pasting a name that nobody has is refused.
 - **What says who somebody is belongs to one record:** an email address, a LinkedIn profile, a domain. A second one with it is refused, with the ID and the name of the one that has it.
 - **Look-alikes** are added, and the answer lists them under `similar` with the reason, `name` or `phone`.
 - **Editing** says what it replaced. Different fields merge, and so do different addresses of one contact. The same field, changed since the version that somebody read, is refused with both values, and nothing of that edit is saved.
@@ -52,7 +53,7 @@ The people and companies a workspace knows. People change them in the table of t
 - **What stayed** is named in the message and on the page of the run, with the value that somebody wanted back and the one that is there now. One field can also go back to an earlier value, with **Restore** in its history.
 - **Recent changes** lists everything in the CRM, the newest first. A run is there once, with how many changes it made. **Show all** leads to its page, which has each change with its own **Undo**, and one **Undo** for all that still count. It shows how far it is, and **Stop** finishes the part under way. **Go on** takes back the rest, also after a reload. A Viewer sees all of it without a button.
 - **Erasing** removes a record in the trash for good, with all that the history says about it. Only the Owner and Admins can, and no agent. The server does it by itself after 30 days, once an hour.
-- **Names instead of IDs:** options, people and companies. A name that fits twice or not at all changes nothing, and the answer says which there are.
+- **Names instead of IDs:** options, people and companies. A name that fits twice or not at all changes nothing, and the answer says which there are. For a company that nobody has it says the closest ones and how to add it, with `new_company=`.
 - **The status of a contact** is that of its main company, and is changed there.
 - **The list** in a terminal and for an agent is by name, 50 at a time, with the number of all. It can have another order by up to ten fields, up to 20 conditions that all have to fit, and a search. The search finds names, addresses, phones, websites and the company, with and without accents. Empty values come last in both directions.
 - **A condition** is a field, an operator and a value, such as `owner is not nora`. That one also finds those without an owner. Others take several values, `status is Prospect or Customer`, a period, `created_at is this month`, and `or empty` at the end. A field with `in_next` among its operators in `record fields` also takes `in the next 30 days`, `is tomorrow`, and `is next` with `week`, `month`, `quarter` or `year`. Any other one answers that it has no days ahead. Nobody can name somebody who left the workspace. One that cannot be read is refused with what would fit, and nothing is listed.
@@ -110,6 +111,7 @@ The people and companies a workspace knows. People change them in the table of t
 | Go back to the table | Esc. Beside the table Esc, Space or **Close** closes the record |
 | Go through the list from a record | J and K, or **Next** and **Previous**. Beside the table also ↑ and ↓ |
 | Add somebody | **New contact** or **New company** above their table, or N while no cell is selected or the name is |
+| Add a company with a contact | Type its name in the cell or field of the company, wait for **New company “…”** and press Enter |
 | Change a value of a record | The button **Change …**, such as **Change status** |
 | Read what happened | The list **Activity** |
 | See who works at a company | The tab **Contacts** of it, and then the list **Contacts** |
@@ -183,6 +185,13 @@ just snowblocks record show "$ID" -w Tidewell --as oscar
 ```
 
 All are refused and change nothing: `usage` because it is not clear which address, `status_of_company`, `unknown_name` with the members, `no_field` with the fields that a contact has, and `forbidden` twice. Mia is a Viewer, and Oscar is no member.
+
+```sh
+just snowblocks record add contact name="Pia Holt" companies=Nordlis -w Tidewell --as nora
+just snowblocks record add contact name="Pia Holt" new_company=Nordlis -w Tidewell --as nora
+```
+
+The first one adds nothing: `No company is called "Nordlis". Closest: Nordlys.` and `To add it, write new_company="Nordlis".` The second one adds both, with the company under `also`.
 
 ```sh
 SEEN=$(just snowblocks api listRecordIds --kind contact -w Tidewell --as mia | jq -c '{mark, revision}')

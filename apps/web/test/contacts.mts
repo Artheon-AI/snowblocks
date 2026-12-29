@@ -36,7 +36,7 @@ export const contactsOf = async (place: Place) =>
       200,
     ),
   ) as Contacts;
-type Edit = { field: string; saw: string | null; want: string | null };
+type Edit = { field: string; saw: string | null; want: string | { new: string } | null };
 type Saving = { kind?: "company"; id: string } & (
   | { add: object }
   | { edit: Edit[] }
@@ -566,6 +566,44 @@ async function deletingInTheTable(north: Place, { dev, cam }: Record<"dev" | "ca
   for (const c of [dev, cam]) await c.counts(before);
 }
 
+/**
+ * Two people name the same new company in the same moment. There is one of it, both contacts are
+ * there, and an undo takes back only what the other one does not use.
+ */
+async function namingANewCompany(
+  north: Place,
+  people: Record<"dev" | "cam", Person>,
+  contacts: Record<"dev" | "cam", string>,
+) {
+  const column = "main_company";
+  const both = (["dev", "cam"] as const).map((who) => ({ c: people[who], id: contacts[who] }));
+  await Promise.all(
+    both.map(async ({ c, id }) => {
+      await c.select(id, column);
+      await c.page.keyboard.type("Quay North");
+      await c.page.getByRole("option", { name: "New company “Quay North”" }).waitFor();
+    }),
+  );
+  await Promise.all(both.map(({ c }) => c.page.keyboard.press("Enter")));
+  for (const { c } of both)
+    await Promise.all(both.map(({ id }) => c.shows(id, "Quay North", column)));
+  const named = async () =>
+    (await contactsOf(north)).linked.filter(({ name }) => name === "Quay North").length;
+  assert.equal(await named(), 1, "There are two of the same company");
+  const { dev } = people;
+  await dev.page.keyboard.press("ControlOrMeta+z");
+  await dev.page.getByText(/^Undone: changed the company/).waitFor();
+  await Promise.all(both.map(({ c }) => c.shows(contacts.cam, "Quay North", column)));
+  assert.equal(await named(), 1, "The company went although the other contact is there");
+  // Rows that somebody changed hold still, and those of a new page do not.
+  // The column of the cell is remembered, and in the one with the names a letter is a command.
+  for (const { c, id } of both) {
+    await c.select(id);
+    await c.page.reload();
+    await c.open();
+  }
+}
+
 /** Somebody is added once, also when the answer is lost, and not when they are there already. */
 async function addingAContact(
   north: Place,
@@ -839,6 +877,7 @@ export async function browserContacts(database: Postgres, browser: Browser) {
   assert.deepEqual([lost, once.length], [1, 1]);
 
   await pageOfARecord(north, await alex.enter("South"), address, ida, { dev, cam });
+  await namingANewCompany(north, { dev, cam }, { dev: bea, cam: wen });
   await lookingFor(north, dev, ida);
   await deletingInTheTable(north, { dev, cam });
 

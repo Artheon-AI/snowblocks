@@ -194,6 +194,10 @@ enum DescribedType {
         /// can be left out. False if it is not there.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         ordered: bool,
+        /// The word for a record that nobody has yet, such as `new_company`. A save then takes its
+        /// name as `new` in the place of `id`, and adds it. Without the word it has to be there.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        adds: Option<&'static str>,
     },
     /// One of the values of the field `of`. Of a link it is the ID.
     Main {
@@ -224,6 +228,7 @@ impl From<&Type> for DescribedType {
             Type::Link(link) => Self::Link {
                 kind: link.kind,
                 ordered: link.ordered,
+                adds: link.adds,
             },
             Type::MainOf(of) => Self::Main { of },
         }

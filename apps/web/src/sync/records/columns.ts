@@ -1,3 +1,4 @@
+import { leadsTo, newText } from "./newcomers";
 import type { Column, EditField, Field, FieldPart, FieldType, Kind, RecordData } from "./types";
 
 /**
@@ -28,7 +29,8 @@ export const cellOf = {
 
 /** What a link says about both ends, by what the link calls it. */
 type Said = Record<string, unknown>;
-type Link = Said & { id: string; place?: number };
+/** One that nobody has yet has its name under `new`, and no ID. */
+type Link = Said & { id?: string; new?: string; place?: number };
 type Values = Record<string, unknown>;
 
 const valueOf = (record: RecordData, field: string) => (record as Values)[field] ?? null;
@@ -36,10 +38,12 @@ const valueOf = (record: RecordData, field: string) => (record as Values)[field]
 const listOf = (record: RecordData, field: string) =>
   [valueOf(record, field) ?? []].flat() as unknown[];
 
-/** A value as somebody types or chooses it. Of a link it is the ID. */
+/** A value as somebody types or chooses it. Of a link it is the ID, or see `newText`. */
 export const textOf = (value: unknown): string => {
   if (value == null) return "";
-  return typeof value === "object" ? (value as Link).id : String(value as string);
+  if (typeof value !== "object") return String(value as string);
+  const { id = "", new: name } = value as Link;
+  return name === undefined ? id : newText(name);
 };
 /** The same for each of several values. */
 export const textsOf = (record: RecordData, field: string) => listOf(record, field).map(textOf);
@@ -75,7 +79,7 @@ function isEqual(one: unknown, other: unknown) {
 export function valueFrom({ type }: FieldType, text: string): unknown {
   const typed = text.trim();
   if (!typed) return null;
-  if (type === "link") return { id: typed };
+  if (type === "link") return leadsTo(typed);
   if (type !== "number") return typed;
   // 12,000 and 12 000 are clear. 1,5 could be either, so somebody has to write it again.
   const isGrouped = /^-?\d{1,3}([, \u00a0]\d{3})+(\.\d+)?$/.test(typed);
@@ -177,7 +181,7 @@ function partOf(is: Field, part: FieldPart, main: Field | undefined, id: string)
   const linkOf = (record: RecordData) => {
     const all = listOf(record, is.field) as Link[];
     const text = id || (main ? textOf(valueOf(record, main.field)) : textOf(all[0]));
-    return all.find((one) => one.id === text) ?? (id ? { id } : undefined);
+    return all.find((one) => textOf(one) === text) ?? (id ? (leadsTo(id) as Link) : undefined);
   };
   return {
     ...{ label: part.name, is: part, part, fields: [is.field] },
@@ -187,7 +191,7 @@ function partOf(is: Field, part: FieldPart, main: Field | undefined, id: string)
     read: (record) => saidIn(part, linkOf(record)),
     edit(saw, want) {
       const link = linkOf(saw);
-      const isThere = link && textsOf(saw, is.field).includes(link.id);
+      const isThere = link && textsOf(saw, is.field).includes(textOf(link));
       const next = valueFrom(part, want);
       if (!link || (!isThere && next === null)) return [];
       const { [part.called]: _, ...others } = link;

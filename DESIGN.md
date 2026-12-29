@@ -378,7 +378,7 @@ A list row has 5px corners and holds an icon, a name and an optional count on th
 
 ### Filters
 
-A filter is one chip on the card surface that reads as a sentence: an icon and the field, the condition, then the value in medium weight, and an × behind a hairline. No lines stand between the parts, because they would cut the sentence up. A part shows the hover wash under the pointer and the pressed wash while its list is open. Each part opens one short list in a popover, 288px wide or less, with a tick at what holds now and nothing about the other parts.
+A filter is one chip on the card surface that reads as a sentence: an icon and the field, the condition, then the value in medium weight, and an × behind a hairline. No lines stand between the parts, because they would cut the sentence up. A part shows the hover wash under the pointer and the pressed wash while its list is open. Each part opens one short list in a popover, 288px wide or less, with a tick at what holds now and nothing about the other parts. Esc gives the focus back to the part that was opened. A filter without a value shows "…" and lasts only while one of its lists is open.
 
 Dates stand in two columns, so that "This month" and "Next month" share a row. On a phone every part is at least 44px both ways, and a list of values is as wide as the screen less 8px at each side.
 

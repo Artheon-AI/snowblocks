@@ -6,6 +6,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { store, useProto } from "../../state";
 import { setTweak } from "../../tweaks";
 import { useCrm, type Data, type PageId, type View } from "./model";
+import { finished } from "./query";
 import { viewsOf } from "./schema";
 
 type State = {
@@ -47,8 +48,11 @@ const SAME: (keyof View)[] = [
   "group",
   "card",
 ];
+const said = (view: View, key: keyof View) =>
+  JSON.stringify((key === "filters" ? finished(view.filters) : view[key]) ?? null);
+/** A filter that asks nothing yet changes nothing. */
 export const changed = (a: View, b: View): boolean =>
-  SAME.some((key) => JSON.stringify(a[key] ?? null) !== JSON.stringify(b[key] ?? null));
+  SAME.some((key) => said(a, key) !== said(b, key));
 
 export type ViewState = {
   views: View[];

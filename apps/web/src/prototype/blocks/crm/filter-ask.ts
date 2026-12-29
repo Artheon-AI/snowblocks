@@ -1,6 +1,6 @@
 // PROTOTYPE ONLY. What a filter can ask, without anything that is drawn: the words on its chip, the
 // ways to ask, what a new one starts with, the dates to choose from, and what somebody typed.
-import { readDate } from "./dates";
+import { addDays, readDate } from "./dates";
 import { memberName } from "./marks";
 import { blank, recordIn, type Data, type Field, type Filter, type Op, type Value } from "./model";
 import { euro } from "./schema";
@@ -297,14 +297,20 @@ function counted(field: Field, said: string): Line[] {
 
 /** Before or after a day, or the edge of a period: "before 20 jan", "after next month". */
 function onDays(said: string): Line[] {
-  const lead = /^(before|after|since|until)\s+/.exec(said)?.[1];
-  const day = said.replace(/^(before|after|since|until|on)\s+/, "");
+  const lead = /^(before|after|since|until|by)\s+/.exec(said)?.[1];
+  const day = said.replace(/^(before|after|since|until|by|on)\s+/, "");
   const edge = lead ? PERIODS.find((name) => name === day) : undefined;
   if (!lead && PERIODS.some((name) => name.startsWith(day))) return [];
   const [first, end] = edge ? periodDays(edge) : [readDate(day), readDate(day)];
   // "In 45 days" is a stretch here, and not the day at its end.
   if (!first || !end || (!lead && /^in\b/.test(day))) return [];
-  if (lead === "before" || lead === "until") return [before(first)];
+  // "Since", "until" and "by" count the day they name. A filter leaves its day out, so it names the
+  // day beside it.
+  if (lead === "since") return [after(addDays(first, -1))];
+  if (lead === "until" || lead === "by")
+    // "Until next month" is said for its end and for its beginning.
+    return [before(addDays(end, 1)), ...(first === end ? [] : [before(first)])];
+  if (lead === "before") return [before(first)];
   return lead ? [after(end)] : [before(first), after(end)];
 }
 

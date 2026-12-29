@@ -71,6 +71,16 @@ export const asks = (filter: Filter): boolean =>
     ? filter.parts.some(asks)
     : filter.op === "empty" || filter.op === "filled" || !blank(filter.value);
 
+/** The filters without what nobody finished. A chip with one condition left is that condition. */
+export const finished = (filters: Filter[]): Filter[] =>
+  filters.filter(asks).map((filter) => {
+    if (!filter.parts) return filter;
+    const [one, ...rest] = finished(filter.parts);
+    return one && rest.length === 0
+      ? { ...one, id: filter.id }
+      : { ...filter, parts: one ? [one, ...rest] : [] };
+  });
+
 export const passesAll = (
   data: Data,
   row: Row,

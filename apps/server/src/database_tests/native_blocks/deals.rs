@@ -637,6 +637,10 @@ async fn an_undo_leaves_whom_a_deal_still_needs() {
 /// Another server can save a deal with somebody while they are erased.
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the other server holds its transaction until somebody waits"
+)]
 async fn whoever_erases_somebody_waits_for_a_deal_that_gets_them() {
     let office = Office::open().await;
     let owner = &office.business.owner;

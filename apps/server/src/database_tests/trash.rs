@@ -436,11 +436,8 @@ async fn nothing_is_left_of_what_was_erased() {
     assert_eq!(status, StatusCode::CONFLICT);
     let told = answer["problems"].as_array().unwrap().iter();
     let told: Vec<_> = told.map(|one| &one["reason"]).collect();
-    assert_eq!(
-        told,
-        ["not_trashed", "not_trashed", "not_trashed", "missing"],
-        "{answer}"
-    );
+    assert_eq!(told[..3], ["not_trashed"; 3], "{answer}");
+    assert_eq!(told[3..], ["missing"], "{answer}");
     // An undo remembers what it could not put back.
     let later = json!([{ "kind": "company", "id": company, "edit": [
         { "field": "description", "saw": format!("{word} again"), "want": "Later" } ] }]);
@@ -448,12 +445,9 @@ async fn nothing_is_left_of_what_was_erased() {
     let undo = json!({ "operation_id": Uuid::new_v4(), "id": edited["mark"] });
     let undone = office.ok(owner, "records/undo", undo).await;
     assert_eq!(undone["stayed_count"], 1, "{undone}");
-    let gone = json!([
-        trash("contact", id),
-        trash("company", company),
-        trash("deal", deal)
-    ]);
-    office.save(owner, gone).await;
+    let gone = [("contact", id), ("company", company), ("deal", deal)];
+    let gone = gone.map(|(kind, id)| trash(kind, id));
+    office.save(owner, json!(gone)).await;
     assert!(places_with(&office, word).await.len() >= 5);
 
     let (status, _) = office

@@ -301,10 +301,8 @@ async fn read(office: &Office, ids: &[Value]) -> Vec<Value> {
     read["records"].as_array().unwrap().clone()
 }
 
-/// Every kind, a company in the trash, values that are equal and records that say little.
-async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
-    let Business { owner, admin, .. } = &office.business;
-    add_fields(office).await;
+/// The IDs of the options of each field, such as `deal.stage`.
+async fn options(office: &Office) -> HashMap<String, Vec<Value>> {
     let mut options = HashMap::new();
     for kind in ["contact", "company", "deal"] {
         for field in with_parts(fields(office, kind).await) {
@@ -313,6 +311,24 @@ async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
             options.insert(format!("{kind}.{}", field["field"].as_str().unwrap()), ids);
         }
     }
+    options
+}
+
+/// The values of both, without the empty ones.
+fn both(mut one: Value, team: Value) -> Value {
+    let (all, Value::Object(more)) = (one.as_object_mut().unwrap(), team) else {
+        panic!("Both are fields by their name");
+    };
+    all.extend(more);
+    all.retain(|_, value| !value.is_null());
+    one
+}
+
+/// Every kind, a company in the trash, values that are equal and records that say little.
+async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
+    let Business { owner, admin, .. } = &office.business;
+    add_fields(office).await;
+    let options = options(office).await;
     let words = ["Lind", "berg", "Holm", "Aster", "quill", "Moss"];
     // Every field is empty for some of them.
     let every = |at: usize, of: usize, value: Value| {
@@ -340,14 +356,6 @@ async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
             "owner": every(at, 4, people[(at / 2) % 2].clone()),
             "location": every(at, 3, json!(words[at % 6])),
         })
-    };
-    let both = |mut one: Value, team: Value| {
-        let more = team.as_object().unwrap().clone();
-        one.as_object_mut().unwrap().extend(more);
-        one.as_object_mut()
-            .unwrap()
-            .retain(|_, value| !value.is_null());
-        one
     };
     let companies = (0..14).map(|at| {
         let own = json!({

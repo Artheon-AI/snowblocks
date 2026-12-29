@@ -354,7 +354,7 @@ async fn deals_fit(db: &Database, workspace: Uuid) {
         workspace,
     );
     let wrong = wrong.fetch_all(db.pool().unwrap()).await.unwrap();
-    assert_eq!(wrong, [Uuid::nil(); 0], "Stays");
+    assert!(wrong.is_empty(), "Stays: {wrong:?}");
 }
 
 /// Look at the records and their history in one statement, again and again.
@@ -428,11 +428,7 @@ async fn read(db: Database, office: Arc<Office>, stop: Arc<AtomicBool>) -> usize
         .await
         .unwrap();
         let at = seen.revision;
-        assert_eq!(
-            [seen.changes, seen.last],
-            [at; 2],
-            "The history does not match its revision"
-        );
+        assert_eq!([seen.changes, seen.last], [at; 2], "History at {at}");
         assert_eq!(seen.records, seen.added, "Records at {at}");
         assert!(
             seen.versions.is_empty(),

@@ -94,8 +94,7 @@ async fn change_crm_settings(
     ([(header::CACHE_CONTROL, "no-store")], result)
 }
 
-/// Shows the board of deals to every member of the workspace: for each stage how many deals there are,
-/// what they are worth, and the first cards.
+/// Shows each stage of the pipeline with its number of deals, what they are worth, and the first ones.
 #[utoipa::path(
     post,
     path = "/api/workspaces/{workspace_id}/crm/pipeline",

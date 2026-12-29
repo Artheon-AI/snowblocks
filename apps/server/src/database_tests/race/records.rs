@@ -484,6 +484,17 @@ async fn read(db: Database, office: Arc<Office>, stop: Arc<AtomicBool>) -> usize
     reads
 }
 
+/// The saves that only put a column in order. They are in no history.
+async fn only_arranged(db: &Database, workspace: Uuid) -> Vec<(String, i64)> {
+    let all = sqlx::query!(
+        "SELECT operation_id, revision FROM record_changes
+        WHERE workspace_id = $1 AND only_arranged",
+        workspace,
+    );
+    let all = all.fetch_all(db.pool().unwrap()).await.unwrap().into_iter();
+    all.map(|one| (one.operation_id, one.revision)).collect()
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn no_change_to_a_record_is_lost_or_saved_after_access_ended() {
@@ -557,18 +568,7 @@ async fn no_change_to_a_record_is_lost_or_saved_after_access_ended() {
         }
         saved.insert(change.operation_id, change.revision);
     }
-    // The order of a column is in no history.
-    let arranged = sqlx::query!(
-        "SELECT operation_id, revision FROM record_changes
-        WHERE workspace_id = $1 AND only_arranged",
-        office.business.workspace,
-    );
-    let arranged = arranged.fetch_all(side.pool().unwrap()).await.unwrap();
-    saved.extend(
-        arranged
-            .into_iter()
-            .map(|one| (one.operation_id, one.revision)),
-    );
+    saved.extend(only_arranged(&side, office.business.workspace).await);
     let mut whats: HashMap<What, usize> = HashMap::new();
     let mut answers = 0;
     for (order, told) in &wrote {

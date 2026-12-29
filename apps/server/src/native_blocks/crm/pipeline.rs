@@ -69,7 +69,7 @@ pub(crate) struct Pipeline {
     /// Names this revision in this history.
     mark: String,
     /// In their order. One that the team removed is there only while deals are in it.
-    stages: Vec<Stage>,
+    stages: Vec<Column>,
     /// Why the deals were lost that are in the column of Lost.
     lost_because: Vec<Reason>,
     /// The first cards of all stages.
@@ -87,7 +87,7 @@ pub(crate) struct Pipeline {
 
 #[derive(Serialize, ToSchema)]
 #[schema(as = PipelineStage)]
-struct Stage {
+struct Column {
     /// The ID of its option.
     #[schema(value_type = String)]
     stage: Uuid,
@@ -256,7 +256,7 @@ pub(super) async fn read(
         let (first, next) = heads
             .remove(&stage.id)
             .map_or_default(|head| (head.cards, head.next));
-        shown.push(Stage {
+        shown.push(Column {
             stage: stage.id,
             count,
             sums,

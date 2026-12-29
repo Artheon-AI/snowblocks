@@ -3,11 +3,11 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::super::accounts::until_waiting;
-use super::super::actions::joins;
-use super::super::records::{Office, saving};
-use super::super::{Business, Person};
-use super::deals::{Options, add, deal, edit, erase, trash, undo};
+use super::super::super::accounts::until_waiting;
+use super::super::super::actions::joins;
+use super::super::super::records::{Office, saving};
+use super::super::super::{Business, Person};
+use super::{Options, add, deal, edit, erase, trash, undo};
 
 /// Deals of one company, by their name.
 struct Board {
@@ -146,7 +146,9 @@ impl Board {
 }
 
 fn drop(id: &str, place: Value) -> Value {
-    json!([{ "kind": "deal", "id": id, "place": place }])
+    let mut card = json!({ "kind": "deal", "id": id });
+    card["place"] = place;
+    json!([card])
 }
 
 fn below(id: &str) -> Value {
@@ -819,13 +821,13 @@ async fn two_orders_are_always_held_one_after_the_other() {
     assert_eq!(stages.len(), 2);
     for erases in [false, true] {
         let mut held = pool.begin().await.unwrap();
-        let hold = |stage: Uuid| {
+        let lock = |stage: Uuid| {
             sqlx::query!(
                 "SELECT stage FROM deal_orders WHERE stage = $1 FOR UPDATE NOWAIT",
                 stage,
             )
         };
-        hold(stages[0]).fetch_one(&mut *held).await.unwrap();
+        lock(stages[0]).fetch_one(&mut *held).await.unwrap();
         let both = json!([
             { "kind": "deal", "id": ids[0], "place": below(&ids[1]) },
             { "kind": "deal", "id": there[0], "place": below(&there[1]) },
@@ -839,7 +841,7 @@ async fn two_orders_are_always_held_one_after_the_other() {
         };
         tokio::join!(changes, async {
             until_waiting(&mut held, 1).await;
-            let second = hold(stages[1]).fetch_one(&mut *held).await;
+            let second = lock(stages[1]).fetch_one(&mut *held).await;
             assert!(second.is_ok(), "It is held already, erasing: {erases}");
             held.commit().await.unwrap();
         });

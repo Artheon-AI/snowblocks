@@ -60,6 +60,29 @@ fn listed<'a>(all: &'a [Description], key: &str) -> Option<&'a Description> {
     every.find(|one| one.key == key)
 }
 
+fn fits<'a>(all: &'a [Description], one: &Condition) -> Result<Fits<'a>, Failure> {
+    let Condition {
+        field,
+        is,
+        value,
+        or_empty,
+    } = one;
+    let field = listed(all, field).ok_or(Failure::InvalidRequest)?;
+    let kept = kept(all, field);
+    let test = Some(()).filter(|()| operators(all, field).contains(is));
+    let test = test.and_then(|()| Test::read(kept, *is, value));
+    let test = test.ok_or(Failure::InvalidRequest)?;
+    if *or_empty && matches!(test, Test::Empty | Test::Filled) {
+        return Err(Failure::InvalidRequest);
+    }
+    Ok(Fits {
+        field,
+        is: kept,
+        test,
+        or_empty: *or_empty,
+    })
+}
+
 /// A list, read and ready to be asked for.
 pub(super) struct Query<'a> {
     kind: &'static dyn Kind,
@@ -206,28 +229,7 @@ impl<'a> Query<'a> {
             })
         });
         let shown = shown.collect::<Result<Vec<_>, Failure>>()?;
-        let fits = |one: &Condition| {
-            let Condition {
-                field: key,
-                is,
-                value,
-                or_empty,
-            } = one;
-            let field = field(key)?;
-            let kept = kept(all, field);
-            let test = Some(()).filter(|()| operators(all, field).contains(is));
-            let test = test.and_then(|()| Test::read(kept, *is, value));
-            let test = test.ok_or(Failure::InvalidRequest)?;
-            if *or_empty && matches!(test, Test::Empty | Test::Filled) {
-                return Err(Failure::InvalidRequest);
-            }
-            Ok(Fits {
-                field,
-                is: kept,
-                test,
-                or_empty: *or_empty,
-            })
-        };
+        let fits = |one: &Condition| fits(all, one);
         let conditions = asked.conditions.iter().chain(asked.board.also).map(fits);
         let mut conditions = conditions.collect::<Result<Vec<_>, Failure>>()?;
         let cuts = asked.board.cuts.iter().map(|cut| {
@@ -355,37 +357,7 @@ impl<'a> Query<'a> {
             }
         }
         all.sql(" FROM ").sql(table.name).sql(" r");
-        let mut joined: Vec<&str> = Vec::new();
-        let cuts = self.cuts.iter();
-        let cuts =
-            cuts.flat_map(|(field, when)| [Some(*field), when.as_ref().map(|one| one.field)]);
-        let fields = self.conditions.iter().map(|one| one.field);
-        let fields = fields.chain(cuts.flatten());
-        let fields = fields.chain(order.iter().map(|by| by.field));
-        let joins = fields.flat_map(|field| match field.stored {
-            Stored::Elsewhere(at) => at.joins,
-            _ => &[],
-        });
-        for join in self.cells().flat_map(Cell::joins).chain(joins) {
-            if !joined.contains(join) {
-                joined.push(join);
-                all.sql(" ").sql(join);
-            }
-        }
-        for (at, by) in order.iter().enumerate() {
-            if !matches!(by.is, Type::Person) {
-                continue;
-            }
-            // Whoever left is still called something. A field of the team has the ID as a text, so
-            // it is made one for each account once, and not for each row.
-            all.sql(if matches!(by.field.stored, Stored::Own) {
-                " LEFT JOIN (SELECT id::text AS id, name FROM accounts OFFSET 0) p"
-            } else {
-                " LEFT JOIN accounts p"
-            });
-            all.at(at).sql(" ON p").at(at).sql(".id = ");
-            all.value(by.field)?;
-        }
+        self.join(&mut all, order)?;
         all.sql(" WHERE r.workspace_id = $1");
         // Which rows count.
         all.sql(if self.trash {
@@ -421,6 +393,42 @@ impl<'a> Query<'a> {
         }
         all.sql(")) ");
         Ok(all)
+    }
+
+    /// What the fields of `found` need beside its table.
+    fn join(&self, all: &mut Statement, order: &[By<'_>]) -> Result<(), Failure> {
+        let mut joined: Vec<&str> = Vec::new();
+        let cuts = self.cuts.iter();
+        let cuts =
+            cuts.flat_map(|(field, when)| [Some(*field), when.as_ref().map(|one| one.field)]);
+        let fields = self.conditions.iter().map(|one| one.field);
+        let fields = fields.chain(cuts.flatten());
+        let fields = fields.chain(order.iter().map(|by| by.field));
+        let joins = fields.flat_map(|field| match field.stored {
+            Stored::Elsewhere(at) => at.joins,
+            _ => &[],
+        });
+        for join in self.cells().flat_map(Cell::joins).chain(joins) {
+            if !joined.contains(join) {
+                joined.push(join);
+                all.sql(" ").sql(join);
+            }
+        }
+        for (at, by) in order.iter().enumerate() {
+            if !matches!(by.is, Type::Person) {
+                continue;
+            }
+            // Whoever left is still called something. A field of the team has the ID as a text, so
+            // it is made one for each account once, and not for each row.
+            all.sql(if matches!(by.field.stored, Stored::Own) {
+                " LEFT JOIN (SELECT id::text AS id, name FROM accounts OFFSET 0) p"
+            } else {
+                " LEFT JOIN accounts p"
+            });
+            all.at(at).sql(" ON p").at(at).sql(".id = ");
+            all.value(by.field)?;
+        }
+        Ok(())
     }
 
     fn first(

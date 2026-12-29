@@ -22,7 +22,14 @@ What the team hopes to sell, to which company or contact, and how far it is. Peo
 
 ## How to get to it
 
-In a terminal or through an agent, with the [commands and tools](contacts.md#commands-and-tools) of every record. In the app from **Recent changes** and the **Trash** of the CRM. The address of one ends in `?page=record-deal-<ID>`.
+In a terminal or through an agent, with the [commands and tools](contacts.md#commands-and-tools) of every record and the two below. In the app from **Recent changes** and the **Trash** of the CRM. The address of one ends in `?page=record-deal-<ID>`.
+
+## Commands and tools
+
+| Command | Tool |
+| --- | --- |
+| `pipeline show` | `pipeline_show` |
+| `pipeline move` | `pipeline_move` |
 
 ## Driving it
 
@@ -151,6 +158,13 @@ just snowblocks pipeline move "Row one" --to Lost --lost-because Price -w Tidewe
 ```
 
 The first one puts Row one on top of its own column, and `note` says that the other deal is not in this stage. The next five are refused: with the reasons there are, because nobody gives a place in Won and Lost, with the closest names, with the stages, and because Mia is a Viewer. After the last one Lost says 1 because of Price.
+
+A page asks for more than a command shows: the first 20 cards of each stage, and then the IDs of all, up to 10,000 at once.
+
+```sh
+STAGE=$(just snowblocks api readPipeline -w Tidewell --as mia | jq -r '.stages[0].stage')
+just snowblocks api listPipelineStage --stage "$STAGE" -w Tidewell --as mia
+```
 
 - **Without a hand** a column has paused deals last, then those added today first, then the expected close, then the name. Placed ones come below those that nobody placed.
 - **Won and Lost** have the number and the sum of this month and of the last 91 days, the newest first. `--where "stage is not Won"` leaves both as they are.

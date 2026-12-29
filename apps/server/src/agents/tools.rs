@@ -368,6 +368,8 @@ mod tests {
                 ("record_undo", false, Some(false), false),
                 ("record_history", true, None, false),
                 ("record_fields", true, None, false),
+                ("pipeline_show", true, None, false),
+                ("pipeline_move", false, Some(false), false),
                 ("crm_show", true, None, false),
                 ("crm_edit", false, Some(false), false),
                 ("member_list", true, None, false),

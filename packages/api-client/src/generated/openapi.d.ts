@@ -918,10 +918,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Shows the board of deals to every member of the workspace: for each stage how many deals there are,
-         *     what they are worth, and the first cards.
-         */
+        /** Shows each stage of the pipeline with its number of deals, what they are worth, and the first ones. */
         post: operations["readPipeline"];
         delete?: never;
         options?: never;

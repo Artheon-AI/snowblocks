@@ -137,13 +137,13 @@ pub(crate) async fn save(
     }
     // It may be somebody whom this save adds.
     whose(&mut write, actor.workspace, kinds, &mut records).await?;
-    let changed: HashSet<_> = done
+    let touched: HashSet<_> = done
         .iter()
         .filter(|one| one.changes())
         .map(|one| one.at)
         .chain(arranged.iter().map(|one| one.at))
         .collect();
-    let request = requested(&input.records, &changed)?;
+    let request = requested(&input.records, &touched)?;
     let arranged = remembered(&arranged)?;
     let request = (operation, request);
     let (revision, mark) = record(write, &actor, &request, &done, arranged, None).await?;

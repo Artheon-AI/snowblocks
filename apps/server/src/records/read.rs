@@ -135,6 +135,9 @@ async fn roll_back(
             put_back(*kind, &mut record.fields, &one);
         }
         record.version = change.version - 1;
+        // Nobody kept what is only worked out.
+        let kept = |field: &Field| described(kind.fields(), &field.name).is_none_or(|of| !of.follows);
+        record.fields.retain(|field, _| kept(field));
     }
     Ok(())
 }

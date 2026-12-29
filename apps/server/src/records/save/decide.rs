@@ -12,7 +12,7 @@ use super::{
     called,
 };
 use crate::records::field::{Type, find as described, id_in, settle, unoffered};
-use crate::records::kind::{Around, Fields, Loaded};
+use crate::records::kind::{Around, Field, Fields, Loaded};
 
 /// Decide until everything fits that is not refused, and leave out what gives way.
 pub(super) fn fit(
@@ -100,8 +100,10 @@ impl Read<'_> {
             _ => same(edit) && (problem.want.is_none() || edit.want == problem.want),
         };
         let because = Stays::from(problem.reason);
+        let with = name.map_or(&[][..], |name| self.asked.kind.goes_with(name));
         let gone: Vec<_> = edits.extract_if(.., |edit| is_it(edit)).collect();
         if !gone.is_empty() {
+            edits.retain(|edit| !with.contains(&&*edit.field.name));
             for edit in gone {
                 let of = described(fields, &edit.field.name).map(|of| &of.is);
                 // Which one is the main one follows from those that are there.
@@ -136,6 +138,33 @@ impl Read<'_> {
         self.stays(because);
     }
 
+    /// This field stays as it is.
+    pub(super) fn keeps(&mut self, field: &Field, because: Stays) {
+        if let What::Change(edits, _) = &mut self.what {
+            let gone = edits.extract_if(.., |edit| edit.field == *field);
+            self.kept.extend(gone.map(|edit| Kept {
+                field: Some(edit.field),
+                want: edit.want,
+                because,
+            }));
+        }
+    }
+
+    /// Say only what did not come out as this undo wanted it. `now` is what the record says at the
+    /// end. What goes with a field that stayed is not worth a word of its own.
+    pub(super) fn told(&mut self, now: &Fields) {
+        let kind = self.asked.kind;
+        let stayed: Vec<_> = self.kept.iter().filter_map(|one| one.field.clone()).collect();
+        let goes = |field: &Field| {
+            let mut stayed = stayed.iter();
+            stayed.any(|one| kind.goes_with(&one.name).contains(&&*field.name))
+        };
+        self.kept.retain(|one| {
+            let Some(field) = &one.field else { return true };
+            field.repeats() || !goes(field) && now.get(field) != one.want.as_ref()
+        });
+    }
+
     /// Nothing about this record changes.
     pub(super) fn stays(&mut self, because: Stays) {
         self.what = What::Change(Vec::new(), None);
@@ -162,9 +191,17 @@ fn decide(
     let mut all = Vec::new();
     for mut one in drafts {
         let kind = one.read.asked.kind;
+        let follows = found.follows.iter().filter(|follows| follows.id == one.id);
+        let follows = follows.filter(|follows| !one.read.names(&follows.field));
+        // Nothing follows for a record in the trash.
+        let follows: Vec<_> = follows.filter(|_| one.trashed_at.is_none()).collect();
+        for follows in &follows {
+            let says = follows.says.clone();
+            one.after.insert(follows.field.clone(), says);
+        }
         // What only goes to the trash or comes back stays as it is, also what no longer fits.
         if let What::Change(edits, _) = &one.read.what
-            && (edits.is_empty() || one.happens == Happens::Nothing)
+            && (edits.is_empty() && follows.is_empty() || one.happens == Happens::Nothing)
         {
             all.push(one.done(Vec::new()));
             continue;
@@ -172,6 +209,8 @@ fn decide(
         let around = Around {
             fields: one.read.fields,
             names: Some(&names),
+            today: &found.today,
+            undoes: one.read.asked.yields == Yields::Everything,
         };
         let own = kind.settle(&around, &one.before, &mut one.after);
         let own = own.into_iter();
@@ -180,8 +219,9 @@ fn decide(
             .collect();
         wrong.extend(settle(one.read.fields, &one.before, &mut one.after));
         // An undo brings an amount back in its currency, also when the workspace no longer has that
-        // one. Leaving it out would lose what the record was worth.
-        if one.read.asked.yields != Yields::Everything {
+        // one. Leaving it out would lose what the record was worth. An option that is gone still has
+        // its name.
+        if !around.undoes() {
             let unoffered = unoffered(one.read.fields, &one.before, &one.after);
             wrong.extend(unoffered.into_iter().map(|field| (field, Reason::Invalid)));
         }

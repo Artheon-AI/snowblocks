@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO crm_settings AS s (workspace_id, creates_companies, won_makes_customer)\n            VALUES ($1, coalesce($2, true), coalesce($3, true))\n            ON CONFLICT (workspace_id) DO UPDATE SET\n                creates_companies = coalesce($2, s.creates_companies),\n                won_makes_customer = coalesce($3, s.won_makes_customer)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1419f196e45ad6151417aa3d9283463812ae2e6ce0ecbc988583154ecacf8bda"
+}

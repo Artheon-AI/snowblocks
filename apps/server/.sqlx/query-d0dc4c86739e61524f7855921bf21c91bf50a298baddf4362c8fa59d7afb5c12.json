@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE deals d SET rate = r.rate, rate_to = w.currency, rate_by = r.given_by,\n            rate_of = coalesce(r.day, (now() AT TIME ZONE w.time_zone)::date)\n        FROM workspaces w CROSS JOIN rates_of($1) r\n        WHERE w.id = $1 AND d.workspace_id = $1 AND d.id = ANY($2) AND r.currency = d.currency\n            AND d.closed IS NOT NULL AND d.rate IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d0dc4c86739e61524f7855921bf21c91bf50a298baddf4362c8fa59d7afb5c12"
+}

@@ -152,6 +152,9 @@ CREATE INDEX deals_searched ON deals USING gin (search gin_trgm_ops);
 CREATE INDEX deals_in_trash ON deals (workspace_id, trashed_at, id) WHERE trashed_at IS NOT NULL;
 CREATE INDEX deals_alike ON deals (workspace_id, alike, id);
 CREATE INDEX deals_of_company ON deals (workspace_id, company, id);
+-- Those that closed when nobody knew a rate, until the first one arrives.
+CREATE INDEX deals_without_rate ON deals (workspace_id, id)
+    WHERE closed IS NOT NULL AND rate IS NULL AND currency IS NOT NULL;
 
 -- Who a deal is about, and what they do in it.
 CREATE TABLE deal_contacts (
@@ -189,7 +192,8 @@ CREATE TABLE deal_stays (
 CREATE INDEX deal_stays_of_change ON deal_stays (workspace_id, revision, deal_id);
 
 -- How a deal ended before it was opened again, or went from lost to won or back. Its present ending
--- is in `deals`, with the same columns.
+-- is in `deals`, with the same columns. One that an undo took back, or that only had another currency,
+-- is here too and never counts: whoever undoes that finds the rate here that the deal had kept.
 CREATE TABLE deal_endings (
     workspace_id uuid NOT NULL,
     deal_id uuid NOT NULL,
@@ -394,6 +398,13 @@ CREATE FUNCTION amount(numeric) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAF
     RETURN (CASE WHEN $1 = trunc($1) THEN trunc($1) WHEN $1 = trunc($1, 2) THEN trunc($1, 2)
         ELSE round($1, 6) END)::text;
 
+-- The day on which a won deal with an amount for each month ends.
+CREATE FUNCTION runs_until(d deals) RETURNS date LANGUAGE sql STABLE AS $$
+    SELECT CASE WHEN d.closed IS NOT NULL AND d.monthly > 0 AND EXISTS (SELECT FROM record_options o
+            WHERE o.workspace_id = d.workspace_id AND o.id = d.stage AND o.means = 'won')
+        THEN (d.closed + make_interval(months => d.months))::date END
+$$;
+
 CREATE FUNCTION deal_row(d deals) RETURNS jsonb LANGUAGE sql STABLE AS $$
     SELECT jsonb_strip_nulls(jsonb_build_object('id', d.id, 'version', d.version,
         'trashed_at', moment(d.trashed_at),
@@ -409,6 +420,9 @@ CREATE FUNCTION deal_row(d deals) RETURNS jsonb LANGUAGE sql STABLE AS $$
                 'currency', d.currency, 'total', amount(d.total)) END,
             'stage', d.stage, 'expected_close', day(d.expected_close), 'owner', d.owner,
             'type', d.type, 'source', d.source, 'paused_until', day(d.paused_until),
+            'lost_because', d.lost_because, 'lost_note', d.lost_note, 'lost_in', d.lost_in,
+            'try_again_on', day(d.try_again_on), 'closed', day(d.closed),
+            'runs_until', day(runs_until(d)),
             'created_at', moment(d.created_at), 'added_by', d.added_by,
             'added_with', d.added_with)))
 $$;

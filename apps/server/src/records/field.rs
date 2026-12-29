@@ -38,8 +38,10 @@ pub(crate) struct Description {
     pub(crate) needed: bool,
     /// What a new record says if nobody decided it. Nobody at all is a decision as well.
     pub(crate) starts: Start,
-    /// It is written once, by the save that adds the record.
+    /// The save says it, and nobody else.
     pub(crate) made: bool,
+    /// It is worked out from the others each time that somebody reads the record. So no change has it.
+    pub(crate) follows: bool,
     /// Whether a search looks in it. It always does in what somebody is found by.
     pub(crate) searched: bool,
     pub(crate) stored: Stored,
@@ -134,6 +136,10 @@ pub(crate) struct Choice {
     pub(crate) colour: String,
     /// What Snowblocks knows it by, such as `customer`.
     pub(crate) means: Option<String>,
+    /// Whether the team removed it. Then nobody is offered it, and what has it already still says it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    pub(crate) removed: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -198,6 +204,7 @@ impl Description {
             needed: false,
             starts: Start::Empty,
             made: false,
+            follows: false,
             searched: false,
             stored: Stored::Column,
             says: None,
@@ -228,6 +235,11 @@ impl Description {
     pub(crate) const fn made(mut self) -> Self {
         self.made = true;
         self
+    }
+
+    pub(crate) const fn follows(mut self) -> Self {
+        self.follows = true;
+        self.made()
     }
 
     pub(crate) const fn searched(mut self) -> Self {
@@ -477,15 +489,22 @@ pub(super) fn settle(
     wrong
 }
 
-/// The fields with an amount in a currency that the workspace does not have.
+/// The fields that say something for the first time that nobody is offered any more: an amount in a
+/// currency that the workspace does not have, or an option that the team removed.
 pub(super) fn unoffered(all: &[Description], before: &Fields, after: &Fields) -> Vec<String> {
     let wrong = all.iter().filter(|one| {
         let place = one.field(String::new());
-        let Type::Money { currencies } = &one.is else {
+        let (saw, Some(says)) = (before.get(&place), after.get(&place)) else {
             return false;
         };
-        let value = after.get(&place);
-        value.is_some_and(|value| !money::is_offered(currencies, before.get(&place), value))
+        match &one.is {
+            Type::Money { currencies } => !money::is_offered(currencies, saw, says),
+            Type::Choice { options, .. } => {
+                let id = id_in(says);
+                saw != Some(says) && options.iter().any(|one| one.removed && Some(one.id) == id)
+            }
+            _ => false,
+        }
     });
     wrong.map(|one| one.key.clone().into_owned()).collect()
 }
@@ -610,6 +629,7 @@ mod tests {
             name: "Prospect".to_owned(),
             colour: "blue".to_owned(),
             means: None,
+            removed: false,
         }];
         let list = "status".into();
         let status = Type::Choice { list, options };

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, list, name, colour, means FROM record_options\n            WHERE workspace_id = $1 ORDER BY list, place, id",
+  "query": "SELECT id, list, name, colour, means, removed_at IS NOT NULL AS \"removed!\"\n            FROM record_options WHERE workspace_id = $1 ORDER BY list, place, id",
   "describe": {
     "columns": [
       {
@@ -57,6 +57,12 @@
             "name": "means"
           }
         }
+      },
+      {
+        "ordinal": 5,
+        "name": "removed!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -69,8 +75,9 @@
       false,
       false,
       false,
-      true
+      true,
+      null
     ]
   },
-  "hash": "1b29814eea31b5275d0ee40c95c60c0089e336d93be43f4bf3a74bea091a71f4"
+  "hash": "4c716de3bdefcec97bef93ab4faac0882106fd7cd8f5365f69e2e75ac5e91bb7"
 }

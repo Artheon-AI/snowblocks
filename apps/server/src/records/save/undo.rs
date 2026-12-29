@@ -3,6 +3,7 @@
 //!
 //! Nothing marks what was taken back. A change is in force until one that is in force undoes it,
 //! see `in_force` in the migration. So an undo is undone like everything else.
+use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -22,7 +23,7 @@ use super::{
 use crate::platform::{Database, Failure, Role, WorkspaceContext, Write, digest, id};
 use crate::records::answer::{Reading, Record, Said, Somebody};
 use crate::records::field::{Description, find as described, id_in};
-use crate::records::kind::{Kind, Kinds, find};
+use crate::records::kind::{Kind, Kinds, Undoing, find};
 use crate::records::shape::Shape;
 
 /// Each change is a save of its own, and a request may not take longer than twelve seconds.
@@ -223,7 +224,9 @@ async fn take_back(
         .collect();
     let shape = Shape::read(write.db(), kinds, actor.workspace).await?;
     let (read, _) = read(&asked, kinds, &shape, &actor)?;
-    let found = Found::hold(&mut write, actor.workspace, kinds, &read).await?;
+    let alone = BTreeSet::new();
+    let found =
+        Found::hold(&mut write, actor.workspace, kinds, &shape, &read, &alone).await?;
     let in_force = sqlx::query_scalar!(
         r#"SELECT in_force($1, $2) AND NOT EXISTS (SELECT FROM record_changes
             WHERE workspace_id = $1 AND operation_id = $3) AS "in_force!""#,
@@ -250,7 +253,11 @@ async fn take_back(
         }
     }
     spare(&mut write, kinds, &actor, undoes, &found, &mut read).await?;
+    still_so(&mut write, kinds, &actor, undoes, &mut read).await?;
     let done = fit(&mut read, &found, &actor, Vec::new()).map_err(|_| Failure::Unavailable)?;
+    for (one, done) in read.iter_mut().zip(&done) {
+        one.told(&done.record.fields);
+    }
     store(&mut write, actor.workspace, kinds, &found, &done).await?;
     read.extend(erased);
     keep(&mut write, actor.workspace, undoes, &read).await?;
@@ -400,6 +407,47 @@ async fn spare(
             one.stays(Stays::Changed);
         } else if linked.contains(&id) {
             one.stays(Stays::Linked);
+        }
+    }
+    Ok(())
+}
+
+/// Leave what something else brings about as well, and that still holds.
+async fn still_so(
+    write: &mut Write,
+    kinds: Kinds,
+    actor: &Actor,
+    undoes: &Undoes,
+    read: &mut [Read<'_>],
+) -> Result<(), Failure> {
+    let records: Vec<_> = read.iter().filter_map(|one| one.asked.id).collect();
+    let stays = |one: &&Read<'_>| one.kept.iter().any(|kept| kept.field.is_none());
+    let stay = read.iter().filter(stays).filter_map(|one| one.asked.id);
+    let stay: Vec<_> = stay.collect();
+    let mut holds = Vec::new();
+    for kind in kinds {
+        let own = read.iter().filter(|one| one.asked.kind.name() == kind.name());
+        let said = own.filter_map(|one| {
+            let What::Change(edits, _) = &one.what else {
+                return None;
+            };
+            let id = one.asked.id?;
+            let said = edits.iter();
+            Some(said.filter_map(move |edit| Some((id, &edit.field, edit.saw.as_ref()?))))
+        });
+        let undoing = Undoing {
+            revision: undoes.revision,
+            said: said.flatten().collect(),
+            records: records.clone(),
+            stay: stay.clone(),
+        };
+        if !undoing.said.is_empty() {
+            holds.extend(kind.still_so(write.db(), actor.workspace, &undoing).await?);
+        }
+    }
+    for (id, field) in holds {
+        if let Some(one) = read.iter_mut().find(|one| one.asked.id == Some(id)) {
+            one.keeps(&field, Stays::Holds);
         }
     }
     Ok(())

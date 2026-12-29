@@ -26,8 +26,8 @@ pub(crate) use self::{
     },
     http::{person_routes, routes},
     kind::{
-        Around, Beside, Change, Field, Fields, Kind, Kinds, Loaded, Pending, Row, Table, named,
-        names, said,
+        Around, Beside, Change, Field, Fields, Follows, Kind, Kinds, Loaded, Pending, Row, Table,
+        Undoing, Wish, named, names, said,
     },
     news::{Known, News, subject},
     query::Worth,

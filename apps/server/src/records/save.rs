@@ -17,6 +17,7 @@ mod brings;
 mod decide;
 mod enter;
 mod erase;
+mod follows;
 mod found;
 mod newcomers;
 mod read;
@@ -42,7 +43,7 @@ use self::repeated::{earlier, requested};
 use self::store::store;
 use self::whose::{lost, refused, whose};
 use super::field::{Description, Type, find as described};
-use super::kind::{Change, Field, Fields, Kind, Kinds, Loaded};
+use super::kind::{Change, Field, Fields, Follows, Kind, Kinds, Loaded};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, Role, Write, valid_operation};
 
@@ -94,7 +95,11 @@ pub(crate) async fn save(
     };
     let all = named.as_deref().unwrap_or(&asked);
     let (mut read, problems) = read(all, kinds, &shape, &actor)?;
-    let found = Found::hold(&mut write, actor.workspace, kinds, &read).await?;
+    let (mut found, follows) =
+        follows::hold(&mut write, actor.workspace, kinds, &shape, &read).await?;
+    let beside = follows::beside(kinds, &found, all, &follows);
+    read.extend(self::read::read(&beside, kinds, &shape, &actor)?.0);
+    found.follows = follows;
     let done = match fit(&mut read, &found, &actor, problems) {
         Ok(done) => done,
         Err(problems) => {
@@ -106,8 +111,10 @@ pub(crate) async fn save(
         }
     };
     let (records, also) = done.split_at(asked.len());
-    let [mut records, also] =
-        [records, also].map(|all| all.iter().map(Done::answer).collect::<Vec<_>>());
+    let mut records: Vec<_> = records.iter().map(Done::answer).collect();
+    // One that was only looked at has nothing to say.
+    let also = also.iter().filter(|one| one.changes());
+    let also = also.map(Done::answer).collect();
     if !done.iter().any(Done::changes) {
         whose(&mut write, actor.workspace, kinds, &mut records).await?;
         return Ok(Saved {
@@ -356,6 +363,8 @@ enum Stays {
     Erased,
     /// Others are linked to the record since.
     Linked,
+    /// Something else brings it about as well, and that still holds.
+    Holds,
 }
 
 impl From<Reason> for Stays {
@@ -452,6 +461,10 @@ struct Found {
     members: HashSet<Uuid>,
     /// The kinds that a new record may bring along here.
     brought: HashSet<&'static str>,
+    /// Which day it is in the workspace.
+    today: String,
+    /// What some of the records say because of others in this save.
+    follows: Vec<Follows>,
 }
 
 /// One record while it is decided.

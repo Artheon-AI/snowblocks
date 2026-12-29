@@ -85,7 +85,11 @@ pub(super) fn read<'a>(
                 }
                 What::Add(added)
             }
-            Given::Change(edits, moves) => What::Change(edited(fields, edits, &mut wrong), moves),
+            Given::Change(edits, moves) => {
+                // What only the save says is in the history too, and an undo puts it back.
+                let made = one.yields == Yields::Everything;
+                What::Change(edited(fields, edits, made, &mut wrong), moves)
+            },
         };
         if one.yields.to(Reason::Invalid) {
             // Such as the option of a list that a team removed.
@@ -184,10 +188,13 @@ pub(super) fn start<'a>(
     for of in all.filter(|of| !given.contains_key(&*of.key)) {
         let value: Option<Value> = match (of.starts, &of.is) {
             (Start::First, Type::Choice { options, .. }) => {
-                options.first().map(|one| one.id.to_string().into())
+                let first = options.iter().find(|one| !one.removed);
+                first.map(|one| one.id.to_string().into())
             }
             (Start::Means(wanted), Type::Choice { options, .. }) => {
-                let means = |one: &&Choice| one.means.as_deref() == Some(wanted);
+                let means = |one: &&Choice| {
+                    one.means.as_deref() == Some(wanted) && !one.removed
+                };
                 let option = options.iter().find(means);
                 option.map(|one| one.id.to_string().into())
             }
@@ -209,10 +216,15 @@ pub(super) fn place(of: &Description) -> Field {
     }
 }
 
-fn edited(all: &[Description], given: &[EditField], wrong: &mut Vec<Problem>) -> Vec<Edit> {
+fn edited(
+    all: &[Description],
+    given: &[EditField],
+    made: bool,
+    wrong: &mut Vec<Problem>,
+) -> Vec<Edit> {
     let mut edits: Vec<Edit> = Vec::new();
     for edit in given {
-        let of = described(all, &edit.field).filter(|of| !of.made);
+        let of = described(all, &edit.field).filter(|of| made || !of.made);
         let read = |value: &Option<Value>| {
             let value = value.as_ref();
             let of = of.ok_or(Invalid)?;

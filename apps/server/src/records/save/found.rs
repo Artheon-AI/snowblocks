@@ -1,6 +1,6 @@
 //! What is there now, and the locks on it: the records, what identifies somebody, and the records
 //! that a new link leads to.
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use uuid::Uuid;
 
@@ -8,6 +8,7 @@ use super::{Found, Identity, Read, called};
 use crate::platform::{Failure, Write};
 use crate::records::field::{Description, Type, find as described, id_in};
 use crate::records::kind::{Fields, Kind, Kinds, Loaded, find};
+use crate::records::shape::Shape;
 
 /// A record that another one links to.
 pub(super) struct There {
@@ -25,18 +26,23 @@ impl There {
 }
 
 impl Found {
+    /// `beside` are records that the save holds although nobody names them.
     pub(super) async fn hold(
         write: &mut Write,
         workspace: Uuid,
         kinds: Kinds,
+        shape: &Shape,
         read: &[Read<'_>],
+        beside: &BTreeSet<(&'static str, Uuid)>,
     ) -> Result<Self, Failure> {
         let mut records = HashMap::new();
         let mut brought = HashSet::new();
         for kind in kinds {
             let edited = read.iter().map(|one| one.asked).filter(|one| !one.is_new());
             let edited = edited.filter(|one| one.kind.name() == kind.name());
-            let ids: Vec<_> = edited.filter_map(|one| one.id).collect();
+            let mut ids: Vec<_> = edited.filter_map(|one| one.id).collect();
+            let others = beside.iter().filter(|(of, _)| *of == kind.name());
+            ids.extend(others.map(|(_, id)| id));
             if !ids.is_empty() {
                 kind.lock(write.db(), workspace, &ids).await?;
                 // The statement that waited still sees what was there before the wait. From here
@@ -75,6 +81,8 @@ impl Found {
             records,
             members: members(write, workspace, read).await?,
             brought,
+            today: shape.today.clone(),
+            follows: Vec::new(),
         })
     }
 }

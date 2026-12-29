@@ -1,7 +1,9 @@
 //! Deals: what the team hopes to sell, to which company or contact, and how far it is.
 //! `docs/adr/0023-stages-stays-and-endings.md` says what a deal remembers.
+mod endings;
 mod people;
 mod stays;
+mod undo;
 mod worth;
 
 use serde_json::{Value, json};
@@ -9,15 +11,22 @@ use sqlx::PgConnection;
 use sqlx::types::Json;
 use uuid::Uuid;
 
+pub(super) use self::undo::still_customers;
+
+use self::endings::{
+    CLOSED_ON, LOST_BECAUSE, LOST_IN_STAGE, LOST_NOTE, PAUSED_UNTIL, RUNS_UNTIL, TRY_AGAIN_ON,
+};
 use self::people::{AT_COMPANY, COMPANY, CONTACTS, ROLE, WITH};
 use super::{ADDED_BY, ADDED_WITH, CREATED, OWNER, SOURCE, place, rates};
+use crate::platform::Failure;
 use crate::records::{
-    Around, Beside, Change, Description, Elsewhere, Field, Fields, Kind, Link, Loaded, Pending,
-    Row, Start, Table, Type, Worth, said,
+    Around, Beside, Change, Description, Elsewhere, Field, Fields, Follows, Kind, Link, Loaded,
+    Pending, Row, Start, Table, Type, Wish, Worth, said,
 };
 
 const NAME: Field = Field::once("name");
 const STAGE: Field = Field::once("stage");
+const CLOSED: Field = Field::once("closed");
 const LONGEST: usize = 400;
 /// The most contacts of one deal.
 const MOST: usize = 50;
@@ -53,14 +62,24 @@ const FIELDS: &[Description] = &[
     .says(people::NAMES_CONTACT),
     Description::choice("type", "Type"),
     SOURCE,
-    Description::new("paused_until", "Paused until", Type::Date { ahead: true })
-        .elsewhere(Elsewhere::value("day(r.paused_until)")),
+    PAUSED_UNTIL,
+    LOST_BECAUSE,
+    LOST_NOTE,
+    LOST_IN_STAGE,
+    TRY_AGAIN_ON,
+    CLOSED_ON,
+    RUNS_UNTIL,
     CREATED,
     ADDED_BY,
     ADDED_WITH,
 ];
 
 pub(super) struct Deals;
+
+/// Give each closed deal of the workspace that has no rate the one that counts now.
+pub(super) async fn keep_rates(db: &mut PgConnection, workspace: Uuid) -> Result<u64, Failure> {
+    endings::keep_rates(db, workspace, None).await
+}
 
 /// Its contacts, in their order.
 fn contacts(fields: &Fields) -> Vec<&Value> {
@@ -134,11 +153,7 @@ impl Kind for Deals {
                 wrong.push("name");
             }
         }
-        // Winning and losing need a day and a reason, which nobody can give yet.
-        let ends = matches!(around.meaning(after, &STAGE), Some("won" | "lost"));
-        if ends && after.get(&STAGE) != before.get(&STAGE) {
-            wrong.push("stage");
-        }
+        wrong.extend(endings::settle(around, before, after));
         wrong
     }
 
@@ -152,6 +167,27 @@ impl Kind for Deals {
 
     fn borrows(&self) -> Option<Field> {
         Some(NAME)
+    }
+
+    fn goes_with(&self, field: &str) -> &'static [&'static str] {
+        if field == STAGE.name {
+            endings::WITH_STAGE
+        } else {
+            &[]
+        }
+    }
+
+    fn leads_on(&self, around: &Around<'_>, wish: &Wish) -> bool {
+        endings::wins(around, wish)
+    }
+
+    fn follows_from<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        wishes: &'a [Wish],
+    ) -> Pending<'a, Vec<Follows>> {
+        Box::pin(endings::customers(db, workspace, wishes))
     }
 
     fn lock<'a>(
@@ -201,34 +237,65 @@ impl Kind for Deals {
     ) -> Pending<'a, ()> {
         Box::pin(async move {
             let rows: Value = records.iter().map(|one| one.columns(FIELDS)).collect();
+            // Whatever ends the present ending or puts the deal into another currency takes its rate
+            // away. `endings::follow` says which change that was.
             sqlx::query!(
-                "WITH given AS (SELECT * FROM jsonb_to_recordset($2)
+                "WITH given AS MATERIALIZED (SELECT *, value->>'currency' AS currency
+                        FROM jsonb_to_recordset($2)
                         AS g (id uuid, version bigint, name text, company uuid, stage uuid,
                             value jsonb, expected_close date, owner uuid, type uuid, source uuid,
-                            paused_until date, own jsonb, added_by uuid, added_with text,
-                            trashed_at timestamptz, search text)),
+                            paused_until date, closed date, lost_in uuid, lost_because uuid,
+                            lost_note text, try_again_on date, own jsonb, added_by uuid,
+                            added_with text, trashed_at timestamptz, search text)),
+                    ended AS (INSERT INTO deal_endings (workspace_id, deal_id, number, ended, closed,
+                            lost_in, lost_because, lost_note, try_again_on, once, monthly, months,
+                            currency, rate, rate_to, rate_of, rate_by, counts)
+                        SELECT $1, d.id, coalesce((SELECT max(e.number) FROM deal_endings e
+                                WHERE e.workspace_id = $1 AND e.deal_id = d.id), 0) + 1, o.means,
+                            d.closed, d.lost_in, d.lost_because, d.lost_note, d.try_again_on, d.once,
+                            d.monthly, d.months, d.currency, d.rate, d.rate_to, d.rate_of, d.rate_by,
+                            false
+                        FROM given g JOIN deals d ON d.workspace_id = $1 AND d.id = g.id
+                        JOIN record_options o ON o.workspace_id = $1 AND o.id = d.stage
+                        WHERE g.version > 1 AND d.closed IS NOT NULL
+                            AND (g.stage <> d.stage OR g.currency IS DISTINCT FROM d.currency)),
                     changed AS (UPDATE deals d SET once = (g.value->>'once')::numeric,
                         monthly = (g.value->>'monthly')::numeric,
                         months = (g.value->>'months')::smallint,
-                        currency = g.value->>'currency', version = g.version, name = g.name,
+                        currency = g.currency, version = g.version, name = g.name,
                         company = g.company, stage = g.stage, expected_close = g.expected_close,
                         owner = g.owner, type = g.type, source = g.source,
-                        paused_until = g.paused_until, own = g.own, trashed_at = g.trashed_at,
-                        search = fold(g.search)
-                    FROM given g WHERE d.workspace_id = $1 AND d.id = g.id AND g.version > 1)
+                        paused_until = g.paused_until, closed = g.closed, lost_in = g.lost_in,
+                        lost_because = g.lost_because, lost_note = g.lost_note,
+                        try_again_on = g.try_again_on,
+                        rate = CASE WHEN stays.same THEN d.rate END,
+                        rate_to = CASE WHEN stays.same THEN d.rate_to END,
+                        rate_of = CASE WHEN stays.same THEN d.rate_of END,
+                        rate_by = CASE WHEN stays.same THEN d.rate_by END,
+                        own = g.own, trashed_at = g.trashed_at, search = fold(g.search)
+                    FROM given g JOIN deals was ON was.workspace_id = $1 AND was.id = g.id
+                    CROSS JOIN LATERAL (SELECT g.stage = was.stage AND g.closed IS NOT NULL
+                        AND g.currency IS NOT DISTINCT FROM was.currency) stays (same)
+                    WHERE d.workspace_id = $1 AND d.id = g.id AND g.version > 1)
                 INSERT INTO deals (workspace_id, id, version, name, company, stage, once, monthly,
-                    months, currency, expected_close, owner, type, source, paused_until, own, added_by, added_with, search)
+                    months, currency, expected_close, owner, type, source, paused_until, closed,
+                    lost_in, lost_because, lost_note, try_again_on, own, added_by, added_with, search)
                 SELECT $1, g.id, g.version, g.name, g.company, g.stage,
                     (g.value->>'once')::numeric, (g.value->>'monthly')::numeric,
-                    (g.value->>'months')::smallint, g.value->>'currency', g.expected_close, g.owner,
-                    g.type, g.source, g.paused_until, g.own, g.added_by, g.added_with,
-                    fold(g.search)
+                    (g.value->>'months')::smallint, g.currency, g.expected_close, g.owner,
+                    g.type, g.source, g.paused_until, g.closed, g.lost_in, g.lost_because,
+                    g.lost_note, g.try_again_on, g.own, g.added_by, g.added_with, fold(g.search)
                 FROM given g WHERE g.version = 1 ORDER BY g.id",
                 workspace,
                 rows,
             )
             .execute(&mut *db)
             .await?;
+            let closed = records.iter().filter(|one| one.fields.contains_key(&CLOSED));
+            let closed: Vec<_> = closed.map(|one| one.id).collect();
+            if !closed.is_empty() {
+                endings::keep_rates(db, workspace, Some(&closed)).await?;
+            }
             people::write(db, workspace, records).await
         })
     }
@@ -239,7 +306,10 @@ impl Kind for Deals {
         workspace: Uuid,
         change: &'a Change<'a>,
     ) -> Pending<'a, ()> {
-        Box::pin(stays::follow(db, workspace, change))
+        Box::pin(async move {
+            stays::follow(db, workspace, change).await?;
+            endings::follow(db, workspace, change).await
+        })
     }
 
     fn follow_currency<'a>(

@@ -313,13 +313,25 @@ it("changes fifty cells with the keyboard alone", async () => {
 });
 
 it("goes to every place with the keyboard, and leaves with Tab once no cell is selected", async () => {
-  const p = await open({ rows: 200 });
+  let goOn = () => {};
+  const p = await open({ rows: 200, all: new Promise<void>((go) => (goOn = go)) });
   const goes = async (keys: string, to: string | undefined) => {
     await userEvent.keyboard(keys);
     await expect.poll(p.at, { message: keys }).toBe(to);
   };
+  // No key leads behind the rows that are known, and from there they go on once more are here.
+  await goes("{PageDown}".repeat(8), "49 name");
+  await goes("{ArrowDown}", "49 name");
+  goOn();
+  await expect.poll(() => p.records.list(usual).get().ids.length).toBe(200);
+  await goes("{ArrowDown}", "50 name");
+  await goes(held("{ArrowUp}"), "0 name");
   await goes("jjk", "1 name");
   await goes("{End}", "1 location");
+  await goes("{Enter}", "1 location");
+  await expect.element(p.grid.getByRole("textbox")).toHaveFocus();
+  await goes("{Escape}", "1 location");
+  await expect.element(p.grid).toHaveFocus();
   await goes("{Tab}", "2 name");
   await goes("{Shift>}{Tab}{/Shift}", "1 location");
   await goes("{Home}", "1 name");

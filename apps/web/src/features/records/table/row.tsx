@@ -4,12 +4,10 @@ import { useSource } from "@/features/records/source";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import { TableCell } from "./cell";
+import type { Selected } from "./cursor";
 import { Tick } from "./tick";
 import type { Ticks } from "./ticks";
 import type { Goal } from "./use-finds";
-
-/** The cell that is chosen, and what they typed to open it. */
-export type Selected = { id: string; column: string; isEdited: boolean; typed?: string };
 
 type Cell = ComponentProps<typeof TableCell>;
 

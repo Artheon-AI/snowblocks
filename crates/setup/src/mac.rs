@@ -512,9 +512,17 @@ mod tests {
 
     #[test]
     fn it_names_who_holds_a_port() {
-        for address in ["127.0.0.1:0", "0.0.0.0:0", "[::]:0", "[::1]:0"] {
-            let listener = std::net::TcpListener::bind(address).unwrap();
-            let port = listener.local_addr().unwrap().port();
+        // At an address of IPv6 the system gives out a port that a program has at one of IPv4, and the
+        // other way round. This one is nobody's at both.
+        let given = |_| {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.local_addr().unwrap().port()
+        };
+        let mut given = (0..u16::MAX).map(given);
+        let port = given.find(|port| !is_taken(*port)).unwrap();
+        for address in ["127.0.0.1", "0.0.0.0", "::", "::1"] {
+            let ip: IpAddr = address.parse().unwrap();
+            let listener = std::net::TcpListener::bind((ip, port)).unwrap();
             let name = Mac::default().holds_port(port).unwrap().unwrap();
             assert!(name.starts_with("snowblocks_setup"), "{address}: {name}");
             drop(listener);

@@ -136,7 +136,28 @@ fn said(of: &BytesStart<'_>, name: &str) -> Result<Option<String>, Refusal> {
 
 #[cfg(test)]
 mod tests {
+    use snowblocks_local::ConfigError;
+
     use super::*;
+
+    #[test]
+    fn whoever_runs_the_server_decides_whether_it_asks() {
+        let asks = |said: &str| {
+            let said = said.to_owned();
+            let config =
+                ServerConfig::from_vars(|key| (key == "SNOWBLOCKS_RATES").then(|| said.clone()));
+            config.map(|config| Bank::new(&config).0)
+        };
+        let copy = "http://10.0.0.4/rates.xml";
+        assert_eq!(asks(copy).unwrap().as_deref(), Some(copy));
+        assert_eq!(asks("off").unwrap(), None);
+        for wrong in ["", "no", "ftp://10.0.0.4/rates.xml", "10.0.0.4"] {
+            assert!(
+                matches!(asks(wrong), Err(ConfigError::InvalidRates)),
+                "{wrong}"
+            );
+        }
+    }
 
     /// As the bank writes it.
     fn answer(inside: &str) -> String {

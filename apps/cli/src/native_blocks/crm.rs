@@ -36,7 +36,7 @@ fn worth(one: &Value, crm: &Value) -> String {
     let Some(exact) = one["rate"].as_str() else {
         return match crm["asks_bank"].as_bool() {
             Some(false) => "no rate, because this server does not ask the bank".to_owned(),
-            _ => "no rate yet".to_owned(),
+            _ => "no rate".to_owned(),
         };
     };
     let is = format!("{} {}", rate::said(exact), text(&crm["currency"]));
@@ -72,13 +72,10 @@ fn edited(answer: &Value, here: &Here) -> Text {
     let name = text(&answer["workspace"]["name"]);
     let does = match answer["changed"].as_str() {
         Some(code) => match others(answer).find(|one| one["currency"] == code) {
-            Some(one) if one["rate"].is_string() => {
-                format!("1 {code} is {} in {name} now", worth(one, &answer["crm"]))
+            Some(one) => {
+                let worth = worth(one, &answer["crm"]);
+                format!("Deals in {name} can be in {code} now. 1 {code}: {worth}")
             }
-            Some(one) => format!(
-                "Deals in {name} can be in {code} now, with {}",
-                worth(one, &answer["crm"])
-            ),
             None => format!("{name} has no {code} any more"),
         },
         None => match text(&answer["crm"]["create_companies"]) {
@@ -111,7 +108,7 @@ mod tests {
                 json!({ "rate": "1.15", "typed": false, "day": "2026-12-04", "old": true }),
                 "1.15 EUR, rate of 4 Dec",
             ),
-            (json!({ "typed": false }), "no rate yet"),
+            (json!({ "typed": false }), "no rate"),
         ] {
             assert_eq!(worth(&one, &crm), says);
         }

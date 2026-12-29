@@ -95,6 +95,8 @@ export function page(count = 3) {
   /** A search looks in the companies of a contact as well. */
   const needs = ({ search }: Query) => (search ? ["contact", "company"] : ["contact"]);
 
+  /** What amounts can be in. A record has one only if a test says so. */
+  const currencies: string[] = [];
   const queries: Query[] = [];
   const asked: { list: number; ids: number; read: string[][]; save: string[]; history: number } = {
     ...{ list: 0, ids: 0, read: [], save: [], history: 0 },
@@ -208,7 +210,11 @@ export function page(count = 3) {
       asked.history++;
       return answer({ entries: history.get(id!) ?? [], ...nobody });
     },
-    fields: () => Promise.resolve(fields),
+    fields: () => {
+      const is = { type: "money", currencies: [...currencies] } as const;
+      const value = { ...about("value", "Value"), ...is };
+      return Promise.resolve(currencies.length ? [...fields, value] : fields);
+    },
     similar: () => answer({ similar: [{ id: null, records: alike }], links_to: null }),
     add: (_, [record]) => {
       put(record!.id!, record!.add as Contact);
@@ -245,6 +251,7 @@ export function page(count = 3) {
   return {
     ...{ alike, stays, asked, queries, heard, records, at },
     list: records.list({ kind: "contact" }),
+    currencies,
     open: async () => {
       records.list({ kind: "contact" }).show();
       await wait(0);

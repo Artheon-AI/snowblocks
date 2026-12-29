@@ -111,6 +111,6 @@ const refusals: Partial<Record<Problem, string>> = {
   forbidden: "Only the Owner and Admins can change this.",
   settings_changed: "Someone else changed this meanwhile. Check it and try again.",
   no_rate:
-    "Nobody knows a rate between the two currencies yet. Say in a terminal what one of the new currency is worth, such as snowblocks crm edit --currency USD --rate 0.86. Then choose it again.",
+    "Nobody knows a rate between the two currencies yet. Add the new one in a terminal first, such as snowblocks crm edit --currency USD --rate daily. Then choose it here again.",
   invalid_time_zone: "Snowblocks doesn’t know this time zone. Choose another one.",
 };

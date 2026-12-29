@@ -152,6 +152,21 @@ Snowblocks believes the list only if we signed it. Without the internet it goes 
 
 To turn the daily look off, use **Check once a day** in the same settings, or `snowblocks version daily off`. **Check now** still works then.
 
+### What the European Central Bank sees
+
+As soon as a workspace has a second currency for its deals, your server asks the [European Central Bank](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) what the currencies are worth. It asks once on each working day after the bank has published, and each hour while that fails. As long as every workspace has only its own currency, it never asks. It fetches the same public file as everyone else, `https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml`, which is the address to allow in a firewall. The request comes from a program called `snowblocks` and says nothing about your instance or its currencies. The bank sees the address from which your server connects, and when.
+
+Nothing waits for the answer. Without the internet the last rates stay in use, a deal without a rate is saved like any other, and the Owner and Admins can type a rate themselves.
+
+To turn it off, run `sudo systemctl edit snowblocks`, write these two lines, and restart Snowblocks with `sudo systemctl restart snowblocks`:
+
+```ini
+[Service]
+Environment=SNOWBLOCKS_RATES=off
+```
+
+The rates that it has are kept and still count. `SNOWBLOCKS_RATES` can also be the address of a copy of that file, if your server may only reach machines of yours.
+
 ## Remove it
 
 ```sh

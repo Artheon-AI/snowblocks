@@ -124,7 +124,8 @@ pub const RENAME: Action = Action {
 pub const EDIT: Action = Action {
     name: "edit",
     about: "Changes the time zone and the currency of a workspace.",
-    more: "Another currency changes no deal. Each keeps its own, and sums are in the new one.",
+    more: "Another currency changes no deal. Each keeps its own, and sums are in the new one. A \
+           rate that somebody typed becomes that of the day where the bank has one.",
     arguments: &[
         Argument::text("time_zone", "ZONE", "Such as Europe/Prague")
             .needed(Need::Without("currency")),

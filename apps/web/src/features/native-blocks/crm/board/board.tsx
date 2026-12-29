@@ -28,6 +28,10 @@ import { sortedAt } from "./sorted";
 import { useMoves } from "./use-moves";
 import { counted, isEnd, isWorth, type Lane } from "./words";
 
+/** The keyboard goes on with this card. */
+type Arrival = { id: string; isByPointer: boolean };
+/** Whoever uses the pointer sees no ring around it. Not every browser can be asked for that. */
+const quietly = (isQuiet: boolean): object => (isQuiet ? { focusVisible: false } : {});
 /** So long a card shows that it was moved just now. */
 const LIGHT = 1300;
 
@@ -116,13 +120,13 @@ export function Board(props: Props) {
     return () => clearTimeout(timer);
   }, [landed]);
   /** The keyboard goes on with this card, wherever it is now, or with its folded column. */
-  const arrive = useEffectEvent(({ id, isByPointer }: { id: string; isByPointer: boolean }) => {
+  const arrive = useEffectEvent(({ id, isByPointer }: Arrival) => {
     const at = lanes.find(({ ids }) => ids.includes(id));
     if (at && !at.isOpen)
       box.current!.querySelector<HTMLElement>(`[data-stage="${CSS.escape(at.stage)}"]`)?.focus();
-    else reveal(id)?.focus({ preventScroll: true, focusVisible: !isByPointer });
+    else reveal(id)?.focus({ preventScroll: true, ...quietly(isByPointer) });
   });
-  const [arriving, setArriving] = useState<Parameters<typeof arrive>[0]>();
+  const [arriving, setArriving] = useState<Arrival>();
   useLayoutEffect(() => {
     // Right after this, as the card is drawn for it wherever it is.
     if (arriving) queueMicrotask(() => arrive(arriving));
@@ -136,6 +140,14 @@ export function Board(props: Props) {
     });
     setArriving({ id: ids[0]!, isByPointer });
   }
+  /** The card with the keyboard, which can be another element after an undo or a change. */
+  const focused = useRef<Element>(null);
+  const goOn = useEffectEvent(() => {
+    if (!focused.current || focused.current.isConnected) return;
+    focused.current = null;
+    if (last.current) goOnHere(reveal(last.current.id));
+  });
+  useLayoutEffect(() => queueMicrotask(() => goOn()), [lanes]);
   const drag = useDrag({
     box,
     cardsOf: (id) => (toggle ? withTicked(id) : []),
@@ -234,6 +246,7 @@ export function Board(props: Props) {
     focus(id) {
       const place = placeOf(id);
       if (place) last.current = { id, column: shown[place.column]!.stage, row: place.row };
+      focused.current = document.activeElement;
     },
     tick: (id) => toggle?.(id),
     beside(id) {

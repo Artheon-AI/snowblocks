@@ -82,6 +82,8 @@ export function BoardPage({
   // The keys of the side view are for the record in it.
   const first = closePeek ? undefined : toBoard;
   useKeys({ j: first, k: first, arrowdown: first, arrowup: first, arrowright: first });
+  // Also while nothing has the keyboard.
+  useKeys({ escape: !closePeek && ticked.size ? ticks.clear : undefined });
   const reach = useCallback((stage: string, at: number) => void board.reach(stage, at), [board]);
   const leaveIt = (spot: Spot) =>
     leave({ ...spot, ...(ticks.ids.size && { ticked: [...ticks.ids] }) });

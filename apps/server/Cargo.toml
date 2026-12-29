@@ -24,6 +24,8 @@ getrandom.workspace = true
 http.workspace = true
 rmcp = { workspace = true, features = ["transport-streamable-http-server"] }
 image.workspace = true
+quick-xml.workspace = true
+reqwest = { workspace = true, features = ["native-tls"] }
 sha2.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT currency AS \"currency!\" FROM (SELECT currency, 0 AS place FROM workspaces\n                WHERE id = $1\n            UNION ALL SELECT currency, 1 FROM workspace_currencies WHERE workspace_id = $1) every\n            ORDER BY place, currency",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "currency!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0f26f910b96c867efabc305f0bd465467c9bb81b979476bb380bfd008fd91dfd"
+}

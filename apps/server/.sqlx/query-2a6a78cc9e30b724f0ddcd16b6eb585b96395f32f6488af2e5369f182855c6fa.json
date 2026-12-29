@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT rates_are_due(($1::text || ' UTC')::timestamptz, ($2::text || ' UTC')::timestamptz,\n                ($3::text || ' UTC')::timestamptz, $4::text::date) AS \"due!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "due!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2a6a78cc9e30b724f0ddcd16b6eb585b96395f32f6488af2e5369f182855c6fa"
+}

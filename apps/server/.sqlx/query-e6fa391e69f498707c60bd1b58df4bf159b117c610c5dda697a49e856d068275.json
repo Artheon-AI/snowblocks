@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH factors AS (DELETE FROM currency_factors WHERE workspace_id = $1)\n            DELETE FROM workspace_currencies WHERE workspace_id = $1 AND currency = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e6fa391e69f498707c60bd1b58df4bf159b117c610c5dda697a49e856d068275"
+}

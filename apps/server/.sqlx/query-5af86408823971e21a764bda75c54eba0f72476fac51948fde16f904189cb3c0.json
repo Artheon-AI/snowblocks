@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE installation SET rates_answered_at = clock_timestamp()\n        WHERE $1::text::date <= (clock_timestamp() AT TIME ZONE 'Europe/Berlin')::date + 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5af86408823971e21a764bda75c54eba0f72476fac51948fde16f904189cb3c0"
+}

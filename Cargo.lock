@@ -3802,6 +3802,8 @@ dependencies = [
  "getrandom 0.4.4",
  "http",
  "image",
+ "quick-xml",
+ "reqwest",
  "rmcp",
  "serde",
  "serde_json",

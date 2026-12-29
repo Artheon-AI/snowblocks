@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM workspace_currencies WHERE workspace_id = $1 AND currency = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9a7560a09f758adc9e82bd8d6e0279d37fff3927cb66644b8fd1cb8a0d391e3b"
+}

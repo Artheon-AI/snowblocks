@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO currency_factors (workspace_id, currency, factor)\n        SELECT $1, $2, 1 WHERE NOT EXISTS\n            (SELECT FROM currency_factors f WHERE f.workspace_id = $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7d8661d0be0de589edde268d923a7b778d56ee6b6b56cc517ad5c3b07820cf54"
+}

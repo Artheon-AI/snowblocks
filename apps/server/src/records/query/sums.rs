@@ -20,8 +20,8 @@ pub(crate) struct Worth {
     pub(crate) one: &'static str,
     /// How likely that comes, in percent.
     pub(crate) chance: &'static str,
-    /// Whether it has a value and nobody knows the rate for it.
-    pub(crate) lacks_rate: &'static str,
+    /// Whether it has a value, also one of which nobody knows the rate.
+    pub(crate) valued: &'static str,
 }
 
 /// What all records of a list are worth together, in the currency of the workspace.
@@ -56,11 +56,11 @@ impl Query<'_> {
             "SELECT (SELECT w.currency FROM workspaces w WHERE w.id = $1) AS currency,
                 amount(coalesce(sum(s.one), 0)) AS total,
                 amount(coalesce(sum(round(s.one * s.chance / 100, 2)), 0)) AS expected,
-                count(*) FILTER (WHERE s.lacks) AS without_rate FROM (SELECT ",
+                count(*) FILTER (WHERE s.valued AND s.one IS NULL) AS without_rate FROM (SELECT ",
         );
         all.sql(worth.one).sql(" AS one, ").sql(worth.chance);
-        all.sql(" AS chance, ").sql(worth.lacks_rate);
-        all.sql(" AS lacks FROM found f JOIN ")
+        all.sql(" AS chance, ").sql(worth.valued);
+        all.sql(" AS valued FROM found f JOIN ")
             .sql(self.kind.table().name);
         all.sql(" r ON r.workspace_id = $1 AND r.id = f.id");
         for join in worth.joins {

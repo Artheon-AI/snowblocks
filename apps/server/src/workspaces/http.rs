@@ -2,9 +2,9 @@
 //! `http/invitations.rs`.
 mod invitations;
 
-use axum::Json;
 use axum::extract::State;
 use axum::response::IntoResponse;
+use axum::{Extension, Json};
 use http::{HeaderMap, StatusCode, header};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -18,6 +18,7 @@ use crate::blocks::BlockChange;
 use crate::platform::{
     AccountContext, Database, Failure, WorkspaceContext, request, session_token,
 };
+use crate::records::Kinds;
 
 /// It lets someone in who has no session.
 pub(crate) fn credential_routes() -> OpenApiRouter<Database> {
@@ -159,7 +160,7 @@ async fn rename_workspace(
         (status = 400, body = Failure),
         (status = 401, body = Failure),
         (status = 403, description = "Only for the Owner and Admins.", body = Failure),
-        (status = 409, description = "Someone else changed one of them. Read the workspace again.", body = Failure),
+        (status = 409, description = "Someone else changed one of them, or nobody knows a rate between the two currencies.", body = Failure),
         (status = 422, body = Failure),
         (status = 503, body = Failure)
     )
@@ -167,13 +168,14 @@ async fn rename_workspace(
 async fn change_workspace_settings(
     axum::extract::Path(workspace_id): axum::extract::Path<String>,
     State(database): State<Database>,
+    Extension(kinds): Extension<Kinds>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
     let result = async {
         let (instance, input) = request(database.id(), &headers, &body)?;
         let token = session_token(instance, &headers).ok_or(Failure::Unauthorized)?;
-        settings::change(&database, input, token, &workspace_id).await?;
+        settings::change(&database, kinds, input, token, &workspace_id).await?;
         Ok::<_, Failure>(StatusCode::NO_CONTENT)
     }
     .await;

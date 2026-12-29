@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE deals SET closed = '2026-11-20', rate = $2::text::numeric, rate_to = $3,\n            rate_of = '2026-11-20', rate_by = CASE WHEN currency <> $3 THEN 'bank' END\n        WHERE id = $1::text::uuid",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "70fa7ec5bf8297ca4e3387eaa59ebd677e0687556af7f01a4f515d95ed6e3db5"
+}

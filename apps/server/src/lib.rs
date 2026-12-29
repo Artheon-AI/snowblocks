@@ -2,6 +2,7 @@ mod accounts;
 mod actions;
 mod address;
 mod agents;
+mod bank;
 mod blocks;
 mod config;
 #[cfg(test)]
@@ -27,6 +28,7 @@ use axum::Router;
 use thiserror::Error;
 use tokio::net::TcpListener;
 
+use crate::bank::Bank;
 use crate::native_blocks::crm;
 use crate::origin::Origins;
 use crate::platform::{Database, Live};
@@ -166,7 +168,7 @@ pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
     let origins = Origins::new(config.public_origin.clone(), web);
     let (known, followed) = (origins.clone(), origins.clone());
     let versions = Versions::new(config);
-    let looks = versions.clone();
+    let (looks, bank) = (versions.clone(), Bank::new(config));
     let database = Database::start(
         config.database_socket.clone(),
         |pool| async move {
@@ -179,7 +181,8 @@ pub async fn bind(config: &ServerConfig) -> Result<BoundServer, BindError> {
                 records::tidy(database.clone(), crm::KINDS),
                 platform::count_again(database.clone()),
                 address::follow(database.clone(), followed),
-                versions::look_daily(database, looks)
+                versions::look_daily(database.clone(), looks),
+                crm::ask_daily(database, bank)
             );
         },
     );

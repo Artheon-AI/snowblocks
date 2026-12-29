@@ -3,15 +3,20 @@
 //! of a stage, of a company or of a filter. `docs/adr/0022-money-and-rates.md` has the rules.
 use crate::records::{Description, Elsewhere, Type, Worth};
 
-/// A deal in another currency has no rate yet, so nobody can say what it is worth.
-const ONE: &str =
-    "CASE WHEN r.currency = (SELECT w.currency FROM workspaces w WHERE w.id = $1) THEN r.total END";
+/// A deal that closed keeps its rate, and the factor leads on to the currency that the workspace has
+/// now. An open one follows the rate that counts today. Nobody can say what one without a rate is
+/// worth. Each list of rates is read once, however many deals there are.
+const ONE: &str = "round(r.total * CASE
+    WHEN r.rate IS NOT NULL THEN r.rate * ((SELECT jsonb_object_agg(f.currency, f.factor)
+        FROM factors_of($1) f)->>r.rate_to)::numeric
+    WHEN r.closed IS NULL THEN ((SELECT jsonb_object_agg(q.currency, q.rate)
+        FROM rates_of($1) q)->>r.currency)::numeric END, 2)";
 
 pub(super) const WORTH: Worth = Worth {
     joins: &["JOIN record_options o ON o.workspace_id = r.workspace_id AND o.id = r.stage"],
     one: ONE,
     chance: "o.chance",
-    lacks_rate: "r.currency <> (SELECT w.currency FROM workspaces w WHERE w.id = $1)",
+    valued: "r.currency IS NOT NULL",
 };
 
 /// A list compares and sorts deals by what they are worth, and not by numbers of two currencies.

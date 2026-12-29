@@ -452,8 +452,8 @@ CREATE FUNCTION runs_until(closed date, monthly numeric, months smallint) RETURN
     RETURN CASE WHEN monthly > 0 THEN (closed + make_interval(months => months))::date END;
 
 -- For how many days something is so by now, as a calendar counts them.
-CREATE FUNCTION days_since(timestamptz, zone text) RETURNS integer LANGUAGE sql STABLE PARALLEL SAFE
-    RETURN (statement_timestamp() AT TIME ZONE zone)::date - ($1 AT TIME ZONE zone)::date;
+CREATE FUNCTION days_since(since timestamptz, zone text) RETURNS integer LANGUAGE sql STABLE PARALLEL SAFE
+    RETURN (statement_timestamp() AT TIME ZONE zone)::date - (since AT TIME ZONE zone)::date;
 
 CREATE FUNCTION deal_row(d deals) RETURNS jsonb LANGUAGE sql STABLE AS $$
     SELECT jsonb_strip_nulls(jsonb_build_object('id', d.id, 'version', d.version,

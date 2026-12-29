@@ -195,7 +195,7 @@ One thing that a **record** says, such as the city of a **company**. Some are ou
 _Avoid_: Property, attribute, custom field
 
 **Option**:
-One of the answers that a **field** with a choice offers, such as Customer in the **status**. It has a name and a colour, and a team can change both.
+One of the answers that a **field** with a choice offers, such as Customer in the **status**. It has a name and a colour, and a team can change both. Whoever removes one says which other one its records get.
 
 **Main one**:
 The email address, number or **company** of a **contact** that shows where there is room for one.

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT mark FROM record_changes WHERE workspace_id = $1 AND options IS NOT NULL\n                ORDER BY revision DESC OFFSET $2 LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "mark",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "mark"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2554804b8dd8d3d4589a07ddfb073fd55067e730a38f0686cd810b36cc8393b8"
+}

@@ -11,6 +11,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::field::{Choice, Description, Says, Type, find as described, id_in};
+use super::options::List;
 use super::query::Worth;
 use super::save::Replaced;
 use crate::platform::Failure;
@@ -208,6 +209,9 @@ pub(crate) struct Around<'a> {
     /// Whether this puts back what was there. Then nothing follows from it anew, and what does not go
     /// together any more is left out.
     pub(super) undoes: bool,
+    /// Whether the team removed an option, and the record only gets another one for it. Nobody did
+    /// anything with this record, so nothing else about it changes.
+    pub(super) replaces: bool,
     /// Whether the save says itself what stands in this field, also if that is what it said before.
     pub(super) names_field: &'a (dyn Fn(&Field) -> bool + Sync),
 }
@@ -220,6 +224,7 @@ impl<'a> Around<'a> {
             names: None,
             today: "",
             undoes: false,
+            replaces: false,
             names_field: &|_| false,
         }
     }
@@ -230,6 +235,10 @@ impl<'a> Around<'a> {
 
     pub(crate) const fn undoes(&self) -> bool {
         self.undoes
+    }
+
+    pub(crate) const fn replaces(&self) -> bool {
+        self.replaces
     }
 
     pub(crate) fn names_field(&self, field: &Field) -> bool {
@@ -395,6 +404,22 @@ pub(crate) trait Kind: Sync {
     /// `before` is empty for a new record. Names the fields that do not fit.
     fn settle(&self, around: &Around<'_>, before: &Fields, after: &mut Fields)
     -> Vec<&'static str>;
+
+    /// The lists of options that a team can change, of those that its fields have.
+    fn lists(&self) -> &'static [&'static dyn List] {
+        &[]
+    }
+
+    /// Its records that say this option of one of `lists`, also those in the trash.
+    fn having<'a>(
+        &'a self,
+        _db: &'a mut PgConnection,
+        _workspace: Uuid,
+        _list: &'a str,
+        _option: Uuid,
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
 
     /// What a record is called.
     fn title(&self, fields: &Fields) -> String;

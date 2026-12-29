@@ -120,6 +120,7 @@ function several(is: Field, own: Replaced[]): Part[] {
 
 /** The records that an entry names. */
 export function namedIn(entry: Change) {
+  if (entry.entry === "options") return [];
   if (entry.entry === "save") return entry.records.map(({ id }) => id);
   const links = entry.fields.flatMap(({ before, after }) =>
     [before, after].flatMap((value) =>
@@ -131,7 +132,7 @@ export function namedIn(entry: Change) {
 
 /** What an entry did, for the message once it is taken back. */
 export function whatOf(entry: Change, fields: Field[] | undefined): Did {
-  if (entry.entry === "save" || entry.count > 1) return { did: "save", records: entry.count };
+  if (entry.entry !== "change" || entry.count > 1) return { did: "save", records: entry.count };
   const { kind, record_id: id, what, undoes } = entry;
   if (undoes) return { did: "changed", kind, id };
   if (what === "added" || what === "deleted" || what === "restored") return { did: what, kind, id };

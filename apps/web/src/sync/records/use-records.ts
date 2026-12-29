@@ -167,6 +167,12 @@ export function useFields(records: RecordsOfPage, kind: string) {
   }, [records, kind]);
   return { fields, failed };
 }
+/** What a cell is about, also after somebody changed the options that it can have. */
+export const useColumn = (records: RecordsOfPage, at: Pick<At, "kind" | "column">) =>
+  useSyncExternalStore(
+    (changed) => records.watch("fields", changed),
+    () => records.column(at),
+  );
 /** A part of one record, or nothing while it is not there. */
 export const useOf = <T extends string | number | boolean | undefined>(
   records: RecordsOfPage,

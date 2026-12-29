@@ -269,7 +269,7 @@ function Foot({
 }
 function Days({ days, stage, isLong }: { days: number; stage: Option; isLong: boolean }) {
   const long = `${String(days)} ${days === 1 ? "day" : "days"} in ${stage.name}`;
-  const target = isLong ? `, the target is ${String(stage.most_days)}` : "";
+  const target = isLong ? `, the target is ${String(stage.numbers?.["most_days"])}` : "";
   return (
     <span
       title={days ? long + target : "Moved here today"}

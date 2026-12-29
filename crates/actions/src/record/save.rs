@@ -49,12 +49,18 @@ pub(super) async fn save_with(
                 names.learn(&read(work, place, &changed, None).await.unwrap_or_default());
             }
             let said = said_about(names, &problems[0]);
-            let said = said.map(|(message, next)| (message, work.said(next)));
+            let said = said.map(|(message, next)| (message, work.said(&next)));
             if lacks_a_reason(&problems[0]) {
                 let reasons = names.field("deal", "lost_because").into_iter();
                 let reasons = reasons.flat_map(offered);
                 let reasons = reasons.map(|one| json!({ "name": one["name"] }));
                 more.insert("choices".to_owned(), reasons.collect());
+            }
+            if problems[0]["reason"] == "removed" {
+                let left = gone_from(names, &problems[0]).into_iter();
+                let left = left.flat_map(offered);
+                let left = left.map(|one| json!({ "name": one["name"] }));
+                more.insert("choices".to_owned(), left.collect());
             }
             let (message, next) = said.unwrap_or((message, next));
             if !problems.is_null() {
@@ -128,11 +134,11 @@ fn about_the_end(problem: &Value) -> Option<(&'static str, &'static str)> {
         ),
         "lost_because" | "lost_note" => (
             "Only a lost deal says why it was lost, so nothing was saved.",
-            "Give it together with the stage Lost, or leave it out.",
+            "Give it together with the stage LOST, or leave it out.",
         ),
         "try_again_on" if day => (
             "Only a lost deal has a day to try again, so nothing was saved.",
-            "Give it together with the stage Lost. An open deal can be paused with paused_until.",
+            "Give it together with the stage LOST. An open deal can be paused with paused_until.",
         ),
         "paused_until" if day => (
             "Only an open deal can be paused, and until tomorrow or later, so nothing was saved.",
@@ -146,8 +152,28 @@ fn about_the_end(problem: &Value) -> Option<(&'static str, &'static str)> {
     })
 }
 
+/// The field or the part of a link that wants an option which is gone.
+fn gone_from<'a>(names: &'a Names<'_>, problem: &Value) -> Option<&'a Value> {
+    let field = names.field(text(&problem["kind"]), text(&problem["field"]))?;
+    let mut parts = all(&field["parts"]).iter();
+    let wants = |part: &&Value| {
+        let want = &problem["want"][text(&part["called"])];
+        let mut options = all(&part["options"]).iter();
+        options.any(|one| one["id"] == *want && one["removed"] == true)
+    };
+    Some(parts.find(wants).unwrap_or(field))
+}
+
+/// Name Lost as the team does, which can call it something else.
+fn with_lost(names: &Names<'_>, (message, next): (&str, &str)) -> (String, String) {
+    let options = names.field("deal", "stage").into_iter().flat_map(offered);
+    let mut lost = options.filter(|one| one["means"] == "lost");
+    let lost = lost.next().map_or("Lost", |one| text(&one["name"]));
+    (message.to_owned(), next.replace("LOST", lost))
+}
+
 /// Say what is in the way. The first problem says it best, and all of them are in the answer.
-fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, &'static str)> {
+fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, String)> {
     let field = names.field(text(&problem["kind"]), text(&problem["field"]));
     let is = field.map_or("", |field| text(&field["type"]));
     if (text(&problem["reason"]), is) == ("missing", "link") {
@@ -156,7 +182,18 @@ fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, &'static st
             format!(
                 "The {kind} that a field names is not here or in the trash, so nothing was saved."
             ),
-            "The answer says which field. Name another one there.",
+            "The answer says which field. Name another one there.".to_owned(),
+        ));
+    }
+    if text(&problem["reason"]) == "removed" {
+        let of = gone_from(names, problem)?;
+        let what = match text(&of["field"]) {
+            "lost_because" => "reason".to_owned(),
+            _ => text(&of["name"]).to_lowercase(),
+        };
+        return Some((
+            format!("This {what} was removed, so nothing was saved."),
+            "Choose another one.".to_owned(),
         ));
     }
     if text(&problem["reason"]) == "too_many" {
@@ -167,7 +204,7 @@ fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, &'static st
                 "A {kind} has up to {} {what}, so nothing was saved.",
                 field["most"]
             ),
-            "Leave some of them out.",
+            "Leave some of them out.".to_owned(),
         ));
     }
     let currency = &problem["want"]["currency"];
@@ -179,11 +216,12 @@ fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, &'static st
                 currencies(known)
             ),
             "Write the amount in one of its currencies. The Owner and Admins add another one with \
-             {crm edit}.",
+             {crm edit}."
+                .to_owned(),
         ));
     }
-    if let Some((message, next)) = about_the_end(problem) {
-        return Some((message.to_owned(), next));
+    if let Some(said) = about_the_end(problem) {
+        return Some(with_lost(names, said));
     }
     let (message, next) = match (text(&problem["reason"]), is) {
         ("changed", _) => (
@@ -234,5 +272,5 @@ fn said_about(names: &Names<'_>, problem: &Value) -> Option<(String, &'static st
         ),
         _ => return None,
     };
-    Some((message.to_owned(), next))
+    Some((message.to_owned(), next.to_owned()))
 }

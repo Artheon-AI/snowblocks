@@ -43,7 +43,7 @@ We measured it with 5,000 open and 20,000 closed deals, 2,000 of them in one col
 ## Consequences
 
 - The board sorts a column by a list and not by an index. With 2,000 cards in it this is part of what [the whole board](0019-lists-of-any-size.md#what-counts-as-fast-enough) takes.
-- The list keeps the IDs of deals that left for up to 30 days, and longer until the next drop writes it anew. Erasing a deal takes it out at once, and removing a stage removes its list. An ID says nothing about its deal.
+- The list keeps the IDs of deals that left for up to 30 days, and longer until the next drop writes it anew. Erasing a deal takes it out at once. A stage that is removed keeps its list, so its cards stand where they stood once somebody takes that back. An ID says nothing about its deal.
 - Won and Lost have no order by hand. They stand by the day on which they closed.
 - A page that places a card within its column says which stage it saw. Otherwise nobody would tell it that a colleague moved the card away meanwhile.
 - An agent and the command line place a card in the same way, by the name of the one above it.

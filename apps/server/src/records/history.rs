@@ -3,12 +3,14 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sqlx::types::Json;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::answer::{Reading, Record, Somebody};
 use super::cursor::Cursor;
 use super::kind::{Kinds, find};
+use super::options::ChangedOption;
 use super::save::Replaced;
 use super::shape::Shape;
 use crate::accounts::Named;
@@ -56,6 +58,8 @@ enum Entry {
     Change(Change),
     /// A change of several records, or of none, in the history of a run or of everything.
     Save(Save),
+    /// A change of options of the team that changed no record.
+    Options(Made),
 }
 
 /// Who changed something, and when.
@@ -83,6 +87,9 @@ struct Made {
     undoes: Option<Uuid>,
     /// How many records it changed. None for an undo that put nothing back.
     count: i64,
+    /// The options of the team that it changed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    options: Vec<ChangedOption>,
     /// What stayed as it was when this change was taken back. None if nothing did.
     stayed: Option<Left>,
     /// How much its run did. None without a run.
@@ -260,6 +267,7 @@ async fn made(reading: &mut Reading, revisions: &[i64]) -> Result<Vec<Made>, Fai
         r#"SELECT c.revision AS "revision!", c.mark AS "mark!", moment(c.at) AS "at!", a.username AS "username?",
             a.name AS "name?", c.agent, c.source AS "source!", c.run, u.mark AS "undoes?",
             in_force($1, c.revision) AS "in_force!", stayed_of($1, c.revision) AS stayed,
+            c.options AS "options: Json<Vec<ChangedOption>>",
             (SELECT count(*) FROM changed_records r
                 WHERE r.workspace_id = $1 AND r.revision = c.revision) AS "count!"
         FROM record_changes c
@@ -294,6 +302,7 @@ async fn made(reading: &mut Reading, revisions: &[i64]) -> Result<Vec<Made>, Fai
             in_force: row.in_force,
             undoes: row.undoes,
             count: row.count,
+            options: row.options.map_or_default(|Json(all)| all),
             stayed: stayed.transpose().map_err(|_| Failure::Unavailable)?,
             of_run: row.run.and_then(|run| runs.get(&run).copied()),
         });
@@ -424,6 +433,12 @@ async fn one_change(
     )
     .fetch_all(reading.write.db())
     .await?;
+    if rows.is_empty() && place < 0 {
+        let mut made = made(reading, &[revision]).await?;
+        made.retain(|one| !one.options.is_empty());
+        let entries = made.into_iter().map(Entry::Options).collect();
+        return answer(reading, kinds, None, entries, None).await;
+    }
     one_by_one(reading, kinds, None, rows).await
 }
 
@@ -492,6 +507,7 @@ async fn changes(
         let mut rows = first.remove(&made.revision).unwrap_or_default();
         entries.push(match rows.pop() {
             Some(row) if made.count == 1 => row.with(made)?,
+            None if !made.options.is_empty() => Entry::Options(made),
             last => {
                 rows.extend(last);
                 let touched = rows.into_iter().map(|row| Touched {
@@ -523,6 +539,7 @@ async fn answer(
                 continue;
             }
             Entry::Change(change) => change,
+            Entry::Options(_) => continue,
         };
         own.push(one.record_id);
         let kind = find(kinds, &one.kind);

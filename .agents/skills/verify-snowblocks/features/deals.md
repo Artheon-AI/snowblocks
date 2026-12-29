@@ -22,7 +22,7 @@ What the team hopes to sell, to which company or contact, and how far it is. Peo
 
 ## How to get to it
 
-In a terminal or through an agent, with the [commands and tools](contacts.md#commands-and-tools) of every record and the two below. In the app **Deals** stands in the CRM below **Contacts**, with the number of open deals beside it. Cmd+K and `deals` leads there too, and so does the card on Home.
+In a terminal or through an agent, with the [commands and tools](contacts.md#commands-and-tools) of every record and those below. In the app **Deals** stands in the CRM below **Contacts**, with the number of open deals beside it. Cmd+K and `deals` leads there too, and so does the card on Home.
 
 | Tab | Address | In it |
 | --- | --- | --- |
@@ -40,6 +40,9 @@ A deal has the address `?page=record-deal-<ID>`, and beside a table it is `&peek
 | --- | --- |
 | `pipeline show` | `pipeline_show` |
 | `pipeline move` | `pipeline_move` |
+| `option add` | `option_add` |
+| `option edit` | `option_edit` |
+| `option remove` | `option_remove` |
 
 ## Driving it
 
@@ -200,7 +203,27 @@ Nothing here yet.
 
 ### Stages and reasons
 
-Nothing here yet.
+The Owner and Admins change them. `--before last` is the end of the list, for a stage the last open place.
+
+```sh
+just snowblocks option add stage Demo --before Proposal --chance 40 --days 10 -w Tidewell --as nora
+RENAME=$(just snowblocks option edit stage Demo --name Trial -w Tidewell --as nora | jq -r .change)
+just snowblocks option remove stage Meeting -w Tidewell --as nora
+GONE=$(just snowblocks option remove stage Meeting --to Trial -w Tidewell --as nora | jq -r .change)
+just snowblocks record history -w Tidewell --as mia
+just snowblocks record edit "Kestrel Payments, team plan" stage=Negotiation -w Tidewell --as felix
+just snowblocks record undo "$GONE" -w Tidewell --as felix
+just snowblocks record undo "$GONE" -w Tidewell --as nora
+just snowblocks option edit stage Trial --name Pilot -w Tidewell --as nora
+just snowblocks record undo "$RENAME" -w Tidewell --as nora
+```
+
+Without `--to` the removal says that 6 deals are in Meeting, and offers New. The history says "removed the stage Meeting and moved its 6 deals to Trial". Félix is an Editor, so that undo is refused. The one of Nora brings Meeting back with 5 deals and names the one that Félix moved on. The last undo leaves the name Pilot. The table of the deals and the page of one of them, open on another screen, show each of these names and colours without a reload.
+
+- **Refused, each with what to do:** the last open stage and the last reason, a 21st open stage, a name of more than 60 characters, a second stage of one name, a chance above 100, a colour that is not there, and any change of Won and Lost but their name.
+- **Won under another name** is called that in every answer, and still wins a deal.
+- **Reasons** work the same way: `option remove reason Price --to Timing`.
+- **In the app** nobody can change them yet. **Recent changes** has the deals of a removal, and says nothing about a change that touched no deal.
 
 ### The tables of deals
 

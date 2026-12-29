@@ -67,6 +67,7 @@ pub(super) fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way
             "list" | "ids" | "hits" | "read" | "save" | "history" | "fields" | "similar" | "undo"
             | "erase",
         ]
+        | ["workspaces", id, "records", "options", "change"]
         | ["workspaces", id, "members", "role" | "remove"]
         | ["workspaces", id, "crm", "settings" | "pipeline"]
         | ["workspaces", id, "crm", "pipeline", "stage"]
@@ -84,11 +85,18 @@ pub(super) fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way
     known.then_some(Way::SignedIn)
 }
 
-/// Erasing records and deleting a workspace. Giving up on one early would undo it.
+/// Erasing records, removing a stage with all of its deals or bringing it back, and deleting a
+/// workspace. Giving up on one early would undo it.
 pub(super) fn removes_much(path: &str) -> bool {
     let within = path.strip_prefix("/api/workspaces/");
     let what = within.and_then(|within| within.split_once('/'));
-    what.is_some_and(|(_, what)| ["records/erase", "delete"].contains(&what))
+    const MUCH: [&str; 4] = [
+        "records/erase",
+        "records/options/change",
+        "records/undo",
+        "delete",
+    ];
+    what.is_some_and(|(_, what)| MUCH.contains(&what))
 }
 
 #[cfg(test)]
@@ -98,6 +106,7 @@ mod tests {
     #[test]
     fn only_what_removes_much_takes_long() {
         assert!(removes_much("/api/workspaces/w1/records/erase"));
+        assert!(removes_much("/api/workspaces/w1/records/options/change"));
         assert!(removes_much("/api/workspaces/w1/delete"));
         assert!(!removes_much("/api/workspaces/w1/records/save"));
     }

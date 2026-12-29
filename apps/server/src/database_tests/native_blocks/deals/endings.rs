@@ -482,7 +482,15 @@ async fn a_deal_opens_again_where_it_was_and_keeps_how_it_ended() {
     sales.sets("deal", id, nowhere).await;
     assert_eq!(sales.stage(id).await, "New");
     let gone = json!({ "stage": sales.stages.id("Proposal") });
-    assert_eq!(sales.refuses(id, gone).await, ["stage"]);
+    let gone = edit("deal", id, sales.edits(id, &gone).await);
+    let problems = sales
+        .office
+        .refused(&sales.office.business.owner, gone)
+        .await;
+    assert_eq!(
+        (&problems[0]["field"], &problems[0]["reason"]),
+        (&"stage".into(), &"removed".into())
+    );
 }
 
 #[tokio::test]

@@ -143,9 +143,9 @@ function SumsLine({ lane: { option, sums, ended } }: { lane: Lane }) {
         <span
           className="truncate text-text-3"
           title={
-            option.chance == null
+            option.numbers?.["chance"] === undefined
               ? undefined
-              : `By the ${String(option.chance)}% chance of ${option.name}`
+              : `By the ${String(option.numbers["chance"])}% chance of ${option.name}`
           }
         >
           {shortSum({ ...sums, total: sums.expected })} expected

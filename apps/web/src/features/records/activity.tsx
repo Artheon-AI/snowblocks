@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "
 import { Button, buttonVariants } from "@/components/ui/button";
 import { clock, dayOf, fullDate, headOf } from "@/lib/dates";
 import { cn } from "@/lib/utils";
-import type { About, Change } from "@/sync/records/types";
+import type { About, OfRecords } from "@/sync/records/types";
 import { isOver } from "@/sync/records/acts";
 import { cellOf } from "@/sync/records/columns";
 import {
@@ -27,7 +27,9 @@ export function Activity({ about, empty }: { about: About; empty: string }) {
   const { timeline, entries, hasMore, isReading, failed } = useTimeline(records, about);
   const known = useMemo(
     // A newer server can tell of something that this version does not know.
-    () => entries?.filter(({ entry }) => entry === "change" || entry === "save") ?? [],
+    () =>
+      entries?.filter((one): one is OfRecords => one.entry === "change" || one.entry === "save") ??
+      [],
     [entries],
   );
   useShown(
@@ -71,7 +73,7 @@ export function Activity({ about, empty }: { about: About; empty: string }) {
       </p>
     );
   // A line that only took back another one in here is no news: that one says it.
-  const saysIt = ({ undoes }: Change) =>
+  const saysIt = ({ undoes }: OfRecords) =>
     known.some(({ id, ...one }) => id === undoes && !one.undoes);
   const rows = about.kind ? folded(known.filter((one) => !saysIt(one))) : known.map((one) => [one]);
   if (!rows.length && !hasMore) return <p className="py-(--space-3) text-text-2">{empty}</p>;
@@ -80,7 +82,7 @@ export function Activity({ about, empty }: { about: About; empty: string }) {
     <div className="flex min-w-0 flex-col">
       <ol ref={list} tabIndex={-1} aria-label="Activity" className="flex flex-col outline-none">
         {rows.map((entries, at) => {
-          const [entry] = entries as [Change, ...Change[]];
+          const [entry] = entries as [OfRecords, ...OfRecords[]];
           const day = dayAt(at);
           const joins = dayAt(at + 1) === day;
           return (
@@ -139,14 +141,15 @@ export function Activity({ about, empty }: { about: About; empty: string }) {
     </div>
   );
 }
-type Edited = Extract<Change, { entry: "change" }>;
+type Edited = Extract<OfRecords, { entry: "change" }>;
 /** Records that were saved together have the ID of their change in common. */
-const keyOf = (entry: Change) => `${entry.id} ${entry.entry === "change" ? entry.record_id : ""}`;
+const keyOf = (entry: OfRecords) =>
+  `${entry.id} ${entry.entry === "change" ? entry.record_id : ""}`;
 
 /** Three or more in a row on one day are one line, and two of what an agent did in one go. */
-function folded(all: Change[]) {
-  const rows: Change[][] = [];
-  let row: Change[] = [];
+function folded(all: OfRecords[]) {
+  const rows: OfRecords[][] = [];
+  let row: OfRecords[] = [];
   const end = () => {
     const run = row[0]?.run;
     const isOneGo = row.length > 1 && !!run && row.every((one) => one.run === run);
@@ -162,11 +165,11 @@ function folded(all: Change[]) {
   return rows;
 }
 /** Who took it back, as far as that is known here. */
-const undoneBy = ({ id, in_force }: Change, all: Change[]) =>
+const undoneBy = ({ id, in_force }: OfRecords, all: OfRecords[]) =>
   in_force ? undefined : all.find(({ undoes }) => undoes === id);
 
 /** Several changes as one line, such as "made 4 changes: owner, status and 2 more", which opens. */
-function Run({ entries, about, all }: { entries: Edited[]; about: About; all: Change[] }) {
+function Run({ entries, about, all }: { entries: Edited[]; about: About; all: OfRecords[] }) {
   const { records, people } = useSource();
   const [open, setOpen] = useState(false);
   // Two people with the same name are two.
@@ -251,10 +254,10 @@ function Entry({
   about,
   by,
 }: {
-  entry: Change;
+  entry: OfRecords;
   about: About;
   /** The entry that took this one back. */
-  by: Change | undefined;
+  by: OfRecords | undefined;
 }) {
   const { records, canEdit, people } = useSource();
   // Nobody brings back who was erased, then or since.
@@ -300,7 +303,7 @@ function Entry({
  * Whether something of a change is there as it left it. Without that there is nothing to take back.
  * Elsewhere than at a record nobody may know, and the undo says so.
  */
-function useIsStill(entry: Change, isAtRecord: boolean) {
+function useIsStill(entry: OfRecords, isAtRecord: boolean) {
   const { records } = useSource();
   const id = entry.entry === "change" ? entry.record_id : "";
   const seen = useSeen(records, id);
@@ -315,7 +318,7 @@ function useIsStill(entry: Change, isAtRecord: boolean) {
 }
 /** Whether nothing is left of it, and what a sentence about it ends with. */
 type Left = { gone: boolean; end: string };
-const leftOf = ({ in_force, stayed }: Change, by: string | undefined): Left => ({
+const leftOf = ({ in_force, stayed }: OfRecords, by: string | undefined): Left => ({
   gone: !in_force && !stayed,
   end:
     (in_force ? "" : ` Undone${by ? ` by ${by}` : ""}`) +
@@ -325,7 +328,7 @@ const leftOf = ({ in_force, stayed }: Change, by: string | undefined): Left => (
         ? ", but some of it stayed as it was"
         : ""),
 });
-const leftOfRun = ({ changes, in_force, stayed }: NonNullable<Change["of_run"]>): Left => ({
+const leftOfRun = ({ changes, in_force, stayed }: NonNullable<OfRecords["of_run"]>): Left => ({
   gone: !in_force && !stayed,
   end:
     (!in_force
@@ -347,7 +350,7 @@ function ShowAll({ id, what }: { id: string; what: string }) {
     </a>
   );
 }
-function Undo({ entry }: { entry: Change }) {
+function Undo({ entry }: { entry: OfRecords }) {
   const { records } = useSource();
   const kind = entry.entry === "change" ? entry.kind : undefined;
   const isUnderWay = useActs(records).some((act) => act.target === entry.id && !isOver(act));
@@ -371,7 +374,7 @@ function Undo({ entry }: { entry: Change }) {
   );
 }
 
-type Said = { entry: Change; undo: ReactNode } & Left;
+type Said = { entry: OfRecords; undo: ReactNode } & Left;
 /** The sentence with its time, and the way back. */
 function Line({ entry, undo, gone, end, children }: Said & { children: ReactNode }) {
   return (

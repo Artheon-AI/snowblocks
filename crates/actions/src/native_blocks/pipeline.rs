@@ -1,5 +1,7 @@
 //! The group `pipeline`: the board of deals, with what each stage is worth, and a move on it. Everything
 //! else about a deal is in the group `record`.
+pub mod option;
+
 use serde_json::{Value, json};
 
 use crate::action::{Action, Argument, Effect, Group, Kind, Need, Run};
@@ -180,8 +182,10 @@ async fn moved(work: &mut Work<'_>) -> Result<Value, Outcome> {
         None => deal[STAGE].clone(),
     };
     if other.is_some() && !means(&names, &stage).is_empty() {
-        let message =
-            "Won and Lost begin with what closed last, so nobody gives a deal a place there.";
+        let message = format!(
+            "{} begins with what closed last, so nobody gives a deal a place there.",
+            text(&names.said(DEAL, STAGE, &stage))
+        );
         let next = work.said("Leave out {below} and {above}. Nothing was moved.");
         return Err(Problem::new("usage", message, next).into());
     }

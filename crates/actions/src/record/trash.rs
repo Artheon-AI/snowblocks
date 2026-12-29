@@ -9,6 +9,7 @@ use super::save::{save, save_with};
 use super::{nowhere, read};
 use crate::client::Risk;
 use crate::lookup::is_id;
+use crate::native_blocks::pipeline::option::{sentence, stayed};
 use crate::outcome::{Outcome, Problem};
 use crate::text;
 use crate::work::Work;
@@ -48,6 +49,7 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let kinds: HashSet<_> = all(&undone["stayed"])
         .iter()
         .map(|one| text(&one["kind"]))
+        .filter(|kind| *kind != OPTION)
         .collect();
     let mut labels = Vec::new();
     for kind in kinds {
@@ -58,6 +60,9 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
     }
     let stayed = all(&undone["stayed"]).iter().map(|one| {
         let (kind, field) = (text(&one["kind"]), text(&one["field"]));
+        if kind == OPTION {
+            return stayed(one);
+        }
         let mut said = names.name_of(&one["id"]);
         said["kind"] = one["kind"].clone();
         said["field"] = one["field"].clone();
@@ -76,17 +81,26 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
         said
     });
     let stayed: Vec<_> = stayed.collect();
+    // Of several changes nobody knows which records went with which option.
+    let records = undone["records"]
+        .as_i64()
+        .filter(|_| undone["changes"] == 1);
+    let options = all(&undone["options"]).iter();
+    let options: Vec<_> = options.map(|one| sentence(one, records)).collect();
     let next = (undone["left"] != 0)
         .then_some("Call it again with the same id and this undo, until left is 0.");
     Ok(json!({
         "workspace": place.shown, "id": id, "undo": undone["undo"], "changes": undone["changes"],
-        "records": undone["records"], "left": undone["left"], "stayed": stayed,
+        "records": undone["records"], "options": options, "left": undone["left"], "stayed": stayed,
         "stayed_count": undone["stayed_count"], "next": next, "labels": labels,
     }))
 }
 
 /// Why a company stays a customer although a win of it was taken back.
 const STILL_WON: &str = "another deal of this company is won";
+
+/// What the API calls an option of the team in what stayed.
+const OPTION: &str = "option";
 
 /// Move records to the trash, or back.
 pub(super) async fn moved(work: &mut Work<'_>, trash: bool) -> Result<Value, Outcome> {

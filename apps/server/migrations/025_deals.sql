@@ -12,11 +12,17 @@ ALTER TABLE record_options
     ADD COLUMN most_days integer CHECK (most_days BETWEEN 1 AND 9999),
     -- Since when nobody is offered it any more. Its row stays, so that the history can name it.
     ADD COLUMN removed_at timestamptz,
+    -- One that goes between two others gets the middle of theirs, so no other one changes for it.
+    ALTER COLUMN place TYPE numeric,
     DROP CONSTRAINT record_options_means_check,
     ADD CONSTRAINT record_options_means_check
         CHECK (means IN ('prospect', 'customer', 'won', 'lost', 'renewal')),
     ADD CHECK ((list = 'stage') = (chance IS NOT NULL)),
     ADD CHECK (most_days IS NULL OR list = 'stage' AND means IS NULL);
+
+-- The numbers that only the options of some lists have.
+CREATE FUNCTION option_numbers(o record_options) RETURNS jsonb LANGUAGE sql IMMUTABLE
+    RETURN jsonb_strip_nulls(jsonb_build_object('chance', o.chance, 'most_days', o.most_days));
 
 -- A field of a team can be money as well.
 ALTER TABLE record_fields DROP CONSTRAINT record_fields_type_check,
@@ -249,19 +255,40 @@ ALTER TABLE record_changes
     -- Whether it did nothing else. Then it is in no history and in no run, and there is nothing to
     -- undo.
     ADD COLUMN only_arranged boolean NOT NULL DEFAULT false,
+    -- The options that it changed, each with its fields before and after. An undo needs both, and
+    -- the history names an option by what it was called then.
+    ADD COLUMN options jsonb,
     DROP CONSTRAINT record_changes_check1,
     ADD CONSTRAINT record_changes_run_check
         CHECK ((agent IS NULL AND undoes IS NULL OR only_arranged) = (run IS NULL)),
     ADD CONSTRAINT record_changes_only_arranged_check
-        CHECK (NOT only_arranged OR arranged IS NOT NULL AND undoes IS NULL);
+        CHECK (NOT only_arranged OR arranged IS NOT NULL AND undoes IS NULL AND options IS NULL);
 CREATE INDEX record_changes_arranged ON record_changes (workspace_id, revision)
     WHERE arranged IS NOT NULL;
+CREATE INDEX record_changes_of_options ON record_changes (workspace_id, revision)
+    WHERE options IS NOT NULL;
 
--- As in `023_records.sql`, with the columns of a board that have another order.
+-- As in `023_records.sql`, also for the options that a change was about.
+CREATE OR REPLACE FUNCTION stayed_of(workspace uuid, wanted bigint) RETURNS text
+LANGUAGE sql STABLE AS $$
+    SELECT CASE WHEN u.options IS NOT NULL OR EXISTS (SELECT FROM changed_records r
+            WHERE r.workspace_id = workspace AND r.revision = u.revision) THEN 'some' ELSE 'all' END
+    FROM record_changes u
+    WHERE u.workspace_id = workspace AND u.undoes = wanted AND in_force(workspace, u.revision)
+        AND (EXISTS (SELECT FROM changed_records r JOIN record_undo_kept k
+                ON k.workspace_id = workspace AND k.run = u.run AND k.record_id = r.record_id
+                    AND wanted = ANY(k.changes)
+                WHERE r.workspace_id = workspace AND r.revision = wanted)
+            OR EXISTS (SELECT FROM record_undo_kept k WHERE k.workspace_id = workspace
+                AND k.run = u.run AND k.kind = 'option' AND wanted = ANY(k.changes)))
+$$;
+
+-- As in `023_records.sql`, with the columns of a board that have another order, and whether an
+-- option changed.
 DROP FUNCTION record_news(uuid, bigint, jsonb, text[]);
 CREATE FUNCTION record_news(workspace uuid, since bigint, seen jsonb, kinds text[])
 RETURNS TABLE (revision bigint, mark text, known boolean, changed jsonb, many text[],
-    arranged text[])
+    arranged text[], options boolean)
 LANGUAGE sql STABLE AS $$
     SELECT now.revision, record_mark(workspace, now.revision), past.known,
         CASE WHEN past.known AND told.count <= 200 THEN told.records ELSE '[]' END,
@@ -272,7 +299,9 @@ LANGUAGE sql STABLE AS $$
         CASE WHEN past.known THEN ARRAY(SELECT DISTINCT a.one->>'column' FROM record_changes c
             CROSS JOIN LATERAL jsonb_array_elements(c.arranged) a (one)
             WHERE c.workspace_id = workspace AND c.revision > since AND c.arranged IS NOT NULL
-            ORDER BY 1) ELSE '{}' END
+            ORDER BY 1) ELSE '{}' END,
+        coalesce(past.known, false) AND EXISTS (SELECT FROM record_changes c
+            WHERE c.workspace_id = workspace AND c.revision > since AND c.options IS NOT NULL)
     FROM (SELECT coalesce((SELECT r.revision FROM record_revisions r
         WHERE r.workspace_id = workspace), 0) AS revision) now
     CROSS JOIN LATERAL (SELECT bool_and(coalesce(record_mark(workspace, s.revision) = s.mark, false))

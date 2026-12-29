@@ -225,6 +225,7 @@ fn decide(
             names: Some(&names),
             today: &found.today,
             undoes: one.read.asked.yields == Yields::Everything,
+            replaces: one.read.asked.replaces,
             names_field: &|field| one.read.names(field),
         };
         let own = kind.settle(&around, &one.before, &mut one.after);
@@ -238,7 +239,11 @@ fn decide(
         // its name.
         if !around.undoes() {
             let unoffered = unoffered(one.read.fields, &one.before, &one.after);
-            wrong.extend(unoffered.into_iter().map(|field| (field, Reason::Invalid)));
+            problems.extend(unoffered.into_iter().map(|(field, want, reason)| Problem {
+                want: Some(want.clone()),
+                field: Some(field.name.to_string()),
+                ..one.read.asked.problem(reason)
+            }));
         }
         problems.extend(wrong.into_iter().map(|(field, reason)| Problem {
             want: one.read.wants(&field).cloned(),
@@ -298,7 +303,7 @@ fn drafts<'a>(read: &'a [Read<'a>], found: &Found, problems: &mut Vec<Problem>) 
             What::Add(fields) => fields.clone(),
             What::Change(..) if happens == Happens::Nothing => before.clone(),
             What::Change(edits, None)
-                if in_trash && (!edits.is_empty() || asked.place.is_some()) =>
+                if in_trash && !asked.replaces && (!edits.is_empty() || asked.place.is_some()) =>
             {
                 problems.push(asked.problem(Reason::Trashed));
                 continue;
@@ -371,7 +376,7 @@ fn missing(found: &Found, drafts: &[Draft<'_>], problems: &mut Vec<Problem>) {
                     // An undo puts back also what nobody is shown until the other one comes back.
                     Some(there) => {
                         let gone = there.trashed || gone.contains(&id);
-                        asked.yields == Yields::Everything || !gone
+                        asked.yields == Yields::Everything || asked.replaces || !gone
                     }
                     None => new.contains(&(link.kind, id)),
                 },

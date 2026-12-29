@@ -28,7 +28,7 @@ const asides: Record<string, (deal: Deal, about: AboutRecord) => Aside | undefin
   expected_close: ({ expected_close: day }, { today, option }) =>
     day && day < today && !isEnd(option("stage")?.means) ? { is: "late" } : undefined,
   days_in_stage({ days_in_stage: days }, { daysSince, option }) {
-    const most = option("stage")?.most_days;
+    const most = option("stage")?.numbers?.most_days;
     if (!days || !most || daysSince(days.since) <= most) return undefined;
     const long = `${String(most)} ${most === 1 ? "day" : "days"}`;
     return { is: "long", hint: `Longer than the ${long} meant for this stage` };

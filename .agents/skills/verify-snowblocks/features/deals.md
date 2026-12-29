@@ -211,7 +211,7 @@ They do what the [tables of contacts](contacts.md) do, with the same keys. What 
 - **A value** stands in the currency of the deal. Its hint has the amounts by the month and once, and what it is worth to the team.
 - **Late:** an expected close that has passed is red, and days in a stage beyond what the stage allows are amber, with the reason as a hint. Neither shows on a deal that is won or lost.
 - **Back:** **Deals** in the list and Esc on the page of a deal lead to the tab in which somebody was. The arrows on the page go through that tab and say `3 of 11 in Won`.
-- **On a phone** a deal is two lines, with its value at the right.
+- **On a phone** a deal is two lines: its name with the date by which the tab is ordered, and below them two more values.
 
 To prove a number, ask for the same in a terminal. The tab, the count and the sum have to agree:
 

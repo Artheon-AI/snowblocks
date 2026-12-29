@@ -19,8 +19,10 @@ const OPEN: u64 = 5_000;
 /// Every deal began less than so many days ago.
 pub(super) const DAYS: i32 = 730;
 
-/// Closed deals ended at most so many weeks ago, and began in the time that is left.
+/// Closed deals ended less than so many weeks ago, and began in the time that is left. The ones that
+/// were over when somebody added them need no such time.
 const LAST_END: u64 = 85;
+const LAST_ADDED: u64 = 104;
 
 /// The stages in their order, and how many of the open deals are in the first, the second and so on.
 const STAGES: [u64; 4] = [2_000, 1_400, 1_000, 600];
@@ -100,15 +102,15 @@ fn stays(at: u64) -> Vec<(u64, usize)> {
         }
     } else {
         // Once a week somebody went through them. So there are fewer saves, which take the time.
-        (ago, apart, most) = (chance(at, 30) % LAST_END * 7, 7, 3);
+        (apart, most) = (7, 3);
         // One in four is won, and the others are lost somewhere on the way. Few went through every
-        // stage, and some were over when somebody added them.
+        // stage, and half were over when somebody added them.
         let ways: &[&[usize]] = if at.is_multiple_of(4) {
             &[
                 &[WON],
                 &[WON],
+                &[WON],
                 &[2, WON],
-                &[0, 1, WON],
                 &[0, 2, WON],
                 &[0, 1, 2, 3, WON],
             ]
@@ -116,10 +118,10 @@ fn stays(at: u64) -> Vec<(u64, usize)> {
             &[
                 &[LOST],
                 &[LOST],
-                &[0, LOST],
+                &[LOST],
+                &[LOST],
                 &[0, LOST],
                 &[1, LOST],
-                &[0, 1, LOST],
                 &[0, 2, LOST],
                 &[1, 2, 3, LOST],
             ]
@@ -128,6 +130,12 @@ fn stays(at: u64) -> Vec<(u64, usize)> {
         if at.is_multiple_of(50) && stages[0] < WON {
             stages.splice(..0, [0, LOST]);
         }
+        let weeks = if stages.len() == 1 {
+            LAST_ADDED
+        } else {
+            LAST_END
+        };
+        ago = chance(at, 30) % weeks * 7;
     }
     let mut stays = Vec::new();
     for (stay, stage) in (32..).zip(stages.into_iter().rev()) {

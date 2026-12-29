@@ -84,14 +84,21 @@ impl Past {
 }
 
 /// What else says when a change was. `$1` is the workspace, and `$2` has the marks of the changes.
-const FOLLOWS: [&str; 6] = [
+const FOLLOWS: [&str; 5] = [
     "UPDATE deal_stays s SET entered_at = c.at FROM record_changes c
         WHERE c.workspace_id = $1::uuid AND c.mark = ANY($2::uuid[])
             AND s.workspace_id = c.workspace_id AND s.revision = c.revision",
-    "UPDATE deals r SET created_at = c.at FROM record_changes c JOIN changed_records a
-            ON a.workspace_id = c.workspace_id AND a.revision = c.revision AND a.what = 'added'
-        WHERE c.workspace_id = $1::uuid AND c.mark = ANY($2::uuid[])
-            AND r.workspace_id = c.workspace_id AND r.id = a.record_id",
+    // A rate that somebody typed is of the day on which the deal closed. Both at once, because each
+    // of them writes all of the deals.
+    "UPDATE deals r SET created_at = coalesce(said.added, r.created_at),
+            rate_of = CASE WHEN r.rate IS NOT NULL AND r.rate_by IS DISTINCT FROM 'bank'
+                THEN r.closed ELSE r.rate_of END
+        FROM (SELECT a.record_id, min(c.at) FILTER (WHERE a.what = 'added') AS added
+            FROM record_changes c JOIN changed_records a
+                ON a.workspace_id = c.workspace_id AND a.revision = c.revision
+            WHERE c.workspace_id = $1::uuid AND c.mark = ANY($2::uuid[])
+            GROUP BY a.record_id) said
+        WHERE r.workspace_id = $1::uuid AND r.id = said.record_id",
     "UPDATE companies r SET created_at = c.at FROM record_changes c JOIN changed_records a
             ON a.workspace_id = c.workspace_id AND a.revision = c.revision AND a.what = 'added'
         WHERE c.workspace_id = $1::uuid AND c.mark = ANY($2::uuid[])
@@ -100,13 +107,6 @@ const FOLLOWS: [&str; 6] = [
             ON a.workspace_id = c.workspace_id AND a.revision = c.revision AND a.what = 'added'
         WHERE c.workspace_id = $1::uuid AND c.mark = ANY($2::uuid[])
             AND r.workspace_id = c.workspace_id AND r.id = a.record_id",
-    // A rate that somebody typed is of the day on which the deal closed.
-    "UPDATE deals d SET rate_of = d.closed
-        WHERE d.workspace_id = $1::uuid AND d.rate IS NOT NULL
-            AND d.rate_by IS DISTINCT FROM 'bank' AND EXISTS (SELECT FROM changed_records a
-                JOIN record_changes c ON c.workspace_id = a.workspace_id AND c.revision = a.revision
-                WHERE a.workspace_id = d.workspace_id AND a.record_id = d.id
-                    AND c.mark = ANY($2::uuid[]))",
     "UPDATE deal_endings e SET rate_of = e.closed FROM record_changes c
         WHERE c.workspace_id = $1::uuid AND c.mark = ANY($2::uuid[]) AND e.rate IS NOT NULL
             AND e.rate_by IS DISTINCT FROM 'bank'

@@ -331,6 +331,8 @@ function Words({ act }: { act: Act }) {
       ? ` ${numbered(undone.changes, "change")} ${undone.changes === 1 ? "was" : "were"} taken back.`
       : "";
     if (problem === "forbidden") return `You can no longer change records.${some}`;
+    if (problem === "options_for_admins")
+      return "Nothing was taken back. Only the Owner and Admins change stages and reasons.";
     if (problem === "not_trashed") return "This is not in the trash any more, so it stays.";
     if (problem === "missing" && act.what.did === "trashed")
       return "Nothing was deleted. One of them is not there any more.";

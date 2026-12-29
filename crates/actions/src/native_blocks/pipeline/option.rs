@@ -204,7 +204,7 @@ impl<'p> Asked<'p> {
             let number = typed.trim_end_matches('%').trim_end().parse::<i64>().ok();
             let number = number.filter(|number| (from..=to).contains(number));
             if number.is_none() && !empties {
-                let message = work.said(&format!("{{{argument}}} is no such number."));
+                let message = work.said(&format!("{{{argument}}} cannot be {typed}."));
                 let or = if name == "most_days" { ", or none" } else { "" };
                 let next = format!("Give a whole number from {from} to {to}{or}.");
                 return Err(Problem::new("usage", message, next));
@@ -307,7 +307,7 @@ impl<'p> Asked<'p> {
                 Some((
                     format!("{have}{trash}, so it stays."),
                     work.said(&format!(
-                        "Say in {{to}} which {kind} they get. {to} is the nearest one."
+                        "Say in {{to}} which {kind} they get, such as {to}."
                     )),
                 ))
             }

@@ -1,0 +1,156 @@
+//! What somebody typed to add or change records, as the shared actions take it.
+use std::io::{self, IsTerminal};
+
+use serde_json::{Map, Value, json};
+
+use super::{RECORD, VERSION};
+use crate::ask::{INPUT, input, text};
+use crate::operations::Values;
+use crate::outcome::Problem;
+
+/// The records that somebody wrote, as the shared actions take them. `edits` is whether they are
+/// there already. Takes what only a terminal has out of the values.
+pub(crate) fn typed(values: &mut Values, name: &str, edits: bool) -> Result<Value, Problem> {
+    let words = values.remove(name).unwrap_or_default();
+    let words: Vec<_> = words.as_array().into_iter().flatten().map(text).collect();
+    let record = values.remove(RECORD);
+    let version = values.remove(VERSION);
+    let first = record.as_ref().map(text).or(words.first().copied());
+    if first == Some(INPUT) {
+        let alone = words.len() == usize::from(record.is_none()) && version.is_none();
+        if !alone {
+            let message = "Beside - nothing else can stand, because each record has its own.";
+            let next = "Write the fields and the version into the JSON.";
+            return Err(Problem::new("usage", message, next));
+        }
+        return from_input();
+    }
+    if !edits {
+        return Ok(json!([written(&words, &["="])?.remove("=")]));
+    }
+    let mut parts = written(&words, &["+=", "-=", "="])?;
+    let mut one = Map::new();
+    one.insert("id".to_owned(), record.unwrap_or_default());
+    if let Some(version) = version
+        .as_ref()
+        .and_then(|typed| text(typed).parse::<u64>().ok())
+    {
+        one.insert(VERSION.to_owned(), version.into());
+    }
+    for (sign, part) in [("=", "set"), ("+=", "add"), ("-=", "remove")] {
+        if let Some(fields) = parts.remove(sign) {
+            one.insert(part.to_owned(), fields);
+        }
+    }
+    Ok(json!([one]))
+}
+
+fn from_input() -> Result<Value, Problem> {
+    let wrong = |message: &str| {
+        let next = "Write a list of records to standard input as JSON.";
+        Problem::new("no_input", message, next)
+    };
+    if io::stdin().is_terminal() {
+        return Err(wrong("There is nothing on standard input."));
+    }
+    let read = input().map_err(wrong)?;
+    let read: Value = serde_json::from_str(&read)
+        .map_err(|error| wrong(&format!("Standard input is no JSON: {error}.")))?;
+    Ok(if read.is_object() {
+        json!([read])
+    } else {
+        read
+    })
+}
+
+/// Fields with their values, under the sign between them. One that is there again has several.
+fn written(words: &[&str], signs: &[&'static str]) -> Result<Map<String, Value>, Problem> {
+    let mut all = Map::new();
+    for word in words {
+        let parts = word.split_once('=').and_then(|(field, value)| {
+            let sign = *signs.iter().find(|sign| {
+                let before = sign.trim_end_matches('=');
+                field.ends_with(before)
+            })?;
+            let field = field.strip_suffix(sign.trim_end_matches('='))?.trim();
+            (!field.is_empty()).then_some((sign, field, value))
+        });
+        let Some((sign, field, value)) = parts else {
+            let message = format!("{word} is no field with a value.");
+            return Err(Problem::new("usage", message, "Write FIELD=VALUE."));
+        };
+        // A company with a job title, for example.
+        let object = serde_json::from_str(value).ok().filter(Value::is_object);
+        let value = object.unwrap_or_else(|| value.into());
+        let fields = all.entry(sign).or_insert_with(|| json!({}));
+        fields[field] = match fields[field].take() {
+            Value::Null => value,
+            Value::Array(mut all) => {
+                all.push(value);
+                all.into()
+            }
+            first => json!([first, value]),
+        };
+    }
+    Ok(all)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn standard_input_stands_alone() {
+        let with = |record: Value, words: Value, version: Value| {
+            let given = json!({ "record": record, "changes": words, "version": version });
+            let mut given = given.as_object().unwrap().clone();
+            given.retain(|_, value| !value.is_null());
+            typed(&mut given.into_iter().collect(), "changes", true).unwrap_err()
+        };
+        let guarded = with("-".into(), Value::Null, "3".into());
+        assert_eq!(guarded.error, "usage", "{guarded:?}");
+        let more = with("-".into(), json!(["name=Nora"]), Value::Null);
+        assert_eq!(more.error, "usage", "{more:?}");
+    }
+
+    #[test]
+    fn a_record_is_written_as_fields_with_their_values() {
+        let read = |line: &[&str], edits: bool| {
+            let mut values = Values::new();
+            let mut words = line.iter();
+            if edits {
+                values.insert(RECORD.to_owned(), json!(words.next()));
+                values.insert(VERSION.to_owned(), json!("3"));
+            }
+            values.insert("records".to_owned(), words.copied().collect());
+            typed(&mut values, "records", edits)
+        };
+        let new = [
+            "name=Nora Lind",
+            "emails=a@x.example",
+            "emails=b@x.example",
+            "owner=",
+        ];
+        assert_eq!(
+            read(&new, false).unwrap(),
+            json!([{ "name": "Nora Lind", "emails": ["a@x.example", "b@x.example"], "owner": "" }])
+        );
+        let edit = [
+            "c1",
+            "status=Customer",
+            "emails+=a=b@x.example",
+            "phones-=+420 777",
+            "own.a-b=2",
+        ];
+        assert_eq!(
+            read(&edit, true).unwrap(),
+            json!([{
+                "id": "c1", "version": 3, "set": { "status": "Customer", "own.a-b": "2" },
+                "add": { "emails": "a=b@x.example" }, "remove": { "phones": "+420 777" },
+            }])
+        );
+        for wrong in ["Nora", "=Nora"] {
+            assert_eq!(read(&[wrong], false).unwrap_err().error, "usage");
+        }
+    }
+}

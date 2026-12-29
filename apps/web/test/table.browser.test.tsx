@@ -110,6 +110,7 @@ async function open({
   part = Infinity,
 } = {}) {
   let revision = 1;
+  let can = fields;
   /** What each answer about single records waits for. */
   const now: { reads?: Promise<void>; refuses?: boolean; ids?: Promise<unknown> } = {};
   const saved = new Map<string, Saved>();
@@ -197,7 +198,7 @@ async function open({
       },
       hits: () => Promise.resolve(undefined),
       history: () => Promise.resolve({ entries: [], linked: [], people: [] }),
-      fields: () => Promise.resolve(fields),
+      fields: () => Promise.resolve(can),
       similar: () => Promise.resolve({ similar: [], links_to: null }),
       add: () => Promise.resolve(undefined),
       move: (_, all) => {
@@ -274,6 +275,19 @@ async function open({
       trash(ids, "2026-01-06T10:00:00Z");
       const changed = ids.map((id) => ({ kind: "contact", id }));
       records.hear(before, { revision, mark: "one", known: true, changed, many: [] });
+      await Promise.resolve();
+    },
+    /** Somebody else calls every option by another name. */
+    async rename(name: string) {
+      const before = { revision, mark: "one", seen: [] };
+      can = fields.map((field) =>
+        field.type === "choice"
+          ? { ...field, options: field.options.map((one) => ({ ...one, name })) }
+          : field,
+      );
+      revision++;
+      const news = { known: true, options: true, changed: [], many: [] };
+      records.hear(before, { revision, mark: "one", ...news });
       await Promise.resolve();
     },
     sent: () => sent,
@@ -662,4 +676,11 @@ it("deletes no part of what is more than one change can hold", async () => {
   await expect.element(page.getByText("500 selected")).toBeVisible();
   await page.getByRole("button", { name: "Delete" }).click();
   await expect.poll(() => p.moves.at(-1)?.length).toBe(500);
+});
+
+it("says the new name of an option in an open table, although no record changed", async () => {
+  const p = await open();
+  await expect.element(p.cell(3, "status")).toHaveTextContent("Prospect");
+  await p.rename("Lead");
+  await expect.element(p.cell(3, "status")).toHaveTextContent("Lead");
 });

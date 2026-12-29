@@ -6,14 +6,18 @@ export type Spot =
   /** On the name, or on something that nobody can change here. The letters are commands there. */
   | "command";
 
-export type Act =
+/** A way to another cell. */
+export type Step =
   | { do: "move"; rows: number; columns: number }
   /** To the first or the last one. */
   | { do: "end"; rows: number; columns: number }
   /** One screen up or down. */
   | { do: "page"; by: 1 | -1 }
   /** To the cell beside it, on into the next row. */
-  | { do: "next"; by: 1 | -1 }
+  | { do: "next"; by: 1 | -1 };
+
+export type Act =
+  | Step
   /** With "enter" the name opens its record, and "beside" opens it beside the table. */
   | { do: "enter" | "edit" | "clear" | "deselect" | "beside" | "all" | "menu" }
   /** With a stretch every row since the last one that they ticked. */
@@ -21,6 +25,9 @@ export type Act =
   | { do: "write"; text: string }
   /** The key goes on in the cell that opens, because more of the letter comes. */
   | { do: "begin" };
+
+const ways: Act["do"][] = ["move", "end", "page", "next"];
+export const isStep = (act: Act): act is Step => ways.includes(act.do);
 
 type Pressed = Pick<
   KeyboardEvent,

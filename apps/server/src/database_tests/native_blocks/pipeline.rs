@@ -525,7 +525,7 @@ async fn a_column_goes_on_where_it_was_while_others_put_cards_there() {
         let whole = board.rest("New", None).await;
         assert_eq!(whole["ids"], json!(ids));
         assert_eq!(whole["next"], Value::Null);
-        let first = 25;
+        let first = 20;
         let what: [(&str, usize, Value); 5] = [
             ("one from below goes up", 39, above(&ids[0])),
             ("one from above goes down", 3, below(&ids[39])),
@@ -788,4 +788,62 @@ async fn a_drop_beside_erasing_brings_nobody_back() {
         assert!(!board.kept("New").await.contains(id), "{round}");
         assert_eq!(board.column("New").await.len(), 3);
     }
+}
+
+/// Whoever needs the orders of two columns takes the one with the lower ID first. Otherwise two of
+/// them could each have one, and wait for each other.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "another server holds one order until somebody waits for it"
+)]
+async fn two_orders_are_always_held_one_after_the_other() {
+    let board = Board::open().await;
+    let owner = board.owner();
+    let ids = board.add("New", &["A", "B", "C"]).await;
+    let there = board.add("Meeting", &["D", "E"]).await;
+    board.drops(&ids[2], above(&ids[0])).await;
+    // It stays in the order that it left, so erasing it needs both.
+    let moved = board.moved(&ids[2], "New", "Meeting", Some(below(&there[0])));
+    board.office.save(owner, moved).await;
+    trash(&board.office, "deal", &ids[2], true).await;
+    let kept = [board.kept("New").await, board.kept("Meeting").await];
+    assert!(kept.iter().all(|kept| kept.contains(&ids[2])), "{kept:?}");
+    let pool = board.office.db.pool().unwrap();
+    let stages = sqlx::query_scalar!(
+        "SELECT stage FROM deal_orders WHERE workspace_id = $1 ORDER BY stage",
+        board.office.business.workspace,
+    );
+    let stages = stages.fetch_all(pool).await.unwrap();
+    assert_eq!(stages.len(), 2);
+    for erases in [false, true] {
+        let mut held = pool.begin().await.unwrap();
+        let hold = |stage: Uuid| {
+            sqlx::query!(
+                "SELECT stage FROM deal_orders WHERE stage = $1 FOR UPDATE NOWAIT",
+                stage,
+            )
+        };
+        hold(stages[0]).fetch_one(&mut *held).await.unwrap();
+        let both = json!([
+            { "kind": "deal", "id": ids[0], "place": below(&ids[1]) },
+            { "kind": "deal", "id": there[0], "place": below(&there[1]) },
+        ]);
+        let changes = async {
+            if erases {
+                erase(&board.office, &ids[2]).await;
+            } else {
+                board.office.save(owner, both).await;
+            }
+        };
+        tokio::join!(changes, async {
+            until_waiting(&mut held, 1).await;
+            let second = hold(stages[1]).fetch_one(&mut *held).await;
+            assert!(second.is_ok(), "It is held already, erasing: {erases}");
+            held.commit().await.unwrap();
+        });
+    }
+    assert_eq!(board.column("New").await, ["B", "A"]);
+    assert_eq!(board.column("Meeting").await, ["E", "D"]);
 }

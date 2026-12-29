@@ -13,7 +13,7 @@ use crate::records::{
 };
 
 /// The first cards of a column fill a tall screen.
-const FIRST: usize = 25;
+const FIRST: usize = 20;
 /// The days of the last three months, today and so many before.
 const RECENT: i32 = 91;
 /// The most fields that a list is sorted by, less the day on which a deal closed.
@@ -214,14 +214,14 @@ pub(super) async fn read(
     let mut parts = board
         .parts(of.cards(search), BOARD.field, going.clone())
         .await?;
-    let mut heads = board.heads(of.cards(search), FIRST).await?;
+    let mut heads = board.heads(of.cards(search), going, FIRST).await?;
     let of = ended(conditions, sort, &over, recent());
     parts.extend(
         board
             .parts(of.cards(search), BOARD.field, over.clone())
             .await?,
     );
-    heads.extend(board.heads(of.cards(search), FIRST).await?);
+    heads.extend(board.heads(of.cards(search), over.clone(), FIRST).await?);
     let month = Condition::new("closed", Operator::During, "this month");
     let of = ended(conditions, sort, &over, month);
     let mut months = board.parts(of.cards(search), BOARD.field, over).await?;

@@ -537,25 +537,29 @@ impl<'a> Query<'a> {
         Ok(all.build_query_as().persistent(false).fetch_all(db).await?)
     }
 
-    /// The first rows of each part of a list that is split, in their order, with their keys.
+    /// The first rows of each of these parts of a list that is split, in their order, with their keys.
     pub(super) async fn heads(
         &self,
         db: &mut PgConnection,
         workspace: Uuid,
+        parts: Vec<Uuid>,
         limit: i64,
     ) -> Result<Vec<Head>, Failure> {
         let table = self.kind.table();
         let mut all = self.found(workspace)?;
         all.sql("SELECT p.part, ");
         self.keys(&mut all, "p");
-        all.sql(" AS keys, ").sql(table.row);
-        all.sql("(z) AS row FROM (SELECT f.*, row_number() OVER (PARTITION BY f.part");
+        all.sql(" AS keys, ").sql(table.row).sql("(z) AS row");
+        // Finding the first ones of a part takes less than sorting all of it.
+        all.sql(" FROM unnest(").bind(parts);
+        all.sql(") g (id) CROSS JOIN LATERAL (SELECT * FROM found f WHERE f.part = g.id");
         self.in_order(&mut all, "f");
+        all.sql(" LIMIT ").bind(limit);
         // These are few rows of many. PostgreSQL does not know that, and would read the whole table.
-        all.sql(") AS place FROM found f) p CROSS JOIN LATERAL (SELECT * FROM ");
-        all.sql(table.name);
-        all.sql(" r WHERE r.workspace_id = $1 AND r.id = p.id OFFSET 0) z WHERE p.place <= ");
-        all.bind(limit).sql(" ORDER BY p.part, p.place");
+        all.sql(") p CROSS JOIN LATERAL (SELECT * FROM ")
+            .sql(table.name);
+        all.sql(" r WHERE r.workspace_id = $1 AND r.id = p.id OFFSET 0) z");
+        self.in_order(&mut all, "p");
         Ok(all.build_query_as().persistent(false).fetch_all(db).await?)
     }
 

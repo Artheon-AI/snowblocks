@@ -119,10 +119,11 @@ impl ReadBoard {
         Ok(parts.map(|part| (part.id, part)).collect())
     }
 
-    /// The first cards of each column that has any.
+    /// The first cards of each of these columns that has any.
     pub(crate) async fn heads(
         &mut self,
         cards: Cards<'_>,
+        of: Vec<Uuid>,
         limit: usize,
     ) -> Result<HashMap<Uuid, Head>, Failure> {
         let (db, workspace) = (self.reading.write.db(), self.reading.workspace);
@@ -131,7 +132,8 @@ impl ReadBoard {
         let query = Query::read(db, workspace, (self.kind, fields), asked).await?;
         self.depends_on.extend(query.depends_on());
         let mut columns: HashMap<Uuid, (Vec<Loaded>, Vec<Keyed>)> = HashMap::new();
-        for head in query.heads(db, workspace, more_than(limit)).await? {
+        let heads = query.heads(db, workspace, of, more_than(limit)).await?;
+        for head in heads {
             let (cards, keys) = columns.entry(head.part).or_default();
             keys.push((head.row.id(), head.keys));
             if cards.len() < limit {

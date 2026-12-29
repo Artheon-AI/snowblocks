@@ -632,7 +632,10 @@ pub(crate) fn problems(all: &[Value], answer: &Value) -> Vec<Row> {
             _ => format!("{want} cannot be saved"),
         };
         let field = one["field"].as_str()?;
-        let field = capital(&field.trim_start_matches("own.").replace('_', " "));
+        let field = labelled(answer, field).map_or_else(
+            || capital(&field.trim_start_matches("own.").replace('_', " ")),
+            |one| text(&one[1]).to_owned(),
+        );
         let at = one["at"].as_u64().unwrap_or_default() + 1;
         // Where there are many, somebody has to find the one it is about.
         let label = if several {
@@ -797,18 +800,20 @@ mod tests {
                     "changed": { "person": { "username": "mia", "name": "Mia Lee" }, "agent": "Helper" } }),
                 json!({ "at": 0, "reason": "taken", "field": "emails", "want": "n@x.example", "has": { "id": "c2", "name": "Omar" } }),
                 json!({ "at": 0, "reason": "too_many", "field": "contacts", "want": null }),
+                json!({ "at": 0, "reason": "invalid", "field": "lost_note", "want": "No" }),
                 json!({ "at": 0, "reason": "missing" }),
             ],
-            &Value::Null,
+            &json!({ "labels": [["lost_note", "Note on losing"]] }),
         );
         assert_eq!(
             Text::default().rows(&rows).render(false),
             "
-  Last name  you want Holm, and it says Berg now
-  Stage      you want Meeting, and Mia Lee (mia) with Helper changed it to
-             Proposal
-  Emails     n@x.example belongs to Omar, c2
-  Contacts   too many
+  Last name       you want Holm, and it says Berg now
+  Stage           you want Meeting, and Mia Lee (mia) with Helper changed it to
+                  Proposal
+  Emails          n@x.example belongs to Omar, c2
+  Contacts        too many
+  Note on losing  No cannot be saved
 
 "
         );

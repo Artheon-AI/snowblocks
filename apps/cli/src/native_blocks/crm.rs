@@ -55,7 +55,10 @@ fn switches(crm: &Value) -> [Row; 2] {
             "Create the company of a new contact",
             text(&crm["create_companies"]),
         ),
-        Row::new("Won makes customer", text(&crm["won_makes_customer"])),
+        Row::new(
+            "Make the company of a won deal a customer",
+            text(&crm["won_makes_customer"]),
+        ),
     ]
 }
 

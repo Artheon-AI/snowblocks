@@ -94,8 +94,8 @@ pub(super) async fn add(work: &mut Work<'_>) -> Result<Value, Outcome> {
     }))
 }
 
-/// Who was added with these records, and who changed because of them, with what was replaced there. A link to somebody whom another person added in the meantime
-/// gets its name here as well.
+/// Who was added with these records, and who changed because of them, with what was replaced there.
+/// A link to somebody whom another person added in the meantime gets its name here as well.
 async fn also(work: &mut Work<'_>, place: &Place, names: &mut Names<'_>, saved: &Value) -> Value {
     let also = all(&saved["also"]);
     let fields = all(&saved["records"]).iter();

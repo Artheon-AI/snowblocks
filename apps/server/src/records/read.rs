@@ -1,0 +1,140 @@
+//! Reads some records by their ID, as they are now or as they were at a version.
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use super::field::find as described;
+use super::kind::{Field, Fields, Kind, Kinds, Loaded};
+use super::reading::{Reading, Record, Somebody, values};
+use super::save::Replaced;
+use super::shape::Shape;
+use crate::platform::{Database, Failure, WorkspaceContext, Write, id};
+
+const MOST_READ: usize = 100;
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ReadRecords {
+    pub(super) workspace: WorkspaceContext,
+    /// Of any kinds.
+    #[schema(min_items = 1, max_items = 100)]
+    ids: Vec<String>,
+    /// How each of them was at this version. None for how it is now.
+    #[schema(minimum = 1)]
+    version: Option<i64>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = Records)]
+pub(crate) struct Found {
+    revision: i64,
+    mark: String,
+    /// Those that are there or in the trash, in the order of the request. One that is missing was
+    /// never here.
+    pub(crate) records: Vec<Record>,
+    /// The records that those link to, as they are now.
+    linked: Vec<Record>,
+    /// Everybody whom the fields of the records name.
+    people: Vec<Somebody>,
+}
+
+pub(crate) async fn read(
+    db: &Database,
+    kinds: Kinds,
+    input: &ReadRecords,
+    token: &str,
+) -> Result<Found, Failure> {
+    let ReadRecords { workspace, ids, .. } = input;
+    if ids.is_empty() || ids.len() > MOST_READ || input.version.is_some_and(|version| version < 1) {
+        workspace.allows(db, token, |_| true).await?;
+        return Err(Failure::InvalidRequest);
+    }
+    let ids: Vec<_> = ids.iter().filter_map(|one| id(one)).collect();
+    let mut reading = Reading::open(db, workspace, token).await?;
+    let at = reading.workspace;
+    let mut records = reading.records(kinds, &ids).await?;
+    if let Some(version) = input.version {
+        roll_back(&mut reading.write, at, version, &mut records).await?;
+    }
+    let records: Vec<_> = ids.iter().filter_map(|id| records.remove(id)).collect();
+    let known = records.iter().map(|(_, record)| record.id).collect();
+    let shape = Shape::read(reading.write.db(), kinds, at).await?;
+    Ok(Found {
+        people: reading.people(&shape, &values(&records)).await?,
+        linked: reading.linked(kinds, &values(&records), &known).await?,
+        records: records
+            .iter()
+            .map(|(kind, one)| Record::new(*kind, one))
+            .collect(),
+        revision: reading.revision,
+        mark: reading.mark,
+    })
+}
+
+/// Take back what changed since a version, from the newest. The history has what was there before.
+async fn roll_back(
+    reading: &mut Write,
+    workspace: Uuid,
+    version: i64,
+    records: &mut HashMap<Uuid, (&'static dyn Kind, Loaded)>,
+) -> Result<(), Failure> {
+    let ids: Vec<_> = records.keys().copied().collect();
+    let changes = sqlx::query!(
+        r#"SELECT r.record_id, r.version, r.what, r.fields, CASE r.what WHEN 'restored' THEN
+            (SELECT moment(c.at) FROM changed_records d JOIN record_changes c
+                ON c.workspace_id = $1 AND c.revision = d.revision
+                WHERE d.workspace_id = $1 AND d.record_id = r.record_id
+                    AND d.revision < r.revision AND d.what = 'deleted'
+                ORDER BY d.revision DESC LIMIT 1) END AS trashed_at
+        FROM changed_records r
+        WHERE r.workspace_id = $1 AND r.record_id = ANY($2) AND r.version > $3
+            AND r.what <> 'added'
+        ORDER BY r.revision DESC"#,
+        workspace,
+        &ids,
+        version,
+    )
+    .fetch_all(reading.db())
+    .await?;
+    for change in changes {
+        let Some((kind, record)) = records.get_mut(&change.record_id) else {
+            continue;
+        };
+        match &*change.what {
+            "deleted" => record.trashed_at = None,
+            "restored" => record.trashed_at = change.trashed_at,
+            _ => {}
+        }
+        let replaced: Option<Vec<Replaced>> = change
+            .fields
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|_| Failure::Unavailable)?;
+        for one in replaced.unwrap_or_default() {
+            put_back(*kind, &mut record.fields, &one);
+        }
+        record.version = change.version - 1;
+    }
+    Ok(())
+}
+
+fn put_back(kind: &dyn Kind, fields: &mut Fields, replaced: &Replaced) {
+    let of = described(kind.fields(), &replaced.field).filter(|of| of.most.is_some());
+    let place = |value: &Value| match of {
+        Some(of) => Some(of.read(kind.fields(), value).ok()?.0),
+        // It has only one, whatever that says. Its option may be gone by now.
+        None => Some(Field {
+            name: replaced.field.clone().into(),
+            key: String::new(),
+        }),
+    };
+    if let Some(field) = replaced.after.as_ref().and_then(place) {
+        fields.remove(&field);
+    }
+    if let Some((field, value)) = replaced.before.as_ref().and_then(|v| Some((place(v)?, v))) {
+        fields.insert(field, value.clone());
+    }
+}

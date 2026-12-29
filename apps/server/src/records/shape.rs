@@ -8,8 +8,8 @@ use uuid::Uuid;
 
 use super::field::{Choice, Description, LONGEST_TEXT, Start, Stored, Type};
 use super::kind::{Kind, Kinds, find};
-use super::list::Reading;
 use super::query::{Operator, operators};
+use super::reading::Reading;
 use crate::platform::{Database, Failure, WorkspaceContext};
 
 /// The fields of every kind, with the options that this workspace has for them.

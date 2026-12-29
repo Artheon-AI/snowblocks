@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use super::cursor::Cursor;
 use super::kind::{Kinds, find};
-use super::list::{Reading, Record, Somebody};
+use super::reading::{Reading, Record, Somebody};
 use super::save::Replaced;
 use super::shape::Shape;
 use crate::accounts::Named;

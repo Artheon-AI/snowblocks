@@ -629,14 +629,24 @@ async fn another_currency_for_the_workspace_changes_no_deal_and_the_way_back_giv
     }
     assert_eq!(revision().await, deals);
 
-    // Somebody types another rate later. What closed stays, and the open ones follow.
-    sets(&office, "ISK", "0.0069337", "0.01").await;
+    // One more closes while the workspace has the second currency.
     moved(&office, "EUR", "ISK").await;
+    let later = adds(&office, "4321.09", "KWD").await;
+    close(&office, &later, "401.7654321", "ISK").await;
+    let (deals, there) = (revision().await, listed(&office).await);
     moved(&office, "ISK", "EUR").await;
-    let again = listed(&office).await;
-    for id in [&own, &closed, &last] {
-        assert_eq!(again["worth"][id], first["worth"][id]);
+    let here = listed(&office).await;
+    // Then somebody types another rate. What closed stays the same in both, and open ones follow.
+    sets(&office, "ISK", "0.0069337", "0.01").await;
+    for (from, to, first) in [("EUR", "ISK", &there), ("ISK", "EUR", &here)] {
+        moved(&office, from, to).await;
+        let again = listed(&office).await;
+        for id in [&own, &closed, &last, &later] {
+            assert_eq!(again["worth"][id], first["worth"][id], "{to}");
+        }
+        assert_ne!(again["sums"]["total"], first["sums"]["total"]);
     }
+    assert_eq!(revision().await, deals);
 }
 
 #[tokio::test]

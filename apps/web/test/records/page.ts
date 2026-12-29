@@ -211,9 +211,9 @@ export function page(count = 3) {
       return answer({ entries: history.get(id!) ?? [], ...nobody });
     },
     fields: () => {
-      const is = { type: "money", currencies: [...currencies] } as const;
-      const value = { ...about("value", "Value"), ...is };
-      return Promise.resolve(currencies.length ? [...fields, value] : fields);
+      const of = [...currencies];
+      const value: Field = { ...about("value", "Value"), type: "money", currencies: of };
+      return Promise.resolve(of.length ? [...fields, value] : fields);
     },
     similar: () => answer({ similar: [{ id: null, records: alike }], links_to: null }),
     add: (_, [record]) => {

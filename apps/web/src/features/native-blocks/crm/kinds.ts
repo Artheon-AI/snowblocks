@@ -61,6 +61,7 @@ export const recordKinds: Record<ListedKind, AboutListed> &
     shows: ["status", "owner", "domains", "industry", "employees"],
     goes: "It goes from everywhere, with its history.",
     stays: "Its contacts stay.",
+    holds: "Another deal of theirs is won.",
   },
   contact: {
     ...{ cells: contacts, one: "Contact", many: "Contacts", page: recordPages.contact },

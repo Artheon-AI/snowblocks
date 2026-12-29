@@ -11,6 +11,7 @@ use sqlx::PgConnection;
 use sqlx::types::Json;
 use uuid::Uuid;
 
+pub(super) use self::endings::Kept;
 pub(super) use self::undo::still_customers;
 
 use self::endings::{
@@ -76,8 +77,9 @@ const FIELDS: &[Description] = &[
 
 pub(super) struct Deals;
 
-/// Give each closed deal of the workspace that has no rate the one that counts now.
-pub(super) async fn keep_rates(db: &mut PgConnection, workspace: Uuid) -> Result<u64, Failure> {
+/// Give the closed deals of the workspace that have no rate the one that counts now, if there is
+/// one. Gives whether there can be more of them than one save should write.
+pub(super) async fn keep_rates(db: &mut PgConnection, workspace: Uuid) -> Result<Kept, Failure> {
     endings::keep_rates(db, workspace, None).await
 }
 
@@ -291,13 +293,6 @@ impl Kind for Deals {
             )
             .execute(&mut *db)
             .await?;
-            let closed = records
-                .iter()
-                .filter(|one| one.fields.contains_key(&CLOSED));
-            let closed: Vec<_> = closed.map(|one| one.id).collect();
-            if !closed.is_empty() {
-                endings::keep_rates(db, workspace, Some(&closed)).await?;
-            }
             people::write(db, workspace, records).await
         })
     }

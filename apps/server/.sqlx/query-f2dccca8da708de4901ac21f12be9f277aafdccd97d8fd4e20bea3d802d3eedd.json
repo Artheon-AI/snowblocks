@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT DISTINCT workspace_id FROM deals\n        WHERE closed IS NOT NULL AND rate IS NULL AND currency IS NOT NULL ORDER BY workspace_id",
+  "query": "SELECT DISTINCT workspace_id FROM deals\n        WHERE closed IS NOT NULL AND rate IS NULL AND currency IS NOT NULL",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "0d1222d88b7ec08c6d5b7d8e3a1855e336565777da8aad3c4cecaad996ae564f"
+  "hash": "f2dccca8da708de4901ac21f12be9f277aafdccd97d8fd4e20bea3d802d3eedd"
 }

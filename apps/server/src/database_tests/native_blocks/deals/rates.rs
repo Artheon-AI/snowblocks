@@ -16,9 +16,11 @@ use super::super::super::names::mark;
 use super::super::super::records::{Office, saving};
 use super::super::super::settings::context;
 use super::super::super::{Business, Person};
+use super::endings::Sales;
+use super::{add, company, undo};
 use crate::bank::Bank;
 use crate::config::ServerConfig;
-use crate::native_blocks::crm::{self, ask_if_due};
+use crate::native_blocks::crm::{self, go_round};
 use crate::platform::{Database, secret};
 
 /// A bank that says what a test wants. It counts who asks.
@@ -84,7 +86,7 @@ impl MadeUp {
     }
 }
 
-fn at(address: &str) -> Bank {
+pub(super) fn at(address: &str) -> Bank {
     let config =
         ServerConfig::from_vars(|key| (key == "SNOWBLOCKS_RATES").then(|| address.to_owned()));
     Bank::new(&config.unwrap())
@@ -174,7 +176,7 @@ async fn close(office: &Office, id: &str, rate: &str, to: &str) {
 }
 
 pub(super) async fn asks(db: &Database, bank: &Bank) {
-    ask_if_due(db, bank).await.unwrap();
+    go_round(db, bank).await;
 }
 
 /// As if the server had asked and got its last answer so long ago.
@@ -353,7 +355,7 @@ async fn nobody_waits_for_a_bank_that_never_answers() {
     let bank = at(&format!("http://{}", silent.local_addr().unwrap()));
     sets(&office, "GBP", "none", "daily").await;
     let db = office.db.clone();
-    let asking = tokio::spawn(async move { ask_if_due(&db, &bank).await });
+    let asking = tokio::spawn(async move { go_round(&db, &bank).await });
     let connected = silent.accept().await.unwrap();
     let began = Instant::now();
     adds(&office, "100", "GBP").await;
@@ -367,7 +369,7 @@ async fn nobody_waits_for_a_bank_that_never_answers() {
     );
     assert!(!asking.is_finished());
     drop(connected);
-    assert_eq!(asking.await.unwrap(), Ok(()));
+    asking.await.unwrap();
 }
 
 #[tokio::test]
@@ -587,6 +589,47 @@ async fn a_mistyped_rate_is_corrected_until_a_deal_closed_in_that_currency() {
     sets(&office, "ISK", "0.007", "0.01").await;
     moved(&office, "EUR", "ISK").await;
     assert_eq!(listed(&office).await["worth"], first["worth"]);
+}
+
+/// An earlier ending has a rate too, and somebody can take back what ended it.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_rate_also_stays_for_a_deal_that_is_open_again() {
+    let sales = Sales::open().await;
+    let office = &sales.office;
+    sets(office, "ISK", "none", "0.007").await;
+    sales.wins(&adds(office, "100", "EUR").await).await;
+    moved(office, "EUR", "ISK").await;
+    let id = adds(office, "5000", "ISK").await;
+    sales.wins(&id).await;
+    let back = sales.moves(&id, "Meeting").await;
+    moved(office, "ISK", "EUR").await;
+    sets(office, "ISK", "0.007", "0.01").await;
+    moved(office, "EUR", "ISK").await;
+    moved(office, "ISK", "EUR").await;
+    undo(office, &back["mark"]).await;
+    assert_eq!(listed(office).await["worth"][&id], "35");
+}
+
+/// The first deal of a workspace closes while that gets another currency, to which no rate leads.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn the_first_deal_that_closes_and_another_currency_wait_for_each_other() {
+    for _ in 0..12 {
+        let sales = Sales::open().await;
+        let office = &sales.office;
+        let berg = company(office, "Berg").await;
+        let won = json!({ "company": { "id": berg }, "stage": sales.stages.id("Won"),
+            "value": { "once": "100", "currency": "EUR" } });
+        let _ = tokio::join!(add(office, won), moves(office, "EUR", "KWD"));
+        let nowhere = sqlx::query_scalar!(
+            r#"SELECT count(*) AS "count!" FROM deals d WHERE d.workspace_id = $1
+                AND d.rate_to NOT IN (SELECT f.currency FROM factors_of($1) f)"#,
+            office.business.workspace,
+        );
+        let nowhere = nowhere.fetch_one(office.db.pool().unwrap()).await.unwrap();
+        assert_eq!(nowhere, 0);
+    }
 }
 
 #[tokio::test]

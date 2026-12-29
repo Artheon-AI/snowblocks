@@ -410,6 +410,9 @@ LANGUAGE sql STABLE AS $$
         (SELECT string_agg(concat(c.currency, c.rate), ',' ORDER BY c.currency)
          FROM workspace_currencies c WHERE c.workspace_id = workspace),
         (SELECT max(b.day) FROM bank_rates b WHERE b.currency = 'EUR'),
+        -- One of them that gets a rate changes what is worth how much, and is no change of the deal.
+        (SELECT count(*) FROM deals d WHERE d.workspace_id = workspace
+            AND d.closed IS NOT NULL AND d.rate IS NULL AND d.currency IS NOT NULL),
         (SELECT string_agg(concat(m.id, m.role, a.name, '/', a.email, '/', p.id), ',' ORDER BY m.id)
          FROM memberships m JOIN accounts a ON a.id = m.account_id
          LEFT JOIN pictures p ON p.account_id = a.id
@@ -443,12 +446,10 @@ CREATE FUNCTION amount(numeric) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAF
     RETURN (CASE WHEN $1 = trunc($1) THEN trunc($1) WHEN $1 = trunc($1, 2) THEN trunc($1, 2)
         ELSE round($1, 6) END)::text;
 
--- The day on which a won deal with an amount for each month ends.
-CREATE FUNCTION runs_until(d deals) RETURNS date LANGUAGE sql STABLE AS $$
-    SELECT CASE WHEN d.closed IS NOT NULL AND d.monthly > 0 AND EXISTS (SELECT FROM record_options o
-            WHERE o.workspace_id = d.workspace_id AND o.id = d.stage AND o.means = 'won')
-        THEN (d.closed + make_interval(months => d.months))::date END
-$$;
+-- The day on which a deal with an amount for each month ends, if it is won.
+CREATE FUNCTION runs_until(closed date, monthly numeric, months smallint) RETURNS date
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    RETURN CASE WHEN monthly > 0 THEN (closed + make_interval(months => months))::date END;
 
 CREATE FUNCTION deal_row(d deals) RETURNS jsonb LANGUAGE sql STABLE AS $$
     SELECT jsonb_strip_nulls(jsonb_build_object('id', d.id, 'version', d.version,
@@ -467,7 +468,9 @@ CREATE FUNCTION deal_row(d deals) RETURNS jsonb LANGUAGE sql STABLE AS $$
             'type', d.type, 'source', d.source, 'paused_until', day(d.paused_until),
             'lost_because', d.lost_because, 'lost_note', d.lost_note, 'lost_in', d.lost_in,
             'try_again_on', day(d.try_again_on), 'closed', day(d.closed),
-            'runs_until', day(runs_until(d)),
+            'runs_until', (SELECT day(runs_until(d.closed, d.monthly, d.months))
+                FROM record_options o
+                WHERE o.workspace_id = d.workspace_id AND o.id = d.stage AND o.means = 'won'),
             'created_at', moment(d.created_at), 'added_by', d.added_by,
             'added_with', d.added_with)))
 $$;

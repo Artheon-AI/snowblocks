@@ -1,6 +1,7 @@
 //! How a deal ends, and what becomes of that when somebody opens it again.
 //! `docs/adr/0023-stages-stays-and-endings.md` has the rules, and `0022-money-and-rates.md` those
 //! about the rate that a closed deal keeps.
+use serde_json::Value;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
@@ -38,10 +39,22 @@ pub(super) const TRY_AGAIN_ON: Description =
 pub(super) const CLOSED_ON: Description =
     Description::new(CLOSED, "Closed", Type::Date { ahead: false })
         .elsewhere(Elsewhere::day("day(r.closed)", "r.closed"));
-pub(super) const RUNS_UNTIL: Description =
-    Description::new("runs_until", "Runs until", Type::Date { ahead: true })
-        .follows()
-        .elsewhere(Elsewhere::day("day(runs_until(r))", "runs_until(r)"));
+pub(super) const RUNS_UNTIL: Description = Description::new(
+    "runs_until",
+    "Runs until",
+    Type::Date { ahead: true },
+)
+.follows()
+.elsewhere(Elsewhere {
+    joins: &[
+        "LEFT JOIN record_options won ON won.workspace_id = r.workspace_id
+                AND won.id = r.stage AND won.means = 'won'",
+    ],
+    ..Elsewhere::day(
+        "CASE WHEN won.id IS NOT NULL THEN day(runs_until(r.closed, r.monthly, r.months)) END",
+        "CASE WHEN won.id IS NOT NULL THEN runs_until(r.closed, r.monthly, r.months) END",
+    )
+});
 
 /// What a deal says only because of the stage that it is in. An undo that leaves the stage leaves
 /// all of it.
@@ -144,7 +157,8 @@ fn open_again(around: &Around<'_>, before: &Fields, was: Option<End>, after: &mu
     }
 }
 
-/// Give a closed deal its day. Gives false for a day that lies ahead, or if somebody took it away.
+/// Give a closed deal its day. Whoever says how it ended and names no day means today, also if it had
+/// ended in another way before. Gives false for a day that lies ahead, or if somebody took it away.
 fn closes(around: &Around<'_>, before: &Fields, after: &mut Fields, anew: bool) -> bool {
     const DAY: Field = Field::once(CLOSED);
     let (saw, says) = (before.get(&DAY), after.get(&DAY));
@@ -155,7 +169,7 @@ fn closes(around: &Around<'_>, before: &Fields, after: &mut Fields, anew: bool) 
         }
         return true;
     }
-    if anew && (says.is_none() || says == saw) {
+    if anew && (says.is_none() || says == saw && !around.names_field(&DAY)) {
         after.insert(DAY, around.today().into());
         return true;
     }
@@ -174,45 +188,60 @@ fn loses(around: &Around<'_>, before: &Fields, after: &mut Fields, anew: bool) -
     {
         after.insert(WHERE, stage.clone());
     }
-    after.contains_key(&WHY) || !anew && !before.contains_key(&WHY)
+    // An undo puts back what was there, also what an import brought without a reason.
+    after.contains_key(&WHY) || around.undoes() || !anew && !before.contains_key(&WHY)
 }
 
-/// Whether this wish wins a deal, and so can make its company a customer.
+/// Whether this wish can win a deal or give a won one another company, and so make a customer.
 pub(super) fn wins(around: &Around<'_>, wish: &Wish) -> bool {
-    let stage = wish.fields.get(&STAGE).cloned().flatten();
-    let stage = stage.map(|stage| Fields::from([(STAGE, stage)]));
+    let company = wish.fields.get(&super::people::COMPANY);
+    match wish.fields.get(&STAGE) {
+        Some(stage) => is_won(around, stage.as_ref()),
+        None => company.is_some_and(Option::is_some),
+    }
+}
+
+fn is_won(around: &Around<'_>, stage: Option<&Value>) -> bool {
+    let stage = stage.map(|stage| Fields::from([(STAGE, stage.clone())]));
     stage.is_some_and(|stage| end(around, &stage) == Some(End::Won))
 }
 
-/// The companies that become a customer because of these wishes, each of which wins a deal. None if
+/// The companies that become a customer because of these wishes, which `wins` let through. None if
 /// the workspace does not want that.
 pub(super) async fn customers(
     db: &mut PgConnection,
     workspace: Uuid,
     wishes: &[Wish],
 ) -> Result<Vec<Follows>, Failure> {
-    let (mut deals, mut said, mut companies) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut deals, mut wins) = (Vec::new(), Vec::new());
+    let (mut said, mut companies) = (Vec::new(), Vec::new());
     for wish in wishes {
         let company = wish.fields.get(&super::people::COMPANY);
         let id = company.and_then(Option::as_ref);
         let id = id.and_then(|link| link["id"].as_str()?.parse::<Uuid>().ok());
         deals.push(wish.id);
+        wins.push(wish.fields.contains_key(&STAGE));
         said.push(company.is_some());
         companies.push(id);
     }
+    // One that is won already changes nobody, unless it gets another company.
     let rows = sqlx::query!(
         r#"SELECT DISTINCT found.company AS "company!", o.id::text AS "customer!"
-        FROM unnest($2::uuid[], $3::boolean[], $4::uuid[]) AS w (deal, said, company)
+        FROM unnest($2::uuid[], $3::boolean[], $4::boolean[], $5::uuid[])
+            AS w (deal, wins, said, company)
         LEFT JOIN deals d ON d.workspace_id = $1 AND d.id = w.deal
         LEFT JOIN record_options s ON s.workspace_id = $1 AND s.id = d.stage
         CROSS JOIN LATERAL (SELECT CASE WHEN w.said THEN w.company ELSE d.company END) found (company)
         JOIN record_options o ON o.workspace_id = $1 AND o.list = 'status'
             AND o.means = 'customer' AND o.removed_at IS NULL
-        WHERE found.company IS NOT NULL AND s.means IS DISTINCT FROM 'won'
+        WHERE found.company IS NOT NULL
+            AND CASE WHEN s.means = 'won' THEN found.company IS DISTINCT FROM d.company
+                ELSE w.wins END
             AND NOT EXISTS (SELECT FROM crm_settings c
                 WHERE c.workspace_id = $1 AND NOT c.won_makes_customer)"#,
         workspace,
         &deals,
+        &wins,
         &said,
         &companies as &[Option<Uuid>],
     )
@@ -227,25 +256,52 @@ pub(super) async fn customers(
     Ok(rows.collect())
 }
 
-/// Give each closed deal that has no rate the one that counts now, and say how many got one. A rate
-/// that somebody typed has no day, so it is that of today. The deals are held, or `these` is none for
-/// all of the workspace.
+/// How many deals get their rate in one save. A workspace waits meanwhile.
+const AT_ONCE: u16 = 1000;
+
+/// How many closed deals got a rate.
+pub(in crate::native_blocks::crm) struct Kept(u64);
+
+impl Kept {
+    pub(in crate::native_blocks::crm) const fn any(&self) -> bool {
+        self.0 > 0
+    }
+
+    /// Whether there can be more of them than one save writes.
+    pub(in crate::native_blocks::crm) const fn is_part(&self) -> bool {
+        self.0 >= AT_ONCE as u64
+    }
+}
+
+/// Give closed deals that have no rate the one that counts now. Without `these` that is any of the
+/// workspace, up to as many as one save should write. A rate that somebody typed has no day, so it is
+/// that of today.
 pub(super) async fn keep_rates(
     db: &mut PgConnection,
     workspace: Uuid,
     these: Option<&[Uuid]>,
-) -> Result<u64, Failure> {
+) -> Result<Kept, Failure> {
+    // A workspace that gets another currency at this moment waits, or this waits for it: see
+    // `rates::follow`. The next statement then sees which one it has.
+    sqlx::query!(
+        "SELECT pg_advisory_xact_lock_shared(hashtextextended($1::uuid || '/currency', 0))",
+        workspace,
+    )
+    .execute(&mut *db)
+    .await?;
     let without = sqlx::query_scalar!(
         "SELECT id FROM deals WHERE workspace_id = $1 AND ($2::uuid[] IS NULL OR id = ANY($2))
             AND closed IS NOT NULL AND rate IS NULL AND currency IS NOT NULL
-        ORDER BY id FOR NO KEY UPDATE",
+            AND currency IN (SELECT r.currency FROM rates_of($1) r)
+        ORDER BY id LIMIT $3 FOR NO KEY UPDATE",
         workspace,
         these,
+        i64::from(AT_ONCE),
     )
     .fetch_all(&mut *db)
     .await?;
     if without.is_empty() {
-        return Ok(0);
+        return Ok(Kept(0));
     }
     let kept = sqlx::query!(
         "UPDATE deals d SET rate = r.rate, rate_to = w.currency, rate_by = r.given_by,
@@ -258,7 +314,7 @@ pub(super) async fn keep_rates(
     )
     .execute(db)
     .await?;
-    Ok(kept.rows_affected())
+    Ok(Kept(kept.rows_affected()))
 }
 
 /// Say which change ended an ending that `write` kept, and whether it counts: not if that change was
@@ -287,8 +343,31 @@ pub(super) async fn follow(
             ends.push(id);
         }
     }
+    let all: Vec<_> = change.with(&day).collect();
+    if !all.is_empty() {
+        keep_rates(&mut *db, workspace, Some(&all)).await?;
+    }
     if left.is_empty() && ends.is_empty() {
         return Ok(());
+    }
+    if change.undoes.is_none() {
+        // In a currency that it had before in this ending it has the rate of then. So an amount that
+        // somebody empties and types again is worth the same.
+        sqlx::query!(
+            "UPDATE deals d SET rate = e.rate, rate_to = e.rate_to, rate_of = e.rate_of,
+                rate_by = e.rate_by
+            FROM deals n CROSS JOIN LATERAL (SELECT o.* FROM deal_endings o
+                WHERE o.workspace_id = $1 AND o.deal_id = n.id AND o.currency = n.currency
+                    AND o.rate IS NOT NULL AND NOT o.counts AND o.revision >
+                        (SELECT s.revision FROM deal_stays s WHERE s.workspace_id = $1
+                            AND s.deal_id = n.id AND s.counts ORDER BY s.number DESC LIMIT 1)
+                ORDER BY o.number DESC LIMIT 1) e
+            WHERE n.workspace_id = $1 AND n.id = ANY($2) AND d.workspace_id = $1 AND d.id = n.id",
+            workspace,
+            &ends,
+        )
+        .execute(&mut *db)
+        .await?;
     }
     let mut undone = Vec::new();
     if let Some(revision) = change.undoes {

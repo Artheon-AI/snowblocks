@@ -4,7 +4,7 @@ use utoipa::ToSchema;
 
 use super::rates::{self, ChangeCurrency, OtherCurrency};
 use crate::bank::Bank;
-use crate::platform::{Database, Failure, Role, Turn, WorkspaceContext, digest};
+use crate::platform::{Database, Failure, Role, Turn, WorkspaceContext, Write, digest};
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct CrmSettings {
@@ -38,6 +38,7 @@ pub(crate) async fn read(
     input: WorkspaceContext,
     token: &str,
 ) -> Result<CrmSettings, Failure> {
+    let mut reading = Write::reading(db).await?;
     let row = sqlx::query!(
         r#"SELECT actor.membership_id AS "membership?", w.id AS "workspace?", w.currency AS "currency?",
             coalesce(s.creates_companies, true) AS "creates_companies!",
@@ -51,7 +52,7 @@ pub(crate) async fn read(
         input.workspace_id,
         input.membership_id,
     )
-    .fetch_optional(db.pool()?)
+    .fetch_optional(reading.db())
     .await?
     .ok_or(Failure::Unauthorized)?;
     row.membership.ok_or(Failure::Forbidden)?;
@@ -60,7 +61,7 @@ pub(crate) async fn read(
         creates_companies: row.creates_companies,
         won_makes_customer: row.won_makes_customer,
         currency,
-        currencies: rates::read(db, id).await?,
+        currencies: rates::read(reading.db(), id).await?,
         asks_bank: bank.is_asked(),
     })
 }

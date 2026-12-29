@@ -6,9 +6,8 @@ use uuid::Uuid;
 use super::super::super::names::mark;
 use super::super::super::records::Office;
 use super::endings::Sales;
-use super::rates::{MadeUp, adds, asks, day, listed, moved, sets, sums, wait};
+use super::rates::{MadeUp, adds, asks, at, day, listed, moved, sets, sums, wait};
 use super::{company, undo};
-use crate::native_blocks::crm::keep_first;
 
 /// The rate of a closed deal: what it is, to which currency, of which day and by whom.
 async fn kept(office: &Office, id: &str) -> [Option<String>; 4] {
@@ -70,6 +69,22 @@ async fn another_currency_takes_the_rate_of_today_and_keeps_it() {
     undo(office, &changed["mark"]).await;
     let first = some(["0.007", "EUR", &today, "person"]);
     assert_eq!(kept(office, id).await, first);
+    // The same by hand, and after somebody emptied the amount and typed it again.
+    priced(&sales, id, "10", "KWD").await;
+    assert_eq!(kept(office, id).await, second);
+    priced(&sales, id, "10000", "ISK").await;
+    assert_eq!(kept(office, id).await, first);
+    sales.sets("deal", id, json!({ "value": null })).await;
+    assert_eq!(kept(office, id).await, some([""; 4]));
+    priced(&sales, id, "20000", "ISK").await;
+    assert_eq!(kept(office, id).await, first);
+    // The next ending has no earlier rate to go back to.
+    sales.moves(id, "Meeting").await;
+    sales.wins(id).await;
+    sales.sets("deal", id, json!({ "value": null })).await;
+    priced(&sales, id, "20000", "ISK").await;
+    let now = some(["0.01", "EUR", &today, "person"]);
+    assert_eq!(kept(office, id).await, now);
     // Its own currency needs nobody who says a rate.
     priced(&sales, id, "10", "EUR").await;
     assert_eq!(kept(office, id).await, some(["1", "EUR", &today, ""]));
@@ -143,6 +158,44 @@ async fn a_deal_that_is_open_again_follows_the_day() {
     assert_eq!(kept(office, id).await[0].as_deref(), Some("0.02"));
     undo(office, &lost["mark"]).await;
     assert_eq!(kept(office, id).await, second);
+}
+
+/// More of them than one save writes, as after an import. The rest get it in the next round, and open
+/// pages hear of that.
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn very_many_deals_get_their_first_rate_in_parts() {
+    let sales = Sales::open().await;
+    let (office, workspace) = (&sales.office, sales.office.business.workspace);
+    sets(office, "ISK", "none", "daily").await;
+    let id = &adds(office, "100", "ISK").await;
+    sales.wins(id).await;
+    sqlx::query!(
+        "INSERT INTO deals (workspace_id, id, version, name, stage, closed, once, currency, search,
+            added_by, added_with)
+        SELECT workspace_id, gen_random_uuid(), 1, name, stage, closed, once, currency, search,
+            added_by, added_with
+        FROM deals CROSS JOIN generate_series(1, 2100) WHERE id = $1",
+        id.parse::<Uuid>().unwrap(),
+    )
+    .execute(office.db.pool().unwrap())
+    .await
+    .unwrap();
+    sets(office, "ISK", "daily", "0.01").await;
+    let without = async || {
+        let without = sqlx::query_scalar!(
+            r#"SELECT count(*) AS "count!" FROM deals
+            WHERE workspace_id = $1 AND closed IS NOT NULL AND rate IS NULL"#,
+            workspace,
+        );
+        without.fetch_one(office.db.pool().unwrap()).await.unwrap()
+    };
+    assert_eq!(without().await, 1101);
+    let before = mark(&office.db, &office.business.owner).await;
+    asks(&office.db, &at("off")).await;
+    assert_eq!(without().await, 0);
+    assert_ne!(mark(&office.db, &office.business.owner).await, before);
+    assert_eq!(sums(office).await, ("2101".to_owned(), 0));
 }
 
 /// Last month in the result: which deals were won in it, what each is worth, and all together.
@@ -260,7 +313,7 @@ async fn a_deal_that_closes_while_a_rate_arrives_has_one_soon() {
     .await
     .unwrap();
     all.push(late);
-    keep_first(&office.db).await.unwrap();
+    asks(&office.db, &bank).await;
     for id in &all {
         assert_eq!(kept(office, id).await[1].as_deref(), Some("EUR"));
     }

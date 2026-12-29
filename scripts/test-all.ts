@@ -17,7 +17,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { begin, enter, handOver, leave } from "./queue.ts";
-import { all, always, long, more, suites, type Suite } from "./suites.ts";
+import { all, always, long, longMinutes, more, suites, type Suite } from "./suites.ts";
 
 // Runs checks side by side, as soon as what they need is built, and reports every failure:
 //   --check [JOURNEY…]   what each ticket needs, with the journeys that begin with these names
@@ -87,7 +87,7 @@ function add(name: string) {
   if (!part) throw new Error(`Nothing is called ${name}.`);
   const needs = name === "check-locked" ? [] : ["check-locked", ...(part.after ?? [])];
   needs.forEach(add);
-  parts.set(name, { ...part, after: needs });
+  parts.set(name, { ...(long.includes(name) && { minutes: longMinutes }), ...part, after: needs });
 }
 const unknown: string[] = [];
 if (checking) for (const name of [...always, ...beginningWith("sign-in")]) add(name);

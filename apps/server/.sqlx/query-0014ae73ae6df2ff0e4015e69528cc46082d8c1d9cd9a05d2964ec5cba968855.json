@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE deals d SET rate = e.rate, rate_to = e.rate_to, rate_of = e.rate_of,\n                rate_by = e.rate_by\n            FROM deals n CROSS JOIN LATERAL (SELECT o.* FROM deal_endings o\n                WHERE o.workspace_id = $1 AND o.deal_id = n.id AND o.currency = n.currency\n                    AND o.rate IS NOT NULL AND NOT o.counts AND o.revision >\n                        (SELECT s.revision FROM deal_stays s WHERE s.workspace_id = $1\n                            AND s.deal_id = n.id AND s.counts ORDER BY s.number DESC LIMIT 1)\n                ORDER BY o.number DESC LIMIT 1) e\n            WHERE n.workspace_id = $1 AND n.id = ANY($2) AND d.workspace_id = $1 AND d.id = n.id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0014ae73ae6df2ff0e4015e69528cc46082d8c1d9cd9a05d2964ec5cba968855"
+}

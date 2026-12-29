@@ -12,7 +12,7 @@ mod settings;
 pub(crate) use self::http::routes;
 pub(crate) use self::rates::ask_daily;
 #[cfg(test)]
-pub(crate) use self::rates::{ask_if_due, keep_first};
+pub(crate) use self::rates::go_round;
 #[cfg(test)]
 pub(crate) use self::settings::{change as change_settings, read as settings};
 use crate::records::{Description, Kinds, LONGEST_TEXT, Start, Type};

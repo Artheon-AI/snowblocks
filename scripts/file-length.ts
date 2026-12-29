@@ -1,11 +1,17 @@
 /**
  * How long a file of code may be: the numbers, the way of counting, the exceptions and what is said
- * about one that is too long. `lint-rules.ts` asks for the web client, `check-rust.ts` for the rest.
+ * about one that is too long. `lint-rules.ts` asks for TypeScript. `check-rust.ts` asks for Rust, and
+ * whether each exception is still needed.
  */
 
 /** Files that may be longer, each with why it is one thing. `lines` is at most `room` above its length. */
 type Exceptions = Record<string, { lines: number; why: string }>;
-const exceptions: Exceptions = {};
+const exceptions: Exceptions = {
+  "apps/web/test/converge.mts": {
+    lines: 1437,
+    why: "The run is one function. The people, their pages, the events and the comparison at the end share the same state, and parts would only hand it back and forth.",
+  },
+};
 const room = 50;
 
 /** The length of a file. `source` is that of Rust without the tests at its end. */

@@ -12,7 +12,7 @@ import {
   renameSync,
   rmSync,
 } from "node:fs";
-import { availableParallelism } from "node:os";
+import { availableParallelism, totalmem } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -60,8 +60,16 @@ const journeys = new Map<string, Part>(
     },
   ]),
 );
+/**
+ * Tests run out of time on these when everything starts at once. A core of a rented server is one of
+ * the two threads of a real one, and its browsers draw without a graphics card. So what compiles goes
+ * first, then the suites that measure time, then the journeys, fewer at once.
+ */
+const small = process.platform === "linux" || totalmem() < 24 * 2 ** 30;
+const timed = ["test-web", "test-browser", "test-database", "test-remote", "test-remote-webkit"];
+const turn = (name: string) => (journeys.has(name) ? 2 : timed.includes(name) ? 1 : 0);
 /** How many journeys run at once. Those without a browser mostly wait. */
-const cores = availableParallelism();
+const cores = availableParallelism() / (small ? 2 : 1);
 const lanes: Record<Lane, number> = {
   browser: Math.max(2, Math.min(12, Math.floor(cores * 0.8))),
   other: Math.max(2, Math.min(10, Math.floor(cores * 0.7))),
@@ -260,6 +268,8 @@ function startReady() {
     }
     if (!part.after.every((other) => passed.has(other))) continue;
     if (part.behind?.some((other) => waiting.has(other) || running.has(other))) continue;
+    const unfinished = [...waiting.keys(), ...running, ...places.values()];
+    if (small && unfinished.some((other) => turn(other) < turn(name))) continue;
     if (part.lane && busy[part.lane] >= lanes[part.lane]) continue;
     if (part.lane) busy[part.lane]++;
     waiting.delete(name);

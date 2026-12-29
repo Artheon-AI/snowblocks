@@ -5,7 +5,7 @@ import { field as fieldLook } from "@/components/form-window";
 import { Choice } from "@/features/records/picker";
 import { cn } from "@/lib/utils";
 import type { FieldType } from "@/sync/records/types";
-import type { Draft, readDraft } from "./draft";
+import type { Draft } from "./draft";
 
 /** What a field of the window for a new record is about. */
 export type Name = Exclude<keyof Draft, "also">;
@@ -16,14 +16,6 @@ type LineProps = {
   change: (value: string) => void;
   wrong: string | undefined;
   readOnly: boolean;
-};
-/** What the window knows about its fields, for the ones that only one kind has. */
-export type Filled = {
-  line: (name: Name) => Omit<LineProps, "label">;
-  /** Nothing until the instance said which fields there are. */
-  typeOf: (field: string) => FieldType | undefined;
-  draft: Draft;
-  read: ReturnType<typeof readDraft>;
 };
 function Labelled({
   id,

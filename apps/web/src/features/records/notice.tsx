@@ -1,7 +1,9 @@
+import type { People } from "@/components/person";
 import { Button } from "@/components/ui/button";
 import type { At, Cell } from "@/sync/records/edits";
 import type { Column, FieldType } from "@/sync/records/types";
 import { useSource, wordsOf } from "./source";
+import { whoIs } from "./who";
 
 /** Whether a cell waits for its person. */
 export const needsYou = ({ state }: Cell) =>
@@ -33,13 +35,14 @@ export function invalid(is: FieldType) {
 
 /** Why the text of a cell is not saved. */
 export function reasonFor(
-  { state, problem, who, saved, has, text }: Cell,
+  { state, problem, by, saved, has, text }: Cell,
   { is, needed, isOne, label, needs }: Column,
   words: (text: string) => string,
+  people: People,
 ) {
   if (state === "unknown") return "Could not confirm that this was saved.";
   if (state === "conflict") {
-    const what = isOne ? "removed" : "emptied";
+    const [who, what] = [by && whoIs(people, by), isOne ? "removed" : "emptied"];
     if (!saved) return who ? `${who} ${what} this` : `This was ${what}`;
     return who ? `${who} changed this to ${words(saved)}` : `This was changed to ${words(saved)}`;
   }
@@ -89,9 +92,9 @@ export function Notice({
   return (
     <div className="flex cursor-default flex-col gap-2 text-sm font-normal whitespace-normal">
       <p role="status" className="text-pretty wrap-anywhere">
-        {reasonFor(cell, column, (text) => wordsOf(source, column.is, text))}
+        {reasonFor(cell, column, (text) => wordsOf(source, column.is, text), source.people)}
       </p>
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         {cell.state === "unknown" ? (
           <Button
             variant="outline"

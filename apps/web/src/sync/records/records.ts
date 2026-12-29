@@ -33,7 +33,7 @@ const LONGEST = 200;
  */
 export function createRecords(
   kinds: Kind[],
-  requests: Requests,
+  given: Requests,
   {
     restored,
     unsaved,
@@ -48,6 +48,14 @@ export function createRecords(
   },
 ) {
   const told = createTold();
+  const requests: Requests = {
+    ...given,
+    async history(about, cursor) {
+      const history = await given.history(about, cursor);
+      if (history) store.meet(history.entries.flatMap(({ person }) => person ?? []));
+      return history;
+    },
+  };
   let ask = () => {};
   /** Say that nobody looks at it any more. It goes after a while, for whoever comes back to it. */
   function letGo<T extends { isShown: () => boolean }>(all: Map<string, T>, key: string, one: T) {
@@ -119,6 +127,7 @@ export function createRecords(
         return textsOf(record, field);
       }),
     first: () => ask(),
+    met: () => told.tell("named"),
     changed(id) {
       if (store.isGone(id)) edits.erased(id);
       edits.read(id);
@@ -249,6 +258,9 @@ export function createRecords(
       return record.name || record.main_email || "No name";
     },
     person: store.person,
+    /** Everybody whom an answer named, by their username. The same until somebody else is. */
+    named: store.named,
+    watchNamed: (changed: () => void) => told.watch("named", changed),
     find,
     similar: requests.similar,
     /**

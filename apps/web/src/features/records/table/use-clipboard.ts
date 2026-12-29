@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, type RefObject } from "react";
 
+import { called } from "@/components/person";
 import { chooseIn } from "@/features/records/picker";
 import { isTrashed, useSource, wordsOf } from "@/features/records/source";
 import { linkedFrom, wayOf } from "@/features/records/way";
@@ -44,8 +45,8 @@ export function useClipboard(
       words: event.clipboardData.getData("text/plain"),
       own: event.clipboardData.getData(OWN),
     };
-    const people = [...(members?.values() ?? [])].map(({ account_id, name }) => ({
-      ...{ id: account_id, name },
+    const people = [...(members?.values() ?? [])].map((member) => ({
+      ...{ id: member.account_id, name: member.name, called: called(member) },
     }));
     let what = pasted({ is, label }, given, people);
     if (what && "find" in what && is.type === "link") {

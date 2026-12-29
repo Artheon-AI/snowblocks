@@ -61,16 +61,17 @@ test("a conflict shows while somebody types, says who it was, and stays until th
   p.records.type(p.at("id-0", "main_email"), "ada@new.example");
   p.other("id-0", "main_email", "king@example.com", "Codex");
   await p.news();
+  const codex = { person: { name: "Félix" }, agent: "Codex" };
   const cell = () => p.records.cell(p.at("id-0", "main_email"));
   expect(cell()).toMatchObject({ text: "ada@new.example", saved: "king@example.com" });
   await settled();
-  expect(cell()).toMatchObject({ state: "conflict", who: "Codex for Félix" });
+  expect(cell()).toMatchObject({ state: "conflict", by: codex });
   p.records.leave(p.at("id-0", "main_email"));
   await settled();
   expect(cell()).toMatchObject({
     text: "ada@new.example",
     state: "conflict",
-    who: "Codex for Félix",
+    by: codex,
   });
   expect([p.asked.save.length, p.asked.history, p.heard.unsaved]).toEqual([0, 1, 1]);
   p.records.keepMine(p.at("id-0", "main_email"));
@@ -87,7 +88,7 @@ test("a conflict that only the server knows of has both values too", async () =>
   const cell = () => p.records.cell(p.at("id-0"));
   expect(cell()).toMatchObject({ text: "Ada Lovelace", saved: "Ada Byron", state: "conflict" });
   await settled();
-  expect(cell().who).toBe("Félix");
+  expect(cell().by?.person?.name).toBe("Félix");
   p.records.useSaved(p.at("id-0"));
   expect(cell()).toEqual({ text: "Ada Byron", saved: "Ada Byron" });
   expect([p.saved("id-0")!.name, p.heard.unsaved]).toEqual(["Ada Byron", 0]);

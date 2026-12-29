@@ -38,7 +38,7 @@ const fields: Field[] = [
   { ...about("notes", "Notes"), type: "text", longest: 5000, lines: true },
 ];
 const records: (RecordData & Record<string, unknown>)[] = [
-  { kind: "contact", id: "ada", version: 9, name: "Ada Holm", status: "c" },
+  { kind: "contact", id: "ada", version: 9, name: "Ada Holm", status: "c", owner: "nora" },
   // They were called something else when it happened.
   { kind: "company", id: "berg", version: 2, name: "Berg & Co" },
 ];
@@ -101,6 +101,7 @@ async function open(entries: Given[], of: About = { kind: "contact", id: "ada" }
       <Activity about={of} empty="Nothing yet." />
       <dl>
         <FieldLine at={{ kind: "contact", id: "ada", column: "status" }} />
+        <FieldLine at={{ kind: "contact", id: "ada", column: "owner" }} />
         <FieldLine at={{ kind: "contact", id: "ada", column: "emails" }} />
         <FieldLine at={{ kind: "contact", id: "ada", column: "location" }} />
         <FieldLine at={{ kind: "contact", id: "ada", column: "companies" }} />
@@ -144,18 +145,18 @@ it("says who changed what, with the names that everything has now", async () => 
   await expect
     .poll(p.says)
     .toEqual([
-      "Nora Berg (nora) changed the status from Prospect to Customer",
-      "Nora Berg (nora) changed the owner from Nora Berg to Mia Lind (left) and set the location to Oslo",
-      "Helper for Nora Berg (nora) cleared the location, which was Turku",
-      "Nora Berg (nora) added the email address ada@new.example",
-      "Nora Berg (nora) changed the email address from ada@old.example to ada@new.example",
-      "Nora Berg (nora) made ada@new.example the main email address",
-      "Nora Berg (nora) added the company Berg & Co as Adviser",
-      "Nora Berg (nora) cleared the job title at Berg & Co, which was Adviser",
-      "Nora Berg (nora) removed the company (erased)",
-      "Nora Berg (nora) restored this contact from the trash, without the email address ada@taken.example",
-      "Nora Berg (nora) moved this contact to the trash",
-      "Nora Berg (nora) added this contact",
+      "Nora Berg changed the status from Prospect to Customer",
+      "Nora Berg changed the owner from Nora Berg to Mia Lind (left) and set the location to Oslo",
+      "Helper for Nora Berg cleared the location, which was Turku",
+      "Nora Berg added the email address ada@new.example",
+      "Nora Berg changed the email address from ada@old.example to ada@new.example",
+      "Nora Berg made ada@new.example the main email address",
+      "Nora Berg added the company Berg & Co as Adviser",
+      "Nora Berg cleared the job title at Berg & Co, which was Adviser",
+      "Nora Berg removed the company (erased)",
+      "Nora Berg restored this contact from the trash, without the email address ada@taken.example",
+      "Nora Berg moved this contact to the trash",
+      "Nora Berg added this contact",
     ]);
 });
 
@@ -173,9 +174,9 @@ it("says what was undone, by whom, and leaves out the line that undid it", async
   await expect
     .poll(p.says)
     .toEqual([
-      "Nora Berg (nora) changed the status from Prospect to Customer Undone by Nora Berg (nora)",
-      "Nora Berg (nora) cleared the location, which was Oslo Undone by Mia Lind (mia)",
-      "Nora Berg (nora) set the location to Oslo Undone",
+      "Nora Berg changed the status from Prospect to Customer Undone by Nora Berg",
+      "Nora Berg cleared the location, which was Oslo Undone by Mia Lind",
+      "Nora Berg set the location to Oslo Undone",
     ]);
 });
 
@@ -191,10 +192,37 @@ it("shows an undo whose own change is not in here, and one that took back an und
   await expect
     .poll(p.says)
     .toEqual([
-      "Nora Berg (nora) took back changing the status from Customer to Prospect",
-      "Nora Berg (nora) changed the status from Prospect to Customer",
-      "Nora Berg (nora) took back changing the location from Oslo to Turku",
+      "Nora Berg took back changing the status from Customer to Prospect",
+      "Nora Berg changed the status from Prospect to Customer",
+      "Nora Berg took back changing the location from Oslo to Turku",
     ]);
+});
+
+it("tells two people with one name apart, also once one of them left", async () => {
+  const other = { name: "nora berg", username: "nberg" };
+  const day = (days: number) => ({ at: new Date(Date.now() - days * 864e5).toISOString() });
+  await open([
+    did([["location", null, "Oslo"]], { ...day(0), person: other, undoes: "1" }),
+    did([["location", "Oslo", null]], { ...day(1), in_force: false }),
+    did([["owner", "mia", "nora"]], { ...day(2), person: other, agent: "Helper" }),
+    did([["status", "p", "c"]], day(4)),
+    did([["location", null, "Turku"]], { ...day(4), person: other }),
+    did([["status", null, "p"]], day(4)),
+  ]);
+  await expect
+    .poll(said)
+    .toEqual([
+      "Nora Berg (nora) cleared the location, which was Oslo Undone by nora berg (nberg)",
+      "Helper for nora berg (nberg) changed the owner from Mia Lind (left) to Nora Berg (nora)",
+    ]);
+  const row = page.getByRole("button", { name: /made 3 changes/ });
+  await expect
+    .element(row)
+    .toHaveTextContent(
+      "Nora Berg (nora) and nora berg (nberg) made 3 changes: status and location",
+    );
+  // The value of the owner has little room, and says it too.
+  await expect.element(page.getByTitle("Nora Berg (nora)")).toHaveTextContent("Nora Berg nora");
 });
 
 it("folds many changes of one save, and the whole of a long text", async () => {
@@ -213,7 +241,7 @@ it("folds many changes of one save, and the whole of a long text", async () => {
   const save = page.getByRole("button", { name: /made 3 changes/ });
   await expect
     .poll(() => save.element().textContent)
-    .toBe("Nora Berg (nora) made 3 changes: first name, status and location");
+    .toBe("Nora Berg made 3 changes: first name, status and location");
   await save.click();
   await expect.element(page.getByText("changed the first name from Ada to Eva")).toBeVisible();
 });
@@ -235,8 +263,8 @@ it("folds three changes of a day, and two of one run", async () => {
   await expect
     .poll(() => row.elements().map((one) => one.textContent))
     .toEqual([
-      "Nora Berg (nora) made 3 changes: status, location and owner",
-      "Helper for Nora Berg (nora) made 2 changes: status and location",
+      "Nora Berg made 3 changes: status, location and owner",
+      "Helper for Nora Berg made 2 changes: status and location",
     ]);
   expect(said()).toHaveLength(2);
   await row.first().click();
@@ -261,10 +289,10 @@ it("tells of a run and of everything without a record", async () => {
   await expect
     .poll(p.says)
     .toEqual([
-      "Nora Berg (nora) added Ada Holm and Berg & Co",
-      "Helper for Nora Berg (nora) changed Ada Holm, Berg & Co and 38 more",
-      "Nora Berg (nora) took back a change of Ada Holm",
-      "Nora Berg (nora) took back a change, but everything stayed as it was",
+      "Nora Berg added Ada Holm and Berg & Co",
+      "Helper for Nora Berg changed Ada Holm, Berg & Co and 38 more",
+      "Nora Berg took back a change of Ada Holm",
+      "Nora Berg took back a change, but everything stayed as it was",
       "Snowblocks erased a contact for good",
     ]);
 });
@@ -278,7 +306,7 @@ it("says in the menu of a line who changed it last", async () => {
     ]),
   ]);
   await page.getByRole("button", { name: "More about email" }).click();
-  await expect.element(page.getByText(/^Emptied by Nora Berg \(nora\)/)).toBeVisible();
+  await expect.element(page.getByText(/^Emptied by Nora Berg/)).toBeVisible();
   expect(p.asked.at(-1)).toEqual({
     ...{ kind: "contact", id: "ada", fields: ["emails", "main_email"] },
   });
@@ -300,8 +328,8 @@ it("offers to undo what counts, and says what stayed when it was taken back", as
   await expect
     .poll(() => p.says().slice(2, 4))
     .toEqual([
-      "Nora Berg (nora) changed the status from Prospect to Customer Undone, but everything stayed as it was",
-      "Nora Berg (nora) changed the status from Prospect to Customer Undone, but some of it stayed as it was",
+      "Nora Berg changed the status from Prospect to Customer Undone, but everything stayed as it was",
+      "Nora Berg changed the status from Prospect to Customer Undone, but some of it stayed as it was",
     ]);
   const undo = page.getByRole("button", { name: /^Undo/ });
   await expect

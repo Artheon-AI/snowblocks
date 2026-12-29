@@ -1,7 +1,7 @@
 import { ExternalLink } from "lucide-react";
 
 import { OutsideLink } from "@/components/outside";
-import { called, PersonPicture } from "@/components/person";
+import { PersonName, PersonPicture } from "@/components/person";
 import { bareAddress, callTo, mailTo } from "@/lib/links";
 import { dayFor, dayLabel, isDay, wholeDay } from "@/lib/days";
 import { cn } from "@/lib/utils";
@@ -9,7 +9,7 @@ import type { RecordKind } from "@/lib/place";
 import type { FieldType, Option } from "@/sync/records/types";
 import { NameOf, RecordLink } from "./record-link";
 import { RecordMark } from "./record-mark";
-import { personIn, shortName, useSource, wordsOf } from "./source";
+import { personIn, useSource, wordsOf } from "./source";
 
 export const Dot = ({ option }: { option: Option }) => (
   <span
@@ -76,12 +76,9 @@ export function Value({
     const found = personIn(source, text);
     return (
       found && (
-        <span
-          title={called(found.person)}
-          className="inline-flex max-w-full min-w-0 items-center gap-1.5"
-        >
+        <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
           <PersonPicture person={found.person} className="size-5 text-[0.625rem]" />
-          <bdi className="truncate">{shortName(source, found.person)}</bdi>
+          <PersonName isShort person={found.person} people={source.people} />
           {found.left && <span className="shrink-0 text-text-2">left</span>}
         </span>
       )

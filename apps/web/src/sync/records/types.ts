@@ -11,6 +11,8 @@ export type Known = Map<string, string>;
 export type EditField = Schemas["EditField"];
 export type News = Schemas["RecordNews"];
 export type Change = Schemas["HistoryEntry"];
+/** Whoever did something. An agent did it for a person, and the server by itself has nobody. */
+export type By = Pick<Change, "person" | "agent">;
 export type History = Schemas["RecordHistory"];
 /** A revision, and the mark that it has in its history. Another history has another mark there. */
 export type RecordPoint = { revision: number; mark: string };
@@ -23,6 +25,7 @@ export type FieldType = Schemas["FieldType"];
 /** What a link says about both ends, such as a job title at a company. */
 export type FieldPart = Schemas["FieldPart"];
 export type Option = Schemas["FieldOption"];
+export type Person = Schemas["Person"];
 /** Somebody whom a record names, also after they left. */
 export type RecordPerson = Schemas["RecordPerson"];
 

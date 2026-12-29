@@ -167,9 +167,14 @@ const undoneBy = ({ id, in_force }: Change, all: Change[]) =>
 
 /** Several changes as one line, such as "made 4 changes: owner, status and 2 more", which opens. */
 function Run({ entries, about, all }: { entries: Edited[]; about: About; all: Change[] }) {
-  const { records } = useSource();
+  const { records, people } = useSource();
   const [open, setOpen] = useState(false);
-  const who = [...new Set(entries.map(whoIs))];
+  // Two people with the same name are two.
+  const who = [
+    ...new Map(
+      entries.map((one) => [JSON.stringify([one.person?.username, one.agent]), whoIs(people, one)]),
+    ).values(),
+  ];
   const names = [
     ...new Set(
       entries.flatMap((entry) => {
@@ -251,7 +256,7 @@ function Entry({
   /** The entry that took this one back. */
   by: Change | undefined;
 }) {
-  const { records, canEdit } = useSource();
+  const { records, canEdit, people } = useSource();
   // Nobody brings back who was erased, then or since.
   const only = entry.entry === "change" ? entry.record_id : "";
   const isMissing = useOf(records, only, () => !!only && records.isMissing(only));
@@ -267,7 +272,7 @@ function Entry({
   const isStill = useIsStill(entry, !!about.kind);
   const canUndo =
     canEdit && !run && !isOwn && entry.in_force && entry.count > 0 && !isErased && isStill;
-  const left = run ? leftOfRun(run) : leftOf(entry, by);
+  const left = run ? leftOfRun(run) : leftOf(entry, by && whoIs(people, by));
   const undo = canUndo && <Undo entry={entry} />;
   return (
     <div className={cn("flex min-w-0 flex-1 flex-col gap-1", left.gone && "[&_p_*]:text-text-2")}>
@@ -310,10 +315,10 @@ function useIsStill(entry: Change, isAtRecord: boolean) {
 }
 /** Whether nothing is left of it, and what a sentence about it ends with. */
 type Left = { gone: boolean; end: string };
-const leftOf = ({ in_force, stayed }: Change, by: Change | undefined): Left => ({
+const leftOf = ({ in_force, stayed }: Change, by: string | undefined): Left => ({
   gone: !in_force && !stayed,
   end:
-    (in_force ? "" : ` Undone${by ? ` by ${whoIs(by)}` : ""}`) +
+    (in_force ? "" : ` Undone${by ? ` by ${by}` : ""}`) +
     (stayed === "all"
       ? ", but everything stayed as it was"
       : stayed

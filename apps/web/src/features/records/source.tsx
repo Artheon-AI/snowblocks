@@ -1,6 +1,6 @@
-import { createContext, use, useMemo, type ReactNode } from "react";
+import { createContext, use, useMemo, useSyncExternalStore, type ReactNode } from "react";
 
-import type { Person, Pictured } from "@/components/person";
+import { calledAmong, type People, type Person, type Pictured } from "@/components/person";
 import { useTeam } from "@/features/team/queries";
 import type { Member, TeamProps } from "@/features/team/types";
 import type { RecordKind } from "@/lib/place";
@@ -37,11 +37,15 @@ type Source = {
   zone: string;
   /** The members by their account. Nothing until they are known. */
   members: Map<string, Member> | undefined;
+  /** The members and whoever else a record or its history named, to tell them apart. */
+  people: People;
   /** Open the page of a record, of a change or of a run. The page with all changes has no ID. */
   open: (kind: RecordKind | "changes", id: string, how?: Opening) => void;
   /** Show a record beside the page, or on a phone in a sheet over it. */
   beside: (kind: RecordKind, id: string, how?: OpeningBeside) => void;
 };
+const nobody: People = new Map();
+const notYet = () => () => {};
 const RecordsSource = createContext<Source | null>(null);
 
 /** Everything that shows or edits records is inside of one. */
@@ -50,7 +54,7 @@ export function RecordsProvider({
   kinds,
   canEdit,
   canErase = false,
-  people,
+  people: team,
   open,
   beside,
   children,
@@ -63,16 +67,25 @@ export function RecordsProvider({
     people: TeamProps;
     children: ReactNode;
   }) {
-  const all = useTeam(people).data;
+  const all = useTeam(team).data;
   const members = useMemo(
     () => (all ? new Map(all.map((member) => [member.account_id, member])) : undefined),
     [all],
   );
-  const me = people.actor.account_id;
-  const zone = people.workspace.time_zone;
+  const named = useSyncExternalStore(
+    records?.watchNamed ?? notYet,
+    () => records?.named() ?? nobody,
+  );
+  const people = useMemo(
+    () => new Map([...named, ...(all ?? []).map((member) => [member.username, member] as const)]),
+    [named, all],
+  );
+  const me = team.actor.account_id;
+  const zone = team.workspace.time_zone;
   const source = useMemo(
-    () => (records ? { records, canEdit, canErase, me, zone, members, open, beside } : null),
-    [records, canEdit, canErase, me, zone, members, open, beside],
+    () =>
+      records ? { records, canEdit, canErase, me, zone, members, people, open, beside } : null,
+    [records, canEdit, canErase, me, zone, members, people, open, beside],
   );
   return (
     <KindLooks value={kinds}>
@@ -103,15 +116,6 @@ export function personIn(
   return named && { person: named satisfies Person, left: named.left };
 }
 
-/** What a member is called where there is little room: the first name, unless two have the same. */
-export function shortName({ members }: Pick<Source, "members">, person: Person) {
-  const first = (name: string) => name.trim().split(/\s+/)[0]!;
-  const same = [...(members?.values() ?? [])].filter(
-    ({ name }) => first(name).toLowerCase() === first(person.name).toLowerCase(),
-  );
-  return same.length > 1 ? person.name : first(person.name);
-}
-
 /** Whether a value leads to a record in the trash, or to one that was erased. Nobody shows it. */
 export const isTrashed = (records: RecordsOfPage, { type }: FieldType, text: string) =>
   type === "link" && (!!records.get(text)?.trashed_at || records.isMissing(text));
@@ -136,7 +140,9 @@ export function wordsOf(source: Source, is: FieldType, text: string): string {
       return is.options.find(({ id }) => id === text)?.name ?? "";
     case "person": {
       const found = personIn(source, text);
-      return found ? `${found.person.name}${found.left ? " (left)" : ""}` : "";
+      return found
+        ? `${calledAmong(source.people, found.person)}${found.left ? " (left)" : ""}`
+        : "";
     }
     case "link": {
       const record = source.records.get(text);

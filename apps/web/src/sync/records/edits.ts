@@ -3,6 +3,7 @@ import { edited, isClash } from "./columns";
 import { newName, settled } from "./newcomers";
 import type { Store } from "./store";
 import type {
+  By,
   Change,
   Column,
   EditField,
@@ -51,7 +52,7 @@ export type Cell = {
   /** The record that has the value already. */
   has?: string | undefined;
   /** Who changed it meanwhile, once that is known. */
-  who?: string | undefined;
+  by?: By | undefined;
 };
 
 const keyOf = ({ id, column }: At) => `${id} ${column}`;
@@ -85,7 +86,7 @@ export function createEdits({
   let edits: Edit[] = [];
   let answered: Answered[] = [];
   /** Who made a record another one in a cell, by the version that they made. */
-  const authors = new Map<string, string | undefined>();
+  const authors = new Map<string, By | undefined>();
   /** The last answer for each cell of a record, so that one that says the same is the same. */
   const cells = new Map<string, Map<string, Cell>>();
 
@@ -273,7 +274,7 @@ export function createEdits({
     if (clash?.length) void findAuthor(at, clash);
     const conflict = !!clash?.length && {
       state: "conflict" as const,
-      who: authors.get(byVersion(at)),
+      by: authors.get(byVersion(at)),
     };
     if (draft && isTyped(draft))
       return {
@@ -350,7 +351,7 @@ export function createEdits({
     cell: (at: At): Cell => {
       const own = cells.get(at.id) ?? new Map<string, Cell>();
       const [next, last] = [look(at), own.get(at.column)];
-      const names = ["text", "saved", "state", "problem", "has", "who"] as const;
+      const names = ["text", "saved", "state", "problem", "has", "by"] as const;
       if (last && names.every((name) => last[name] === next[name])) return last;
       cells.set(at.id, own.set(at.column, next));
       return next;
@@ -502,12 +503,11 @@ export function createEdits({
 }
 export type Edits = ReturnType<typeof createEdits>;
 
-/** Who changed one of these fields last. An agent is named with the person it works for. */
+/** Who changed one of these fields last. */
 function authorOf(history: Change[], fields: string[]) {
   const last = history.find(
     (entry) => entry.entry === "change" && entry.fields.some(({ field }) => fields.includes(field)),
   );
   // Nobody for what the server did by itself.
-  const person = last?.person?.name;
-  return person && last.agent ? `${last.agent} for ${person}` : person;
+  return last?.person ? last : undefined;
 }

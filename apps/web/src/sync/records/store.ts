@@ -1,4 +1,4 @@
-import type { News, RecordData, RecordPerson, RecordPoint, Records, Relied } from "./types";
+import type { News, Person, RecordData, RecordPerson, RecordPoint, Records, Relied } from "./types";
 
 type Held = {
   /** Missing once a read left it out. */
@@ -25,6 +25,7 @@ export function createStore({
   links,
   first,
   changed,
+  met,
 }: {
   read: (ids: string[]) => Promise<Records | undefined>;
   /** The records that this one links to. */
@@ -33,10 +34,14 @@ export function createStore({
   first: () => void;
   /** Another record is there now, or none, or it was read again and is the same. */
   changed: (id: string) => void;
+  /** Somebody else is among `named`, or is called something else. */
+  met: () => void;
 }) {
   let held = new Map<string, Held>();
   /** Everybody whom an answer named, by their account. The last one knows their name best. */
   let people = new Map<string, RecordPerson>();
+  /** The same people and whoever the history names, by their username. */
+  let named: ReadonlyMap<string, Person> = new Map();
   /** The revision with which the server last named a record, or a kind with many changes. */
   let heard = new Map<string, number>();
   let many = new Map<string, number>();
@@ -77,14 +82,26 @@ export function createStore({
       seen = [...seen, { revision, mark }].slice(-POINTS);
   }
 
+  /** An answer named these people. */
+  function meet(all: Person[]) {
+    const news = all.filter(({ username, name }) => named.get(username)?.name !== name);
+    if (!news.length) return;
+    named = new Map([...named, ...news.map((person) => [person.username, person] as const)]);
+    met();
+  }
+
   /**
    * The only place where a record comes in. Answers can arrive in another order than they were
    * made in. Of two versions the higher one counts. Without a record there is no version, and what
    * a record links to can be erased without another one, so then the later revision counts.
    */
-  function take({ revision, mark, records, linked, people: named }: Records, asked: string[] = []) {
+  function take(
+    { revision, mark, records, linked, people: somebody }: Records,
+    asked: string[] = [],
+  ) {
     rely({ revision, mark });
-    for (const person of named) people.set(person.account_id, person);
+    for (const person of somebody) people.set(person.account_id, person);
+    meet(somebody);
     const found = new Map([...linked, ...records].map((record) => [record.id, record]));
     const erased = new Set<string>();
     for (const id of new Set([...asked, ...found.keys()])) {
@@ -152,6 +169,8 @@ export function createStore({
   return {
     get: (id: string) => held.get(id)?.record,
     person: (account: string) => people.get(account),
+    meet,
+    named: () => named,
     /** Whether the server said that there is no such record. */
     isGone: (id: string) => held.has(id) && !held.get(id)!.record,
     /** Whether what is known of it is all that the server told of. */
@@ -199,7 +218,8 @@ export function createStore({
       history++;
       const ids = [...held.keys()];
       [held, heard, many, people] = [new Map(), new Map(), new Map(), new Map()];
-      [again, loading] = [new Set(), new Set()];
+      [again, loading, named] = [new Set(), new Set(), new Map()];
+      met();
       ids.forEach(changed);
       load();
       return true;

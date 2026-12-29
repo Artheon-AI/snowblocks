@@ -1,23 +1,25 @@
 import { Bot } from "lucide-react";
 
-import { called, PersonPicture } from "@/components/person";
+import { calledAmong, PersonPicture, type People } from "@/components/person";
 import { cn } from "@/lib/utils";
-import type { Change } from "@/sync/records/types";
+import type { By } from "@/sync/records/types";
 import { useSource } from "./source";
 
-/** Whoever did something. An agent did it for a person, and the server by itself has nobody. */
-type By = Pick<Change, "person" | "agent">;
-
-/** The same in plain words. */
-export const whoIs = ({ person, agent }: By) =>
-  !person ? "Snowblocks" : agent ? `${agent} for ${called(person)}` : called(person);
+/** The same in plain words, for people who know these. */
+export function whoIs(people: People, { person, agent }: By) {
+  if (!person) return "Snowblocks";
+  const name = calledAmong(people, person);
+  return agent ? `${agent} for ${name}` : name;
+}
 /** An agent is named with the person it works for, and the server by itself has nobody. */
 export function Who({ entry: { person, agent } }: { entry: By }) {
+  const { people } = useSource();
   if (!person) return <b className="font-medium text-foreground">Snowblocks</b>;
-  if (!agent) return <b className="font-medium text-foreground">{called(person)}</b>;
+  const name = calledAmong(people, person);
+  if (!agent) return <b className="font-medium text-foreground">{name}</b>;
   return (
     <>
-      <b className="font-medium text-foreground">{agent}</b> for {called(person)}
+      <b className="font-medium text-foreground">{agent}</b> for {name}
     </>
   );
 }

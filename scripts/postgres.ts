@@ -64,6 +64,8 @@ function postgresBin(data: string) {
 const env = Object.fromEntries(
   Object.entries(process.env).filter(([key]) => !key.startsWith("PG")),
 );
+// On a Mac PostgreSQL does not start without a locale, and a background service has none.
+if (!env.LC_ALL && !env.LC_CTYPE && !env.LANG) env.LC_ALL = "C";
 
 /** Names the process a disposable cluster belongs to. A folder without it is never removed. */
 const ownerFile = "disposable-owner";

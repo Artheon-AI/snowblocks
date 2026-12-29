@@ -67,7 +67,8 @@ const status: FieldType = {
 };
 const company: FieldType = { type: "link", kind: "company" };
 const people = [
-  { id: "nora", name: "Nora Berg" },
+  { id: "nora", name: "Nora Berg", called: "Nora Berg (nora)" },
+  { id: "other", name: "Nora Berg", called: "Nora Berg (nberg)" },
   { id: "mia", name: "Mia Lind" },
 ];
 const paste = (is: FieldType, words: string, own = "") =>
@@ -82,6 +83,10 @@ test("what was copied here keeps its ID, and anything else goes by its name", ()
     problem: "Several are called “Customer”. Choose one.",
   });
   expect(paste({ type: "person" }, "mia lind")).toEqual({ text: "mia" });
+  expect(paste({ type: "person" }, "Nora Berg")).toEqual({
+    problem: "Several are called “Nora Berg”. Choose one.",
+  });
+  expect(paste({ type: "person" }, "Nora Berg (nberg)")).toEqual({ text: "other" });
   expect(paste(company, "Berg", own(company, "one"))).toEqual({ text: "one" });
   expect(paste(company, "Berg")).toEqual({ find: "Berg" });
   // The ID of a company is no contact, and no text.

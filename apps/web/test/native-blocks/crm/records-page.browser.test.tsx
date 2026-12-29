@@ -310,7 +310,9 @@ it("says that the rows are old when it could not read them again", async () => {
   p.now.isOffline = true;
   void p.records.list({ kind: "contact" }).renew();
   await expect.element(page.getByText(/^Could not update this list/)).toBeVisible();
-  p.now.isOffline = false;
+  // Not before the click, since the list also tries by itself and then takes the button away.
+  const answer = () => (p.now.isOffline = false);
+  document.addEventListener("click", answer, { capture: true, once: true });
   await page.getByRole("button", { name: "Retry" }).click();
   await expect.element(page.getByText(/^Could not update this list/)).not.toBeInTheDocument();
 });

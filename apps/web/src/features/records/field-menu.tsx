@@ -216,7 +216,7 @@ function Origin({ at, isEmpty }: { at: At; isEmpty: boolean }) {
     <>
       <Face entry={by} />
       <p className="min-w-0 flex-1 text-pretty wrap-anywhere">
-        {how} {whoIs(by)}
+        {how} {whoIs(source.people, by)}
         <time dateTime={when} title={fullDate(when)} className="block text-xs text-text-3">
           {agoOf(when)}
         </time>
@@ -277,7 +277,7 @@ function Before({
                 {wordsOf(source, one.is, one.text)}
               </span>
               <span className="block truncate text-xs text-text-3">
-                Until {agoOf(one.entry.at).toLowerCase()}, {whoIs(one.entry)}
+                Until {agoOf(one.entry.at).toLowerCase()}, {whoIs(source.people, one.entry)}
               </span>
             </span>
             {restore && (

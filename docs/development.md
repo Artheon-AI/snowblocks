@@ -71,7 +71,7 @@ just test-all          # once, when the change is complete
 ```
 
 - **`just check`** takes half a minute to a minute once everything is built. It always runs format, lints, types, the checks of SQL and of the API, Rust tests, database tests, web tests and the sign-in journeys. Name the journeys of your change. A name also matches all that begin with it. An unknown one gets you the list. Unused code is only a warning here.
-- **`just test-all`** runs all journeys as well, and refuses code that nothing uses. Name suites or journeys to run only those, with what they need built first.
+- **`just test-all`** runs all journeys as well, and refuses code that nothing uses. Name suites or journeys to run only those, with what they need built first. On Linux and on a Mac with less than 24 GB of memory it does less at once.
 - **By name only** run the suites for the desktop app, the long sync test (`converge-browser`), the launcher, releases and setup. Both commands say when your change needs one, but do not start it.
 
 One run at a time uses a checkout, and another one waits. A run goes on after a failure and reports all of them, each with its log and the command that repeats only that, such as `just journey rename`. While you edit, `cargo nextest run -p PACKAGE NAME` and `bun run --cwd apps/web test FILE` are faster still.

@@ -9,7 +9,7 @@ import {
   type KeyboardEvent,
 } from "react";
 
-import { called, PersonPicture } from "@/components/person";
+import { calledAmong, PersonPicture } from "@/components/person";
 import {
   ComboboxList,
   ComboboxRoot,
@@ -74,7 +74,7 @@ function useOffer(
   now?: string,
 ): Offer {
   const source = useSource();
-  const { records, members } = source;
+  const { records, members, people } = source;
   const kind = is.type === "link" ? is.kind : undefined;
   const [answer, setAnswer] = useState<{
     text: string;
@@ -107,7 +107,7 @@ function useOffer(
     if (is.type === "person") {
       if (!members) return { items: [], status: "Loading the members…" };
       const items = [...members.values()].map((member) => ({
-        ...{ value: member.account_id, label: called(member) },
+        ...{ value: member.account_id, label: calledAmong(people, member) },
         mark: <PersonPicture person={member} className="size-5 text-[0.625rem]" />,
       }));
       return { items: items.toSorted((a, b) => a.label.localeCompare(b.label, "en")) };
@@ -132,7 +132,7 @@ function useOffer(
     if (!isLast && now !== undefined && is.type === "link" && is.adds)
       items.push(...newOne(kind!, text, [...found.found.map(({ name }) => name), chosen ?? ""]));
     return { items, status: found.isAll ? undefined : "Type to find another one." };
-  }, [source, is, kind, members, answer, taken, text, now]);
+  }, [source, is, kind, members, people, answer, taken, text, now]);
 }
 /** What tells one record from another one with the same name, such as where a contact works. */
 function noteOf(source: Parameters<typeof wordsOf>[0], kind: string, id: string) {

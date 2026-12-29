@@ -93,9 +93,8 @@ pub(crate) async fn save(
     {
         return Ok(earlier);
     }
-    if options::are_set(&asked) {
-        options::hold(&mut write, actor.workspace, false).await?;
-    }
+    let sets = options::Sets::of(kinds, &asked);
+    options::hold(&mut write, actor.workspace, &sets).await?;
     let shape = Shape::read(write.db(), kinds, actor.workspace).await?;
     let new = newcomers(&mut write, kinds, &shape, &actor, &input.records).await?;
     let named = match &new {

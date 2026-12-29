@@ -234,7 +234,12 @@ async fn take_back(
     one_at_a_time(&mut write, actor.workspace, undoes.revision).await?;
     let changed = options::changed_by(&mut write, actor.workspace, undoes.revision).await?;
     let has_options = !changed.is_empty();
-    options::hold(&mut write, actor.workspace, has_options).await?;
+    if has_options {
+        options::alone(&mut write, actor.workspace).await?;
+    } else {
+        // A record whose stage was removed goes back to another one, and nobody knows it yet.
+        options::hold(&mut write, actor.workspace, &options::Sets::Any).await?;
+    }
     let mut back = replaced_by(&mut write, kinds, actor.workspace, undoes.revision).await?;
     let mut returned = options::Returned::default();
     if has_options {

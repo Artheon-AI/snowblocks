@@ -6,9 +6,9 @@ use serde_json::Value;
 use sqlx::types::Json;
 use uuid::Uuid;
 
+use super::super::Stays;
 use super::super::undo::Back;
-use super::super::{Replaced, Stays};
-use super::{between, having, list_of, moves, offered, options, put, remembered, told};
+use super::{between, go, having, list_of, moves, offered, options, put, remembered, told};
 use crate::platform::{Failure, Write};
 use crate::records::field::Choice;
 use crate::records::kind::Kinds;
@@ -61,6 +61,12 @@ pub(in crate::records::save) async fn give_back(
     changed: &[ChangedOption],
 ) -> Result<Returned, Failure> {
     let mut returned = Returned::default();
+    let goes = |was: &&ChangedOption| {
+        let mut fields = was.fields.iter();
+        fields.any(|one| one.field == REMOVED && one.before.is_some())
+    };
+    let going = changed.iter().filter(goes).map(|was| was.id);
+    go(write, workspace, going.collect()).await?;
     for was in changed {
         let Some(list) = list_of(kinds, &was.list) else {
             continue;
@@ -70,8 +76,7 @@ pub(in crate::records::save) async fn give_back(
             continue;
         };
         let (rest, _) = others(&all, Some(was.id));
-        let goes = |one: &&Replaced| one.field == REMOVED && one.before.is_some();
-        if was.fields.iter().any(|one| goes(&one)) && !before.option.removed {
+        if goes(&was) && !before.option.removed {
             let to = was.to.as_ref().and_then(|to| offered(&all, to.id).ok());
             match away(write, kinds, workspace, list, (&rest, &before.option), to).await? {
                 Ok(moves) => returned.moves.extend(moves),

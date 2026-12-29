@@ -2,12 +2,12 @@
 //! many there are: they are read, decided, written and remembered like in every other save, so what
 //! holds for one of them that somebody moves by hand holds here too.
 //!
-//! A save that sets an option and one that changes one wait for each other, before any record is
+//! A save that sets an option and one that removes it wait for each other, before any record is
 //! locked. So no record gets an option that is gone, and whoever comes second hears that it was
-//! removed.
+//! removed. A save that sets another one goes on meanwhile, because a removal can take a second.
 mod back;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde_json::{Map, Value, json};
 use sqlx::types::Json;
@@ -24,8 +24,8 @@ use super::store::store;
 use super::undo::Back;
 use super::{Actor, Asked, Beside, Done, Found, Given, Yields, record};
 use crate::platform::{Database, Failure, Role, Write, digest, id, valid_operation};
-use crate::records::field::{Choice, Description, Part, Type, find as described};
-use crate::records::kind::{Kind, Kinds};
+use crate::records::field::{Choice, Description, Start, Type, find as described};
+use crate::records::kind::{Kind, Kinds, Loaded, find};
 use crate::records::options::{
     ChangeOption, ChangedOption, List, OptionChanged, OptionDid, OptionSays, OtherOption, Placed,
     difference, granted, others, stands,
@@ -35,36 +35,108 @@ use crate::records::shape::Shape;
 /// What a record that stayed is called in `record_undo_kept` if it is an option.
 pub(super) const KEPT: &str = "option";
 
-/// Whether any of these can say an option afterwards that it does not say now.
-pub(super) fn are_set(asked: &[Asked<'_>]) -> bool {
-    asked.iter().any(|one| match one.given {
-        Given::Add(_) => true,
-        Given::Change(edits, _) => edits.iter().any(|edit| {
-            // One that is not here can be a choice of the team.
-            described(one.kind.fields(), &edit.field).is_none_or(|of| match &of.is {
-                Type::Choice { .. } => true,
-                // It can also add a record, which begins with some options.
-                Type::Link(link) => link.adds.is_some() || of.parts().iter().any(is_choice),
-                _ => false,
-            })
-        }),
+/// The options that a save gives to records, of the lists that a team can change.
+pub(super) enum Sets {
+    /// These, which is nothing for most saves.
+    These(BTreeSet<Uuid>),
+    /// The rules of a kind choose one, such as the first stage for a new deal.
+    Any,
+}
+
+impl Sets {
+    pub(super) fn of(kinds: Kinds, asked: &[Asked<'_>]) -> Self {
+        let mut these = BTreeSet::new();
+        for one in asked {
+            let all = one.kind.fields();
+            let fits = match one.given {
+                Given::Add(given) => all.iter().all(|of| match given.get(&*of.key) {
+                    Some(value) => names(kinds, of, Some(value), &mut these),
+                    None => !matches!(of.starts, Start::First) || !can_change(kinds, &of.is),
+                }),
+                Given::Change(edits, _) => edits.iter().all(|edit| {
+                    let of = described(all, &edit.field);
+                    of.is_none_or(|of| names(kinds, of, edit.want.as_ref(), &mut these))
+                }),
+            };
+            if !fits {
+                return Self::Any;
+            }
+        }
+        Self::These(these)
+    }
+}
+
+/// Collect the options that this value says. False if somebody else chooses one because of it.
+fn names(
+    kinds: Kinds,
+    of: &Description,
+    value: Option<&Value>,
+    these: &mut BTreeSet<Uuid>,
+) -> bool {
+    if can_change(kinds, &of.is) {
+        // Whoever empties the stage of a lost deal opens it again.
+        let Some(value) = value.filter(|value| !value.is_null()) else {
+            return false;
+        };
+        these.extend(value.as_str().and_then(id));
+    }
+    let Some(link) = of.link() else { return true };
+    let several = value.and_then(Value::as_array).map(Vec::as_slice);
+    let one = value.map_or(&[][..], std::slice::from_ref);
+    several.unwrap_or(one).iter().all(|value| {
+        let parts = link.parts.iter();
+        let parts = parts.filter(|part| can_change(kinds, &part.is.is));
+        these.extend(parts.filter_map(|part| id(value[part.key()].as_str()?)));
+        // It adds another record, which can begin with an option.
+        value["new"].is_null() || find(kinds, link.kind).is_none_or(|kind| kind.lists().is_empty())
     })
 }
 
-fn is_choice(part: &Part) -> bool {
-    matches!(part.is.is, Type::Choice { .. })
+/// Whether a team can change the options of this field.
+fn can_change(kinds: Kinds, is: &Type) -> bool {
+    matches!(is, Type::Choice { list, .. } if list_of(kinds, list).is_some())
 }
 
-/// Wait for whoever changes an option, or with `alone` also for everybody who sets one.
-pub(super) async fn hold(write: &mut Write, workspace: Uuid, alone: bool) -> Result<(), Failure> {
+/// Wait for whoever removes one of these options, and keep it until this save is over.
+pub(super) async fn hold(write: &mut Write, workspace: Uuid, sets: &Sets) -> Result<(), Failure> {
+    let these = match sets {
+        Sets::Any => vec![format!("{workspace}/options")],
+        Sets::These(these) => these.iter().map(|id| key(workspace, *id)).collect(),
+    };
+    if !these.is_empty() {
+        sqlx::query!(
+            "SELECT pg_advisory_xact_lock_shared(hashtextextended(key, 0))::text
+            FROM unnest($1::text[]) key",
+            &these,
+        )
+        .fetch_all(write.db())
+        .await?;
+    }
+    Ok(())
+}
+
+/// Wait for whoever else changes options, and for the saves that leave the choice to us.
+pub(super) async fn alone(write: &mut Write, workspace: Uuid) -> Result<(), Failure> {
+    take(write, vec![format!("{workspace}/options")]).await
+}
+
+/// Wait for whoever gives one of these to a record. Nobody does until this change is over, so whoever
+/// looks now for the records that have them finds all. Only for whoever is `alone`.
+async fn go(write: &mut Write, workspace: Uuid, options: BTreeSet<Uuid>) -> Result<(), Failure> {
+    let options = options.into_iter().map(|id| key(workspace, id));
+    take(write, options.collect()).await
+}
+
+fn key(workspace: Uuid, option: Uuid) -> String {
+    format!("{workspace}/option/{option}")
+}
+
+async fn take(write: &mut Write, keys: Vec<String>) -> Result<(), Failure> {
     sqlx::query!(
-        "SELECT CASE WHEN $2 THEN
-                pg_advisory_xact_lock(hashtextextended($1, 0))::text
-            ELSE pg_advisory_xact_lock_shared(hashtextextended($1, 0))::text END",
-        format!("{workspace}/options"),
-        alone,
+        "SELECT pg_advisory_xact_lock(hashtextextended(key, 0))::text FROM unnest($1::text[]) key",
+        &keys,
     )
-    .fetch_one(write.db())
+    .fetch_all(write.db())
     .await?;
     Ok(())
 }
@@ -160,7 +232,7 @@ pub(crate) async fn change(
     if let Some((revision, _)) = earlier(&mut write, &actor, &operation).await? {
         return answered(&mut write, actor.workspace, revision).await;
     }
-    hold(&mut write, actor.workspace, true).await?;
+    alone(&mut write, actor.workspace).await?;
     let all = options(&mut write, actor.workspace, list.name()).await?;
     let (changed, done) = match wish {
         Wish::Add(id, says) => {
@@ -181,6 +253,7 @@ pub(crate) async fn change(
             (told, None)
         }
         Wish::Remove(id, to) => {
+            go(&mut write, actor.workspace, BTreeSet::from([id])).await?;
             let before = offered(&all, id)?;
             let (rest, at) = others(&all, Some(id));
             list.may_go(&rest, &before.option)?;
@@ -429,36 +502,43 @@ async fn having(
     Ok(all)
 }
 
-/// What gives each record that says this option another one. Nobody can give it to a record or take
-/// it away meanwhile, so what is read here still holds when the records are locked.
+/// What gives each record that says this option another one.
 pub(super) async fn moves(
     write: &mut Write,
     kinds: Kinds,
     workspace: Uuid,
     list: &str,
-    (from, to): (Uuid, Uuid),
+    both: (Uuid, Uuid),
 ) -> Result<Vec<Back>, Failure> {
     let mut all = Vec::new();
-    for (kind, ids) in having(write, kinds, workspace, list, from).await? {
-        for record in kind.load(write.db(), workspace, &ids).await? {
-            let edits = record.fields.iter().filter_map(|(field, value)| {
-                let of = described(kind.fields(), &field.name).filter(|of| of.made.is_none())?;
-                let want = replaced(of, value, list, (from, to))?;
-                Some(EditField {
-                    field: field.name.to_string(),
-                    saw: Some(value.clone()),
-                    want: Some(want),
-                })
-            });
-            all.push(Back {
-                kind,
-                id: record.id,
-                edits: edits.collect(),
-                moves: None,
-            });
-        }
+    for (kind, ids) in having(write, kinds, workspace, list, both.0).await? {
+        let records = kind.load(write.db(), workspace, &ids).await?;
+        all.extend(
+            records
+                .iter()
+                .filter_map(|one| moved(kind, one, list, both)),
+        );
     }
     Ok(all)
+}
+
+/// What gives this record the other option. None if it has the first one no more.
+fn moved(kind: &'static dyn Kind, record: &Loaded, list: &str, both: (Uuid, Uuid)) -> Option<Back> {
+    let edits = record.fields.iter().filter_map(|(field, value)| {
+        let of = described(kind.fields(), &field.name).filter(|of| of.made.is_none())?;
+        Some(EditField {
+            field: field.name.to_string(),
+            saw: Some(value.clone()),
+            want: Some(replaced(of, value, list, both)?),
+        })
+    });
+    let edits: Vec<_> = edits.collect();
+    (!edits.is_empty()).then_some(Back {
+        kind,
+        id: record.id,
+        edits,
+        moves: None,
+    })
 }
 
 /// This value with the other option, if it says the first one.
@@ -493,7 +573,16 @@ async fn replace(
     from: Uuid,
     to: Uuid,
 ) -> Result<Vec<Done>, Failure> {
-    let moves = moves(write, kinds, actor.workspace, list.name(), (from, to)).await?;
+    let mut moves = Vec::new();
+    let mut held = HashMap::new();
+    for (kind, ids) in having(write, kinds, actor.workspace, list.name(), from).await? {
+        // They are read only once, because there can be thousands.
+        kind.lock(write.db(), actor.workspace, &ids).await?;
+        for one in kind.load(write.db(), actor.workspace, &ids).await? {
+            moves.extend(moved(kind, &one, list.name(), (from, to)));
+            held.insert(one.id, one);
+        }
+    }
     if moves.is_empty() {
         return Ok(Vec::new());
     }
@@ -505,14 +594,8 @@ async fn replace(
     // It has the option that goes as one that was removed, and what already says that still fits.
     let shape = Shape::read(write.db(), kinds, actor.workspace).await?;
     let (mut read, problems) = read(&asked, kinds, &shape, actor)?;
-    let nobody = std::collections::BTreeSet::new();
-    let found = Found::hold(write, actor.workspace, kinds, &shape, &read, &nobody).await?;
-    // Somebody may have erased one since.
-    read.retain(|one| {
-        one.asked
-            .id
-            .is_some_and(|id| found.records.contains_key(&id))
-    });
+    let nobody = BTreeSet::new();
+    let found = Found::with(write, actor.workspace, kinds, &shape, &read, &nobody, held).await?;
     let done = fit(&mut read, &found, actor, problems).map_err(|_| Failure::Unavailable)?;
     store(write, actor.workspace, kinds, &found, &done).await?;
     arrange(write, actor.workspace, &asked, &done).await?;

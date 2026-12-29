@@ -582,7 +582,11 @@ async fn a_move_into_a_stage_that_goes_is_in_the_removal_or_hears_of_it() {
         // Both wait here, in the order in which they came.
         sqlx::query!(
             "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
-            format!("{}/options", office.business.workspace),
+            format!(
+                "{}/option/{}",
+                office.business.workspace,
+                stage("Meeting").as_str().unwrap()
+            ),
         )
         .execute(&mut *held)
         .await

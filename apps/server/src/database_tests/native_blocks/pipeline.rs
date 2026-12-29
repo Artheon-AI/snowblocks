@@ -420,7 +420,6 @@ async fn won_and_lost_begin_with_what_closed_last_and_show_three_months() {
         (&won["count"], &won["sums"]["total"]),
         (&2.into(), &"200".into())
     );
-    assert_eq!(won["ended"]["ever"], 3);
     assert_eq!(won["ended"]["month"]["count"], 1);
     assert_eq!(won["ended"]["month"]["sums"]["total"], "100");
     assert_eq!(board.stage(&all, "New")["ended"], Value::Null);

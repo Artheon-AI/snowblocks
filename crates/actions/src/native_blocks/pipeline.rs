@@ -96,7 +96,6 @@ fn stage(names: &Names<'_>, board: &Value, one: &Value) -> Value {
     } else {
         said["this_month"] = ended["month"].clone();
         said["last_91_days"] = json!({ "count": one["count"], "sums": one["sums"] });
-        said["ever"] = ended["ever"].clone();
         if means(names, &one["stage"]) == "lost" {
             let because = all(&board[LOST_BECAUSE]).iter();
             let because = because.filter(|one| one["count"] != 0).map(|one| {

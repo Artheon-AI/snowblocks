@@ -43,7 +43,7 @@ const FIELDS: &[Description] = &[
         "Expected close",
         Type::Date { ahead: true },
     )
-    .elsewhere(Elsewhere::value("day(r.expected_close)")),
+    .elsewhere(Elsewhere::day("day(r.expected_close)", "r.expected_close")),
     OWNER,
     Description::new(
         "company",

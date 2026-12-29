@@ -148,6 +148,8 @@ CREATE TABLE deals (
     autovacuum_analyze_scale_factor = 0.02);
 CREATE INDEX deals_by_name ON deals (workspace_id, name, id) INCLUDE (stage)
     WHERE trashed_at IS NULL;
+-- The columns of the board. Won and Lost show only what closed lately.
+CREATE INDEX deals_by_stage ON deals (workspace_id, stage, closed) WHERE trashed_at IS NULL;
 CREATE INDEX deals_searched ON deals USING gin (search gin_trgm_ops);
 CREATE INDEX deals_in_trash ON deals (workspace_id, trashed_at, id) WHERE trashed_at IS NOT NULL;
 CREATE INDEX deals_alike ON deals (workspace_id, alike, id);

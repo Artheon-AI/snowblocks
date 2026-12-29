@@ -49,7 +49,7 @@ const ORDER: &[Description] = &[
         "Expected close",
         Type::Date { ahead: true },
     )
-    .elsewhere(Elsewhere::value("day(r.expected_close)")),
+    .elsewhere(Elsewhere::day("day(r.expected_close)", "r.expected_close")),
     Description::new("name", "Name", Type::line(LONGEST_TEXT)),
 ];
 const BY_HAND: &str = "place";

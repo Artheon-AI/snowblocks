@@ -85,7 +85,6 @@ fn shown(answer: &Value, here: &Here) -> Text {
             if !because.is_empty() {
                 rows.push(Row::new("Because", &because).inside(true));
             }
-            rows.push(Row::new("Ever", &stage["ever"].to_string()).inside(true));
         }
         rows.extend(all(&stage["first"]).map(|deal| {
             let value = total(&deal["value"]);

@@ -101,6 +101,14 @@ impl Statement {
         })
     }
 
+    /// The value as a condition compares it, which is the `date` of a day that has one.
+    pub(super) fn compared(&mut self, field: &Description) -> Result<&mut Self, Failure> {
+        match field.date() {
+            Some(date) => Ok(self.sql(date)),
+            None => self.value(field),
+        }
+    }
+
     /// This piece, with the pattern that finds the text for each `?`.
     pub(super) fn finds(&mut self, piece: &'static str, text: &str) -> &mut Self {
         for (at, piece) in piece.split('?').enumerate() {
@@ -135,24 +143,27 @@ impl Statement {
     /// Whether a value is on the first of these days or later, and before the other one.
     pub(super) fn days(
         &mut self,
-        is: &Type,
+        has: Has,
         value: impl Fn(&mut Self) -> Result<(), Failure>,
         first: &Day,
         after: &Day,
     ) -> Result<(), Failure> {
         self.sql("(");
         value(self)?;
-        self.sql(" >= ").day(is, first).sql(" AND ");
+        self.sql(" >= ").day(has, first).sql(" AND ");
         value(self)?;
-        self.sql(" < ").day(is, after).sql(")");
+        self.sql(" < ").day(has, after).sql(")");
         Ok(())
     }
 
     /// The moment at which a day begins in the time zone of the workspace, or the day itself for a
     /// field that has days.
-    pub(super) fn day(&mut self, is: &Type, day: &Day) -> &mut Self {
-        let moment = matches!(is, Type::Moment);
-        self.sql(if moment { "((" } else { "to_char((" });
+    pub(super) fn day(&mut self, has: Has, day: &Day) -> &mut Self {
+        self.sql(match has {
+            Has::Moment => "((",
+            Has::Date => "(",
+            Has::Text => "to_char((",
+        });
         match day {
             Day::Given(day) => self.bind(day.clone()).sql("::text::date"),
             Day::Ago(days) => {
@@ -167,10 +178,30 @@ impl Statement {
                 self.sql(")::date")
             }
         };
-        if moment {
-            self.sql(")::timestamp AT TIME ZONE ").sql(ZONE).sql(")")
-        } else {
-            self.sql(")::timestamp, 'YYYY-MM-DD')")
+        match has {
+            Has::Moment => self.sql(")::timestamp AT TIME ZONE ").sql(ZONE).sql(")"),
+            Has::Date => self.sql(")"),
+            Has::Text => self.sql(")::timestamp, 'YYYY-MM-DD')"),
+        }
+    }
+}
+
+/// How a field has its time.
+#[derive(Clone, Copy)]
+pub(super) enum Has {
+    Moment,
+    /// A `date` in a column of its own.
+    Date,
+    /// A day as a text, such as one of a field that the team added.
+    Text,
+}
+
+impl Has {
+    pub(super) const fn of(field: &Description, is: &Type) -> Self {
+        match is {
+            Type::Moment => Self::Moment,
+            _ if field.date().is_some() => Self::Date,
+            _ => Self::Text,
         }
     }
 }

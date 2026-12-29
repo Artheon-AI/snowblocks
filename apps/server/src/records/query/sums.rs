@@ -7,15 +7,14 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::Query;
 use super::statement::Statement;
+use super::{Query, With};
 use crate::platform::Failure;
 use crate::records::kind::Kind;
 
 /// How a kind says what its records are worth, in the currency of the workspace. In each piece `r`
 /// is the record and `$1` the workspace.
 pub(crate) struct Worth {
-    pub(crate) joins: &'static [&'static str],
     /// Rounded to cents. Null if nobody can say it.
     pub(crate) one: &'static str,
     /// How likely that comes, in percent.
@@ -59,9 +58,9 @@ impl Query<'_> {
         let Some(worth) = self.kind.worth() else {
             return Ok(None);
         };
-        let mut all = self.found(workspace)?;
+        let mut all = self.found_with(workspace, With::Worth(&worth))?;
         all.sql("SELECT ");
-        self.add_up(&mut all, &worth);
+        add_up(&mut all);
         Ok(Some(
             all.build_query_as().persistent(false).fetch_one(db).await?,
         ))
@@ -75,37 +74,24 @@ impl Query<'_> {
         parts: Vec<Uuid>,
     ) -> Result<Vec<Share>, Failure> {
         let worth = self.kind.worth().ok_or(Failure::InvalidRequest)?;
-        let mut all = self.found(workspace)?;
+        let mut all = self.found_with(workspace, With::Worth(&worth))?;
         all.sql("SELECT g.id, count(s.part) AS count, ");
-        self.add_up(&mut all, &worth);
+        add_up(&mut all);
         all.sql(" RIGHT JOIN unnest(").bind(parts);
         all.sql(") g (id) ON g.id = s.part GROUP BY g.id");
         Ok(all.build_query_as().persistent(false).fetch_all(db).await?)
     }
+}
 
-    /// Everything of `Sums`, and as `s` the records that count.
-    fn add_up(&self, all: &mut Statement, worth: &Worth) {
-        // Each is rounded before it is added, so the parts always make up the whole.
-        all.sql(
-            "(SELECT w.currency FROM workspaces w WHERE w.id = $1) AS currency,
-                amount(coalesce(sum(s.one), 0)) AS total,
-                amount(coalesce(sum(round(s.one * s.chance / 100, 2)), 0)) AS expected,
-                count(*) FILTER (WHERE s.valued AND s.one IS NULL) AS without_rate FROM (SELECT ",
-        );
-        all.sql(worth.one).sql(" AS one, ").sql(worth.chance);
-        all.sql(" AS chance, ").sql(worth.valued);
-        if self.split.is_some() {
-            all.sql(" AS valued, f.part");
-        } else {
-            all.sql(" AS valued");
-        }
-        all.sql(" FROM found f JOIN ").sql(self.kind.table().name);
-        all.sql(" r ON r.workspace_id = $1 AND r.id = f.id");
-        for join in worth.joins {
-            all.sql(" ").sql(join);
-        }
-        all.sql(") s");
-    }
+/// Everything of `Sums`, of the records in `found` as `s`.
+fn add_up(all: &mut Statement) {
+    // Each is rounded before it is added, so the parts always make up the whole.
+    all.sql(
+        "(SELECT w.currency FROM workspaces w WHERE w.id = $1) AS currency,
+            amount(coalesce(sum(s.one), 0)) AS total,
+            amount(coalesce(sum(round(s.one * s.chance / 100, 2)), 0)) AS expected,
+            count(*) FILTER (WHERE s.valued AND s.one IS NULL) AS without_rate FROM found s",
+    );
 }
 
 /// What each of these is worth. Those of which nobody can say it are left out.
@@ -121,9 +107,6 @@ pub(in crate::records) async fn each(
     let mut all = Statement::new(workspace);
     all.sql("SELECT r.id::text, amount(").sql(worth.one);
     all.sql(") FROM ").sql(kind.table().name).sql(" r");
-    for join in worth.joins {
-        all.sql(" ").sql(join);
-    }
     all.sql(" WHERE r.workspace_id = $1 AND r.id = ANY(")
         .bind(ids);
     all.sql(") AND (").sql(worth.one).sql(") IS NOT NULL");

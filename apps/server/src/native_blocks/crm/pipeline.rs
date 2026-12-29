@@ -109,8 +109,6 @@ struct Stage {
 struct Ended {
     /// Those that closed this month.
     month: Month,
-    /// How many there are altogether, whenever they closed.
-    ever: i64,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -180,7 +178,7 @@ fn open(conditions: &[Condition], sort: &[Sort], stages: &[Uuid]) -> Of {
 
 /// Those that ended in one of these ways, and `when`. A view of what is still open leaves out Won and
 /// Lost, and these two columns are there to show them. So that condition does not count here.
-fn ended(conditions: &[Condition], sort: &[Sort], stages: &[Uuid], when: Option<Condition>) -> Of {
+fn ended(conditions: &[Condition], sort: &[Sort], stages: &[Uuid], when: Condition) -> Of {
     let conditions = conditions.iter();
     let conditions = conditions.filter(|one| !one.leaves_out(BOARD.field));
     let mut by = vec![Sort::new("closed", true)];
@@ -191,12 +189,12 @@ fn ended(conditions: &[Condition], sort: &[Sort], stages: &[Uuid], when: Option<
     Of {
         conditions: conditions.cloned().collect(),
         sort: by,
-        also: [is(BOARD.field, stages)].into_iter().chain(when).collect(),
+        also: vec![is(BOARD.field, stages), when],
     }
 }
 
-fn recent() -> Option<Condition> {
-    Some(Condition::new("closed", Operator::InLast, RECENT))
+fn recent() -> Condition {
+    Condition::new("closed", Operator::InLast, RECENT)
 }
 
 pub(super) async fn read(
@@ -225,12 +223,8 @@ pub(super) async fn read(
     );
     heads.extend(board.heads(of.cards(search), FIRST).await?);
     let month = Condition::new("closed", Operator::During, "this month");
-    let of = ended(conditions, sort, &over, Some(month));
-    let mut months = board
-        .parts(of.cards(search), BOARD.field, over.clone())
-        .await?;
-    let of = ended(conditions, sort, &over, None);
-    let ever = board.parts(of.cards(search), BOARD.field, over).await?;
+    let of = ended(conditions, sort, &over, month);
+    let mut months = board.parts(of.cards(search), BOARD.field, over).await?;
     let lost = stages
         .iter()
         .find(|one| one.means.as_deref() == Some("lost"));
@@ -254,7 +248,6 @@ pub(super) async fn read(
                 count: month.count,
                 sums: month.sums,
             },
-            ever: ever.get(&stage.id).map_or(0, |part| part.count),
         });
         let (first, next) = heads
             .remove(&stage.id)

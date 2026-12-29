@@ -51,6 +51,7 @@ fn cast(field: &Description, is: &Type) -> &'static str {
         | Type::Person
         | Type::Link(_)
         | Type::MainOf(_) => "::text COLLATE neutral",
+        Type::Date { .. } if field.date().is_some() => "::date",
         Type::Email | Type::Phone | Type::Domain | Type::Date { .. } => "::text COLLATE \"C\"",
         Type::Count => "::bigint",
         Type::Number if matches!(field.stored, Stored::Own) => "::jsonb",

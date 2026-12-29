@@ -65,7 +65,8 @@ pub(crate) struct Elsewhere {
     pub(crate) joins: &'static [&'static str],
     /// Its value, or of several the one that counts first. Null if there is none.
     pub(crate) value: &'static str,
-    /// What a list sorts by, if that is not the value.
+    /// What a list sorts by and compares, if that is not the value. Of a day it is the `date` in the
+    /// column, so that an index can find it.
     pub(crate) order: Option<&'static str>,
     /// All values, of a field that has several.
     pub(crate) all: Option<All>,
@@ -82,6 +83,13 @@ impl Elsewhere {
             all: None,
             reads: None,
         }
+    }
+
+    /// A day in a column. A list compares it as it is saved, and everybody else reads a text.
+    pub(crate) const fn day(value: &'static str, column: &'static str) -> Self {
+        let mut this = Self::value(value);
+        this.order = Some(column);
+        this
     }
 
     pub(crate) const fn several(first: &'static str, all: All) -> Self {
@@ -215,6 +223,14 @@ struct Read {
 }
 
 impl Description {
+    /// Where the day of this field is a `date`, if it is one.
+    pub(crate) const fn date(&self) -> Option<&'static str> {
+        match (&self.is, self.stored) {
+            (Type::Date { .. }, Stored::Elsewhere(at)) => at.order,
+            _ => None,
+        }
+    }
+
     pub(crate) const fn new(key: &'static str, name: &'static str, is: Type) -> Self {
         Self {
             key: Cow::Borrowed(key),

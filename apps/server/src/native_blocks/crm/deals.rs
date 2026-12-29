@@ -63,6 +63,8 @@ const FIELDS: &[Description] = &[
     .says(people::NAMES_CONTACT),
     Description::choice("type", "Type"),
     SOURCE,
+    stays::DAYS,
+    worth::EXPECTED,
     PAUSED_UNTIL,
     LOST_BECAUSE,
     LOST_NOTE,

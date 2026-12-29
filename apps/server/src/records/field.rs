@@ -151,6 +151,9 @@ pub(crate) struct Choice {
     pub(crate) colour: String,
     /// What Snowblocks knows it by, such as `customer`.
     pub(crate) means: Option<String>,
+    /// So many days a record is meant to have it. Longer is worth a look.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) most_days: Option<i32>,
     /// Whether the team removed it. Then nobody is offered it, and what has it already still says it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[schema(required = false)]
@@ -165,6 +168,7 @@ impl Choice {
             name: String::new(),
             colour: String::new(),
             means: None,
+            most_days: None,
             removed: false,
         }
     }
@@ -192,6 +196,8 @@ pub(crate) enum Type {
     },
     /// A moment in UTC, at which something happened.
     Moment,
+    /// Since when something is so, and for how many days by now. A list compares the days.
+    Days,
     /// The ID of one of these options, which `Shape` reads from this list.
     Choice {
         list: Cow<'static, str>,
@@ -443,7 +449,7 @@ impl Type {
                 Ok(once(day))
             }
             // Nobody types it.
-            Self::Moment => Err(Invalid),
+            Self::Moment | Self::Days => Err(Invalid),
             Self::Choice { options, .. } => {
                 let chosen = id_or_nothing(value)?;
                 if chosen.is_some_and(|id| options.iter().all(|one| one.id != id)) {
@@ -664,6 +670,7 @@ mod tests {
             name: "Prospect".to_owned(),
             colour: "blue".to_owned(),
             means: None,
+            most_days: None,
             removed: false,
         }];
         let list = "status".into();

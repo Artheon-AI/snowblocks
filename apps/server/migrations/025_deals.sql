@@ -14,7 +14,7 @@ ALTER TABLE record_options
     ADD COLUMN removed_at timestamptz,
     DROP CONSTRAINT record_options_means_check,
     ADD CONSTRAINT record_options_means_check
-        CHECK (means IN ('prospect', 'customer', 'won', 'lost')),
+        CHECK (means IN ('prospect', 'customer', 'won', 'lost', 'renewal')),
     ADD CHECK ((list = 'stage') = (chance IS NOT NULL)),
     ADD CHECK (most_days IS NULL OR list = 'stage' AND means IS NULL);
 
@@ -61,7 +61,7 @@ LANGUAGE sql IMMUTABLE AS $$
         ('stage', 'Lost', 'red', 6, 'lost', 0, NULL),
         ('type', 'New business', 'blue', 1, NULL, NULL, NULL),
         ('type', 'Expansion', 'green', 2, NULL, NULL, NULL),
-        ('type', 'Renewal', 'violet', 3, NULL, NULL, NULL),
+        ('type', 'Renewal', 'violet', 3, 'renewal', NULL, NULL),
         ('lost_because', 'Price', 'orange', 1, NULL, NULL, NULL),
         ('lost_because', 'Timing', 'amber', 2, NULL, NULL, NULL),
         ('lost_because', 'Chose another product', 'violet', 3, NULL, NULL, NULL),
@@ -451,6 +451,10 @@ CREATE FUNCTION runs_until(closed date, monthly numeric, months smallint) RETURN
     LANGUAGE sql IMMUTABLE PARALLEL SAFE
     RETURN CASE WHEN monthly > 0 THEN (closed + make_interval(months => months))::date END;
 
+-- For how many days something is so by now, as a calendar counts them.
+CREATE FUNCTION days_since(timestamptz, zone text) RETURNS integer LANGUAGE sql STABLE PARALLEL SAFE
+    RETURN (statement_timestamp() AT TIME ZONE zone)::date - ($1 AT TIME ZONE zone)::date;
+
 CREATE FUNCTION deal_row(d deals) RETURNS jsonb LANGUAGE sql STABLE AS $$
     SELECT jsonb_strip_nulls(jsonb_build_object('id', d.id, 'version', d.version,
         'trashed_at', moment(d.trashed_at),
@@ -465,7 +469,14 @@ CREATE FUNCTION deal_row(d deals) RETURNS jsonb LANGUAGE sql STABLE AS $$
                 'once', amount(d.once), 'monthly', amount(d.monthly), 'months', d.months,
                 'currency', d.currency, 'total', amount(d.total)) END,
             'stage', d.stage, 'expected_close', day(d.expected_close), 'owner', d.owner,
-            'type', d.type, 'source', d.source, 'paused_until', day(d.paused_until),
+            'type', d.type, 'source', d.source,
+            'days_in_stage', (SELECT CASE WHEN s.entered_at IS NOT NULL THEN
+                    jsonb_build_object('since', moment(s.entered_at),
+                        'days', days_since(s.entered_at, w.time_zone)) END
+                FROM deal_stays s JOIN workspaces w ON w.id = s.workspace_id
+                WHERE s.workspace_id = d.workspace_id AND s.deal_id = d.id AND s.counts
+                ORDER BY s.number DESC LIMIT 1),
+            'paused_until', day(d.paused_until),
             'lost_because', d.lost_because, 'lost_note', d.lost_note, 'lost_in', d.lost_in,
             'try_again_on', day(d.try_again_on), 'closed', day(d.closed),
             'runs_until', (SELECT day(runs_until(d.closed, d.monthly, d.months))

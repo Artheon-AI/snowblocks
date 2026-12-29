@@ -164,6 +164,7 @@ The first one replaces two fields, `emails` and `main_email`. The second Ida Sto
 just snowblocks record list contact --search lukasz -w Tidewell --as mia
 just snowblocks record list contact --where "status is Customer" --where "created_at in the last 30 days" --sort "main_company desc" -w Tidewell --as mia
 just snowblocks record list company --where "employees more than 10" -w Tidewell --as mia
+just snowblocks record list contact --any "status is Customer" --any "location contains bergen" -w Tidewell --as mia
 just snowblocks record list contact --where "status contains cust" -w Tidewell --as mia
 just snowblocks record list contact --where "stat is Customer" -w Tidewell --as mia
 just snowblocks record list contact --where "created_at in the next 30 days" -w Tidewell --as mia

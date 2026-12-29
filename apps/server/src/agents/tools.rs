@@ -203,8 +203,9 @@ mod tests {
         // The last 170 say how an amount is written and compared, and what a currency is worth.
         // 100 more say how a deal is won and lost, and the switch for customers. 350 are the two tools
         // of the pipeline. Two thirds of that is what any tool with their eight arguments takes.
+        // 70 are the argument for conditions of which one is enough, in the two tools that list.
         assert!(
-            tokens < 7_300,
+            tokens < 7_370,
             "The tools take some {tokens} tokens. Say it in fewer words, move what only a person \
              in a terminal needs to the help of the command, or raise this and say why."
         );

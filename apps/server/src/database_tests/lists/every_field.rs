@@ -79,6 +79,7 @@ impl Known {
             Some(match field["type"].as_str().unwrap() {
                 "number" => Key::Number(value.as_f64()?),
                 "money" => Key::Number(total(value)),
+                "days" => Key::Number(value["days"].as_f64()?),
                 "choice" => {
                     let mut options = field["options"].as_array().unwrap().iter();
                     let at = options.position(|one| one["id"] == *value)?;
@@ -157,6 +158,12 @@ impl Known {
             "is_not" => !any(&|one| one == with || is_among(one, with)),
             "more_than" if field["type"] == "money" => any(&|one| total(one) > amount(with)),
             "less_than" if field["type"] == "money" => any(&|one| total(one) < amount(with)),
+            "more_than" if field["type"] == "days" => {
+                any(&|one| one["days"].as_f64() > with.as_f64())
+            }
+            "less_than" if field["type"] == "days" => {
+                any(&|one| one["days"].as_f64() < with.as_f64())
+            }
             "more_than" => any(&|one| one.as_f64() > with.as_f64()),
             "less_than" => any(&|one| one.as_f64() < with.as_f64()),
             "before" => any(&|one| day(one) < day(with)),
@@ -220,6 +227,7 @@ impl Known {
                 .collect(),
             "before" | "after" => said.map(|one| json!(one.as_str().unwrap()[..10])).collect(),
             _ if field["type"] == "money" => said.map(|one| one["total"].clone()).collect(),
+            _ if field["type"] == "days" => said.map(|one| one["days"].clone()).collect(),
             _ => said.cloned().collect(),
         }
     }
@@ -298,7 +306,9 @@ async fn spread(office: &Office) {
         done AS (UPDATE contacts c SET created_at = m.moment FROM moments m
             WHERE c.workspace_id = $1 AND c.id = m.id),
         sold AS (UPDATE deals d SET created_at = m.moment FROM moments m
-            WHERE d.workspace_id = $1 AND d.id = m.id)
+            WHERE d.workspace_id = $1 AND d.id = m.id),
+        entered AS (UPDATE deal_stays s SET entered_at = m.moment + s.number * interval '1 day'
+            FROM moments m WHERE s.workspace_id = $1 AND s.deal_id = m.id)
         UPDATE companies c SET created_at = m.moment FROM moments m
         WHERE c.workspace_id = $1 AND c.id = m.id",
         office.business.workspace,
@@ -310,7 +320,7 @@ async fn spread(office: &Office) {
 
 async fn read(office: &Office, ids: &[Value]) -> Vec<Value> {
     let owner = &office.business.owner;
-    let asked = json!({ "ids": ids });
+    let asked = json!({ "ids": ids, "worth": true });
     let read = office.ok(owner, "records/read", asked).await;
     read["records"].as_array().unwrap().clone()
 }
@@ -486,6 +496,38 @@ async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
     all
 }
 
+/// Each field together with the next one, and with a condition that has to hold beside them.
+async fn one_of_two_is_enough(office: &Office, kind: &str, known: &Known, all: &[Value]) {
+    let owner = &office.business.owner;
+    let source = all.iter().find(|field| field["field"] == "source").unwrap();
+    let mut both = 0;
+    // Of a field that nobody filled in there is nothing to ask for.
+    let asked = all.iter().filter_map(|field| {
+        let operator = (*texts(&field["operators"]).first()?).to_owned();
+        let with = known.examples(field, &operator).pop()?;
+        Some((field, operator, with))
+    });
+    let asked: Vec<_> = asked.collect();
+    for two in asked.windows(2) {
+        let any = two
+            .iter()
+            .map(|(field, is, with)| json!({ "field": field["field"], "is": is, "value": with }));
+        let any: Vec<_> = any.collect();
+        let list = json!({ "kind": kind, "any": any,
+            "where": [{ "field": "source", "is": "filled" }] });
+        let list = office.ok(owner, "records/ids", list).await;
+        let fits = |one: &Value| {
+            let mut two = two.iter();
+            known.fits(one, source, "filled", &Value::Null)
+                && two.any(|(field, is, with)| known.fits(one, field, is, with))
+        };
+        let expected = known.list(&all[0], false, fits);
+        both += expected.len();
+        assert_eq!(list["ids"], json!(expected), "{kind}: {any:?}");
+    }
+    assert!(both > 0);
+}
+
 #[tokio::test]
 #[ignore = "needs PostgreSQL: just test-database"]
 async fn every_field_sorts_and_filters_every_kind() {
@@ -574,6 +616,7 @@ async fn every_field_sorts_and_filters_every_kind() {
                 }
             }
         }
+        one_of_two_is_enough(&office, kind, &known, &all).await;
     }
     assert!(asked > 250, "{asked}");
 }

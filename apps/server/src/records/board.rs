@@ -23,6 +23,8 @@ pub(crate) struct Cards<'a> {
     pub(crate) sort: &'a [Sort],
     /// What the person asks for, and what the board adds to it.
     pub(crate) conditions: &'a [Condition],
+    /// Of these the person wants one at least.
+    pub(crate) any: &'a [Condition],
     pub(crate) also: &'a [Condition],
 }
 
@@ -34,6 +36,7 @@ impl<'a> Cards<'a> {
             time_zone: None,
             sort: self.sort,
             conditions: self.conditions,
+            any: self.any,
             trash: false,
             board: OnBoard {
                 also: self.also,
@@ -205,14 +208,15 @@ impl ReadBoard {
         let known = ids.iter().copied().collect();
         let (reading, said) = (&mut self.reading, values(&cards));
         let workspace = reading.workspace;
+        let worth = each(reading.write.db(), workspace, self.kind, ids).await?;
         Ok(Told {
-            worth: each(reading.write.db(), workspace, self.kind, ids).await?,
             people: reading.people(&self.shape, &said).await?,
             linked: reading.linked(self.kinds, &said, &known).await?,
             records: cards
                 .iter()
-                .map(|(kind, one)| Record::new(*kind, one))
+                .map(|(kind, one)| worth.on(Record::new(*kind, one)))
                 .collect(),
+            worth: worth.each,
         })
     }
 
@@ -245,6 +249,7 @@ pub(crate) async fn column(
         search: None,
         sort: &[],
         conditions: &[],
+        any: &[],
         also: &[Condition::new(board.field, Operator::Is, of.to_string())],
     };
     let asked = cards.asked(&board, &[]);

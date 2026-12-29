@@ -159,6 +159,7 @@ async fn a_deal_brings_whom_it_is_about_and_is_found_by_them() {
         "contacts": [{ "id": nora, "role": roles.id("Decides"), "place": now["contacts"][0]["place"] }],
         "expected_close": "2031-05-20", "owner": owner.account, "added_by": owner.account,
         "created_at": now["created_at"],
+        "days_in_stage": { "since": now["days_in_stage"]["since"], "days": 0 },
     });
     assert_eq!(now, expected);
 

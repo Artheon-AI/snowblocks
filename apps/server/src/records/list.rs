@@ -6,7 +6,7 @@ use uuid::Uuid;
 use super::answer::{Reading, Record, Somebody, values};
 use super::cursor::Cursor;
 use super::kind::{Kind, Kinds, find};
-use super::query::{Asked, Condition, Each, OnBoard, Query, Sort, Sums, each};
+use super::query::{Asked, Condition, Each, OnBoard, Query, Sort, Sums, Valued, each};
 use super::shape::Shape;
 use crate::platform::{Database, Failure, WorkspaceContext};
 
@@ -50,6 +50,10 @@ pub(crate) struct ListRecords {
     #[serde(default, rename = "where")]
     #[schema(max_items = 20)]
     conditions: Vec<Condition>,
+    /// Of these one is enough, beside all of `where`. Both together are up to 20.
+    #[serde(default)]
+    #[schema(max_items = 20)]
+    any: Vec<Condition>,
     /// Whether to list the trash, and not what is outside of it.
     #[serde(default)]
     trash: bool,
@@ -166,6 +170,7 @@ impl ListRecords {
             time_zone: self.time_zone.as_deref(),
             sort: &self.sort,
             conditions: &self.conditions,
+            any: &self.any,
             trash: self.trash,
             board: OnBoard::default(),
         }
@@ -196,7 +201,7 @@ pub(super) async fn list(
         .map(|one| (kind, one.loaded(fields)));
     let records: Vec<_> = records.collect();
     let known = records.iter().map(|(_, record)| record.id).collect();
-    let (mut sums, mut worth) = (None, Each::new());
+    let (mut sums, mut worth) = (None, Valued::default());
     if input.worth {
         let ids = records.iter().map(|(_, record)| record.id).collect();
         sums = query.sums(reading.write.db(), workspace).await?;
@@ -205,13 +210,13 @@ pub(super) async fn list(
     Ok(List {
         count,
         sums,
-        worth,
         people: reading.people(shape, &values(&records)).await?,
         linked: reading.linked(kinds, &values(&records), &known).await?,
         records: records
             .iter()
-            .map(|(kind, one)| Record::new(*kind, one))
+            .map(|(kind, one)| worth.on(Record::new(*kind, one)))
             .collect(),
+        worth: worth.each,
         next: next(listed.next.as_ref())?,
         depends_on: query.depends_on(),
         revision: reading.revision,

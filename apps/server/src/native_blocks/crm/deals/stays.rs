@@ -5,7 +5,19 @@ use uuid::Uuid;
 
 use super::STAGE;
 use crate::platform::Failure;
-use crate::records::Change;
+use crate::records::{Change, Description, Elsewhere, Type};
+
+/// For how many days a deal is in its stage. All of them are read at once, and not for each deal.
+pub(super) const DAYS: Description = Description::new("days_in_stage", "Days in stage", Type::Days)
+    .follows()
+    .elsewhere(Elsewhere {
+        joins: &["LEFT JOIN (SELECT DISTINCT ON (s.deal_id) s.deal_id,
+                    days_since(s.entered_at, w.time_zone) AS days
+                FROM deal_stays s JOIN workspaces w ON w.id = s.workspace_id
+                WHERE s.workspace_id = $1 AND s.counts ORDER BY s.deal_id, s.number DESC) stay
+                ON stay.deal_id = r.id"],
+        ..Elsewhere::value("stay.days")
+    });
 
 /// Begin a stay for each deal that this change put into another stage. One that takes back a move
 /// takes its stay out of the count, or puts it back with its first start. An old one stays out if a

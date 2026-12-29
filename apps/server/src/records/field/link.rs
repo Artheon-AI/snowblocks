@@ -188,6 +188,7 @@ mod tests {
             name: "Host".to_owned(),
             colour: "blue".to_owned(),
             means: None,
+            most_days: None,
             removed: false,
         }];
         let list = "role".into();

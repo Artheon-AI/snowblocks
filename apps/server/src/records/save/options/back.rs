@@ -7,6 +7,7 @@ use sqlx::types::Json;
 use uuid::Uuid;
 
 use super::super::Stays;
+use super::super::ahead::Ahead;
 use super::super::undo::Back;
 use super::{between, go, having, list_of, moves, offered, options, put, remembered, told};
 use crate::platform::{Failure, Write};
@@ -59,6 +60,7 @@ pub(in crate::records::save) async fn give_back(
     kinds: Kinds,
     workspace: Uuid,
     changed: &[ChangedOption],
+    ahead: &mut Ahead,
 ) -> Result<Returned, Failure> {
     let mut returned = Returned::default();
     let goes = |was: &&ChangedOption| {
@@ -78,7 +80,17 @@ pub(in crate::records::save) async fn give_back(
         let (rest, _) = others(&all, Some(was.id));
         if goes(&was) && !before.option.removed {
             let to = was.to.as_ref().and_then(|to| offered(&all, to.id).ok());
-            match away(write, kinds, workspace, list, (&rest, &before.option), to).await? {
+            match away(
+                write,
+                kinds,
+                workspace,
+                list,
+                (&rest, &before.option),
+                to,
+                ahead,
+            )
+            .await?
+            {
                 Ok(moves) => returned.moves.extend(moves),
                 Err(because) => {
                     returned.kept.push((was.id, String::new(), None, because));
@@ -142,13 +154,16 @@ async fn away(
     list: &dyn List,
     (rest, option): (&[&Choice], &Choice),
     to: Option<&Placed>,
+    ahead: &mut Ahead,
 ) -> Result<Result<Vec<Back>, Stays>, Failure> {
     if list.may_go(rest, option).is_err() {
         return Ok(Err(Stays::Last));
     }
     if let Some(to) = to {
         let both = (option.id, to.option.id);
-        return Ok(Ok(moves(write, kinds, workspace, list.name(), both).await?));
+        return Ok(Ok(
+            moves(write, kinds, workspace, list.name(), both, ahead).await?
+        ));
     }
     let all = having(write, kinds, workspace, list.name(), option.id).await?;
     Ok(if all.is_empty() {

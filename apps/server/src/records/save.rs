@@ -15,6 +15,7 @@
 //! `save/options.rs` changes the options of a list, with every record that says one that goes.
 //! `save/undo.rs` makes a save out of what a change did, and `save/erase.rs` one that removes
 //! records for good.
+mod ahead;
 mod arrange;
 mod brings;
 mod decide;

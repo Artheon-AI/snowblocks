@@ -3,7 +3,8 @@
 //! trash, each is in the stage of the last stay that counts, and nobody waits for each other.
 //!
 //! After a change to `src/records/save/options.rs`, take away either way of holding the options and
-//! watch this fail: alone for whoever changes one, and shared for whoever says one.
+//! watch this fail: alone for whoever changes one, and shared for whoever says one. After a change to
+//! `ahead.rs`, take away that it forgets what somebody changed since, and what an erased person was in.
 use uuid::Uuid;
 
 use super::super::records::{Office, saving};
@@ -23,8 +24,10 @@ enum What {
     Trash,
     Remove,
     Undo,
+    /// Somebody new joins a deal, and is then erased for good.
+    Erase,
 }
-const WHATS: [What; 7] = [
+const WHATS: [What; 8] = [
     What::Advance,
     What::Remove,
     What::Add,
@@ -32,6 +35,7 @@ const WHATS: [What; 7] = [
     What::Advance,
     What::Trash,
     What::Undo,
+    What::Erase,
 ];
 type Tally = Mutex<HashMap<What, usize>>;
 
@@ -101,6 +105,20 @@ async fn next(
             }
             ("records/options/change", more)
         }
+        What::Erase => {
+            let id = Uuid::new_v4();
+            let add = json!({ "kind": "contact", "id": id, "add": { "first_name": "gone" } });
+            let owner = &office.business.owner;
+            office.save(owner, json!([add])).await;
+            // Others may change or delete the deal at this moment.
+            let link = json!([{ "field": "contacts", "want": { "id": id } }]);
+            let link = json!([{ "kind": "deal", "id": one.id, "edit": link }]);
+            office.post(owner, "records/save", saving(link)).await;
+            let trash = json!([{ "kind": "contact", "id": id, "trash": true }]);
+            office.save(owner, trash).await;
+            let erase = json!({ "operation_id": Uuid::new_v4(), "ids": [id] });
+            ("records/erase", erase)
+        }
         What::Undo => {
             let last = sqlx::query_scalar!(
                 "SELECT mark FROM record_changes WHERE workspace_id = $1 AND options IS NOT NULL
@@ -144,6 +162,7 @@ async fn write(writer: usize, office: Arc<Office>, seller: Uuid, worked: Arc<Tal
                 && match what {
                     What::Remove => answer["option"]["what"] == "removed",
                     What::Undo => answer["options"][0].is_object(),
+                    What::Erase => true,
                     _ => answer["revision"].is_i64(),
                 };
             *worked.lock().unwrap().entry(what).or_default() += usize::from(did);

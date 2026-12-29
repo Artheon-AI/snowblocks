@@ -7,13 +7,14 @@
 //! removed. A save that sets another one goes on meanwhile, because a removal can take a second.
 mod back;
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value, json};
 use sqlx::types::Json;
 use uuid::Uuid;
 
 pub(super) use self::back::{Returned, changed_by, give_back, now};
+use super::ahead::Ahead;
 use super::arrange::arrange;
 use super::decide::fit;
 use super::enter::By;
@@ -232,6 +233,13 @@ pub(crate) async fn change(
     if let Some((revision, _)) = earlier(&mut write, &actor, &operation).await? {
         return answered(&mut write, actor.workspace, revision).await;
     }
+    let ahead = if let Wish::Remove(id, Some(_)) = wish {
+        write.extend().await?;
+        let those = having(&mut write, kinds, actor.workspace, list.name(), id).await?;
+        Ahead::read(&mut write, actor.workspace, &those).await?
+    } else {
+        Ahead::default()
+    };
     alone(&mut write, actor.workspace).await?;
     let all = options(&mut write, actor.workspace, list.name()).await?;
     let (changed, done) = match wish {
@@ -268,7 +276,7 @@ pub(crate) async fn change(
             let done = if let Some(to) = to {
                 // The time counts from here, because many records can have it.
                 write.extend().await?;
-                Some(replace(&mut write, kinds, &actor, list, id, to.id).await?)
+                Some(replace(&mut write, kinds, &actor, list, (id, to.id), ahead).await?)
             } else {
                 let instead = list.instead(&rest, at.unwrap_or_default());
                 let used = used(&mut write, kinds, actor.workspace, list, id, instead).await?;
@@ -509,15 +517,12 @@ pub(super) async fn moves(
     workspace: Uuid,
     list: &str,
     both: (Uuid, Uuid),
+    ahead: &mut Ahead,
 ) -> Result<Vec<Back>, Failure> {
     let mut all = Vec::new();
     for (kind, ids) in having(write, kinds, workspace, list, both.0).await? {
-        let records = kind.load(write.db(), workspace, &ids).await?;
-        all.extend(
-            records
-                .iter()
-                .filter_map(|one| moved(kind, one, list, both)),
-        );
+        let records = ahead.now(write, workspace, kind, &ids).await?;
+        all.extend(records.filter_map(|one| moved(kind, one, list, both)));
     }
     Ok(all)
 }
@@ -570,18 +575,15 @@ async fn replace(
     kinds: Kinds,
     actor: &Actor,
     list: &dyn List,
-    from: Uuid,
-    to: Uuid,
+    both: (Uuid, Uuid),
+    ahead: Ahead,
 ) -> Result<Vec<Done>, Failure> {
+    let those = having(write, kinds, actor.workspace, list.name(), both.0).await?;
+    let held = ahead.hold(write, actor.workspace, &those).await?;
     let mut moves = Vec::new();
-    let mut held = HashMap::new();
-    for (kind, ids) in having(write, kinds, actor.workspace, list.name(), from).await? {
-        // They are read only once, because there can be thousands.
-        kind.lock(write.db(), actor.workspace, &ids).await?;
-        for one in kind.load(write.db(), actor.workspace, &ids).await? {
-            moves.extend(moved(kind, &one, list.name(), (from, to)));
-            held.insert(one.id, one);
-        }
+    for (kind, ids) in those {
+        let records = ids.iter().filter_map(|id| held.get(id));
+        moves.extend(records.filter_map(|one| moved(kind, one, list.name(), both)));
     }
     if moves.is_empty() {
         return Ok(Vec::new());

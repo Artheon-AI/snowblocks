@@ -14,6 +14,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use self::stayed::{Stayed, answer, keep};
+use super::ahead::Ahead;
 use super::decide::fit;
 use super::enter::By;
 use super::options;
@@ -234,7 +235,12 @@ async fn take_back(
     one_at_a_time(&mut write, actor.workspace, undoes.revision).await?;
     let changed = options::changed_by(&mut write, actor.workspace, undoes.revision).await?;
     let has_options = !changed.is_empty();
+    let mut ahead = Ahead::default();
     if has_options {
+        // Many records can have moved with an option.
+        write.extend().await?;
+        let those = touched_by(&mut write, kinds, actor.workspace, undoes.revision).await?;
+        ahead = Ahead::read(&mut write, actor.workspace, &those).await?;
         options::alone(&mut write, actor.workspace).await?;
     } else {
         // A record whose stage was removed goes back to another one, and nobody knows it yet.
@@ -243,10 +249,11 @@ async fn take_back(
     let mut back = replaced_by(&mut write, kinds, actor.workspace, undoes.revision).await?;
     let mut returned = options::Returned::default();
     if has_options {
-        // Many records can have moved with an option.
+        // The time counts from here, because nobody waited until now.
         write.extend().await?;
         // They come back first, because a record only goes back to an option that is there.
-        returned = options::give_back(&mut write, kinds, actor.workspace, &changed).await?;
+        returned =
+            options::give_back(&mut write, kinds, actor.workspace, &changed, &mut ahead).await?;
         go_along(&mut back, std::mem::take(&mut returned.moves));
     }
     let asked: Vec<_> = back
@@ -257,7 +264,13 @@ async fn take_back(
     let shape = Shape::read(write.db(), kinds, actor.workspace).await?;
     let (read, _) = read(&asked, kinds, &shape, &actor)?;
     let alone = BTreeSet::new();
-    let found = Found::hold(&mut write, actor.workspace, kinds, &shape, &read, &alone).await?;
+    let mut held = HashMap::new();
+    if has_options {
+        let those = of_kinds(kinds, &back.iter().map(|one| (one.kind.name(), one.id)));
+        held = ahead.hold(&mut write, actor.workspace, &those).await?;
+    }
+    let workspace = actor.workspace;
+    let found = Found::with(&mut write, workspace, kinds, &shape, &read, &alone, held).await?;
     let in_force = sqlx::query_scalar!(
         r#"SELECT in_force($1, $2) AND NOT EXISTS (SELECT FROM record_changes
             WHERE workspace_id = $1 AND operation_id = $3) AS "in_force!""#,
@@ -343,6 +356,38 @@ async fn one_at_a_time(write: &mut Write, workspace: Uuid, revision: i64) -> Res
     .fetch_one(write.db())
     .await?;
     Ok(())
+}
+
+/// The records that a change was about.
+async fn touched_by(
+    write: &mut Write,
+    kinds: Kinds,
+    workspace: Uuid,
+    revision: i64,
+) -> Result<Vec<(&'static dyn Kind, Vec<Uuid>)>, Failure> {
+    let rows = sqlx::query!(
+        "SELECT kind, record_id FROM changed_records WHERE workspace_id = $1 AND revision = $2",
+        workspace,
+        revision,
+    )
+    .fetch_all(write.db())
+    .await?;
+    let rows = rows.iter().map(|row| (&*row.kind, row.record_id));
+    Ok(of_kinds(kinds, &rows))
+}
+
+/// Each kind with its records, in the order in which every save locks them.
+fn of_kinds<'a>(
+    kinds: Kinds,
+    all: &(impl Iterator<Item = (&'a str, Uuid)> + Clone),
+) -> Vec<(&'static dyn Kind, Vec<Uuid>)> {
+    let those = kinds.iter().map(|kind| {
+        let own = all.clone().filter(|(name, _)| *name == kind.name());
+        (*kind, own.map(|(_, id)| id).collect())
+    });
+    those
+        .filter(|(_, ids): &(_, Vec<_>)| !ids.is_empty())
+        .collect()
 }
 
 /// What takes back each record of a change.

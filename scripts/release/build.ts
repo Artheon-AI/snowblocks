@@ -13,6 +13,7 @@ import { availableParallelism, homedir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { asOurselves } from "../docker.ts";
 import { makeApp, signApp } from "./app.ts";
 import { filesIn, pack } from "./archive.ts";
 import { caddyLicenses } from "./licenses-of-caddy.ts";
@@ -167,7 +168,7 @@ async function compiled(system: SystemName, program: Program, source: Source, pa
     platform
       ? run("docker", [
           ...["run", "--rm", "--init", "--platform", platform, "--cpus", share],
-          ...["--user", `${String(process.getuid!())}:${String(process.getgid!())}`],
+          ...asOurselves(),
           ...["-e", "HOME=/tmp", "-e", "RUSTUP_TOOLCHAIN", "-e", "CARGO_TARGET_DIR=/target"],
           ...["-e", "CARGO_NET_OFFLINE=true", "-e", "SNOWBLOCKS_RELEASE_KEY"],
           // The helpers for these are missing where a program is linked for musl.

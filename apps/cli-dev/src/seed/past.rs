@@ -48,12 +48,15 @@ impl Past {
         Ok(())
     }
 
-    /// Set all of it at once, or nothing.
-    pub(super) async fn settle(self, own: &mut Own) -> Result<(), Outcome> {
-        self.set(own).await.map_err(|error| wrong(&error))
+    /// Set all of it at once, or nothing. Without a database of our own everything stays as of now.
+    pub(super) async fn settle(&self, own: Option<&mut Own>) -> Result<(), Outcome> {
+        match own {
+            Some(own) => self.set(own).await.map_err(|error| wrong(&error)),
+            None => Ok(()),
+        }
     }
 
-    async fn set(self, own: &mut Own) -> Result<(), sqlx::Error> {
+    async fn set(&self, own: &mut Own) -> Result<(), sqlx::Error> {
         let mut db = own.begin().await?;
         // Nothing was after now, also in the first hours of a day.
         let set = "UPDATE record_changes c

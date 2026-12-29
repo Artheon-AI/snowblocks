@@ -2,10 +2,13 @@
 //! that it is the same every time, and all of it goes through the API like an import.
 mod deals;
 
+use std::cell::RefCell;
+
 use clap::{Arg, ArgMatches, Command, value_parser};
 use serde_json::{Map, Value, json};
 use snowblocks_cli::{App, Outcome, Problem, note, once};
-use snowblocks_server::api::{CreateWorkspace, Workspace};
+use snowblocks_server::api::{CreateWorkspace, SaveRecord, Workspace};
+use tokio::time::{Duration, sleep};
 
 use super::choices::Choices;
 use super::deals::filled;
@@ -20,6 +23,8 @@ const COMPANIES: u64 = 20_000;
 const CONTACTS: u64 = 100_000;
 /// The most that one save takes.
 const TOGETHER: usize = 500;
+/// Between two times that PostgreSQL counts.
+const PAUSE: Duration = Duration::from_secs(2);
 
 const FIRST: &[&str] = &[
     "Nora",
@@ -253,38 +258,93 @@ async fn fill(seed: &mut Seed<'_>, share: u64) -> Result<Value, Outcome> {
     };
     let place: Workspace = seed.call("createWorkspace", Some(ADAM), &create).await?;
     let id = place.id.clone();
-    let past = Past::of(&place)?;
+    let (mut before, mut past) = (Past::of(&place)?, Past::of(&place)?);
     seed.places.insert((ADAM, LARGE), place);
     let options = Options::of(&Choices::read(seed, ADAM, LARGE).await?, COMPANIES / share);
     let started = std::time::Instant::now();
-    let companies = (1..=options.companies).map(|at| ("company", at, company(at, &options)));
-    let contacts = (1..=CONTACTS / share).map(|at| ("contact", at, contact(at, &options)));
-    let mut all = companies.chain(contacts).peekable();
-    let mut saved = 0;
-    while all.peek().is_some() {
-        let some = all.by_ref().take(TOGETHER);
-        let some: Vec<_> = some
-            .map(|(kind, at, fields)| {
-                records::record(kind, Some(&record_id(kind, at)), &Value::Object(fields))
-            })
-            .collect();
-        saved += some.len();
-        records::save(seed, ADAM, LARGE, some).await?;
-        if saved % 20_000 == 0 {
-            note(&format!("{saved} records\n"));
-        }
-    }
-    let deals = deals::fill(seed, past, &options, share).await?;
-    let mut own = Own::open(&seed.ours.checkout, &instance).await?;
-    if let Some(own) = &mut own {
-        deals.past.settle(own).await?;
+    let open = || Own::open(&seed.ours.checkout, &instance);
+    let (mut own, mut other) = (open().await?, open().await?);
+    let filling = async {
+        let companies = (1..=options.companies).map(|at| ("company", at, company(at, &options)));
+        let contacts = (1..=CONTACTS / share).map(|at| ("contact", at, contact(at, &options)));
+        // Everybody was there before the first deal.
+        save_each(seed, companies, &mut before, deals::DAYS + 1).await?;
+        save_each(seed, contacts, &mut before, deals::DAYS).await?;
+        note("Everybody is there. Now come the deals.\n");
+        // They get their days while the deals come, because that takes a while.
+        let deals = deals::fill(seed, &mut past, &options, share);
+        let (count, ()) = tokio::try_join!(deals, before.settle(own.as_mut()))?;
+        past.settle(own.as_mut()).await?;
+        Ok::<_, Outcome>(count)
+    };
+    let count = tokio::select! {
+        count = filling => count?,
+        problem = keep_counting(other.as_mut()) => return Err(problem),
+    };
+    if let Some(own) = &mut other {
         own.count_again().await?;
     }
     Ok(json!({
         "changed": true, "workspace_id": id, "companies": options.companies,
-        "contacts": CONTACTS / share, "deals": deals.count, "dated": own.is_some(),
+        "contacts": CONTACTS / share, "deals": count, "dated": other.is_some(),
         "seconds": started.elapsed().as_secs(),
     }))
+}
+
+/// Has PostgreSQL count while everything comes, and ends only with a problem. The server does it as
+/// well, but not as often as a table grows here, and until then PostgreSQL reads all of a table
+/// that it takes for a small one.
+async fn keep_counting(mut own: Option<&mut Own>) -> Outcome {
+    loop {
+        sleep(PAUSE).await;
+        if let Some(own) = &mut own
+            && let Err(problem) = own.count_again().await
+        {
+            return problem;
+        }
+    }
+}
+
+/// Save records of one kind, all of them from one day.
+async fn save_each(
+    seed: &Seed<'_>,
+    all: impl Iterator<Item = (&str, u64, Map<String, Value>)>,
+    past: &mut Past,
+    ago: i32,
+) -> Result<(), Outcome> {
+    let mut all = all.map(|(kind, at, fields)| {
+        records::record(kind, Some(&record_id(kind, at)), &fields.into())
+    });
+    let parts = std::iter::from_fn(|| Some(all.by_ref().take(TOGETHER).collect()));
+    save(seed, parts, past, ago).await
+}
+
+/// Two saves at a time, which is as many as the server lets write in one workspace. So no part can
+/// need something of another one. The first that is empty is the end.
+async fn save(
+    seed: &Seed<'_>,
+    parts: impl Iterator<Item = Vec<SaveRecord>>,
+    past: &mut Past,
+    ago: i32,
+) -> Result<(), Outcome> {
+    let parts = RefCell::new(parts);
+    let some = async || {
+        let mut marks = Vec::new();
+        loop {
+            let next = parts.borrow_mut().next();
+            match next {
+                Some(next) if !next.is_empty() => {
+                    marks.push(records::save(seed, ADAM, LARGE, next).await?);
+                }
+                _ => return Ok::<_, Outcome>(marks),
+            }
+        }
+    };
+    let (one, other) = tokio::try_join!(some(), some())?;
+    for mark in one.into_iter().chain(other) {
+        past.was(mark, ago, "12:00")?;
+    }
+    Ok(())
 }
 
 /// The IDs of the options that every new workspace has, and how many companies this one has.

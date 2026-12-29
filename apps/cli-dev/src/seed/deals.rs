@@ -206,7 +206,7 @@ async fn happen(
             }
         }
     }
-    past.settle(own).await
+    past.settle(Some(own)).await
 }
 
 /// Turns what a book says into what the API takes.

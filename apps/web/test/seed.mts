@@ -309,9 +309,9 @@ export async function checkSeed(a: Postgres, b: Postgres) {
   );
 
   // Deals have a past. One was lost and opened again, and all that says when agrees on the days.
-  type Entry = { at: string; what: string; person: { username: string } };
+  type Event = { at: string; person: { username: string } };
   const halls = ["Tarn Outdoor, climbing halls", "-w", "Tidewell", "--as", "mia"];
-  const { entries } = await done<{ entries: Entry[] }>(["record", "history", ...halls]);
+  const { entries } = await done<{ entries: Event[] }>(["record", "history", ...halls]);
   const ago = (at: string) =>
     (Date.parse(new Date().toISOString().slice(0, 10)) - Date.parse(at.slice(0, 10))) / 86_400_000;
   assert.deepEqual(

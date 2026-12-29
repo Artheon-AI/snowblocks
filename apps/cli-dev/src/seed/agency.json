@@ -12,10 +12,30 @@
       "owner": "nora",
       "days": 24,
       "people": [
-        {"first_name": "Ines", "last_name": "Castell", "job_title": "Head of Operations", "emails": ["ines@halden-robotics.example", "ines.castell@mail.example"]},
-        {"first_name": "Ruben", "last_name": "de Wit", "job_title": "Finance lead", "emails": ["ruben@halden-robotics.example"]},
-        {"first_name": "Maarten", "last_name": "Smit", "job_title": "Warehouse manager", "emails": ["maarten@halden-robotics.example"]},
-        {"first_name": "Fenna", "last_name": "Bos", "job_title": "Shift planner", "emails": ["fenna@halden-robotics.example"]}
+        {
+          "first_name": "Ines",
+          "last_name": "Castell",
+          "job_title": "Head of Operations",
+          "emails": ["ines@halden-robotics.example", "ines.castell@mail.example"]
+        },
+        {
+          "first_name": "Ruben",
+          "last_name": "de Wit",
+          "job_title": "Finance lead",
+          "emails": ["ruben@halden-robotics.example"]
+        },
+        {
+          "first_name": "Maarten",
+          "last_name": "Smit",
+          "job_title": "Warehouse manager",
+          "emails": ["maarten@halden-robotics.example"]
+        },
+        {
+          "first_name": "Fenna",
+          "last_name": "Bos",
+          "job_title": "Shift planner",
+          "emails": ["fenna@halden-robotics.example"]
+        }
       ]
     },
     {
@@ -30,10 +50,30 @@
       "owner": "felix",
       "days": 310,
       "people": [
-        {"first_name": "Dalia", "last_name": "Okonkwo", "job_title": "COO", "emails": ["dalia@northgate.example", "dalia.okonkwo@mail.example"]},
-        {"first_name": "Freya", "last_name": "Lund", "job_title": "Planner", "emails": ["freya@northgate.example"]},
-        {"first_name": "Gareth", "last_name": "Pike", "job_title": "Depot manager, Hull", "emails": ["gareth@northgate.example"]},
-        {"first_name": "Sunita", "last_name": "Rao", "job_title": "Head of Finance", "emails": ["sunita@northgate.example"]}
+        {
+          "first_name": "Dalia",
+          "last_name": "Okonkwo",
+          "job_title": "COO",
+          "emails": ["dalia@northgate.example", "dalia.okonkwo@mail.example"]
+        },
+        {
+          "first_name": "Freya",
+          "last_name": "Lund",
+          "job_title": "Planner",
+          "emails": ["freya@northgate.example"]
+        },
+        {
+          "first_name": "Gareth",
+          "last_name": "Pike",
+          "job_title": "Depot manager, Hull",
+          "emails": ["gareth@northgate.example"]
+        },
+        {
+          "first_name": "Sunita",
+          "last_name": "Rao",
+          "job_title": "Head of Finance",
+          "emails": ["sunita@northgate.example"]
+        }
       ]
     },
     {
@@ -48,9 +88,24 @@
       "owner": "nora",
       "days": 9,
       "people": [
-        {"first_name": "Tomás", "last_name": "Ferreira", "job_title": "Co-founder", "emails": ["tomas@kestrel.example"]},
-        {"first_name": "Beatriz", "last_name": "Lopes", "job_title": "Head of Support", "emails": ["beatriz@kestrel.example"]},
-        {"first_name": "Rui", "last_name": "Tavares", "job_title": "Engineer", "emails": ["rui@kestrel.example"]}
+        {
+          "first_name": "Tomás",
+          "last_name": "Ferreira",
+          "job_title": "Co-founder",
+          "emails": ["tomas@kestrel.example"]
+        },
+        {
+          "first_name": "Beatriz",
+          "last_name": "Lopes",
+          "job_title": "Head of Support",
+          "emails": ["beatriz@kestrel.example"]
+        },
+        {
+          "first_name": "Rui",
+          "last_name": "Tavares",
+          "job_title": "Engineer",
+          "emails": ["rui@kestrel.example"]
+        }
       ]
     },
     {
@@ -65,9 +120,24 @@
       "owner": "felix",
       "days": 48,
       "people": [
-        {"first_name": "Callum", "last_name": "Reid", "job_title": "Finance director", "emails": ["callum@lumenrye.example"]},
-        {"first_name": "Astrid", "last_name": "Holmgaard", "job_title": "Head of Retail", "emails": ["astrid@lumenrye.example"]},
-        {"first_name": "Signe", "last_name": "Kjær", "job_title": "Office manager", "emails": ["signe@lumenrye.example"]}
+        {
+          "first_name": "Callum",
+          "last_name": "Reid",
+          "job_title": "Finance director",
+          "emails": ["callum@lumenrye.example"]
+        },
+        {
+          "first_name": "Astrid",
+          "last_name": "Holmgaard",
+          "job_title": "Head of Retail",
+          "emails": ["astrid@lumenrye.example"]
+        },
+        {
+          "first_name": "Signe",
+          "last_name": "Kjær",
+          "job_title": "Office manager",
+          "emails": ["signe@lumenrye.example"]
+        }
       ]
     },
     {
@@ -82,8 +152,18 @@
       "owner": "adam",
       "days": 330,
       "people": [
-        {"first_name": "Aoife", "last_name": "Byrne", "job_title": "IT manager", "emails": ["aoife@brightfenn.example"]},
-        {"first_name": "Declan", "last_name": "Tierney", "job_title": "Managing director", "emails": ["declan@brightfenn.example"]}
+        {
+          "first_name": "Aoife",
+          "last_name": "Byrne",
+          "job_title": "IT manager",
+          "emails": ["aoife@brightfenn.example"]
+        },
+        {
+          "first_name": "Declan",
+          "last_name": "Tierney",
+          "job_title": "Managing director",
+          "emails": ["declan@brightfenn.example"]
+        }
       ]
     },
     {
@@ -98,8 +178,18 @@
       "owner": "nora",
       "days": 34,
       "people": [
-        {"first_name": "Jule", "last_name": "Krämer", "job_title": "Head of People", "emails": ["jule@osprey.example"]},
-        {"first_name": "Henning", "last_name": "Reuter", "job_title": "Office manager", "emails": ["henning@osprey.example"]}
+        {
+          "first_name": "Jule",
+          "last_name": "Krämer",
+          "job_title": "Head of People",
+          "emails": ["jule@osprey.example"]
+        },
+        {
+          "first_name": "Henning",
+          "last_name": "Reuter",
+          "job_title": "Office manager",
+          "emails": ["henning@osprey.example"]
+        }
       ]
     },
     {
@@ -114,8 +204,18 @@
       "owner": "felix",
       "days": 96,
       "people": [
-        {"first_name": "Harriet", "last_name": "Barlow", "job_title": "Planner", "emails": ["harriet@marlow.example"]},
-        {"first_name": "Colin", "last_name": "Denholm", "job_title": "IT manager", "emails": ["colin@marlow.example"]}
+        {
+          "first_name": "Harriet",
+          "last_name": "Barlow",
+          "job_title": "Planner",
+          "emails": ["harriet@marlow.example"]
+        },
+        {
+          "first_name": "Colin",
+          "last_name": "Denholm",
+          "job_title": "IT manager",
+          "emails": ["colin@marlow.example"]
+        }
       ]
     },
     {
@@ -130,9 +230,24 @@
       "owner": "felix",
       "days": 31,
       "people": [
-        {"first_name": "Sofie", "last_name": "Lindahl", "job_title": "Operations manager", "emails": ["sofie@vintergatan.example"]},
-        {"first_name": "Alva", "last_name": "Bergman", "job_title": "Site manager", "emails": ["alva@vintergatan.example"]},
-        {"first_name": "Gustav", "last_name": "Lindgren", "job_title": "Head of People", "emails": ["gustav@vintergatan.example"]}
+        {
+          "first_name": "Sofie",
+          "last_name": "Lindahl",
+          "job_title": "Operations manager",
+          "emails": ["sofie@vintergatan.example"]
+        },
+        {
+          "first_name": "Alva",
+          "last_name": "Bergman",
+          "job_title": "Site manager",
+          "emails": ["alva@vintergatan.example"]
+        },
+        {
+          "first_name": "Gustav",
+          "last_name": "Lindgren",
+          "job_title": "Head of People",
+          "emails": ["gustav@vintergatan.example"]
+        }
       ]
     },
     {
@@ -147,8 +262,18 @@
       "owner": "felix",
       "days": 40,
       "people": [
-        {"first_name": "Owen", "last_name": "Pryce", "job_title": "Operations director", "emails": ["owen@ashgrove.example"]},
-        {"first_name": "Imogen", "last_name": "Pickering", "job_title": "Head of Operations", "emails": ["imogen@ashgrove.example"]}
+        {
+          "first_name": "Owen",
+          "last_name": "Pryce",
+          "job_title": "Operations director",
+          "emails": ["owen@ashgrove.example"]
+        },
+        {
+          "first_name": "Imogen",
+          "last_name": "Pickering",
+          "job_title": "Head of Operations",
+          "emails": ["imogen@ashgrove.example"]
+        }
       ]
     },
     {
@@ -163,9 +288,24 @@
       "owner": "nora",
       "days": 5,
       "people": [
-        {"first_name": "Mikkel", "last_name": "Aas", "job_title": "Head of Warehouse", "emails": ["mikkel@nordhavn.example"]},
-        {"first_name": "Anders", "last_name": "Thorsen", "job_title": "Operations manager", "emails": ["anders@nordhavn.example"]},
-        {"first_name": "Maja", "last_name": "Kjær", "job_title": "Site manager", "emails": ["maja@nordhavn.example"]}
+        {
+          "first_name": "Mikkel",
+          "last_name": "Aas",
+          "job_title": "Head of Warehouse",
+          "emails": ["mikkel@nordhavn.example"]
+        },
+        {
+          "first_name": "Anders",
+          "last_name": "Thorsen",
+          "job_title": "Operations manager",
+          "emails": ["anders@nordhavn.example"]
+        },
+        {
+          "first_name": "Maja",
+          "last_name": "Kjær",
+          "job_title": "Site manager",
+          "emails": ["maja@nordhavn.example"]
+        }
       ]
     },
     {
@@ -180,8 +320,18 @@
       "owner": "felix",
       "days": 380,
       "people": [
-        {"first_name": "Hanne", "last_name": "Brekke", "job_title": "Site manager", "emails": ["hanne@frostholmen.example"]},
-        {"first_name": "Kari", "last_name": "Haugen", "job_title": "Finance lead", "emails": ["kari@frostholmen.example"]}
+        {
+          "first_name": "Hanne",
+          "last_name": "Brekke",
+          "job_title": "Site manager",
+          "emails": ["hanne@frostholmen.example"]
+        },
+        {
+          "first_name": "Kari",
+          "last_name": "Haugen",
+          "job_title": "Finance lead",
+          "emails": ["kari@frostholmen.example"]
+        }
       ]
     },
     {
@@ -196,8 +346,18 @@
       "owner": "felix",
       "days": 88,
       "people": [
-        {"first_name": "Rasmus", "last_name": "Eklund", "job_title": "Operations lead", "emails": ["rasmus@lindaskog.example"]},
-        {"first_name": "Ebba", "last_name": "Sjöberg", "job_title": "Planner", "emails": ["ebba@lindaskog.example"]}
+        {
+          "first_name": "Rasmus",
+          "last_name": "Eklund",
+          "job_title": "Operations lead",
+          "emails": ["rasmus@lindaskog.example"]
+        },
+        {
+          "first_name": "Ebba",
+          "last_name": "Sjöberg",
+          "job_title": "Planner",
+          "emails": ["ebba@lindaskog.example"]
+        }
       ]
     },
     {
@@ -212,8 +372,18 @@
       "owner": "adam",
       "days": 290,
       "people": [
-        {"first_name": "Femke", "last_name": "Postma", "job_title": "Site manager", "emails": ["femke@tessel.example"]},
-        {"first_name": "Jeroen", "last_name": "Dekker", "job_title": "Head of People", "emails": ["jeroen@tessel.example"]}
+        {
+          "first_name": "Femke",
+          "last_name": "Postma",
+          "job_title": "Site manager",
+          "emails": ["femke@tessel.example"]
+        },
+        {
+          "first_name": "Jeroen",
+          "last_name": "Dekker",
+          "job_title": "Head of People",
+          "emails": ["jeroen@tessel.example"]
+        }
       ]
     },
     {
@@ -228,8 +398,18 @@
       "owner": "felix",
       "days": 285,
       "people": [
-        {"first_name": "Beth", "last_name": "Ashby", "job_title": "Head of Operations", "emails": ["beth@corran.example"]},
-        {"first_name": "Alasdair", "last_name": "Thorne", "job_title": "Planner", "emails": ["alasdair@corran.example"]}
+        {
+          "first_name": "Beth",
+          "last_name": "Ashby",
+          "job_title": "Head of Operations",
+          "emails": ["beth@corran.example"]
+        },
+        {
+          "first_name": "Alasdair",
+          "last_name": "Thorne",
+          "job_title": "Planner",
+          "emails": ["alasdair@corran.example"]
+        }
       ]
     },
     {
@@ -244,9 +424,24 @@
       "owner": "felix",
       "days": 260,
       "people": [
-        {"first_name": "Margot", "last_name": "Maes", "job_title": "Managing director", "emails": ["margot@harbourline.example"]},
-        {"first_name": "Wout", "last_name": "Willaert", "job_title": "Operations manager", "emails": ["wout@harbourline.example"]},
-        {"first_name": "Charlotte", "last_name": "Goossens", "job_title": "Site manager", "emails": ["charlotte@harbourline.example"]}
+        {
+          "first_name": "Margot",
+          "last_name": "Maes",
+          "job_title": "Managing director",
+          "emails": ["margot@harbourline.example"]
+        },
+        {
+          "first_name": "Wout",
+          "last_name": "Willaert",
+          "job_title": "Operations manager",
+          "emails": ["wout@harbourline.example"]
+        },
+        {
+          "first_name": "Charlotte",
+          "last_name": "Goossens",
+          "job_title": "Site manager",
+          "emails": ["charlotte@harbourline.example"]
+        }
       ]
     },
     {
@@ -261,9 +456,24 @@
       "owner": "adam",
       "days": 240,
       "people": [
-        {"first_name": "Katrin", "last_name": "Seidel", "job_title": "Office manager", "emails": ["katrin@pellworm.example"]},
-        {"first_name": "Lars", "last_name": "Lindner", "job_title": "Finance lead", "emails": ["lars@pellworm.example"]},
-        {"first_name": "Miriam", "last_name": "Hansen", "job_title": "Head of Operations", "emails": ["miriam@pellworm.example"]}
+        {
+          "first_name": "Katrin",
+          "last_name": "Seidel",
+          "job_title": "Office manager",
+          "emails": ["katrin@pellworm.example"]
+        },
+        {
+          "first_name": "Lars",
+          "last_name": "Lindner",
+          "job_title": "Finance lead",
+          "emails": ["lars@pellworm.example"]
+        },
+        {
+          "first_name": "Miriam",
+          "last_name": "Hansen",
+          "job_title": "Head of Operations",
+          "emails": ["miriam@pellworm.example"]
+        }
       ]
     },
     {
@@ -278,9 +488,24 @@
       "owner": "adam",
       "days": 225,
       "people": [
-        {"first_name": "Priti", "last_name": "Kendrick", "job_title": "IT manager", "emails": ["priti@stonewold.example"]},
-        {"first_name": "Duncan", "last_name": "Tranter", "job_title": "Managing director", "emails": ["duncan@stonewold.example"]},
-        {"first_name": "Olive", "last_name": "Farrow", "job_title": "Operations manager", "emails": ["olive@stonewold.example"]}
+        {
+          "first_name": "Priti",
+          "last_name": "Kendrick",
+          "job_title": "IT manager",
+          "emails": ["priti@stonewold.example"]
+        },
+        {
+          "first_name": "Duncan",
+          "last_name": "Tranter",
+          "job_title": "Managing director",
+          "emails": ["duncan@stonewold.example"]
+        },
+        {
+          "first_name": "Olive",
+          "last_name": "Farrow",
+          "job_title": "Operations manager",
+          "emails": ["olive@stonewold.example"]
+        }
       ]
     },
     {
@@ -295,8 +520,18 @@
       "owner": "adam",
       "days": 200,
       "people": [
-        {"first_name": "Sinead", "last_name": "Byrne", "job_title": "Head of People", "emails": ["sinead@amberholt.example"]},
-        {"first_name": "Ronan", "last_name": "Tierney", "job_title": "Office manager", "emails": ["ronan@amberholt.example"]}
+        {
+          "first_name": "Sinead",
+          "last_name": "Byrne",
+          "job_title": "Head of People",
+          "emails": ["sinead@amberholt.example"]
+        },
+        {
+          "first_name": "Ronan",
+          "last_name": "Tierney",
+          "job_title": "Office manager",
+          "emails": ["ronan@amberholt.example"]
+        }
       ]
     },
     {
@@ -311,8 +546,18 @@
       "owner": "nora",
       "days": 180,
       "people": [
-        {"first_name": "Klára", "last_name": "Horáková", "job_title": "Planner", "emails": ["klara@rivethorn.example"]},
-        {"first_name": "Ondřej", "last_name": "Kolář", "job_title": "IT manager", "emails": ["ondrej@rivethorn.example"]}
+        {
+          "first_name": "Klára",
+          "last_name": "Horáková",
+          "job_title": "Planner",
+          "emails": ["klara@rivethorn.example"]
+        },
+        {
+          "first_name": "Ondřej",
+          "last_name": "Kolář",
+          "job_title": "IT manager",
+          "emails": ["ondrej@rivethorn.example"]
+        }
       ]
     },
     {
@@ -327,9 +572,24 @@
       "owner": "felix",
       "days": 170,
       "people": [
-        {"first_name": "Marta", "last_name": "Queirós", "job_title": "Site manager", "emails": ["marta@almond.example"]},
-        {"first_name": "Duarte", "last_name": "Pinheiro", "job_title": "Head of People", "emails": ["duarte@almond.example"]},
-        {"first_name": "Joana", "last_name": "Moura", "job_title": "Office manager", "emails": ["joana@almond.example"]}
+        {
+          "first_name": "Marta",
+          "last_name": "Queirós",
+          "job_title": "Site manager",
+          "emails": ["marta@almond.example"]
+        },
+        {
+          "first_name": "Duarte",
+          "last_name": "Pinheiro",
+          "job_title": "Head of People",
+          "emails": ["duarte@almond.example"]
+        },
+        {
+          "first_name": "Joana",
+          "last_name": "Moura",
+          "job_title": "Office manager",
+          "emails": ["joana@almond.example"]
+        }
       ]
     },
     {
@@ -344,8 +604,18 @@
       "owner": "adam",
       "days": 150,
       "people": [
-        {"first_name": "Hugh", "last_name": "Lomax", "job_title": "Head of Operations", "emails": ["hugh@tidemill.example"]},
-        {"first_name": "Nadia", "last_name": "Garside", "job_title": "Planner", "emails": ["nadia@tidemill.example"]}
+        {
+          "first_name": "Hugh",
+          "last_name": "Lomax",
+          "job_title": "Head of Operations",
+          "emails": ["hugh@tidemill.example"]
+        },
+        {
+          "first_name": "Nadia",
+          "last_name": "Garside",
+          "job_title": "Planner",
+          "emails": ["nadia@tidemill.example"]
+        }
       ]
     },
     {
@@ -360,8 +630,18 @@
       "owner": "felix",
       "days": 130,
       "people": [
-        {"first_name": "Lena", "last_name": "Gruber", "job_title": "Operations manager", "emails": ["lena@sorrel.example"]},
-        {"first_name": "Matthias", "last_name": "Wallner", "job_title": "Site manager", "emails": ["matthias@sorrel.example"]}
+        {
+          "first_name": "Lena",
+          "last_name": "Gruber",
+          "job_title": "Operations manager",
+          "emails": ["lena@sorrel.example"]
+        },
+        {
+          "first_name": "Matthias",
+          "last_name": "Wallner",
+          "job_title": "Site manager",
+          "emails": ["matthias@sorrel.example"]
+        }
       ]
     },
     {
@@ -376,9 +656,24 @@
       "owner": "felix",
       "days": 120,
       "people": [
-        {"first_name": "Stephen", "last_name": "Bassett", "job_title": "Finance lead", "emails": ["stephen@greyfriars.example"]},
-        {"first_name": "Wendy", "last_name": "Barlow", "job_title": "Head of Operations", "emails": ["wendy@greyfriars.example"]},
-        {"first_name": "Kieran", "last_name": "Denholm", "job_title": "Planner", "emails": ["kieran@greyfriars.example"]}
+        {
+          "first_name": "Stephen",
+          "last_name": "Bassett",
+          "job_title": "Finance lead",
+          "emails": ["stephen@greyfriars.example"]
+        },
+        {
+          "first_name": "Wendy",
+          "last_name": "Barlow",
+          "job_title": "Head of Operations",
+          "emails": ["wendy@greyfriars.example"]
+        },
+        {
+          "first_name": "Kieran",
+          "last_name": "Denholm",
+          "job_title": "Planner",
+          "emails": ["kieran@greyfriars.example"]
+        }
       ]
     },
     {
@@ -393,8 +688,18 @@
       "owner": "felix",
       "days": 350,
       "people": [
-        {"first_name": "Tereza", "last_name": "Benešová", "job_title": "Office manager", "emails": ["tereza@copperline.example"]},
-        {"first_name": "Vít", "last_name": "Malý", "job_title": "Finance lead", "emails": ["vit@copperline.example"]}
+        {
+          "first_name": "Tereza",
+          "last_name": "Benešová",
+          "job_title": "Office manager",
+          "emails": ["tereza@copperline.example"]
+        },
+        {
+          "first_name": "Vít",
+          "last_name": "Malý",
+          "job_title": "Finance lead",
+          "emails": ["vit@copperline.example"]
+        }
       ]
     },
     {
@@ -409,7 +714,12 @@
       "owner": "nora",
       "days": 400,
       "people": [
-        {"first_name": "Harriet", "last_name": "Thorne", "job_title": "IT manager", "emails": ["harriet@hexham.example"]}
+        {
+          "first_name": "Harriet",
+          "last_name": "Thorne",
+          "job_title": "IT manager",
+          "emails": ["harriet@hexham.example"]
+        }
       ]
     },
     {
@@ -424,7 +734,13 @@
       "owner": "felix",
       "days": 190,
       "people": [
-        {"first_name": "Rhona", "last_name": "Blake", "job_title": "Partner", "emails": ["rhona@wainwright.example"], "also": {"company": "Northgate Freight", "job_title": "Adviser to the board"}}
+        {
+          "first_name": "Rhona",
+          "last_name": "Blake",
+          "job_title": "Partner",
+          "emails": ["rhona@wainwright.example"],
+          "also": { "company": "Northgate Freight", "job_title": "Adviser to the board" }
+        }
       ]
     },
     {
@@ -439,9 +755,24 @@
       "owner": "felix",
       "days": 52,
       "people": [
-        {"first_name": "Felix", "last_name": "Brandt", "job_title": "VP Operations", "emails": ["felix@rheinhafen.example"]},
-        {"first_name": "Wiebke", "last_name": "Vogt", "job_title": "Operations manager", "emails": ["wiebke@rheinhafen.example"]},
-        {"first_name": "Jule", "last_name": "Albers", "job_title": "Site manager", "emails": ["jule@rheinhafen.example"]}
+        {
+          "first_name": "Felix",
+          "last_name": "Brandt",
+          "job_title": "VP Operations",
+          "emails": ["felix@rheinhafen.example"]
+        },
+        {
+          "first_name": "Wiebke",
+          "last_name": "Vogt",
+          "job_title": "Operations manager",
+          "emails": ["wiebke@rheinhafen.example"]
+        },
+        {
+          "first_name": "Jule",
+          "last_name": "Albers",
+          "job_title": "Site manager",
+          "emails": ["jule@rheinhafen.example"]
+        }
       ]
     },
     {
@@ -456,8 +787,18 @@
       "owner": "felix",
       "days": 37,
       "people": [
-        {"first_name": "Colin", "last_name": "Kendrick", "job_title": "Office manager", "emails": ["colin@larkspur.example"]},
-        {"first_name": "Imogen", "last_name": "Tranter", "job_title": "Finance lead", "emails": ["imogen@larkspur.example"]}
+        {
+          "first_name": "Colin",
+          "last_name": "Kendrick",
+          "job_title": "Office manager",
+          "emails": ["colin@larkspur.example"]
+        },
+        {
+          "first_name": "Imogen",
+          "last_name": "Tranter",
+          "job_title": "Finance lead",
+          "emails": ["imogen@larkspur.example"]
+        }
       ]
     },
     {
@@ -472,8 +813,18 @@
       "owner": "felix",
       "days": 22,
       "people": [
-        {"first_name": "Jeppe", "last_name": "Thorsen", "job_title": "Head of People", "emails": ["jeppe@vesterskov.example"]},
-        {"first_name": "Line", "last_name": "Kjær", "job_title": "Office manager", "emails": ["line@vesterskov.example"]}
+        {
+          "first_name": "Jeppe",
+          "last_name": "Thorsen",
+          "job_title": "Head of People",
+          "emails": ["jeppe@vesterskov.example"]
+        },
+        {
+          "first_name": "Line",
+          "last_name": "Kjær",
+          "job_title": "Office manager",
+          "emails": ["line@vesterskov.example"]
+        }
       ]
     },
     {
@@ -488,8 +839,18 @@
       "owner": "felix",
       "days": 75,
       "people": [
-        {"first_name": "Neil", "last_name": "Farrow", "job_title": "Planner", "emails": ["neil@cinderford.example"]},
-        {"first_name": "Tamsin", "last_name": "Lomax", "job_title": "IT manager", "emails": ["tamsin@cinderford.example"]}
+        {
+          "first_name": "Neil",
+          "last_name": "Farrow",
+          "job_title": "Planner",
+          "emails": ["neil@cinderford.example"]
+        },
+        {
+          "first_name": "Tamsin",
+          "last_name": "Lomax",
+          "job_title": "IT manager",
+          "emails": ["tamsin@cinderford.example"]
+        }
       ]
     },
     {
@@ -504,8 +865,18 @@
       "owner": "adam",
       "days": 29,
       "people": [
-        {"first_name": "Orla", "last_name": "Byrne", "job_title": "Site manager", "emails": ["orla@halcyre.example"]},
-        {"first_name": "Cathal", "last_name": "Tierney", "job_title": "Head of People", "emails": ["cathal@halcyre.example"]}
+        {
+          "first_name": "Orla",
+          "last_name": "Byrne",
+          "job_title": "Site manager",
+          "emails": ["orla@halcyre.example"]
+        },
+        {
+          "first_name": "Cathal",
+          "last_name": "Tierney",
+          "job_title": "Head of People",
+          "emails": ["cathal@halcyre.example"]
+        }
       ]
     },
     {
@@ -520,9 +891,24 @@
       "owner": "nora",
       "days": 26,
       "people": [
-        {"first_name": "Lucía", "last_name": "Ortega", "job_title": "Finance lead", "emails": ["lucia@merivane.example"]},
-        {"first_name": "Álvaro", "last_name": "Ibáñez", "job_title": "Head of Operations", "emails": ["alvaro@merivane.example"]},
-        {"first_name": "Nerea", "last_name": "Romero", "job_title": "Planner", "emails": ["nerea@merivane.example"]}
+        {
+          "first_name": "Lucía",
+          "last_name": "Ortega",
+          "job_title": "Finance lead",
+          "emails": ["lucia@merivane.example"]
+        },
+        {
+          "first_name": "Álvaro",
+          "last_name": "Ibáñez",
+          "job_title": "Head of Operations",
+          "emails": ["alvaro@merivane.example"]
+        },
+        {
+          "first_name": "Nerea",
+          "last_name": "Romero",
+          "job_title": "Planner",
+          "emails": ["nerea@merivane.example"]
+        }
       ]
     },
     {
@@ -537,8 +923,18 @@
       "owner": "adam",
       "days": 17,
       "people": [
-        {"first_name": "Rory", "last_name": "Garside", "job_title": "Managing director", "emails": ["rory@brindlemoor.example"]},
-        {"first_name": "Beth", "last_name": "Bassett", "job_title": "Operations manager", "emails": ["beth@brindlemoor.example"]}
+        {
+          "first_name": "Rory",
+          "last_name": "Garside",
+          "job_title": "Managing director",
+          "emails": ["rory@brindlemoor.example"]
+        },
+        {
+          "first_name": "Beth",
+          "last_name": "Bassett",
+          "job_title": "Operations manager",
+          "emails": ["beth@brindlemoor.example"]
+        }
       ]
     },
     {
@@ -553,8 +949,18 @@
       "owner": "felix",
       "days": 75,
       "people": [
-        {"first_name": "Alasdair", "last_name": "Barlow", "job_title": "Office manager", "emails": ["alasdair@kingfisher.example"]},
-        {"first_name": "Priti", "last_name": "Denholm", "job_title": "Finance lead", "emails": ["priti@kingfisher.example"]}
+        {
+          "first_name": "Alasdair",
+          "last_name": "Barlow",
+          "job_title": "Office manager",
+          "emails": ["alasdair@kingfisher.example"]
+        },
+        {
+          "first_name": "Priti",
+          "last_name": "Denholm",
+          "job_title": "Finance lead",
+          "emails": ["priti@kingfisher.example"]
+        }
       ]
     },
     {
@@ -569,9 +975,24 @@
       "owner": "felix",
       "days": 33,
       "people": [
-        {"first_name": "Tuva", "last_name": "Bakke", "job_title": "IT manager", "emails": ["tuva@solvang.example"]},
-        {"first_name": "Kari", "last_name": "Nygård", "job_title": "Managing director", "emails": ["kari@solvang.example"]},
-        {"first_name": "Eirik", "last_name": "Moen", "job_title": "Operations manager", "emails": ["eirik@solvang.example"]}
+        {
+          "first_name": "Tuva",
+          "last_name": "Bakke",
+          "job_title": "IT manager",
+          "emails": ["tuva@solvang.example"]
+        },
+        {
+          "first_name": "Kari",
+          "last_name": "Nygård",
+          "job_title": "Managing director",
+          "emails": ["kari@solvang.example"]
+        },
+        {
+          "first_name": "Eirik",
+          "last_name": "Moen",
+          "job_title": "Operations manager",
+          "emails": ["eirik@solvang.example"]
+        }
       ]
     },
     {
@@ -586,8 +1007,18 @@
       "owner": "nora",
       "days": 210,
       "people": [
-        {"first_name": "Valerie", "last_name": "Pichler", "job_title": "Site manager", "emails": ["valerie@tarn.example"]},
-        {"first_name": "Georg", "last_name": "Steiner", "job_title": "Head of People", "emails": ["georg@tarn.example"]}
+        {
+          "first_name": "Valerie",
+          "last_name": "Pichler",
+          "job_title": "Site manager",
+          "emails": ["valerie@tarn.example"]
+        },
+        {
+          "first_name": "Georg",
+          "last_name": "Steiner",
+          "job_title": "Head of People",
+          "emails": ["georg@tarn.example"]
+        }
       ]
     },
     {
@@ -602,10 +1033,30 @@
       "owner": "felix",
       "days": 45,
       "people": [
-        {"first_name": "Duncan", "last_name": "Pickering", "job_title": "Head of Operations", "emails": ["duncan@westermere.example"]},
-        {"first_name": "Olive", "last_name": "Moffat", "job_title": "Planner", "emails": ["olive@westermere.example"]},
-        {"first_name": "Hugh", "last_name": "Oakes", "job_title": "IT manager", "emails": ["hugh@westermere.example"]},
-        {"first_name": "Nadia", "last_name": "Whitcombe", "job_title": "Managing director", "emails": ["nadia@westermere.example"]}
+        {
+          "first_name": "Duncan",
+          "last_name": "Pickering",
+          "job_title": "Head of Operations",
+          "emails": ["duncan@westermere.example"]
+        },
+        {
+          "first_name": "Olive",
+          "last_name": "Moffat",
+          "job_title": "Planner",
+          "emails": ["olive@westermere.example"]
+        },
+        {
+          "first_name": "Hugh",
+          "last_name": "Oakes",
+          "job_title": "IT manager",
+          "emails": ["hugh@westermere.example"]
+        },
+        {
+          "first_name": "Nadia",
+          "last_name": "Whitcombe",
+          "job_title": "Managing director",
+          "emails": ["nadia@westermere.example"]
+        }
       ]
     },
     {
@@ -620,8 +1071,18 @@
       "owner": "nora",
       "days": 75,
       "people": [
-        {"first_name": "Carmen", "last_name": "Ortega", "job_title": "Operations manager", "emails": ["carmen@marivela.example"]},
-        {"first_name": "Iker", "last_name": "Ibáñez", "job_title": "Site manager", "emails": ["iker@marivela.example"]}
+        {
+          "first_name": "Carmen",
+          "last_name": "Ortega",
+          "job_title": "Operations manager",
+          "emails": ["carmen@marivela.example"]
+        },
+        {
+          "first_name": "Iker",
+          "last_name": "Ibáñez",
+          "job_title": "Site manager",
+          "emails": ["iker@marivela.example"]
+        }
       ]
     }
   ],
@@ -629,550 +1090,570 @@
     {
       "name": "Nordhavn Cold Chain, second site",
       "company": "Nordhavn Cold Chain",
-      "contacts": [{"name": "Mikkel Aas"}],
+      "contacts": [{ "name": "Mikkel Aas" }],
       "owner": "nora",
       "type": "New business",
       "source": "Advertising",
-      "value": {"monthly": 390, "months": 12, "currency": "EUR"},
-      "moves": [
-        {"to": "New", "days": 4, "at": "10:20", "expected_close": 75}
-      ]
+      "value": { "monthly": 390, "months": 12, "currency": "EUR" },
+      "moves": [{ "to": "New", "days": 4, "at": "10:20", "expected_close": 75 }]
     },
     {
       "name": "Tarn Outdoor, climbing halls",
       "company": "Tarn Outdoor",
-      "contacts": [{"name": "Valerie Pichler"}],
+      "contacts": [{ "name": "Valerie Pichler" }],
       "owner": "nora",
       "type": "New business",
       "source": "Website",
-      "value": {"monthly": 280, "months": 12, "currency": "EUR"},
+      "value": { "monthly": 280, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 210, "at": "10:20"},
-        {"to": "Meeting", "days": 198, "at": "11:05"},
-        {"to": "Lost", "days": 150, "at": "11:05", "lost_because": "Timing", "lost_note": "The second hall opened later than planned."},
-        {"to": "New", "days": 6, "at": "11:05", "expected_close": 89}
+        { "to": "New", "days": 210, "at": "10:20" },
+        { "to": "Meeting", "days": 198, "at": "11:05" },
+        {
+          "to": "Lost",
+          "days": 150,
+          "at": "11:05",
+          "lost_because": "Timing",
+          "lost_note": "The second hall opened later than planned."
+        },
+        { "to": "New", "days": 6, "at": "11:05", "expected_close": 89 }
       ]
     },
     {
       "name": "Brindlemoor Nurseries, rota for 11 sites",
       "company": "Brindlemoor Nurseries",
-      "contacts": [{"name": "Rory Garside"}],
+      "contacts": [{ "name": "Rory Garside" }],
       "owner": "adam",
       "type": "New business",
       "source": "Website",
-      "value": {"once": 1500, "monthly": 640, "months": 12, "currency": "EUR"},
-      "moves": [
-        {"to": "New", "days": 2, "at": "10:20", "expected_close": 61}
-      ]
+      "value": { "once": 1500, "monthly": 640, "months": 12, "currency": "EUR" },
+      "moves": [{ "to": "New", "days": 2, "at": "10:20", "expected_close": 61 }]
     },
     {
       "name": "Vesterskov Brewing, van crew",
       "company": "Vesterskov Brewing",
-      "contacts": [{"name": "Jeppe Thorsen"}],
+      "contacts": [{ "name": "Jeppe Thorsen" }],
       "owner": "felix",
       "type": "New business",
       "source": "Website",
-      "value": {"monthly": 150, "months": 12, "currency": "EUR"},
-      "moves": [
-        {"to": "New", "days": 11, "at": "10:20", "expected_close": 82}
-      ]
+      "value": { "monthly": 150, "months": 12, "currency": "EUR" },
+      "moves": [{ "to": "New", "days": 11, "at": "10:20", "expected_close": 82 }]
     },
     {
       "name": "Greyfriars Security, event crews",
       "company": "Greyfriars Security",
-      "contacts": [{"name": "Stephen Bassett"}],
+      "contacts": [{ "name": "Stephen Bassett" }],
       "owner": "felix",
       "type": "Expansion",
       "source": "Referral",
-      "value": {"monthly": 420, "months": 12, "currency": "EUR"},
-      "moves": [
-        {"to": "New", "days": 9, "at": "10:20", "expected_close": 58}
-      ]
+      "value": { "monthly": 420, "months": 12, "currency": "EUR" },
+      "moves": [{ "to": "New", "days": 9, "at": "10:20", "expected_close": 58 }]
     },
     {
       "name": "Kestrel Payments, team plan",
       "company": "Kestrel Payments",
-      "contacts": [{"name": "Tomás Ferreira"}, {"name": "Beatriz Lopes"}],
+      "contacts": [{ "name": "Tomás Ferreira" }, { "name": "Beatriz Lopes" }],
       "owner": "nora",
       "type": "New business",
       "source": "Cold outreach",
-      "value": {"monthly": 600, "months": 12, "currency": "EUR"},
+      "value": { "monthly": 600, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 5, "at": "10:20", "expected_close": 44},
-        {"to": "Meeting", "days": 1, "at": "15:11"}
+        { "to": "New", "days": 5, "at": "10:20", "expected_close": 44 },
+        { "to": "Meeting", "days": 1, "at": "15:11" }
       ]
     },
     {
       "name": "Vintergatan Logistik, pilot",
       "company": "Vintergatan Logistik",
-      "contacts": [{"name": "Sofie Lindahl"}],
+      "contacts": [{ "name": "Sofie Lindahl" }],
       "owner": "felix",
       "type": "New business",
       "source": "Advertising",
-      "value": {"once": 12000, "currency": "EUR"},
+      "value": { "once": 12000, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 21, "at": "10:20", "expected_close": 85},
-        {"to": "Meeting", "days": 8, "at": "15:11"}
+        { "to": "New", "days": 21, "at": "10:20", "expected_close": 85 },
+        { "to": "Meeting", "days": 8, "at": "15:11" }
       ]
     },
     {
       "name": "Osprey Analytics, pilot",
       "company": "Osprey Analytics",
-      "contacts": [{"name": "Jule Krämer"}],
+      "contacts": [{ "name": "Jule Krämer" }],
       "owner": "nora",
       "type": "New business",
       "source": "Website",
-      "value": {"once": 6000, "currency": "EUR"},
+      "value": { "once": 6000, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 30, "at": "10:20", "expected_close": 90},
-        {"to": "Meeting", "days": 19, "at": "15:11"}
+        { "to": "New", "days": 30, "at": "10:20", "expected_close": 90 },
+        { "to": "Meeting", "days": 19, "at": "15:11" }
       ]
     },
     {
       "name": "Merivane Cleaning, night teams",
       "company": "Merivane Cleaning",
-      "contacts": [{"name": "Lucía Ortega"}],
+      "contacts": [{ "name": "Lucía Ortega" }],
       "owner": "nora",
       "type": "New business",
       "source": "Cold outreach",
-      "value": {"once": 2400, "monthly": 980, "months": 12, "currency": "EUR"},
+      "value": { "once": 2400, "monthly": 980, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 14, "at": "10:20", "expected_close": 51},
-        {"to": "Meeting", "days": 3, "at": "15:11"}
+        { "to": "New", "days": 14, "at": "10:20", "expected_close": 51 },
+        { "to": "Meeting", "days": 3, "at": "15:11" }
       ]
     },
     {
       "name": "Halcyre Dental, eight practices",
       "company": "Halcyre Dental",
-      "contacts": [{"name": "Orla Byrne"}],
+      "contacts": [{ "name": "Orla Byrne" }],
       "owner": "adam",
       "type": "New business",
       "source": "Website",
-      "value": {"monthly": 360, "months": 12, "currency": "EUR"},
+      "value": { "monthly": 360, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 20, "at": "10:20", "expected_close": 47},
-        {"to": "Meeting", "days": 7, "at": "15:11"}
+        { "to": "New", "days": 20, "at": "10:20", "expected_close": 47 },
+        { "to": "Meeting", "days": 7, "at": "15:11" }
       ]
     },
     {
       "name": "Westermere Ambulance, day and night",
       "company": "Westermere Ambulance",
-      "contacts": [{"name": "Duncan Pickering"}],
+      "contacts": [{ "name": "Duncan Pickering" }],
       "owner": "felix",
       "type": "New business",
       "source": "Referral",
-      "value": {"once": 3000, "monthly": 1150, "months": 12, "currency": "EUR"},
+      "value": { "once": 3000, "monthly": 1150, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 40, "at": "10:20", "expected_close": 68},
-        {"to": "Meeting", "days": 12, "at": "15:11"}
+        { "to": "New", "days": 40, "at": "10:20", "expected_close": 68 },
+        { "to": "Meeting", "days": 12, "at": "15:11" }
       ]
     },
     {
       "name": "Halden Robotics, pilot",
       "company": "Halden Robotics",
-      "contacts": [{"name": "Ines Castell", "role": "Decides"}, {"name": "Ruben de Wit", "role": "Uses it"}],
+      "contacts": [
+        { "name": "Ines Castell", "role": "Decides" },
+        { "name": "Ruben de Wit", "role": "Uses it" }
+      ],
       "owner": "nora",
       "type": "New business",
       "source": "Advertising",
-      "value": {"once": 18000, "currency": "EUR"},
+      "value": { "once": 18000, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 22, "at": "10:20", "expected_close": 35},
-        {"to": "Meeting", "days": 14, "at": "15:11"},
-        {"to": "Proposal", "days": 6, "at": "15:12"}
+        { "to": "New", "days": 22, "at": "10:20", "expected_close": 35 },
+        { "to": "Meeting", "days": 14, "at": "15:11" },
+        { "to": "Proposal", "days": 6, "at": "15:12" }
       ]
     },
     {
       "name": "Ashgrove Wholesale, 25 seats",
       "company": "Ashgrove Wholesale",
-      "contacts": [{"name": "Owen Pryce"}],
+      "contacts": [{ "name": "Owen Pryce" }],
       "owner": "felix",
       "type": "New business",
       "source": "Cold outreach",
-      "value": {"monthly": 700, "months": 12, "currency": "EUR"},
+      "value": { "monthly": 700, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 38, "at": "10:20", "expected_close": 46},
-        {"to": "Meeting", "days": 27, "at": "15:11"},
-        {"to": "Proposal", "days": 16, "at": "15:12"}
+        { "to": "New", "days": 38, "at": "10:20", "expected_close": 46 },
+        { "to": "Meeting", "days": 27, "at": "15:11" },
+        { "to": "Proposal", "days": 16, "at": "15:12" }
       ]
     },
     {
       "name": "Larkspur Garden Centres, weekend staff",
       "company": "Larkspur Garden Centres",
-      "contacts": [{"name": "Colin Kendrick"}],
+      "contacts": [{ "name": "Colin Kendrick" }],
       "owner": "felix",
       "type": "New business",
       "source": "Website",
-      "value": {"monthly": 520, "months": 12, "currency": "EUR"},
+      "value": { "monthly": 520, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 36, "at": "10:20", "expected_close": 30},
-        {"to": "Meeting", "days": 30, "at": "15:11"},
-        {"to": "Proposal", "days": 24, "at": "15:12"}
+        { "to": "New", "days": 36, "at": "10:20", "expected_close": 30 },
+        { "to": "Meeting", "days": 30, "at": "15:11" },
+        { "to": "Proposal", "days": 24, "at": "15:12" }
       ]
     },
     {
       "name": "Stonewold Homes, shared staff pool",
       "company": "Stonewold Homes",
-      "contacts": [{"name": "Priti Kendrick"}],
+      "contacts": [{ "name": "Priti Kendrick" }],
       "owner": "adam",
       "type": "Expansion",
       "source": "Referral",
-      "value": {"once": 1200, "monthly": 450, "months": 12, "currency": "GBP"},
+      "value": { "once": 1200, "monthly": 450, "months": 12, "currency": "GBP" },
       "moves": [
-        {"to": "New", "days": 27, "at": "10:20", "expected_close": 40},
-        {"to": "Meeting", "days": 18, "at": "15:11"},
-        {"to": "Proposal", "days": 9, "at": "15:12"}
+        { "to": "New", "days": 27, "at": "10:20", "expected_close": 40 },
+        { "to": "Meeting", "days": 18, "at": "15:11" },
+        { "to": "Proposal", "days": 9, "at": "15:12" }
       ]
     },
     {
       "name": "Solvang Fisk, export team",
       "company": "Solvang Fisk",
-      "contacts": [{"name": "Tuva Bakke"}],
+      "contacts": [{ "name": "Tuva Bakke" }],
       "owner": "felix",
       "type": "New business",
       "source": "Cold outreach",
-      "value": {"monthly": 210, "months": 12, "currency": "EUR"},
+      "value": { "monthly": 210, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 33, "at": "10:20", "expected_close": 76},
-        {"to": "Meeting", "days": 32, "at": "15:11"},
-        {"to": "Proposal", "days": 31, "at": "15:12", "paused_until": 26}
+        { "to": "New", "days": 33, "at": "10:20", "expected_close": 76 },
+        { "to": "Meeting", "days": 32, "at": "15:11" },
+        { "to": "Proposal", "days": 31, "at": "15:12", "paused_until": 26 }
       ]
     },
     {
       "name": "Lumen & Rye, annual plan",
       "company": "Lumen & Rye",
-      "contacts": [{"name": "Callum Reid"}, {"name": "Astrid Holmgaard"}],
+      "contacts": [{ "name": "Callum Reid" }, { "name": "Astrid Holmgaard" }],
       "owner": "felix",
       "type": "New business",
       "source": "Website",
-      "value": {"monthly": 2000, "months": 12, "currency": "EUR"},
+      "value": { "monthly": 2000, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 45, "at": "10:20", "expected_close": 23},
-        {"to": "Meeting", "days": 30, "at": "15:11"},
-        {"to": "Proposal", "days": 15, "at": "15:12"},
-        {"to": "Negotiation", "days": 0, "at": "08:15"}
+        { "to": "New", "days": 45, "at": "10:20", "expected_close": 23 },
+        { "to": "Meeting", "days": 30, "at": "15:11" },
+        { "to": "Proposal", "days": 15, "at": "15:12" },
+        { "to": "Negotiation", "days": 0, "at": "08:15" }
       ]
     },
     {
       "name": "Northgate Freight, 20 more seats",
       "company": "Northgate Freight",
-      "contacts": [{"name": "Dalia Okonkwo"}, {"name": "Rhona Blake"}],
+      "contacts": [{ "name": "Dalia Okonkwo" }, { "name": "Rhona Blake" }],
       "owner": "felix",
       "type": "Expansion",
       "source": "Referral",
-      "value": {"monthly": 800, "months": 12, "currency": "EUR"},
+      "value": { "monthly": 800, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 29, "at": "10:20", "expected_close": 29},
-        {"to": "Meeting", "days": 25, "at": "15:11"},
-        {"to": "Proposal", "days": 21, "at": "15:12"},
-        {"to": "Negotiation", "days": 17, "at": "15:13"}
+        { "to": "New", "days": 29, "at": "10:20", "expected_close": 29 },
+        { "to": "Meeting", "days": 25, "at": "15:11" },
+        { "to": "Proposal", "days": 21, "at": "15:12" },
+        { "to": "Negotiation", "days": 17, "at": "15:13" }
       ]
     },
     {
       "name": "Brightfenn Health, renewal",
       "company": "Brightfenn Health",
-      "contacts": [{"name": "Aoife Byrne"}],
+      "contacts": [{ "name": "Aoife Byrne" }],
       "owner": "adam",
       "type": "Renewal",
       "source": "Referral",
-      "value": {"monthly": 1200, "months": 12, "currency": "EUR"},
+      "value": { "monthly": 1200, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 25, "at": "10:20", "expected_close": 48},
-        {"to": "Meeting", "days": 19, "at": "15:11"},
-        {"to": "Proposal", "days": 14, "at": "15:12"},
-        {"to": "Negotiation", "days": 8, "at": "15:13"}
+        { "to": "New", "days": 25, "at": "10:20", "expected_close": 48 },
+        { "to": "Meeting", "days": 19, "at": "15:11" },
+        { "to": "Proposal", "days": 14, "at": "15:12" },
+        { "to": "Negotiation", "days": 8, "at": "15:13" }
       ]
     },
     {
       "name": "Harbourline Stevedores, third terminal",
       "company": "Harbourline Stevedores",
-      "contacts": [{"name": "Margot Maes"}],
+      "contacts": [{ "name": "Margot Maes" }],
       "owner": "felix",
       "type": "Expansion",
       "source": "Referral",
-      "value": {"once": 2000, "monthly": 890, "months": 12, "currency": "EUR"},
+      "value": { "once": 2000, "monthly": 890, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 60, "at": "10:20", "expected_close": -5},
-        {"to": "Meeting", "days": 46, "at": "15:11"},
-        {"to": "Proposal", "days": 33, "at": "15:12"},
-        {"to": "Negotiation", "days": 19, "at": "15:13"},
-        {"to": "Won", "days": 5, "at": "15:14"}
+        { "to": "New", "days": 60, "at": "10:20", "expected_close": -5 },
+        { "to": "Meeting", "days": 46, "at": "15:11" },
+        { "to": "Proposal", "days": 33, "at": "15:12" },
+        { "to": "Negotiation", "days": 19, "at": "15:13" },
+        { "to": "Won", "days": 5, "at": "15:14" }
       ]
     },
     {
       "name": "Frostholmen Cold Storage, starter",
       "company": "Frostholmen Cold Storage",
-      "contacts": [{"name": "Hanne Brekke"}],
+      "contacts": [{ "name": "Hanne Brekke" }],
       "owner": "felix",
       "type": "Renewal",
       "source": "Cold outreach",
-      "value": {"monthly": 300, "months": 12, "currency": "EUR"},
+      "value": { "monthly": 300, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 52, "at": "10:20", "expected_close": -14},
-        {"to": "Meeting", "days": 43, "at": "15:11"},
-        {"to": "Proposal", "days": 33, "at": "15:12"},
-        {"to": "Negotiation", "days": 24, "at": "15:13"},
-        {"to": "Won", "days": 14, "at": "15:14"}
+        { "to": "New", "days": 52, "at": "10:20", "expected_close": -14 },
+        { "to": "Meeting", "days": 43, "at": "15:11" },
+        { "to": "Proposal", "days": 33, "at": "15:12" },
+        { "to": "Negotiation", "days": 24, "at": "15:13" },
+        { "to": "Won", "days": 14, "at": "15:14" }
       ]
     },
     {
       "name": "Amberholt Pharmacies, late shifts",
       "company": "Amberholt Pharmacies",
-      "contacts": [{"name": "Sinead Byrne"}],
+      "contacts": [{ "name": "Sinead Byrne" }],
       "owner": "adam",
       "type": "Expansion",
       "source": "Referral",
-      "value": {"monthly": 510, "months": 12, "currency": "EUR"},
+      "value": { "monthly": 510, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 70, "at": "10:20", "expected_close": -9},
-        {"to": "Meeting", "days": 55, "at": "15:11"},
-        {"to": "Proposal", "days": 40, "at": "15:12"},
-        {"to": "Negotiation", "days": 24, "at": "15:13"},
-        {"to": "Won", "days": 9, "at": "15:14"}
+        { "to": "New", "days": 70, "at": "10:20", "expected_close": -9 },
+        { "to": "Meeting", "days": 55, "at": "15:11" },
+        { "to": "Proposal", "days": 40, "at": "15:12" },
+        { "to": "Negotiation", "days": 24, "at": "15:13" },
+        { "to": "Won", "days": 9, "at": "15:14" }
       ]
     },
     {
       "name": "Sorrel Kitchens, team plan",
       "company": "Sorrel Kitchens",
-      "contacts": [{"name": "Lena Gruber"}],
+      "contacts": [{ "name": "Lena Gruber" }],
       "owner": "felix",
       "type": "New business",
       "source": "Referral",
-      "value": {"monthly": 340, "months": 12, "currency": "EUR"},
+      "value": { "monthly": 340, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 95, "at": "10:20", "expected_close": -36},
-        {"to": "Meeting", "days": 80, "at": "15:11"},
-        {"to": "Proposal", "days": 66, "at": "15:12"},
-        {"to": "Negotiation", "days": 51, "at": "15:13"},
-        {"to": "Won", "days": 36, "at": "15:14"}
+        { "to": "New", "days": 95, "at": "10:20", "expected_close": -36 },
+        { "to": "Meeting", "days": 80, "at": "15:11" },
+        { "to": "Proposal", "days": 66, "at": "15:12" },
+        { "to": "Negotiation", "days": 51, "at": "15:13" },
+        { "to": "Won", "days": 36, "at": "15:14" }
       ]
     },
     {
       "name": "Almond Street Hotels, four hotels",
       "company": "Almond Street Hotels",
-      "contacts": [{"name": "Marta Queirós"}],
+      "contacts": [{ "name": "Marta Queirós" }],
       "owner": "felix",
       "type": "New business",
       "source": "Website",
-      "value": {"once": 900, "monthly": 620, "months": 12, "currency": "EUR"},
+      "value": { "once": 900, "monthly": 620, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 120, "at": "10:20", "expected_close": -58},
-        {"to": "Meeting", "days": 105, "at": "15:11"},
-        {"to": "Proposal", "days": 89, "at": "15:12"},
-        {"to": "Negotiation", "days": 74, "at": "15:13"},
-        {"to": "Won", "days": 58, "at": "15:14"}
+        { "to": "New", "days": 120, "at": "10:20", "expected_close": -58 },
+        { "to": "Meeting", "days": 105, "at": "15:11" },
+        { "to": "Proposal", "days": 89, "at": "15:12" },
+        { "to": "Negotiation", "days": 74, "at": "15:13" },
+        { "to": "Won", "days": 58, "at": "15:14" }
       ]
     },
     {
       "name": "Tidemill Laundry, two plants",
       "company": "Tidemill Laundry",
-      "contacts": [{"name": "Hugh Lomax"}],
+      "contacts": [{ "name": "Hugh Lomax" }],
       "owner": "adam",
       "type": "New business",
       "source": "Cold outreach",
-      "value": {"monthly": 410, "months": 12, "currency": "EUR"},
+      "value": { "monthly": 410, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 88, "at": "10:20", "expected_close": -28},
-        {"to": "Meeting", "days": 73, "at": "15:11"},
-        {"to": "Proposal", "days": 58, "at": "15:12"},
-        {"to": "Negotiation", "days": 43, "at": "15:13"},
-        {"to": "Won", "days": 28, "at": "15:14"}
+        { "to": "New", "days": 88, "at": "10:20", "expected_close": -28 },
+        { "to": "Meeting", "days": 73, "at": "15:11" },
+        { "to": "Proposal", "days": 58, "at": "15:12" },
+        { "to": "Negotiation", "days": 43, "at": "15:13" },
+        { "to": "Won", "days": 28, "at": "15:14" }
       ]
     },
     {
       "name": "Corran Marine, ferry crews",
       "company": "Corran Marine",
-      "contacts": [{"name": "Beth Ashby"}],
+      "contacts": [{ "name": "Beth Ashby" }],
       "owner": "felix",
       "type": "New business",
       "source": "Referral",
-      "value": {"monthly": 560, "months": 12, "currency": "GBP"},
+      "value": { "monthly": 560, "months": 12, "currency": "GBP" },
       "moves": [
-        {"to": "New", "days": 150, "at": "10:20", "expected_close": -78},
-        {"to": "Meeting", "days": 132, "at": "15:11"},
-        {"to": "Proposal", "days": 114, "at": "15:12"},
-        {"to": "Negotiation", "days": 96, "at": "15:13"},
-        {"to": "Won", "days": 78, "at": "15:14"}
+        { "to": "New", "days": 150, "at": "10:20", "expected_close": -78 },
+        { "to": "Meeting", "days": 132, "at": "15:11" },
+        { "to": "Proposal", "days": 114, "at": "15:12" },
+        { "to": "Negotiation", "days": 96, "at": "15:13" },
+        { "to": "Won", "days": 78, "at": "15:14" }
       ]
     },
     {
       "name": "Pellworm Dairy, night crew",
       "company": "Pellworm Dairy",
-      "contacts": [{"name": "Katrin Seidel"}],
+      "contacts": [{ "name": "Katrin Seidel" }],
       "owner": "adam",
       "type": "New business",
       "source": "Cold outreach",
-      "value": {"once": 600, "monthly": 480, "months": 12, "currency": "EUR"},
+      "value": { "once": 600, "monthly": 480, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 170, "at": "10:20", "expected_close": -104},
-        {"to": "Meeting", "days": 154, "at": "15:11"},
-        {"to": "Proposal", "days": 137, "at": "15:12"},
-        {"to": "Negotiation", "days": 121, "at": "15:13"},
-        {"to": "Won", "days": 104, "at": "15:14"}
+        { "to": "New", "days": 170, "at": "10:20", "expected_close": -104 },
+        { "to": "Meeting", "days": 154, "at": "15:11" },
+        { "to": "Proposal", "days": 137, "at": "15:12" },
+        { "to": "Negotiation", "days": 121, "at": "15:13" },
+        { "to": "Won", "days": 104, "at": "15:14" }
       ]
     },
     {
       "name": "Rivethorn, second line",
       "company": "Rivethorn",
-      "contacts": [{"name": "Klára Horáková"}],
+      "contacts": [{ "name": "Klára Horáková" }],
       "owner": "nora",
       "type": "Expansion",
       "source": "Event",
-      "value": {"monthly": 390, "months": 12, "currency": "EUR"},
+      "value": { "monthly": 390, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 176, "at": "10:20", "expected_close": -131},
-        {"to": "Meeting", "days": 165, "at": "15:11"},
-        {"to": "Proposal", "days": 154, "at": "15:12"},
-        {"to": "Negotiation", "days": 142, "at": "15:13"},
-        {"to": "Won", "days": 131, "at": "15:14"}
+        { "to": "New", "days": 176, "at": "10:20", "expected_close": -131 },
+        { "to": "Meeting", "days": 165, "at": "15:11" },
+        { "to": "Proposal", "days": 154, "at": "15:12" },
+        { "to": "Negotiation", "days": 142, "at": "15:13" },
+        { "to": "Won", "days": 131, "at": "15:14" }
       ]
     },
     {
       "name": "Tessel Bakeries, island shops",
       "company": "Tessel Bakeries",
-      "contacts": [{"name": "Femke Postma"}],
+      "contacts": [{ "name": "Femke Postma" }],
       "owner": "adam",
       "type": "New business",
       "source": "Event",
-      "value": {"monthly": 270, "months": 12, "currency": "EUR"},
+      "value": { "monthly": 270, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 230, "at": "10:20", "expected_close": -172},
-        {"to": "Meeting", "days": 216, "at": "15:11"},
-        {"to": "Proposal", "days": 201, "at": "15:12"},
-        {"to": "Negotiation", "days": 187, "at": "15:13"},
-        {"to": "Won", "days": 172, "at": "15:14"}
+        { "to": "New", "days": 230, "at": "10:20", "expected_close": -172 },
+        { "to": "Meeting", "days": 216, "at": "15:11" },
+        { "to": "Proposal", "days": 201, "at": "15:12" },
+        { "to": "Negotiation", "days": 187, "at": "15:13" },
+        { "to": "Won", "days": 172, "at": "15:14" }
       ]
     },
     {
       "name": "Brightfenn Health, first three clinics",
       "company": "Brightfenn Health",
-      "contacts": [{"name": "Aoife Byrne"}],
+      "contacts": [{ "name": "Aoife Byrne" }],
       "owner": "adam",
       "type": "New business",
       "source": "Referral",
-      "value": {"monthly": 900, "months": 12, "currency": "EUR"},
+      "value": { "monthly": 900, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 300, "at": "10:20", "expected_close": -236},
-        {"to": "Meeting", "days": 284, "at": "15:11"},
-        {"to": "Proposal", "days": 268, "at": "15:12"},
-        {"to": "Negotiation", "days": 252, "at": "15:13"},
-        {"to": "Won", "days": 236, "at": "15:14"}
+        { "to": "New", "days": 300, "at": "10:20", "expected_close": -236 },
+        { "to": "Meeting", "days": 284, "at": "15:11" },
+        { "to": "Proposal", "days": 268, "at": "15:12" },
+        { "to": "Negotiation", "days": 252, "at": "15:13" },
+        { "to": "Won", "days": 236, "at": "15:14" }
       ]
     },
     {
       "name": "Marlow Studio, starter",
       "company": "Marlow Studio",
-      "contacts": [{"name": "Harriet Barlow"}],
+      "contacts": [{ "name": "Harriet Barlow" }],
       "owner": "felix",
       "type": "New business",
       "source": "Website",
-      "value": {"monthly": 120, "months": 12, "currency": "EUR"},
+      "value": { "monthly": 120, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 80, "at": "10:20", "expected_close": -33},
-        {"to": "Meeting", "days": 57, "at": "15:11"},
-        {"to": "Lost", "days": 33, "at": "15:12", "lost_because": "Price"}
+        { "to": "New", "days": 80, "at": "10:20", "expected_close": -33 },
+        { "to": "Meeting", "days": 57, "at": "15:11" },
+        { "to": "Lost", "days": 33, "at": "15:12", "lost_because": "Price" }
       ]
     },
     {
       "name": "Lindaskog Freight, drivers",
       "company": "Lindaskog Freight",
-      "contacts": [{"name": "Rasmus Eklund"}],
+      "contacts": [{ "name": "Rasmus Eklund" }],
       "owner": "felix",
       "type": "New business",
       "source": "Cold outreach",
-      "value": {"monthly": 460, "months": 12, "currency": "EUR"},
+      "value": { "monthly": 460, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 74, "at": "10:20", "expected_close": -9},
-        {"to": "Meeting", "days": 52, "at": "15:11"},
-        {"to": "Proposal", "days": 31, "at": "15:12"},
-        {"to": "Lost", "days": 9, "at": "15:13", "lost_because": "Timing", "try_again_on": 92}
+        { "to": "New", "days": 74, "at": "10:20", "expected_close": -9 },
+        { "to": "Meeting", "days": 52, "at": "15:11" },
+        { "to": "Proposal", "days": 31, "at": "15:12" },
+        { "to": "Lost", "days": 9, "at": "15:13", "lost_because": "Timing", "try_again_on": 92 }
       ]
     },
     {
       "name": "Rheinhafen Logistik, inland port",
       "company": "Rheinhafen Logistik",
-      "contacts": [{"name": "Felix Brandt"}],
+      "contacts": [{ "name": "Felix Brandt" }],
       "owner": "felix",
       "type": "New business",
       "source": "Advertising",
-      "value": {"monthly": 1400, "months": 12, "currency": "EUR"},
+      "value": { "monthly": 1400, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 50, "at": "10:20", "expected_close": -20},
-        {"to": "Meeting", "days": 40, "at": "15:11"},
-        {"to": "Proposal", "days": 30, "at": "15:12"},
-        {"to": "Lost", "days": 20, "at": "15:13", "lost_because": "Chose another product", "lost_note": "They wanted the gates and the shifts from one supplier."}
+        { "to": "New", "days": 50, "at": "10:20", "expected_close": -20 },
+        { "to": "Meeting", "days": 40, "at": "15:11" },
+        { "to": "Proposal", "days": 30, "at": "15:12" },
+        {
+          "to": "Lost",
+          "days": 20,
+          "at": "15:13",
+          "lost_because": "Chose another product",
+          "lost_note": "They wanted the gates and the shifts from one supplier."
+        }
       ]
     },
     {
       "name": "Copperline Couriers, coming back",
       "company": "Copperline Couriers",
-      "contacts": [{"name": "Tereza Benešová"}],
+      "contacts": [{ "name": "Tereza Benešová" }],
       "owner": "felix",
       "type": "Renewal",
       "source": "Website",
-      "value": {"monthly": 330, "months": 12, "currency": "EUR"},
+      "value": { "monthly": 330, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 110, "at": "10:20", "expected_close": -70},
-        {"to": "Meeting", "days": 100, "at": "15:11"},
-        {"to": "Proposal", "days": 90, "at": "15:12"},
-        {"to": "Negotiation", "days": 80, "at": "15:13"},
-        {"to": "Lost", "days": 70, "at": "15:14", "lost_because": "Missing feature"}
+        { "to": "New", "days": 110, "at": "10:20", "expected_close": -70 },
+        { "to": "Meeting", "days": 100, "at": "15:11" },
+        { "to": "Proposal", "days": 90, "at": "15:12" },
+        { "to": "Negotiation", "days": 80, "at": "15:13" },
+        { "to": "Lost", "days": 70, "at": "15:14", "lost_because": "Missing feature" }
       ]
     },
     {
       "name": "Marivela Limpieza, holiday homes",
       "company": "Marivela Limpieza",
-      "contacts": [{"name": "Carmen Ortega"}],
+      "contacts": [{ "name": "Carmen Ortega" }],
       "owner": "nora",
       "type": "New business",
       "source": "Partner",
-      "value": {"monthly": 240, "months": 12, "currency": "EUR"},
+      "value": { "monthly": 240, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 70, "at": "10:20", "expected_close": -37},
-        {"to": "Meeting", "days": 59, "at": "15:11"},
-        {"to": "Proposal", "days": 48, "at": "15:12"},
-        {"to": "Lost", "days": 37, "at": "15:13", "lost_because": "Price", "lost_note": "A shared calendar costs them nothing. Ask again before the summer season.", "try_again_on": 75}
+        { "to": "New", "days": 70, "at": "10:20", "expected_close": -37 },
+        { "to": "Meeting", "days": 59, "at": "15:11" },
+        { "to": "Proposal", "days": 48, "at": "15:12" },
+        {
+          "to": "Lost",
+          "days": 37,
+          "at": "15:13",
+          "lost_because": "Price",
+          "lost_note": "A shared calendar costs them nothing. Ask again before the summer season.",
+          "try_again_on": 75
+        }
       ]
     },
     {
       "name": "Cinderford Tiles, cutting shop",
       "company": "Cinderford Tiles",
-      "contacts": [{"name": "Neil Farrow"}],
+      "contacts": [{ "name": "Neil Farrow" }],
       "owner": "felix",
       "type": "New business",
       "source": "Partner",
-      "value": {"monthly": 190, "months": 12, "currency": "EUR"},
+      "value": { "monthly": 190, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 73, "at": "10:20", "expected_close": -41},
-        {"to": "Meeting", "days": 57, "at": "15:11"},
-        {"to": "Lost", "days": 41, "at": "15:12", "lost_because": "No answer"}
+        { "to": "New", "days": 73, "at": "10:20", "expected_close": -41 },
+        { "to": "Meeting", "days": 57, "at": "15:11" },
+        { "to": "Lost", "days": 41, "at": "15:12", "lost_because": "No answer" }
       ]
     },
     {
       "name": "Kingfisher Coaches, school runs",
       "company": "Kingfisher Coaches",
-      "contacts": [{"name": "Alasdair Barlow"}],
+      "contacts": [{ "name": "Alasdair Barlow" }],
       "owner": "felix",
       "type": "New business",
       "source": "Partner",
-      "value": {"monthly": 380, "months": 12, "currency": "EUR"},
+      "value": { "monthly": 380, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 74, "at": "10:20", "expected_close": -48},
-        {"to": "Meeting", "days": 65, "at": "15:11"},
-        {"to": "Proposal", "days": 57, "at": "15:12"},
-        {"to": "Lost", "days": 48, "at": "15:13", "lost_because": "Price", "lost_note": "Two of the five coordinators wanted it, the owner did not."}
+        { "to": "New", "days": 74, "at": "10:20", "expected_close": -48 },
+        { "to": "Meeting", "days": 65, "at": "15:11" },
+        { "to": "Proposal", "days": 57, "at": "15:12" },
+        {
+          "to": "Lost",
+          "days": 48,
+          "at": "15:13",
+          "lost_because": "Price",
+          "lost_note": "Two of the five coordinators wanted it, the owner did not."
+        }
       ]
     },
     {
       "name": "Hexham Joinery, site crews",
       "company": "Hexham Joinery",
-      "contacts": [{"name": "Harriet Thorne"}],
+      "contacts": [{ "name": "Harriet Thorne" }],
       "owner": "nora",
       "type": "New business",
       "source": "Referral",
-      "value": {"monthly": 210, "months": 12, "currency": "EUR"},
+      "value": { "monthly": 210, "months": 12, "currency": "EUR" },
       "moves": [
-        {"to": "New", "days": 160, "at": "10:20", "expected_close": -118},
-        {"to": "Lost", "days": 118, "at": "15:11", "lost_because": "Timing"}
+        { "to": "New", "days": 160, "at": "10:20", "expected_close": -118 },
+        { "to": "Lost", "days": 118, "at": "15:11", "lost_because": "Timing" }
       ]
     }
   ]

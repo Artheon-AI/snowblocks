@@ -1,23 +1,28 @@
-//! Two years of deals. Each day is one save, or a few, with everything that happened on it, so that
+//! Two years of deals. Each day is saved at once, with everything that happened on it, so that
 //! the history is in the order of its days.
 use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
-use snowblocks_cli::{Outcome, note};
+use snowblocks_cli::Outcome;
 use snowblocks_server::api::SaveRecord;
 
 use super::{
-    ADAM, CONTACTS, LARGE, Options, TOGETHER, at_work, chance, company_name, pick, record_id,
+    ADAM, CONTACTS, LARGE, Options, TOGETHER, at_work, chance, company_name, pick, record_id, save,
 };
 use crate::seed::Seed;
 use crate::seed::deals::filled;
 use crate::seed::past::Past;
-use crate::seed::records::{change, edited, record, save};
+use crate::seed::records::{change, edited, record};
 
 pub(super) const DEALS: u64 = 25_000;
 const OPEN: u64 = 5_000;
-/// The first day of the workspace.
-const DAYS: u64 = 730;
+/// Every deal began less than so many days ago.
+pub(super) const DAYS: i32 = 730;
+
+/// Closed deals ended at most so many days ago, and began in the time that is left.
+const LAST_END: u64 = 630;
+/// Somebody went through the deals every third day.
+const APART: u64 = 3;
 
 /// The stages in their order, and how many of the open deals are in the first, the second and so on.
 const STAGES: [u64; 4] = [2_000, 1_400, 1_000, 600];
@@ -42,17 +47,13 @@ const ABOUT: &[&str] = &[
 /// What they are worth in euros is typed, so that nobody has to ask a bank.
 const RATES: [(&str, &str); 2] = [("GBP", "1.15"), ("USD", "0.9")];
 
-pub(super) struct Filled {
-    pub(super) count: u64,
-    pub(super) past: Past,
-}
-
+/// Says how many it added.
 pub(super) async fn fill(
     seed: &Seed<'_>,
-    mut past: Past,
+    past: &mut Past,
     options: &Options,
     share: u64,
-) -> Result<Filled, Outcome> {
+) -> Result<u64, Outcome> {
     // Otherwise it would change companies whose numbers were measured before.
     settings(seed, json!({ "won_makes_customer": false })).await?;
     for (currency, rate) in RATES {
@@ -62,22 +63,17 @@ pub(super) async fn fill(
     let (mut days, mut count) = (BTreeMap::<_, Vec<_>>::new(), 0);
     for at in (1..=DEALS).filter(|at| at.is_multiple_of(share)) {
         count += 1;
-        for (ago, saved) in deal(at, options, share, &past)? {
+        for (ago, saved) in deal(at, options, share, past)? {
             days.entry(ago).or_default().push(saved);
         }
     }
-    for (done, (ago, mut all)) in days.into_iter().rev().enumerate() {
-        while !all.is_empty() {
-            let rest = all.split_off(all.len().min(TOGETHER));
-            let mark = save(seed, ADAM, LARGE, std::mem::replace(&mut all, rest)).await?;
-            past.was(mark, ago, "12:00")?;
-        }
-        if done % 200 == 199 {
-            note(&format!("{} days of deals\n", done + 1));
-        }
+    for (ago, mut all) in days.into_iter().rev() {
+        let size = all.len().div_ceil(2).min(TOGETHER);
+        let parts = std::iter::from_fn(|| Some(all.split_off(all.len().saturating_sub(size))));
+        save(seed, parts, past, ago).await?;
     }
     settings(seed, json!({ "won_makes_customer": true })).await?;
-    Ok(Filled { count, past })
+    Ok(count)
 }
 
 async fn settings(seed: &Seed<'_>, mut change: Value) -> Result<(), Outcome> {
@@ -86,7 +82,7 @@ async fn settings(seed: &Seed<'_>, mut change: Value) -> Result<(), Outcome> {
 }
 
 /// The stages that a deal went through, each with how many days ago it entered it. No two are on
-/// the same day, so that each day can be one save.
+/// the same day, so that each day can be saved at once.
 fn stays(at: u64) -> Vec<(u64, usize)> {
     let mut stages = Vec::new();
     let mut ago;
@@ -97,29 +93,44 @@ fn stays(at: u64) -> Vec<(u64, usize)> {
             before < at
         });
         let now = now.count();
-        stages.extend(0..=now);
-        ago = chance(at, 30) % 45;
+        // Some were further than New when somebody added them.
+        stages.extend(if at.is_multiple_of(3) { now } else { 0 }..=now);
+        ago = chance(at, 30) % (45 / APART) * APART;
         // Some were lost before, and somebody opened them again.
         if at.is_multiple_of(25) {
-            stages.splice(..1, [0, LOST, 0]);
+            stages.splice(..0, [0, LOST]);
         }
     } else {
-        ago = chance(at, 30) % (DAYS - 100);
-        // One in three is won, and the others are lost somewhere on the way.
-        if at.is_multiple_of(3) {
-            stages.extend([0, 1, 2, 3, WON]);
+        ago = chance(at, 30) % (LAST_END / APART) * APART;
+        // One in four is won, and the others are lost somewhere on the way. Few went through every
+        // stage.
+        stages.extend_from_slice(if at.is_multiple_of(4) {
+            pick(
+                &[
+                    &[0, 1, WON][..],
+                    &[0, 2, WON],
+                    &[1, WON],
+                    &[0, 1, 2, 3, WON],
+                ],
+                chance(at, 31),
+            )
         } else {
-            stages.extend(0..=pick(&[0, 0, 1, 1, 2, 3], chance(at, 31)));
+            pick(
+                &[&[0][..], &[0], &[1], &[0, 1], &[0, 2], &[1, 2, 3]],
+                chance(at, 31),
+            )
+        });
+        if !at.is_multiple_of(4) {
             stages.push(LOST);
         }
         if at.is_multiple_of(50) {
-            stages.splice(..1, [0, LOST, 0]);
+            stages.splice(..0, [0, LOST]);
         }
     }
     let mut stays = Vec::new();
     for (stay, stage) in (32..).zip(stages.into_iter().rev()) {
         stays.push((ago, stage));
-        ago += 1 + chance(at, stay) % 16;
+        ago += (1 + chance(at, stay) % 5) * APART;
     }
     stays.reverse();
     stays
@@ -222,7 +233,7 @@ mod tests {
             let stays = stays(at);
             now[stays.last().unwrap().1] += 1;
             assert!(stays.is_sorted_by(|one, next| one.0 > next.0), "{stays:?}");
-            assert!(stays[0].0 < DAYS, "{stays:?}");
+            assert!(i32::try_from(stays[0].0).unwrap() < DAYS, "{stays:?}");
         }
         assert_eq!(now[..4], STAGES);
         assert_eq!(now[WON] + now[LOST], DEALS - OPEN);

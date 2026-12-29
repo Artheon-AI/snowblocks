@@ -1,9 +1,9 @@
 import { useState } from "react";
 
 import { PickMany } from "@/features/records/picker";
-import { valueFrom } from "@/sync/records/columns";
 import type { Column } from "@/sync/records/types";
 import {
+  amountFrom,
   asksAbout,
   canBeEmpty,
   isBlank,
@@ -79,7 +79,7 @@ function Typed({
 }: Asked & { start: Filter; empty: Empty | undefined }) {
   const isNumber = asksAbout(operators) === "amount";
   const [text, setText] = useState(String(filter.value));
-  const isRead = (typed: string) => !isNumber || typeof valueFrom(type, typed) === "number";
+  const isRead = (typed: string) => !isNumber || amountFrom(type, typed) !== undefined;
   const isWrong = !!text.trim() && !isRead(text);
   return (
     <>

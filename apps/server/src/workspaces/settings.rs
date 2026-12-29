@@ -1,18 +1,11 @@
 //! The time zone and the currency of a workspace. Everyone sees them, and the Owner and Admins
 //! change them.
-use std::sync::LazyLock;
 
 use serde::Deserialize;
+use snowblocks_actions::amount::CURRENCIES;
 use utoipa::ToSchema;
 
 use crate::platform::{Database, Failure, Role, Turn, WorkspaceContext};
-
-/// The web client offers the same ones.
-static CURRENCIES: LazyLock<Vec<&str>> = LazyLock::new(|| {
-    #[expect(clippy::expect_used, reason = "it is part of the program")]
-    serde_json::from_str(include_str!("../../../../catalog/currencies.json"))
-        .expect("the list is valid")
-});
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]

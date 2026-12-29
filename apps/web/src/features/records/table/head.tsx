@@ -248,7 +248,7 @@ function Heading({
           className={cn(
             "flex w-full min-w-0 cursor-pointer items-center gap-1 px-2 text-left -outline-offset-2 hover:bg-(--wash-hover) hover:text-foreground aria-expanded:bg-(--wash-on) aria-expanded:text-foreground",
             isName && !hasLead && "pl-(--space-4)",
-            is.type === "number" && "justify-end",
+            (is.type === "number" || is.type === "money") && "justify-end",
           )}
         >
           <span className="truncate">{label}</span>

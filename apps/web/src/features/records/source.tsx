@@ -3,6 +3,7 @@ import { createContext, use, useMemo, useSyncExternalStore, type ReactNode } fro
 import { calledAmong, type People, type Person, type Pictured } from "@/components/person";
 import { useTeam } from "@/features/team/queries";
 import type { Member, TeamProps } from "@/features/team/types";
+import { readMoney, sayMoney } from "@/lib/amounts";
 import type { RecordKind } from "@/lib/place";
 import type { RecordsOfPage } from "@/sync/records/records";
 import type { FieldType, Query } from "@/sync/records/types";
@@ -148,6 +149,10 @@ export function wordsOf(source: Source, is: FieldType, text: string): string {
       return source.records.called(text) || "No name";
     case "number":
       return isNaN(Number(text)) ? text : number.format(Number(text));
+    case "money": {
+      const read = readMoney(text);
+      return typeof read === "string" ? text : sayMoney(read);
+    }
     case "date":
       return isDay(text) ? day.format(new Date(text)) : text;
     case "moment":

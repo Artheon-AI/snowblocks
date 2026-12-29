@@ -51,7 +51,7 @@ function readLayout(saved: TableLayout | null): TableLayout {
 
 /** What the two orders of a column are called. */
 export function sortWords({ type }: FieldType): [up: string, down: string] {
-  if (type === "number") return ["Smallest first", "Largest first"];
+  if (type === "number" || type === "money") return ["Smallest first", "Largest first"];
   if (type === "date" || type === "moment") return ["Earliest first", "Latest first"];
   if (type === "choice") return ["First to last", "Last to first"];
   return ["A to Z", "Z to A"];

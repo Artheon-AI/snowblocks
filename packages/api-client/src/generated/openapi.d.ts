@@ -1568,6 +1568,9 @@ export interface components {
              */
             off: string[];
         };
+        BTreeMap: {
+            [key: string]: string;
+        };
         Block: {
             /**
              * @description The ready-made app it stands for, by its ID in `catalog/apps.json`. It never changes, also
@@ -2201,6 +2204,11 @@ export interface components {
             /** @description Whether it is a whole number from 0. */
             whole: boolean;
         } | {
+            /** @description The first one is that of the workspace. */
+            currencies: string[];
+            /** @enum {string} */
+            type: "money";
+        } | {
             /** @enum {string} */
             type: "date";
         } | {
@@ -2256,8 +2264,8 @@ export interface components {
             /** @description Those that say nothing there fit too. Only with an operator that compares. */
             or_empty?: boolean;
             /**
-             * @description What to compare with, if the operator needs it: a text, a number, a day such as `2026-12-27`,
-             *     an ID, how many days, or a period such as `this month`. For `is` and `is_not` also a list of
+             * @description What to compare with, if the operator needs it: a text, a number, an amount of money as its
+             *     exact text, a day such as `2026-12-27`, an ID, how many days, or a period such as `this month`. For `is` and `is_not` also a list of
              *     IDs, of which one has to fit, or none.
              */
             value?: unknown;
@@ -2479,6 +2487,8 @@ export interface components {
             /** @description All of these have to fit. */
             where?: components["schemas"]["FilterCondition"][];
             workspace: components["schemas"]["WorkspaceContext"];
+            /** @description Whether to say what the records are worth, for a kind that has a value in money. */
+            worth?: boolean;
         };
         LoadedPicture: {
             /** @description The image in Base64. */
@@ -2613,6 +2623,8 @@ export interface components {
              */
             version?: number | null;
             workspace: components["schemas"]["WorkspaceContext"];
+            /** @description Whether to say what they are worth now, for a kind that has a value in money. */
+            worth?: boolean;
         };
         Readiness: {
             instance_id: string;
@@ -2764,6 +2776,12 @@ export interface components {
              * @description All of it is as it was at this revision.
              */
             revision: number;
+            sums?: components["schemas"]["RecordSums"] | null;
+            /**
+             * @description What each of these records is worth in the currency of the workspace, by its ID. One is left
+             *     out if it has no value, or if nobody knows the rate for its currency.
+             */
+            worth?: components["schemas"]["BTreeMap"];
         };
         /** @description Everyone in a workspace may read all of its records, so this gives nothing away. */
         RecordName: {
@@ -2816,6 +2834,19 @@ export interface components {
         };
         /** @enum {string} */
         RecordProblemReason: "invalid" | "too_many" | "changed" | "taken" | "missing" | "used" | "trashed" | "not_trashed";
+        /** @description What all records of a list are worth together, in the currency of the workspace. */
+        RecordSums: {
+            currency: string;
+            /** @description What each is worth times the chance that it comes. */
+            expected: string;
+            /** @description An exact text, such as `15900.50`. */
+            total: string;
+            /**
+             * Format: int64
+             * @description How many are left out, because nobody knows a rate for their currency.
+             */
+            without_rate: number;
+        };
         Records: {
             /** @description The records that those link to, as they are now. */
             linked: components["schemas"]["Record"][];
@@ -2829,6 +2860,11 @@ export interface components {
             records: components["schemas"]["Record"][];
             /** Format: int64 */
             revision: number;
+            /**
+             * @description What each is worth in the currency of the workspace, by its ID, if somebody asked for it. One
+             *     is left out if it has no value, or if nobody knows the rate for its currency.
+             */
+            worth?: components["schemas"]["BTreeMap"];
         };
         RecordsChange: components["schemas"]["ChangeMade"] & {
             /** @description The first of its records. */

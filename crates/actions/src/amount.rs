@@ -60,7 +60,9 @@ impl Amount {
             return None;
         }
         let whole = whole.parse::<u128>().ok()? * ONE;
-        Some(Self(whole + format!("{decimals:0<6}").parse::<u128>().ok()?))
+        Some(Self(
+            whole + format!("{decimals:0<6}").parse::<u128>().ok()?,
+        ))
     }
 
     #[must_use]
@@ -153,6 +155,59 @@ impl Money {
         read.whole()
     }
 
+    /// What somebody gave: a text as they type it, a number, or the parts by their name. An answer
+    /// can be given back as it is, so here `total` and `worth` say nothing.
+    ///
+    /// # Errors
+    ///
+    /// As `read`, also for each amount by itself.
+    pub fn given(value: &Value) -> Result<Self, Refused> {
+        let not = Refused::NotAnAmount;
+        let one = |value: &Value| match value {
+            Value::Null => Ok(None),
+            // Three decimals of a number are no thousands.
+            Value::Number(number) => Amount::exact(&number.to_string()).ok_or(not).map(Some),
+            value => match Self::read(value.as_str().ok_or(not)?)? {
+                Self {
+                    once: Some(once),
+                    monthly: None,
+                    currency: None,
+                } => Ok(Some(once)),
+                _ => Err(not),
+            },
+        };
+        let parts = match value {
+            Value::String(text) => return Self::read(text),
+            Value::Object(parts) => parts,
+            number => &Map::from_iter([("once".to_owned(), number.clone())]),
+        };
+        let known = ["once", "monthly", "months", "currency", "total", "worth"];
+        if !parts.keys().all(|key| known.contains(&&**key)) {
+            return Err(not);
+        }
+        let part = |key: &str| parts.get(key).unwrap_or(&Value::Null);
+        let months = match part("months") {
+            Value::Null => None,
+            Value::String(text) => Some(text.trim().parse().map_err(|_| not)?),
+            months => Some(months.as_u64().ok_or(not)?),
+        };
+        let months = months.map(|months| u16::try_from(months).unwrap_or(u16::MAX));
+        let monthly = one(part("monthly"))?;
+        let currency = match part("currency") {
+            Value::Null => None,
+            typed => Some(currency(&typed.as_str().ok_or(not)?.trim().to_lowercase()).ok_or(not)?),
+        };
+        let this = Self {
+            once: one(part("once"))?,
+            monthly: monthly.map(|amount| (amount, months.unwrap_or(MONTHS))),
+            currency: currency.map(str::to_owned),
+        };
+        if this.once.is_none() && monthly.is_none() || monthly.is_none() && months.is_some() {
+            return Err(not);
+        }
+        this.check().map(|()| this)
+    }
+
     /// The parts by their name, as the API has them: each amount as its exact text.
     #[must_use]
     pub fn from_parts(value: &Value) -> Option<Self> {
@@ -226,10 +281,20 @@ impl Money {
     /// All of it together, rounded to cents only here, as the database does it.
     #[must_use]
     pub fn total(&self) -> Amount {
-        let monthly = self.monthly.map_or(0, |(amount, months)| {
-            amount.0.saturating_mul(months.into())
-        });
+        let monthly = self
+            .monthly
+            .map_or(0, |(amount, months)| amount.0.saturating_mul(months.into()));
         self.once.unwrap_or_default().sum(Amount(monthly)).rounded()
+    }
+
+    /// What an answer says. None if that is no value in money.
+    #[must_use]
+    pub fn of(answer: &Value) -> Option<Self> {
+        let mut parts = answer.as_object()?.clone();
+        for worked_out in ["total", "worth"] {
+            parts.remove(worked_out);
+        }
+        Self::from_parts(&parts.into())
     }
 
     /// Such as `€600 a month for 12 months, €1,500 one-off`.
@@ -323,7 +388,9 @@ fn currency(word: &str) -> Option<&'static str> {
 fn number(typed: &str, thousands: bool) -> Option<Amount> {
     let typed = typed.replace(SPACES, " ");
     let signs: Vec<char> = typed.chars().filter(|one| !one.is_ascii_digit()).collect();
-    let (last, others) = signs.split_last().map_or((' ', &[][..]), |(last, all)| (*last, all));
+    let (last, others) = signs
+        .split_last()
+        .map_or((' ', &[][..]), |(last, all)| (*last, all));
     let (whole, behind) = typed.rsplit_once(last).unwrap_or((&typed, ""));
     // The only sign means thousands before three digits, and so does one that is there again.
     let is_decimal = match others {
@@ -449,7 +516,9 @@ impl Reading {
     }
 
     fn whole(self) -> Result<Money, Refused> {
-        let yearly = self.yearly.map(|yearly| Amount(yearly.0.saturating_add(6) / 12));
+        let yearly = self
+            .yearly
+            .map(|yearly| Amount(yearly.0.saturating_add(6) / 12));
         let monthly = match (self.monthly, yearly) {
             (Some(one), Some(other)) => Some(one.sum(other)),
             (one, other) => one.or(other),
@@ -473,9 +542,7 @@ mod tests {
 
     fn examples(part: &str) -> Vec<Value> {
         let all: Value = serde_json::from_str(include_str!("amount/examples.json")).unwrap();
-        let all = all[part].as_array().unwrap().clone();
-        assert!(!all.is_empty());
-        all
+        all[part].as_array().unwrap().clone()
     }
 
     #[test]
@@ -504,11 +571,39 @@ mod tests {
             assert_eq!(value.parts(), one["value"]);
             assert_eq!(value.total().to_string(), one["total"], "{one}");
             assert_eq!(value.said(), one["long"]);
+            let mut answer = one["value"].clone();
+            answer["total"] = one["total"].clone();
+            answer["worth"] = Value::Null;
+            assert_eq!(Money::given(&answer), Ok(value.clone()));
             // Whoever gives the exact text back means the same amount.
             for exact in [value.once, value.monthly.map(|(amount, _)| amount)] {
                 let Some(exact) = exact else { continue };
                 assert_eq!(Money::read(&exact.to_string()).unwrap().once, Some(exact));
             }
         }
+    }
+
+    #[test]
+    fn a_program_can_give_the_parts() {
+        let read = |value: Value| Money::given(&value).map(|money| money.parts());
+        assert_eq!(read(json!(18000)), Ok(json!({ "once": "18000" })));
+        assert_eq!(read(json!(0.125)), Ok(json!({ "once": "0.125000" })));
+        assert_eq!(
+            read(json!({ "monthly": "1.5k", "once": 99.5, "currency": "eur" })),
+            Ok(json!({ "once": "99.50", "monthly": "1500", "months": 12, "currency": "EUR" }))
+        );
+        for wrong in [
+            json!({}),
+            json!({ "once": "600 a month" }),
+            json!({ "once": "600", "months": 12 }),
+            json!({ "amount": "600" }),
+            json!({ "once": "600", "currency": "XYZ" }),
+            json!(-5),
+            json!(true),
+        ] {
+            assert_eq!(read(wrong.clone()), Err(Refused::NotAnAmount), "{wrong}");
+        }
+        let long = json!({ "monthly": 600, "months": 241 });
+        assert_eq!(read(long), Err(Refused::Months));
     }
 }

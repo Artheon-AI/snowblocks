@@ -1,3 +1,4 @@
+import { readMoney, typeMoney, type Money } from "@/lib/amounts";
 import { leadsTo, newText } from "./newcomers";
 import type { Column, EditField, Field, FieldPart, FieldType, Kind, RecordData } from "./types";
 
@@ -42,10 +43,13 @@ const valueOf = (record: RecordData, field: string) => (record as Values)[field]
 const listOf = (record: RecordData, field: string) =>
   [valueOf(record, field) ?? []].flat() as unknown[];
 
+/** Money is the only value with a currency. */
+const isMoney = (value: object): value is Money => "currency" in value;
 /** A value as somebody types or chooses it. Of a link it is the ID, or see `newText`. */
 export const textOf = (value: unknown): string => {
   if (value == null) return "";
   if (typeof value !== "object") return String(value as string);
+  if (isMoney(value)) return typeMoney(value);
   const { id = "", new: name } = value as Link;
   return name === undefined ? id : newText(name);
 };
@@ -71,6 +75,8 @@ export const saidIn = ({ called }: FieldPart, value: unknown) =>
 function isEqual(one: unknown, other: unknown) {
   if (textOf(one) !== textOf(other)) return false;
   if (typeof one !== "object" || typeof other !== "object" || !one || !other) return true;
+  // The text of an amount has every part of it. Only the server says the total.
+  if (isMoney(one)) return true;
   const [a, b] = [one as Link, other as Link];
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((key) =>
     key === "place" && (a.place == null || b.place == null)
@@ -80,10 +86,17 @@ function isEqual(one: unknown, other: unknown) {
 }
 
 /** What is saved for this text. One that does not fit goes as it is, and the server refuses it. */
-export function valueFrom({ type }: FieldType, text: string): unknown {
+export function valueFrom(is: FieldType, text: string): unknown {
+  const { type } = is;
   const typed = text.trim();
   if (!typed) return null;
   if (type === "link") return leadsTo(typed);
+  if (type === "money") {
+    const read = readMoney(typed);
+    if (typeof read === "string") return typed;
+    const [currency = ""] = is.currencies;
+    return { currency, ...read };
+  }
   if (type !== "number") return typed;
   // 12,000 and 12 000 are clear. 1,5 could be either, so somebody has to write it again.
   const isGrouped = /^-?\d{1,3}([, \u00a0]\d{3})+(\.\d+)?$/.test(typed);

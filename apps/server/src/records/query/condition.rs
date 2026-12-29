@@ -2,6 +2,7 @@
 //! and the SQL for it.
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use snowblocks_actions::amount::Amount;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -9,7 +10,9 @@ use super::kept;
 use super::search::digits;
 use super::statement::{Day, Statement, anywhere};
 use crate::platform::{Failure, id};
-use crate::records::field::{Description, LONGEST_NAME, Stored, Type, is_day, number, text};
+use crate::records::field::{
+    Description, Elsewhere, LONGEST_NAME, Stored, Type, is_day, number, text,
+};
 
 /// A hundred years.
 const MOST_DAYS: u64 = 36_500;
@@ -25,8 +28,8 @@ pub(crate) struct Condition {
     pub(super) field: String,
     /// One of the operators of that field, see `describeFields`.
     pub(super) is: Operator,
-    /// What to compare with, if the operator needs it: a text, a number, a day such as `2026-12-27`,
-    /// an ID, how many days, or a period such as `this month`. For `is` and `is_not` also a list of
+    /// What to compare with, if the operator needs it: a text, a number, an amount of money as its
+    /// exact text, a day such as `2026-12-27`, an ID, how many days, or a period such as `this month`. For `is` and `is_not` also a list of
     /// IDs, of which one has to fit, or none.
     #[serde(default)]
     pub(super) value: Value,
@@ -89,6 +92,7 @@ pub(crate) enum Operator {
     Is,
     /// Also those that say nothing.
     IsNot,
+    /// Of money it is the whole of it, in the currency of the workspace.
     MoreThan,
     LessThan,
     /// Days begin in the time zone of the workspace.
@@ -123,7 +127,7 @@ pub(in crate::records) fn operators(
         | Type::Profile { .. }
         | Type::Domain
         | Type::Website => &[Contains, Empty, Filled],
-        Type::Count | Type::Number => &[MoreThan, LessThan, Empty, Filled],
+        Type::Count | Type::Number | Type::Money { .. } => &[MoreThan, LessThan, Empty, Filled],
         Type::Choice { .. } | Type::Person | Type::Link(_) => &[Is, IsNot, Empty, Filled],
         Type::Date { ahead: true } => &[
             Before,
@@ -172,7 +176,10 @@ pub(super) enum Test {
 
 impl Test {
     pub(super) fn read(is: &Type, operator: Operator, value: &Value) -> Option<Self> {
-        let number = || Some(number(value).ok()??.to_string());
+        let number = || match is {
+            Type::Money { .. } => Some(Amount::exact(value.as_str()?)?.to_string()),
+            _ => Some(number(value).ok()??.to_string()),
+        };
         let chosen = || match value {
             Value::Array(all) if (1..=MOST_VALUES).contains(&all.len()) => {
                 all.iter().map(|one| one.as_str().and_then(id)).collect()
@@ -322,13 +329,21 @@ impl Fits<'_> {
                 all.one_of(field, ids).sql(") IS NOT TRUE");
             }
             Test::MoreThan(number) | Test::LessThan(number) => {
-                value(all)?;
+                // What money is worth can be something else than what the record says.
+                match field.stored {
+                    Stored::Elsewhere(Elsewhere {
+                        order: Some(order), ..
+                    }) if matches!(is, Type::Money { .. }) => {
+                        all.sql(order);
+                    }
+                    _ => value(all)?,
+                }
                 all.sql(if matches!(test, Test::MoreThan(_)) {
                     " > "
                 } else {
                     " < "
                 });
-                let own = matches!(field.stored, Stored::Own);
+                let own = matches!((is, field.stored), (Type::Number, Stored::Own));
                 all.bind(number.clone()).sql(if own {
                     "::text::jsonb"
                 } else {

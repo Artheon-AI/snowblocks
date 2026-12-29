@@ -18,6 +18,7 @@ const fields: Field[] = [
   { ...about("domains"), type: "domain", most: 20 },
   { ...about("employees"), type: "number", whole: true },
   { ...about("started"), type: "date" },
+  { ...about("value"), type: "money", currencies: ["EUR", "USD"] },
 ];
 const ada = {
   ...{ kind: "contact", id: "ada", version: 1, name: "Ada" },
@@ -39,6 +40,22 @@ it("saves a number that is clear, and sends one that is not as it was typed", ()
   expect(cell("employees").edit(ada, "")).toEqual([{ field: "employees", saw: 12, want: null }]);
   expect(cell("employees").edit(ada, "12")).toEqual([]);
   expect(cell("started").edit(ada, "")).toEqual([]);
+});
+
+it("saves a value in money as exact texts, and opens it as somebody can type it", () => {
+  const year = { monthly: "833.333333", months: 12, currency: "EUR" };
+  const deal = { ...ada, value: { ...year, total: "10000" } } as RecordData;
+  const value = cell("value");
+  expect(value.read(deal)).toBe("€833.333333/month for 12 months");
+  // Leaving it as it is changes nothing, whatever the server worked out.
+  expect(value.edit(deal, value.read(deal))).toEqual([]);
+  expect(value.edit(deal, "10,000 a year")).toEqual([]);
+  const want = (text: string) => value.edit(ada, text)[0]?.want;
+  expect(want("10,000 a year")).toEqual(year);
+  expect(want("$18k")).toEqual({ once: "18000", currency: "USD" });
+  // One that is not understood goes as it is, and the server refuses it.
+  expect(want("0,125")).toBe("0,125");
+  expect(want("")).toBeUndefined();
 });
 
 it("changes the main one of several where it stands, and it stays the main one", () => {
@@ -163,6 +180,7 @@ it("offers each field once as a column, and its main value of several", () => {
       "domains",
       "employees",
       "started",
+      "value",
     ],
   ]);
   const by = ["name", "companies.job_title", "main_phone", "phones", "domains"].map(

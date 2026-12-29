@@ -10,6 +10,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::field::{Description, Says, Type, find as described, id_in};
+use super::query::Worth;
 use super::save::Replaced;
 use crate::platform::Failure;
 
@@ -266,6 +267,11 @@ pub(crate) trait Kind: Sync {
 
     /// What a record is called.
     fn title(&self, fields: &Fields) -> String;
+
+    /// How to say what its records are worth. None for a kind that is worth nothing.
+    fn worth(&self) -> Option<Worth> {
+        None
+    }
 
     /// The field that `settle` fills with what a linked record is called, when somebody empties it.
     fn borrows(&self) -> Option<Field> {

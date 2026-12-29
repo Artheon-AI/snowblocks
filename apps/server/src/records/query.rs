@@ -8,6 +8,7 @@ mod condition;
 mod order;
 mod search;
 mod statement;
+mod sums;
 
 use std::collections::BTreeSet;
 
@@ -27,6 +28,8 @@ use crate::platform::Failure;
 
 pub(super) use self::condition::{Condition, Operator, operators};
 pub(super) use self::order::Sort;
+pub(crate) use self::sums::Worth;
+pub(super) use self::sums::{Each, Sums, each};
 
 const MOST_CONDITIONS: usize = 20;
 /// The most fields that one list is sorted by.

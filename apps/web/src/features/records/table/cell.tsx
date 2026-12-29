@@ -180,7 +180,7 @@ export const TableCell = memo(function TableCell({
           className={cn(
             "flex min-w-0 flex-1 items-center gap-1.5 px-2",
             isFirst && "gap-2 in-[[data-reads]]:pl-(--space-4)",
-            is.type === "number" && "justify-end",
+            (is.type === "number" || is.type === "money") && "justify-end",
             isGone && "opacity-55",
           )}
         >

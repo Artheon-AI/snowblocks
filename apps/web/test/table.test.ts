@@ -117,6 +117,11 @@ test("a cell says what somebody looks for as the server counts it", () => {
   expect(says({ type: "phone" }, "+420777123456", "00420 777 12")).toBe(true);
   expect(says({ type: "phone" }, "+420777123456", "ada 777")).toBe(false);
   expect(says({ type: "number", whole: true }, "12000", "12,000")).toBe(true);
+  const money: FieldType = { type: "money", currencies: ["EUR"] };
+  const value = "€1,500 + 600/month for 24 months";
+  for (const look of ["15,9", "€15,900", "15 900"]) expect(says(money, value, look)).toBe(true);
+  // The parts stand only behind it.
+  for (const look of ["1,500", "€", "month"]) expect(says(money, value, look)).toBe(false);
   // A comma by itself is no number.
   expect(says({ type: "number", whole: true }, "12000", ",")).toBe(false);
   expect(says({ type: "date" }, "2026-02-02", "2 feb")).toBe(true);

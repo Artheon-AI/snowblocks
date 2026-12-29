@@ -2,6 +2,7 @@ import { Combobox } from "@base-ui/react/combobox";
 import {
   AlignLeft,
   AtSign,
+  Banknote,
   CalendarDays,
   CircleDot,
   Hash,
@@ -23,7 +24,7 @@ import type { FieldType } from "@/sync/records/types";
 import { LONGEST } from "./condition";
 
 const icons: Partial<Record<FieldType["type"], LucideIcon>> = {
-  ...{ number: Hash, date: CalendarDays, moment: CalendarDays, choice: Tag, person: UserRound },
+  ...{ number: Hash, money: Banknote, date: CalendarDays, moment: CalendarDays, choice: Tag, person: UserRound },
   ...{ link: Link2, email: AtSign, phone: Phone },
   ...{ website: Link2, domain: Link2, profile: Link2 },
 };

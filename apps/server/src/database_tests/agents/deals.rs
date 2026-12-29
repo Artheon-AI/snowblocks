@@ -209,3 +209,54 @@ async fn whoever_has_no_name_goes_by_their_address_and_nobody_in_the_trash_is_sh
     assert_eq!(refused["message"], message, "{refused}");
     assert_eq!(refused["problems"][0]["reason"], "too_many");
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL: just test-database"]
+async fn a_value_is_read_as_it_can_be_written() {
+    let door = Door::open().await;
+    let business = Business::start(&door.db).await;
+    let theirs = agent(&door, &business.owner).await;
+    let server = Server::start(&door.db).await;
+    in_a_terminal(&door.db, &business.owner).await;
+    let typed = async |line: &[&str]| server.typed(&business.owner.token, line).await;
+    let tool = async |tool: &str, given: Value| call(&door, &theirs, tool, given).await.0;
+
+    let new = |name: &str, value: &str| json!({ "name": name, "new_company": name, "stage": "Meeting", "value": value });
+    let year = new("Berg", "10,000 a year");
+    let both = new("Lind", "1.5k + 600 a month for 24 months");
+    let added = tool(
+        "record_add",
+        json!({ "kind": "deal", "records": [year, both] }),
+    )
+    .await;
+    let berg = &added["records"][0];
+    let value = json!({ "monthly": "833.333333", "months": 12, "currency": "EUR", "total": "10000",
+        "worth": "10000" });
+    assert_eq!(berg["value"], value, "{added}");
+    let id = berg["id"].as_str().unwrap();
+
+    // The whole answer goes back as it is, and as the words that somebody would type.
+    let edit = |value: Value| json!({ "records": [{ "id": id, "version": 1, "set": { "value": value } }] });
+    let words = "833.333333 a month for 12 months".into();
+    for same in [value, words] {
+        let again = tool("record_edit", edit(same)).await;
+        assert_eq!(again["records"][0]["version"], 1, "{again}");
+    }
+    let wrong = tool("record_edit", edit("a lot".into())).await;
+    let said = wrong["message"].as_str().unwrap();
+    assert!(said.starts_with("Not an amount"), "{wrong}");
+    let dollars = tool("record_edit", edit("$5".into())).await;
+    let said = dollars["message"].as_str().unwrap();
+    assert!(said.contains("EUR only"), "{dollars}");
+
+    let more = ["--where", "value more than 12k", "--sort", "value desc"];
+    let list = typed(&[&["record", "list", "deal"][..], &more].concat()).await;
+    assert_eq!(list["records"][0]["name"], "Lind", "{list}");
+    let sums =
+        json!({ "currency": "EUR", "total": "15900", "expected": "4770", "without_rate": 0 });
+    assert_eq!((&list["count"], &list["sums"]), (&json!(1), &sums));
+    let sorted = json!({ "kind": "deal", "sort": "value" });
+    let sorted = tool("record_list", sorted).await;
+    assert_eq!(sorted["records"][0]["name"], "Berg", "{sorted}");
+    assert_eq!(sorted["sums"]["total"], "25900");
+}

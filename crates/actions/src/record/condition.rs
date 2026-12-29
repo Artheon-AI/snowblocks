@@ -2,7 +2,8 @@
 //! What a field can be asked comes from the instance, so a field of a team is one like every other.
 use serde_json::{Value, json};
 
-use super::names::all;
+use super::names::{all, is_counted, not_an_amount};
+use crate::amount::Money;
 use crate::outcome::Problem;
 use crate::text;
 
@@ -157,7 +158,7 @@ impl Condition {
         if is == "during" && !ahead && is_ahead(plain(value)) {
             return Err(no_days_ahead());
         }
-        let value = valued(is, value, ahead).map_err(about)?;
+        let value = valued(&field, is, value, ahead).map_err(about)?;
         Ok(Self {
             field,
             is,
@@ -223,11 +224,20 @@ fn plain(value: &str) -> &str {
 }
 
 /// `ahead` says whether the days of the field can lie ahead.
-fn valued(is: &str, value: &str, ahead: bool) -> Result<Value, Problem> {
+fn valued(field: &Value, is: &str, value: &str, ahead: bool) -> Result<Value, Problem> {
     let value = plain(value);
     let wrong = |message: &str, next: String| Err(Problem::new("usage", message, next));
     match is {
         "empty" | "filled" => Ok(Value::Null),
+        "more_than" | "less_than" if field["type"] == "money" => {
+            let money = Money::given(&value.into()).unwrap_or_default();
+            let next = "Write one amount, such as 18k. It is compared with the whole value.";
+            let (Some(once), None) = (money.once, money.monthly) else {
+                return Err(not_an_amount("Not an amount.", next));
+            };
+            is_counted(field, &money)?;
+            Ok(once.to_string().into())
+        }
         "more_than" | "less_than" => match serde_json::from_str::<Value>(value) {
             Ok(number) if number.is_number() => Ok(number),
             _ => wrong("This is no number.", "Write one such as 50.".to_owned()),
@@ -305,6 +315,7 @@ fn examples(field: &Value) -> Value {
     let of = |is: &str| match is {
         "empty" | "filled" => String::new(),
         "contains" => " berg".to_owned(),
+        "more_than" | "less_than" if field["type"] == "money" => " 18k".to_owned(),
         "more_than" | "less_than" => " 50".to_owned(),
         "before" | "after" => " 2026-12-27".to_owned(),
         "in_last" | "in_next" => " 30 days".to_owned(),
@@ -371,6 +382,13 @@ mod tests {
         ];
         let mut status = field("status", "Status", &chosen);
         status["options"] = json!([{ "id": "o1", "name": "Customer" }]);
+        let mut value = field(
+            "value",
+            "Value",
+            &["more_than", "less_than", "empty", "filled"],
+        );
+        value["type"] = "money".into();
+        value["currencies"] = json!(["EUR"]);
         vec![
             status,
             field("owner", "Owner", &chosen),
@@ -381,6 +399,7 @@ mod tests {
                 "Employees",
                 &["more_than", "less_than", "empty", "filled"],
             ),
+            value,
             field("created_at", "Created", &moment),
             field(
                 "due",
@@ -495,6 +514,26 @@ mod tests {
             ("own.location is X", "own.location", "is", json!("X")),
         ] {
             assert_eq!(read(given), Ok((field.to_owned(), is, value)), "{given}");
+        }
+    }
+
+    #[test]
+    fn money_is_compared_with_one_amount() {
+        for (given, is, amount) in [
+            ("value is more than €18.5k", "more_than", "18500"),
+            ("value less than 1.250,50", "less_than", "1250.50"),
+        ] {
+            assert_eq!(read(given), Ok(("value".to_owned(), is, json!(amount))));
+        }
+        for (given, message) in [
+            ("value more than 0,125", "Not an amount."),
+            ("value more than 600 a month", "Not an amount."),
+            (
+                "value more than $5",
+                "This workspace has amounts in EUR only.",
+            ),
+        ] {
+            assert_eq!(read(given).unwrap_err()["message"], message, "{given}");
         }
     }
 

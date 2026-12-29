@@ -18,6 +18,11 @@ ALTER TABLE record_options
     ADD CHECK ((list = 'stage') = (chance IS NOT NULL)),
     ADD CHECK (most_days IS NULL OR list = 'stage' AND means IS NULL);
 
+-- A field of a team can be money as well.
+ALTER TABLE record_fields DROP CONSTRAINT record_fields_type_check,
+    ADD CONSTRAINT record_fields_type_check
+        CHECK (type IN ('text', 'number', 'money', 'date', 'choice', 'person'));
+
 DROP FUNCTION first_options();
 CREATE FUNCTION first_options()
 RETURNS TABLE (list text, name text, colour text, place integer, means text, chance smallint,
@@ -95,7 +100,7 @@ CREATE TABLE deals (
     once numeric(18, 6) CHECK (once BETWEEN 0 AND 999999999999.99),
     monthly numeric(18, 6) CHECK (monthly BETWEEN 0 AND 999999999999.99),
     months smallint CHECK (months BETWEEN 1 AND 240),
-    currency text,
+    currency text CHECK (currency ~ '^[A-Z]{3}$'),
     -- All of it, rounded to cents only here.
     total numeric(17, 2) GENERATED ALWAYS AS (CASE WHEN currency IS NOT NULL
         THEN round(coalesce(once, 0) + coalesce(monthly * months, 0), 2) END) STORED,
@@ -114,7 +119,7 @@ CREATE TABLE deals (
     -- deal that closed without one. In the currency of the workspace it is 1, and nobody gave it.
     -- PostgreSQL holds what is no number for larger than infinity, so this refuses both.
     rate numeric CHECK (rate > 0 AND rate < 'Infinity'),
-    rate_to text,
+    rate_to text CHECK (rate_to ~ '^[A-Z]{3}$'),
     rate_of date,
     rate_by text CHECK (rate_by IN ('bank', 'person')),
     -- What the fields of the team say, see `record_fields`.
@@ -198,9 +203,9 @@ CREATE TABLE deal_endings (
     once numeric(18, 6),
     monthly numeric(18, 6),
     months smallint,
-    currency text,
+    currency text CHECK (currency ~ '^[A-Z]{3}$'),
     rate numeric CHECK (rate > 0 AND rate < 'Infinity'),
-    rate_to text,
+    rate_to text CHECK (rate_to ~ '^[A-Z]{3}$'),
     rate_of date,
     rate_by text CHECK (rate_by IN ('bank', 'person')),
     -- The change after which it was no longer the present one, and whether that still holds. Empty
@@ -236,7 +241,7 @@ ALTER TABLE crm_settings ADD COLUMN won_makes_customer boolean NOT NULL DEFAULT 
 -- The currencies of a workspace beside its own.
 CREATE TABLE workspace_currencies (
     workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
-    currency text NOT NULL,
+    currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
     -- What somebody typed, for one of it in the currency of the workspace. Empty for the rate of
     -- the day.
     rate numeric CHECK (rate > 0 AND rate < 'Infinity'),
@@ -246,13 +251,13 @@ CREATE TABLE workspace_currencies (
 -- deals kept still lead somewhere, and no deal changes.
 CREATE TABLE currency_factors (
     workspace_id uuid NOT NULL REFERENCES workspaces ON DELETE CASCADE,
-    currency text NOT NULL,
+    currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
     factor numeric NOT NULL CHECK (factor > 0 AND factor < 'Infinity'),
     PRIMARY KEY (workspace_id, currency)
 );
 -- What the bank published: so many of a currency for one euro. All of it is kept.
 CREATE TABLE bank_rates (
-    currency text NOT NULL,
+    currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
     day date NOT NULL,
     rate numeric NOT NULL CHECK (rate > 0 AND rate < 'Infinity'),
     PRIMARY KEY (currency, day)
@@ -269,6 +274,11 @@ CREATE TABLE kept_runs (
 CREATE FUNCTION day(date) RETURNS text LANGUAGE sql STABLE PARALLEL SAFE
     RETURN to_char($1::timestamp, 'YYYY-MM-DD');
 
+-- An amount as an exact text: without decimals, with two or with six. Three could mean thousands.
+CREATE FUNCTION amount(numeric) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    RETURN (CASE WHEN $1 = trunc($1) THEN trunc($1) WHEN $1 = trunc($1, 2) THEN trunc($1, 2)
+        ELSE round($1, 6) END)::text;
+
 CREATE FUNCTION deal_row(d deals) RETURNS jsonb LANGUAGE sql STABLE AS $$
     SELECT jsonb_strip_nulls(jsonb_build_object('id', d.id, 'version', d.version,
         'trashed_at', moment(d.trashed_at),
@@ -279,6 +289,9 @@ CREATE FUNCTION deal_row(d deals) RETURNS jsonb LANGUAGE sql STABLE AS $$
                     'id', l.contact_id, 'role', l.role, 'place', l.place)))
                 FROM deal_contacts l
                 WHERE l.workspace_id = d.workspace_id AND l.deal_id = d.id),
+            'value', CASE WHEN d.currency IS NOT NULL THEN jsonb_build_object(
+                'once', amount(d.once), 'monthly', amount(d.monthly), 'months', d.months,
+                'currency', d.currency, 'total', amount(d.total)) END,
             'stage', d.stage, 'expected_close', day(d.expected_close), 'owner', d.owner,
             'type', d.type, 'source', d.source, 'paused_until', day(d.paused_until),
             'created_at', moment(d.created_at), 'added_by', d.added_by,

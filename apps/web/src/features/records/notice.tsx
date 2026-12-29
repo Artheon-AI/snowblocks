@@ -1,5 +1,6 @@
 import type { People } from "@/components/person";
 import { Button } from "@/components/ui/button";
+import { readMoney, sayAmount } from "@/lib/amounts";
 import type { At, Cell } from "@/sync/records/edits";
 import type { Column, FieldType } from "@/sync/records/types";
 import { useSource, wordsOf } from "./source";
@@ -9,13 +10,24 @@ import { whoIs } from "./who";
 export const needsYou = ({ state }: Cell) =>
   state === "conflict" || state === "refused" || state === "unknown";
 
+/** What is wrong with a value in money that somebody typed. */
+function refusedMoney(currencies: string[], text: string) {
+  const read = readMoney(text);
+  if (read === "too_much") return `${sayAmount("999999999999.99", currencies[0])} is the most.`;
+  if (read === "months") return "It can be for 1 to 240 months.";
+  if (typeof read !== "string" && read.currency && !currencies.includes(read.currency))
+    return `This workspace has amounts in ${currencies.join(", ")}.`;
+  return "Not an amount.";
+}
 /** What is wrong with a value that the server refused. */
-export function invalid(is: FieldType) {
+export function invalid(is: FieldType, text = "") {
   switch (is.type) {
     case "text":
       return `This does not fit. ${is.longest.toLocaleString("en")} characters are the most.`;
     case "number":
       return is.whole ? "This is not a whole number." : "This is not a number.";
+    case "money":
+      return refusedMoney(is.currencies, text);
     case "date":
       return "This is not a day.";
     case "email":
@@ -54,7 +66,7 @@ export function reasonFor(
     case "taken":
       return `${has || "Another record"} has this already.`;
     case "invalid":
-      return needed && !text ? `${label} cannot be empty.` : invalid(is);
+      return needed && !text ? `${label} cannot be empty.` : invalid(is, text);
     case "too_many":
       return "This has as many as it can have. Remove one first.";
     case "missing":

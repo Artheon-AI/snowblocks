@@ -178,7 +178,7 @@ fn decide(
         let mut wrong: Vec<_> = own
             .map(|field| (field.to_owned(), Reason::Invalid))
             .collect();
-        wrong.extend(settle(kind.fields(), &one.before, &mut one.after));
+        wrong.extend(settle(one.read.fields, &one.before, &mut one.after));
         problems.extend(wrong.into_iter().map(|(field, reason)| Problem {
             want: one.read.wants(&field).cloned(),
             field: Some(field),

@@ -6,6 +6,7 @@ use std::iter;
 
 use serde_json::{Map, Value, json};
 
+use crate::amount::{Money, Refused};
 use crate::lookup::{choices, is_id, one};
 use crate::outcome::{Outcome, Problem};
 use crate::text;
@@ -22,6 +23,8 @@ pub(super) struct Names<'p> {
     people: HashMap<String, Value>,
     /// Records by their ID.
     records: HashMap<String, Value>,
+    /// What a record is worth in the currency of the workspace, by its ID. None if nobody asked.
+    worth: Option<Map<String, Value>>,
     /// What is known by a name, by the kind and the name.
     found: HashMap<(String, String), Called>,
     /// Whether somebody only asks, so that nothing can be added.
@@ -63,6 +66,7 @@ impl<'p> Names<'p> {
             members: None,
             people: HashMap::new(),
             records: HashMap::new(),
+            worth: None,
             found: HashMap::new(),
             only_asks: false,
         }
@@ -153,8 +157,12 @@ impl<'p> Names<'p> {
         fields.find(|one| one["adds"] == word).cloned()
     }
 
-    /// Keep the names that came with an answer.
+    /// Keep the names that came with an answer, and what the records are worth.
     pub(super) fn learn(&mut self, answer: &Value) {
+        if let Some(worth) = answer["worth"].as_object() {
+            let known = self.worth.get_or_insert_default();
+            known.extend(worth.clone());
+        }
         for person in all(&answer["people"]) {
             let id = text(&person["account_id"]).to_owned();
             self.people.insert(id, person.clone());
@@ -190,6 +198,7 @@ impl<'p> Names<'p> {
                 let link = self.link_behind(&field["of"]).clone();
                 self.other(work, &link, given).await
             }
+            "money" => Ok(money(field, given)?),
             // A terminal has only texts.
             "number" => {
                 let typed = given
@@ -396,6 +405,14 @@ impl<'p> Names<'p> {
             };
             said.insert(key.clone(), value);
         }
+        // One without a rate is worth nothing that anybody can say.
+        let worth = self.worth.as_ref().map(|all| all.get(text(&record["id"])));
+        let money = self.fields(kind).iter().find(|one| one["type"] == "money");
+        if let (Some(worth), Some(field)) = (worth, money)
+            && let Some(value @ Value::Object(_)) = said.get_mut(text(&field["field"]))
+        {
+            value["worth"] = worth.cloned().unwrap_or_default();
+        }
         let company = &record["main_company"];
         let company = self
             .record_of(company)
@@ -481,6 +498,40 @@ fn nobody(
     }
     let closest: Vec<_> = closest.iter().collect();
     problem.with("choices", choices(&closest, "id", "name"))
+}
+
+/// A value in money, as the API takes it: the exact texts of its parts.
+fn money(field: &Value, given: &Value) -> Result<Value, Problem> {
+    let refused =
+        |why: Refused| not_an_amount(why.message(), WAYS).with("field", field["field"].clone());
+    let money = Money::given(given).map_err(refused)?;
+    // Whoever changed a part of what they read did not work the total out again.
+    let total = given["total"].as_str();
+    if total.is_some_and(|total| total != money.total().to_string()) {
+        let message = "The total is not what these amounts come to.";
+        return Err(not_an_amount(message, "Leave it out. It is worked out."));
+    }
+    Ok(money.parts())
+}
+
+const WAYS: &str = "Write it like 18k, 600 a month or 1,500 + 600/month for 24 months. Without \
+                    months it is for 12.";
+
+pub(super) fn not_an_amount(message: &str, next: &str) -> Problem {
+    Problem::new("usage", message, next)
+}
+
+/// Whether the workspace has amounts in this currency.
+pub(super) fn is_counted(field: &Value, money: &Money) -> Result<(), Problem> {
+    let known = all(&field["currencies"]);
+    let is_known = |one: &String| known.iter().any(|known| known == one);
+    if money.currency.as_ref().is_none_or(is_known) {
+        return Ok(());
+    }
+    let known: Vec<_> = known.iter().map(text).collect();
+    let message = format!("This workspace has amounts in {} only.", known.join(", "));
+    let next = "Write the amount in that currency, or leave the currency out.";
+    Err(not_an_amount(&message, next).with("field", field["field"].clone()))
 }
 
 /// Refuse what this link cannot say. Left out, it would empty what the link says now.

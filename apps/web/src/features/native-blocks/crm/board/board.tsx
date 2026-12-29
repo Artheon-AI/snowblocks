@@ -13,6 +13,7 @@ import {
 import type { Spot, Top } from "@/features/records/way-back";
 import { goOnHere } from "@/lib/focus";
 import type { RecordKind } from "@/lib/place";
+import type { Query } from "@/sync/records/types";
 import { Card, type Acts } from "./card";
 import { ColumnMenu } from "./column-menu";
 import { Column, EndedBox, EndedFoot, Strip, type Handle } from "./column";
@@ -27,6 +28,10 @@ type Props = {
   ref: Ref<Hands>;
   kind: RecordKind;
   label: string;
+  /** What is on it, for whoever opens one and goes on from there. */
+  query: Query;
+  /** The fields that a card shows. */
+  shows: readonly string[];
   /** In their order. */
   lanes: Shown[];
   /** What this month is called. */
@@ -59,7 +64,7 @@ type Props = {
 /** Records in columns by a stage. What ended stands together at the right, and opens there. */
 export function Board(props: Props) {
   const { ref, kind, label, lanes, month, start, opened, hasSide, ticked, toggle, follow } = props;
-  const { selectAll, asTable } = props;
+  const { query, shows, selectAll, asTable } = props;
   const box = useRef<HTMLDivElement>(null);
   const columns = useRef(new Map<string, Handle>());
   const tops = useRef<Record<string, Top>>({ ...start?.tops });
@@ -217,7 +222,8 @@ export function Board(props: Props) {
       foot={lane.ended && <EndedFoot {...{ lane }} open={() => asTable(lane)} />}
       card={(id) => (
         <Card
-          {...{ kind, id, hasSide, acts }}
+          {...{ kind, id, hasSide, acts, shows }}
+          from={query}
           stage={lane.option}
           isOpened={id === opened}
           canTick={!!toggle}

@@ -1,5 +1,5 @@
 import { sayAmount, sayShort } from "@/lib/amounts";
-import type { Option } from "@/sync/records/types";
+import type { Column, Option, RecordData } from "@/sync/records/types";
 import type { Stage } from "@/sync/records/board";
 import type { Sums } from "@/sync/records/list";
 
@@ -19,3 +19,8 @@ export const withoutRate = ({ without_rate: without }: Sums) =>
 /** "New, 5, €24.1k" */
 export const inShort = ({ option, count, sums }: Lane) =>
   [option.name, counted(count), ...(isWorth(sums) ? [shortSum(sums)] : [])].join(", ");
+/** What the option is called that a record has in this column, if it has one. */
+export const nameIn = (column: Column | undefined, record: RecordData) =>
+  column?.is.type === "choice"
+    ? column.is.options.find(({ id }) => id === column.read(record))?.name
+    : undefined;

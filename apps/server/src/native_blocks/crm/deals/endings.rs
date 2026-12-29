@@ -56,6 +56,30 @@ pub(super) const RUNS_UNTIL: Description = Description::new(
     )
 });
 
+/// The last time that each deal was lost before its present ending, if it ever was. All of them are
+/// read at once, and not for each deal.
+const LAST_LOSS: &[&str] = &[
+    "LEFT JOIN (SELECT DISTINCT ON (e.deal_id) e.deal_id, e.closed,
+            e.lost_because
+        FROM deal_endings e WHERE e.workspace_id = $1 AND e.counts AND e.ended = 'lost'
+        ORDER BY e.deal_id, e.number DESC) loss ON loss.deal_id = r.id",
+];
+/// The day of that loss. One that an import brought can be without a reason, and it still counts.
+pub(super) const LOST_BEFORE: Description =
+    Description::new("lost_before", "Lost before", Type::Date { ahead: false })
+        .follows()
+        .elsewhere(Elsewhere {
+            joins: LAST_LOSS,
+            ..Elsewhere::day("day(loss.closed)", "loss.closed")
+        });
+pub(super) const LOST_BEFORE_BECAUSE: Description =
+    Description::choice_of(BECAUSE, "lost_before_because", "Lost before because")
+        .follows()
+        .elsewhere(Elsewhere {
+            joins: LAST_LOSS,
+            ..Elsewhere::value("loss.lost_because")
+        });
+
 /// What a deal says only because of the stage that it is in. An undo that leaves the stage leaves
 /// all of it.
 pub(super) const WITH_STAGE: &[&str] = &[PAUSED, BECAUSE, NOTE, LOST_IN, AGAIN, CLOSED];

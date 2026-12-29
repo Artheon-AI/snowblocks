@@ -60,6 +60,12 @@ const fields: Field[] = [
   },
   { ...about("try_again_on", "Try again on"), type: "date" },
   { ...about("closed", "Closed"), type: "date" },
+  { ...about("paused_until", "Paused until"), type: "date" },
+  { ...about("lost_before", "Lost before", { made: true }), type: "date" },
+  {
+    ...{ ...about("lost_before_because", "Lost before because", { made: true }), type: "choice" },
+    options: [option("price", "Price")],
+  },
 ];
 /** A deal as the server tells it. */
 export type Told = RecordData & { stage: string };
@@ -100,8 +106,13 @@ const sumsOf = (deals: Told[], chance = 0) => {
   return { currency: "EUR", total: String(total), expected, without_rate: 0 };
 };
 /** The page of the deals in one tab, which goes its way as in the app. */
-export async function open({ place = "crm-deals" as Place, canEdit = true, deals = all } = {}) {
-  const nobody = { linked: [], people: [] };
+export async function open({
+  place = "crm-deals" as Place,
+  canEdit = true,
+  deals = all,
+  linked = [] as RecordData[],
+} = {}) {
+  const nobody = { linked, people: [] };
   const nothing = () => Promise.resolve(undefined);
   let revision = 1;
   const now = () => ({ revision, mark: `at ${String(revision)}` });
@@ -237,7 +248,8 @@ export async function open({ place = "crm-deals" as Place, canEdit = true, deals
     boards,
     offline: (is: boolean) => void (isOffline = is),
     /** Somebody else changes the deals, and the page hears of it. */
-    async other(next: Told[]) {
+    async other(next: Told[], others = linked) {
+      nobody.linked = others;
       const changed = [...next, ...deals]
         .filter((deal) => !deals.includes(deal) || !next.includes(deal))
         .map((deal) => ({ kind: "deal", id: deal.id }));

@@ -285,6 +285,7 @@ const FEW = 7;
 export function PickMany({
   is,
   label,
+  search,
   value,
   most,
   full = `${String(most)} are the most that one filter can have.`,
@@ -296,6 +297,8 @@ export function PickMany({
 }: {
   is: FieldType;
   label: string;
+  /** What the field for typing says, if there is more to say than that. */
+  search?: string;
   value: string[];
   /** So many can be chosen. */
   most: number;
@@ -352,8 +355,8 @@ export function PickMany({
   const field = (
     <Combobox.Input
       autoFocus
-      aria-label={isLink ? `Find a ${is.kind}` : `Search ${label.toLowerCase()}`}
-      placeholder={isLink ? `Find a ${is.kind}` : "Search"}
+      aria-label={search ?? (isLink ? `Find a ${is.kind}` : `Search ${label.toLowerCase()}`)}
+      placeholder={search ?? (isLink ? `Find a ${is.kind}` : "Search")}
       // A short list has the keyboard too, for the arrows and for whoever types right away.
       inputMode={isSeen ? "text" : "none"}
       className={listSearch}

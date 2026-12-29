@@ -9,6 +9,9 @@ export type Deal = RecordData & {
   days_in_stage?: { since: string } | null;
   closed?: string | null;
   try_again_on?: string | null;
+  paused_until?: string | null;
+  /** The day on which it was lost before somebody opened it again. */
+  lost_before?: string | null;
 };
 const isEnd = (means: string | null | undefined) => means === "won" || means === "lost";
 

@@ -512,5 +512,11 @@ CREATE FUNCTION deal_row(d deals) RETURNS jsonb LANGUAGE sql STABLE AS $$
                 FROM record_options o
                 WHERE o.workspace_id = d.workspace_id AND o.id = d.stage AND o.means = 'won'),
             'created_at', moment(d.created_at), 'added_by', d.added_by,
-            'added_with', d.added_with)))
+            'added_with', d.added_with)
+            || coalesce((SELECT jsonb_build_object('lost_before', day(e.closed),
+                    'lost_before_because', e.lost_because)
+                FROM deal_endings e
+                WHERE e.workspace_id = d.workspace_id AND e.deal_id = d.id
+                    AND e.counts AND e.ended = 'lost'
+                ORDER BY e.number DESC LIMIT 1), '{}')))
 $$;

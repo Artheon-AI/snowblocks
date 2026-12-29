@@ -112,6 +112,12 @@ it("keeps what somebody made of a table, as far as it can be read", () => {
   // Once a table had one order, and in no special order it stays.
   expect(read({ contact: { sort: sort[0] } })).toEqual({ contact: { sort: [sort[0]] } });
   expect(read({ contact: { sort: [] } })).toEqual({ contact: { sort: [] } });
+  // Nothing at all on a card is a choice, and a field of another version stays for that one.
+  expect(read({ deal: { card: [] } })).toEqual({ deal: { card: [] } });
+  expect(read({ deal: { card: ["value", 1, "later"] } })).toEqual({
+    deal: { card: ["value", "later"] },
+  });
+  expect(read({ deal: { card: "value" } })).toEqual({ deal: {} });
   // Once somebody could choose here how a record opens.
   expect(read({ contact: { opens: "page", sort } })).toEqual({ contact: { sort } });
   for (const nothing of [undefined, null, [], "tables"]) expect(read(nothing)).toEqual({});

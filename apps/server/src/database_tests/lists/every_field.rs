@@ -365,8 +365,9 @@ async fn days(office: &Office) -> Vec<String> {
     days.fetch_all(office.db.pool().unwrap()).await.unwrap()
 }
 
-/// Lose two that were open. Only such a deal says where it was lost.
-async fn lose(office: &Office, deals: &[Value], options: &HashMap<String, Vec<Value>>) {
+/// Lose two that were open, and open two that were lost. Only such deals say where they were lost,
+/// and that they were lost before.
+async fn lose_and_open(office: &Office, deals: &[Value], options: &HashMap<String, Vec<Value>>) {
     let mut lost = Vec::new();
     for deal in read(office, &[deals[0].clone(), deals[2].clone()]).await {
         let edit =
@@ -376,6 +377,11 @@ async fn lose(office: &Office, deals: &[Value], options: &HashMap<String, Vec<Va
             edit("lost_because", &options["deal.lost_because"][0]),
         ];
         lost.push(json!({ "kind": "deal", "id": deal["id"], "edit": edits }));
+    }
+    for deal in read(office, &[deals[5].clone(), deals[17].clone()]).await {
+        let want = &options["deal.stage"][1];
+        let edit = json!({ "field": "stage", "saw": deal["stage"], "want": want });
+        lost.push(json!({ "kind": "deal", "id": deal["id"], "edit": [edit] }));
     }
     office.save(&office.business.owner, json!(lost)).await;
 }
@@ -483,7 +489,7 @@ async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
         new("deal", &both(own, team))
     });
     let deals = ids(&office.save(owner, deals.collect()).await);
-    lose(office, &deals, &options).await;
+    lose_and_open(office, &deals, &options).await;
     leave(office, &companies, &contacts, &deals).await;
     let mut all = HashMap::from([
         ("contact", read(office, &contacts).await),

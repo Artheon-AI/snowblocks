@@ -70,6 +70,12 @@ export function dayLabel(day: Day, now = today()) {
   if (ahead > 1 && ahead < 7) return weekdays[new Date(timeOf(day)).getUTCDay()]!;
   return shortDay(day, now);
 }
+const near = ["Today", "Tomorrow", "Yesterday"];
+/** The same within a sentence, such as "closes tomorrow". */
+export function dayInside(day: Day, now = today()) {
+  const said = dayLabel(day, now);
+  return near.includes(said) ? said.toLowerCase() : said;
+}
 /** The day itself, also when it is near: "20 Jan", or with its year when that is far away. */
 export function shortDay(day: Day, now = today()) {
   const text = `${String(Number(day.slice(8)))} ${monthName(day).slice(0, 3)}`;

@@ -177,6 +177,8 @@ pub(crate) enum Reason {
     /// The field cannot have this value, or this kind has no such field.
     #[default]
     Invalid,
+    /// The team removed this option.
+    Removed,
     /// The field has more values than it takes.
     TooMany,
     /// The field no longer says what was seen.

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (options->0->>'id')::uuid AS \"id!\" FROM record_changes\n        WHERE workspace_id = $1 AND options IS NOT NULL ORDER BY revision DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "983ed4058f67e607aef4686f2f374567cdf529ea6eab2b42586e74802c850216"
+}

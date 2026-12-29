@@ -137,17 +137,24 @@ export function createRecords(
   });
   /** What the records of each kind can say, once the server answered. */
   const fields = new Map<string, Field[]>();
-  const learning = new Map<string, "asked" | "failed">();
+  const learning = new Map<string, "asked" | "again" | "failed">();
   async function learn(kind: string) {
-    if (learning.get(kind) === "asked") return;
+    if (learning.has(kind) && learning.get(kind) !== "failed") return;
     learning.set(kind, "asked");
     told.tell("fields");
     const answer = await requests.fields(kind);
+    const isOld = learning.get(kind) === "again";
     if (answer) {
       fields.set(kind, answer);
       learning.delete(kind);
     } else learning.set(kind, "failed");
     told.tell("fields");
+    if (isOld) void learn(kind);
+  }
+  /** Something is different by now, so an answer that is on its way can be too old. */
+  function learnAgain(kind: string) {
+    if (learning.has(kind) && learning.get(kind) !== "failed") learning.set(kind, "again");
+    else void learn(kind);
   }
   const columns = new Map<string, { of: Field[] | undefined; column: Column | undefined }>();
   /** What a cell is about. Nothing as long as nobody knows the fields of its kind. */
@@ -384,6 +391,11 @@ export function createRecords(
       if (asked && news && store.hear(asked, news)) {
         const kinds = [...news.changed.map((r) => r.kind), ...news.many];
         if (news.known) {
+          // A list can be sorted or filtered by an option, and what is expected depends on its chance.
+          if (news.options) {
+            new Set([...fields.keys(), ...learning.keys()]).forEach(learnAgain);
+            kinds.push(...fields.keys());
+          }
           // An undo that put nothing back changed no record, and so no list.
           if (kinds.length) [lists, hits].forEach((all) => all.forEach((one) => one.hear(kinds)));
           timelines.forEach((timeline) => timeline.hear(news));

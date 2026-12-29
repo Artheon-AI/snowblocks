@@ -1,8 +1,9 @@
 //! What the records of one workspace can say: the fields that are ours, and those that a team added.
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
+use sqlx::types::Json;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -26,8 +27,9 @@ impl Shape {
         workspace: Uuid,
     ) -> Result<Self, Failure> {
         let rows = sqlx::query!(
-            r#"SELECT id, list, name, colour, means, most_days, removed_at IS NOT NULL AS "removed!"
-            FROM record_options WHERE workspace_id = $1 ORDER BY list, place, id"#,
+            r#"SELECT id, list, name, colour, means, removed_at IS NOT NULL AS "removed!",
+                option_numbers(o) AS "numbers!: Json<BTreeMap<String, i64>>"
+            FROM record_options o WHERE workspace_id = $1 ORDER BY list, place, id"#,
             workspace,
         )
         .fetch_all(&mut *db)
@@ -39,8 +41,8 @@ impl Shape {
                 name: row.name,
                 colour: row.colour,
                 means: row.means,
-                most_days: row.most_days,
                 removed: row.removed,
+                numbers: row.numbers.0,
             });
         }
         let own = sqlx::query!(

@@ -1,6 +1,7 @@
 //! What a deal keeps to, as a program sends it to the routes.
 mod endings;
 mod kept_rates;
+mod options;
 mod pipeline;
 mod rates;
 mod undone_wins;

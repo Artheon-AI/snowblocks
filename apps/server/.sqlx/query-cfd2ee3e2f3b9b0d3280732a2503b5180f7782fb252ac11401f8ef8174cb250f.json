@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.revision AS \"revision!\", c.mark AS \"mark!\", moment(c.at) AS \"at!\", a.username AS \"username?\",\n            a.name AS \"name?\", c.agent, c.source AS \"source!\", c.run, u.mark AS \"undoes?\",\n            in_force($1, c.revision) AS \"in_force!\", stayed_of($1, c.revision) AS stayed,\n            (SELECT count(*) FROM changed_records r\n                WHERE r.workspace_id = $1 AND r.revision = c.revision) AS \"count!\"\n        FROM record_changes c\n        LEFT JOIN accounts a ON a.id = c.account_id\n        LEFT JOIN record_changes u ON u.workspace_id = $1 AND u.revision = c.undoes\n        WHERE c.workspace_id = $1 AND c.revision = ANY($2) ORDER BY c.revision DESC",
+  "query": "SELECT c.revision AS \"revision!\", c.mark AS \"mark!\", moment(c.at) AS \"at!\", a.username AS \"username?\",\n            a.name AS \"name?\", c.agent, c.source AS \"source!\", c.run, u.mark AS \"undoes?\",\n            in_force($1, c.revision) AS \"in_force!\", stayed_of($1, c.revision) AS stayed,\n            c.options AS \"options: Json<Vec<ChangedOption>>\",\n            (SELECT count(*) FROM changed_records r\n                WHERE r.workspace_id = $1 AND r.revision = c.revision) AS \"count!\"\n        FROM record_changes c\n        LEFT JOIN accounts a ON a.id = c.account_id\n        LEFT JOIN record_changes u ON u.workspace_id = $1 AND u.revision = c.undoes\n        WHERE c.workspace_id = $1 AND c.revision = ANY($2) ORDER BY c.revision DESC",
   "describe": {
     "columns": [
       {
@@ -111,6 +111,17 @@
       },
       {
         "ordinal": 11,
+        "name": "options: Json<Vec<ChangedOption>>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "options"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
         "name": "count!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -134,8 +145,9 @@
       true,
       null,
       null,
+      true,
       null
     ]
   },
-  "hash": "4b2800cbc0c6653b195dca7d3bc30dbbcf2c453f545c3946b791725cb5a952ff"
+  "hash": "cfd2ee3e2f3b9b0d3280732a2503b5180f7782fb252ac11401f8ef8174cb250f"
 }

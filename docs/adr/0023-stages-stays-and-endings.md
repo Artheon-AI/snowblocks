@@ -12,7 +12,15 @@ Results ask how many deals were won, where they get lost and how long they stay 
 
 **Stages are options of the workspace**, like the reasons for losing, the types of a deal and the roles of its contacts, as [ADR 21](0021-fields-and-values.md) describes them. A stage also has a chance and the most days a deal should stay in it. Two of them have a meaning, won and lost. They can get another name, and always exist once each. Beside them there is always an open stage, and a new deal starts in the first one.
 
-**Removing a stage asks where its deals go, and is one change with one undo.** Deals in the trash move with the others, so one that comes back has a stage. Whoever moves a deal into that stage at the same moment hears that it was removed. The deals begin a new stay, and a pause stays as it was, because nobody did anything with that deal. The undo brings back the stage and the deals that nobody moved since. Reasons, types and roles work the same way.
+**Removing a stage asks where its deals go, and is one change with one undo.** Deals in the trash move with the others, so one that comes back has a stage. Whoever moves a deal into that stage at the same moment hears that it was removed. The deals begin a new stay. The undo brings back the stage and the deals that nobody moved since. Reasons, types and roles work the same way.
+
+**A removal is a save like that of anybody who moves these deals by hand.** The server makes one edit of each deal and gives all of them to the code that every save goes through. So the stays, the versions, the history, the columns of the board and the news to open pages cannot differ from those of single moves. Only the pause differs: a move by hand ends it, and a removal leaves it, because nobody did anything with that deal.
+
+**A change remembers what it did to an option, field by field, beside the records in it.** The undo goes by that as it does [with a record](0018-how-records-are-saved.md#taking-something-back). A field goes back only if it still has the value that the change gave it. So the undo of a rename leaves a later name alone and says so. An option that somebody added goes again, unless a record got it since or it is the last one. One that was removed always comes back, also if there are 20 others or another one has its name by now, because the deals need it. An option keeps its place while it is removed, and so finds it again.
+
+**Only the Owner and Admins change options, and only they take that back.** An undo that contains such a change is refused as a whole for an Editor, or half of it would be done.
+
+**Stages and reasons have no two of one name, whether in capitals or not.** People and agents call them by their names, and could not say which one they mean. There are up to 20 open stages, and up to 50 of everything else.
 
 **A removed option keeps its row.** It is offered nowhere, and the history can still name it.
 
@@ -66,4 +74,4 @@ A pause whose day has passed does not come back.
 - A column of the board counts from the last time a deal entered it, and a stage behind it adds up all stays.
 - The value and the owner at the time of a move are not saved with the stay. The history has them, and results count for whoever owns the deal now.
 - What later blocks need is a saved fact: each move, each ending, the day to try again and the day on which a won deal ends. An import can give older days for them.
-- Removing a stage can change more than the 500 records of a [save](0018-how-records-are-saved.md). It is one change all the same, because half of the deals in a stage that is gone would be in no stage. We have not measured it with thousands.
+- Removing a stage can change more than the 500 records of a [save](0018-how-records-are-saved.md). It is one change all the same, because half of the deals in a stage that is gone would be in no stage. With 5,000 deals in the stage, of 25,000, it took 1.6 to 2.1 seconds in twelve rounds, and its undo 1.7 to 2.0, while four to six others saved and another program was compiled on the same machine. Half of the other saves took under 20 ms. The longest wait was 0.5 seconds as long as nobody needed that stage or its deals. Once somebody edited one of these deals and somebody else added deals without naming a stage, it was up to 1.3 seconds for everybody, because the saves that wait take [the two places in which a workspace writes](0005-database-access-and-writes.md).

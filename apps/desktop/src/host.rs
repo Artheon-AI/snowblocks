@@ -33,7 +33,7 @@ const TIMEOUT: Duration = Duration::from_secs(15);
 /// The longest request that is only text. Beyond it is a picture, which takes a while to send on a
 /// slow connection.
 const TEXT: usize = 8 * 1024;
-/// A little longer than the instance gives a picture, and what removes much at once.
+/// A little longer than the instance gives a picture, and what removes or brings back much at once.
 const LONG_TIMEOUT: Duration = Duration::from_secs(65);
 /// Forgetting an instance does not wait longer than this for its answer.
 const FAREWELL: Duration = Duration::from_secs(5);

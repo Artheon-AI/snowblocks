@@ -45,6 +45,29 @@ pub(crate) enum Failure {
     SettingsChanged,
     LayoutChanged,
     HistoryUnavailable,
+    /// The list has no such option, or the team removed it.
+    OptionUnknown,
+    /// Another option of the list has this name.
+    OptionNameTaken,
+    /// The list has as many options as it can have.
+    OptionLimit {
+        most: usize,
+    },
+    /// It is the last one, and the list cannot be without.
+    LastOption,
+    /// Snowblocks knows this option by what it means, so only its name changes, or nothing stands
+    /// there.
+    OptionFixed,
+    /// Records have it, and nobody said which one they get.
+    OptionUsed {
+        records: i64,
+        /// Those of them that are in the trash.
+        trashed: i64,
+        /// The one to offer first.
+        to: Option<String>,
+    },
+    /// What a run or a change did to options is only taken back by whoever may change them.
+    OptionsForAdmins,
     /// No change and no run of this workspace has this ID.
     ChangeUnknown,
     /// The page was loaded before the server was updated, and has to be loaded again.
@@ -142,7 +165,7 @@ impl IntoResponse for Failure {
             | Self::PictureTooManyPixels
             | Self::WrongPassword => StatusCode::UNPROCESSABLE_ENTITY,
             Self::PictureTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
-            Self::Forbidden => StatusCode::FORBIDDEN,
+            Self::Forbidden | Self::OptionsForAdmins => StatusCode::FORBIDDEN,
             Self::RateLimited | Self::TooManyToday | Self::Busy => StatusCode::TOO_MANY_REQUESTS,
             Self::AccessChanged
             | Self::OwnerMustTransfer
@@ -154,6 +177,11 @@ impl IntoResponse for Failure {
             | Self::NoRate
             | Self::CurrencyUsed { .. }
             | Self::CurrencyLimit
+            | Self::OptionNameTaken
+            | Self::OptionLimit { .. }
+            | Self::LastOption
+            | Self::OptionFixed
+            | Self::OptionUsed { .. }
             | Self::LayoutChanged
             | Self::HistoryUnavailable
             | Self::ClientTooOld
@@ -171,6 +199,7 @@ impl IntoResponse for Failure {
             Self::BlockUnavailable
             | Self::PictureUnavailable
             | Self::ChangeUnknown
+            | Self::OptionUnknown
             | Self::InvitationUnknown
             | Self::ResetUnknown
             | Self::SignInUnknown => StatusCode::NOT_FOUND,

@@ -14,6 +14,8 @@ export function StayedValue({ one }: { one: Stayed }) {
   const { kind, id, field, want, now, because, has } = one;
   const { fields } = useFields(records, kind);
   const { holds } = useLook(kind) ?? {};
+  if (one.option)
+    return <>“{one.option.name}” stayed as it was. Somebody changed or uses it since.</>;
   const it = <Named {...{ kind, id }} />;
   if (!field) return <WholeRecord {...{ one }} />;
   const found = fields?.find((is) => is.field === field);

@@ -148,6 +148,31 @@ test("another rate or currency reaches the lists and fields with amounts, and no
   expect(value).toMatchObject({ currencies: ["EUR", "GBP"] });
 });
 
+test("another stage or its chance reaches the fields and lists of an open page", async () => {
+  const p = page();
+  await p.records.learn(kind);
+  await p.open();
+  await wait(5000);
+  const hears = (options: boolean) => {
+    const news = { revision: 2, mark: "first 2", known: true, changed: [], many: [], options };
+    p.records.hear(p.records.point(), news);
+    return wait(5000);
+  };
+  p.currencies.push("EUR");
+  await hears(false);
+  expect(p.asked.list).toBe(1);
+  // What is on its way already can be from before.
+  p.hold();
+  void p.records.learn(kind);
+  p.currencies.push("GBP");
+  await hears(true);
+  await p.release();
+  await wait(5000);
+  expect(p.asked.list).toBe(2);
+  const value = p.records.fields(kind)?.find((one) => one.field === "value");
+  expect(value).toMatchObject({ currencies: ["EUR", "GBP"] });
+});
+
 test("a change during the first run of a list makes it run again", async () => {
   const p = page();
   await p.open();

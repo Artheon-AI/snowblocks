@@ -138,6 +138,8 @@ fn place(link: &Value) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use serde_json::json;
     use uuid::Uuid;
 
@@ -188,8 +190,8 @@ mod tests {
             name: "Host".to_owned(),
             colour: "blue".to_owned(),
             means: None,
-            most_days: None,
             removed: false,
+            numbers: BTreeMap::new(),
         }];
         let list = "role".into();
         let link = Link {

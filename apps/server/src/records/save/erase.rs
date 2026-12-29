@@ -16,7 +16,7 @@ use super::decide::difference;
 use super::enter::By;
 use super::read::new_id;
 use super::request::{Problem, Reason, Refused, RefusedBecause, Unsaved};
-use super::{Actor, Done, Happens, MOST, record};
+use super::{Actor, Beside, Done, Happens, MOST, record};
 use crate::platform::{
     Database, Failure, Role, WorkspaceContext, Write, digest, id, valid_operation,
 };
@@ -100,7 +100,7 @@ pub(crate) async fn erase(
     if !missing.is_empty() {
         return Err(refused(&mut write, actor.workspace, &missing).await?);
     }
-    let (revision, mark) = record(write, &actor, &operation, &done, None, None).await?;
+    let (revision, mark) = record(write, &actor, &operation, &done, Beside::default()).await?;
     Ok(Erased {
         revision,
         mark: mark.to_string(),
@@ -109,7 +109,7 @@ pub(crate) async fn erase(
 }
 
 /// The change that this operation made before.
-async fn earlier(
+pub(super) async fn earlier(
     write: &mut Write,
     actor: &Actor,
     (operation, request): &(&str, Vec<u8>),
@@ -373,7 +373,8 @@ async fn erase_due(
     }
     let done = wipe(&mut write, workspace, kinds, &ids).await?;
     if !done.is_empty() {
-        record(write, &actor, &(&operation, Vec::new()), &done, None, None).await?;
+        let operation = (&*operation, Vec::new());
+        record(write, &actor, &operation, &done, Beside::default()).await?;
     }
     Ok(())
 }

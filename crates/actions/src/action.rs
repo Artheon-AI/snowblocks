@@ -18,6 +18,7 @@ pub const GROUPS: &[&Group] = &[
     &block::GROUP,
     &record::GROUP,
     &pipeline::GROUP,
+    &pipeline::option::GROUP,
     &crm::GROUP,
     &member::GROUP,
     &invite::GROUP,

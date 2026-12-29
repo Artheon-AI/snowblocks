@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, list, name, colour, means, most_days, removed_at IS NOT NULL AS \"removed!\"\n            FROM record_options WHERE workspace_id = $1 ORDER BY list, place, id",
+  "query": "SELECT id, list, name, colour, means, removed_at IS NOT NULL AS \"removed!\",\n                option_numbers(o) AS \"numbers!: Json<BTreeMap<String, i64>>\"\n            FROM record_options o WHERE workspace_id = $1 ORDER BY list, place, id",
   "describe": {
     "columns": [
       {
@@ -60,19 +60,14 @@
       },
       {
         "ordinal": 5,
-        "name": "most_days",
-        "type_info": "Int4",
-        "origin": {
-          "Table": {
-            "table": "record_options",
-            "name": "most_days"
-          }
-        }
+        "name": "removed!",
+        "type_info": "Bool",
+        "origin": "Expression"
       },
       {
         "ordinal": 6,
-        "name": "removed!",
-        "type_info": "Bool",
+        "name": "numbers!: Json<BTreeMap<String, i64>>",
+        "type_info": "Jsonb",
         "origin": "Expression"
       }
     ],
@@ -87,9 +82,9 @@
       false,
       false,
       true,
-      true,
+      null,
       null
     ]
   },
-  "hash": "2fb0f4b004b3a33044416bdfb4569953d87a6b360301e18ed9a1f933afc6780e"
+  "hash": "c01eae1e1b8bcc3cfb16da8cfdd7aa38845d5ccf1c5018302c94e25abe83532c"
 }

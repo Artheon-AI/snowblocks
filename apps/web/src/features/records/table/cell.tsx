@@ -16,7 +16,7 @@ import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { At } from "@/sync/records/edits";
 import type { RecordsOfPage } from "@/sync/records/records";
-import { useAside, useCell, useOf } from "@/sync/records/use-records";
+import { useAside, useCell, useColumn, useOf } from "@/sync/records/use-records";
 import { isCounted } from "./layout";
 import { saysSo } from "./look";
 
@@ -80,7 +80,7 @@ export const TableCell = memo(function TableCell({
   /** Where the value is that the cell shows. */
   const from = isBorrowed ? { kind: borrows.kind, id: linked, column } : at;
   const cell = useCell(records, from);
-  const { is, of, through } = records.column(from)!;
+  const { is, of, through } = useColumn(records, from)!;
   const { needs } = records.column(at)!;
   const shown = useShown(
     is,

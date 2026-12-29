@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT options AS \"options!: Json<Vec<ChangedOption>>\" FROM record_changes\n        WHERE workspace_id = $1 AND run = $2 AND options IS NOT NULL ORDER BY revision",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "options!: Json<Vec<ChangedOption>>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "record_changes",
+            "name": "options"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "c55d4045000a936f161a3f6e6f82c9013d307d48aa3816a1ea12119e435cb2c2"
+}

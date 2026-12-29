@@ -18,11 +18,11 @@ use self::endings::{
     CLOSED_ON, LOST_BECAUSE, LOST_IN_STAGE, LOST_NOTE, PAUSED_UNTIL, RUNS_UNTIL, TRY_AGAIN_ON,
 };
 use self::people::{AT_COMPANY, COMPANY, CONTACTS, ROLE, WITH};
-use super::{ADDED_BY, ADDED_WITH, CREATED, OWNER, SOURCE, order, place, rates};
+use super::{ADDED_BY, ADDED_WITH, CREATED, OWNER, SOURCE, order, place, rates, stages};
 use crate::platform::Failure;
 use crate::records::{
     Around, Arranged, Arranging, Beside, Board, Change, Description, Elsewhere, Field, Fields,
-    Follows, Kind, Link, Loaded, Pending, Row, Start, Table, Type, Wish, Worth, said,
+    Follows, Kind, Link, List, Loaded, Pending, Row, Start, Table, Type, Wish, Worth, said,
 };
 
 const NAME: Field = Field::once("name");
@@ -159,6 +159,20 @@ impl Kind for Deals {
         }
         wrong.extend(endings::settle(around, before, after));
         wrong
+    }
+
+    fn lists(&self) -> &'static [&'static dyn List] {
+        stages::LISTS
+    }
+
+    fn having<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        workspace: Uuid,
+        list: &'a str,
+        option: Uuid,
+    ) -> Pending<'a, Vec<Uuid>> {
+        Box::pin(stages::having(db, workspace, list, option))
     }
 
     fn title(&self, fields: &Fields) -> String {

@@ -11,6 +11,8 @@ export type Known = Map<string, string>;
 export type EditField = Schemas["EditField"];
 export type News = Schemas["RecordNews"];
 export type Change = Schemas["HistoryEntry"];
+/** One that records are in. The others say what somebody did to the options of the team. */
+export type OfRecords = Exclude<Change, { entry: "options" }>;
 /** Whoever did something. An agent did it for a person, and the server by itself has nobody. */
 export type By = Pick<Change, "person" | "agent">;
 export type History = Schemas["RecordHistory"];

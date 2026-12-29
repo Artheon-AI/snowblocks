@@ -13,6 +13,7 @@ mod http;
 mod kind;
 mod list;
 mod news;
+mod options;
 mod query;
 mod read;
 mod save;
@@ -33,6 +34,7 @@ pub(crate) use self::{
         Loaded, Pending, Row, Table, Undoing, Wish, named, names, said,
     },
     news::{Known, News, subject},
+    options::List,
     query::{Condition, Cut, Each, Operator, Share, Sort, Sums, Worth},
 };
 

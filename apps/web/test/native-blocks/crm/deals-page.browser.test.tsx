@@ -39,7 +39,7 @@ const fields: Field[] = [
   {
     ...{ ...about("stage", "Stage"), type: "choice", needed: true, operators: ["is", "is_not"] },
     options: [
-      option("new", "New", { most_days: 7 }),
+      option("new", "New", { numbers: { most_days: 7 } }),
       option("won", "Signed", { means: "won" }),
       option("lost", "Lost", { means: "lost" }),
     ],

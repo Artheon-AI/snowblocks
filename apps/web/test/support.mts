@@ -86,6 +86,19 @@ export function issueCode(database: Postgres, name: string) {
   return code;
 }
 
+export async function identity(url: string) {
+  const response = await fetch(url + "/api/readiness");
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  const data = (await response.json()) as { instance_id: string };
+  assert.match(
+    data.instance_id,
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+  );
+  assert.deepEqual(data, { status: "setup_required", instance_id: data.instance_id });
+  return data.instance_id;
+}
+
 /** The whole link that opens the first setup, as an installer shows it. */
 export const issueLink = (database: Postgres, env: Record<string, string> = {}) =>
   spawnSync(binary, ["--setup-link"], {
@@ -97,6 +110,16 @@ export const issueLink = (database: Postgres, env: Record<string, string> = {}) 
     },
     encoding: "utf8",
   });
+
+export function recover(socket: string, username: string, password: string) {
+  const result = spawnSync(binary, ["--recover-admin", username], {
+    env: { ...process.env, SNOWBLOCKS_DATABASE_SOCKET: socket },
+    input: password + "\n",
+    encoding: "utf8",
+  });
+  assert(!result.stdout.includes(password) && !result.stderr.includes(password));
+  return result.status;
+}
 
 /** How an instance is set up. What a check leaves out is off, whatever this checkout has. */
 export type Hosting = Partial<Record<(typeof hostingKeys)[number], string>>;

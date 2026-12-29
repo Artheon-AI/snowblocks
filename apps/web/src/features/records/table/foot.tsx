@@ -1,6 +1,6 @@
 import type { Ref } from "react";
 
-import { sayAmount } from "@/lib/amounts";
+import { sayAmount, sayWhole } from "@/lib/amounts";
 import { cn } from "@/lib/utils";
 import type { Sums } from "@/sync/records/list";
 
@@ -46,15 +46,16 @@ export function Foot({
       {sums && sumAt > 0 && count > 0 && !failed && (
         <p
           title={
-            sums.without_rate
-              ? `Without ${sums.without_rate.toLocaleString("en")} in a currency that has no rate`
-              : undefined
+            sayAmount(sums.total, sums.currency) +
+            (sums.without_rate
+              ? `, without ${sums.without_rate.toLocaleString("en")} in a currency that has no rate`
+              : "")
           }
           style={{ gridColumn: sumAt + (isTicked ? 2 : 1) }}
           className="flex min-w-0 items-center justify-end px-2"
         >
           <span className="truncate font-medium text-foreground tabular-nums">
-            {sayAmount(sums.total, sums.currency)}
+            {sayWhole(sums.total, sums.currency)}
           </span>
         </p>
       )}

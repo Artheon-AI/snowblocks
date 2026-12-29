@@ -15,6 +15,7 @@ import type { Column } from "@/sync/records/types";
 import { useShown } from "@/sync/records/use-records";
 import {
   about,
+  amountFrom,
   canBeEmpty,
   counts,
   daysAsked,
@@ -77,6 +78,7 @@ function useSaid(column: Column | undefined, filter: Filter): [way: string, valu
       return `${daysOf(Number(value))}${end}`;
     }
     if (is === "before" || is === "after") return shortDay(String(value), todayIn(source.zone));
+    if (column.is.type === "days") return daysOf(Number(amountFrom(column.is, String(value)) ?? 0));
     // Every list compares amounts in the currency of the workspace.
     if (column.is.type === "money")
       return sayAmount(readAmount(String(value)) ?? "0", column.is.currencies[0]);

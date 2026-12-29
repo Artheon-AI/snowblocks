@@ -251,7 +251,10 @@ export function cellsOf(kind: Kind, fields: Field[]): string[] {
     ...fields.flatMap((is) => {
       if (is.type === "main" || inside.includes(is.field)) return [];
       const main = fields.find((one) => one.type === "main" && one.of === is.field);
-      return [...(is.parts ?? []).map((part) => cellOf.part(part.field)), (main ?? is).field];
+      const parts = (is.parts ?? []).map((part) => cellOf.part(part.field));
+      // What a link says stands before the main one, such as a job title before its company, and
+      // after all of them where none is the main one.
+      return main ? [...parts, main.field] : [is.field, ...parts];
     }),
   ];
 }

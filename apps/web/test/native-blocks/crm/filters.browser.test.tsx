@@ -114,7 +114,7 @@ it("filters by the keys alone, with days as somebody types them", async () => {
     { field: "own.renewal", is: "in_next", value: 45 },
   ]);
   await expect.element(part("Value: 45 days")).toHaveFocus();
-  await userEvent.keyboard("{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowLeft}");
+  await userEvent.keyboard("{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowLeft}");
   await expect.element(part("Value: Customer")).toHaveFocus();
   await userEvent.keyboard("{Backspace}");
   await chips("Renewal is in the next 45 days");

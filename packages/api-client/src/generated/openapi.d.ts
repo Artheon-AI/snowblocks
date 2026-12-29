@@ -1657,6 +1657,12 @@ export interface components {
             restored: boolean;
             workspace: components["schemas"]["WorkspaceName"];
         };
+        CalledRecord: {
+            /** @description Such as `company`. */
+            kind: string;
+            /** @description The name, or for a contact also an address. */
+            name: string;
+        };
         CancelReset: {
             account_id: string;
             actor: components["schemas"]["AccountContext"];
@@ -1908,7 +1914,7 @@ export interface components {
             field: string;
             /** @description What the field said when it was decided. None if it was empty. */
             saw?: unknown;
-            /** @description What it should say. None empties it. */
+            /** @description What it should say, as in `add`. None empties it. */
             want?: unknown;
         };
         /**
@@ -2216,6 +2222,11 @@ export interface components {
             /** @enum {string} */
             type: "website";
         } | {
+            /**
+             * @description The word for a record that nobody has yet, such as `new_company`. A save then takes its
+             *     name as `new` in the place of `id`, and adds it. Without the word it has to be there.
+             */
+            adds?: string | null;
             kind: string;
             /**
              * @description The list is in the order in which they were added, and each has its `place` there, which
@@ -2247,6 +2258,7 @@ export interface components {
         /** @enum {string} */
         FilterOperator: "contains" | "is" | "is_not" | "more_than" | "less_than" | "before" | "after" | "in_last" | "more_than_ago" | "in_next" | "during" | "empty" | "filled";
         FindSimilar: {
+            called?: components["schemas"]["CalledRecord"] | null;
             draft?: components["schemas"]["Draft"] | null;
             /** @description Or these records, up to 100. */
             ids?: string[] | null;
@@ -2907,7 +2919,11 @@ export interface components {
         Role: "owner" | "admin" | "editor" | "viewer";
         /** @description One record, with one of `add`, `edit` and `trash`. */
         SaveRecord: {
-            /** @description The fields of a new record. A field that it can have several of takes a list. */
+            /**
+             * @description The fields of a new record. A field that it can have several of takes a list. A link whose
+             *     field `adds` takes the name of a record that nobody has yet as `new` in the place of its
+             *     `id`. It is added in the same save, unless one has that name by then.
+             */
             add?: {
                 [key: string]: unknown;
             } | null;
@@ -2954,7 +2970,10 @@ export interface components {
         };
         /** @description What a save did, also when it is repeated. */
         SavedRecords: {
-            /** @description New records that those brought along, such as the company of a new contact. */
+            /**
+             * @description New records that those brought along, such as the company of a new contact. One that somebody
+             *     named as `new` is missing here if it was there by then.
+             */
             also: components["schemas"]["SavedRecord"][];
             /** @description Names this revision in this history. */
             mark?: string | null;
@@ -3062,6 +3081,11 @@ export interface components {
             trashed_at?: string | null;
         };
         SimilarRecords: {
+            /**
+             * @description For a name that nobody outside the trash has: up to three whose name is almost the same, the
+             *     closest one first.
+             */
+            closest: components["schemas"]["RecordName"][];
             links_to?: components["schemas"]["LinksTo"] | null;
             /** @description Only those that somebody is like. */
             similar: components["schemas"]["Similar"][];

@@ -47,6 +47,7 @@ pub(crate) const GROUP: Group = Group {
              list of records as JSON from standard input.\n\n\
              Examples:\n  \
              NAME record add contact name=\"Nora Lind\" emails=nora@lind.example\n  \
+             NAME record add contact name=\"Omar Berg\" new_company=Berg\n  \
              NAME record add company name=Lind domains=lind.example status=Customer\n  \
              echo '[{\"name\":\"Nora\",\"companies\":[\"Lind\",\"Berg\"]}]' |\n    \
              NAME record add contact -",
@@ -329,6 +330,15 @@ fn because(all: &Value) -> String {
     words.collect::<Vec<_>>().join(", ")
 }
 
+/// Who was added by the same save, because one of its records names them.
+fn also(answer: &Value) -> impl Iterator<Item = Row> {
+    let also = answer["also"].as_array().into_iter().flatten();
+    also.map(|one| {
+        let label = format!("Also added {}", text(&one["name"]));
+        Row::new(&label, text(&one["id"]))
+    })
+}
+
 fn added(answer: &Value, here: &Here) -> Text {
     let kind = text(&answer["kind"]);
     let workspace = text(&answer["workspace"]["name"]);
@@ -356,11 +366,7 @@ fn added(answer: &Value, here: &Here) -> Text {
             )
         })
         .collect();
-    let also = answer["also"].as_array().into_iter().flatten();
-    rows.extend(also.map(|one| {
-        let label = format!("Also added {}", text(&one["name"]));
-        Row::new(&label, text(&one["id"]))
-    }));
+    rows.extend(also(answer));
     let mut done = Text::done(&format!("Added {what} to {workspace}")).rows(&rows);
     for record in records {
         let similar = record["similar"].as_array().into_iter().flatten();
@@ -423,6 +429,7 @@ fn edited(answer: &Value, here: &Here) -> Text {
         let all = records.iter();
         all.fold(many, |text, one| text.line(&says(one)).rows(&changes(one)))
     };
+    let done = done.rows(&also(answer).collect::<Vec<_>>());
     done.next(&here.command(&next))
 }
 

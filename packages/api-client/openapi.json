@@ -6977,6 +6977,24 @@
           }
         }
       },
+      "CalledRecord": {
+        "type": "object",
+        "required": [
+          "kind",
+          "name"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "Such as `company`."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name, or for a contact also an address."
+          }
+        },
+        "additionalProperties": false
+      },
       "CancelReset": {
         "type": "object",
         "required": [
@@ -7804,7 +7822,7 @@
             "description": "What the field said when it was decided. None if it was empty."
           },
           "want": {
-            "description": "What it should say. None empties it."
+            "description": "What it should say, as in `add`. None empties it."
           }
         },
         "additionalProperties": false
@@ -9141,6 +9159,13 @@
               "type"
             ],
             "properties": {
+              "adds": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The word for a record that nobody has yet, such as `new_company`. A save then takes its\nname as `new` in the place of `id`, and adds it. Without the word it has to be there."
+              },
               "kind": {
                 "type": "string"
               },
@@ -9227,6 +9252,17 @@
           "workspace"
         ],
         "properties": {
+          "called": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CalledRecord",
+                "description": "Or somebody of whom only the name is known, as in a link with `new`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "draft": {
             "oneOf": [
               {
@@ -11255,7 +11291,7 @@
               "object",
               "null"
             ],
-            "description": "The fields of a new record. A field that it can have several of takes a list.",
+            "description": "The fields of a new record. A field that it can have several of takes a list. A link whose\nfield `adds` takes the name of a record that nobody has yet as `new` in the place of its\n`id`. It is added in the same save, unless one has that name by then.",
             "additionalProperties": {},
             "propertyNames": {
               "type": "string"
@@ -11374,7 +11410,7 @@
             "items": {
               "$ref": "#/components/schemas/SavedRecord"
             },
-            "description": "New records that those brought along, such as the company of a new contact."
+            "description": "New records that those brought along, such as the company of a new contact. One that somebody\nnamed as `new` is missing here if it was there by then."
           },
           "mark": {
             "type": [
@@ -11680,9 +11716,17 @@
       "SimilarRecords": {
         "type": "object",
         "required": [
-          "similar"
+          "similar",
+          "closest"
         ],
         "properties": {
+          "closest": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordName"
+            },
+            "description": "For a name that nobody outside the trash has: up to three whose name is almost the same, the\nclosest one first."
+          },
           "links_to": {
             "oneOf": [
               {

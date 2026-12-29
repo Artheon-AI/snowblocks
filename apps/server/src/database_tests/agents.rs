@@ -7,6 +7,7 @@
 //! watch its test fail.
 mod door;
 mod finding;
+mod newcomers;
 mod records;
 mod roles;
 mod work;

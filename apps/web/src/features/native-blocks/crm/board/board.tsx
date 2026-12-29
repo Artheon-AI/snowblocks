@@ -11,7 +11,7 @@ import {
 } from "react";
 
 import type { Spot, Top } from "@/features/records/way-back";
-import { continueHere, goOnHere } from "@/lib/focus";
+import { goOnHere } from "@/lib/focus";
 import type { RecordKind } from "@/lib/place";
 import { Card, type Acts } from "./card";
 import { ColumnMenu } from "./column-menu";
@@ -183,7 +183,7 @@ export function Board(props: Props) {
     part.scrollIntoView({ block: "nearest", inline: "nearest" });
     // What they pressed is gone. A menu gives the keyboard back only once it is closed.
     const timer = setTimeout(() =>
-      continueHere(part.matches("[data-fold]") ? part : part.querySelector("[data-fold]")),
+      goOnHere(part.matches("[data-fold]") ? part : part.querySelector("[data-fold]")),
     );
     return () => clearTimeout(timer);
   }, [open]);

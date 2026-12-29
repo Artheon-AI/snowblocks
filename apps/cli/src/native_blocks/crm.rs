@@ -11,7 +11,7 @@ use crate::text::{Row, Text};
 
 pub(crate) const GROUP: Group = Group {
     of: &shared::GROUP,
-    help: "NAME record has its contacts.",
+    help: "NAME record has its contacts, companies and deals.",
     commands: &[
         Entry::of(&shared::SHOW, "", &[], shown),
         Entry::of(

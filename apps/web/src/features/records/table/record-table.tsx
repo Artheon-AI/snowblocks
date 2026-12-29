@@ -501,6 +501,8 @@ export function RecordTable({
             onClick={(event) => {
               // No row is there yet, and what they type now is not for the cell of before.
               if (event.target !== event.currentTarget) return;
+              want(undefined);
+              seek(undefined);
               finish();
               setSelected(undefined);
             }}

@@ -506,8 +506,10 @@ it("saves what somebody typed and left before the record is there", async () => 
 });
 
 it("types nothing into a cell out of sight after a click where no row is yet", async () => {
-  const p = await open({ rows: 200, all: new Promise(() => {}) });
-  await userEvent.keyboard("{End}");
+  let goOn = () => {};
+  const p = await open({ rows: 200, all: new Promise<void>((go) => (goOn = go)) });
+  // They change their mind while the last row is on its way.
+  await userEvent.keyboard(`{End}${held("{ArrowDown}")}`);
   await expect.poll(p.at).toBe("0 location");
   const grid = p.grid.element();
   grid.scrollTop = 5000;
@@ -516,6 +518,8 @@ it("types nothing into a cell out of sight after a click where no row is yet", a
   await userEvent.keyboard("770{Enter}");
   expect(p.records.cell({ kind: "contact", id: "id-0", column: "location" }).text).toBe("Turku");
   expect(p.sent()).toBe(0);
+  goOn();
+  await expect.element(page.getByText("Person 125")).toBeVisible();
   expect(grid.getAttribute("aria-activedescendant")).toBeNull();
 });
 

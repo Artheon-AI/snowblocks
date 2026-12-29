@@ -16,7 +16,14 @@ import {
   table,
   type Contact,
 } from "./contacts.mts";
-import { count, faults, network, type Rewriting, type Tally } from "./converge/network.mts";
+import {
+  count,
+  faults,
+  network,
+  type Rewriting,
+  type Send,
+  type Tally,
+} from "./converge/network.mts";
 import { look, tidy, tidyContacts, watch, type Look, type Watched } from "./converge/page.mts";
 import { random } from "./converge/random.mts";
 import { deviceOf, type Device } from "./device.mts";
@@ -284,6 +291,8 @@ export async function converging(database: Postgres, browser: Browser) {
     const crashes: string[] = [];
 
     const overlooked = new Map<string, string>();
+    /** Whether an edit has said yet that it saw what its author did not, where that is the fault. */
+    let isBroken = !breaks?.startsWith("an edit of");
     /** The edit as if it had been made from the block that is saved now. */
     function overlook(body: string) {
       const edit = JSON.parse(body) as {
@@ -301,6 +310,7 @@ export async function converging(database: Postgres, browser: Browser) {
         AND holds(workspace_id, '${JSON.stringify(seen)}', ${String(version)})`);
       if (!newest) return body;
       const now = JSON.parse(newest) as { position: number };
+      isBroken ||= now.position !== version;
       const text = JSON.stringify({ ...edit, version: now.position, seen: [now] });
       overlooked.set(operation_id, text);
       return text;
@@ -320,17 +330,25 @@ export async function converging(database: Postgres, browser: Browser) {
             'last_name', nullif(last_name, '')) FROM contacts
             WHERE workspace_id='${workspace_id}' AND id='${id}'`),
         ) as Record<string, unknown>;
-        for (const field of edit) if (field.field in now) field.saw = now[field.field] ?? null;
+        for (const field of edit)
+          if (field.field in now) {
+            const saved = now[field.field] ?? null;
+            isBroken ||= field.saw !== saved;
+            field.saw = saved;
+          }
       }
       const text = JSON.stringify(save);
       overlooked.set(save.operation_id, text);
       return text;
     }
     let line: Promise<unknown> = Promise.resolve();
-    /** One after another. Two at once could both say it before either is saved, and break nothing. */
-    function inTurn(overlooks: (body: string) => string, body: string) {
-      const turn = line.then(() => overlooks(body));
-      line = turn.then(() => delay(150));
+    /**
+     * Each once the one before has its answer. Two at once could both say it before either is saved,
+     * and break nothing.
+     */
+    function inTurn(overlooks: (body: string) => string, body: string, send: Send) {
+      const turn = line.then(() => send(overlooks(body)));
+      line = turn.catch(() => {});
       return turn;
     }
     /** The network of one page that breaks a rule. */
@@ -348,10 +366,14 @@ export async function converging(database: Postgres, browser: Browser) {
       type Feed = { records?: { known: boolean; many: string[] } };
       switch (breaks) {
         case "an edit of a block that says it saw the latest":
-          return { request: (to, body) => (to === "blocks/edit" ? inTurn(overlook, body) : body) };
+          return {
+            request: (to, body, send) =>
+              to === "blocks/edit" ? inTurn(overlook, body, send) : send(body),
+          };
         case "an edit of a contact that says it saw the latest":
           return {
-            request: (to, body) => (to === "records/save" ? inTurn(overlookContact, body) : body),
+            request: (to, body, send) =>
+              to === "records/save" ? inTurn(overlookContact, body, send) : send(body),
           };
         case "an older record as the latest":
           return {
@@ -1007,6 +1029,10 @@ export async function converging(database: Postgres, browser: Browser) {
     await contest(desk, dev, WORKSPACE);
     await contest(desk, dev, contacts[0]!.id);
     await contest(desk, dev, emailOf(contacts[0]!.id));
+    // A lost request can leave each of them with what is saved, and then nothing was broken.
+    const theirs =
+      breaks === "an edit of a block that says it saw the latest" ? first : open[0]!.id;
+    for (let i = 0; i < 10 && !isBroken; i++) await contest(desk, dev, theirs);
     const busy: Record<Event, Who[]> = {
       restart: [],
       "restored history": justBefore ? ["dev", "cam"] : ["cam"],
@@ -1048,12 +1074,16 @@ export async function converging(database: Postgres, browser: Browser) {
     // Now nothing is in the way any more.
     for (const { net } of Object.values(clients)) net.calm();
     const problems: string[] = [];
-    /** Poll until it is so. What it still says when the time is over is the failure. */
+    /**
+     * Poll until it is so. What it still says when the time is over is the failure. The time is that
+     * between the checks. Slow ones, such as those that load a page, end after four times as long.
+     */
     async function until(what: string, within: number, check: () => Promise<string>) {
+      const latest = performance.now() + 4 * within;
       for (let waited = 0; ; waited += 50) {
         const left = await check();
         if (!left) return true;
-        if (waited >= within) {
+        if (waited >= within || performance.now() > latest) {
           problems.push(`${what}: ${left}`);
           return false;
         }
@@ -1534,10 +1564,12 @@ export async function browserConverge(databases: Postgres[], browser: Browser, p
     if (proves && !chosen)
       for (let proof = proofs.shift(); proof; proof = proofs.shift()) {
         const { breaks, event, notices } = proof;
+        const started = performance.now();
         await assert.rejects(
           run(to + proofs.length, { event, rounds: 3, breaks }),
           ({ message }: Error) => {
-            console.log(JSON.stringify({ breaks, event, said: message.split("\n") }));
+            const ms = Math.round(performance.now() - started);
+            console.log(JSON.stringify({ breaks, event, ms, said: message.split("\n") }));
             return notices.test(message);
           },
         );

@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import type { Page, Request, Route } from "playwright";
+import type { APIResponse, Page, Request, Route } from "playwright";
 
 import type { Place } from "../blocks.mts";
 import type { Random } from "./random.mts";
@@ -9,9 +9,12 @@ import type { Random } from "./random.mts";
 export type Tally = Record<string, number>;
 export const count = (tally: Tally, what: string) => void (tally[what] = (tally[what] ?? 0) + 1);
 
+type Answer = { reply: APIResponse; text: string };
+export type Send = (body: string) => Promise<Answer>;
 /** Rewrites what a page sends, or what it is answered. */
 export type Rewriting = {
-  request?: (operation: string, body: string) => string | Promise<string>;
+  /** Sends something else in its place, and has the answer. */
+  request?: (operation: string, body: string, send: Send) => Promise<Answer>;
   reply?: (operation: string, body: string) => string;
 };
 
@@ -27,6 +30,12 @@ export async function network(
   const heard: { operation: string; mark: string }[] = [];
   /** The last answer for each membership. Nothing gives one of them what another was told. */
   const last: Record<string, string> = {};
+  /** Nothing brings back what was said before the instance went back to a copy. */
+  function forget(request: Request, text: string) {
+    if (!(JSON.parse(text) as { restored: boolean }).restored) return;
+    const { workspace } = request.postDataJSON() as { workspace: Place["context"] };
+    delete last[workspace.membership_id];
+  }
   const waiting = new Set<() => void>();
   /** Not while everything is to calm down. */
   const wait = (ms: number) =>
@@ -38,14 +47,17 @@ export async function network(
     });
   async function pass(route: Route, kind: string) {
     const operation = operationOf(route.request().url());
-    const body = async () =>
-      rewritten ? { postData: await rewritten(operation, route.request().postData()!) } : {};
+    const send = async (postData?: string) => {
+      const reply = await route.fetch(postData === undefined ? {} : { postData });
+      return { reply, text: await reply.text() };
+    };
     const fetched = async () => {
-      const reply = await route.fetch(await body());
-      const text = await reply.text();
+      const { reply, text } = await (rewritten
+        ? rewritten(operation, route.request().postData()!, send)
+        : send());
       return { reply, text: reply.ok() && answered ? answered(operation, text) : text };
     };
-    if (calm && !answered) return route.continue(await body());
+    if (calm && !answered && !rewritten) return route.continue();
     if (calm) {
       const { reply, text } = await fetched();
       return route.fulfill({ response: reply, body: text });
@@ -87,6 +99,7 @@ export async function network(
         return route.abort();
       }
       const { reply, text } = await fetched();
+      if (operation === "blocks" && reply.ok()) forget(route.request(), text);
       if (fate < 0.7) {
         count(tally, "a late list");
         await wait(ms * 2);

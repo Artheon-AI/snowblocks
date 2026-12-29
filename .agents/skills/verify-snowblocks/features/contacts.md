@@ -8,7 +8,7 @@ The people and companies a workspace knows. People change them in the table of t
 - **The keyboard** does everything a spreadsheet does with one cell: move, jump, page, type, empty, copy and paste. On the name and for a Viewer a letter is a command, such as N and J.
 - **Columns** are sorted, moved, hidden and made wider at their heading. The plus at the end of the headings adds one, and **Columns** in the row above has all of them, to drag, hide and add. Each membership has its own on each machine, and a restart keeps them.
 - **Sort** can have several fields. The first one counts most, and the others decide where it says the same.
-- **Filter** has up to 20 conditions, and all of them hold. Each is a chip below the row of buttons, such as `Status is Prospect or Customer`, and a press on it changes it. One can have several values, take those with nothing in the field too, and name a period, such as `Created is this month`. A heading has **Filter** in its menu too.
+- **Filter** has up to 20 conditions, and all of them hold. Each is a chip below the row of buttons, such as `Status is Prospect or Customer`, and a press on it changes it. One can have several values, take those with nothing in the field too, and name a period, such as `Created is this month`. A field whose days can lie ahead, such as a date of the team, also has **in the next …**, **Tomorrow**, and **Next week**, **Next month** and **Next quarter**. **Created** has none of these. A chip with such days says on hover from which day to which one it asks. A heading has **Filter** in its menu too.
 - **⌘F** looks for a text in the cells that the table shows. Each cell that has it is marked, and the table goes to the first one while somebody types. Enter and Shift with Enter go to the next and the one before, and the field says `2 of 14`. A day is found as the cell has it, such as `yesterday` or `20 jan`. **Show only these rows** leaves out the rows without such a cell. Filter, search and order work together.
 - **What a tab looks for** stays in that tab, also after another page, and each tab has its own. It is gone with the tab and after a reload, because no name stays on a device.
 - **Search everywhere** (Cmd+K or Ctrl+K) has no contacts in it. When nothing else fits it offers **Search contacts for “…”**, which opens the table of contacts with that search, and with ⌘ or Ctrl in a tab of its own. It takes the place of the filters there, and no device keeps it.
@@ -55,7 +55,7 @@ The people and companies a workspace knows. People change them in the table of t
 - **Names instead of IDs:** options, people and companies. A name that fits twice or not at all changes nothing, and the answer says which there are.
 - **The status of a contact** is that of its main company, and is changed there.
 - **The list** in a terminal and for an agent is by name, 50 at a time, with the number of all. It can have another order by up to ten fields, up to 20 conditions that all have to fit, and a search. The search finds names, addresses, phones, websites and the company, with and without accents. Empty values come last in both directions.
-- **A condition** is a field, an operator and a value, such as `owner is not nora`. That one also finds those without an owner. Others take several values, `status is Prospect or Customer`, a period, `created_at is this month`, and `or empty` at the end. Nobody can name somebody who left the workspace. One that cannot be read is refused with what would fit, and nothing is listed.
+- **A condition** is a field, an operator and a value, such as `owner is not nora`. That one also finds those without an owner. Others take several values, `status is Prospect or Customer`, a period, `created_at is this month`, and `or empty` at the end. A field with `in_next` among its operators in `record fields` also takes `in the next 30 days`, `is tomorrow`, and `is next` with `week`, `month`, `quarter` or `year`. Any other one answers that it has no days ahead. Nobody can name somebody who left the workspace. One that cannot be read is refused with what would fit, and nothing is listed.
 - **A record is found** by its ID, the link of its page, its name, an email address, a domain or a number, for `record show`, `record history` and `record edit`. A name that fits several is refused with the ID and the address of each. Deleting, bringing back and erasing take IDs only.
 - **The answer to an agent about one record** has the link of its page.
 - **The history** tells who changed what and when, with the agent and its run if an agent did it. It is about one record, one run or the whole CRM, 25 changes at a time, and says which changes were taken back. Among everything a run is there once, with its last change and how many it made.
@@ -160,11 +160,12 @@ just snowblocks record list contact --where "status is Customer" --where "create
 just snowblocks record list company --where "employees more than 10" -w Tidewell --as mia
 just snowblocks record list contact --where "status contains cust" -w Tidewell --as mia
 just snowblocks record list contact --where "stat is Customer" -w Tidewell --as mia
+just snowblocks record list contact --where "created_at in the next 30 days" -w Tidewell --as mia
 just snowblocks record show zoe@nordlys.example -w Tidewell --as mia
 just snowblocks record show "Zoe" -w Tidewell --as mia
 ```
 
-The first finds Łukasz Żak, the second only Oscar Field, whose company is a customer, and the third Café Průhonice. The fourth is refused with `usage` and four conditions that `status` can have, the fifth with `no_field` and all fields. The last one is refused with `no_record`, and Zoë Lindgren is under `choices`, because nobody is called only that.
+The first finds Łukasz Żak, the second only Oscar Field, whose company is a customer, and the third Café Průhonice. The fourth is refused with `usage` and four conditions that `status` can have, the fifth with `no_field` and all fields, the sixth with `The field created_at has no days ahead.` and what it can be asked instead. The last one is refused with `no_record`, and Zoë Lindgren is under `choices`, because nobody is called only that.
 
 ```sh
 just snowblocks api findSimilar --draft '{"kind":"contact","add":{"first_name":"Zoe","last_name":"Lindgren","phones":["070 174 06 05"]}}' -w Tidewell --as mia

@@ -52,7 +52,8 @@ impl Shape {
             let is = match &*row.r#type {
                 "text" => Type::line(LONGEST_TEXT),
                 "number" => Type::Number,
-                "date" => Type::Date,
+                // Nobody knows what a team notes there.
+                "date" => Type::Date { ahead: true },
                 "person" => Type::Person,
                 "choice" => Type::Choice {
                     list: format!("{}.{}", row.kind, row.key).into(),
@@ -209,7 +210,7 @@ impl From<&Type> for DescribedType {
             },
             Type::Count => Self::Number { whole: true },
             Type::Number => Self::Number { whole: false },
-            Type::Date => Self::Date,
+            Type::Date { .. } => Self::Date,
             Type::Moment => Self::Moment,
             Type::Choice { options, .. } => Self::Choice {
                 options: options.clone(),

@@ -143,8 +143,11 @@ pub(crate) enum Type {
     /// Any number.
     Number,
     /// A day such as `2026-12-27`, the same everywhere.
-    Date,
-    /// A moment in UTC.
+    Date {
+        /// Whether it can lie ahead. Then a list can be asked for the days that come.
+        ahead: bool,
+    },
+    /// A moment in UTC, at which something happened.
     Moment,
     /// The ID of one of these options, which `Shape` reads from this list.
     Choice {
@@ -366,7 +369,7 @@ impl Type {
                 }
             },
             Self::Number => Ok(once(number(value)?)),
-            Self::Date => {
+            Self::Date { .. } => {
                 let day = text(value, LONGEST_NAME)?;
                 if day.is_some_and(|day| !is_day(day)) {
                     return Err(Invalid);
@@ -490,6 +493,7 @@ mod tests {
         Description::new("website", "Website", Type::Website),
         Description::new("domains", "Domains", Type::Domain).several(3),
     ];
+    const DAY: Type = Type::Date { ahead: true };
     const HERE: &str = "00000000-0000-4000-8000-000000000001";
 
     fn read(field: &str, value: impl Into<Value>) -> Result<(String, Option<Value>), Invalid> {
@@ -591,7 +595,7 @@ mod tests {
             assert_eq!(read(&Type::Number, wrong), Err(Invalid));
         }
         for day in ["2024-02-29", "2026-12-31"] {
-            assert_eq!(read(&Type::Date, day.into()), Ok(Some(day.into())));
+            assert_eq!(read(&DAY, day.into()), Ok(Some(day.into())));
         }
         for wrong in [
             "2026-02-29",
@@ -600,7 +604,7 @@ mod tests {
             "2026-12-27T10:00:00Z",
             "+026-01-01",
         ] {
-            assert_eq!(read(&Type::Date, wrong.into()), Err(Invalid), "{wrong}");
+            assert_eq!(read(&DAY, wrong.into()), Err(Invalid), "{wrong}");
         }
     }
 

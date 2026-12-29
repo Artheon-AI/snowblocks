@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT ago::bigint AS \"ago!\", (current_date - ago)::text AS \"day!\"\n        FROM unnest(ARRAY[0, 1, 30]) ago",
+  "query": "SELECT ago::bigint AS \"ago!\", (current_date - ago)::text AS \"day!\"\n        FROM unnest(ARRAY[-30, -1, 0, 1, 30]) ago",
   "describe": {
     "columns": [
       {
@@ -24,5 +24,5 @@
       null
     ]
   },
-  "hash": "82b320671393b95a5ee777052a58bdea75bda80dc9eb9723881c76c802a713ca"
+  "hash": "08ef72d90546de66bc080643d43d6da46b166ed0542f9b543798083c0ca2f31f"
 }

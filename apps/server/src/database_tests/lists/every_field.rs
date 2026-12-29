@@ -21,7 +21,7 @@ struct Known {
     records: Vec<Value>,
     companies: HashMap<String, Value>,
     people: HashMap<String, String>,
-    /// The day today and before so many days.
+    /// The day today and before so many days, or after it if there is a minus.
     days: HashMap<i64, String>,
     /// The first and the last day of a period.
     periods: HashMap<String, (String, String)>,
@@ -129,6 +129,10 @@ impl Known {
             "before" => any(&|one| day(one) < day(with)),
             "after" => any(&|one| day(one) > day(with)),
             "in_last" => any(&|one| day(one) >= *ago() && day(one) <= self.days[&0]),
+            "in_next" => {
+                let last = &self.days[&-with.as_i64().unwrap()];
+                any(&|one| day(one) >= self.days[&0] && day(one) <= *last)
+            }
             "more_than_ago" => any(&|one| day(one) < *ago()),
             "during" => {
                 let (first, last) = &self.periods[with.as_str().unwrap()];
@@ -155,8 +159,13 @@ impl Known {
             .flatten();
         match operator {
             "empty" | "filled" => vec![Value::Null],
-            "in_last" | "more_than_ago" => vec![1.into(), 30.into()],
-            "during" => self.periods.keys().map(|one| json!(one)).collect(),
+            "in_last" | "in_next" | "more_than_ago" => vec![1.into(), 30.into()],
+            "during" => {
+                let ahead = texts(&field["operators"]).contains(&"in_next");
+                let all = self.periods.iter();
+                let all = all.filter(|(_, (first, _))| ahead || *first <= self.days[&0]);
+                all.map(|(called, _)| json!(called)).collect()
+            }
             "is" | "is_not" => {
                 let mut all: Vec<_> = said.cloned().collect();
                 all.push(json!(all));
@@ -254,12 +263,18 @@ async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
         let ids = options.get(field).filter(|ids| !ids.is_empty()).unwrap();
         every(at, of, ids[at % ids.len()].clone())
     };
+    // Around the edges of what comes, and in most periods.
+    let days = sqlx::query_scalar!(
+        r#"SELECT (current_date + by)::text AS "day!"
+        FROM unnest(ARRAY[0, 1, 2, -1, 30, 31, 7, -30, 95, -95, 366, -366]) by"#
+    );
+    let days = days.fetch_all(office.db.pool().unwrap()).await.unwrap();
     let people = [json!(owner.account), json!(admin.account)];
     let team = |kind: &str, at: usize| {
         json!({
             "own.choice": choose(&format!("{kind}.own.choice"), at, 3),
             "own.number": every(at, 4, json!(at.wrapping_mul(7) % 11)),
-            "own.date": every(at, 5, json!(format!("20{}-0{}-11", 24 + at % 4, 1 + at % 9))),
+            "own.date": every(at, 5, json!(days[at % days.len()])),
             "own.person": every(at, 3, people[at % 2].clone()),
             "own.text": every(at, 4, json!(format!("size {}", at % 5))),
             "source": choose(&format!("{kind}.source"), at, 4),
@@ -338,7 +353,7 @@ async fn every_field_sorts_and_filters_both_kinds() {
     let people = people.fetch_all(pool).await.unwrap().into_iter();
     let days = sqlx::query!(
         r#"SELECT ago::bigint AS "ago!", (current_date - ago)::text AS "day!"
-        FROM unnest(ARRAY[0, 1, 30]) ago"#
+        FROM unnest(ARRAY[-30, -1, 0, 1, 30]) ago"#
     );
     let days = days.fetch_all(pool).await.unwrap().into_iter();
     let days: HashMap<_, _> = days.map(|one| (one.ago, one.day)).collect();
@@ -351,7 +366,8 @@ async fn every_field_sorts_and_filters_both_kinds() {
                 ('quarter', '3 months', 'YYYYQ'), ('year', '1 year', 'YYYY')) units (unit, long, form),
             generate_series(current_date - 800, current_date + 800, '1 day') day
         WHERE to_char(day, form) = to_char(current_date + by * long::interval, form)
-        GROUP BY which, unit UNION ALL SELECT 'today', current_date::text, current_date::text"#
+        GROUP BY which, unit UNION ALL SELECT 'today', current_date::text, current_date::text
+        UNION ALL SELECT 'tomorrow', (current_date + 1)::text, (current_date + 1)::text"#
     );
     let periods = periods.fetch_all(pool).await.unwrap().into_iter();
     let periods: HashMap<_, _> = periods

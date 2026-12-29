@@ -2245,7 +2245,7 @@ export interface components {
             value?: unknown;
         };
         /** @enum {string} */
-        FilterOperator: "contains" | "is" | "is_not" | "more_than" | "less_than" | "before" | "after" | "in_last" | "more_than_ago" | "during" | "empty" | "filled";
+        FilterOperator: "contains" | "is" | "is_not" | "more_than" | "less_than" | "before" | "after" | "in_last" | "more_than_ago" | "in_next" | "during" | "empty" | "filled";
         FindSimilar: {
             draft?: components["schemas"]["Draft"] | null;
             /** @description Or these records, up to 100. */

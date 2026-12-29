@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO record_fields (workspace_id, kind, key, name, type, place)\n        VALUES ($1, 'contact', 'own.renewal', 'Renewal', 'date', 1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "360346ab9b053fb00a6bcdff5fc6b6043177555179b8da41b559da89cdf514a3"
+}

@@ -96,7 +96,7 @@ impl<'a> Seen<'a> {
         if cells.is_empty() || text.is_empty() {
             return Ok(None);
         }
-        let is_day = |cell: &Cell| matches!(cell.is, Type::Date | Type::Moment);
+        let is_day = |cell: &Cell| matches!(cell.is, Type::Date { .. } | Type::Moment);
         let now = if cells.iter().any(is_day) && can_be_day(text) {
             Some(Now::read(db, workspace, time_zone).await?)
         } else {
@@ -187,12 +187,12 @@ impl Cell<'_> {
             Type::Choice { .. } | Type::Person if seen.named(self.is).is_empty() => {
                 Finding::Nothing
             }
-            Type::Date | Type::Moment if seen.now.is_none() => Finding::Nothing,
+            Type::Date { .. } | Type::Moment if seen.now.is_none() => Finding::Nothing,
             Type::Choice { .. }
             | Type::Person
             | Type::Count
             | Type::Number
-            | Type::Date
+            | Type::Date { .. }
             | Type::Moment => Finding::Reading,
             Type::Profile { .. } | Type::Website
                 if !matches!(self.field.stored, Stored::Own) || is_in_start(&seen.text) =>
@@ -285,7 +285,7 @@ impl Statement {
                         .bind(anywhere(&number));
                 }
             }
-            Type::Date | Type::Moment => match &seen.now {
+            Type::Date { .. } | Type::Moment => match &seen.now {
                 Some(Now { zone, today }) => {
                     self.sql("(SELECT lower(CASE WHEN y.day - y.now BETWEEN 2 AND 6 THEN to_char(y.day, 'FMDay') WHEN y.day = y.now THEN 'today' WHEN y.day - y.now = 1 THEN 'tomorrow' WHEN y.now - y.day = 1 THEN 'yesterday' WHEN abs(y.day - y.now) > 270 THEN to_char(y.day, 'FMDD Mon YYYY') ELSE to_char(y.day, 'FMDD Mon') END) FROM (SELECT ((");
                     self.value(field)?;

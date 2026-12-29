@@ -32,6 +32,8 @@ type Source = {
   canErase: boolean;
   /** The account of whoever looks. */
   me: string;
+  /** The time zone of the workspace, in which the day of a list begins. */
+  zone: string;
   /** The members by their account. Nothing until they are known. */
   members: Map<string, Member> | undefined;
   /** Open the page of a record, of a change or of a run. The page with all changes has no ID. */
@@ -63,9 +65,10 @@ export function RecordsProvider({
     [all],
   );
   const me = people.actor.account_id;
+  const zone = people.workspace.time_zone;
   const source = useMemo(
-    () => (records ? { records, canEdit, canErase, me, members, open, beside } : null),
-    [records, canEdit, canErase, me, members, open, beside],
+    () => (records ? { records, canEdit, canErase, me, zone, members, open, beside } : null),
+    [records, canEdit, canErase, me, zone, members, open, beside],
   );
   return <RecordsSource value={source}>{children}</RecordsSource>;
 }

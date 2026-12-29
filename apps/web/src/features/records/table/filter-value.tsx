@@ -7,7 +7,7 @@ import { PickMany } from "@/features/records/picker";
 import { today } from "@/lib/days";
 import { cn } from "@/lib/utils";
 import type { Column } from "@/sync/records/types";
-import { LONGEST, MOST_VALUES, periods, takesEmpty, waysOf, type Filter } from "./condition";
+import { LONGEST, MOST_VALUES, periodsOf, takesEmpty, waysOf, type Filter } from "./condition";
 
 /** Asks for the way and the value. The list follows with every change. */
 export function Asked({
@@ -42,7 +42,7 @@ export function Asked({
       </div>
       <Wanted
         key={filter.is}
-        {...{ column, filter }}
+        {...{ column, operators, filter }}
         change={(value) => change({ ...filter, value })}
       />
       {takesEmpty(column, filter) && (
@@ -66,10 +66,12 @@ const no: string[] = [];
 /** The value of a condition, in the way that its field and its operator need it. */
 function Wanted({
   column: { is: type, label },
+  operators,
   filter: { is, value },
   change,
 }: {
   column: Column;
+  operators: Filter["is"][];
   filter: Filter;
   change: (value: Filter["value"]) => void;
 }) {
@@ -87,7 +89,7 @@ function Wanted({
   if (is === "during")
     return (
       <div role="group" aria-label="Period" className="grid grid-cols-3 gap-1 p-1.5">
-        {periods.map((period) => (
+        {periodsOf(operators).map((period) => (
           <Button
             key={period}
             size="xs"
@@ -100,7 +102,7 @@ function Wanted({
         ))}
       </div>
     );
-  if (is === "in_last" || is === "more_than_ago")
+  if (is === "in_last" || is === "in_next" || is === "more_than_ago")
     return <Days isAgo={is === "more_than_ago"} count={Number(value)} change={change} />;
   if (is === "before" || is === "after")
     return <PickDay {...{ label }} value={String(value)} pick={change} />;

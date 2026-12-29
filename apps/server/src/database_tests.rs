@@ -45,7 +45,7 @@ fn cookie(db: &Database, host: &str, session: &str) -> String {
 }
 
 /// Connect like the server does. Each has connections of its own.
-async fn connect() -> Database {
+pub(crate) async fn connect() -> Database {
     let socket = std::env::var("SNOWBLOCKS_TEST_DATABASE")
         .expect("Run just test-database, which starts a disposable PostgreSQL");
     let db = Database::start(Some(socket.into()), |_| async {}, |_| async {});

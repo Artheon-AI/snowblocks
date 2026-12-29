@@ -343,6 +343,7 @@ async function every(who: Context) {
     before: "2026-01-01",
     after: "2026-01-01",
     in_last: 30,
+    in_next: 30,
     more_than_ago: 30,
     during: "this month",
   };

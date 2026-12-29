@@ -5,7 +5,7 @@ What the team hopes to sell, to which company or contact, and how far it is. Peo
 ## Sub-features
 
 - **A deal is about somebody:** a company, a contact or both, up to 50 contacts. Without anybody it is refused, and so is taking away the last one. Once both were erased, it can still be changed and moved.
-- **The name** is that of the company or else of the first contact, until somebody gives it one. A deal whose name is emptied gets that name again.
+- **The name** is that of the company or else of the first contact, until somebody gives it one. A deal whose name is emptied gets that name again, and keeps the one it has if all of them are in the trash. A contact without a name goes by the address.
 - **A company or a contact that nobody has** comes with the deal, with `new_company=` and `new_contact=`, as one change. A new contact then works at the company of the deal.
 - **What a contact does in a deal** is their role there: Decides, Signs, Uses it, On our side or Introduced us. It has a history and an undo like every value.
 - **The stage** is New, Meeting, Proposal or Negotiation, and a new deal starts in the first. Won and Lost are refused in every way, with the words that this comes later. An unknown stage, type or role is refused with those that there are.
@@ -14,6 +14,7 @@ What the team hopes to sell, to which company or contact, and how far it is. Peo
 - **Searching** finds a deal by its name, its company and its contacts, but not by those in the trash.
 - **Two deals with one name** are look-alikes only at the same company. A name that fits several is refused with the company of each, and the list in a terminal says the stage and the company behind each ID.
 - **In the app** no list, menu or search leads to a deal. Recent changes and the trash name them, and a press there or the link in an answer to an agent opens one.
+- **Whoever is in the trash** is not shown in a deal, without a word about it, and stands there again once they are back.
 - **Roles:** every member reads. The Owner, Admins and Editors change.
 
 ## How to get to it

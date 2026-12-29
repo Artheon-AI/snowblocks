@@ -389,13 +389,7 @@ impl<'p> Names<'p> {
             let value = match value {
                 Value::Array(all) => {
                     let seen = all.iter().filter(|one| !self.is_trashed(&one["id"]));
-                    let seen: Vec<_> = seen.map(|one| self.said(kind, key, one)).collect();
-                    // Like a single one in the trash, or this would say that there is nobody.
-                    if seen.is_empty() {
-                        Value::Null
-                    } else {
-                        seen.into()
-                    }
+                    seen.map(|one| self.said(kind, key, one)).collect()
                 }
                 _ if to.is_some_and(|to| self.is_trashed(to)) => Value::Null,
                 value => self.said(kind, key, value),

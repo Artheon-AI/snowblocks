@@ -165,7 +165,7 @@ async fn whoever_has_no_name_goes_by_their_address_and_nobody_in_the_trash_is_sh
     let removed = typed(&["record", "remove", omar]).await;
     assert_eq!(removed["records"][0]["name"], mail, "{removed}");
     let shown = typed(&["record", "show", "Pilot"]).await;
-    assert_eq!(shown["record"]["contacts"], Value::Null, "{shown}");
+    assert_eq!(shown["record"]["contacts"], json!([]), "{shown}");
     typed(&["record", "restore", omar]).await;
     // The history says whom the deal lost.
     typed(&["record", "edit", id, "new_company=Lind"]).await;
@@ -195,8 +195,8 @@ async fn whoever_has_no_name_goes_by_their_address_and_nobody_in_the_trash_is_sh
     assert_eq!(names, ["ada@gmail.com", "eli@gmail.com"], "{several}");
 
     // A name can fit another record tomorrow.
-    let named = typed(&["record", "remove", "Pilot"]).await;
-    let message = named["message"].as_str().unwrap();
+    let refused = typed(&["record", "remove", "Pilot"]).await;
+    let message = refused["message"].as_str().unwrap();
     assert_eq!(
         message,
         "This takes the ID of a record, and \"Pilot\" is none."

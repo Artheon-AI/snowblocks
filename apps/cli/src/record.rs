@@ -309,13 +309,17 @@ fn shown(answer: &Value, here: &Here) -> Text {
     for one in labels {
         let field = text(&one[0]);
         // The title says it.
-        if field == "name" || record[field].is_null() {
+        if field == "name" {
             continue;
         }
         let value = match text(&record[field]) {
             at if field == "created_at" => time(at),
             _ => said_as(&record[field], &one[2]),
         };
+        // It says nothing there, or only somebody in the trash, whom nobody is shown.
+        if value.is_empty() {
+            continue;
+        }
         rows.push(Row::new(text(&one[1]), &value));
     }
     if let Some(since) = record["trashed_at"].as_str() {
@@ -630,6 +634,28 @@ mod tests {
     }
 
     #[test]
+    fn nobody_in_the_trash_leaves_an_empty_line() {
+        let answer = json!({
+            "record": { "id": "d1", "version": 2, "name": "Pilot", "company": null, "contacts": [],
+                "stage": "New" },
+            "labels": [["name", "Name"], ["company", "Company"], ["contacts", "Contacts"],
+                ["stage", "Stage"]],
+        });
+        assert_eq!(
+            rendered(shown, &answer),
+            "
+  Pilot  version 2
+
+  Stage  New
+  ID     d1
+
+  Next: snowblocks record history d1
+
+"
+        );
+    }
+
+    #[test]
     fn a_change_says_what_was_there_before() {
         let answer = json!({
             "workspace": { "name": "North" },
@@ -667,6 +693,7 @@ mod tests {
                 json!({ "at": 0, "reason": "changed", "field": "stage", "want": "Meeting", "saved": "Proposal",
                     "changed": { "person": { "username": "mia", "name": "Mia Lee" }, "agent": "Helper" } }),
                 json!({ "at": 0, "reason": "taken", "field": "emails", "want": "n@x.example", "has": { "id": "c2", "name": "Omar" } }),
+                json!({ "at": 0, "reason": "too_many", "field": "contacts", "want": null }),
                 json!({ "at": 0, "reason": "missing" }),
             ],
             &Value::Null,
@@ -678,6 +705,7 @@ mod tests {
   Stage      you want Meeting, and Mia Lee (mia) with Helper changed it to
              Proposal
   Emails     n@x.example belongs to Omar, c2
+  Contacts   too many
 
 "
         );

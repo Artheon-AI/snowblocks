@@ -1,4 +1,5 @@
 //! The group `option` in a terminal.
+use clap::Arg;
 use serde_json::Value;
 use snowblocks_actions::native_blocks::pipeline::option as shared;
 
@@ -16,19 +17,22 @@ pub(crate) const GROUP: Group = Group {
             "Examples:\n  \
              NAME option add stage Demo\n  \
              NAME option add stage Demo --before Proposal --chance 40 --days 10\n  \
-             NAME option add reason \"No budget\"",
+             NAME option add reason \"No budget\"\n\n\
+             A new stage goes behind the open ones, with a chance halfway between the last one and Won.",
             &["kind", "name"],
             changed,
-        ),
+        )
+        .with(in_words),
         Entry::of(
             &shared::EDIT,
             "Examples:\n  \
              NAME option edit stage Demo --name Trial\n  \
-             NAME option edit stage Demo --after Proposal --chance 60 --days none\n  \
+             NAME option edit stage Demo --before last --chance 60 --days none\n  \
              NAME option edit reason Price --colour red",
             &["kind", "option"],
             changed,
-        ),
+        )
+        .with(in_words),
         Entry::of(
             &shared::REMOVE,
             "Examples:\n  \
@@ -36,9 +40,27 @@ pub(crate) const GROUP: Group = Group {
              NAME option remove reason Price --to Timing",
             &["kind", "option"],
             changed,
-        ),
+        )
+        .with(in_words),
     ],
 };
+
+/// What an agent reads in fewer words, or only once something is refused.
+fn in_words(options: Vec<Arg>) -> Vec<Arg> {
+    let options = options.into_iter().map(|option| {
+        let help = match option.get_id().as_str() {
+            "option" => "Its name or ID",
+            "before" => "Which one it stands before, or last for the end",
+            "colour" => return option.help(format!("One of {}", shared::COLOURS.join(", "))),
+            "chance" => "How many deals of a stage are won in the end, 0 to 100",
+            "days" => "After so many days in a stage a deal stands out, or none",
+            "to" => "What its deals get. Needed if it has any",
+            _ => return option,
+        };
+        option.help(help)
+    });
+    options.collect()
+}
 
 fn changed(answer: &Value, here: &Here) -> Text {
     let done = match text(&answer["did"]) {

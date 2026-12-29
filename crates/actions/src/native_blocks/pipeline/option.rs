@@ -13,7 +13,7 @@ const DEAL: &str = "deal";
 const WHO: &str = "Only the Owner and Admins of a workspace can change its stages and reasons.";
 const STAGE: &str = "stage";
 const LOST_BECAUSE: &str = "lost_because";
-const COLOURS: &[&str] = &[
+pub const COLOURS: &[&str] = &[
     "blue", "violet", "amber", "teal", "orange", "pink", "slate", "green", "red",
 ];
 
@@ -42,27 +42,23 @@ pub const GROUP: Group = Group {
 
 const KIND: Argument =
     Argument::new("kind", "KIND", Kind::Choice(&["stage", "reason"]), "").needed(Need::Required);
-const OPTION: Argument = Argument::text("option", "NAME", "Its name or ID").needed(Need::Required);
-const BEFORE: Argument =
-    Argument::text("before", "OTHER", "Which one it stands before").not_with(&["after"]);
-const AFTER: Argument = Argument::text("after", "OTHER", "Or after").not_with(&["before"]);
-const COLOUR: Argument = Argument::new("colour", "COLOUR", Kind::Choice(COLOURS), "");
-const CHANCE: Argument = Argument::text("chance", "PERCENT", "Of a stage, 0 to 100");
-const DAYS: Argument = Argument::text(
-    "days",
-    "DAYS",
-    "After so many days in a stage a deal stands out. Or none",
-);
+const OPTION: Argument = Argument::text("option", "NAME", "").needed(Need::Required);
+/// Says that it goes to the end, where another one can be named.
+const LAST: &str = "last";
+const BEFORE: Argument = Argument::text("before", "OTHER", "Where it goes. Or last");
+// A refusal names them, so an agent does not read them in each conversation.
+const COLOUR: Argument = Argument::text("colour", "COLOUR", "");
+const CHANCE: Argument = Argument::text("chance", "PERCENT", "");
+const DAYS: Argument = Argument::text("days", "DAYS", "Longer in a stage stands out. Or none");
 
 pub const ADD: Action = Action {
     name: "add",
-    about: "Adds a stage or a reason.",
-    more: "A stage goes behind the open ones, with a chance between the last one and Won.",
+    about: "Adds a stage of deals or a reason for losing one.",
+    more: "",
     arguments: &[
         KIND,
-        Argument::text("name", "NAME", "Up to 60 characters").needed(Need::Required),
+        Argument::text("name", "NAME", "").needed(Need::Required),
         BEFORE,
-        AFTER,
         COLOUR,
         CHANCE,
         DAYS,
@@ -77,14 +73,13 @@ pub const ADD: Action = Action {
 
 pub const EDIT: Action = Action {
     name: "edit",
-    about: "Changes a stage or a reason for everybody.",
+    about: "Changes a stage or a reason.",
     more: "Won and Lost take only another name.",
     arguments: &[
         KIND,
         OPTION,
-        Argument::text("name", "NAME", "Another name"),
+        Argument::text("name", "NAME", "A new one"),
         BEFORE,
-        AFTER,
         COLOUR,
         CHANCE,
         DAYS,
@@ -99,12 +94,12 @@ pub const EDIT: Action = Action {
 
 pub const REMOVE: Action = Action {
     name: "remove",
-    about: "Removes a stage or a reason, and gives its deals another one.",
-    more: "{record undo} brings all of it back.",
+    about: "Removes a stage or a reason.",
+    more: "{record undo} brings it back.",
     arguments: &[
         KIND,
         OPTION,
-        Argument::text("to", "OTHER", "What its deals get. Needed if it has any"),
+        Argument::text("to", "OTHER", "What its deals get"),
     ],
     in_workspace: true,
     operations: &["changeOption"],
@@ -161,16 +156,42 @@ impl<'p> Asked<'p> {
         Ok(self.offered.iter().find(|one| one["id"] == found["id"]))
     }
 
+    /// Where somebody wants it, as the API takes it. One that is called like the word for the end is
+    /// meant before the end is.
+    fn place(&self, work: &Work<'_>) -> Result<Option<Value>, Problem> {
+        let Some(typed) = work.text("before") else {
+            return Ok(None);
+        };
+        match self.named(work, "before") {
+            Err(_) if typed.trim().eq_ignore_ascii_case(LAST) => {}
+            other => return Ok(other?.map(|one| json!({ "above": one["id"] }))),
+        }
+        // Won and Lost stay behind the others.
+        let own = self.named(work, "option").ok().flatten();
+        let others = self.offered.iter().filter(|one| one["means"].is_null());
+        let mut others =
+            others.filter(|one| Some(one["id"].as_str()) != own.map(|own| own["id"].as_str()));
+        Ok(others.next_back().map(|one| json!({ "below": one["id"] })))
+    }
+
     /// What a new option or another one says, as the API takes it.
     fn says(&self, work: &Work<'_>) -> Result<Map<String, Value>, Problem> {
         let mut says = Map::new();
-        for part in ["name", "colour"] {
-            says.extend(work.text(part).map(|text| (part.to_owned(), text.into())));
+        if let Some(name) = work.text("name") {
+            says.insert("name".to_owned(), name.into());
         }
-        for (argument, side) in [("before", "above"), ("after", "below")] {
-            if let Some(other) = self.named(work, argument)? {
-                says.insert("place".to_owned(), json!({ side: other["id"] }));
-            }
+        if let Some(typed) = work.text("colour") {
+            let mut all = COLOURS.iter();
+            let colour = all.find(|one| one.eq_ignore_ascii_case(typed.trim()));
+            let colour = colour.ok_or_else(|| {
+                let message = format!("{typed} is not one of the colours.");
+                let next = format!("Choose one of these: {}.", COLOURS.join(", "));
+                Problem::new("usage", message, next)
+            })?;
+            says.insert("colour".to_owned(), (*colour).into());
+        }
+        if let Some(place) = self.place(work)? {
+            says.insert("place".to_owned(), place);
         }
         let mut numbers = Map::new();
         for (argument, name, from, to) in
@@ -317,7 +338,7 @@ impl<'p> Asked<'p> {
                 } else {
                     (
                         format!("An open stage stands before {ends}, so nothing was saved."),
-                        "Name an open stage that it stands beside.".to_owned(),
+                        "Name another stage that it goes before.".to_owned(),
                     )
                 })
             }
@@ -374,7 +395,7 @@ async fn edit(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let says = asked.says(work)?;
     if says.is_empty() {
         let message = "It is not clear what to change.";
-        let next = work.said("Give {name}, {before}, {after}, {colour}, {chance} or {days}.");
+        let next = work.said("Give {name}, {before}, {colour}, {chance} or {days}.");
         return Err(Problem::new("usage", message, next).into());
     }
     asked.change(work, id.as_ref(), "edit", says.into()).await

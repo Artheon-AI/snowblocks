@@ -76,10 +76,11 @@ fn tool(name: String, action: &Action) -> Tool {
     let about: Vec<_> = about.into_iter().filter(|text| !text.is_empty()).collect();
     let reads = action.effect == Effect::Reads;
     let asks = matches!(action.effect, Effect::LetsIn | Effect::CannotBeUndone);
-    let hints = ToolAnnotations::new().read_only(reads).open_world(false);
-    // What only reads destroys nothing, and the hint means nothing beside the other.
+    let hints = ToolAnnotations::new().open_world(false);
+    // What only reads destroys nothing, and the hint means nothing beside the other. Without a hint
+    // a tool counts as one that does more than read, so none has to say that.
     let hints = if reads {
-        hints
+        hints.read_only(true)
     } else {
         hints.destructive(asks || action.effect == Effect::Removes)
     };
@@ -170,7 +171,10 @@ fn property(arguments: &[Argument], argument: &Argument) -> Value {
     } else if !argument.not_with.is_empty() && !is_one_of(arguments, argument) {
         about.push(format!("Not with {}", argument.not_with.join(", ")));
     }
-    property["description"] = about.join(". ").into();
+    let about = about.join(". ");
+    if !about.is_empty() {
+        property["description"] = about.into();
+    }
     property
 }
 
@@ -203,8 +207,10 @@ mod tests {
         // The last 170 say how an amount is written and compared, and what a currency is worth.
         // 100 more say how a deal is won and lost, and the switch for customers. 350 are the two tools
         // of the pipeline. Two thirds of that is what any tool with their eight arguments takes.
+        // The last 510 are the three tools for stages and reasons. No tool says any more that it
+        // changes something, which gave 190 back.
         assert!(
-            tokens < 7_300,
+            tokens < 7_600,
             "The tools take some {tokens} tokens. Say it in fewer words, move what only a person \
              in a terminal needs to the help of the command, or raise this and say why."
         );
@@ -277,8 +283,8 @@ mod tests {
             texts.push(tool["description"].as_str().unwrap().to_owned());
             let arguments = tool["inputSchema"]["properties"].as_object().unwrap();
             let arguments = arguments.iter().filter(|(name, _)| *name != WORKSPACE);
-            let about = arguments.map(|(_, argument)| argument["description"].as_str());
-            texts.extend(about.map(|about| about.unwrap().to_owned()));
+            let about = arguments.filter_map(|(_, argument)| argument["description"].as_str());
+            texts.extend(about.map(str::to_owned));
         }
         for group in GROUPS {
             let next = group.refusals.iter().map(|refusal| refusal.next);
@@ -370,6 +376,9 @@ mod tests {
                 ("record_fields", true, None, false),
                 ("pipeline_show", true, None, false),
                 ("pipeline_move", false, Some(false), false),
+                ("option_add", false, Some(false), false),
+                ("option_edit", false, Some(false), false),
+                ("option_remove", false, Some(true), false),
                 ("crm_show", true, None, false),
                 ("crm_edit", false, Some(false), false),
                 ("member_list", true, None, false),

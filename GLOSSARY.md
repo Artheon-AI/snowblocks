@@ -21,7 +21,7 @@ A person's identity on one **instance**, shared across the **clients** they use 
 What a person types to sign in, and what tells their **user account** from every other on the **instance**. It never changes.
 
 **Name** of a person:
-What a person is called, as they chose it themselves. It starts as the **username**, others can have the same one, and it signs nobody in. The username stands beside it wherever the two differ.
+What a person is called, as they chose it themselves. It starts as the **username**, others can have the same one, and it signs nobody in. It stands alone on **records**. The **username** stands beside it where somebody decides who gets in or what a person may do, and wherever two people have the same name.
 _Avoid_: Display name, full name
 
 **Photo**:
@@ -136,11 +136,29 @@ What a **company** is to the team: a prospect, a customer, a former customer or 
 _Avoid_: Lifecycle stage
 
 **Deal**:
-A possible sale to a **contact** or **company** that a team follows until it is won or lost. It can be in another currency than the **workspace**. A lost deal can be opened again and keeps its history.
+A possible sale to a **contact** or **company** that a team follows until it is won or lost. It always has at least one of the two. A closed deal can be opened again, and how it ended before is kept.
 _Avoid_: Opportunity
 
 **Pipeline**:
-The stages that every **deal** of a **workspace** goes through. A team names the stages itself. A workspace has one, and Won and Lost always stand at its end, because results are counted from them.
+The **stages** that every **deal** of a **workspace** goes through. A workspace has one.
+
+**Stage**:
+Where a **deal** stands in the **pipeline**. A team names its stages itself. An open one has a chance that its deals are won, and can say after how many days a deal has been there too long. Won and Lost always stand at the end and can have other names.
+_Avoid_: Status, phase, step
+
+**Value** of a deal:
+What the **contact** or **company** would pay: an amount once, an amount each month for a number of months, or both, in the currency of the **deal**.
+_Avoid_: Amount, deal size
+
+**Worth**:
+The whole **value** of a **deal** in the currency of the **workspace**. Every sum adds up what deals are worth. It follows the rate of the day until the deal is won or lost.
+
+**Expected**:
+What a **deal** is **worth** times the chance of its **stage**. Added up, it says what the open deals will probably bring.
+_Avoid_: Weighted, forecast
+
+**Role** of a contact:
+What a **contact** does in one **deal**, such as deciding or signing. Not to be confused with a **workspace role**.
 
 **Next step**:
 The earliest open task of a **deal**. A deal without one is marked, and nothing is blocked.

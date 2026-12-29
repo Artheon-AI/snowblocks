@@ -14,11 +14,11 @@ A team follows more than sales: partners, guests of an event, customers to win b
 
 The rule for people is short: what you can win or lose for money is a deal, and everything else is a list.
 
-**Won and Lost are always there.** Snowblocks knows what they mean, so results are right without any setup. A team names the stages before them. Neither is final: a lost deal can be opened again and keeps its history and the reason. It can carry a date to try again, and its owner gets a task on that day.
+**Won and Lost are always there.** Snowblocks knows what they mean, so results are right without any setup. A team names all stages, and can give these two another name, but neither move nor remove them. Neither is final: a closed deal can be opened again, and [every ending is kept](0023-stages-stays-and-endings.md#endings). A lost one can carry a date to try again. Its owner gets a task on that day once the CRM has tasks.
 
-**A deal can be in another currency than the workspace.** It shows its own, and every sum is in the one of the workspace. The rate comes once a day from the [European Central Bank](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html), and a team can type its own. It stays as it is when the deal is won or lost, so that results of the past do not move.
+**A deal can be in another currency than the workspace.** It shows its own, and every sum is in the one of the workspace. The rate comes once a day from the European Central Bank, and a team can type its own. A deal that is won or lost keeps the one that counted then, so that results of the past do not move. [ADR 22](0022-money-and-rates.md) says how.
 
-**A won deal that ends reminds its owner.** A month before the last of its months, they get a task to renew it.
+**A won deal that ends reminds its owner.** A month before the last of its months, they get a task to renew it, also once there are tasks.
 
 | Alternative | Why not |
 | --- | --- |

@@ -10,12 +10,16 @@ The first records set the pattern for all blocks, so we tried this against Postg
 
 ## Decision
 
-**`Save` stands beside `Turn`, and everything that changes a record goes through it.** One save holds up to 500 records of any kinds, and all of them are saved or none. A contact with its email addresses and its companies is one record. So a won deal and the customer it makes are one change, and one undo.
+**`Save` stands beside `Turn`, and everything that changes a record goes through it.** One save holds up to 500 records of any kinds, and all of them are saved or none. A contact with its email addresses and its companies is one record, and so is a deal with its contacts.
 
 1. It locks the row of the workspace only against deletion, then the session and the membership, and checks the role. A turn and a save do not wait for each other.
-2. It locks the records by their kind and ID, companies before contacts, then the [identities](0020-who-somebody-is.md) by their text, and then the records that a new link leads to, those only against erasing. The order is always the same.
+2. It locks the records by their kind and ID, companies before contacts and contacts before deals, then the [identities](0020-who-somebody-is.md) by their text, and then the records that a new link leads to, those only against erasing. The order is always the same.
 3. The kind of record applies its rules, as plain functions without a database.
 4. The last statements take the next revision of the workspace, and write the change and its history.
+
+**A rule can change a record that nobody named.** A won deal makes its company a customer, in the app, in a terminal and for an agent. If each of them had to ask for that, one would forget it. So the server adds the company to the save and locks it in its turn. Both are one change, with one undo.
+
+**The list of a choice is changed in a save as well.** Whoever removes a stage moves its deals in the same change, [however many there are](0023-stages-stays-and-endings.md#stages). It is the one save that can hold more than 500 records. A save that sets an option and one that removes it wait for each other, before any record is locked.
 
 **Who acts is given to a save.** It is a person with a session, or the server itself when it empties the trash. An import, a mailbox or an automation becomes one more case. Nothing in a save may assume that there is a session.
 
@@ -74,7 +78,9 @@ The first records set the pattern for all blocks, so we tried this against Postg
 
 **Erasing a company changes a contact only if they have another one.** That becomes the main one, with a line in their history. Whoever had only this company sees no difference, because nobody was shown a company in the trash.
 
-**Erasing locks the records and all contacts of their companies first, and then what identifies them, like every save.** A save that adds a contact by its address holds the domain before it reaches the company. If it met somebody who erases that company, each could wait for the other. PostgreSQL would then end one of them after a second. Nothing of that one is saved, and repeating it works. It does not come to that as long as only a record in the trash is erased, because such a record holds no domain any more. A save that names the erased company by its ID waits, fails, and hears that it is not there when it is repeated.
+**Erasing a contact leaves their deals and takes the person out of them.** Results of the past count these deals. A deal is often named after a person, so the whole name, the addresses and the numbers of the contact become "Removed contact" in the name and the note of every deal that they are or were in, also in [earlier endings](0023-stages-stays-and-endings.md#endings). Only whole words are replaced, so that removing Mark leaves "market" alone. The history of these deals loses the old texts of both fields, and an undo that is still open can no longer bring them back. A first name alone could mean anybody, so "Erase now" lists such texts first, for a person to correct. The deals of an erased company keep their names, because a company is no person, and get a line in their history.
+
+**Erasing locks the records and all contacts and deals of their companies first, and then what identifies them, like every save.** A save that adds a contact by its address holds the domain before it reaches the company. If it met somebody who erases that company, each could wait for the other. PostgreSQL would then end one of them after a second. Nothing of that one is saved, and repeating it works. It does not come to that as long as only a record in the trash is erased, because such a record holds no domain any more. A save that names the erased company by its ID waits, fails, and hears that it is not there when it is repeated.
 
 ## Consequences
 
@@ -82,6 +88,7 @@ The first records set the pattern for all blocks, so we tried this against Postg
 - One edit takes 0.3 ms in PostgreSQL. A batch of 500 new contacts takes 21 ms while others work.
 - Whoever adds a contact to a company waits for an import of 500 contacts into the same company. With 60,000 contacts that is 18 ms in the middle and 84 ms at most, and 1 ms beside an import into other companies. In an instance that was empty a minute ago it was 320 ms, because PostgreSQL did not know the size of its tables yet.
 - The history is never shortened. An edit of one record takes about 550 bytes, and each further record of the same change 220.
+- Whoever is erased by the server after 30 days can still stand in a deal by their first name alone, because nobody sees the list then.
 - A copy of the database still has whoever was erased after it was made. [The page about copies](../restore.md) says how to erase them again.
 - Erasing a company with 20,000 contacts takes under three seconds, and whoever changes one of these waits for it.
 - A test races writers that share records and addresses, also while others undo, delete, bring back and erase. It fails when the fixed order is gone.

@@ -14,15 +14,18 @@ Date: 2026-12-27. Status: accepted.
 
 **A field of a team has a key that never changes.** It is made from the first name, and written `own.plan`. The name can change at any time.
 
-**A choice saves the ID of its option.** Options are rows with a name, a colour and an order, so renaming one changes no record. An option can have a meaning that Snowblocks knows, such as the status that a won deal gives. That one can be renamed and not removed.
+**A choice saves the ID of its option.** Options are rows with a name, a colour and an order, so renaming one changes no record. An option can have a meaning that Snowblocks knows, such as the status that a won deal gives. That one can be renamed and not removed. An option of the stages also has a chance and the most days a deal should stay there.
 
-**Teams can add fields and change the options of ours in a later version**, with one editor for both. The column and both tables are there from the start, and so are our options, as rows of each workspace. Until then a test adds a field to the database, and sorts, filters, saves and undoes with it.
+**An option that was removed keeps its row and its name.** It is offered nowhere. Records that have it get another one in the same change, and the history can still say what they had.
+
+**Teams change the stages and the reasons for losing first, and later every list and fields of their own**, with one editor for all. The column and both tables are there from the start, and so are our options, as rows of each workspace. Until then a test adds a field to the database, and sorts, filters, saves and undoes with it.
 
 ### Values
 
 - **A date is a day** without a time, such as `2026-12-27`, and the same everywhere.
 - **A moment is kept in UTC** and shown in the time zone of whoever looks.
-- **Money is an exact decimal with its currency.** It travels as a text, because a number in JavaScript loses digits. No field has money before deals come.
+- **Money is an exact decimal with its currency.** It travels as a text, because a number in JavaScript loses digits. The value of a deal is one value with an amount once, one each month, the months and the currency. [ADR 22](0022-money-and-rates.md) says how it is read, rounded and added up.
+- **A link can say something about both ends**, such as the job title of a contact at a company, or the role of a contact in a deal.
 - **A workspace has a time zone and a currency.** The time zone is under **Settings → Workspace**, and the currency under **Settings → CRM**, whose amounts it is for. Everyone's filter "added since 1 December" then finds the same records. A new workspace takes the time zone of the browser and the euro.
 - **A contact has a first and a last name**, shown and typed as one. The first space divides them, and a person can correct it. The last name can be empty.
 

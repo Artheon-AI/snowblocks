@@ -34,7 +34,9 @@ An address is a name and nothing else. Nothing is sent to it, so nobody confirms
 
 A username is made for typing: ASCII, unique and fixed. People are not called that. So an account also has a name of 1 to 100 characters in any script, which its person changes without a password, because it opens nothing.
 
-Names are not unique. A rule against taken ones would tell everyone who has an account, and two people can have the same one. The username beside it tells them apart, on the screen, for a screen reader and in every answer of the API, which never names a person without both. The one exception is a name that is the username in other letter cases.
+Names are not unique. A rule against taken ones would tell everyone who has an account, and two people can have the same one. The username tells them apart. It stands beside the name wherever somebody decides who gets in or what a person may do: at members, invitations, accounts and the handing over of a workspace. The API, the command line and agents always have both. The one exception is a name that is the username in other letter cases.
+
+On everything about records, such as the owner of a deal or who changed it, the name stands alone. It is read a hundred times a day, and nobody gets access through it. The username joins it there only if two people who can appear in the workspace have the same name, also when one of them has left.
 
 Characters that nobody sees or that turn the text around are refused, because with them a name could pass for another line or cover the username. Letters that look alike are not, for the same reason that names are not unique.
 

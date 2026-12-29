@@ -32,13 +32,19 @@ We measured on a server with two processors and 100,000 contacts in 20,000 compa
 
 **The server has PostgreSQL count again soon after much was saved.** PostgreSQL plans each list from what it last counted in a table, and by itself it counts up to a minute late. Until then it reads a workspace that was just filled as if it were empty, which took seconds. So the server looks every five seconds, beside all saves, and runs `ANALYZE` on each table of which 500 rows and 2 percent changed.
 
+### A board
+
+**One request brings the whole board:** for each stage the number, the total, the expected total and the first cards. The rest of a column comes while somebody scrolls, and no column has an end that hides cards. The numbers count every deal that fits the filter and the search, and not only those on the screen. They come from [the one place that makes sums](0022-money-and-rates.md#what-a-deal-is-worth).
+
+**The order of a column by hand [is kept beside the deals](0024-the-order-on-the-board.md).** Changing it takes a revision and tells pages that this column has another order. It names no record and leaves nothing in the history.
+
 ### What changed
 
 **The request with which a page waits for changes also carries the revision of the records**, [with its mark](0018-how-records-are-saved.md). The answer lists up to 200 changed records by kind and ID, or says that there were many, and of which kinds. It never has their content. The page reads again what it has open, and after such an answer waits a second before it asks again. A page that slept asks from its last revision. It also names the later revisions that its reads and saves were answered from, because a copy of the database can be from in between. If the server does not know one of the marks, the database went back to a copy. The page then drops its records and reads again, and leaves unsaved edits to their person.
 
 **A changed record shows at once, and its place and the count follow.** The page runs the list again at the earliest after two seconds, and after ten times as long as the last run took. So an expensive list costs little while an import runs.
 
-**Nothing moves under the hands of a person.** While somebody has a cell selected, rows ticked or a menu open, the order waits until they ask for it. A selected cell stays with its record in another order. Where that record is not among the known rows, no cell is selected, so no key changes somebody else. Without a selected cell the order follows by itself, and the first row they see stays in its place. A record that they add from the line below the table comes in at once where the order and the filter put it. If it is out of their sight there, a message says that it was added, with an Undo.
+**Nothing moves under the hands of a person.** While somebody has a cell selected, rows ticked or a menu open, the order waits until they ask for it. A board stands still while somebody drags a card, and what others did follows once it is dropped. A selected cell stays with its record in another order. Where that record is not among the known rows, no cell is selected, so no key changes somebody else. Without a selected cell the order follows by itself, and the first row they see stays in its place. A record that they add from the line below the table comes in at once where the order and the filter put it. If it is out of their sight there, a message says that it was added, with an Undo.
 
 **Of two answers about one record, the one with the higher version counts**, however late the other arrives.
 
@@ -67,6 +73,8 @@ With 100,000 contacts, 20,000 companies and the load described below, on a serve
 | 10,000 IDs in any order | 250 ms |
 | A search, or where it stands in the table | 150 ms |
 | Save an edit, or open a record | 50 ms |
+
+The board has the limit of the first rows, and moving a card that of an edit, with 5,000 open and 20,000 closed deals beside the rest. In PostgreSQL alone and without other load the board took 9 ms. `just speed` has to show the rest once the board is built.
 
 The load is 29 requests a second beside an import of 2,500 contacts a second. Half of the first rows are sorted by name, as the table opens, and the rest are in twelve other orders and filters. **The limits hold for this mix as a whole, not for each order by itself.** `just speed` measures it.
 

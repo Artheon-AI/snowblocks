@@ -1,0 +1,54 @@
+# 23. A deal remembers its stages and every ending
+
+Date: 2026-12-29. Status: accepted.
+
+## Context
+
+Results ask how many deals were won, where they get lost and how long they stay in a stage. Meanwhile a team renames, moves and removes its stages, deals are opened again, and moves are undone. What was not saved at that time cannot be worked out later.
+
+## Decision
+
+### Stages
+
+**Stages are options of the workspace**, like the reasons for losing, the types of a deal and the roles of its contacts, as [ADR 21](0021-fields-and-values.md) describes them. A stage also has a chance and the most days a deal should stay in it. Two of them have a meaning, won and lost. They can get another name, and always exist once each. Beside them there is always an open stage, and a new deal starts in the first one.
+
+**Removing a stage asks where its deals go, and is one change with one undo.** Deals in the trash move with the others, so one that comes back has a stage. Whoever moves a deal into that stage at the same moment hears that it was removed. The deals begin a new stay, and a pause stays as it was, because nobody did anything with that deal. The undo brings back the stage and the deals that nobody moved since. Reasons, types and roles work the same way.
+
+**A removed option keeps its row.** It is offered nowhere, and the history can still name it.
+
+### Stays
+
+**Each time a deal enters a stage is a row, a stay, and only its start is saved.** It ends where the next one begins. So two stays never overlap and none is negative.
+
+- The time is that of the server at the save, and never before the start of the last stay. A move that was made without a connection counts from when it arrives.
+- An undone move takes its stay out of the count, and the one before goes on as if nothing had happened. Undoing the undo puts it back with its first start.
+- Won and Lost are stays too.
+- A pause does not stop the days. It ends by itself on its day.
+
+### Endings
+
+**Every way to lose a deal needs a reason, and the server asks for it,** in the app, the command line and for agents. Without one the statistic about lost deals says nothing. Only an import may bring deals without one.
+
+**A won deal makes its company a customer in the same save,** whoever wins it and wherever. A workspace can turn that off. The undo leaves the status alone if somebody changed it since, or if another won deal of the company remains.
+
+**The day on which a deal closed can be corrected, but not to one that lies ahead.** A deal won on Friday and entered on Monday would otherwise count in the wrong month for good. The correction changes no stay and no rate, and stands in the history like any other.
+
+**A closed deal can be opened again, and its ending is kept as a row of its own:** won or lost, the day, the stage it was lost in, the reason and the note, the day to try again, the value and [its rate](0022-money-and-rates.md). The deal itself holds only its present ending. A lost deal goes back to the stage it was lost in, a won one to the last open stage. If that stage is gone, it goes to the first one, because the last would make the expected total too high. The company stays a customer.
+
+**Undoing is not reopening.** It takes the ending away as if it had never been, as far as nobody changed anything since.
+
+| Alternative | Why not |
+| --- | --- |
+| Work out the stays from the history | An import brings old stages without a history, and erasing a person empties parts of it |
+| Save the end of a stay too | Two moments that can contradict each other after an undo |
+| Refuse to remove a stage that holds deals | Somebody moves 40 deals by hand first, also those in the trash that they do not see |
+| Leave these deals without a stage | They are on no board and in no result |
+| Ask for the reason only in the app | A command, an agent or a later form would go around it |
+| Fix the names of Won and Lost | A team says "Signed", and the meaning does not depend on the word |
+
+## Consequences
+
+- A column of the board counts from the last time a deal entered it, and a stage behind it adds up all stays.
+- The value and the owner at the time of a move are not saved with the stay. The history has them, and results count for whoever owns the deal now.
+- What later blocks need is a saved fact: each move, each ending, the day to try again and the day on which a won deal ends. An import can give older days for them.
+- Removing a stage can change more than the 500 records of a [save](0018-how-records-are-saved.md). It is one change all the same, because half of the deals in a stage that is gone would be in no stage. We have not measured it with thousands.

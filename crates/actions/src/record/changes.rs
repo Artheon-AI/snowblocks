@@ -161,7 +161,13 @@ async fn drafted(
             draft.insert(name.to_owned(), value);
         } else if !given.is_null() {
             let mut values = Vec::new();
-            for one in several(given) {
+            // A new one without a name is refused, and not left out like nothing at all.
+            let given = if is_new {
+                all_or_one(given).iter().collect()
+            } else {
+                several(given)
+            };
+            for one in given {
                 values.push(if is_new {
                     names.new_link(work, &field, one).await?
                 } else {

@@ -108,6 +108,10 @@ async fn a_mistyped_company_is_refused_and_a_new_one_comes_with_its_contact() {
         }
     }
 
+    let nameless = add(json!({ "name": "Ada", "new_company": "" }));
+    let (refused, _) = tool("record_add", nameless).await;
+    assert_eq!(refused["error"], "usage", "{refused}");
+
     // Of two with the same name nobody guesses.
     typed(&["record", "add", "company", "name=Fjellpost"]).await;
     let ada = [

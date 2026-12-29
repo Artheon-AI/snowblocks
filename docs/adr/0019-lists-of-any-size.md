@@ -34,9 +34,11 @@ We measured on a server with two processors and 100,000 contacts in 20,000 compa
 
 ### A board
 
-**One request brings the whole board:** for each stage the number, the total, the expected total and the first cards. The rest of a column comes while somebody scrolls, and no column has an end that hides cards. The numbers count every deal that fits the filter and the search, and not only those on the screen. They come from [the one place that makes sums](0022-money-and-rates.md#what-a-deal-is-worth).
+**One request brings the whole board:** for each stage the number, the total, the expected total and the first cards. The rest of a column comes while somebody scrolls, and no column has an end that hides cards. A page goes on behind the last card that it has, also when somebody put others above it. The numbers count every deal that fits the filter and the search, and not only those on the screen. They come from [the one place that makes sums](0022-money-and-rates.md#what-a-deal-is-worth).
 
-**The order of a column by hand [is kept beside the deals](0024-the-order-on-the-board.md).** Changing it takes a revision and tells pages that this column has another order. It names no record and leaves nothing in the history.
+**Won and Lost show what closed in the last 91 days**, the newest first, with the number and the sum of this month beside it. The number of all that ever closed is there too. A condition that leaves out these stages does not count for the two columns, because they are what somebody wants to see beside the open ones.
+
+**The order of a column by hand [is kept beside the deals](0024-the-order-on-the-board.md).** Changing it takes a revision and tells pages that this column has another order. The answer to a waiting page lists the IDs of such columns as `arranged`. It names no record and leaves nothing in the history.
 
 ### What changed
 
@@ -74,7 +76,16 @@ With 100,000 contacts, 20,000 companies and the load described below, on a serve
 | A search, or where it stands in the table | 150 ms |
 | Save an edit, or open a record | 50 ms |
 
-The board has the limit of the first rows, and moving a card that of an edit, with 5,000 open and 20,000 closed deals beside the rest. In PostgreSQL alone and without other load the board took 9 ms. `just speed` has to show the rest once the board is built.
+The board has the limit of the first rows, and moving a card that of an edit, with 5,000 open and 20,000 closed deals beside the rest. We measured it over HTTP on 29 December 2026, on a server with 16 processors that did other work as well, with 2,000 cards in one column and none of the load below. 19 of 20 answers came within this:
+
+| Request | Limit | Took |
+| --- | --- | --- |
+| The board, in its own order or another one | 100 ms | 86 to 94 ms |
+| The board with a search | 150 ms | 116 ms |
+| The 2,000 IDs of a column | 250 ms | 11 ms |
+| Move a card, with a place or without | 50 ms | 7 to 21 ms |
+
+About a quarter of the time goes into planning. So all numbers of Won and Lost come from one statement, and a day is compared as a `date`, which an index by stage and closing day finds. `just speed` has to show the same under the load.
 
 The load is 29 requests a second beside an import of 2,500 contacts a second. Half of the first rows are sorted by name, as the table opens, and the rest are in twelve other orders and filters. **The limits hold for this mix as a whole, not for each order by itself.** `just speed` measures it.
 

@@ -201,9 +201,10 @@ mod tests {
         // This is what they take now, with a little room for a better word. A new action raises it
         // by what its own texts take, and says here what for. With the deals it is 7,600 at most.
         // The last 170 say how an amount is written and compared, and what a currency is worth.
-        // 100 more say how a deal is won and lost, and the switch for customers.
+        // 100 more say how a deal is won and lost, and the switch for customers. 350 are the two tools
+        // of the pipeline. Two thirds of that is what any tool with their eight arguments takes.
         assert!(
-            tokens < 6_950,
+            tokens < 7_300,
             "The tools take some {tokens} tokens. Say it in fewer words, move what only a person \
              in a terminal needs to the help of the command, or raise this and say why."
         );
@@ -367,6 +368,8 @@ mod tests {
                 ("record_undo", false, Some(false), false),
                 ("record_history", true, None, false),
                 ("record_fields", true, None, false),
+                ("pipeline_show", true, None, false),
+                ("pipeline_move", false, Some(false), false),
                 ("crm_show", true, None, false),
                 ("crm_edit", false, Some(false), false),
                 ("member_list", true, None, false),

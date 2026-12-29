@@ -148,6 +148,8 @@ CREATE TABLE deals (
     autovacuum_analyze_scale_factor = 0.02);
 CREATE INDEX deals_by_name ON deals (workspace_id, name, id) INCLUDE (stage)
     WHERE trashed_at IS NULL;
+-- The columns of the board. Won and Lost show only what closed lately.
+CREATE INDEX deals_by_stage ON deals (workspace_id, stage, closed) WHERE trashed_at IS NULL;
 CREATE INDEX deals_searched ON deals USING gin (search gin_trgm_ops);
 CREATE INDEX deals_in_trash ON deals (workspace_id, trashed_at, id) WHERE trashed_at IS NOT NULL;
 CREATE INDEX deals_alike ON deals (workspace_id, alike, id);
@@ -230,7 +232,8 @@ CREATE TABLE deal_endings (
 CREATE INDEX deal_endings_of_change ON deal_endings (workspace_id, revision, deal_id);
 
 -- The deals of a column that somebody put in order. It is no part of a deal, so nobody meets a new
--- version of one that they did not touch. An ID stays here until its deal is erased.
+-- version of one that they did not touch. The ID of a deal that left stays for a while, so that an
+-- undo brings it back to where it stood.
 CREATE TABLE deal_orders (
     workspace_id uuid NOT NULL,
     stage uuid NOT NULL,
@@ -238,6 +241,48 @@ CREATE TABLE deal_orders (
     PRIMARY KEY (workspace_id, stage),
     FOREIGN KEY (workspace_id, stage) REFERENCES record_options ON DELETE CASCADE
 );
+
+ALTER TABLE record_changes
+    -- The records that it put in order on a board: `at`, the place of each in the request, its
+    -- `column`, and where it `stood` there before. Only IDs are in it.
+    ADD COLUMN arranged jsonb,
+    -- Whether it did nothing else. Then it is in no history and in no run, and there is nothing to
+    -- undo.
+    ADD COLUMN only_arranged boolean NOT NULL DEFAULT false,
+    DROP CONSTRAINT record_changes_check1,
+    ADD CONSTRAINT record_changes_run_check
+        CHECK ((agent IS NULL AND undoes IS NULL OR only_arranged) = (run IS NULL)),
+    ADD CONSTRAINT record_changes_only_arranged_check
+        CHECK (NOT only_arranged OR arranged IS NOT NULL AND undoes IS NULL);
+CREATE INDEX record_changes_arranged ON record_changes (workspace_id, revision)
+    WHERE arranged IS NOT NULL;
+
+-- As in `023_records.sql`, with the columns of a board that have another order.
+DROP FUNCTION record_news(uuid, bigint, jsonb, text[]);
+CREATE FUNCTION record_news(workspace uuid, since bigint, seen jsonb, kinds text[])
+RETURNS TABLE (revision bigint, mark text, known boolean, changed jsonb, many text[],
+    arranged text[])
+LANGUAGE sql STABLE AS $$
+    SELECT now.revision, record_mark(workspace, now.revision), past.known,
+        CASE WHEN past.known AND told.count <= 200 THEN told.records ELSE '[]' END,
+        CASE WHEN past.known AND told.count > 200 THEN ARRAY(
+            SELECT kind FROM unnest(kinds) kind WHERE EXISTS (SELECT FROM changed_records c
+                WHERE c.workspace_id = workspace AND c.kind = kind.kind AND c.revision > since)
+        ) ELSE '{}' END,
+        CASE WHEN past.known THEN ARRAY(SELECT DISTINCT a.one->>'column' FROM record_changes c
+            CROSS JOIN LATERAL jsonb_array_elements(c.arranged) a (one)
+            WHERE c.workspace_id = workspace AND c.revision > since AND c.arranged IS NOT NULL
+            ORDER BY 1) ELSE '{}' END
+    FROM (SELECT coalesce((SELECT r.revision FROM record_revisions r
+        WHERE r.workspace_id = workspace), 0) AS revision) now
+    CROSS JOIN LATERAL (SELECT bool_and(coalesce(record_mark(workspace, s.revision) = s.mark, false))
+        AS known FROM jsonb_to_recordset(seen) AS s (revision bigint, mark text)) past
+    CROSS JOIN LATERAL (SELECT count(*) AS count, coalesce(jsonb_agg(DISTINCT
+            jsonb_build_object('kind', c.kind, 'id', c.record_id)), '[]') AS records
+        FROM (SELECT kind, record_id FROM changed_records WHERE workspace_id = workspace
+            AND changed_records.revision > since
+            ORDER BY changed_records.revision LIMIT 201) c) told
+$$;
 
 -- Whether the company of a deal becomes a customer when that is won.
 ALTER TABLE crm_settings ADD COLUMN won_makes_customer boolean NOT NULL DEFAULT true;

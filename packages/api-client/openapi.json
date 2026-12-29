@@ -3905,6 +3905,178 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/crm/pipeline": {
+      "post": {
+        "tags": [
+          "crm"
+        ],
+        "summary": "Shows each stage of the pipeline with its number of deals, what they are worth, and the first ones.",
+        "operationId": "readPipeline",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadPipeline"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pipeline"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The page is from an earlier version of the server. Load it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/crm/pipeline/stage": {
+      "post": {
+        "tags": [
+          "crm"
+        ],
+        "summary": "Lists the IDs of the deals in one stage, in the order of the board.",
+        "operationId": "listPipelineStage",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListPipelineStage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineIds"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The page is from an earlier version of the server. Load it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/crm/settings": {
       "post": {
         "tags": [
@@ -7040,6 +7212,37 @@
         },
         "additionalProperties": false
       },
+      "CardPlace": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Directly below the record with this ID.",
+            "required": [
+              "below"
+            ],
+            "properties": {
+              "below": {
+                "type": "string",
+                "description": "Directly below the record with this ID."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Directly above it.",
+            "required": [
+              "above"
+            ],
+            "properties": {
+              "above": {
+                "type": "string",
+                "description": "Directly above it."
+              }
+            }
+          }
+        ],
+        "description": "Where a card goes in its column. If the other one is not there any more, it goes on top."
+      },
       "ChangeAdministrator": {
         "type": "object",
         "required": [
@@ -10101,6 +10304,52 @@
           }
         }
       },
+      "ListPipelineStage": {
+        "type": "object",
+        "description": "One stage of the same board, and from where.",
+        "required": [
+          "workspace",
+          "stage"
+        ],
+        "properties": {
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What `next` was in the answer before. None for the beginning."
+          },
+          "search": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "sort": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Sort"
+            },
+            "maxItems": 10
+          },
+          "stage": {
+            "type": "string",
+            "description": "The ID of the stage."
+          },
+          "where": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterCondition"
+            },
+            "maxItems": 20
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
       "ListRecords": {
         "type": "object",
         "description": "Which list, and from where.",
@@ -10461,6 +10710,217 @@
           }
         }
       },
+      "Pipeline": {
+        "type": "object",
+        "required": [
+          "revision",
+          "mark",
+          "stages",
+          "lost_because",
+          "records",
+          "linked",
+          "people",
+          "worth",
+          "depends_on"
+        ],
+        "properties": {
+          "depends_on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The kinds whose records decide what is on the board and in which order."
+          },
+          "linked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            },
+            "description": "The records that those link to."
+          },
+          "lost_because": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineReason"
+            },
+            "description": "Why the deals were lost that are in the column of Lost."
+          },
+          "mark": {
+            "type": "string",
+            "description": "Names this revision in this history."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordPerson"
+            },
+            "description": "Everybody whom the fields of the records name."
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            },
+            "description": "The first cards of all stages."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "All of it is as it was at this revision."
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineStage"
+            },
+            "description": "In their order. One that the team removed is there only while deals are in it."
+          },
+          "worth": {
+            "$ref": "#/components/schemas/BTreeMap",
+            "description": "What each of these records is worth in the currency of the workspace, by its ID. One is left\nout if it has no value, or if nobody knows the rate for its currency."
+          }
+        }
+      },
+      "PipelineEnded": {
+        "type": "object",
+        "required": [
+          "all",
+          "month"
+        ],
+        "properties": {
+          "all": {
+            "type": "integer",
+            "format": "int64",
+            "description": "All that fit, however long ago they closed."
+          },
+          "month": {
+            "$ref": "#/components/schemas/PipelineMonth",
+            "description": "Those that closed this month."
+          }
+        }
+      },
+      "PipelineIds": {
+        "type": "object",
+        "required": [
+          "revision",
+          "mark",
+          "ids",
+          "depends_on"
+        ],
+        "properties": {
+          "depends_on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "As in the answer with the whole board."
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Up to 10,000, in the order of the board."
+          },
+          "mark": {
+            "type": "string"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to go on. None after the last one."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PipelineMonth": {
+        "type": "object",
+        "required": [
+          "count",
+          "sums"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sums": {
+            "$ref": "#/components/schemas/RecordSums"
+          }
+        }
+      },
+      "PipelineReason": {
+        "type": "object",
+        "required": [
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ID of its option. None for those of which nobody said why, such as some of an import."
+          }
+        }
+      },
+      "PipelineStage": {
+        "type": "object",
+        "required": [
+          "stage",
+          "count",
+          "sums",
+          "ids"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many deals fit, also those of which only the number is here. Of Won and Lost it is those\nthat closed in the last three months."
+          },
+          "ended": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PipelineEnded",
+                "description": "Only of Won and Lost."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The first cards, in their order."
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where `listPipelineStage` goes on. None after the last one."
+          },
+          "stage": {
+            "type": "string",
+            "description": "The ID of its option."
+          },
+          "sums": {
+            "$ref": "#/components/schemas/RecordSums"
+          }
+        }
+      },
       "Point": {
         "type": "object",
         "description": "A change that was committed, and with it everything before it. Another history can\nhave the same position but never the same mark, see `migrations/003_blocks.sql`.",
@@ -10565,6 +11025,42 @@
               "null"
             ],
             "description": "Which record, which change or which run. None for everything that happened in this workspace,\nwhere a run stands once, at its newest change. A change lists each of its records. A company\nhas what happened to the contacts that are linked to it now as well."
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceContext"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReadPipeline": {
+        "type": "object",
+        "description": "What a person looks at on the board. It is said as for a list of deals.",
+        "required": [
+          "workspace"
+        ],
+        "properties": {
+          "search": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "sort": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Sort"
+            },
+            "description": "Without it an open stage has the order by hand, with new ones on top. Won and Lost always\nbegin with what closed last.",
+            "maxItems": 10
+          },
+          "where": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterCondition"
+            },
+            "description": "Won and Lost keep their columns also where a condition says which stages somebody does not\nwant to see.",
+            "maxItems": 20
           },
           "workspace": {
             "$ref": "#/components/schemas/WorkspaceContext"
@@ -11108,6 +11604,13 @@
           "many"
         ],
         "properties": {
+          "arranged": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The columns of a board in which somebody put cards in order, as the IDs of their options. No\nrecord changed for it."
+          },
           "changed": {
             "type": "array",
             "items": {
@@ -11637,7 +12140,7 @@
       },
       "SaveRecord": {
         "type": "object",
-        "description": "One record, with one of `add`, `edit` and `trash`.",
+        "description": "One record, with one of `add`, `edit`, `trash` and `place`. Beside an `edit` there can be a `place`.",
         "required": [
           "kind"
         ],
@@ -11673,6 +12176,17 @@
           "kind": {
             "type": "string",
             "description": "Such as `contact`."
+          },
+          "place": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CardPlace",
+                "description": "Where its card goes in its column of the board, once everything else of the save is done. The\nfirst one writes the order of the whole column as it stands. It is no part of the record: that\ngets no other version for it, and no history. A column of what has ended has no order by hand,\nso there it changes nothing. With an `edit` of the field of the column that sees and wants the\nsame, somebody hears who moved the card away meanwhile."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "trash": {
             "type": [
@@ -11738,6 +12252,17 @@
               "$ref": "#/components/schemas/ReplacedField"
             },
             "description": "What was there before, for each field that changed. Empty for a new record. For one that came\nback it is what it came back without."
+          },
+          "stood": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CardPlace",
+                "description": "Where its card stood in its column before it got another place there. To take that back, send\nit as the `place`, of several cards from the top of the column to the bottom. What others put\nin order meanwhile stays."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "taken": {
             "type": "array",

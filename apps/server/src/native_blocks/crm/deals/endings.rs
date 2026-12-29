@@ -21,7 +21,7 @@ const EXPECTED: &str = "expected_close";
 
 pub(super) const PAUSED_UNTIL: Description =
     Description::new(PAUSED, "Paused until", Type::Date { ahead: true })
-        .elsewhere(Elsewhere::value("day(r.paused_until)"));
+        .elsewhere(Elsewhere::day("day(r.paused_until)", "r.paused_until"));
 pub(super) const LOST_BECAUSE: Description = Description::choice(BECAUSE, "Lost because");
 pub(super) const LOST_NOTE: Description = Description::new(
     NOTE,
@@ -35,10 +35,10 @@ pub(super) const LOST_IN_STAGE: Description =
     Description::choice_of("stage", LOST_IN, "Lost in").made();
 pub(super) const TRY_AGAIN_ON: Description =
     Description::new(AGAIN, "Try again on", Type::Date { ahead: true })
-        .elsewhere(Elsewhere::value("day(r.try_again_on)"));
+        .elsewhere(Elsewhere::day("day(r.try_again_on)", "r.try_again_on"));
 pub(super) const CLOSED_ON: Description =
     Description::new(CLOSED, "Closed", Type::Date { ahead: false })
-        .elsewhere(Elsewhere::value("day(r.closed)"));
+        .elsewhere(Elsewhere::day("day(r.closed)", "r.closed"));
 pub(super) const RUNS_UNTIL: Description = Description::new(
     "runs_until",
     "Runs until",
@@ -50,8 +50,9 @@ pub(super) const RUNS_UNTIL: Description = Description::new(
         "LEFT JOIN record_options won ON won.workspace_id = r.workspace_id
                 AND won.id = r.stage AND won.means = 'won'",
     ],
-    ..Elsewhere::value(
+    ..Elsewhere::day(
         "CASE WHEN won.id IS NOT NULL THEN day(runs_until(r.closed, r.monthly, r.months)) END",
+        "CASE WHEN won.id IS NOT NULL THEN runs_until(r.closed, r.monthly, r.months) END",
     )
 });
 

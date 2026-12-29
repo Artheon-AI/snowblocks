@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use super::kept;
 use super::search::digits;
-use super::statement::{Day, Statement, anywhere};
+use super::statement::{Day, Has, Statement, anywhere};
 use crate::platform::{Failure, id};
 use crate::records::field::{
     Description, Elsewhere, LONGEST_NAME, Stored, Type, is_day, number, text,
@@ -36,6 +36,22 @@ pub(crate) struct Condition {
     /// Those that say nothing there fit too. Only with an operator that compares.
     #[serde(default)]
     pub(super) or_empty: bool,
+}
+
+impl Condition {
+    pub(crate) fn new(field: &str, is: Operator, value: impl Into<Value>) -> Self {
+        Self {
+            field: field.to_owned(),
+            is,
+            value: value.into(),
+            or_empty: false,
+        }
+    }
+
+    /// Whether it only leaves out records that say something certain in this field.
+    pub(crate) fn leaves_out(&self, field: &str) -> bool {
+        self.field == field && self.is == Operator::IsNot
+    }
 }
 
 /// A stretch of days that somebody names. Weeks begin on Monday.
@@ -252,7 +268,7 @@ impl Fits<'_> {
             _ => None,
         };
         let Some(several) = several else {
-            return self.test(all, |all| all.value(self.field).map(|_| ()));
+            return self.test(all, |all| all.compared(self.field).map(|_| ()));
         };
         // One of the values has to fit, and for these two none may.
         let (none, test) = match &self.test {
@@ -297,6 +313,7 @@ impl Fits<'_> {
         let Self {
             field, is, test, ..
         } = self;
+        let has = Has::of(field, is);
         // Each of these is `value`, a sign and what to compare with.
         match test {
             Test::Contains(text) => match is {
@@ -352,31 +369,31 @@ impl Fits<'_> {
             }
             Test::Before(day) => {
                 value(all)?;
-                all.sql(" < ").day(is, &Day::Given(day.clone()));
+                all.sql(" < ").day(has, &Day::Given(day.clone()));
             }
             Test::After(day) => {
                 value(all)?;
-                all.sql(" >= ").day(is, &Day::After(day.clone()));
+                all.sql(" >= ").day(has, &Day::After(day.clone()));
             }
             Test::MoreThanAgo(days) => {
                 value(all)?;
-                all.sql(" < ").day(is, &Day::Ago(*days));
+                all.sql(" < ").day(has, &Day::Ago(*days));
             }
             Test::MoreThanAway(days) => {
                 value(all)?;
-                all.sql(" >= ").day(is, &Day::Ago(-days - 1));
+                all.sql(" >= ").day(has, &Day::Ago(-days - 1));
             }
             Test::InLast(days) => {
                 let (first, after) = (Day::Ago(*days), Day::Ago(-1));
-                all.days(is, value, &first, &after)?;
+                all.days(has, value, &first, &after)?;
             }
             Test::InNext(days) => {
                 let (first, after) = (Day::Ago(0), Day::Ago(-days - 1));
-                all.days(is, value, &first, &after)?;
+                all.days(has, value, &first, &after)?;
             }
             Test::During(period) => {
                 let (first, after) = period.days();
-                all.days(is, value, &first, &after)?;
+                all.days(has, value, &first, &after)?;
             }
             Test::Empty | Test::Filled => {
                 value(all)?;

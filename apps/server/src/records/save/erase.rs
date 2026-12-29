@@ -100,7 +100,7 @@ pub(crate) async fn erase(
     if !missing.is_empty() {
         return Err(refused(&mut write, actor.workspace, &missing).await?);
     }
-    let (revision, mark) = record(write, &actor, &operation, &done, None).await?;
+    let (revision, mark) = record(write, &actor, &operation, &done, None, None).await?;
     Ok(Erased {
         revision,
         mark: mark.to_string(),
@@ -373,7 +373,7 @@ async fn erase_due(
     }
     let done = wipe(&mut write, workspace, kinds, &ids).await?;
     if !done.is_empty() {
-        record(write, &actor, &(&operation, Vec::new()), &done, None).await?;
+        record(write, &actor, &(&operation, Vec::new()), &done, None, None).await?;
     }
     Ok(())
 }

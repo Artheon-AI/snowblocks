@@ -297,7 +297,9 @@ fn drafts<'a>(read: &'a [Read<'a>], found: &Found, problems: &mut Vec<Problem>) 
         let mut after = match &one.what {
             What::Add(fields) => fields.clone(),
             What::Change(..) if happens == Happens::Nothing => before.clone(),
-            What::Change(edits, None) if in_trash && !edits.is_empty() => {
+            What::Change(edits, None)
+                if in_trash && (!edits.is_empty() || asked.place.is_some()) =>
+            {
                 problems.push(asked.problem(Reason::Trashed));
                 continue;
             }

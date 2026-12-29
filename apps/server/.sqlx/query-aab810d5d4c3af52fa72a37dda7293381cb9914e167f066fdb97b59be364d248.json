@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT stage FROM deal_orders WHERE workspace_id = $1\n            AND cardinality(deals) <> (SELECT count(DISTINCT deal) FROM unnest(deals) deal)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "stage",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deal_orders",
+            "name": "stage"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "aab810d5d4c3af52fa72a37dda7293381cb9914e167f066fdb97b59be364d248"
+}

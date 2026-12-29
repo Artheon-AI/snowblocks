@@ -67,6 +67,10 @@ pub(crate) struct News {
     pub(crate) changed: Vec<ChangedRecord>,
     /// The kinds that changed, if it was too much to name each record.
     pub(crate) many: Vec<String>,
+    /// The columns of a board in which somebody put cards in order, as the IDs of their options. No
+    /// record changed for it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) arranged: Vec<String>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

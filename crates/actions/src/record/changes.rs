@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 
 use super::names::{Names, all, is_nothing, split};
 use super::save::save;
-use super::{find, nowhere, read};
+use super::{KINDS, find, nowhere, read};
 use crate::outcome::{Outcome, Problem};
 use crate::text;
 use crate::work::{Place, Work};
@@ -257,8 +257,19 @@ pub(super) async fn edit(work: &mut Work<'_>) -> Result<Value, Outcome> {
     }
     let place = work.workspace().await?;
     let given = &meant(work, &place, given).await?[..];
-    let mut names = Names::new(&place);
-    let mut before = decided_from(work, &place, &mut names, given).await?;
+    changed(work, &place, given, None).await
+}
+
+/// Save these edits, which name each record by its ID. `beside` gives the card of each a place in its
+/// column of the board.
+pub(crate) async fn changed(
+    work: &mut Work<'_>,
+    place: &Place,
+    given: &[Value],
+    beside: Option<&Value>,
+) -> Result<Value, Outcome> {
+    let mut names = Names::new(place);
+    let mut before = decided_from(work, place, &mut names, given).await?;
     let mut changes = Vec::new();
     for (at, one) in given.iter().enumerate() {
         let before = before.get(text(&one["id"])).ok_or_else(|| nowhere(work));
@@ -266,12 +277,16 @@ pub(super) async fn edit(work: &mut Work<'_>) -> Result<Value, Outcome> {
         names.describe(work, text(&before["kind"])).await?;
         let edits = edited(work, &mut names, before, one).await;
         let edits = edits.map_err(|outcome| about(outcome, at, given))?;
-        changes.push(json!({ "kind": before["kind"], "id": before["id"], "edit": edits }));
+        let mut change = json!({ "kind": before["kind"], "id": before["id"], "edit": edits });
+        if let Some(beside) = beside {
+            change["place"] = beside.clone();
+        }
+        changes.push(change);
     }
     if let [one] = given {
         work.looks(format!("record show {}", text(&one["id"])));
     }
-    let saved = save(work, &place, &mut names, changes).await?;
+    let saved = save(work, place, &mut names, changes).await?;
     // What somebody else changed since can be the name.
     let newer = all(&saved["records"]).iter().filter(|one| {
         let decided = before.get(text(&one["id"]));
@@ -282,21 +297,25 @@ pub(super) async fn edit(work: &mut Work<'_>) -> Result<Value, Outcome> {
     let newer: Vec<_> = newer.map(|one| &one["id"]).collect();
     for ids in newer.chunks(PART) {
         // The change is saved, whether or not this answers.
-        let now = read(work, &place, ids, None).await.unwrap_or_default();
+        let now = read(work, place, ids, None).await.unwrap_or_default();
         for one in all(&now["records"]) {
             before.insert(text(&one["id"]).to_owned(), one.clone());
         }
     }
-    let also = also(work, &place, &mut names, &saved).await;
+    let also = also(work, place, &mut names, &saved).await;
     let change = &saved["mark"];
     let saved = all(&saved["records"]).iter().map(|one| {
         let (id, kind) = (&one["id"], text(&one["kind"]));
         let before = before.get(text(id)).unwrap_or(&Value::Null);
-        json!({
+        let mut said = json!({
             "kind": kind, "id": id, "version": one["version"],
             "name": name_after(before, &one["replaced"]),
             "replaced": replaced(&names, kind, &one["replaced"]),
-        })
+        });
+        if one["stood"].is_object() {
+            said["stood"] = one["stood"].clone();
+        }
+        said
     });
     let saved: Vec<_> = saved.collect();
     let labels = labels(&names, saved.iter().map(|one| &one["kind"]), &also);
@@ -311,7 +330,7 @@ async fn meant(work: &mut Work<'_>, place: &Place, given: &[Value]) -> Result<Ve
     let mut seen = HashSet::new();
     let mut meant = Vec::new();
     for (at, one) in given.iter().enumerate() {
-        let id = find::found(work, place, text(&one["id"])).await;
+        let id = find::found(work, place, KINDS, text(&one["id"])).await;
         let (id, _) = id.map_err(|outcome| about(outcome, at, given))?;
         if !seen.insert(id.clone()) {
             return Err(about(twice().into(), at, given));

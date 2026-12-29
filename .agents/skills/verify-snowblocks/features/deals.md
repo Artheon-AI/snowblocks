@@ -22,7 +22,14 @@ What the team hopes to sell, to which company or contact, and how far it is. Peo
 
 ## How to get to it
 
-In a terminal or through an agent, with the [commands and tools](contacts.md#commands-and-tools) of every record. In the app from **Recent changes** and the **Trash** of the CRM. The address of one ends in `?page=record-deal-<ID>`.
+In a terminal or through an agent, with the [commands and tools](contacts.md#commands-and-tools) of every record and the two below. In the app from **Recent changes** and the **Trash** of the CRM. The address of one ends in `?page=record-deal-<ID>`.
+
+## Commands and tools
+
+| Command | Tool |
+| --- | --- |
+| `pipeline show` | `pipeline_show` |
+| `pipeline move` | `pipeline_move` |
 
 ## Driving it
 
@@ -126,7 +133,43 @@ The undo puts Trial end back into Proposal. Marlund stays a customer, with `beca
 
 ### The pipeline in one answer
 
-Nothing here yet.
+```sh
+just snowblocks record add deal name="Row one" new_company=Vestby value=4000 -w Tidewell --as felix
+just snowblocks record add deal name="Row two" company=Vestby value=2500 -w Tidewell --as felix
+just snowblocks record add deal name="Row three" company=Vestby value=900 stage=Meeting -w Tidewell --as felix
+just snowblocks pipeline show --search vestby -w Tidewell --as mia
+just snowblocks record list deal --search vestby --where "stage is New" -w Tidewell --as mia
+just snowblocks pipeline move "Row one" --below "Row two" -w Tidewell --as felix
+MOVE=$(just snowblocks pipeline move "Row one" --to Meeting --below "Row three" -w Tidewell --as felix | jq -r .change)
+just snowblocks record undo "$MOVE" -w Tidewell --as nora
+just snowblocks pipeline show --search vestby -w Tidewell --as mia
+```
+
+`count` and `sums` of New are those of the list: 2 deals, 6500, and 650 expected. A drop within a column has no `change`, because it is in no history, and `stood` says beside which deal it was. After the undo Row one stands below Row two again.
+
+```sh
+just snowblocks pipeline move "Row one" --above "Row three" -w Tidewell --as felix
+just snowblocks pipeline move "Row one" --to Lost -w Tidewell --as felix
+just snowblocks pipeline move "Row one" --to Won --below "Row two" -w Tidewell --as felix
+just snowblocks pipeline move "Row oen" --to Meeting -w Tidewell --as felix
+just snowblocks pipeline move "Row one" --to Offer -w Tidewell --as felix
+just snowblocks pipeline move "Row one" --to Meeting -w Tidewell --as mia
+just snowblocks pipeline move "Row one" --to Lost --lost-because Price -w Tidewell --as felix
+```
+
+The first one puts Row one on top of its own column, and `note` says that the other deal is not in this stage. The next five are refused: with the reasons there are, because nobody gives a place in Won and Lost, with the closest names, with the stages, and because Mia is a Viewer. After the last one Lost says 1 because of Price.
+
+A page asks for more than a command shows: the first 20 cards of each stage, and then the IDs of all, up to 10,000 at once.
+
+```sh
+STAGE=$(just snowblocks api readPipeline -w Tidewell --as mia | jq -r '.stages[0].stage')
+just snowblocks api listPipelineStage --stage "$STAGE" -w Tidewell --as mia
+```
+
+- **Without a hand** a column has paused deals last, then those added today first, then the expected close, then the name. Placed ones come below those that nobody placed.
+- **Won and Lost** have the number and the sum of this month and of the last 91 days, the newest first. `--where "stage is not Won"` leaves both as they are.
+- **Two who drop into one column** at the same moment both count. Of two who move one deal to two stages the second is refused, with who was first.
+- **A name that fits several deals** is answered with the ID and the company of each.
 
 ### Many deals
 

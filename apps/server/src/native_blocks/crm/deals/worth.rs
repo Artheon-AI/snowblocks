@@ -5,7 +5,8 @@ use crate::records::{Description, Elsewhere, Type, Worth};
 
 /// A deal that closed keeps its rate, and the factor leads on to the currency that the workspace has
 /// now. An open one follows the rate that counts today. Nobody can say what one without a rate is
-/// worth. Each list of rates is read once, however many deals there are.
+/// worth. Each list of rates and the chances of the stages are read once, however many
+/// deals there are.
 const ONE: &str = "round(r.total * CASE
     WHEN r.rate IS NOT NULL THEN r.rate * ((SELECT jsonb_object_agg(f.currency, f.factor)
         FROM factors_of($1) f)->>r.rate_to)::numeric
@@ -13,9 +14,9 @@ const ONE: &str = "round(r.total * CASE
         FROM rates_of($1) q)->>r.currency)::numeric END, 2)";
 
 pub(super) const WORTH: Worth = Worth {
-    joins: &["JOIN record_options o ON o.workspace_id = r.workspace_id AND o.id = r.stage"],
     one: ONE,
-    chance: "o.chance",
+    chance: "((SELECT jsonb_object_agg(o.id, o.chance) FROM record_options o
+        WHERE o.workspace_id = $1 AND o.list = 'stage')->>r.stage::text)::numeric",
     valued: "r.currency IS NOT NULL",
 };
 

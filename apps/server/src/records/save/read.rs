@@ -34,14 +34,23 @@ pub(super) fn asked(kinds: Kinds, records: &[SaveRecord], most: usize) -> Option
                 let to = if trash { Move::ToTrash } else { Move::Back };
                 (known_id(record.id.as_ref()?), Given::Change(&[], Some(to)))
             }
+            (None, None, None) if record.place.is_some() => {
+                (known_id(record.id.as_ref()?), Given::Change(&[], None))
+            }
             _ => return None,
         };
+        let kind = find(kinds, &record.kind)?;
+        let fits = kind.board().is_some() && record.add.is_none() && record.trash.is_none();
+        if record.place.is_some() && !fits {
+            return None;
+        }
         id.is_none_or(|id| ids.insert(id)).then_some(Asked {
             at,
-            kind: find(kinds, &record.kind)?,
+            kind,
             named: record.id.clone(),
             id,
             given,
+            place: record.place,
             yields: if record.trash == Some(false) {
                 Yields::Taken
             } else {

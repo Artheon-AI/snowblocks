@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE deal_orders SET deals = $3 WHERE workspace_id = $1 AND stage = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b9fc9313e3afc652835c114f31d2e17d73bdf7a082fdc756927ab436fc355f71"
+}

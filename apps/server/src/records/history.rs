@@ -201,7 +201,7 @@ pub(super) async fn history(
             let until = more.unwrap_or(reading.revision);
             let revisions = sqlx::query_scalar!(
                 "SELECT revision FROM record_changes c WHERE workspace_id = $1 AND revision < $2
-                    AND revision <= $3 AND NOT EXISTS (SELECT FROM record_changes later
+                    AND revision <= $3 AND NOT c.only_arranged AND NOT EXISTS (SELECT FROM record_changes later
                         WHERE later.workspace_id = $1 AND later.run = c.run
                             AND later.revision > c.revision AND later.revision <= $3)
                 ORDER BY revision DESC LIMIT $4",
@@ -240,7 +240,8 @@ async fn about(reading: &mut Reading, text: &str) -> Result<About, Failure> {
     let found = sqlx::query!(
         r#"SELECT EXISTS (SELECT FROM record_changes
                 WHERE workspace_id = $1 AND run = $2) AS "is_run!",
-            (SELECT revision FROM record_changes WHERE workspace_id = $1 AND mark = $2) AS change"#,
+            (SELECT revision FROM record_changes WHERE workspace_id = $1 AND mark = $2
+                AND NOT only_arranged) AS change"#,
         reading.workspace,
         wanted,
     )

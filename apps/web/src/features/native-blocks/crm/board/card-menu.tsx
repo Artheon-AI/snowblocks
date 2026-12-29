@@ -9,6 +9,7 @@ import { OpenItems } from "@/features/records/open-items";
 import type { RecordKind } from "@/lib/place";
 import { cn } from "@/lib/utils";
 import type { Query } from "@/sync/records/types";
+import { ChangeItems } from "./move-menu";
 
 type Of = {
   kind: RecordKind;
@@ -21,7 +22,12 @@ const surface = cn(menuSurface, "w-52 outline-none");
 const toCard = (id: string) => () => document.getElementById(`card-${id}`);
 
 /** What can be done with a card, behind its three dots and under a right press alike. */
-const CardItems = ({ kind, id, from }: Of) => <OpenItems {...{ kind, id, from }} />;
+const CardItems = ({ kind, id, from }: Of) => (
+  <>
+    <OpenItems {...{ kind, id, from }} />
+    <ChangeItems {...{ kind, id }} />
+  </>
+);
 
 const stop = (event: SyntheticEvent) => event.stopPropagation();
 /** The menu is a part of the card for React, and a press in it is none on the card. */

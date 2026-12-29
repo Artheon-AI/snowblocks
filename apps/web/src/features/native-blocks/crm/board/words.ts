@@ -24,3 +24,5 @@ export const nameIn = (column: Column | undefined, record: RecordData) =>
   column?.is.type === "choice"
     ? column.is.options.find(({ id }) => id === column.read(record))?.name
     : undefined;
+/** What stands in it is over, such as a deal that is won. */
+export const isEnd = ({ option }: Lane) => !!option.means;

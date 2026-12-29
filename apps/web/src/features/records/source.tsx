@@ -27,7 +27,7 @@ export type OpeningBeside = Opened & {
   /** Once more on the same record closes it. */
   isToggle?: boolean | undefined;
 };
-type Source = {
+export type Source = {
   records: RecordsOfPage;
   /** Without it nothing on the screen offers to change something. */
   canEdit: boolean;

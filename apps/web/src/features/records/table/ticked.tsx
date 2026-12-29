@@ -9,6 +9,7 @@ import { useCount } from "@/features/records/record-mark";
 import { useSource } from "@/features/records/source";
 import { todayIn } from "@/lib/days";
 import { MOST_AT_ONCE } from "@/sync/records/acts";
+import { cn } from "@/lib/utils";
 import { useColumn } from "@/sync/records/use-records";
 import { FieldList } from "./field-list";
 import type { Ticks } from "./ticks";
@@ -123,16 +124,21 @@ function EditField({ kind, ids, close }: { kind: string; ids: string[]; close: (
   );
 }
 
-/** What can be done with the rows that are ticked. It lies over the foot of the table. */
+/** What can be done with the rows or the cards that are ticked. It lies over the foot of a table. */
 export function Ticked({
   kind,
   ticks,
   count,
   remove,
   clear,
+  label = "Selected rows",
+  isOver = true,
 }: {
   kind: string;
-  ticks: Ticks;
+  ticks: Pick<Ticks, "ids" | "isWaiting" | "isAll" | "all">;
+  label?: string;
+  /** A board has no foot below it. */
+  isOver?: boolean;
   /** How many rows there are. */
   count: number;
   /** Delete these, as one change. */
@@ -146,10 +152,15 @@ export function Ticked({
   // One change has no more records, and nobody deletes only a part of what they ticked.
   const isTooMany = size > MOST_AT_ONCE;
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-(--th-h) z-30 flex justify-start px-3 pb-3 max-sm:justify-center">
+    <div
+      className={cn(
+        "pointer-events-none absolute inset-x-0 z-30 flex justify-start px-3 pb-3 max-sm:justify-center",
+        isOver ? "bottom-(--th-h)" : "bottom-0",
+      )}
+    >
       <div
         role="toolbar"
-        aria-label="Selected rows"
+        aria-label={label}
         className="surface-pop pointer-events-auto flex max-w-full pop-in items-center gap-0.5 rounded-xl p-1 max-sm:flex-wrap max-sm:justify-center max-sm:gap-0"
       >
         <span role="status" className="px-2 font-medium whitespace-nowrap tabular-nums">

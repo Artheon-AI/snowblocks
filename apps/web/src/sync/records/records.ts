@@ -119,8 +119,10 @@ export function createRecords(
       timelines.forEach((timeline) => timeline.forget(id));
       lists.forEach((list) => list.query.trash && list.takeOut([id]));
     }
+    // Somebody looks at it and has seen nothing of it yet.
+    const isMissing = seen.has(id) && !seen.get(id);
     seen.delete(id);
-    told.tell(id);
+    told.tell(id, isMissing);
     if (JSON.stringify(next) === JSON.stringify(needing)) return;
     needing = next;
     told.tell("needing");
@@ -232,7 +234,7 @@ export function createRecords(
       if (!isThere) boards.forEach((board) => board.takeOut(ids));
     },
     changed() {
-      told.tell("acts");
+      told.tell("acts", true);
       count();
     },
   });
@@ -428,6 +430,8 @@ export function createRecords(
       return now;
     },
     watch: told.watch,
+    /** While somebody drags a card, nobody hears that a record changed. */
+    hush: told.hush,
     /** Hear of everything that this person changes. */
     watchMade: (made: () => void) => told.watch("made", made),
     watchNeeding: (changed: () => void) => told.watch("needing", changed),

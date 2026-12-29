@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useSource } from "@/features/records/source";
 import { SearchField } from "@/features/records/table/search";
 import { SortedBy } from "@/features/records/table/sort";
+import { Ticked } from "@/features/records/table/ticked";
 import { useTicks } from "@/features/records/table/ticks";
 import type { Spot } from "@/features/records/way-back";
 import { monthName, todayIn } from "@/lib/days";
@@ -29,12 +30,12 @@ export function BoardPage({
   trash,
   showView,
 }: PageProps & { looking: Looking }) {
-  const { records, canEdit, zone, open, beside } = useSource();
+  const { records, canEdit, zone, open: openPage, beside } = useSource();
   const { kind, view, query, sort, isNarrow, asked, ask, arrange, turned, card, search } = looking;
   const { many, board: by } = recordKinds[kind];
   const { fields } = useFields(records, kind);
-  const { board, stages, failed, isReading } = useBoard(records, query);
-  const lanes = useMemo(() => {
+  const { board, stages, failed: hasFailed, isReading } = useBoard(records, query);
+  const nowLanes = useMemo(() => {
     const field = fields?.find((one) => one.field === by);
     const options = field?.type === "choice" ? field.options : [];
     return stages?.flatMap((stage): Shown[] => {
@@ -46,6 +47,15 @@ export function BoardPage({
         : [];
     });
   }, [stages, fields, by, turned]);
+  // Whatever others do meanwhile, nothing moves under a card that somebody drags.
+  const [release, setRelease] = useState<() => void>();
+  const lanes = useStill(nowLanes, !!release);
+  const failed = useStill(hasFailed, !!release);
+  const holds = (isHeld: boolean) => {
+    if (isHeld) return setRelease(() => records.hush());
+    release?.();
+    setRelease(undefined);
+  };
   const ids = useMemo(() => stages?.flatMap((stage) => stage.ids) ?? [], [stages]);
   const all = stages?.reduce((sum, { count }) => sum + count, 0);
   const going = stages?.reduce((sum, { count, ended }) => (ended ? sum : sum + count), 0);
@@ -53,14 +63,18 @@ export function BoardPage({
   const ticks = useTicks(
     records,
     { ids, count: all, isReading: isReading || looking.isTyping },
-    JSON.stringify([looking.conditions, asked.search]),
+    // A filter or a search only hides what is ticked.
+    "",
     start?.ticked,
   );
-  // One that somebody else took off the board is not ticked any more.
-  const onCards = useEffectEvent(
-    () => ticks.ids.size && all !== undefined && ticks.keep({ ids, count: all }),
-  );
-  useEffect(() => void onCards(), [ids]);
+  /** Those that somebody sees. Nobody changes a card that a filter hides. */
+  const ticked = useMemo(() => {
+    const there = new Set(ids);
+    const seen = [...ticks.ids].filter((id) => there.has(id));
+    return seen.length === ticks.ids.size ? ticks.ids : new Set(seen);
+  }, [ids, ticks.ids]);
+  const open = stages?.filter(({ ended }) => !ended) ?? [];
+  const isAll = open.every((one) => one.isWhole && one.ids.every((id) => ticked.has(id)));
   const needing = useNeeding(records);
   const isEmpty = useIsEmpty(looking, ever);
   const hands = useRef<Hands>(null);
@@ -71,9 +85,10 @@ export function BoardPage({
   const reach = useCallback((stage: string, at: number) => void board.reach(stage, at), [board]);
   const leaveIt = (spot: Spot) =>
     leave({ ...spot, ...(ticks.ids.size && { ticked: [...ticks.ids] }) });
-  async function selectAll(stage: string) {
-    await board.readAll(stage);
-    ticks.add(board.get().stages?.find((one) => one.stage === stage)?.ids ?? []);
+  async function selectAll(of: string[]) {
+    // One after another, because a board asks for one thing at a time.
+    for (const stage of of) await board.readAll(stage);
+    ticks.add(board.get().stages?.flatMap((one) => (of.includes(one.stage) ? one.ids : [])) ?? []);
   }
   if (isEmpty && !needing.length && !asked.search)
     return <Nothing {...{ kind }} add={looking.addOne} />;
@@ -83,8 +98,7 @@ export function BoardPage({
       className="@container/page relative flex min-h-0 min-w-0 flex-1 flex-col"
       onKeyDown={(event) => {
         // First it closes the side view.
-        if (event.key !== "Escape" || event.defaultPrevented || closePeek || !ticks.ids.size)
-          return;
+        if (event.key !== "Escape" || event.defaultPrevented || closePeek || !ticked.size) return;
         event.preventDefault();
         ticks.clear();
       }}
@@ -115,7 +129,7 @@ export function BoardPage({
         needing={needing}
         openerOf={(at) =>
           records.column(at)!.main !== at.column && !records.isMissing(at.id)
-            ? () => open(at.kind as RecordKind, at.id)
+            ? () => openPage(at.kind as RecordKind, at.id)
             : undefined
         }
       />
@@ -150,9 +164,11 @@ export function BoardPage({
             month={monthName(todayIn(zone)).split(" ")[0]!}
             leave={leaveIt}
             hasSide={!isNarrow}
-            ticked={ticks.ids}
+            ticked={ticked}
+            holds={holds}
+            untick={ticks.clear}
             toggle={canEdit ? (id) => ticks.toggle(id) : undefined}
-            open={(id, separate) => open(kind, id, { from: query, separate })}
+            open={(id, separate) => openPage(kind, id, { from: query, separate })}
             beside={(id) => beside(kind, id, { from: query, isToggle: true })}
             follow={closePeek && ((id) => beside(kind, id, { from: query }))}
             turn={(stage) =>
@@ -162,13 +178,44 @@ export function BoardPage({
                   : [...turned, stage],
               })
             }
-            selectAll={canEdit ? (stage) => void selectAll(stage) : undefined}
+            selectAll={canEdit ? (stage) => void selectAll([stage]) : undefined}
             asTable={(lane) => showView(lane.option.means!)}
           />
+          {canEdit && (
+            <Ticked
+              {...{ kind }}
+              isOver={false}
+              label="Selected cards"
+              ticks={{
+                ...{ ids: ticked, isAll, isWaiting: false },
+                all: () => void selectAll(open.map(({ stage }) => stage)),
+              }}
+              count={going ?? 0}
+              remove={(some) => {
+                records.deleteAll(
+                  some.map((id) => ({ kind, id })),
+                  many.toLowerCase(),
+                );
+                ticks.clear();
+                toBoard();
+              }}
+              clear={() => {
+                ticks.clear();
+                toBoard();
+              }}
+            />
+          )}
         </>
       )}
     </div>
   );
+}
+
+/** The same as before for as long as it has to hold still. */
+function useStill<T>(value: T, isStill: boolean) {
+  const [kept, keep] = useState(value);
+  if (!isStill && kept !== value) keep(value);
+  return isStill ? kept : value;
 }
 
 /** Says something over the columns, and what to do about it. */

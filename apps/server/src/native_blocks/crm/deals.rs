@@ -291,7 +291,9 @@ impl Kind for Deals {
             )
             .execute(&mut *db)
             .await?;
-            let closed = records.iter().filter(|one| one.fields.contains_key(&CLOSED));
+            let closed = records
+                .iter()
+                .filter(|one| one.fields.contains_key(&CLOSED));
             let closed: Vec<_> = closed.map(|one| one.id).collect();
             if !closed.is_empty() {
                 endings::keep_rates(db, workspace, Some(&closed)).await?;

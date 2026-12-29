@@ -413,7 +413,8 @@ fn because(all: &Value) -> String {
 /// Who was added by the same save, because one of its records names them.
 fn also(answer: &Value) -> impl Iterator<Item = Row> {
     let also = answer["also"].as_array().into_iter().flatten();
-    also.map(|one| {
+    let added = also.filter(|one| one["replaced"].is_null());
+    added.map(|one| {
         let label = format!("Also added {}", text(&one["name"]));
         Row::new(&label, text(&one["id"]))
     })
@@ -465,7 +466,19 @@ fn added(answer: &Value, here: &Here) -> Text {
             done = done.line(&line).rows(&similar);
         }
     }
+    let done = also_changed(done, answer);
     done.next(&here.command(&next))
+}
+
+/// Whoever changed because of this, such as a company that became a customer.
+fn also_changed(done: Text, answer: &Value) -> Text {
+    let also = answer["also"].as_array().into_iter().flatten();
+    also.fold(done, |done, one| match changes(answer, &one["replaced"]) {
+        rows if rows.is_empty() => done,
+        rows => done
+            .line(&format!("Also changed {}", name(one)))
+            .rows(&rows),
+    })
 }
 
 fn or_nothing(value: &Value, reads: &Value) -> String {
@@ -510,6 +523,7 @@ fn edited(answer: &Value, here: &Here) -> Text {
         all.fold(many, |text, one| text.line(&says(one)).rows(&changes(one)))
     };
     let done = done.rows(&also(answer).collect::<Vec<_>>());
+    let done = also_changed(done, answer);
     done.next(&here.command(&next))
 }
 

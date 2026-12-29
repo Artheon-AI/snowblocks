@@ -225,8 +225,7 @@ async fn take_back(
     let shape = Shape::read(write.db(), kinds, actor.workspace).await?;
     let (read, _) = read(&asked, kinds, &shape, &actor)?;
     let alone = BTreeSet::new();
-    let found =
-        Found::hold(&mut write, actor.workspace, kinds, &shape, &read, &alone).await?;
+    let found = Found::hold(&mut write, actor.workspace, kinds, &shape, &read, &alone).await?;
     let in_force = sqlx::query_scalar!(
         r#"SELECT in_force($1, $2) AND NOT EXISTS (SELECT FROM record_changes
             WHERE workspace_id = $1 AND operation_id = $3) AS "in_force!""#,
@@ -426,7 +425,9 @@ async fn still_so(
     let stay: Vec<_> = stay.collect();
     let mut holds = Vec::new();
     for kind in kinds {
-        let own = read.iter().filter(|one| one.asked.kind.name() == kind.name());
+        let own = read
+            .iter()
+            .filter(|one| one.asked.kind.name() == kind.name());
         let said = own.filter_map(|one| {
             let What::Change(edits, _) = &one.what else {
                 return None;

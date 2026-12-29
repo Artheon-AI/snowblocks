@@ -9,11 +9,15 @@ use super::super::records::{Office, saving};
 use super::super::{Business, Person};
 
 /// The options that a new workspace has in a list, by their name.
-struct Options(Value);
+pub(super) struct Options(Value);
 
 impl Options {
+    pub(super) fn new(options: &Value) -> Self {
+        Self(options.clone())
+    }
+
     /// Those of a field, or of a part of one, such as `contacts.role`.
-    async fn of(office: &Office, field: &str) -> Self {
+    pub(super) async fn of(office: &Office, field: &str) -> Self {
         let asked = json!({ "kind": "deal" });
         let fields = office.ok(&office.business.owner, "records/fields", asked);
         let fields = fields.await["fields"].take();
@@ -24,27 +28,27 @@ impl Options {
         Self(fields.find(|one| one["field"] == field).unwrap()["options"].clone())
     }
 
-    fn id(&self, name: &str) -> &Value {
+    pub(super) fn id(&self, name: &str) -> &Value {
         let mut all = self.0.as_array().unwrap().iter();
         &all.find(|one| one["name"] == name).unwrap()["id"]
     }
 
-    fn name(&self, id: &str) -> String {
+    pub(super) fn name(&self, id: &str) -> String {
         let mut all = self.0.as_array().unwrap().iter();
         let one = all.find(|one| one["id"] == id).unwrap();
         one["name"].as_str().unwrap().to_owned()
     }
 }
 
-fn deal(fields: impl Into<Value>) -> Value {
+pub(super) fn deal(fields: impl Into<Value>) -> Value {
     json!({ "kind": "deal", "add": fields.into() })
 }
 
-fn edit(kind: &str, id: &str, edits: impl Into<Value>) -> Value {
+pub(super) fn edit(kind: &str, id: &str, edits: impl Into<Value>) -> Value {
     json!([{ "kind": kind, "id": id, "edit": edits.into() }])
 }
 
-async fn add(office: &Office, fields: impl Into<Value>) -> String {
+pub(super) async fn add(office: &Office, fields: impl Into<Value>) -> String {
     let saved = office.save(&office.business.owner, json!([deal(fields)]));
     saved.await["records"][0]["id"].as_str().unwrap().to_owned()
 }
@@ -53,24 +57,24 @@ async fn add_about(office: &Office, contact: &str) -> String {
     add(office, json!({ "contacts": [{ "id": contact }] })).await
 }
 
-async fn company(office: &Office, name: &str) -> String {
+pub(super) async fn company(office: &Office, name: &str) -> String {
     let one = json!([{ "kind": "company", "add": { "name": name } }]);
     let saved = office.save(&office.business.owner, one).await;
     saved["records"][0]["id"].as_str().unwrap().to_owned()
 }
 
-async fn trash(office: &Office, kind: &str, id: &str, trash: bool) {
+pub(super) async fn trash(office: &Office, kind: &str, id: &str, trash: bool) {
     let one = json!([{ "kind": kind, "id": id, "trash": trash }]);
     office.save(&office.business.owner, one).await;
 }
 
-async fn erase(office: &Office, id: &str) {
+pub(super) async fn erase(office: &Office, id: &str) {
     let these = json!({ "operation_id": Uuid::new_v4(), "ids": [id] });
     let owner = &office.business.owner;
     office.ok(owner, "records/erase", these).await;
 }
 
-async fn undo(office: &Office, id: &Value) -> Value {
+pub(super) async fn undo(office: &Office, id: &Value) -> Value {
     let asked = json!({ "operation_id": Uuid::new_v4(), "id": id });
     let owner = &office.business.owner;
     office.ok(owner, "records/undo", asked).await
@@ -87,7 +91,7 @@ async fn found(office: &Office, search: &str) -> Vec<Value> {
 
 /// Every stay of this deal: its stage, and whether it counts. They are in the order in which they
 /// began.
-async fn stays(office: &Office, stages: &Options, id: &str) -> Vec<(String, bool)> {
+pub(super) async fn stays(office: &Office, stages: &Options, id: &str) -> Vec<(String, bool)> {
     let id = id.parse::<Uuid>().unwrap();
     let rows = sqlx::query!(
         r#"SELECT s.stage::text AS "stage!", s.counts, c.at IS NOT DISTINCT FROM s.entered_at
@@ -115,7 +119,13 @@ async fn stays(office: &Office, stages: &Options, id: &str) -> Vec<(String, bool
 }
 
 /// Put it into this stage, and give what the save answered.
-async fn moves(office: &Office, who: &Person, stages: &Options, id: &str, to: &str) -> Value {
+pub(super) async fn moves(
+    office: &Office,
+    who: &Person,
+    stages: &Options,
+    id: &str,
+    to: &str,
+) -> Value {
     let now = office.read(who, id).await;
     let to = json!([{ "field": "stage", "saw": now["stage"], "want": stages.id(to) }]);
     office.save(who, edit("deal", id, to)).await
@@ -638,45 +648,6 @@ async fn whoever_moves_a_deal_second_hears_who_moved_it_where() {
         .await;
     assert_eq!(problems[0]["changed"]["agent"], "Helper");
     assert_eq!(problems[0]["changed"]["person"], entry["person"]);
-}
-
-#[tokio::test]
-#[ignore = "needs PostgreSQL: just test-database"]
-async fn nobody_wins_or_loses_a_deal_yet() {
-    let office = Office::open().await;
-    let owner = &office.business.owner;
-    let stages = &Options::of(&office, "stage").await;
-    let berg = company(&office, "Berg").await;
-    let id = &add(&office, json!({ "company": { "id": berg } })).await;
-    for end in ["Won", "Lost"] {
-        let new = deal(json!({ "company": { "id": berg }, "stage": stages.id(end) }));
-        let there = json!([{ "field": "stage", "saw": stages.id("New"), "want": stages.id(end) }]);
-        for asked in [json!([new]), edit("deal", id, there)] {
-            let problems = office.refused(owner, asked).await;
-            assert_eq!(problems.len(), 1);
-            assert_eq!(problems[0]["reason"], "invalid");
-            assert_eq!(problems[0]["field"], "stage");
-            assert_eq!(&problems[0]["want"], stages.id(end));
-        }
-    }
-    // An undo leaves it where it is, too. Only an option that means something else since leads there.
-    let moved = moves(&office, owner, stages, id, "Meeting").await["mark"].clone();
-    for (name, means) in [("Won", None), ("New", Some("won"))] {
-        sqlx::query!(
-            "UPDATE record_options SET most_days = NULL, means = $3
-            WHERE workspace_id = $1 AND list = 'stage' AND name = $2",
-            office.business.workspace,
-            name,
-            means,
-        )
-        .execute(office.db.pool().unwrap())
-        .await
-        .unwrap();
-    }
-    let undone = undo(&office, &moved).await;
-    assert_eq!(undone["stayed"][0]["because"], "invalid", "{undone}");
-    assert_eq!(&office.read(owner, id).await["stage"], stages.id("Meeting"));
-    assert_eq!(stays(&office, stages, id).await.len(), 2);
 }
 
 #[tokio::test]

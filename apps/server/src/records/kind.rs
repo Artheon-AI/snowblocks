@@ -240,10 +240,7 @@ impl<'a> Around<'a> {
     pub(crate) fn meaning(&self, fields: &Fields, field: &Field) -> Option<&'a str> {
         let chosen = id_in(fields.get(field)?)?;
         let mut options = self.options(field).iter();
-        options
-            .find(|one| one.id == chosen)?
-            .means
-            .as_deref()
+        options.find(|one| one.id == chosen)?.means.as_deref()
     }
 
     /// What the record is called that this value leads to, which is empty for one without a name.
@@ -276,10 +273,7 @@ impl<'a> Change<'a> {
         &self,
         field: &'a Field,
     ) -> impl Iterator<Item = (Uuid, Option<&'a Value>, Option<&'a Value>)> {
-        let all = self
-            .records
-            .iter()
-            .filter(|(record, _)| record.version > 1);
+        let all = self.records.iter().filter(|(record, _)| record.version > 1);
         all.map(|(record, replaced)| {
             let now = record.fields.get(field);
             let one = replaced.iter().find(|one| one.field == field.name);

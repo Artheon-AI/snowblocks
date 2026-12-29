@@ -69,6 +69,9 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
             said[part] = names.said(kind, field, &one[part]);
         }
         said["because"] = one["because"].clone();
+        if one["because"] == "holds" {
+            said["why"] = STILL_WON.into();
+        }
         said["has"] = one["has"].clone();
         said
     });
@@ -81,6 +84,9 @@ pub(super) async fn undo(work: &mut Work<'_>) -> Result<Value, Outcome> {
         "stayed_count": undone["stayed_count"], "next": next, "labels": labels,
     }))
 }
+
+/// Why a company stays a customer although a win of it was taken back.
+const STILL_WON: &str = "another deal of this company is won";
 
 /// Move records to the trash, or back.
 pub(super) async fn moved(work: &mut Work<'_>, trash: bool) -> Result<Value, Outcome> {

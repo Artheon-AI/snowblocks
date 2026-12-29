@@ -154,7 +154,11 @@ impl Read<'_> {
     /// end. What goes with a field that stayed is not worth a word of its own.
     pub(super) fn told(&mut self, now: &Fields) {
         let kind = self.asked.kind;
-        let stayed: Vec<_> = self.kept.iter().filter_map(|one| one.field.clone()).collect();
+        let stayed: Vec<_> = self
+            .kept
+            .iter()
+            .filter_map(|one| one.field.clone())
+            .collect();
         let goes = |field: &Field| {
             let mut stayed = stayed.iter();
             stayed.any(|one| kind.goes_with(&one.name).contains(&&*field.name))

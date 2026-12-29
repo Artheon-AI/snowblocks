@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 
 use self::changes::{replaced, without_made};
 use self::condition::Condition;
-use self::names::{Names, all};
+use self::names::{Names, all, offered};
 use crate::action::{Action, Argument, Effect, Group, Kind, Need, Refusal, Run};
 use crate::outcome::{Outcome, Problem};
 use crate::text;
@@ -144,7 +144,9 @@ pub const EDIT: Action = Action {
     name: "edit",
     about: "Changes records and says what it replaced.",
     more: "Always give the version that you read. If someone changed the same field since, \
-           nothing is saved. new_company and new_contact go under set.",
+           nothing is saved. new_company and new_contact go under set. The stage of a deal wins, \
+           loses or opens it again. Lost needs lost_because. A win can make its company a customer, \
+           which also has.",
     arguments: &[Argument::new(
         "records",
         "FIELD=VALUE",
@@ -206,7 +208,7 @@ pub const UNDO: Action = Action {
     name: "undo",
     about: "Takes back a change or a run.",
     more: "Each answer to a change has its ID as change, and {record history} has them all. stayed \
-           is what others changed since. An undo can be undone.",
+           is what others changed since or what still holds. An undo can be undone.",
     arguments: &[
         Argument::text("id", "ID", "Of a change, or of a run with all its changes")
             .needed(Need::Required),
@@ -500,7 +502,7 @@ const NAME_OPERATORS: &[&str] = &["contains", "empty", "filled"];
 
 /// What a link says beside where it leads, without the words of a page.
 fn part(part: &Value) -> Value {
-    let options = all(&part["options"]).iter().map(|one| one["name"].clone());
+    let options = offered(part).map(|one| one["name"].clone());
     let options: Vec<_> = options.collect();
     let mut said =
         json!({ "field": part["field"], "name": part["name"], "operators": part["operators"] });
@@ -533,16 +535,30 @@ fn told(work: &Work<'_>, kind: &str, field: &Value) -> Value {
     }
     let about = match text(&field["type"]) {
         "choice" => {
-            let options = all(&field["options"]).iter().map(|one| one["name"].clone());
-            said["options"] = options.collect();
-            if kind == "contact" && field["field"] == "status" {
-                "That of the main company. Only a contact without one has its own"
-            } else {
-                ""
+            said["options"] = offered(field).map(|one| one["name"].clone()).collect();
+            match (kind, text(&field["field"])) {
+                ("contact", "status") => {
+                    "That of the main company. Only a contact without one has its own"
+                }
+                ("deal", "stage") => {
+                    "Won and Lost close the deal, and any other one opens it again. Null opens a \
+                     closed one where it was"
+                }
+                ("deal", "lost_because") => "Only for a lost deal, which needs one",
+                _ => "",
             }
         }
         _ if field["made"] == true => "",
-        "date" => "Such as 2026-12-27",
+        "date" => match (kind, text(&field["field"])) {
+            ("deal", "paused_until") => {
+                "Tomorrow or later, such as 2027-01-11. Only for an open deal"
+            }
+            ("deal", "try_again_on") => "Such as 2027-03-01. Only for a lost deal",
+            ("deal", "closed") => {
+                "Says itself when a deal is won or lost. An earlier day corrects it"
+            }
+            _ => "Such as 2026-12-27",
+        },
         "money" => {
             "Such as 18k, 600 a month, 1,500 + 600/month for 24 months, or JSON with once, monthly, \
              months and currency. Without months it is for 12"

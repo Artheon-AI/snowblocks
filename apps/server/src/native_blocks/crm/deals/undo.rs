@@ -13,7 +13,10 @@ pub(in crate::native_blocks::crm) async fn still_customers(
     workspace: Uuid,
     undoing: &Undoing<'_>,
 ) -> Result<Vec<Uuid>, Failure> {
-    let said = undoing.said.iter().filter(|(_, field, _)| field.name == "status");
+    let said = undoing
+        .said
+        .iter()
+        .filter(|(_, field, _)| field.name == "status");
     let said = said.filter_map(|(id, _, says)| Some((*id, says.as_str()?.parse::<Uuid>().ok()?)));
     let (companies, statuses): (Vec<_>, Vec<_>) = said.unzip();
     if companies.is_empty() {

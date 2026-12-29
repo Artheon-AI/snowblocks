@@ -22,7 +22,7 @@ use crate::native_blocks::crm::{self, ask_if_due};
 use crate::platform::{Database, secret};
 
 /// A bank that says what a test wants. It counts who asks.
-struct MadeUp {
+pub(super) struct MadeUp {
     address: String,
     says: Arc<Mutex<String>>,
     status: Arc<AtomicU16>,
@@ -30,7 +30,7 @@ struct MadeUp {
 }
 
 impl MadeUp {
-    async fn open() -> Self {
+    pub(super) async fn open() -> Self {
         let this = Self {
             address: String::new(),
             says: Arc::default(),
@@ -60,7 +60,7 @@ impl MadeUp {
         Self { address, ..this }
     }
 
-    fn publishes(&self, day: &str, rates: &[(&str, &str)]) {
+    pub(super) fn publishes(&self, day: &str, rates: &[(&str, &str)]) {
         let rates = rates.iter();
         let rates: Vec<_> = rates
             .map(|(currency, rate)| format!("<Cube currency='{currency}' rate='{rate}'/>"))
@@ -75,11 +75,11 @@ impl MadeUp {
         text.clone_into(&mut self.says.lock().unwrap());
     }
 
-    fn asked(&self) -> u32 {
+    pub(super) fn asked(&self) -> u32 {
         self.asked.load(Ordering::Relaxed)
     }
 
-    fn bank(&self) -> Bank {
+    pub(super) fn bank(&self) -> Bank {
         at(&self.address)
     }
 }
@@ -114,7 +114,7 @@ async fn set(
     office.post(who, "crm/settings/change", wish).await
 }
 
-async fn sets(office: &Office, currency: &str, from: &str, to: &str) {
+pub(super) async fn sets(office: &Office, currency: &str, from: &str, to: &str) {
     let (status, answer) = set(office, &office.business.owner, currency, from, to).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{currency} {to}: {answer}");
 }
@@ -126,7 +126,7 @@ async fn moves(office: &Office, from: &str, to: &str) -> (StatusCode, Value) {
     office.post(&office.business.owner, "settings", wish).await
 }
 
-async fn moved(office: &Office, from: &str, to: &str) {
+pub(super) async fn moved(office: &Office, from: &str, to: &str) {
     let (status, answer) = moves(office, from, to).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{from} to {to}: {answer}");
 }
@@ -137,13 +137,13 @@ fn deal(once: &str, currency: &str) -> Value {
 }
 
 /// Save a deal and give its ID.
-async fn adds(office: &Office, once: &str, currency: &str) -> String {
+pub(super) async fn adds(office: &Office, once: &str, currency: &str) -> String {
     let saved = office.save(&office.business.owner, json!([deal(once, currency)]));
     saved.await["records"][0]["id"].as_str().unwrap().to_owned()
 }
 
 /// What all deals are worth together, and how many have no rate.
-async fn sums(office: &Office) -> (String, i64) {
+pub(super) async fn sums(office: &Office) -> (String, i64) {
     let sums = listed(office).await["sums"].take();
     (
         sums["total"].as_str().unwrap().to_owned(),
@@ -151,14 +151,14 @@ async fn sums(office: &Office) -> (String, i64) {
     )
 }
 
-async fn listed(office: &Office) -> Value {
+pub(super) async fn listed(office: &Office) -> Value {
     let asked = json!({ "kind": "deal", "worth": true });
     office
         .ok(&office.business.owner, "records/list", asked)
         .await
 }
 
-/// Close a deal with this rate, as winning one will do.
+/// Close a deal at this rate.
 async fn close(office: &Office, id: &str, rate: &str, to: &str) {
     sqlx::query!(
         "UPDATE deals SET closed = '2026-11-20', rate = $2::text::numeric, rate_to = $3,
@@ -173,12 +173,12 @@ async fn close(office: &Office, id: &str, rate: &str, to: &str) {
     .unwrap();
 }
 
-async fn asks(db: &Database, bank: &Bank) {
+pub(super) async fn asks(db: &Database, bank: &Bank) {
     ask_if_due(db, bank).await.unwrap();
 }
 
 /// As if the server had asked and got its last answer so long ago.
-async fn wait(db: &Database, asked: &str, answered: &str) {
+pub(super) async fn wait(db: &Database, asked: &str, answered: &str) {
     sqlx::query!(
         "UPDATE installation SET rates_asked_at = clock_timestamp() - $1::text::interval,
             rates_answered_at = CASE WHEN rates_answered_at IS NOT NULL
@@ -191,7 +191,7 @@ async fn wait(db: &Database, asked: &str, answered: &str) {
     .unwrap();
 }
 
-async fn day(db: &Database, ago: i32) -> String {
+pub(super) async fn day(db: &Database, ago: i32) -> String {
     sqlx::query_scalar!(
         r#"SELECT day((now() AT TIME ZONE 'Europe/Berlin')::date - $1::integer) AS "day!""#,
         ago

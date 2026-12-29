@@ -11,7 +11,7 @@ use super::deals::still_customers;
 use super::{ADDED_BY, ADDED_WITH, CREATED, LOCATION, OWNER, SOURCE, STATUS, place};
 use crate::records::{
     All, Around, Description, Elsewhere, Field, Fields, Kind, LONGEST_NAME, Loaded, Pending, Row,
-    Says, Table, Type, name_of_domain, named, said, Undoing,
+    Says, Table, Type, Undoing, name_of_domain, named, said,
 };
 
 const NAME: Field = Field::once("name");

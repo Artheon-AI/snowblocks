@@ -93,9 +93,14 @@ fn wishes(kinds: Kinds, shape: &Shape, read: &[Read<'_>]) -> Vec<(&'static dyn K
     };
     let all = kinds.iter().map(|kind| {
         let around = Around::alone(shape.of(*kind));
-        let own = read.iter().filter(|one| one.asked.kind.name() == kind.name());
+        let own = read
+            .iter()
+            .filter(|one| one.asked.kind.name() == kind.name());
         let own = own.filter_map(wish);
-        (*kind, own.filter(|one| kind.leads_on(&around, one)).collect())
+        (
+            *kind,
+            own.filter(|one| kind.leads_on(&around, one)).collect(),
+        )
     });
     all.filter(|(_, wishes): &(_, Vec<_>)| !wishes.is_empty())
         .collect()

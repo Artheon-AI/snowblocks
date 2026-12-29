@@ -89,7 +89,7 @@ pub(super) fn read<'a>(
                 // What only the save says is in the history too, and an undo puts it back.
                 let made = one.yields == Yields::Everything;
                 What::Change(edited(fields, edits, made, &mut wrong), moves)
-            },
+            }
         };
         if one.yields.to(Reason::Invalid) {
             // Such as the option of a list that a team removed.
@@ -192,9 +192,7 @@ pub(super) fn start<'a>(
                 first.map(|one| one.id.to_string().into())
             }
             (Start::Means(wanted), Type::Choice { options, .. }) => {
-                let means = |one: &&Choice| {
-                    one.means.as_deref() == Some(wanted) && !one.removed
-                };
+                let means = |one: &&Choice| one.means.as_deref() == Some(wanted) && !one.removed;
                 let option = options.iter().find(means);
                 option.map(|one| one.id.to_string().into())
             }

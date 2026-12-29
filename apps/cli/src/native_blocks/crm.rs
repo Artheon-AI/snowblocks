@@ -16,7 +16,7 @@ pub(crate) const GROUP: Group = Group {
         Entry::of(&shared::SHOW, "", &[], shown),
         Entry::of(
             &shared::EDIT,
-            "Examples:\n  NAME crm edit --create-companies off\n  NAME crm edit --currency GBP \
+            "Examples:\n  NAME crm edit --create-companies off\n  NAME crm edit --won-makes-customer off\n  NAME crm edit --currency GBP \
              --rate daily\n  NAME crm edit --currency GBP --rate 1.2",
             &[],
             edited,
@@ -49,19 +49,27 @@ fn worth(one: &Value, crm: &Value) -> String {
     }
 }
 
+fn switches(crm: &Value) -> [Row; 2] {
+    [
+        Row::new(
+            "Create the company of a new contact",
+            text(&crm["create_companies"]),
+        ),
+        Row::new(
+            "Make the company of a won deal a customer",
+            text(&crm["won_makes_customer"]),
+        ),
+    ]
+}
+
 fn shown(answer: &Value, here: &Here) -> Text {
     let crm = &answer["crm"];
     let name = text(&answer["workspace"]["name"]);
     let worths: Vec<_> = others(answer)
         .map(|one| (text(&one["currency"]), worth(one, crm)))
         .collect();
-    let mut rows = vec![
-        Row::new(
-            "Create the company of a new contact",
-            text(&crm["create_companies"]),
-        ),
-        Row::new("Workspace currency", text(&crm["currency"])),
-    ];
+    let mut rows = Vec::from(switches(crm));
+    rows.push(Row::new("Workspace currency", text(&crm["currency"])));
     rows.extend(worths.iter().map(|(code, worth)| Row::new(code, worth)));
     Text::title(&format!("CRM in {name}"), "")
         .rows(&rows)
@@ -78,12 +86,16 @@ fn edited(answer: &Value, here: &Here) -> Text {
             }
             None => format!("{name} has no {code} any more"),
         },
-        None => match text(&answer["crm"]["create_companies"]) {
-            "on" => format!("A new contact in {name} creates its company now"),
-            _ => format!("A new contact in {name} creates no company now"),
-        },
+        None => format!("Changed the CRM in {name}"),
     };
-    Text::done(&does).next(&here.command("crm show"))
+    let crm = &answer["crm"];
+    let rows = match answer["changed"].as_str() {
+        Some(_) => Vec::new(),
+        None => switches(crm).into(),
+    };
+    Text::done(&does)
+        .rows(&rows)
+        .next(&here.command("crm show"))
 }
 
 #[cfg(test)]

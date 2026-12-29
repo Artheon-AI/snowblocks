@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\" FROM deals d\n            JOIN record_options o ON o.workspace_id = d.workspace_id AND o.id = d.stage\n            WHERE d.workspace_id = $1 AND NOT CASE\n                WHEN o.means = 'won' THEN d.closed IS NOT NULL AND d.paused_until IS NULL AND\n                    num_nonnulls(d.lost_in, d.lost_because, d.lost_note, d.try_again_on) = 0\n                WHEN o.means = 'lost' THEN d.closed IS NOT NULL AND d.lost_because IS NOT NULL\n                    AND d.paused_until IS NULL\n                ELSE d.closed IS NULL END",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4f985581d993ec7a854787fe1ee9ad5a419286806c5cb605d8932be115c4abfa"
+}

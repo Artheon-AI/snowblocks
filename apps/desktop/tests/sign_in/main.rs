@@ -831,7 +831,7 @@ async fn only_the_chosen_instance_and_its_own_browser_address_are_used() {
 /// The paths that a page cannot ask the native side for. The description of the API names every
 /// operation, so a new one is noticed.
 async fn kept_from_the_page(desk: &Desk) -> Vec<String> {
-    let described = include_str!("../../../packages/api-client/openapi.json");
+    let described = include_str!("../../../../packages/api-client/openapi.json");
     let described: Value = serde_json::from_str(described).expect("JSON");
     let mut kept = Vec::new();
     for (path, operations) in described["paths"].as_object().expect("paths") {

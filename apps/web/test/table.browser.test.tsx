@@ -7,6 +7,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
 import { kinds, recordKinds } from "@/features/native-blocks/crm/kinds";
+import { Messages } from "@/features/records/messages";
 import { useRowsHeld } from "@/features/records/table/use-rows-held";
 import {
   RecordsProvider,
@@ -238,6 +239,7 @@ async function open({
         beside={(_, one, how) => void opened.push([one, how, "beside"])}
       >
         <Toast.Provider>
+          <Messages />
           <div className="flex h-96 w-200 flex-col">
             <Held
               kind="contact"

@@ -310,11 +310,18 @@ function Outcome({ act }: { act: Act }) {
 }
 
 /** What several records say now. Of the owner it says that they have one. */
-function SetTo({ what }: { what: Extract<Act["what"], { did: "set" }> }) {
+function SetTo({
+  what,
+  isInside = false,
+}: {
+  what: Extract<Act["what"], { did: "set" }>;
+  /** Something stands before it in the sentence. */
+  isInside?: boolean;
+}) {
   const { records } = useSource();
   const all = useCount(what.kind)(what.ids.length);
   const { is, label } = records.column(what)!;
-  if (is.type !== "person") return `${label} changed for ${all}`;
+  if (is.type !== "person") return `${isInside ? small(label) : label} changed for ${all}`;
   return what.want ? `${all} assigned` : `${all} without an owner`;
 }
 /** Why nothing was changed in any of several records. */
@@ -379,7 +386,7 @@ function Words({ act }: { act: Act }) {
     return (
       <>
         {!isAgain && "Undone: "}
-        <SetTo what={act.what} />
+        <SetTo what={act.what} isInside={!isAgain} />
         {isAgain && " again"}
         {undone.stayed_count > 0 && `, but ${howMany(undone)}.`}
       </>

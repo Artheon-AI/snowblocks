@@ -10,6 +10,7 @@ import {
   activeTab,
   arrive,
   closePeek,
+  lastOf,
   move,
   newTab,
   positionOf,
@@ -179,8 +180,7 @@ export function useNavigation(
   }
   /** `page` leads to the tab of a page that they had open last here. */
   function go(page: Place, separate = false) {
-    const steps = [tab, ...tab.back, ...tab.forward];
-    const to = steps.find(({ place }) => pageOf(place) === page)?.place ?? page;
+    const to = lastOf(tab, page);
     const added = separate && newTab(to);
     const next = added
       ? { tabs: [...layout.tabs, added], active: added.id }

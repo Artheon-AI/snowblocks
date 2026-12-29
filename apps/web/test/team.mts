@@ -637,8 +637,12 @@ export async function browserTeam(database: Postgres, browser: Browser) {
   const invitations = dev.page.getByRole("heading", { name: "Invitations" });
   await invitations.waitFor({ state: "detached", timeout: 2000 });
   await dev.row("alex").waitFor();
-  assert.equal(await dev.page.getByRole("combobox").count(), 0);
-  assert.equal(await dev.page.getByRole("button", { name: control }).count(), 0);
+  // What Dev may do with the members comes with another answer than their role.
+  for (const those of [
+    dev.page.getByRole("combobox"),
+    dev.page.getByRole("button", { name: control }),
+  ])
+    await those.first().waitFor({ state: "detached" });
   for (const person of [alex, cam, dev]) await person.context.close();
   await running.stop();
 }

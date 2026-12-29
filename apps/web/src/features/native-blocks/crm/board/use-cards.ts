@@ -42,6 +42,8 @@ export function useCards(
   const [top, setTop] = useState(start);
   /** The same without waiting until it is drawn. */
   const now = useRef(start);
+  /** Where the column was when somebody last looked. */
+  const looked = useRef<number>(undefined);
   const [high, setHigh] = useState(() => window.innerHeight);
   /** The one with the keyboard stays, wherever they scroll. */
   const [held, hold] = useState<string>();
@@ -76,6 +78,7 @@ export function useCards(
       if (id !== undefined) next = { id, row: place, offset: at.scrollTop - begins };
     }
     now.current = next;
+    looked.current = at.scrollTop;
     setTop(next);
     note(next);
   }, [box, ids, tops, note]);
@@ -98,11 +101,16 @@ export function useCards(
     const card = at.querySelector(`[data-id="${CSS.escape(id)}"]`);
     if (!card) return;
     const begins = card.getBoundingClientRect().top - at.getBoundingClientRect().top + at.scrollTop;
-    const wanted = begins + (now.current.offset ?? 0);
+    // They can have scrolled since then, which the browser says a moment later. A column that got
+    // shorter ends sooner, and that is nobody's scrolling.
+    const by = at.scrollTop - (looked.current ?? at.scrollTop);
+    const isCut = by < 0 && at.scrollTop >= at.scrollHeight - at.clientHeight - 1;
+    const wanted = begins + (now.current.offset ?? 0) + (isCut ? 0 : by);
     if (Math.abs(at.scrollTop - wanted) >= 1) at.scrollTo({ top: wanted });
+    looked.current = at.scrollTop - (isCut ? 0 : by);
   });
 
-  const behind = Math.max(0, count - ids.length) * (usual() + GAP);
+  const behind = Math.max(0, count - ids.length) * (usual + GAP);
   return {
     drawn: drawn.map((one) => ({
       ...one,
@@ -113,11 +121,11 @@ export function useCards(
     above: first > 0 ? tops[first]! - tops[0]! - GAP : 0,
     below: tops.at(-1)! - tops[end]! + behind - GAP,
     observe: heights.observe,
-    usual: usual(),
+    usual,
     /** Those that are drawn, and some more on both sides. */
     near: ids.slice(Math.max(0, first - AHEAD), end + AHEAD),
     /** The last one that somebody can see. */
-    last: end + (end >= ids.length ? Math.ceil(high / usual()) : 0),
+    last: end + (end >= ids.length ? Math.ceil(high / usual) : 0),
     hold,
     /** Bring this one into sight, and draw it for that. */
     reveal(id: string) {

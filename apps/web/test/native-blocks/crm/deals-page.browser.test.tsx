@@ -1,186 +1,8 @@
-import { useState } from "react";
 import { expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { render } from "vitest-browser-react";
 
-import { CrmPage } from "@/features/native-blocks/crm/crm-page";
-import { kinds } from "@/features/native-blocks/crm/kinds";
-import type { TableLayout } from "@/features/records/table/layout";
-import { createViews } from "@/features/records/table/views";
-import {
-  activeTab,
-  lastOf,
-  move,
-  newTab,
-  updateTab,
-  visit,
-  type Tabs,
-} from "@/features/tabs/model";
-import type { Navigation } from "@/features/tabs/use-navigation";
-import type { Place } from "@/lib/place";
-import { createRecords } from "@/sync/records/records";
-import type { Field, Query } from "@/sync/records/types";
-import "@/styles/globals.css";
-import { InCrm } from "./in-crm";
+import { all, open } from "./deals-around";
 
-const about = (field: string, name: string, more: Partial<Field> = {}) => ({
-  ...{ field, name, needed: false, made: false, operators: [] },
-  ...more,
-});
-const option = (id: string, name: string, more: object = {}) => ({
-  ...{ id, name, colour: "blue" as const },
-  ...more,
-});
-const fields: Field[] = [
-  {
-    ...{ ...about("name", "Name"), type: "text", longest: 200, lines: false, needed: true },
-    operators: ["contains"],
-  },
-  {
-    ...{ ...about("stage", "Stage"), type: "choice", needed: true, operators: ["is", "is_not"] },
-    options: [
-      option("new", "New", { most_days: 7 }),
-      option("won", "Signed", { means: "won" }),
-      option("lost", "Lost", { means: "lost" }),
-    ],
-  },
-  { ...about("value", "Value"), type: "money", currencies: ["EUR", "GBP"] },
-  { ...about("expected_close", "Expected close"), type: "date" },
-  { ...about("owner", "Owner"), type: "person" },
-  { ...about("company", "Company"), type: "link", kind: "company" },
-  {
-    ...{ ...about("type", "Type"), type: "choice", operators: ["is", "is_not"] },
-    options: [option("fresh", "New business"), option("again", "Extension", { means: "renewal" })],
-  },
-  { ...about("days_in_stage", "Days in stage", { made: true }), type: "days" },
-  { ...about("lost_because", "Lost because"), type: "choice", options: [option("price", "Price")] },
-  {
-    ...{ ...about("lost_in", "Lost in", { made: true }), type: "choice" },
-    options: [option("new", "New")],
-  },
-  { ...about("try_again_on", "Try again on"), type: "date" },
-  { ...about("closed", "Closed"), type: "date" },
-];
-const ago = (days: number) => new Date(Date.now() - days * 24 * 3600_000).toISOString();
-const id = (at: number) => `0000000${String(at)}-0000-4000-8000-000000000000`;
-const pounds = { currency: "GBP", once: "1200", monthly: "450", months: 12 };
-const all = [
-  {
-    ...{ name: "Holm, pilot", stage: "new", type: "fresh", expected_close: "2020-01-15" },
-    ...{ value: pounds, days_in_stage: { since: ago(9) } },
-  },
-  {
-    ...{ name: "Lind, second year", stage: "new", type: "again", expected_close: "2090-03-01" },
-    ...{ value: { currency: "EUR", once: "900" }, days_in_stage: { since: ago(2) } },
-  },
-  {
-    ...{ name: "Berg, starter", stage: "won", type: "fresh", closed: "2026-01-02" },
-    ...{ value: { currency: "EUR", once: "100" }, days_in_stage: { since: ago(400) } },
-  },
-  {
-    ...{ name: "Vik, drivers", stage: "lost", type: "fresh", closed: "2026-01-03" },
-    ...{ lost_because: "price", lost_in: "new", expected_close: "2020-01-15" },
-  },
-].map((deal, at) => ({ ...deal, kind: "deal", id: id(at), version: 1 }));
-
-/** Whether a deal fits, by the few ways in which these tests ask. */
-function fits(deal: object, { field, is, value }: NonNullable<Query["where"]>[number]) {
-  const has = String((deal as Record<string, unknown>)[field]);
-  if (is === "contains") return has.toLowerCase().includes(String(value).toLowerCase());
-  return [value].flat().includes(has) === (is === "is");
-}
-
-/** The page of the deals in one tab, which goes its way as in the app. */
-async function open({ place = "crm-deals" as Place, canEdit = true, deals = all } = {}) {
-  const point = { revision: 1, mark: "one" };
-  const nobody = { linked: [], people: [] };
-  const nothing = () => Promise.resolve(undefined);
-  /** The last list with an order of its own, which is that of the table. */
-  let query: Query | undefined;
-  const records = createRecords(
-    kinds,
-    {
-      ...{
-        ids: nothing,
-        hits: nothing,
-        board: nothing,
-        column: nothing,
-        undo: nothing,
-        erase: nothing,
-        similar: nothing,
-      },
-      ...{ add: nothing, save: nothing, move: nothing },
-      list(asked) {
-        if (asked.sort) query = asked;
-        const found = deals.filter(
-          (deal) =>
-            asked.kind === "deal" &&
-            (asked.where ?? []).every((one) => fits(deal, one)) &&
-            (!asked.any || asked.any.some((one) => fits(deal, one))),
-        );
-        return Promise.resolve({
-          ...{ ...point, ...nobody, depends_on: ["deal"], next: null },
-          ...{ count: found.length, records: found, worth: { [id(0)]: "7590" } },
-          sums: {
-            currency: "EUR",
-            total: `${String(found.length)}000.4`,
-            expected: "0",
-            without_rate: 0,
-          },
-        });
-      },
-      read: (ids) =>
-        Promise.resolve({
-          ...{ ...point, ...nobody, worth: { [id(0)]: "7590" } },
-          records: deals.filter((deal) => ids.includes(deal.id)),
-        }),
-      history: () => Promise.resolve({ entries: [], ...nobody }),
-      fields: () => Promise.resolve(fields),
-    },
-    { restored: () => {}, unsaved: () => {} },
-  );
-  await Promise.all(["deal", "company", "contact"].map(records.learn));
-  const views = createViews();
-  const start = newTab(place);
-  const now: { place?: Place; tables?: Record<string, TableLayout> } = {};
-  function Page() {
-    const [layout, show] = useState<Tabs>({ tabs: [start], active: start.id });
-    const [tables, setTables] = useState<Record<string, TableLayout>>({});
-    const [headEnd, setHeadEnd] = useState<HTMLElement | null>(null);
-    const [side, setSide] = useState<HTMLElement | null>(null);
-    const tab = activeTab(layout);
-    Object.assign(now, { place: tab.place, tables });
-    const to = (next: Tabs) => {
-      show(next);
-      return activeTab(next);
-    };
-    const nav = {
-      ...{ ...layout, tab, tables },
-      arrange: (key: string, change: TableLayout) =>
-        setTables((all) => ({ ...all, [key]: { ...all[key], ...change } })),
-      go: (page: Place) => to(visit(layout, { place: lastOf(tab, page), isOpened: true })),
-      beside: (peek: Place, over = tab.place) => to(visit(layout, { place: over, peek })),
-      closePeek: () => void to(visit(layout, { place: tab.place })),
-      leave: () => void to(updateTab(layout, move(tab, "back", 1))),
-    } as unknown as Navigation;
-    const shown = { nav, records, views, headEnd, side, covered: false, trash: () => {} };
-    return (
-      <InCrm {...{ records, nav, views, canEdit }}>
-        <header ref={setHeadEnd} />
-        <button onClick={() => nav.go("crm-deals")}>Deals</button>
-        <div className="flex h-150 w-300">
-          <div className="flex min-w-0 flex-1 flex-col">
-            <CrmPage {...shown} />
-          </div>
-          <div ref={setSide} className="contents" />
-        </div>
-      </InCrm>
-    );
-  }
-  await page.viewport(1300, 700);
-  await render(<Page />);
-  return { now, asked: () => query };
-}
 const grid = page.getByRole("grid");
 const tab = (name: string) =>
   page.getByRole("navigation", { name: "Views" }).getByRole("button", { name });
@@ -198,7 +20,7 @@ const says = (...lines: string[]) =>
     .toEqual(lines);
 
 it("shows the deals of each tab with its own columns, order and sum", async () => {
-  const p = await open();
+  const p = await open({ place: "crm-deals-open" });
   await says(
     "Deal | Stage | Value | Expected close | Owner | Days in stage | Type",
     "Holm, pilot | New | £6,600 | 15 Jan 2020 | 9 | New business",
@@ -230,7 +52,7 @@ it("shows the deals of each tab with its own columns, order and sum", async () =
 });
 
 it("marks what is late and what takes too long, only while a deal is open", async () => {
-  await open();
+  await open({ place: "crm-deals-open" });
   const hint = "Longer than the 7 days meant for this stage";
   const days = grid.getByRole("row").getByText(/^\d$/);
   await expect.element(days.nth(0)).toHaveAttribute("title", hint);
@@ -247,7 +69,7 @@ it("marks what is late and what takes too long, only while a deal is open", asyn
 });
 
 it("keeps what the view asks for, whatever somebody adds to it", async () => {
-  const p = await open();
+  const p = await open({ place: "crm-deals-open" });
   for (const name of ["pilot", "starter"]) {
     await page.getByRole("button", { name: "Filter", exact: true }).click();
     await userEvent.keyboard(name);
@@ -300,7 +122,7 @@ it("leads back to the tab in which somebody was, and keeps how they arranged eac
 });
 
 it("says which view the deal beside it is in, and keeps it open in the next tab", async () => {
-  const p = await open();
+  const p = await open({ place: "crm-deals-open" });
   await grid.getByRole("button", { name: "Holm, pilot", exact: true }).hover();
   await grid.getByRole("button", { name: "Open Holm, pilot beside" }).click();
   await expect.element(page.getByText("1 of 2 in Open deals")).toBeVisible();
@@ -312,7 +134,7 @@ it("says which view the deal beside it is in, and keeps it open in the next tab"
 });
 
 it("says what a deal is while there are none, and offers nothing that does not work", async () => {
-  await open({ deals: [] });
+  await open({ deals: [], place: "crm-deals-open" });
   await expect.element(page.getByRole("heading", { name: "No deals yet" })).toBeVisible();
   await expect.element(tab("Won")).toBeVisible();
   expect(page.getByRole("button", { name: /^New|Remove the filters/ }).query()).toBeNull();
@@ -324,11 +146,11 @@ it("only says that nothing fits where the other tabs have some", async () => {
 });
 
 it("lists all tabs in a menu where they do not fit beside each other", async () => {
-  const p = await open();
-  expect(page.getByRole("button", { name: "All 4 views" }).query()).toBeNull();
+  const p = await open({ place: "crm-deals-open" });
+  expect(page.getByRole("button", { name: "All 5 views" }).query()).toBeNull();
   await page.viewport(1300, 700);
   document.querySelector<HTMLElement>("nav[aria-label=Views]")!.style.maxWidth = "150px";
-  await page.getByRole("button", { name: "All 4 views" }).click();
+  await page.getByRole("button", { name: "All 5 views" }).click();
   await page.getByRole("menuitem", { name: "Lost" }).click();
   await expect.poll(() => p.now.place).toBe("crm-deals-lost");
   // The one that is open comes into sight.

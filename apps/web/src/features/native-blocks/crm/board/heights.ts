@@ -15,7 +15,12 @@ export function createHeights() {
   /** Those whose record was there, so they say how high cards are here. */
   const read = new Map<string, number>();
   let usual = guess;
-  let now = { of: (id: string) => known.get(id) ?? usual, usual: () => usual };
+  /** Each answer is a new one, so whoever has it knows that a height is another. */
+  const answer = () => {
+    const [heights, other] = [known, usual];
+    return { of: (id: string) => heights.get(id) ?? other, usual: other };
+  };
+  let now = answer();
   let changed = () => {};
   const watch = new ResizeObserver((entries) => {
     let isOther = false;
@@ -33,7 +38,7 @@ export function createHeights() {
       usual = Math.round([...read.values()].reduce((all, one) => all + one) / read.size);
     }
     if (!isOther) return;
-    now = { ...now };
+    now = answer();
     changed();
   });
   return {

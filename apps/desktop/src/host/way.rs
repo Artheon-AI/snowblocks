@@ -1,0 +1,103 @@
+//! What a page may ask the native side for, and how that goes out.
+
+use reqwest::Method;
+use serde_json::Value;
+
+use super::is_uuid;
+
+/// How an operation goes out.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Way {
+    /// With the session of this device, and only with one.
+    SignedIn,
+    /// Without a session, whether or not there is one.
+    Stranger,
+    /// Without one too, and the answer holds a new session. It stays on this side.
+    Entering,
+}
+
+/// The operations the webview may ask for, spelled exactly one way. Everything
+/// else is refused, above all what would let another client in. A new
+/// operation is added here on purpose.
+pub(super) fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way> {
+    let segments: Vec<_> = path.strip_prefix("/api/")?.split('/').collect();
+    if *method == Method::GET {
+        return matches!(segments[..], ["health" | "readiness"]).then_some(Way::SignedIn);
+    }
+    match segments[..] {
+        ["claim" | "sign-in"] | ["invitations", "join"] => return Some(Way::Entering),
+        ["password", "link" | "reset"] => return Some(Way::Stranger),
+        // Whoever has no session yet looks at an invitation as nobody.
+        ["invitations", "preview"] => {
+            let said: Option<Value> = body.and_then(|body| serde_json::from_str(body).ok());
+            let nobody = said.is_some_and(|said| said["actor"].is_null());
+            return Some(if nobody { Way::Stranger } else { Way::SignedIn });
+        }
+        _ => {}
+    }
+    let known = match segments[..] {
+        // Of an account only the name and the photo can change here. Its email address and password
+        // take a browser.
+        // The address can only be read too, because a browser finds out what others reach at it.
+        // An agent is only allowed in a browser, and disconnected anywhere.
+        ["sessions" | "workspaces" | "account" | "address" | "agents" | "version"]
+        | ["sessions", "revoke"]
+        | ["agents", "disconnect"]
+        | ["account", "name" | "photo"]
+        | ["account", "photo", "remove"]
+        | ["workspaces", "create"]
+        | ["invitations", "accept"]
+        | ["version", "check" | "daily" | "update" | "dismiss"] => true,
+        [
+            "workspaces",
+            id,
+            "open" | "rename" | "picture" | "blocks" | "layout" | "members" | "invitations"
+            | "transfer" | "leave" | "delete" | "settings",
+        ]
+        | [
+            "workspaces",
+            id,
+            "blocks",
+            "changes" | "add" | "edit" | "share" | "remove",
+        ]
+        | [
+            "workspaces",
+            id,
+            "records",
+            "list" | "ids" | "hits" | "read" | "save" | "history" | "fields" | "similar" | "undo"
+            | "erase",
+        ]
+        | ["workspaces", id, "members", "role" | "remove"]
+        | ["workspaces", id, "crm", "settings"]
+        | ["workspaces", id, "crm", "settings", "change"]
+        | ["workspaces", id, "picture", "remove"]
+        | ["pictures", id]
+        | [
+            "workspaces",
+            id,
+            "invitations",
+            "create" | "replace" | "revoke",
+        ] => is_uuid(id),
+        _ => false,
+    };
+    known.then_some(Way::SignedIn)
+}
+
+/// Erasing records and deleting a workspace. Giving up on one early would undo it.
+pub(super) fn removes_much(path: &str) -> bool {
+    let within = path.strip_prefix("/api/workspaces/");
+    let what = within.and_then(|within| within.split_once('/'));
+    what.is_some_and(|(_, what)| ["records/erase", "delete"].contains(&what))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_what_removes_much_takes_long() {
+        assert!(removes_much("/api/workspaces/w1/records/erase"));
+        assert!(removes_much("/api/workspaces/w1/delete"));
+        assert!(!removes_much("/api/workspaces/w1/records/save"));
+    }
+}

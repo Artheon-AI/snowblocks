@@ -203,7 +203,7 @@ They do what the [tables of contacts](contacts.md) do, with the same keys. What 
 To prove a number, ask for the same in a terminal. The tab, the count and the sum have to agree:
 
 ```sh
-just snowblocks record list deal --as adam --where 'stage is Won' --sort 'closed desc'
+just snowblocks record list deal --where "stage is Won" --sort "closed desc" -w Tidewell --as mia
 ```
 
 To see something late, set the expected close of an open deal to a day that has passed. The table follows at once.

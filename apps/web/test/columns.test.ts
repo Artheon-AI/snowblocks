@@ -217,7 +217,7 @@ const dealAfter = (name: string, want: string) =>
 
 it("reads and changes every part of a link of any kind, also where there is only one", () => {
   expect(cellsOf(deals, ofDeal)).toEqual([
-    ...["company.as", "company", "contacts.role", "contacts.share", "contacts"],
+    ...["company", "company.as", "contacts", "contacts.role", "contacts.share"],
   ]);
   expect(inDeal("company.as")).toMatchObject({ through: "company", needs: "company" });
   expect(inDeal("company.as").read(deal)).toBe("partner");

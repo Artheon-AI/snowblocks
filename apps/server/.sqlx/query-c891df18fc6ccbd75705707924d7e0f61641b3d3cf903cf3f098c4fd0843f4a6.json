@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "LOCK TABLE sessions, terminal_requests IN SHARE MODE NOWAIT",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "c891df18fc6ccbd75705707924d7e0f61641b3d3cf903cf3f098c4fd0843f4a6"
+}

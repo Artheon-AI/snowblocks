@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use sqlx::{AssertSqlSafe, PgConnection};
+use sqlx::PgConnection;
 use tokio::sync::Notify;
 use tokio::task::JoinSet;
 use tokio::time::{sleep, timeout};
@@ -215,24 +215,20 @@ pub(super) async fn until_waiting(held: &mut PgConnection, count: i64) {
     }
 }
 
-/// Nobody writes to the table before this ends, and everyone can read it. It never waits in line,
-/// because a test that counts who waits for it would count this one too.
-async fn nobody_writes(db: &Database, table: &str) -> Write {
+/// Nobody writes to these tables before this ends, and everyone can read them. It never waits in
+/// line, because a test that counts who waits for it would count this one too.
+async fn nobody_writes(db: &Database) -> Write {
     let started = Instant::now();
     loop {
         let mut held = Write::begin(db).await.unwrap();
-        let lock = format!("LOCK TABLE {table} IN SHARE MODE NOWAIT");
-        if sqlx::raw_sql(AssertSqlSafe(lock))
-            .execute(held.db())
-            .await
-            .is_ok()
-        {
+        let lock = sqlx::query!("LOCK TABLE sessions, terminal_requests IN SHARE MODE NOWAIT");
+        if lock.execute(held.db()).await.is_ok() {
             return held;
         }
         drop(held);
         assert!(
             started.elapsed() < Duration::from_secs(20),
-            "{table} is never free"
+            "the tables are never free"
         );
         sleep(Duration::from_millis(2)).await;
     }
@@ -365,7 +361,7 @@ async fn whoever_collects_nothing_writes_nothing() {
     let db = connect().await;
     let soon = Duration::from_secs(1);
     let made_up = draw();
-    let held = nobody_writes(&db, "sessions").await;
+    let held = nobody_writes(&db).await;
     let answer = timeout(soon, collect(&db, &made_up)).await;
     drop(held);
     // All tests share the count of guesses.
@@ -379,7 +375,7 @@ async fn whoever_collects_nothing_writes_nothing() {
         field(collect_terminal(&db, request).await.ok().unwrap(), "status")
     };
     assert_eq!(collect().await, "waiting");
-    let held = nobody_writes(&db, "terminal_requests").await;
+    let held = nobody_writes(&db).await;
     let answer = timeout(soon, collect()).await;
     drop(held);
     assert_eq!(answer.as_deref(), Ok("waiting"));

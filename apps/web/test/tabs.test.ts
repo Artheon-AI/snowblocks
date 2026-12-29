@@ -78,6 +78,12 @@ it("leaves out a step back to a place that it does not know", () => {
   expect(start(key, undefined, undefined).tabs[0]!.back).toEqual([{ step: "1", place: "home" }]);
 });
 
+it("keeps the width of a record beside a page, unless it is no width for one", () => {
+  const read = (besideWidth: unknown) => readDevice({ besideWidth } as Partial<Device>).besideWidth;
+  expect([384, 720].map(read)).toEqual([384, 720]);
+  for (const wrong of [383, 721, 500.5, "500", null]) expect(read(wrong)).toBeUndefined();
+});
+
 it("keeps what somebody made of a table, as far as it can be read", () => {
   const read = (tables: unknown) => readDevice({ tables } as Partial<Device>).tables;
   const columns = [

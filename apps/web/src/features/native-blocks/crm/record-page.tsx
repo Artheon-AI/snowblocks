@@ -3,6 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react
 import { Centred } from "@/components/centred";
 import { Button } from "@/components/ui/button";
 import { Activity } from "@/features/records/activity";
+import { PartRow, type Part } from "@/features/records/part-row";
 import { Fixed, useSource } from "@/features/records/source";
 import { isFree } from "@/lib/focus";
 import { useWidth } from "@/lib/narrow";
@@ -14,7 +15,6 @@ import { Details } from "./details";
 import { Head } from "./head";
 import { InTheTrash } from "./in-the-trash";
 import { recordKinds } from "./kinds";
-import { PartRow, type Part } from "./parts";
 
 type About = {
   kind: RecordKind;
@@ -104,10 +104,11 @@ function Body({ kind, id, part, setPart, under, isCovered, leave }: About) {
   const { fields, failed } = useFields(records, kind);
   const isRead = useOf(records, id, () => !!records.get(id));
   const box = useRef<HTMLDivElement>(null);
-  const width = useWidth(box, under === "peek" ? 400 : 1000);
+  const width = useWidth(box, 1000);
   const place = useId();
   const what = recordKinds[kind].one.toLowerCase();
-  const isNarrow = width < 700;
+  // However wide somebody makes it, a peek stays one column.
+  const isNarrow = under === "peek" || width < 700;
   const shows = () => {
     if (!fields && failed)
       return (
@@ -152,11 +153,11 @@ function Body({ kind, id, part, setPart, under, isCovered, leave }: About) {
     if (isNarrow)
       return (
         <Scroller {...{ under }} className="@container">
-          <div className="flex flex-col gap-(--space-4) px-(--space-4) pt-(--space-4) pb-(--space-3)">
+          <div className="flex flex-col gap-(--space-5) px-(--space-5) pt-(--space-6) pb-(--space-4)">
             {head}
           </div>
-          <PartRow {...row} className="px-(--space-4)" />
-          <div {...shown} className="px-(--space-4) pt-(--space-4) pb-(--space-10)">
+          <PartRow {...row} className="px-(--space-5)" />
+          <div {...shown} className="px-(--space-5) pt-(--space-6) pb-(--space-10)">
             {open.shows}
           </div>
         </Scroller>

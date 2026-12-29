@@ -41,14 +41,14 @@ export function Head({
     </div>
   );
   return (
-    <div className="flex min-w-0 flex-col gap-(--space-3)">
-      <div className="flex items-start gap-3">
+    <div className={cn("flex min-w-0 flex-col", wide ? "gap-(--space-3)" : "gap-(--space-4)")}>
+      <div className={cn("flex items-start", wide ? "gap-3" : "gap-(--space-3-5)")}>
         <RecordMark
           {...{ kind, name }}
           className={cn("size-(--mark-lg) text-base", kind === "company" && "rounded-xl")}
         />
         <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 self-center">
-          <h2 className={cn("type-title", wide ? "text-xl" : "text-lg")}>
+          <h2 className="type-title text-xl">
             <Place
               at={{ kind, id, column: "name" }}
               label="name"

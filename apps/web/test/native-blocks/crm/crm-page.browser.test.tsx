@@ -57,7 +57,14 @@ async function open({
   place = "crm-contacts",
   peek,
   arranged = {},
-}: { place?: Place; peek?: Place; arranged?: Record<string, TableLayout> } = {}) {
+  body = 1100,
+}: {
+  place?: Place;
+  peek?: Place;
+  arranged?: Record<string, TableLayout>;
+  /** How wide the page and the record beside it are together. */
+  body?: number;
+} = {}) {
   const point = { revision: 1, mark: "one" };
   const nobody = { linked: [], people: [] };
   const nothing = () => Promise.resolve(undefined);
@@ -99,6 +106,7 @@ async function open({
   function Page({ tables = arranged }: Shown) {
     const [layout, show] = useState<Tabs>({ tabs: [one, other], active: one.id });
     const [headEnd, setHeadEnd] = useState<HTMLElement | null>(null);
+    const [besideWidth, resizeBeside] = useState<number>();
     const [side, setSide] = useState<HTMLElement | null>(null);
     const sheet = useRef<HTMLDivElement>(null);
     const onFocus = useHeldFocus(sheet);
@@ -109,7 +117,7 @@ async function open({
     };
     const back = () => void to(updateTab(layout, move(tab, "back", 1)));
     const nav = {
-      ...{ ...layout, tab, tables, arrange: () => {} },
+      ...{ ...layout, tab, tables, arrange: () => {}, besideWidth, resizeBeside },
       go: (place: Place) => to(visit(layout, { place, isOpened: true })),
       beside: (peek: Place) =>
         to(tab.peek ? swap(layout, { peek }) : visit(layout, { place: tab.place, peek })),
@@ -124,7 +132,7 @@ async function open({
         <button onClick={() => show({ ...layout, active: other.id })}>Other tab</button>
         <button onClick={() => show({ ...layout, active: one.id })}>First tab</button>
         <div ref={sheet} tabIndex={-1} data-holds="" onFocus={onFocus}>
-          <div className="@container/body isolate flex h-150 w-275">
+          <div className="@container/body relative isolate flex h-150" style={{ width: body }}>
             <div className="flex min-w-0 flex-1 flex-col">
               <CrmPage {...shown} />
             </div>
@@ -300,4 +308,92 @@ it("saves what somebody typed beside the table before it shows another record", 
   await expect.element(beside("Cy Lind")).toBeVisible();
   const edit = [{ field: "location", saw: "Oslo", want: "Bergen" }];
   await expect.poll(() => p.saved).toEqual([{ kind: "contact", id: people[0]!.id, edit }]);
+});
+
+const edge = page.getByRole("separator", { name: "Resize the side view" });
+const widthOf = (name: string) => beside(name).element().getBoundingClientRect().width;
+const isWide = (width: number, name = "Ada Holm") => expect.poll(() => widthOf(name)).toBe(width);
+
+it("makes the record beside the table as wide as somebody wants it, with the keys", async () => {
+  await open({ peek: placeOf(0) });
+  await isWide(512);
+  (edge.element() as HTMLElement).focus();
+  await userEvent.keyboard("{ArrowLeft}");
+  await isWide(522);
+  await userEvent.keyboard("{ArrowRight}");
+  await isWide(512);
+  await userEvent.keyboard("{Home}");
+  await isWide(384);
+  await userEvent.keyboard("{ArrowRight}");
+  await isWide(384);
+  await userEvent.keyboard("{End}");
+  await isWide(720);
+  await expect.element(edge).toHaveAttribute("aria-valuenow", "720");
+  // The next one is as wide.
+  await userEvent.keyboard("j");
+  await isWide(720, "Bea Holm");
+  await userEvent.keyboard("{Enter}");
+  await isWide(512, "Bea Holm");
+});
+
+it("drags the edge of the record, and a double click gives its first width back", async () => {
+  await open({ peek: placeOf(0) });
+  await isWide(512);
+  const { x, y } = edge.element().getBoundingClientRect();
+  const at = edge.element() as HTMLElement;
+  // Nothing of the table is over the edge, not even its heads.
+  const { height } = edge.element().getBoundingClientRect();
+  for (let down = 1; down < height; down += 8)
+    expect(document.elementFromPoint(x + 2, y + down)).toBe(at);
+  const act = (type: string, by: number) =>
+    at.dispatchEvent(
+      new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: x + by, clientY: y + 60 }),
+    );
+  // An event of a test has no pointer that could be held.
+  at.setPointerCapture = () => {};
+  act("pointerdown", 0);
+  act("pointermove", -100);
+  await isWide(612);
+  act("pointermove", -900);
+  await isWide(720);
+  act("pointermove", 900);
+  await isWide(384);
+  act("lostpointercapture", 900);
+  act("pointermove", 0);
+  await isWide(384);
+  await edge.dblClick();
+  await isWide(512);
+});
+
+it("leaves the page its room, and lies over it where there is not enough for both", async () => {
+  await open({ peek: placeOf(0), body: 800 });
+  await isWide(448);
+  await expect.element(edge).toHaveAttribute("aria-valuemax", "448");
+  (edge.element() as HTMLElement).focus();
+  await userEvent.keyboard("{End}");
+  await isWide(448);
+});
+
+it("lies over a page that is too narrow, of which some stays in sight", async () => {
+  await open({ peek: placeOf(0), body: 700 });
+  await isWide(512);
+  const all = grid.element().closest<HTMLElement>("[data-holds]")!;
+  expect(all.getBoundingClientRect().width).toBe(700);
+  (edge.element() as HTMLElement).focus();
+  await userEvent.keyboard("{End}");
+  await isWide(652);
+  // However wide it is, it is one column with the details as a tab.
+  await expect.element(beside("Ada Holm").getByRole("tab", { name: "Details" })).toBeVisible();
+});
+
+it("gives a page the details at its side by its own width", async () => {
+  await open({ place: placeOf(0), body: 700 });
+  await expect.element(page.getByRole("complementary", { name: "Details" })).toBeVisible();
+  expect(page.getByRole("tab", { name: "Details" }).query()).toBeNull();
+});
+
+it("shows the details of a page as a tab where it has less room", async () => {
+  await open({ place: placeOf(0), body: 699 });
+  await expect.element(page.getByRole("tab", { name: "Details" })).toBeVisible();
+  expect(page.getByRole("complementary", { name: "Details" }).query()).toBeNull();
 });

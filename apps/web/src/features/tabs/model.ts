@@ -19,6 +19,9 @@ export type Step = {
 export type Tab = Step & { id: string; back: Step[]; forward: Step[] };
 /** Each window has its own. A new window starts with a copy of the one used last. */
 export type Tabs = { tabs: Tab[]; active: string };
+/** How narrow and how wide somebody can make the page list, and a record beside a page. */
+export const listWidths = { min: 192, max: 360 };
+export const besideWidths = { min: 384, max: 720 };
 /** Shared by every window on this device. */
 export type Device = {
   /** Places opened last, newest first. Their names are looked up when shown. */
@@ -27,6 +30,8 @@ export type Device = {
   folders: string[];
   /** How wide they made the page list. Until then the look says so. */
   width: number | undefined;
+  /** How wide they made a record beside a page, the same for every kind. */
+  besideWidth: number | undefined;
   /** What they made of the table of each kind of record. It names fields and no record. */
   tables: Record<string, TableLayout>;
   /**

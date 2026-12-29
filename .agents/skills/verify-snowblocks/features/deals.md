@@ -8,7 +8,7 @@ What the team hopes to sell, to which company or contact, and how far it is. Peo
 - **The name** is that of the company or else of the first contact, until somebody gives it one. A deal whose name is emptied gets that name again, and keeps the one it has if all of them are in the trash. A contact without a name goes by the address.
 - **A company or a contact that nobody has** comes with the deal, with `new_company=` and `new_contact=`, as one change. A new contact then works at the company of the deal.
 - **What a contact does in a deal** is their role there: Decides, Signs, Uses it, On our side or Introduced us. It has a history and an undo like every value.
-- **The stage** is New, Meeting, Proposal or Negotiation, and a new deal starts in the first. Won and Lost are refused in every way, with the words that this comes later. An unknown stage, type or role is refused with those that there are.
+- **The stage** is New, Meeting, Proposal or Negotiation, and a new deal starts in the first. [Won and Lost](#won-lost-open-again-and-paused) close it, and the app does not offer them. An unknown stage, type or role is refused with those that there are.
 - **Since when** a deal is in its stage is kept for each stage that it was in. An undone move does not count, and the stay before it goes on as if nothing had happened.
 - **Two people who move one deal** to two stages: the first one counts, and the second hears who moved it where, with their agent if it was one.
 - **The value** is an amount once, an amount each month with the number of months, or both. An amount each month without months is for 12, and "10,000 a year" is 833.333333 a month, which makes 10,000 again. It is one value: two people who change parts of it choose between two whole ones.
@@ -43,14 +43,14 @@ The first answer has Fjellpost and Ines Moreau under `also`. Mia finds Pilot by 
 
 ```sh
 just snowblocks record add deal name=Nobody -w Tidewell --as nora
-just snowblocks record edit "$DEAL" stage=Won -w Tidewell --as nora
+just snowblocks record edit "$DEAL" stage=Lost -w Tidewell --as nora
 just snowblocks record edit "$DEAL" stage=Offer -w Tidewell --as nora
 just snowblocks record edit "$DEAL" company= -w Tidewell --as nora
 just snowblocks record edit "$DEAL" contacts-="Ines Moreau" -w Tidewell --as nora
 just snowblocks record edit "$DEAL" stage=Meeting -w Tidewell --as mia
 ```
 
-All but the fourth are refused: with `Choose a company or a contact.`, because winning comes later, with the six stages under `choices`, because Ines is the last one, and with `forbidden`, because Mia is a Viewer. Afterwards Pilot, Fjellpost and Ines Moreau stay. Move them to the trash with `record remove`.
+All but the fourth are refused: with `Choose a company or a contact.`, because a lost deal needs a reason, with the six stages under `choices`, because Ines is the last one, and with `forbidden`, because Mia is a Viewer. Afterwards Pilot, Fjellpost and Ines Moreau stay. Move them to the trash with `record remove`.
 
 ### What a deal is worth
 
@@ -97,7 +97,32 @@ To see it without the internet, run `just stop`, and then `SNOWBLOCKS_RATES=http
 
 ### Won, lost, open again and paused
 
-Nothing here yet.
+```sh
+just snowblocks record add deal name="Trial end" new_company=Marlund stage=Proposal value=6,600 -w Tidewell --as felix
+just snowblocks record edit "Trial end" paused_until=2040-01-11 -w Tidewell --as felix
+just snowblocks record edit "Trial end" stage=Lost -w Tidewell --as felix
+just snowblocks record edit "Trial end" stage=Lost lost_because=Price lost_note="Too expensive" try_again_on=2040-03-01 -w Tidewell --as felix
+just snowblocks record edit "Trial end" lost_because= -w Tidewell --as felix
+just snowblocks record edit "Trial end" stage= -w Tidewell --as felix
+WIN=$(just snowblocks record edit "Trial end" stage=Won -w Tidewell --as felix | jq -r .change)
+just snowblocks record show "Trial end" -w Tidewell --as mia
+```
+
+The third and the fifth are refused with "A lost deal needs a reason" and the reasons under `choices`. The loss fills `closed` with today and `lost_in` with Proposal, and ends the pause. `stage=` puts the deal back into Proposal and empties all of that. The win has Marlund under `also`, with its status from Prospect to Customer.
+
+```sh
+just snowblocks record add deal name="Trial second" company=Marlund stage=Won -w Tidewell --as felix
+just snowblocks record undo "$WIN" -w Tidewell --as felix
+just snowblocks record edit "Trial end" lost_note=No -w Tidewell --as felix
+just snowblocks record edit "Trial second" closed=2040-01-01 -w Tidewell --as felix
+just snowblocks crm edit --won-makes-customer off -w Tidewell --as nora
+```
+
+The undo puts Trial end back into Proposal. Marlund stays a customer, with `because` `holds` and the words that another deal of it is won. Without Trial second it would be a prospect again. The next two are refused: only a lost deal says why it was lost, and no deal closed on a day that lies ahead. With the setting off, a win leaves its company alone. Turn it on again.
+
+- **A closed deal keeps its rate.** Win one in pounds, type another rate, and `sums` stay the same. An open deal follows. One that closed without a rate takes the first that somebody types or the bank gives.
+- **A pause** ends by itself on its day, in the time zone of the workspace, and nothing is written for it.
+- **An amount each month** gives a won deal `runs_until`, that many months after `closed`.
 
 ### The pipeline in one answer
 

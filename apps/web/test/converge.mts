@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 
-import type { Browser, BrowserContext, Page, Request, Route } from "playwright";
+import type { Browser, BrowserContext, Page } from "playwright";
 
-import { add, added, addOwn, sales, visit, type Block, type Place } from "./blocks.mts";
+import { add, added, addOwn, sales, visit, type Block } from "./blocks.mts";
 import {
   asTable,
   contactsOf,
@@ -16,9 +16,13 @@ import {
   table,
   type Contact,
 } from "./contacts.mts";
+import { faults, network, type Rewriting } from "./converge/network.mts";
+import { look, tidy, tidyContacts, watch, type Look, type Watched } from "./converge/page.mts";
+import { random } from "./converge/random.mts";
+import { expectedRail, readAll } from "./converge/saved.mts";
+import { count, type Tally } from "./converge/tally.mts";
 import { deviceOf, type Device } from "./device.mts";
 import { invitee, inviter } from "./invitations.mts";
-import type { Layout } from "./layout.mts";
 import { holder } from "./ownership.mts";
 import { launch, setVisible, webOrigin } from "./support.mts";
 import { expect, seedTeam, signIn } from "./team.mts";
@@ -34,21 +38,6 @@ import type { Postgres } from "../../../scripts/postgres.ts";
  * A seed decides who does what, and what the network does to each request. How long the
  * browsers take is not up to it, so the same seed is not the same run to the millisecond.
  */
-
-/** A small generator (mulberry32). The same seed gives the same numbers. */
-export function random(seed: number) {
-  let state = seed >>> 0;
-  const next = () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  const upTo = (n: number) => Math.floor(next() * n);
-  return { next, upTo, pick: <T,>(all: readonly T[]) => all[upTo(all.length)]! };
-}
-type Random = ReturnType<typeof random>;
 
 const people = {
   desk: { username: "alex", viewport: { width: 1200, height: 768 } },
@@ -94,10 +83,6 @@ type Break =
   | "news without the kinds with many changes"
   | "news that calls another history the same";
 
-/** Counted, to know that a run did what it says. */
-type Tally = Record<string, number>;
-const count = (tally: Tally, what: string) => void (tally[what] = (tally[what] ?? 0) + 1);
-
 /** The addresses that the agent adds to a contact are there. */
 const byAgent = "agent.example";
 /** Where the main address of a contact is kept beside its name. */
@@ -116,397 +101,6 @@ type Wanted = {
   /** When they had pressed Save. */
   at: number;
 };
-
-type Look = {
-  ended: boolean;
-  /** Its name in the switcher. A phone has that only on Home. */
-  workspace: string | undefined;
-  rail: { id: string; name: string; inside?: string[]; count?: number }[];
-  blocks: Record<string, { name: string; host: string; personal: boolean }>;
-  tabs: string[];
-  page: { name: string; destination: string } | undefined;
-};
-/** What a page shows. Runs there. */
-export function look(): Look {
-  const nameOf = (at: Element, end: RegExp) => at.getAttribute("aria-label")!.replace(end, "");
-  const rail: Look["rail"] = [];
-  const blocks: Look["blocks"] = {};
-  for (const tile of Array.from(document.querySelectorAll<HTMLElement>("nav [data-drag]"))) {
-    // A phone has another rail behind its drawer.
-    if (!tile.checkVisibility()) continue;
-    const id = tile.dataset["drag"]!;
-    const expanded = tile.getAttribute("aria-expanded");
-    if (expanded !== null) {
-      const label = tile.getAttribute("aria-label")!;
-      rail.push(
-        expanded === "true"
-          ? { id, name: nameOf(tile, /, close folder$/), inside: [] }
-          : {
-              id,
-              name: nameOf(tile, /, folder of .*$/),
-              count: Number(/(\d+) blocks?$/.exec(label)![1]),
-            },
-      );
-      continue;
-    }
-    const label = /^(.*), opens (.*) outside Snowblocks(, personal)?$/;
-    const [, name, host, personal] = label.exec(tile.getAttribute("aria-label")!)!;
-    blocks[id] = { name: name!, host: host!, personal: !!personal };
-    const folder = tile.closest<HTMLElement>("[data-folder]")?.dataset["folder"];
-    const tray = folder && rail.find((one) => one.id === folder);
-    if (tray) tray.inside!.push(id);
-    else rail.push({ id, name: name! });
-  }
-  const address = document.querySelector("#sheet p.font-mono");
-  const switcher = Array.from(document.querySelectorAll('[aria-label$=", Switch workspace"]')).find(
-    (one) => one.checkVisibility(),
-  );
-  return {
-    workspace: switcher && nameOf(switcher, /, Switch workspace$/),
-    ended: /Your access to this workspace ended/.test(document.body.textContent ?? ""),
-    ...{ rail, blocks },
-    // A record has tabs of its own, without a title.
-    tabs: Array.from(document.querySelectorAll('[role="tab"][title]'), (tab) =>
-      tab.getAttribute("title")!,
-    ),
-    page: address
-      ? {
-          // Beside it stands whether it is personal.
-          name: address.previousElementSibling!.firstElementChild!.textContent!,
-          destination: address.textContent!,
-        }
-      : undefined,
-  };
-}
-
-/** Everything a page showed of each block and of the name of the workspace, and whatever it told the person. Runs there. */
-function watch() {
-  const shown: Watched["shown"] = {};
-  const told: Watched["told"] = {};
-  let telling = new Set<string>();
-  const note = () => {
-    const at = Date.now();
-    const now = new Set<string>();
-    const see = (id: string, name: string) => {
-      const all = (shown[id] ??= []);
-      if (all.at(-1)?.name !== name) all.push({ name, at });
-    };
-    const switcher = document.querySelector('[aria-label$=", Switch workspace"]');
-    const open = switcher?.getAttribute("aria-label")!.replace(/, Switch workspace$/, "");
-    // Not that of the other workspace.
-    if (open?.startsWith("Run ")) see("workspace", open);
-    for (const tile of Array.from(document.querySelectorAll<HTMLElement>("nav [data-drag]"))) {
-      const [, name] = /^(.*), opens /.exec(tile.getAttribute("aria-label") ?? "") ?? [];
-      if (name) see(tile.dataset["drag"]!, name);
-    }
-    for (const cell of Array.from(document.querySelectorAll('[id^="cell-"]'))) {
-      const [, id, column] = /^cell-(.*)-(name|main_email)$/.exec(cell.id) ?? [];
-      if (!id) continue;
-      const input = cell.querySelector("input");
-      const text = input?.value ?? cell.querySelector(".truncate")?.textContent ?? "";
-      if (!input) see(column === "name" ? id : `${id} email`, text);
-      if (cell.querySelector('[title="Not saved"]')) now.add(text);
-    }
-    // A phone has lines, and a name is changed on the page of its contact.
-    for (const line of Array.from(document.querySelectorAll('#sheet [id^="line-"]')))
-      see(line.id.slice(5), line.querySelector(".truncate")?.textContent ?? "");
-    const title = document.querySelector("h2:has([aria-label='Change name'], input)");
-    if (title?.querySelector('[title="Not saved"]'))
-      now.add(
-        title.querySelector("input")?.value ?? title.querySelector("button + span")!.textContent,
-      );
-    for (const notice of Array.from(document.querySelectorAll("[data-notices] section")))
-      now.add(notice.getAttribute("aria-label")!.replace("Changes to ", ""));
-    const form = document.querySelector('[role="dialog"] form');
-    if (form?.querySelector('[role="alert"]'))
-      now.add(form.querySelector<HTMLInputElement>("input")?.value ?? "");
-    // One that has just gone was still there until now.
-    for (const what of [...telling, ...now]) told[what] = at;
-    telling = now;
-  };
-  // Before the browser paints, so no frame is missed.
-  new MutationObserver(note).observe(document, {
-    ...{ subtree: true, childList: true, attributes: true, characterData: true },
-  });
-  Object.assign(globalThis, { watched: () => (note(), { shown, told }) });
-}
-type Watched = {
-  /** By block or `WORKSPACE`, in the order they appeared, with when. */
-  shown: Record<string, { name: string; at: number }[]>;
-  /** What it told the person about, and when that was last on screen. */
-  told: Record<string, number>;
-};
-
-/**
- * Settle what the page asks the person about, as someone would who wants their changes
- * saved and accepts what is refused. Runs in the page. Returns what is still open.
- */
-function tidy() {
-  const press = (at: Element, ...names: string[]) => {
-    const all = Array.from(at.querySelectorAll("button"));
-    const button = names.flatMap((n) => all.filter((b) => b.textContent.trim() === n))[0];
-    if (button && !button.disabled && button.getAttribute("aria-disabled") !== "true")
-      button.click();
-  };
-  const asking = document.querySelector('[role="alertdialog"]');
-  if (asking) {
-    press(
-      asking,
-      "Try changes again",
-      "Try again",
-      "Remove anyway",
-      "Share anyway",
-      "Cancel",
-      "Close",
-    );
-    return "a question";
-  }
-  const form = document.querySelector('[role="dialog"] form');
-  if (form) {
-    press(form, "Try again", "Close", "Cancel");
-    return "a form";
-  }
-  const notices = Array.from(document.querySelectorAll("[data-notices] section"));
-  for (const notice of notices) press(notice, "Try again", "Discard", "Dismiss");
-  if (notices.length) return notices.map((n) => n.textContent).join(" / ");
-  if (document.querySelector("[data-notices] p, [data-progress]")) return "something unsaved";
-  return "";
-}
-
-/**
- * The same for the contacts, where a question is about a cell. Afterwards no cell is selected, and
- * no contact is open over the table.
- */
-function tidyContacts() {
-  const press = (button: HTMLButtonElement | null | undefined) => button?.click();
-  const named = (box: Element, ...names: string[]) =>
-    Array.from(box.querySelectorAll("button")).find((b) => names.includes(b.textContent.trim()));
-  const answerIn = (box: Element) => named(box, "Use saved", "Discard", "Try again");
-  const peek = document.querySelector("[data-peek]");
-  if (peek) {
-    const answer = answerIn(peek);
-    if (answer) {
-      press(answer);
-      return "a question about a contact";
-    }
-    if (peek.querySelector('[title="Saving…"]')) return "something unsaved";
-    press(peek.querySelector<HTMLButtonElement>('[aria-label="Close"]'));
-    return "a contact";
-  }
-  const sheet = document.querySelector<HTMLElement>("#sheet")!;
-  const grid = sheet.querySelector<HTMLElement>('[role="grid"]');
-  // A phone has lines, and questions are at the contact.
-  if (!grid && !sheet.querySelector('[id^="line-"]')) return "no table";
-  const asked = document.querySelector('section[aria-label="Not saved"]');
-  if (asked) {
-    press((grid && answerIn(grid)) ?? answerIn(asked) ?? asked.querySelector("button"));
-    return asked.textContent;
-  }
-  if (sheet.querySelector('[title="Saving…"]')) return "something unsaved";
-  // Whoever changed something keeps their rows until they ask for the order of now.
-  const update = named(document.body, "Update rows");
-  if (update) {
-    press(update);
-    return "an order of before";
-  }
-  if (!grid?.querySelector('[aria-selected="true"]')) return "";
-  grid.focus();
-  grid.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  return "a cell";
-}
-
-/** Rewrites what a page sends, or what it is answered. */
-type Rewriting = {
-  request?: (operation: string, body: string) => string | Promise<string>;
-  reply?: (operation: string, body: string) => string;
-};
-
-/** The network between one page and the instance, with a fate for each request. */
-async function network(
-  page: Page,
-  chance: Random,
-  tally: Tally,
-  { request: rewritten, reply: answered }: Rewriting,
-) {
-  let calm = false;
-  /** Every change that this page heard was saved, with the mark of where. */
-  const heard: { operation: string; mark: string }[] = [];
-  /** The last answer for each membership. Nothing gives one of them what another was told. */
-  const last: Record<string, string> = {};
-  const waiting = new Set<() => void>();
-  /** Not while everything is to calm down. */
-  const wait = (ms: number) =>
-    new Promise<void>((resolve) => {
-      if (calm) return resolve();
-      const done = () => (clearTimeout(timer), waiting.delete(done), resolve());
-      const timer = setTimeout(done, ms);
-      waiting.add(done);
-    });
-  async function pass(route: Route, kind: string) {
-    const operation = operationOf(route.request().url());
-    const body = async () =>
-      rewritten ? { postData: await rewritten(operation, route.request().postData()!) } : {};
-    const fetched = async () => {
-      const reply = await route.fetch(await body());
-      const text = await reply.text();
-      return { reply, text: reply.ok() && answered ? answered(operation, text) : text };
-    };
-    if (calm && !answered) return route.continue(await body());
-    if (calm) {
-      const { reply, text } = await fetched();
-      return route.fulfill({ response: reply, body: text });
-    }
-    const fate = chance.next();
-    const ms = chance.upTo(kind === "feed" ? 150 : 400);
-    if (kind === "feed") {
-      if (fate < 0.1) {
-        count(tally, "changes lost");
-        return route.abort();
-      }
-      const { reply, text } = await fetched();
-      const { workspace } = route.request().postDataJSON() as { workspace: Place["context"] };
-      const older = last[workspace.membership_id];
-      if (reply.ok() && fate < 0.2 && older) {
-        // Something in between repeats an older answer.
-        count(tally, "changes repeated");
-        return route.fulfill({ response: reply, body: older });
-      }
-      const told = reply.ok()
-        ? (JSON.parse(text) as { after: number; changes: { position: number }[] })
-        : undefined;
-      if (told && fate < 0.35 && told.changes.length) {
-        // What it says is right as far as it goes, but its beginning is missing.
-        count(tally, "a gap in the changes");
-        const [missing, ...changes] = told.changes;
-        return route.fulfill({
-          response: reply,
-          body: JSON.stringify({ ...told, after: missing!.position, changes }),
-        });
-      }
-      if (reply.ok()) last[workspace.membership_id] = text;
-      await wait(ms);
-      return route.fulfill({ response: reply, body: text });
-    }
-    if (kind === "list") {
-      if (fate < 0.15) {
-        count(tally, "a list lost");
-        return route.abort();
-      }
-      const { reply, text } = await fetched();
-      if (fate < 0.7) {
-        count(tally, "a late list");
-        await wait(ms * 2);
-      }
-      return route.fulfill({ response: reply, body: text });
-    }
-    // Something the person changed.
-    if (fate < 0.12) {
-      count(tally, "a request lost");
-      await delay(250);
-      return route.abort();
-    }
-    if (fate < 0.24) {
-      await fetched();
-      count(tally, "a reply lost");
-      return route.abort();
-    }
-    if (fate < 0.34) {
-      await fetched();
-      count(tally, "saved, but answered with an error");
-      return route.fulfill({ status: 503, json: { error: "unavailable" } });
-    }
-    if (fate < 0.46) {
-      await fetched();
-      count(tally, "a request repeated");
-    } else await wait(ms);
-    const { reply, text } = await fetched();
-    await wait(ms);
-    await route.fulfill({ response: reply, body: text });
-    if (!reply.ok()) return;
-    const { operation_id } = route.request().postDataJSON() as { operation_id: string };
-    heard.push({ operation: operation_id, mark: (JSON.parse(text) as { mark: string }).mark });
-  }
-  await page.route(
-    /\/blocks(\/changes|\/add|\/edit|\/share|\/remove)?$|\/(layout|rename)$|\/records\/\w+$/,
-    async (route) => {
-      const operation = operationOf(route.request().url());
-      const kind =
-        operation === "blocks/changes"
-          ? "feed"
-          : /^(blocks|records\/(list|ids|read|history))$/.test(operation)
-            ? "list"
-            : "change";
-      // The page gave the request up meanwhile, or the instance is away.
-      await pass(route, kind).catch(() => route.abort().catch(() => {}));
-    },
-  );
-  /** What this page asked for and has no answer to. The feed is always one of them. */
-  const open = new Set<Request>();
-  page.on("request", (request) => {
-    if (
-      /^(blocks(\/add|\/edit|\/share|\/remove)?|layout|rename|records\/\w+)$/.test(
-        operationOf(request.url()),
-      )
-    )
-      open.add(request);
-  });
-  const over = (request: Request) => void open.delete(request);
-  page.on("requestfinished", over).on("requestfailed", over);
-  return {
-    heard,
-    isWaiting: () => open.size > 0,
-    calm() {
-      calm = true;
-      for (const done of waiting) done();
-    },
-  };
-}
-
-/** What a request is for, such as `blocks/edit`. */
-const operationOf = (url: string) =>
-  /^\/api\/workspaces\/[^/]+\/(.*)$/.exec(new URL(url).pathname)?.[1] ?? "";
-
-export const readAll = async (place: Place) =>
-  JSON.parse(
-    await expect(await place.send("blocks", { workspace: place.context, seen: [] }), 200),
-  ) as {
-    position: number;
-    workspace: { name: string; version: number };
-    blocks: Block[];
-    layout: Layout;
-  };
-
-/** The rail that a list and a layout make, said here once more and not taken from the app. */
-export function expectedRail({
-  blocks,
-  layout,
-}: {
-  blocks: Block[];
-  layout: Pick<Layout, "entries" | "off">;
-}) {
-  type Entry =
-    | { block: string }
-    | { folder: { folder_id: string; name: string; blocks: string[] } };
-  const left = blocks.map((b) => b.block_id);
-  const take = (id: string) => {
-    const at = left.indexOf(id);
-    if (at >= 0) left.splice(at, 1);
-    return at >= 0;
-  };
-  const rail: { id: string; name: string; inside?: string[] }[] = [];
-  const nameOf = (id: string) => blocks.find((b) => b.block_id === id)!.name;
-  for (const entry of layout.entries as Entry[])
-    if ("block" in entry) {
-      if (take(entry.block)) rail.push({ id: entry.block, name: nameOf(entry.block) });
-    } else {
-      const { folder_id: id, name, blocks: all } = entry.folder;
-      const inside = all.filter(take);
-      if (inside.length) rail.push({ id, name, inside });
-    }
-  layout.off.forEach(take);
-  rail.push(...left.map((id) => ({ id, name: nameOf(id) })));
-  return rail;
-}
 
 export type Run = { seed: number; event: Event; tally: Tally; ms: number };
 
@@ -1894,11 +1488,6 @@ const proofs: { breaks: Break; event: Event; notices: RegExp }[] = [
     ...{ breaks: "news that calls another history the same", event: "restored history" },
     notices: /has other contacts/,
   },
-];
-
-const faults = [
-  ...["changes lost", "changes repeated", "a gap in the changes", "a list lost", "a late list"],
-  ...["a request lost", "a request repeated", "a reply lost", "saved, but answered with an error"],
 ];
 
 /**

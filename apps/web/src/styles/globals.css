@@ -57,6 +57,16 @@
 }
 /* The shape of what is loading, with a slow sweep. */
 /* Scrolls without a bar of its own. */
+/* A thin scrollbar that only shows while the pointer or the keyboard is in the list. */
+@utility hover-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  &:hover,
+  &:focus-within {
+    scrollbar-color: var(--thumb) transparent;
+  }
+}
+
 @utility no-scrollbar {
   scrollbar-width: none;
   &::-webkit-scrollbar {

@@ -198,6 +198,8 @@ async function open({
         return Promise.resolve({ version, revision, mark: "one" });
       },
       hits: () => Promise.resolve(undefined),
+      board: () => Promise.resolve(undefined),
+      column: () => Promise.resolve(undefined),
       history: () => Promise.resolve({ entries: [], linked: [], people: [] }),
       fields: () => Promise.resolve(can),
       similar: () => Promise.resolve({ similar: [], links_to: null }),

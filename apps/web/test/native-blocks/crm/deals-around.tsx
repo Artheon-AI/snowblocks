@@ -1,0 +1,251 @@
+import { useState } from "react";
+import { page } from "vitest/browser";
+import { render } from "vitest-browser-react";
+
+import { CrmPage } from "@/features/native-blocks/crm/crm-page";
+import { kinds } from "@/features/native-blocks/crm/kinds";
+import type { TableLayout } from "@/features/records/table/layout";
+import { createViews } from "@/features/records/table/views";
+import {
+  activeTab,
+  lastOf,
+  move,
+  newTab,
+  updateTab,
+  visit,
+  type Tabs,
+} from "@/features/tabs/model";
+import type { Navigation } from "@/features/tabs/use-navigation";
+import type { Place } from "@/lib/place";
+import { createRecords } from "@/sync/records/records";
+import type { Field, Query, RecordData } from "@/sync/records/types";
+import "@/styles/globals.css";
+import { InCrm } from "./in-crm";
+
+const about = (field: string, name: string, more: Partial<Field> = {}) => ({
+  ...{ field, name, needed: false, made: false, operators: [] },
+  ...more,
+});
+const option = (id: string, name: string, more: object = {}) => ({
+  ...{ id, name, colour: "blue" as const },
+  ...more,
+});
+const fields: Field[] = [
+  {
+    ...{ ...about("name", "Name"), type: "text", longest: 200, lines: false, needed: true },
+    operators: ["contains"],
+  },
+  {
+    ...{ ...about("stage", "Stage"), type: "choice", needed: true, operators: ["is", "is_not"] },
+    options: [
+      option("new", "New", { numbers: { most_days: 7, chance: 10 } }),
+      option("talks", "Talks", { numbers: { chance: 50 } }),
+      option("won", "Signed", { means: "won" }),
+      option("lost", "Lost", { means: "lost" }),
+    ],
+  },
+  { ...about("value", "Value"), type: "money", currencies: ["EUR", "GBP"] },
+  { ...about("expected_close", "Expected close"), type: "date" },
+  { ...about("owner", "Owner"), type: "person" },
+  { ...about("company", "Company"), type: "link", kind: "company" },
+  {
+    ...{ ...about("type", "Type"), type: "choice", operators: ["is", "is_not"] },
+    options: [option("fresh", "New business"), option("again", "Extension", { means: "renewal" })],
+  },
+  { ...about("days_in_stage", "Days in stage", { made: true }), type: "days" },
+  { ...about("lost_because", "Lost because"), type: "choice", options: [option("price", "Price")] },
+  {
+    ...{ ...about("lost_in", "Lost in", { made: true }), type: "choice" },
+    options: [option("new", "New")],
+  },
+  { ...about("try_again_on", "Try again on"), type: "date" },
+  { ...about("closed", "Closed"), type: "date" },
+];
+/** A deal as the server tells it. */
+export type Told = RecordData & { stage: string };
+export const ago = (days: number) => new Date(Date.now() - days * 24 * 3600_000).toISOString();
+export const id = (at: number) => `${String(at).padStart(8, "0")}-0000-4000-8000-000000000000`;
+const pounds = { currency: "GBP", once: "1200", monthly: "450", months: 12 };
+/** Two open deals, one that is won and one that is lost. */
+export const all: Told[] = [
+  {
+    ...{ name: "Holm, pilot", stage: "new", type: "fresh", expected_close: "2020-01-15" },
+    ...{ value: pounds, days_in_stage: { since: ago(9) } },
+  },
+  {
+    ...{ name: "Lind, second year", stage: "new", type: "again", expected_close: "2090-03-01" },
+    ...{ value: { currency: "EUR", once: "900" }, days_in_stage: { since: ago(2) } },
+  },
+  {
+    ...{ name: "Berg, starter", stage: "won", type: "fresh", closed: "2026-01-02" },
+    ...{ value: { currency: "EUR", once: "100" }, days_in_stage: { since: ago(400) } },
+  },
+  {
+    ...{ name: "Vik, drivers", stage: "lost", type: "fresh", closed: "2026-01-03" },
+    ...{ lost_because: "price", lost_in: "new", expected_close: "2020-01-15" },
+  },
+].map((deal, at) => ({ ...deal, kind: "deal", id: id(at), version: 1 }));
+
+/** Whether a deal fits, by the few ways in which these tests ask. */
+function fits(deal: object, { field, is, value }: NonNullable<Query["where"]>[number]) {
+  const has = String((deal as Record<string, unknown>)[field]);
+  if (is === "contains") return has.toLowerCase().includes(String(value).toLowerCase());
+  return [value].flat().includes(has) === (is === "is");
+}
+
+const sumsOf = (deals: Told[], chance = 0) => {
+  const worth = (deal: Told) => Number((deal["value"] as { once?: string } | undefined)?.once ?? 0);
+  const total = deals.reduce((sum, deal) => sum + worth(deal), 0);
+  const expected = String((total * chance) / 100);
+  return { currency: "EUR", total: String(total), expected, without_rate: 0 };
+};
+/** The page of the deals in one tab, which goes its way as in the app. */
+export async function open({ place = "crm-deals" as Place, canEdit = true, deals = all } = {}) {
+  const nobody = { linked: [], people: [] };
+  const nothing = () => Promise.resolve(undefined);
+  let revision = 1;
+  const now = () => ({ revision, mark: `at ${String(revision)}` });
+  /** The cards of a board: by their order in here, and what ended by its day. */
+  const cardsOf = (asked: Query, stage: string) =>
+    deals.filter(
+      (deal) =>
+        deal.stage === stage &&
+        (asked.where ?? []).every(
+          (one) => (one.field === "stage" && one.is === "is_not") || fits(deal, one),
+        ) &&
+        deal.name.toLowerCase().includes((asked.search ?? "").toLowerCase()),
+    );
+  const boards: Query[] = [];
+  let isOffline = false;
+  /** The last list with an order of its own, which is that of the table. */
+  let query: Query | undefined;
+  const records = createRecords(
+    kinds,
+    {
+      ...{
+        ids: nothing,
+        hits: nothing,
+        undo: nothing,
+        change: nothing,
+        erase: nothing,
+        similar: nothing,
+      },
+      ...{ add: nothing, save: nothing, move: nothing },
+      board(asked) {
+        boards.push(asked);
+        if (isOffline) return nothing();
+        const stages = ["new", "talks", "won", "lost"].map((stage) => {
+          const cards = cardsOf(asked, stage);
+          const isEnd = stage === "won" || stage === "lost";
+          return {
+            ...{ stage, count: cards.length, ids: cards.slice(0, 20).map((deal) => deal.id) },
+            ...{ sums: sumsOf(cards, 10), next: cards.length > 20 ? "20" : null },
+            ...(isEnd && {
+              ended: {
+                all: cards.length + 3,
+                month: { count: cards.length, sums: sumsOf(cards) },
+              },
+            }),
+          };
+        });
+        const ids = stages.flatMap((one) => one.ids);
+        const found = deals.filter((deal) => ids.includes(deal.id));
+        return Promise.resolve({
+          ...{ ...now(), ...nobody, worth: {}, depends_on: ["deal"] },
+          ...{ stages, records: found, lost_because: [] },
+        });
+      },
+      column: (asked, stage) =>
+        Promise.resolve({
+          ...{ ...now(), depends_on: ["deal"], next: null },
+          ids: cardsOf(asked, stage)
+            .slice(20)
+            .map((deal) => deal.id),
+        }),
+      list(asked) {
+        if (asked.sort) query = asked;
+        const found = deals.filter(
+          (deal) =>
+            asked.kind === "deal" &&
+            (asked.where ?? []).every((one) => fits(deal, one)) &&
+            (!asked.any || asked.any.some((one) => fits(deal, one))),
+        );
+        return Promise.resolve({
+          ...{ ...now(), ...nobody, depends_on: ["deal"], next: null },
+          ...{ count: found.length, records: found, worth: { [id(0)]: "7590" } },
+          sums: {
+            currency: "EUR",
+            total: `${String(found.length)}000.4`,
+            expected: "0",
+            without_rate: 0,
+          },
+        });
+      },
+      read: (ids) =>
+        Promise.resolve({
+          ...{ ...now(), ...nobody, worth: { [id(0)]: "7590" } },
+          records: deals.filter((deal) => ids.includes(deal.id)),
+        }),
+      history: () => Promise.resolve({ entries: [], ...nobody }),
+      fields: () => Promise.resolve(fields),
+    },
+    { restored: () => {}, unsaved: () => {} },
+  );
+  await Promise.all(["deal", "company", "contact"].map(records.learn));
+  const views = createViews();
+  const start = newTab(place);
+  const seen: { place?: Place; tables?: Record<string, TableLayout> } = {};
+  function Page() {
+    const [layout, show] = useState<Tabs>({ tabs: [start], active: start.id });
+    const [tables, setTables] = useState<Record<string, TableLayout>>({});
+    const [headEnd, setHeadEnd] = useState<HTMLElement | null>(null);
+    const [side, setSide] = useState<HTMLElement | null>(null);
+    const tab = activeTab(layout);
+    Object.assign(seen, { place: tab.place, tables });
+    const to = (next: Tabs) => {
+      show(next);
+      return activeTab(next);
+    };
+    const nav = {
+      ...{ ...layout, tab, tables },
+      arrange: (key: string, change: TableLayout) =>
+        setTables((all) => ({ ...all, [key]: { ...all[key], ...change } })),
+      go: (page: Place) => to(visit(layout, { place: lastOf(tab, page), isOpened: true })),
+      beside: (peek: Place, over = tab.place) => to(visit(layout, { place: over, peek })),
+      closePeek: () => void to(visit(layout, { place: tab.place })),
+      leave: () => void to(updateTab(layout, move(tab, "back", 1))),
+    } as unknown as Navigation;
+    const shown = { nav, records, views, headEnd, side, covered: false, trash: () => {} };
+    return (
+      <InCrm {...{ records, nav, views, canEdit }}>
+        <header ref={setHeadEnd} />
+        <button onClick={() => nav.go("crm-deals")}>Deals</button>
+        <div className="flex h-150 w-300">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <CrmPage {...shown} />
+          </div>
+          <div ref={setSide} className="contents" />
+        </div>
+      </InCrm>
+    );
+  }
+  await page.viewport(1300, 700);
+  await render(<Page />);
+  return {
+    now: seen,
+    asked: () => query,
+    boards,
+    offline: (is: boolean) => void (isOffline = is),
+    /** Somebody else changes the deals, and the page hears of it. */
+    async other(next: Told[]) {
+      const changed = [...next, ...deals]
+        .filter((deal) => !deals.includes(deal) || !next.includes(deal))
+        .map((deal) => ({ kind: "deal", id: deal.id }));
+      deals = next;
+      revision++;
+      const news = { ...now(), known: true, changed, many: [] };
+      records.hear(records.point(), news);
+      await Promise.resolve();
+    },
+  };
+}

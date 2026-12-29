@@ -52,6 +52,8 @@ async function open(
         list: nothing,
         ids: nothing,
         hits: nothing,
+        board: nothing,
+        column: nothing,
         similar: nothing,
         add: nothing,
         move: nothing,

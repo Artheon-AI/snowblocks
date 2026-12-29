@@ -55,6 +55,8 @@ async function open({ canEdit = true } = {}) {
         list: nothing,
         ids: nothing,
         hits: nothing,
+        board: nothing,
+        column: nothing,
         similar: nothing,
         add: nothing,
         undo: nothing,

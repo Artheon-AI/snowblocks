@@ -49,7 +49,15 @@ async function open() {
         change: nothing,
         erase: nothing,
       },
-      ...{ hits: nothing, read: nothing, save: nothing, add: nothing, similar: nothing },
+      ...{
+        hits: nothing,
+        board: nothing,
+        column: nothing,
+        read: nothing,
+        save: nothing,
+        add: nothing,
+        similar: nothing,
+      },
       list: (query) => {
         if (query.kind === "contact") ({ where, any } = query);
         const ada = { kind: "contact", id: "ada", version: 1, name: "Ada", first_name: "Ada" };
@@ -76,6 +84,7 @@ async function open() {
             layout={{ columns: [{ name: "name", width: 200 }] }}
             closePeek={undefined}
             trash={() => {}}
+            showView={() => {}}
             ask={(change) => ask((before) => ({ ...before, ...change }))}
             arrange={() => {}}
             leave={() => {}}

@@ -75,6 +75,8 @@ async function open(
         return Promise.resolve(now.answers ? answer : undefined);
       },
       hits: () => Promise.resolve(undefined),
+      board: () => Promise.resolve(undefined),
+      column: () => Promise.resolve(undefined),
       ids: (_, from) =>
         Promise.resolve({
           ...point,

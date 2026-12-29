@@ -13,7 +13,7 @@ const pages = Object.entries(recordPages) as [RecordKind, RecordsPlace][];
 const kinds = pages.map(([kind]) => kind);
 /** The tabs of a page that shows its records in several ways, in their order. */
 export const pageViews = {
-  "crm-deals": ["open", "renewals", "won", "lost"],
+  "crm-deals": ["pipeline", "open", "renewals", "won", "lost"],
 } as const satisfies Partial<Record<RecordsPlace, readonly string[]>>;
 type Viewed = keyof typeof pageViews;
 export type ViewOf<Page extends Viewed> = (typeof pageViews)[Page][number];

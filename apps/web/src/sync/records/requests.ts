@@ -3,7 +3,7 @@ import type { SnowblocksApiClient, components } from "@snowblocks/api-client";
 import { privateRequest } from "@/lib/api";
 import { knownRefusal } from "@/lib/refusal";
 import { asSent, knownFrom } from "./newcomers";
-import type { Requests } from "./types";
+import type { Query, Requests } from "./types";
 
 type Schemas = components["schemas"];
 
@@ -59,6 +59,13 @@ export function requestsOf(
       return undefined;
     }
   }
+  /** What a board is asked for. */
+  const asking = ({ sort, where, any, search }: Query) => ({
+    ...(sort && { sort }),
+    ...(where && { where }),
+    ...(any && { any }),
+    ...(search && { search }),
+  });
   return {
     list: (query, cursor) =>
       reading(
@@ -72,6 +79,20 @@ export function requestsOf(
         client.POST("/api/workspaces/{workspace_id}/records/ids", {
           ...options(10_000),
           body: { workspace, ...query, ...seenHere(query), ...from(cursor) },
+        }),
+      ),
+    board: (query) =>
+      reading(
+        client.POST("/api/workspaces/{workspace_id}/crm/pipeline", {
+          ...options(10_000),
+          body: { workspace, ...asking(query) },
+        }),
+      ),
+    column: (query, stage, cursor) =>
+      reading(
+        client.POST("/api/workspaces/{workspace_id}/crm/pipeline/stage", {
+          ...options(10_000),
+          body: { workspace, stage, cursor, ...asking(query) },
         }),
       ),
     hits: ({ search = "", ...query }, cursor) =>

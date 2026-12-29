@@ -1,4 +1,4 @@
-import { Plus, RefreshCw } from "lucide-react";
+import { Kanban, Plus, RefreshCw, Table2 } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,8 @@ export function RecordsToolbar({
   columns,
   arrange,
   isNarrow,
+  isBoard,
+  show,
   update,
   add,
   trash,
@@ -31,13 +33,15 @@ export function RecordsToolbar({
   /** Missing where nobody adds one on this page. */
   add: (() => void) | undefined;
   isNarrow: boolean;
+  isBoard: boolean;
+  show: (isBoard: boolean) => void;
   trash: () => void;
   /** The search. */
   children: ReactNode;
 } & Pick<ComponentProps<typeof ColumnsButton>, "columns" | "arrange"> &
   Pick<ComponentProps<typeof SortButton>, "sort">) {
   const { canEdit } = useSource();
-  const { one, many } = recordKinds[kind];
+  const { one, many, board } = recordKinds[kind];
   const what = `New ${one.toLowerCase()}`;
   return (
     <div className="flex min-h-[calc(var(--line-h)+4px)] shrink-0 flex-wrap items-center justify-end gap-1 border-b border-hair py-(--space-1-5) pr-3 pl-(--space-2)">
@@ -60,9 +64,10 @@ export function RecordsToolbar({
         </Button>
       )}
       {children}
-      {!isNarrow && (
+      {!isNarrow && !isBoard && (
         <ColumnsButton {...{ kind, columns, arrange }} widthOf={(name) => widthOf(kind, name)} />
       )}
+      {board && <Layout {...{ isBoard, show }} />}
       {canEdit && <More {...{ trash }} label={`More for ${many.toLowerCase()}`} />}
       {add && (
         <Button
@@ -76,6 +81,32 @@ export function RecordsToolbar({
           <Plus aria-hidden /> <span className="@max-lg/page:hidden">{what}</span>
         </Button>
       )}
+    </div>
+  );
+}
+
+/** Whether the page is a table or a board. */
+function Layout({ isBoard, show }: { isBoard: boolean; show: (isBoard: boolean) => void }) {
+  return (
+    <div role="group" aria-label="Layout" className="flex rounded-lg bg-(--wash-on) p-0.5">
+      {[false, true].map((is) => {
+        const label = is ? "As a board" : "As a table";
+        const Icon = is ? Kanban : Table2;
+        return (
+          <button
+            key={label}
+            type="button"
+            data-layout=""
+            aria-label={label}
+            title={label}
+            aria-pressed={is === isBoard}
+            onClick={() => is !== isBoard && show(is)}
+            className="grid h-[calc(var(--ctl-sm)-4px)] w-7 cursor-pointer place-items-center rounded-md text-icon hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-(--sh-card) max-sm:h-10 max-sm:w-10"
+          >
+            <Icon aria-hidden className="size-3.5" />
+          </button>
+        );
+      })}
     </div>
   );
 }

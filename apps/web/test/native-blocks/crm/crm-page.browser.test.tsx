@@ -75,7 +75,15 @@ async function open({
   const records = createRecords(
     kinds,
     {
-      ...{ ids: nothing, hits: nothing, undo: nothing, change: nothing, erase: nothing },
+      ...{
+        ids: nothing,
+        hits: nothing,
+        board: nothing,
+        column: nothing,
+        undo: nothing,
+        change: nothing,
+        erase: nothing,
+      },
       ...{ similar: nothing, add: nothing },
       list: ({ trash, sort }) => {
         const all = sort?.[0]?.descending ? people.toReversed() : people;

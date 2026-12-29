@@ -5,9 +5,13 @@ import type { RecordsOfPage } from "@/sync/records/records";
 import type { Query } from "@/sync/records/types";
 import { periods } from "./table/typed-days";
 
+/** The first row or card in sight, and how much of it is not. */
+export type Top = { id: string; row: number; offset?: number };
 /** Where they were in a table: the first row in sight, the selected cell, and what is ticked. */
 export type Spot = {
-  top?: { id: string; row: number; offset?: number } | undefined;
+  top?: Top | undefined;
+  /** On a board every column has its own. */
+  tops?: Record<string, Top> | undefined;
   left?: number | undefined;
   cell?: { id: string; column: string; row: number } | undefined;
   ticked?: string[] | undefined;
@@ -110,7 +114,7 @@ export function keptOf(records: RecordsOfPage, { query, view, fixed }: Way): Way
   if (fixed) return { query, view, fixed };
   const values = [...(query.where ?? []), ...(query.any ?? [])].flatMap(({ value }) => value ?? []);
   if (!query.search && values.every(saysNothing)) return { query, view };
-  const { ids, count } = records.list(query).get();
+  const { ids, count } = records.orderOf(query).get();
   if (count === undefined || ids.length > MOST) return undefined;
   return { query: { kind: query.kind }, view, fixed: { ids, count } };
 }

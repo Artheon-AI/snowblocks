@@ -191,6 +191,8 @@ export function page(count = 3) {
       return answer({ revision, mark: mark(), ids, next, depends_on: needs(query) });
     },
     // Two rows at a time, where the name says it, and the address as well.
+    board: () => Promise.resolve(undefined),
+    column: () => Promise.resolve(undefined),
     hits: (query, cursor) => {
       const [from, all] = [Number(cursor ?? 0), order(query)];
       const next = from + 2 < all.length ? String(from + 2) : null;

@@ -25,6 +25,8 @@ function page(about: About, count: number) {
       list: unused,
       ids: unused,
       hits: unused,
+      board: unused,
+      column: unused,
       save: unused,
       fields: unused,
       similar: unused,

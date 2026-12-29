@@ -1,5 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
-import { Check, ChevronDown, Table2 } from "lucide-react";
+import { Check, ChevronDown, Kanban, Table2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { MenuItem, menuSurface } from "@/components/menu";
@@ -12,11 +12,13 @@ type Props = {
   /** By what each is called in the address, in their order. */
   views: Record<string, View>;
   chosen: string;
+  /** Whether this person looks at it as a board. */
+  isBoard: (view: string) => boolean;
   open: (view: string, separate: boolean) => void;
 };
 
 /** The ways to look at the records of a page, as a row of tabs over the table. */
-export function ViewTabs({ views, chosen, open }: Props) {
+export function ViewTabs({ views, chosen, isBoard, open }: Props) {
   const strip = useRef<HTMLElement>(null);
   /** What is out of sight at either end. */
   const [more, setMore] = useState({ before: false, after: false });
@@ -71,13 +73,13 @@ export function ViewTabs({ views, chosen, open }: Props) {
           </button>
         ))}
       </nav>
-      {(more.before || more.after) && <AllViews {...{ views, chosen, open }} />}
+      {(more.before || more.after) && <AllViews {...{ views, chosen, isBoard, open }} />}
     </div>
   );
 }
 
 /** Every one by its name, where there are more than fit beside each other. */
-function AllViews({ views, chosen, open }: Props) {
+function AllViews({ views, chosen, isBoard, open }: Props) {
   const label = `All ${String(Object.keys(views).length)} views`;
   return (
     <Menu.Root modal={false}>
@@ -100,7 +102,7 @@ function AllViews({ views, chosen, open }: Props) {
                 aria-current={key === chosen ? "true" : undefined}
                 onClick={(event) => open(key, event.metaKey || event.ctrlKey)}
               >
-                <Table2 aria-hidden />
+                {isBoard(key) ? <Kanban aria-hidden /> : <Table2 aria-hidden />}
                 <span className="truncate">{name}</span>
                 {key === chosen && <Check aria-hidden className="ml-auto" />}
               </MenuItem>

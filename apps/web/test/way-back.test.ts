@@ -43,7 +43,7 @@ it("keeps nothing that somebody looked for", () => {
   expect(saved()).not.toContain("Zoë");
 
   const records = {
-    list: () => ({ get: () => ({ ids: [id], count: 1 }) }),
+    orderOf: () => ({ get: () => ({ ids: [id], count: 1 }) }),
   } as unknown as RecordsOfPage;
   const where = (value: string[]): Query => ({
     kind: "contact",

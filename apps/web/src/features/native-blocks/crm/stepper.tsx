@@ -7,7 +7,8 @@ import { useSource } from "@/features/records/source";
 import { goneFrom } from "@/features/records/way";
 import type { RecordKind } from "@/lib/place";
 import type { Query } from "@/sync/records/types";
-import { useList, useShown } from "@/sync/records/use-records";
+import { useOrder } from "@/sync/records/use-board";
+import { useShown } from "@/sync/records/use-records";
 import type { Trail } from "./around";
 import { companyIn } from "./company-contacts";
 import { recordKinds } from "./kinds";
@@ -59,7 +60,7 @@ function In({
 }) {
   const { id } = about;
   const { records } = useSource();
-  const { list, ids, count } = useList(records, query);
+  const { list, ids, count } = useOrder(records, query);
   const at = ids.indexOf(id);
   const [seen, setSeen] = useState<{ id: string; count: number }>();
   if (at >= 0 && count !== undefined && (seen?.id !== id || seen.count !== count))

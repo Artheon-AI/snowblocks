@@ -93,6 +93,7 @@ async function open({
     kinds,
     {
       ...{ ids: nothing, hits: nothing, history: nothing, erase: nothing, move: nothing },
+      ...{ board: nothing, column: nothing },
       add: nothing,
       list({ kind, search = "" }) {
         const all = kind === "deal" ? [...deals.values()] : kind === "contact" ? people : [];
@@ -139,7 +140,7 @@ async function open({
           layout={{ columns: columns.map((name) => ({ name, width: 160 })) }}
           asked={{ search: "", only: false, filters: [] }}
           {...{ arrange: () => {}, ask: () => {}, leave: () => {}, trash: () => {} }}
-          {...{ start: undefined, opened: undefined, closePeek: undefined }}
+          {...{ start: undefined, opened: undefined, closePeek: undefined, showView: () => {} }}
         />
       </div>
     </InCrm>,

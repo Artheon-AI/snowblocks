@@ -65,7 +65,15 @@ async function open(own: object) {
   const records = createRecords(
     [{ name: "deal", links: ["company", "contacts"] }, ...kinds],
     {
-      ...{ ids: nothing, hits: nothing, similar: nothing, add: nothing, move: nothing },
+      ...{
+        ids: nothing,
+        hits: nothing,
+        board: nothing,
+        column: nothing,
+        similar: nothing,
+        add: nothing,
+        move: nothing,
+      },
       ...{ undo: nothing, change: nothing, erase: nothing },
       list: ({ kind }) => {
         const all = others.filter((one) => one.kind === kind);

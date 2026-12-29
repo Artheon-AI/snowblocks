@@ -68,7 +68,15 @@ async function open(entries: Given[], of: About = { kind: "contact", id: "ada" }
   const engine = createRecords(
     kinds,
     {
-      ...{ list: nothing, ids: nothing, hits: nothing, similar: nothing, add: nothing },
+      ...{
+        list: nothing,
+        ids: nothing,
+        hits: nothing,
+        board: nothing,
+        column: nothing,
+        similar: nothing,
+        add: nothing,
+      },
       ...{ move: nothing, change: nothing, erase: nothing },
       undo: (_, id) => {
         sent.push(id);

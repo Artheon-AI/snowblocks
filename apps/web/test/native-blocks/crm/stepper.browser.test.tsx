@@ -21,7 +21,15 @@ it("finds a record again that moved far down, and looks for none that left the l
   const records = createRecords(
     kinds,
     {
-      ...{ hits: nothing, save: nothing, history: nothing, fields: nothing, similar: nothing },
+      ...{
+        hits: nothing,
+        board: nothing,
+        column: nothing,
+        save: nothing,
+        history: nothing,
+        fields: nothing,
+        similar: nothing,
+      },
       ...{ add: nothing, move: nothing, undo: nothing, change: nothing, erase: nothing },
       list: () =>
         Promise.resolve({

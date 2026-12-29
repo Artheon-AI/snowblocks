@@ -85,6 +85,12 @@ export function useTicks(
       setState({ scope, ids: next, wantsAll: false, last: id });
     },
     all: () => setState({ ...state, wantsAll: true }),
+    /** These as well, such as a column of a board. */
+    add: (more: string[]) =>
+      setState((now) => ({
+        ...now,
+        ids: new Set([...now.ids, ...more.filter((id) => !isGone(id))]),
+      })),
     clear: () => setState({ scope, ids: none, wantsAll: false }),
     /** The list has other rows now. Whoever is in it no more is not ticked either. */
     keep(rows: { ids: string[]; count?: number }) {

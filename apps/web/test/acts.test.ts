@@ -69,6 +69,8 @@ async function page(undos = new Map<string, string>(), changes = 1200) {
       list: nothing,
       ids: nothing,
       hits: nothing,
+      board: nothing,
+      column: nothing,
       history: nothing,
       similar: nothing,
       add: nothing,

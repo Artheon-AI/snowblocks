@@ -6,12 +6,19 @@ export type Shown = { name: string; width: number };
 export type Sort = NonNullable<Query["sort"]>[number];
 /** So many fields a list can be sorted by. */
 export const MOST_SORTS = 10;
-/** What somebody made of a table. What they left as it was is missing. */
+/** What somebody made of a table, or of the board in its place. What they left as it was is missing. */
 export type TableLayout = {
   /** The first one is the name. */
   columns?: Shown[] | undefined;
   /** By name until they choose something else, and in no special order once it is empty. */
   sort?: Sort[] | undefined;
+  /** Whether they want a board or a table. */
+  board?: boolean | undefined;
+  /**
+   * The columns of the board that they folded, by the ID of their option. What has ended starts
+   * folded, so there it means that they opened it.
+   */
+  turned?: string[] | undefined;
 };
 /** How wide a column can be. */
 export const narrowest = 72;
@@ -26,7 +33,8 @@ export function readLayouts(saved: unknown): Record<string, TableLayout> {
   return Object.fromEntries(all.map(([kind, one]) => [kind, readLayout(one)]));
 }
 function readLayout(saved: TableLayout | null): TableLayout {
-  const { columns, sort } = saved ?? {};
+  const { columns, sort, board, turned } = saved ?? {};
+  const stages = Array.isArray(turned) ? turned.filter((one) => typeof one === "string") : [];
   // A device can still have the one field of before.
   const by = [sort ?? []]
     .flat()
@@ -46,6 +54,8 @@ function readLayout(saved: TableLayout | null): TableLayout {
       columns: known.map(({ name, width }) => ({ name, width: fittingWidth(width) })),
     }),
     ...((by.length || Array.isArray(sort)) && { sort: by }),
+    ...(typeof board === "boolean" && { board }),
+    ...(stages.length && { turned: stages }),
   };
 }
 

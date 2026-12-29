@@ -211,7 +211,7 @@ mod tests {
         // changes something, which gave 190 back.
         // 70 are the argument for conditions of which one is enough, in the two tools that list.
         assert!(
-            tokens < 7_670,
+            tokens < 7_600,
             "The tools take some {tokens} tokens. Say it in fewer words, move what only a person \
              in a terminal needs to the help of the command, or raise this and say why."
         );

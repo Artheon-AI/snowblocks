@@ -88,14 +88,14 @@ pub(super) fn way(method: &Method, path: &str, body: Option<&str>) -> Option<Way
 /// Erasing records, removing a stage with all of its deals or bringing it back, and deleting a
 /// workspace. Giving up on one early would undo it.
 pub(super) fn removes_much(path: &str) -> bool {
-    let within = path.strip_prefix("/api/workspaces/");
-    let what = within.and_then(|within| within.split_once('/'));
     const MUCH: [&str; 4] = [
         "records/erase",
         "records/options/change",
         "records/undo",
         "delete",
     ];
+    let within = path.strip_prefix("/api/workspaces/");
+    let what = within.and_then(|within| within.split_once('/'));
     what.is_some_and(|(_, what)| MUCH.contains(&what))
 }
 

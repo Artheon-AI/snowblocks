@@ -367,6 +367,8 @@ async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
         FROM unnest(ARRAY[0, 1, 2, -1, 30, 31, 7, -30, 95, -95, 366, -366]) by"#
     );
     let days = days.fetch_all(office.db.pool().unwrap()).await.unwrap();
+    let today = days[0].clone();
+    let (ahead, ago): (Vec<_>, Vec<_>) = days.iter().cloned().partition(|day| *day > today);
     let people = [json!(owner.account), json!(admin.account)];
     let team = |kind: &str, at: usize| {
         json!({
@@ -417,12 +419,19 @@ async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
     let contacts = ids(&office.save(owner, contacts.collect()).await);
     let deals = (0..30).map(|at| {
         let with = |at: usize| json!({ "id": contacts[at % 13], "role": choose("deal.contacts.role", at, 3) });
+        // The last two stages are Won and Lost.
+        let (is_open, is_lost) = (at % 6 < 4, at % 6 == 5);
+        let only = |fits: bool, value: Value| if fits { value } else { Value::Null };
         let own = json!({
             "name": format!("{} {}", words[(at / 2) % 6], at % 5),
-            "stage": choose("deal.stage", at % 4, 99),
+            "stage": choose("deal.stage", at % 6, 99),
             "value": every(at, 4, money(at)),
             "expected_close": every(at, 3, json!(days[at % days.len()])),
-            "paused_until": every(at, 4, json!(days[(at + 3) % days.len()])),
+            "paused_until": only(is_open, every(at, 4, json!(ahead[at % ahead.len()]))),
+            "lost_because": only(is_lost, options["deal.lost_because"][at / 6].clone()),
+            "lost_note": only(is_lost, every(at, 4, json!(format!("because\n{}", words[at / 6])))),
+            "try_again_on": only(is_lost, every(at, 4, json!(days[at / 6]))),
+            "closed": only(!is_open, json!(ago[(at / 6 + at) % ago.len()])),
             "type": choose("deal.type", at, 4),
             // It is about somebody.
             "company": every(if at % 4 == 0 { 0 } else { at }, 3, json!({ "id": companies[at % 14] })),
@@ -433,6 +442,18 @@ async fn fill(office: &Office) -> HashMap<&'static str, Vec<Value>> {
         new("deal", &both(own, team))
     });
     let deals = ids(&office.save(owner, deals.collect()).await);
+    // Only one that was open says where it was lost.
+    let mut lost = Vec::new();
+    for deal in read(office, &[deals[0].clone(), deals[2].clone()]).await {
+        let edit =
+            |field: &str, want: &Value| json!({ "field": field, "saw": deal[field], "want": want });
+        let edits = [
+            edit("stage", options["deal.stage"].last().unwrap()),
+            edit("lost_because", &options["deal.lost_because"][0]),
+        ];
+        lost.push(json!({ "kind": "deal", "id": deal["id"], "edit": edits }));
+    }
+    office.save(owner, json!(lost)).await;
     // One that several work at goes to the trash, and whoever is new came on different days.
     let mut gone = vec![
         trash("company", &companies[2]),

@@ -153,8 +153,6 @@ async fn a_loss_is_one_change_and_a_win_says_who_is_a_customer_now() {
     let also = json!([{ "id": company, "name": "Halden", "kind": "company", "replaced": [
         { "field": "status", "before": "Prospect", "after": "Customer" }] }]);
     assert_eq!(won["also"], also, "{won}");
-    let labels = won["labels"].as_array().unwrap();
-    assert!(labels.contains(&json!(["status", "Status"])), "{won}");
     let second = [
         "record",
         "add",

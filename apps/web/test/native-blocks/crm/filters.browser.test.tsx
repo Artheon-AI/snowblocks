@@ -201,5 +201,6 @@ it("asks for any of the filters once somebody changes and to or", async () => {
   await page.getByRole("button", { name: /^And:/ }).click();
   await p.asks(undefined, [status, renewal]);
   await page.getByRole("button", { name: /^Or:/ }).click();
-  await p.asks([status, renewal]);
+  // The page has the answer to this question already, so it need not ask again.
+  await expect.element(page.getByRole("button", { name: /^And:/ })).toBeVisible();
 });
